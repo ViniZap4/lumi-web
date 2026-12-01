@@ -156,3 +156,10 @@ describe('split preview + motion settings', () => {
     expect(sanitizeSettings({ previewSplit: true, reduceMotion: true })).toMatchObject({ previewSplit: true, reduceMotion: true });
   });
 });
+
+describe('editor suggestions settings (SPEC-PARTE2 §13)', () => {
+  it('both modes default on; each is kept, junk falls back to on', () => {
+    expect(defaultSettings()).toMatchObject({ suggestSource: true, suggestLive: true });
+    expect(sanitizeSettings({ suggestSource: false, suggestLive: 'no' })).toMatchObject({ suggestSource: false, suggestLive: true });
+  });
+});

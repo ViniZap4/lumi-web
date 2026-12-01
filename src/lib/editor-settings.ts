@@ -79,6 +79,10 @@ export interface EditorSettings {
   readingWidth: ReadingWidth;
   /** Row density of the explorer and lists ("Densidade"). */
   density: Density;
+  /** Editor suggestions while typing (SPEC-PARTE2 §13), per mode:
+   *  "Sugestões no Source" / "Sugestões no Live". */
+  suggestSource: boolean;
+  suggestLive: boolean;
 }
 
 export type MotionSetting = 'full' | 'soft' | 'reduced';
@@ -127,6 +131,8 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   hoverPreview: true,
   readingWidth: 'medium',
   density: 'comfortable',
+  suggestSource: true,
+  suggestLive: true,
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -239,7 +245,14 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     hoverPreview: bool(o.hoverPreview, d.hoverPreview),
     readingWidth: (READING_WIDTHS as readonly unknown[]).includes(o.readingWidth) ? (o.readingWidth as ReadingWidth) : d.readingWidth,
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,
+    suggestSource: bool(o.suggestSource, d.suggestSource),
+    suggestLive: bool(o.suggestLive, d.suggestLive),
   };
+}
+
+/** Whether the editor suggestions open while typing in `mode`. */
+export function suggestionsOn(s: Pick<EditorSettings, 'suggestSource' | 'suggestLive'>, mode: EditMode): boolean {
+  return mode === 'live' ? s.suggestLive : s.suggestSource;
 }
 
 /** Minimal Storage surface (localStorage or a test double). */

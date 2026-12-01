@@ -9,6 +9,8 @@
   import { tick, untrack } from 'svelte';
   import type { MdBlock } from '../lib/markdown.ts';
   import { enhanceRendered, codeTextFor } from '../lib/rendered-enhance.ts';
+  import { enhanceEmbeds } from '../lib/embed-tools.ts';
+  import type { ParamPatch } from '../lib/embed-edit.ts';
   import { loadRemoteImage } from '../lib/remote-images.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { riseBlocks } from '../lib/motion-actions.ts';
@@ -18,6 +20,9 @@
     blocks: readonly MdBlock[];
     /** Toggle task `index` (document order). Absent → read-only. */
     ontoggletask?: (index: number) => void;
+    /** Resize / align the `occurrence`-th embed whose source is `raw`
+     *  (LFM 1.1 §3.14). Absent → no embed toolbar (read-only). */
+    onembededit?: (raw: string, occurrence: number, patch: ParamPatch) => void;
     /** Open an in-app note link / external link (reader routing). */
     onlink?: (href: string, e: MouseEvent) => void;
     /** Fade blocks that changed since the last render. */
@@ -33,7 +38,7 @@
     ontableedit?: (req: TableEditRequest) => void;
     source?: string;
   }
-  let { blocks, ontoggletask, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '' }: Props = $props();
+  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '' }: Props = $props();
 
   // ---- table grid (lazy: lib/table-grid.ts + the planner) ----------------
   type GridMod = typeof import('../lib/table-grid.ts');
@@ -108,6 +113,8 @@
     void tick().then(() => {
       if (!element) return;
       enhanceRendered(element, { canToggle });
+      const edit = untrack(() => onembededit);
+      if (edit) enhanceEmbeds(element, (raw, occ, patch) => edit(raw, occ, patch));
       if (animateUpdates && prevKeys.size && motionAllowed()) {
         const els = element.querySelectorAll<HTMLElement>(':scope > .md-b');
         bs.forEach((b, i) => {

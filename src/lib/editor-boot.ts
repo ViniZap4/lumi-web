@@ -176,26 +176,31 @@ function waitSettled(s: EditorSession): Promise<void> {
 
 const TOGGLE_JOIN_MS = 8_000;
 
+/** One ranged change: replace [from, to) with `insert`. */
+export type HeadlessEdit = { from: number; to: number; insert: string };
+
 /**
  * Apply a planned ranged edit to a note from the reader. When a pane
  * has the note open, its live session takes the edit; otherwise join
  * the note's live doc headless (empty doc, wait for the server's
  * SyncStep2 — CRDT client protocol §2). `plan` runs on the *current*
  * CRDT text and returns disjoint edits (one transaction), null when the
- * target is gone, or an error message. Returns the new text.
+ * target is gone, or an error message. Returns the new text. Used by
+ * task toggles, embed size/alignment and table edits from the reader.
  */
 export async function editHeadless(
   vaultID: string,
   noteID: string,
-  plan: (text: string) => Array<{ from: number; to: number; insert: string }> | null | string,
+  plan: (text: string) => HeadlessEdit | HeadlessEdit[] | null | string,
   missing = 'A nota mudou: tente de novo.',
 ): Promise<{ text: string } | { error: string }> {
   // Viewer / mirror book: an edit — never mint a ticket.
   if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
   const apply = (s: EditorSession): { text: string } | { error: string } => {
-    const edits = plan(s.ytext.toString());
-    if (typeof edits === 'string') return { error: edits };
-    if (!edits) return { error: missing };
+    const planned = plan(s.ytext.toString());
+    if (typeof planned === 'string') return { error: planned };
+    if (!planned) return { error: missing };
+    const edits = Array.isArray(planned) ? planned : [planned];
     s.ydoc.transact(() => {
       for (const e of [...edits].sort((a, b) => b.from - a.from)) {
         if (e.to > e.from) s.ytext.delete(e.from, e.to - e.from);
@@ -235,10 +240,7 @@ export async function editHeadless(
  *  ranged change in one transaction (editHeadless). */
 export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number): Promise<{ text: string } | { error: string }> {
   const { taskToggle } = await import('./markdown.ts');
-  return editHeadless(vaultID, noteID, (text) => {
-    const c = taskToggle(text, index);
-    return c ? [c] : null;
-  }, 'Tarefa não encontrada (a nota mudou?).');
+  return editHeadless(vaultID, noteID, (text) => taskToggle(text, index), 'Tarefa não encontrada (a nota mudou?).');
 }
 
 let tableChain: Promise<unknown> = Promise.resolve();

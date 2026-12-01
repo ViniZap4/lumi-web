@@ -37,6 +37,12 @@ import { isRemoteURL, remoteImageElement, loadRemoteImage } from './remote-image
 import { parseTable } from './table-ops.ts';
 import { TableGrid, gridMatches, gridOf, type GridHost } from './table-grid.ts';
 import { dispatchTablePlan, localTable, shiftPlan, tableContextAt } from './table-editor.ts';
+import {
+  dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
+  type EmbedKind, type EmbedParams,
+} from './embed-params.ts';
+import { embedPatchAt, type ParamPatch } from './embed-edit.ts';
+import { attachEmbedTools } from './embed-tools.ts';
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -119,9 +125,20 @@ export function activeLines(state: EditorState): Set<number> {
 export type LPWidget =
   | { kind: 'checkbox'; checked: boolean }
   | { kind: 'bullet' }
-  | { kind: 'image'; src: string | null; alt: string }
+  | { kind: 'image'; src: string | null; alt: string; embed?: LPEmbed }
   | { kind: 'table'; source: string }
   | { kind: 'mermaid'; source: string };
+
+/** An image / media / note embed's extras (LFM 1.1 §3.14). `block`:
+ *  the embed is alone on its line, so it lays out as a block and gets
+ *  the editing toolbar. */
+export interface LPEmbed {
+  media: EmbedKind;
+  params: EmbedParams;
+  block: boolean;
+  /** Card text for kinds drawn as a card (note, pdf, YouTube, Vimeo). */
+  label?: string;
+}
 
 export type LPSpec =
   | { type: 'hide'; from: number; to: number }
@@ -293,13 +310,35 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
         }
         case 'Image': {
           if (revealed(from, to)) return false;
+          const line = doc.lineAt(from);
+          // Alone on its line (after quote marks): a block embed.
+          const alone = to <= line.to && /^(?:\s*>)*\s*$/.test(line.text.slice(0, from - line.from))
+            && !line.text.slice(to - line.from).trim();
+          const text = doc.sliceString(from, to);
+          if (text.startsWith('![[') && text.endsWith(']]')) {
+            // `![[…]]` (lezer reads it as an image with a nested link).
+            const w = parseWikiEmbed(text.slice(3, -2));
+            if (!w) return false;
+            const media = wikiKind(w.target);
+            const src = media === 'note' ? null : safeImageSrc(encodeHref(w.target) + (w.heading ? '#' + encodeHref(w.heading) : ''));
+            const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+            specs.push({
+              type: 'widget', from, to,
+              widget: { kind: 'image', src, alt: w.alias ?? w.target, embed: { media, params: paramsFor(alone ? media : 'inline', w.params), block: alone, label } },
+            });
+            return false;
+          }
           const marks = node.getChildren('LinkMark');
           const url = node.getChild('URL');
           if (!url || marks.length < 2) return false;
-          const alt = doc.sliceString(marks[0].to, marks[1].from);
+          const a = parseImageAlt(doc.sliceString(marks[0].to, marks[1].from));
+          const rawUrl = doc.sliceString(url.from, url.to);
+          const media = imageDestKind(rawUrl.replace(/^<|>$/g, ''));
+          const host = videoHost(rawUrl);
+          const label = host ? `${host.kind === 'youtube' ? 'YouTube' : 'Vimeo'} · ${host.id}` : a.alt;
           specs.push({
             type: 'widget', from, to,
-            widget: { kind: 'image', src: safeImageSrc(doc.sliceString(url.from, url.to)), alt },
+            widget: { kind: 'image', src: safeImageSrc(rawUrl), alt: a.alt, embed: { media, params: paramsFor(alone ? media : 'inline', a.params), block: alone, label } },
           });
           return false;
         }
@@ -438,10 +477,52 @@ class BulletWidget extends WidgetType {
   }
 }
 
+const sameParams = (a?: EmbedParams, b?: EmbedParams) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+
 class ImageWidget extends WidgetType {
-  constructor(readonly src: string | null, readonly alt: string) { super(); }
-  eq(o: ImageWidget) { return o.src === this.src && o.alt === this.alt; }
-  toDOM(): HTMLElement {
+  constructor(readonly src: string | null, readonly alt: string, readonly embed?: LPEmbed) { super(); }
+  eq(o: ImageWidget) {
+    return o.src === this.src && o.alt === this.alt && o.embed?.media === this.embed?.media && o.embed?.block === this.embed?.block
+      && o.embed?.label === this.embed?.label && sameParams(o.embed?.params, this.embed?.params);
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const e = this.embed;
+    const inner = this.inner();
+    const sized = !!e && (e.params.width || e.params.height);
+    if (!e || (!e.block && !sized && e.media === 'image')) return inner;
+    // Sized / block / media embed: a wrapper carrying the size as
+    // validated custom properties and the alignment as a class.
+    const wrap = document.createElement('span');
+    wrap.className = `cm-lp-embed md-embed-${e.media}${e.block ? ' cm-lp-embed-block' : ''}${e.params.align ? ` md-align-${e.params.align}` : ''}`;
+    wrap.dataset.kind = e.media;
+    if (e.params.width) {
+      wrap.dataset.w = dimAttr(e.params.width);
+      wrap.style.setProperty('--md-embed-w', dimAttr(e.params.width));
+    }
+    if (e.params.height) {
+      wrap.dataset.h = dimAttr(e.params.height);
+      wrap.style.setProperty('--md-embed-h', dimAttr(e.params.height));
+    }
+    wrap.append(inner);
+    if (e.block && !view.state.readOnly) {
+      attachEmbedTools(wrap, { commit: (el, patch) => commitEmbedPatch(view, el, patch) });
+    }
+    return wrap;
+  }
+  private inner(): HTMLElement {
+    const media = this.embed?.media ?? 'image';
+    if (media === 'note' || media === 'pdf' || media === 'youtube' || media === 'vimeo') {
+      const card = document.createElement('span');
+      card.className = `cm-lp-embed-card cm-lp-embed-${media}`;
+      const kind = document.createElement('span');
+      kind.className = 'cm-lp-embed-kind';
+      kind.textContent = media === 'note' ? '↪' : media === 'pdf' ? 'PDF' : '▶';
+      const name = document.createElement('span');
+      name.className = 'cm-lp-embed-name';
+      name.textContent = this.embed?.label || this.alt || (media === 'pdf' ? 'PDF' : '');
+      card.append(kind, name);
+      return card;
+    }
     if (!this.src) {
       const s = document.createElement('span');
       s.className = 'cm-lp-image-blocked';
@@ -449,6 +530,13 @@ class ImageWidget extends WidgetType {
       return s;
     }
     if (isRemoteURL(this.src)) {
+      if (media !== 'image') {
+        // Remote media never loads by itself (WP0.6).
+        const s = document.createElement('span');
+        s.className = 'cm-lp-embed-card cm-lp-embed-remote';
+        s.textContent = `${media === 'video' ? 'Vídeo externo' : 'Áudio externo'} · ${this.src}`;
+        return s;
+      }
       // Click-to-load (lib/remote-images.ts): never fetched on render.
       // The placeholder sits in a wrapper so loading swaps a node inside
       // the widget (CodeMirror ignores that), not the widget's own root.
@@ -466,6 +554,15 @@ class ImageWidget extends WidgetType {
       holder.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') load(e); });
       return wrap;
     }
+    if (media === 'video' || media === 'audio') {
+      const m = document.createElement(media);
+      m.className = 'cm-lp-media';
+      m.src = this.src;
+      m.controls = true;
+      m.preload = 'metadata';
+      if (this.alt) m.setAttribute('aria-label', this.alt);
+      return m;
+    }
     const img = document.createElement('img');
     img.className = 'cm-lp-image';
     img.src = this.src;
@@ -474,12 +571,12 @@ class ImageWidget extends WidgetType {
     img.referrerPolicy = 'no-referrer';
     return img;
   }
-  // Events on the click-to-load placeholder (or its fallback link) are
-  // the widget's own; a loaded image behaves like a local one (a click
-  // moves the cursor there).
+  // Events on the click-to-load placeholder (or its fallback link), the
+  // embed toolbar / resize handle and media controls are the widget's
+  // own; a click elsewhere moves the cursor there.
   ignoreEvent(e: Event) {
     const t = e.target as Element | null;
-    return !!t?.closest?.('.md-remote-img');
+    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio');
   }
 }
 
@@ -525,6 +622,20 @@ function attachLiveGrid(view: EditorView, wrap: HTMLElement): TableGrid | null {
   const cur = host.current();
   if (!table || !cur || !gridMatches(table, cur.table)) return null;
   return new TableGrid(wrap, host);
+}
+
+/** Live Preview toolbar / drag → one ranged change of the parameter
+ *  run of the embed the widget stands for (one transaction). */
+function commitEmbedPatch(view: EditorView, el: HTMLElement, patch: ParamPatch): void {
+  if (view.state.readOnly) return;
+  let pos: number;
+  try {
+    pos = view.posAtDOM(el);
+  } catch {
+    return;
+  }
+  const change = embedPatchAt(view.state.doc.toString(), pos, patch);
+  if (change) view.dispatch({ changes: change, userEvent: 'input.embed' });
 }
 
 class TableWidget extends WidgetType {
@@ -607,7 +718,7 @@ function widgetFor(w: LPWidget): WidgetType {
   switch (w.kind) {
     case 'checkbox': return new CheckboxWidget(w.checked);
     case 'bullet': return new BulletWidget();
-    case 'image': return new ImageWidget(w.src, w.alt);
+    case 'image': return new ImageWidget(w.src, w.alt, w.embed);
     case 'table': return new TableWidget(w.source);
     case 'mermaid': return new MermaidWidget(w.source);
   }

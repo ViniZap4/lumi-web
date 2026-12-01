@@ -39,6 +39,8 @@ export interface EditorSettings {
   openIn: OpenIn;
   lineNumbers: boolean;
   relativeLineNumbers: boolean;
+  /** Show the line-number gutter in Live Preview too (Source always does). */
+  lineNumbersInLive: boolean;
   lineWrapping: boolean;
   /** Constrain the text column to a readable width. */
   readableWidth: boolean;
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   openIn: 'reading',
   lineNumbers: false,
   relativeLineNumbers: false,
+  lineNumbersInLive: true,
   lineWrapping: true,
   readableWidth: true,
   fontSize: 15,
@@ -219,6 +222,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     openIn: o.openIn === 'editing' || o.openIn === 'reading' ? o.openIn : d.openIn,
     lineNumbers: bool(o.lineNumbers, d.lineNumbers),
     relativeLineNumbers: bool(o.relativeLineNumbers, d.relativeLineNumbers),
+    lineNumbersInLive: bool(o.lineNumbersInLive, d.lineNumbersInLive),
     lineWrapping: bool(o.lineWrapping, d.lineWrapping),
     readableWidth: bool(o.readableWidth, d.readableWidth),
     fontSize: clampInt(o.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, d.fontSize),

@@ -10,9 +10,10 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import { renderBlocks, createDocRenderCache, taskToggle, startsWithTitle } from '../../lib/markdown.ts';
-  import { toggleTaskHeadless, editTableHeadless } from '../../lib/editor-boot.ts';
+  import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
   import { applyTextEdits } from '../../lib/text-diff.ts';
   import type { TableEditRequest } from '../../lib/table-reader.ts';
+  import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
   import { canTogglePublish, isPublished } from '../../lib/publish.ts';
   import { countWords, readingTime } from '../../lib/textstats.ts';
   import MarkdownView from '../../components/MarkdownView.svelte';
@@ -111,6 +112,26 @@
     });
   }
 
+  /** Embed size / alignment from the reader (LFM 1.1 §3.14): the same
+   *  headless live session as task toggles applies one ranged change of
+   *  the parameter run. The page updates at once; a failure reverts it. */
+  async function editEmbedFromReader(raw: string, occurrence: number, patch: ParamPatch): Promise<void> {
+    const vid = vaults.selectedID;
+    const id = notes.selectedID;
+    const body = notes.content?.body ?? '';
+    if (!vid || !id || books.isReadOnly(vid)) return;
+    const ch = planEmbedPatch(body, raw, occurrence, patch);
+    if (!ch) return;
+    notes.applyLocalBody(id, body.slice(0, ch.from) + ch.insert + body.slice(ch.to));
+    const r = await editHeadless(vid, id, (text) => planEmbedPatch(text, raw, occurrence, patch), 'Mídia não encontrada (a nota mudou?).');
+    if ('error' in r) {
+      if (notes.selectedID === id) notes.applyLocalBody(id, body);
+      ws.flash(r.error, 'warn');
+    } else if (notes.selectedID === id) {
+      notes.applyLocalBody(id, r.text);
+    }
+  }
+
   function zoomOnDblClick(e: MouseEvent): void {
     if (pn.multi && !(e.target as Element).closest('button, input')) pn.toggleZoom(pn.primaryLeaf);
   }
@@ -152,7 +173,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={notes.content?.body ?? ''} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={notes.content?.body ?? ''} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
 </article>
 
 <style>

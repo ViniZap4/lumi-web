@@ -6,6 +6,7 @@ import { installYankFlash } from './yank-flash.ts';
 import { installVimUndo } from './editor-undo.ts';
 import { motionAllowed } from './motion.ts';
 import { zen } from './zen.svelte.ts';
+import { openCmdline } from './cmdline.ts';
 
 /** Per-editor ex handlers. Vim ex commands are registered once on
  *  the global Vim singleton; each dispatches to the editor it ran in
@@ -64,6 +65,8 @@ export function registerVimEx(): void {
   Vim.defineEx('zoom', 'zo', (cm: unknown) => target(cm)?.win('zoom', ''));
   // Modo zen (<leader>z): a per-device shell state, not per editor.
   Vim.defineEx('zen', 'zen', () => zen.toggle());
+  // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.
+  Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });
   // u / Ctrl-r / :undo / :redo → the session's Y.UndoManager.
   installVimUndo();
   // Neovim-style yank highlight (purely visual).

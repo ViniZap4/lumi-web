@@ -243,7 +243,15 @@ describe('the floating explorer is the only navigation', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await waitFor(fx, 'explorer from palette');
     await press('Escape');
-    await press(':');
+    // `Space ;` (`:` is vim only): a leading `;` turns the palette into
+    // the command line.
+    await press(' ');
+    const pal = await waitFor(() => target.querySelector<HTMLInputElement>('[data-testid="palette"] input'), 'palette');
+    pal.value = ';';
+    pal.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(target.querySelector('[data-testid="palette"] .prompt')?.textContent).toBe(':');
+    expect(pal.value).toBe('');
     const ex = await waitFor(() => target.querySelector<HTMLInputElement>('[data-testid="palette"] input'), 'ex line');
     ex.value = 'explore';
     ex.dispatchEvent(new Event('input', { bubbles: true }));

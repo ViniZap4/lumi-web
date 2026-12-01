@@ -2,6 +2,7 @@
 // of the book shell. One `runAction` table serves the keymap, the
 // legend, the palette, the context menu and the explorer's app keys.
 
+import { setCmdlineOpener } from '../../lib/cmdline.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
@@ -123,6 +124,8 @@ export class CommandController {
   constructor(private readonly ws: Workspace) {}
 
   install(): void {
+    // `Space ;` / `:lumi` from the editor open the command line here.
+    $effect(() => setCmdlineOpener(() => (this.paletteMode = 'command')));
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).
     $effect(() => {
       this.keymap.leader = this.eff.leader;

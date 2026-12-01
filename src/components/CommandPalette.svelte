@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Command palette (space / : / ⌘K): fuzzy over commands and, unless
+  // Command palette (space / ⌘K; space ; = command mode): fuzzy over commands and, unless
   // opened in command mode (`:`), the notes of the book. ↑/↓ or ⌃n/⌃p
   // move, ⏎ runs, Esc closes. The list is capped so a 10k-note book
   // stays instant.
@@ -23,9 +23,19 @@
     /** `:` mode: run the typed line as an ex command (`vsplit plan`).
      *  true = handled (the palette closes). */
     onex?: (line: string) => boolean;
+    /** `Space ;`: a `;` typed first into the search turns the palette
+     *  into lumi's command line (`:` is vim only, owner 2026-12-01). */
+    oncommandmode?: () => void;
     onclose: () => void;
   }
-  const { commands, notes = [], commandMode = false, onnote, onex, onclose }: Props = $props();
+  const { commands, notes = [], commandMode = false, onnote, onex, oncommandmode, onclose }: Props = $props();
+
+  function onInput(): void {
+    if (!commandMode && query === ';' && oncommandmode) {
+      query = '';
+      oncommandmode();
+    }
+  }
 
   type Item =
     | { kind: 'cmd'; key: string; title: string; detail?: string; cmd: PaletteCommand }
@@ -173,6 +183,7 @@
         aria-controls="palette-list"
         aria-activedescendant={items[cursor] ? `pal-${cursor}` : undefined}
         bind:value={query}
+        oninput={onInput}
         autocomplete="off"
         spellcheck="false"
       />

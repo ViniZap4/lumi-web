@@ -51,12 +51,12 @@ describe('ShellKeymap', () => {
 
   it('explorer file keys', () => {
     const { feed } = keymap();
-    const kinds = ['a', 'r', 'd', 'y', 'p', '.', '/', 'n', 'N', 'R', 'H', 'L', '~', '-', '?', ':', ' ', '[', ']', 'i', 'e', 'q', 'G', 'l', 'h', ','].map(
+    const kinds = ['a', 'r', 'd', 'y', 'p', '.', '/', 'n', 'N', 'R', 'H', 'L', '~', '-', '?', ' ', '[', ']', 'i', 'e', 'q', 'G', 'l', 'h', ','].map(
       (k) => feed(k)?.kind,
     );
     expect(kinds).toEqual([
       'create', 'rename', 'delete', 'yank', 'paste', 'toggleHidden', 'filter', 'nextMatch', 'prevMatch', 'refresh',
-      'historyBack', 'historyForward', 'home', 'parent', 'help', 'command', 'palette', 'prevBook', 'nextBook',
+      'historyBack', 'historyForward', 'home', 'parent', 'help', 'palette', 'prevBook', 'nextBook',
       'edit', 'edit', 'clearOrBack', 'bottom', 'open', 'parent', 'settings',
     ]);
   });

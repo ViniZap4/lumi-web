@@ -57,7 +57,7 @@ describe('keyLabel', () => {
     expect(keyLabel('u ⌃r', false)).toBe('u Ctrl+r');
     expect(keyLabel('↑ ↓ ⌃n ⌃p', false)).toBe('↑ ↓ Ctrl+n Ctrl+p');
     expect(keyLabel('⌘-click link', false)).toBe('Ctrl+click link');
-    expect(keyLabel('space  :  ⌘K', false)).toBe('space  :  Ctrl+K');
+    expect(keyLabel('space  ⌘K', false)).toBe('space  Ctrl+K');
     expect(keyLabel('Rendered preview (⌘⌥P, :preview split)', false)).toBe('Rendered preview (Ctrl+Alt+P, :preview split)');
     expect(keyLabel('gg G', false)).toBe('gg G');
     expect(modName(false)).toBe('Ctrl');
@@ -72,7 +72,7 @@ describe('keyLabel', () => {
     const pc = flat(false);
     expect(pc.join(' ')).not.toContain('Ctrl+,');
     expect(pc).toContain('g1–9');
-    expect(pc).toContain('space  :  Ctrl+K');
+    expect(pc).toContain('space  Ctrl+K');
     expect(pc.join(' ')).not.toMatch(/[⌘⌃⌥⇧]/);
   });
 });

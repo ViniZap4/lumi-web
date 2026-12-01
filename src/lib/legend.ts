@@ -379,7 +379,7 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
         { keys: '?', label: 'keys', do: 'shell:help' },
         { keys: 'F', label: 'hints', do: 'app:hints', tip: 'Label everything clickable; type a label to click it' },
         { keys: 'H L', label: 'history', do: 'shell:historyBack' },
-        { keys: ':', label: 'command', do: 'shell:command' },
+        { keys: 'space ;', label: 'command', do: 'shell:command', tip: 'Space ; — lumi command line (: is vim only)' },
         { keys: 'R', label: 'refresh', do: 'shell:refresh' },
         { keys: ',', label: 'settings', do: 'shell:settings' },
       ];
@@ -403,7 +403,7 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
       { keys: 'a r', label: 'new/rename', do: 'shell:rename', tip: 'a: new note, r: rename / move — in the explorer' },
       { keys: 'gb', label: 'books', do: 'app:books' },
       { keys: '⌘E', label: 'edit', do: 'shell:edit' },
-      { keys: ':', label: 'command', do: 'shell:command' },
+      { keys: 'space ;', label: 'command', do: 'shell:command', tip: 'Space ; — lumi command line (: is vim only)' },
       { keys: '[ ]', label: 'prev/next book', do: 'shell:nextBook' },
       { keys: ',', label: 'settings', do: 'shell:settings' },
     ];

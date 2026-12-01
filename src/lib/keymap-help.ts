@@ -138,7 +138,8 @@ export const KEYMAP: readonly KeymapSection[] = [
   {
     title: 'App',
     rows: [
-      ['space  :  ⌘K', 'command palette'],
+      ['space  ⌘K', 'command palette'],
+      ['space ;', 'command line (: is vim only)'],
       [',', 'settings'],
       ['?', 'this help'],
       ['⟨leader⟩z  :zen', 'Modo zen: no bars; point at the top-left corner to reveal'],

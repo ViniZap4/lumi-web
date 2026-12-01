@@ -4,7 +4,7 @@
 // Mirrors the Apple client's ShellKeymap (LumiKit/Explorer) so the two
 // clients share one muscle memory: j/k/h/l, gg/G, ⌃d/⌃u, counts (5j),
 // H/L folder history, / filter with n/N, a/r/d/y/p file ops, `.`
-// hidden, zp preview, R refresh, i/e edit, q/Esc back, space/: palette,
+// hidden, zp preview, R refresh, i/e edit, q/Esc back, space palette, space ; command line,
 // ? help, [ ] books, g1–g9 / ⌃⌘1–9 books, gb book picker, gh/zh/~ root.
 //
 // Pure and DOM-free: the view feeds keydowns, gets an action back and
@@ -195,7 +195,6 @@ export class ShellKeymap {
       case 'H': this.count = null; return { kind: 'historyBack' };
       case 'L': this.count = null; return { kind: 'historyForward' };
       case '~': this.count = null; return { kind: 'home' };
-      case ':': this.count = null; return { kind: 'command' };
       case ' ': this.count = null; return { kind: 'palette' };
       case '?': this.count = null; return { kind: 'help' };
       case ',': this.count = null; return { kind: 'settings' };

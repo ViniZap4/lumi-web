@@ -120,6 +120,7 @@
       notes={notes.list}
       commandMode={cmd.paletteMode === 'command'}
       onex={cmd.runExLine}
+      oncommandmode={() => (cmd.paletteMode = 'command')}
       onnote={(id) => ws.openNote(id)}
       onclose={() => { cmd.paletteMode = null; }}
     />

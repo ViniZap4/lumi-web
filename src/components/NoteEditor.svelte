@@ -30,6 +30,10 @@
   import type { EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
+  import { openCmdline, spaceChordStep } from '../lib/cmdline.ts';
+  import { CHORD_TIMEOUT_MS } from '../lib/shell-keymap.ts';
+  let spaceArmed = false;
+  let spaceTimer: ReturnType<typeof setTimeout> | undefined;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
   import { livePreview, noteLinkHandler } from '../lib/live-preview.ts';
@@ -249,6 +253,33 @@
             if (l && onfollow) {
               e.preventDefault();
               onfollow(l, 'current');
+              return true;
+            }
+          }
+          // `Space ;` = lumi's command line while the vim leader is not
+          // Space (owner 2026-12-01; with leader Space, `<leader>;` maps it).
+          if (eff.leader !== '<Space>') {
+            const step = spaceChordStep(spaceArmed, leaderKeyName(e));
+            if (step === 'cmdline' || step === 'replay') {
+              spaceArmed = false;
+              clearTimeout(spaceTimer);
+              if (step === 'cmdline') {
+                e.preventDefault();
+                e.stopPropagation();
+                openCmdline();
+                return true;
+              }
+              Vim.handleKey(cm, '<Space>', 'user');
+            } else if (step === 'arm' && normalIdle(cm)) {
+              e.preventDefault();
+              e.stopPropagation();
+              spaceArmed = true;
+              spaceTimer = setTimeout(() => {
+                if (!spaceArmed) return;
+                spaceArmed = false;
+                const c = getCM(v);
+                if (c) Vim.handleKey(c, '<Space>', 'user');
+              }, CHORD_TIMEOUT_MS);
               return true;
             }
           }

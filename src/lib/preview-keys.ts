@@ -39,6 +39,7 @@ const MAX_COUNT = 9999;
 export class PreviewKeymap {
   private prefix: 'g' | '[' | ']' | null = null;
   private prefixAt = 0;
+  private spaceAt = -Infinity;
   private count: number | null = null;
 
   constructor(private now: () => number = Date.now) {}
@@ -111,7 +112,14 @@ export class PreviewKeymap {
       case 'k': return { kind: 'scroll', unit: 'line', n: -this.takeCount() };
       case 'd': return { kind: 'scroll', unit: 'half', n: this.takeCount() };
       case 'u': return { kind: 'scroll', unit: 'half', n: -this.takeCount() };
-      case ' ': return { kind: 'scroll', unit: 'page', n: e.shiftKey ? -1 : 1 };
+      case ' ':
+        // Space still pages here; a `;` right after it is `Space ;`,
+        // lumi's command line (`:` is vim only, owner 2026-12-01).
+        this.spaceAt = this.now();
+        return { kind: 'scroll', unit: 'page', n: e.shiftKey ? -1 : 1 };
+      case ';':
+        if (this.now() - this.spaceAt < PREVIEW_CHORD_MS) { this.count = null; this.spaceAt = -Infinity; return { kind: 'command' }; }
+        break;
       case 'b': this.count = null; return { kind: 'scroll', unit: 'page', n: -1 };
       case 'G': this.count = null; return { kind: 'bottom' };
       case '}': return { kind: 'heading', dir: 1, n: this.takeCount() };
@@ -126,7 +134,6 @@ export class PreviewKeymap {
       case 'e':
       case 'i': this.count = null; return { kind: 'back' };
       case '?': this.count = null; return { kind: 'help' };
-      case ':': this.count = null; return { kind: 'command' };
       case 'K': this.count = null; return { kind: 'hover' };
       case '-': this.count = null; return { kind: 'floatExplorer' };
     }

@@ -12,10 +12,9 @@
 // commands do nothing.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { Prec, type EditorState, type Extension } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import type { Annotation, EditorState } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 import { cellAt, moveCell, parseTable, planCommand, type TableCommand, type TableModel, type TablePlan } from './table-ops.ts';
-import { undoUnit } from './undo-unit.ts';
 
 /** The table at a position. Nested (in a list item or blockquote):
  *  no table features there, and no model. */
@@ -67,11 +66,15 @@ export function shiftPlan(plan: TablePlan, base: number): TablePlan {
 }
 
 /** Dispatch a planned gesture as one transaction and one undo unit. */
-export function dispatchTablePlan(view: EditorView, plan: TablePlan, o: { unit?: object; select?: boolean; userEvent?: string } = {}): void {
+/** Wraps an undo unit in the editor's `undoUnit` annotation (passed in
+ *  by the eager caller, so this lazy module never imports editor code). */
+export type Annotate = (unit: object) => Annotation<object>;
+
+export function dispatchTablePlan(view: EditorView, plan: TablePlan, annotate: Annotate, o: { unit?: object; select?: boolean; userEvent?: string } = {}): void {
   view.dispatch({
     changes: plan.edits,
     selection: o.select !== false && plan.cursor ? { anchor: plan.cursor.pos } : undefined,
-    annotations: undoUnit.of(o.unit ?? {}),
+    annotations: annotate(o.unit ?? {}),
     userEvent: o.userEvent ?? 'input.table',
     scrollIntoView: o.select !== false,
   });
@@ -90,13 +93,13 @@ function here(view: EditorView): { local: NonNullable<ReturnType<typeof localTab
 
 /** Run a table command at the cursor. False: not in an editable table
  *  (nothing happens). */
-export function runTableCommand(view: EditorView, cmd: TableCommand | null): boolean {
+export function runTableCommand(view: EditorView, cmd: TableCommand | null, annotate: Annotate): boolean {
   if (!cmd || view.state.readOnly) return false;
   const h = here(view);
   if (!h) return false;
   const plan = planCommand(h.local.text, h.local.table, h.row, h.col, cmd);
   if (!plan) return true;
-  dispatchTablePlan(view, shiftPlan(plan, h.local.base));
+  dispatchTablePlan(view, shiftPlan(plan, h.local.base), annotate);
   return true;
 }
 
@@ -105,25 +108,12 @@ export function inTable(view: EditorView): boolean {
   return here(view) != null;
 }
 
-function move(view: EditorView, dir: 'next' | 'prev' | 'down'): boolean {
+/** Tab / Shift-Tab / Enter at the cursor (lib/table-keys.ts). */
+export function moveInTable(view: EditorView, dir: 'next' | 'prev' | 'down', annotate: Annotate): boolean {
   if (view.state.readOnly || !view.state.selection.main.empty) return false;
   const h = here(view);
   if (!h) return false;
   const plan = moveCell(h.local.text, h.local.table, h.row, h.col, dir);
-  dispatchTablePlan(view, shiftPlan(plan, h.local.base));
+  dispatchTablePlan(view, shiftPlan(plan, h.local.base), annotate);
   return true;
-}
-
-/**
- * Tab / Shift-Tab / Enter inside a table. `typing(view)` says whether
- * the editor is taking text (always without vim; vim INSERT only), so
- * vim's normal-mode keys are never taken.
- */
-export function tableKeys(typing: (v: EditorView) => boolean): Extension {
-  const when = (dir: 'next' | 'prev' | 'down') => (v: EditorView) => typing(v) && move(v, dir);
-  return Prec.high(keymap.of([
-    { key: 'Tab', run: when('next') },
-    { key: 'Shift-Tab', run: when('prev') },
-    { key: 'Enter', run: when('down') },
-  ]));
 }

@@ -7,8 +7,8 @@ import { installVimUndo } from './editor-undo.ts';
 import { motionAllowed } from './motion.ts';
 import { zen } from './zen.svelte.ts';
 import { openCmdline } from './cmdline.ts';
-import { runTableCommand } from './table-editor.ts';
-import { parseTableEx } from './table-ops.ts';
+import { runTableCommandLazy } from './table-keys.ts';
+import { parseTableEx } from './table-commands.ts';
 import type { EditorView } from '@codemirror/view';
 import { alignArg, embedAt, planParamChange, sizeArg, type ParamPatch } from './embed-edit.ts';
 
@@ -76,7 +76,7 @@ export function registerVimEx(): void {
   // the cursor; nothing outside a table.
   Vim.defineEx('table', 'table', (cm: unknown, p: ExParams) => {
     const v = (cm as { cm6?: EditorView } | null)?.cm6;
-    if (v) runTableCommand(v, parseTableEx(argOf(p)));
+    if (v) runTableCommandLazy(v, parseTableEx(argOf(p)));
   });
   // Embed size / alignment on the cursor's line (LFM 1.1 §3.14):
   // `:imgsize 400|640x360|50%|s|m|l|full|orig`, `:imgalign left|center|right|none`.

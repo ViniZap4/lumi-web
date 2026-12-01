@@ -22,7 +22,7 @@
   import { remoteActivity } from '../lib/remote-activity.svelte.ts';
   import { editorKeymap, vimInsertKeys } from '../lib/editor-keys.ts';
   import { yUndoExtension, yUndoKeymap, yUndo, yRedo } from '../lib/editor-undo.ts';
-  import { tableKeys, inTable, runTableCommand } from '../lib/table-editor.ts';
+  import { tableKeys, inTable, runTableCommandLazy } from '../lib/table-keys.ts';
   import { TABLE_CHORDS } from '../lib/table-commands.ts';
   import { Vim, vim, getCM } from '@replit/codemirror-vim';
   import { yCollab } from 'y-codemirror.next';
@@ -270,7 +270,7 @@
             clearTimeout(spaceTimer);
             e.preventDefault();
             e.stopPropagation();
-            if (k) runTableCommand(v, TABLE_CHORDS[k] ?? null);
+            if (k) runTableCommandLazy(v, TABLE_CHORDS[k] ?? null);
             onvimstate?.({ mode: vimMode, pending: null });
             return true;
           }

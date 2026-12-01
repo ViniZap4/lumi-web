@@ -17,6 +17,7 @@
 //
 // DOM only; no framework. Labels are pt-BR (UI copy).
 
+import '../styles/table-grid.css';
 import { escapeCellText, invertEdits, linesEdits, moveCell, parseTable, planCommand, setCell, TABLE_MENU, type TableCommand, type TableModel, type TablePlan } from './table-ops.ts';
 
 export interface GridHost {

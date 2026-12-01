@@ -16,9 +16,16 @@ import { EditorSession } from './editor-session.svelte.ts';
 import { editorKeymap } from './editor-keys.ts';
 import { installVimUndo, yUndoExtension, yUndoKeymap, yUndo, yRedo } from './editor-undo.ts';
 import { lumiMarkdown } from './markdown-lang.ts';
-import { tableKeys, tableContextAt, runTableCommand, inTable } from './table-editor.ts';
+import { tableContextAt, runTableCommand } from './table-editor.ts';
+import { undoUnit } from './undo-unit.ts';
+import { tableKeys, inTable } from './table-keys.ts';
 import { livePreview, tableGridUndo } from './live-preview.ts';
 import { gridOf } from './table-grid.ts';
+
+/** Let the lazily loaded table modules run. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+}
 import { registerVimEx } from './editor-ex.ts';
 import { TABLE_CHORDS } from './table-commands.ts';
 import { fakeServer, fakeProviderFactory } from '../test/fake-provider.ts';
@@ -104,17 +111,22 @@ describe('Tab / Enter in a table', () => {
     // NORMAL: Tab is not taken by the table.
     expect(inTable(v)).toBe(true);
     press(v.contentDOM, 'Tab');
+    await flush();
     expect(text(v)).toBe(DOC);
     keys(v, 'a');
     press(v.contentDOM, 'Tab');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n\nend');
     // The caret is at the end of `b`.
     expect(text(v).slice(v.state.selection.main.head - 1, v.state.selection.main.head)).toBe('b');
     expect(s.ytext.toString()).toBe(text(v));
     // Tab in the last cell appends a row and lands in it.
     press(v.contentDOM, 'Tab');
+    await flush();
     press(v.contentDOM, 'Tab');
+    await flush();
     press(v.contentDOM, 'Tab');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |\n\nend');
     typeText(v, 'x');
     expect(text(v)).toContain('| x    |     |');
@@ -126,9 +138,11 @@ describe('Tab / Enter in a table', () => {
     const v = mount(s, { vim: false });
     v.dispatch({ selection: { anchor: DOC.indexOf('1 |') + 1 } });
     press(v.contentDOM, 'Enter');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |\n\nend');
     v.dispatch({ selection: { anchor: 5 } });
     press(v.contentDOM, 'Enter');
+    await flush();
     expect(text(v).startsWith('intro\n\n\n|')).toBe(true);
   });
 
@@ -142,7 +156,7 @@ describe('Tab / Enter in a table', () => {
     const q = src.indexOf('q |');
     expect(tableContextAt(v.state, q)?.nested).toBe(true);
     v.dispatch({ selection: { anchor: q } });
-    expect(runTableCommand(v, TABLE_CHORDS.f)).toBe(false);
+    expect(runTableCommand(v, TABLE_CHORDS.f, (u) => undoUnit.of(u))).toBe(false);
     expect(text(v)).toBe(src);
   });
 });
@@ -155,11 +169,13 @@ describe('commands and undo', () => {
     const v = mount(s);
     v.dispatch({ selection: { anchor: DOC.indexOf('1 |') } });
     Vim.handleEx(getCM(v) as never, 'table table.col.add right');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   |     | b   |\n| --- | --- | --- |\n| 1   |     | 2   |\n\nend');
     // A collaborator edits the intro meanwhile.
     peer.ytext.insert(0, 'Hi ');
     expect(text(v).startsWith('Hi intro')).toBe(true);
     Vim.handleEx(getCM(v) as never, 'table table.sort desc');
+    await flush();
     keys(v, 'u');
     keys(v, 'u');
     expect(text(v)).toBe('Hi ' + DOC);
@@ -176,11 +192,13 @@ describe('commands and undo', () => {
     const v = mount(s);
     v.dispatch({ selection: { anchor: DOC.indexOf('1 |') } });
     keys(v, '<F35>|o');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |\n\nend');
     keys(v, 'u');
     expect(text(v)).toBe(DOC);
     v.dispatch({ selection: { anchor: 1 } });
     keys(v, '<F35>|o');
+    await flush();
     expect(text(v)).toBe(DOC);
   });
 });
@@ -209,6 +227,7 @@ describe('Live Preview grid', () => {
     const wrap = liveTable(v);
     const cell = wrap.querySelectorAll('td')[1];
     click(cell);
+    await flush();
     const inp = wrap.querySelector<HTMLInputElement>('input.md-grid-input')!;
     expect(inp).not.toBeNull();
     expect(inp.value).toBe('2');
@@ -236,8 +255,10 @@ describe('Live Preview grid', () => {
     v.dispatch({ selection: { anchor: 0 } });
     const wrap = liveTable(v);
     click(wrap.querySelectorAll('td')[1]);
+    await flush();
     let inp = wrap.querySelector<HTMLInputElement>('input.md-grid-input')!;
     press(inp, 'Tab');
+    await flush();
     expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |\n\nend');
     inp = gridOf(liveTable(v))!.root.querySelector<HTMLInputElement>('input.md-grid-input')!;
     expect(gridOf(liveTable(v))!.editing).toEqual({ row: 2, col: 0 });
@@ -257,6 +278,7 @@ describe('Live Preview grid', () => {
     views.push(v);
     const wrap = liveTable(v);
     click(wrap.querySelector('td')!);
+    await flush();
     expect(wrap.querySelector('input')).toBeNull();
     expect(v.state.selection.main.head).toBe(DOC.indexOf('| a'));
   });

@@ -29,7 +29,7 @@
   import { readOnlyYSync } from '../lib/read-only-sync.ts';
   import { remoteCaretGlide } from '../lib/remote-caret-glide.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
-  import type { EditorSettings } from '../lib/editor-settings.ts';
+  import { suggestionsOn, type EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
   import { openCmdline, openLeader, spaceChordStep } from '../lib/cmdline.ts';
@@ -41,7 +41,7 @@
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
   import { livePreview, noteLinkHandler, tableGridUndo } from '../lib/live-preview.ts';
-  import { linkHelper, insertLink } from '../lib/link-helper.ts';
+  import { linkHelper, insertLink, releaseSuggest, type LinkHelperDeps } from '../lib/link-helper.ts';
   import { relativeLineNumbers } from '../lib/editor-gutter.ts';
   import { countWords, type EditorStats } from '../lib/textstats.ts';
   import { lumiHighlightStyle } from '../lib/editor-highlight.ts';
@@ -111,6 +111,7 @@
   const activeLineC = new Compartment();
   const keysC = new Compartment();
   const langC = new Compartment();
+  const helperC = new Compartment();
   // HTML highlighting inside markdown loads only once a note holds HTML
   // (lib/markdown-lang.ts keeps lang-html out of the editor chunk).
   let htmlWanted = false;
@@ -166,6 +167,12 @@
       : `${Math.round(s.fontSize * 0.93 * 10) / 10}px`;
     return EditorView.theme({ '&': { fontSize: size } });
   }
+  /** Link helper + suggestions; none at all on a read-only session. The
+   *  per-mode setting only decides whether typing opens the popup. */
+  function helperExt(s: EffectiveSettings): Extension {
+    if (session.readOnly) return [];
+    return linkHelper(linkDeps, { activateOnTyping: suggestionsOn(s, s.editMode) });
+  }
   function activeLineExt(s: EffectiveSettings): Extension {
     // The active-line band fights Live Preview's line styling (code
     // blocks, quotes); keep it for Source mode only.
@@ -204,7 +211,7 @@
     const s = eff;
     // Touch every field so the effect tracks them all.
     void [s.vim, s.lineNumbers, s.relativeLineNumbers, s.lineNumbersInLive, s.lineWrapping, s.editMode, s.tabSize, s.fontSize, s.indentWidth, s.indentWithSpaces];
-    void [s.escapeSequences.length, s.mappings.length, s.escapeTimeout, s.vimrc];
+    void [s.escapeSequences.length, s.mappings.length, s.escapeTimeout, s.vimrc, s.suggestSource, s.suggestLive];
     applyVimConfig(Vim, s);
     if (!view) return;
     view.dispatch({
@@ -217,6 +224,7 @@
         fontC.reconfigure(fontExt(s)),
         activeLineC.reconfigure(activeLineExt(s)),
         keysC.reconfigure(baseKeys(s)),
+        helperC.reconfigure(helperExt(s)),
       ],
     });
   });
@@ -241,7 +249,7 @@
         { key: 'Mod-e', run: () => { onexit?.(); return true; } },
         { key: 'Mod-Shift-e', run: () => { ontogglemode?.(); return true; } },
         { key: 'Mod-Enter', run: () => { onexit?.(); return true; } },
-        { key: 'Mod-k', run: (v) => insertLink(v, linkDeps) },
+        { key: 'Mod-k', run: (v) => !session.readOnly && insertLink(v, linkDeps) },
         { key: 'Mod-Alt-p', run: () => { ontogglesplit?.(); return true; } },
       ])),
       // The vim leader (normal/visual) is fed to the engine as a private
@@ -362,7 +370,7 @@
       // After yCollab: peers' carets glide between positions (motion v2).
       remoteCaretGlide((session.provider?.awareness ?? null) as Parameters<typeof remoteCaretGlide>[0]),
       EditorView.updateListener.of(scheduleStats),
-      linkHelper(linkDeps),
+      helperC.of(helperExt(s)),
       noteLinkHandler.of((href, ev) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
         if (onfollow) onfollow({ href, wiki: false, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
@@ -449,7 +457,7 @@
     settings: () => onopensettings?.(),
     toggleMode: () => ontogglemode?.(),
     link: () => {
-      if (view) insertLink(view, linkDeps);
+      if (view && !session.readOnly) insertLink(view, linkDeps);
     },
     split: () => ontogglesplit?.(),
     explore: () => onexplore?.(),
@@ -513,10 +521,24 @@
 
   // ---- link helper + vim state -------------------------------------------
 
-  const linkDeps = {
+  const linkDeps: LinkHelperDeps = {
     notes: () => notes?.() ?? [],
     fromPath: () => notePath?.() ?? '',
     selfID: () => session.noteID,
+    // Book-wide suggestions (SPEC-PARTE2 §13); providers load lazily.
+    suggest: {
+      vaultID: () => session.vaultID,
+      notes: () => notes?.() ?? [],
+      selfID: () => session.noteID,
+      notePath: () => notePath?.() ?? '',
+      languages: () => languages,
+    },
+    /** Typed keys are text: vim INSERT, or vim off. */
+    typing: (v: EditorView) => {
+      if (!eff.vim) return true;
+      const st = getCM(v)?.state.vim as { insertMode?: boolean } | undefined;
+      return !st || !!st.insertMode;
+    },
     /** Leave visual/normal so typing filters the picker. */
     ensureInsert: (v: EditorView, pos: number) => {
       const cm = eff.vim ? getCM(v) : null;
@@ -573,6 +595,7 @@
     if (view) {
       try { view.destroy(); } catch {}
       view = null;
+      releaseSuggest();
     }
   }
 </script>

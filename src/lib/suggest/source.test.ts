@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { describe, it, expect } from 'vitest';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { CompletionContext, type Completion } from '@codemirror/autocomplete';
+import { ensureSyntaxTree } from '@codemirror/language';
+import { lumiMarkdown } from '../markdown-lang.ts';
+import { inputAt, runSuggest, applyItem, langInfos, forgetIndex, type SuggestDeps } from './source.ts';
+import type { NoteSummary } from '../types.ts';
+
+const ext = [lumiMarkdown([])];
+function stateOf(doc: string, pos = doc.length) {
+  const s = EditorState.create({ doc, selection: { anchor: pos }, extensions: ext });
+  ensureSyntaxTree(s, s.doc.length, 5000);
+  return s;
+}
+
+describe('inputAt (editor context)', () => {
+  it('fenced code: the opening line is not code, inner lines are, the closing line is marked', () => {
+    const doc = '```py\nx = 1\n```';
+    expect(inputAt(stateOf(doc, 5), 5, false)).toMatchObject({ before: '```py', inCode: false, closingFence: false });
+    expect(inputAt(stateOf(doc, 9), 9, false).inCode).toBe(true);
+    expect(inputAt(stateOf(doc), doc.length, false)).toMatchObject({ inCode: true, closingFence: true });
+  });
+  it('inline code is code; prose is not', () => {
+    expect(inputAt(stateOf('a `#ta'), 6, false).inCode).toBe(false); // unclosed backtick = text
+    expect(inputAt(stateOf('a `#ta` b', 6), 6, false).inCode).toBe(true);
+  });
+  it('frontmatter: lines above the cursor, null after the closing ---', () => {
+    const doc = '---\ntitle: x\nta\n---\nbody';
+    expect(inputAt(stateOf(doc, 15), 15, false).fmAbove).toEqual(['title: x']);
+    expect(inputAt(stateOf(doc), doc.length, false).fmAbove).toBeNull();
+  });
+});
+
+describe('langInfos', () => {
+  it('uses a valid lowercase token: the name, else an alias', () => {
+    expect(langInfos([{ name: 'C++', alias: ['cpp'] }, { name: 'Common Lisp', alias: ['lisp'] }, { name: 'Bad Name', alias: [] }]).map((l) => l.token)).toEqual(['c++', 'lisp']);
+  });
+});
+
+const note = (id: string, path: string, title: string): NoteSummary => ({ id, vault_id: 'v', path, title, created_at: '', updated_at: '1' });
+function deps(fetched: string[] = []): SuggestDeps {
+  return {
+    vaultID: () => 'v1',
+    notes: () => [note('self', 'me.md', 'Me'), note('road', 'roadmap.md', 'Roadmap')],
+    selfID: () => 'self',
+    notePath: () => 'me.md',
+    languages: () => [{ name: 'Python', alias: ['py'] }],
+    fetch: async (_v, id) => {
+      fetched.push(id);
+      return { body: '# Goals\n## Risks\n#plan', frontmatter: {} };
+    },
+  };
+}
+
+describe('runSuggest', () => {
+  it('[[note# fetches the target once and lists its headings', async () => {
+    forgetIndex();
+    const fetched: string[] = [];
+    const s = stateOf('see [[Roadmap#ri');
+    const r = await runSuggest(new CompletionContext(s, s.doc.length, false), deps(fetched));
+    expect(r!.options.map((o) => o.label)).toEqual(['Risks']);
+    expect(fetched).toContain('road');
+  });
+  it('plain prose loads nothing', async () => {
+    const s = stateOf('just text');
+    expect(await runSuggest(new CompletionContext(s, s.doc.length, false), deps())).toBeNull();
+  });
+  it('code fences list languages', async () => {
+    const s = stateOf('```py');
+    const r = await runSuggest(new CompletionContext(s, s.doc.length, false), deps());
+    expect(r!.options.map((o) => o.label)).toEqual(['python']);
+  });
+});
+
+describe('accepting', () => {
+  it('is ONE transaction with a minimal ranged change, cursor after the insert', async () => {
+    forgetIndex();
+    const doc = '> [!ti] title';
+    const view = new EditorView({ state: EditorState.create({ doc, selection: { anchor: 6 }, extensions: ext }), parent: document.body });
+    const r = (await runSuggest(new CompletionContext(view.state, 6, false), deps()))!;
+    const tip = r.options.find((o) => o.label === 'Dica') as Completion;
+    const trs: { changes: string[] }[] = [];
+    const orig = view.dispatch.bind(view);
+    view.dispatch = ((...a: Parameters<typeof orig>) => {
+      const spec = a[0] as { changes?: { from: number; to: number; insert: string } };
+      trs.push({ changes: spec.changes ? [JSON.stringify(spec.changes)] : [] });
+      return orig(...a);
+    }) as typeof view.dispatch;
+    (tip.apply as (v: EditorView, c: Completion, f: number, t: number) => void)(view, tip, r.from, r.to!);
+    expect(view.state.doc.toString()).toBe('> [!tip] title');
+    expect(trs).toHaveLength(1);
+    expect(trs[0].changes).toEqual([JSON.stringify({ from: 6, to: 6, insert: 'p' })]);
+    expect(view.state.selection.main.head).toBe(8);
+    view.destroy();
+  });
+  it('applyItem with nothing to change only moves the cursor', () => {
+    const view = new EditorView({ state: EditorState.create({ doc: '#tag' }), parent: document.body });
+    applyItem(view, { label: '#tag', kind: 'tag', insert: 'tag' }, 1, 4);
+    expect(view.state.doc.toString()).toBe('#tag');
+    view.destroy();
+  });
+});
+
+describe('index lifetime', () => {
+  it('scheduleForget drops the index after a while unless a query comes back', async () => {
+    const { vi } = await import('vitest');
+    const m = await import('./source.ts');
+    vi.useFakeTimers();
+    try {
+      const fetched: string[] = [];
+      const s = stateOf('[[Roadmap#');
+      await m.runSuggest(new CompletionContext(s, s.doc.length, false), deps(fetched));
+      expect(fetched).toEqual(['road']);
+      m.scheduleForget();
+      vi.advanceTimersByTime(m.FORGET_AFTER_MS + 1);
+      await m.runSuggest(new CompletionContext(s, s.doc.length, false), deps(fetched));
+      expect(fetched).toEqual(['road', 'road']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

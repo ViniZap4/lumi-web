@@ -30,6 +30,16 @@
       <input type="checkbox" class="ui-switch" checked={s.previewSplit} onchange={(e) => editorSettings.update({ previewSplit: checked(e) })} data-testid="preview-split-toggle" />
     </label>
   {/if}
+  {#if show('suggest')}
+    <label class="row">
+      <div class="row-text"><span class="row-title">Sugestões no Source</span><span class="row-desc">While typing in Source, suggest links, headings, tags, callouts, code languages and frontmatter keys. <kbd>Tab</kbd> accepts, <kbd>Esc</kbd> closes.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.suggestSource} onchange={(e) => editorSettings.update({ suggestSource: checked(e) })} data-testid="suggest-source-toggle" />
+    </label>
+    <label class="row">
+      <div class="row-text"><span class="row-title">Sugestões no Live</span><span class="row-desc">The same suggestions in Live Preview. Off: only <kbd>{keyLabel('⌘K')}</kbd> opens the link picker.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.suggestLive} onchange={(e) => editorSettings.update({ suggestLive: checked(e) })} data-testid="suggest-live-toggle" />
+    </label>
+  {/if}
   {#if show('openIn')}
     <div class="row">
       <div class="row-text"><span class="row-title">Opening a note shows</span><span class="row-desc">What <kbd>⏎</kbd> on a note opens.</span></div>

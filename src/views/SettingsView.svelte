@@ -40,6 +40,7 @@
     tabSize: ['editor', 'tab size indent tabstop'],
     prose: ['editor', 'prose font typeface serif sans mono reading'],
     readingWidth: ['editor', 'reading width largura de leitura measure column narrow medium wide full space'],
+    suggest: ['editor', 'sugestões suggestions autocomplete intellisense completion popup tags links callouts source live'],
     density: ['editor', 'density densidade compact comfortable rows explorer list space'],
     vimOn: ['vim', 'vim keybindings mode modal'],
     escape: ['vim', 'escape sequences jj jk kj ff insert esc'],

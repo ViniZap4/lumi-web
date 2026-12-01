@@ -6,6 +6,10 @@
 //   - `insertLink` (⌘/Ctrl-K, vim `:link` / `<leader>l`) starts either
 //     flow: with a selection it becomes `[selection](` + picker
 //   - pasting a URL over a single-line selection makes `[sel](url)`
+//   - the editor suggestions (SPEC-PARTE2 §13: wikilink headings and
+//     embeds, tags, callouts, fence languages, frontmatter) share the
+//     same popup; their providers load lazily from ./suggest/ at the
+//     first line that looks like a trigger
 //
 // Every edit is ONE ranged change over exactly the text being replaced
 // (CRDT client protocol: never replace the document), so y-codemirror
@@ -14,10 +18,12 @@
 import { Prec, type Extension } from '@codemirror/state';
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
 import {
+  acceptCompletion,
   autocompletion,
   closeCompletion,
   completionKeymap,
   completionStatus,
+  moveCompletionSelection,
   startCompletion,
   type Completion,
   type CompletionContext,
@@ -25,6 +31,8 @@ import {
 } from '@codemirror/autocomplete';
 import type { NoteSummary } from './types.ts';
 import { linkCandidates, linkDestination, linkFromPaste, markdownLink, type LinkCandidate } from './links.ts';
+import type { SuggestDeps } from './suggest/source.ts';
+import { SUGGEST_HINT } from './suggest/hint.ts';
 
 export interface LinkHelperDeps {
   notes: () => readonly NoteSummary[];
@@ -34,14 +42,36 @@ export interface LinkHelperDeps {
   /** Put the editor in a state where typing inserts at `pos` (vim:
    *  leave visual/normal mode). Optional. */
   ensureInsert?: (view: EditorView, pos: number) => void;
+  /** Book-wide suggestions (tags, headings, …); absent = links only. */
+  suggest?: SuggestDeps;
+  /** False while typed keys are not text (vim NORMAL/VISUAL): nothing
+   *  opens by itself then. */
+  typing?: (view: EditorView) => boolean;
+}
+
+export interface LinkHelperOptions {
+  /** Open the popup while typing (the per-mode "Sugestões" setting).
+   *  Off: only ⌘K / `:link` / Ctrl-Space open it. Default on. */
+  activateOnTyping?: boolean;
 }
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
-const WIKI_RE = /\[\[[^\]\n]{0,120}$/;
+// `[[target#…` (headings), `[[…|alias` and `![[` (embeds) belong to
+// the suggestion providers: they stay wikilinks.
+const WIKI_RE = /\[\[[^\]\n#|]{0,120}$/;
 const DEST_RE = /\[([^\]\n]{0,200})\]\(([^)\s]{0,200})$/;
 
 function option(c: LinkCandidate, apply: Completion['apply']): Completion {
-  return { label: c.title, detail: c.folder ? c.folder + '/' : '/', type: 'text', apply, boost: 0 };
+  return { label: c.title, detail: c.folder ? c.folder + '/' : '/', type: 'note', apply, boost: 0 };
+}
+
+/** With an empty query the most recently updated notes come first. */
+function candidates(deps: LinkHelperDeps, q: string): LinkCandidate[] {
+  const notes = deps.notes();
+  const cands = linkCandidates(notes, q, { excludeID: deps.selfID(), limit: q.trim() ? 40 : 100000 });
+  if (q.trim()) return cands;
+  const at = new Map(notes.map((n) => [n.id, n.updated_at ?? '']));
+  return cands.sort((a, b) => (at.get(b.id) ?? '').localeCompare(at.get(a.id) ?? '')).slice(0, 40);
 }
 
 /** Change for a `[[query` trigger: replaces `[[query` (+ `]]`). */
@@ -74,10 +104,11 @@ export function destTriggerChange(
 
 export function linkCompletionSource(deps: LinkHelperDeps) {
   return (ctx: CompletionContext): CompletionResult | null => {
+    if (!ctx.explicit && ctx.view && deps.typing && !deps.typing(ctx.view)) return null;
     const wiki = ctx.matchBefore(WIKI_RE);
-    if (wiki) {
+    if (wiki && !(wiki.from > 0 && ctx.state.sliceDoc(wiki.from - 1, wiki.from) === '!')) {
       const q = wiki.text.slice(2);
-      const cands = linkCandidates(deps.notes(), q, { excludeID: deps.selfID(), limit: 40 });
+      const cands = candidates(deps, q);
       if (cands.length === 0) return null;
       return {
         from: wiki.from + 2,
@@ -99,7 +130,7 @@ export function linkCompletionSource(deps: LinkHelperDeps) {
       const linkFrom = dest.from;
       if (linkFrom > 0 && ctx.state.sliceDoc(linkFrom - 1, linkFrom) === '!') return null; // image
       const queryFrom = ctx.pos - q.length;
-      const cands = linkCandidates(deps.notes(), q.replace(/%20/g, ' '), { excludeID: deps.selfID(), limit: 40 });
+      const cands = candidates(deps, q.replace(/%20/g, ' '));
       if (cands.length === 0) return null;
       return {
         from: queryFrom,
@@ -113,6 +144,33 @@ export function linkCompletionSource(deps: LinkHelperDeps) {
       };
     }
     return null;
+  };
+}
+
+type SuggestModule = typeof import('./suggest/source.ts');
+let suggestMod: Promise<SuggestModule> | null = null;
+/** The providers chunk (loaded once, at the first trigger). */
+export function loadSuggest(): Promise<SuggestModule> {
+  suggestMod ??= import('./suggest/source.ts');
+  return suggestMod;
+}
+
+/** An editor closed: the book index is dropped unless one reopens. */
+export function releaseSuggest(): void {
+  void suggestMod?.then((m) => m.scheduleForget());
+}
+
+/** Book-wide suggestions: a cheap trigger test, then the lazy chunk. */
+export function suggestCompletionSource(deps: LinkHelperDeps) {
+  return (ctx: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> => {
+    const s = deps.suggest;
+    if (!s) return null;
+    if (!ctx.explicit && ctx.view && deps.typing && !deps.typing(ctx.view)) return null;
+    const line = ctx.state.doc.lineAt(ctx.pos);
+    const before = line.text.slice(0, ctx.pos - line.from);
+    const fm = line.number > 1 && ctx.state.doc.line(1).text.trimEnd() === '---';
+    if (!fm && !SUGGEST_HINT.test(before)) return null;
+    return loadSuggest().then((m) => (ctx.aborted ? null : m.runSuggest(ctx, s)));
   };
 }
 
@@ -178,15 +236,32 @@ export const completionEscape: KeyBinding = {
   },
 };
 
-/** The editor extension: completion (link sources only) + paste. */
-export function linkHelper(deps: LinkHelperDeps): Extension {
+/** Popup keys (only while it is open; each returns false otherwise, so
+ *  vim's Ctrl-n/Ctrl-p, Tab indent and Esc behave as usual). */
+export const suggestKeys: readonly KeyBinding[] = [
+  completionEscape,
+  ...completionKeymap.filter((b) => b.key !== 'Escape'),
+  { key: 'Ctrl-n', run: moveCompletionSelection(true) },
+  { key: 'Ctrl-p', run: moveCompletionSelection(false) },
+  { key: 'Tab', run: acceptCompletion },
+];
+
+/** Kind glyphs (SPEC-PARTE2 §13: kind icon + label + dim detail). */
+const KIND_ICONS: Record<string, string> = {
+  note: '¶', heading: 'H', block: '^', media: '▣', tag: '#', callout: '!', lang: '{}', key: ':',
+};
+
+/** The editor extension: completion (links + suggestions) + paste. */
+export function linkHelper(deps: LinkHelperDeps, opts: LinkHelperOptions = {}): Extension {
   return [
-    Prec.highest(keymap.of([completionEscape, ...completionKeymap.filter((b) => b.key !== 'Escape')])),
+    Prec.highest(keymap.of(suggestKeys)),
     autocompletion({
       defaultKeymap: false,
-      override: [linkCompletionSource(deps)],
-      activateOnTyping: true,
-      icons: false,
+      override: [linkCompletionSource(deps), suggestCompletionSource(deps)],
+      activateOnTyping: opts.activateOnTyping ?? true,
+      // SPEC-PARTE2 §13: the query is debounced ≤ 30 ms.
+      activateOnTypingDelay: 30,
+      icons: true,
       closeOnBlur: true,
       maxRenderedOptions: 40,
     }),
@@ -201,9 +276,22 @@ export function linkHelper(deps: LinkHelperDeps): Extension {
         fontFamily: 'var(--font-ui)',
         fontSize: '13px',
       },
-      '.cm-tooltip.cm-tooltip-autocomplete > ul': { maxHeight: '18em', fontFamily: 'inherit' },
+      // At most 8 rows visible (SPEC-PARTE2 §13).
+      '.cm-tooltip.cm-tooltip-autocomplete > ul': { maxHeight: 'calc(8 * 26px)', fontFamily: 'inherit' },
+      '.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section': {
+        padding: '4px 8px 2px',
+        border: 'none',
+        color: 'var(--color-text-dim)',
+        fontSize: '11px',
+      },
+      '.cm-completionIcon': { width: '1.2em', opacity: '1', color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', fontSize: '11px', textAlign: 'center', padding: '0' },
+      ...Object.fromEntries(Object.entries(KIND_ICONS).map(([k, g]) => [`.cm-completionIcon-${k}:after`, { content: JSON.stringify(g) }])),
       '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
         padding: '4px 8px',
+        height: '26px',
+        boxSizing: 'border-box',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
         borderRadius: '5px',
         display: 'flex',
         gap: '10px',

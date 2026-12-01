@@ -12,7 +12,9 @@
   import { renderBlocks, startsWithTitle, taskToggle, createDocRenderCache } from '../lib/markdown.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { acquireEditorSession, editorPool, toggleTaskHeadless } from '../lib/editor-boot.ts';
+  import { acquireEditorSession, editorPool, toggleTaskHeadless, editTableHeadless } from '../lib/editor-boot.ts';
+  import { applyTextEdits } from '../lib/text-diff.ts';
+  import type { TableEditRequest } from '../lib/table-reader.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { focusPane } from '../lib/view-focus.ts';
   import { keyLabel } from '../lib/platform.ts';
@@ -250,6 +252,21 @@
     content = { ...content, body: 'error' in r ? before : r.text };
   }
 
+  /** Grid edits from the reader (see NoteReader.editTableFromReader). */
+  let tableWrites = 0;
+  function editTable(req: TableEditRequest): void {
+    if (!content || books.isReadOnly(p.vaultID)) return;
+    const before = content.body;
+    const note = p.leaf.note;
+    content = { ...content, body: applyTextEdits(before, req.edits) };
+    tableWrites++;
+    void editTableHeadless(p.vaultID, note, req).then((r) => {
+      tableWrites--;
+      if (!content || content.id !== note || tableWrites > 0) return;
+      content = { ...content, body: 'error' in r ? before : r.text };
+    });
+  }
+
   function setMode(m: 'live' | 'source'): void {
     editorSettings.update({ editMode: m });
   }
@@ -384,7 +401,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} />
+          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} />
         </article>
       {/if}
     </div>

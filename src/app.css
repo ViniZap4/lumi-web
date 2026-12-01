@@ -923,6 +923,88 @@ details.md-callout[open] > summary::after { transform: rotate(90deg); }
 }
 .md-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--color-primary) 3.5%, transparent); }
 .md-table tbody tr:hover td { background: color-mix(in srgb, var(--color-primary) 7%, transparent); }
+
+/* Tables edited on the grid (lib/table-grid.ts): Live Preview and the
+   reader when the book is writable. The active cell holds an input over
+   its source; a ⋯ handle and a small menu carry the row/column/sort
+   commands. Motion: none beyond the input's focus ring. */
+.md-grid { position: relative; }
+.md-grid .md-table th,
+.md-grid .md-table td { cursor: text; }
+.md-grid .md-table .md-grid-active {
+  padding: 0;
+  box-shadow: inset 0 0 0 2px var(--accent-line, var(--color-primary));
+  background: var(--color-background);
+}
+.md-grid-input {
+  display: block;
+  width: 100%;
+  min-width: 6ch;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  padding: 0.55em 0.95em;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: transparent;
+  outline: none;
+}
+.md-grid-handle {
+  position: absolute;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs, 4px);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-dim, var(--color-text));
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-background));
+  cursor: pointer;
+  opacity: 0.85;
+}
+.md-grid-handle:hover { opacity: 1; }
+.md-grid-handle[hidden] { display: none; }
+.md-grid-menu {
+  position: absolute;
+  z-index: 20;
+  min-width: 15rem;
+  padding: 4px;
+  border: 1px solid var(--md-rule);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-1, var(--color-background));
+  box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18));
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+.md-grid-menu-group {
+  padding: 6px 8px 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-dim, var(--color-text));
+  opacity: 0.8;
+}
+.md-grid-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-xs, 4px);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+.md-grid-menu-item:hover,
+.md-grid-menu-item:focus-visible { background: color-mix(in srgb, var(--color-primary) 12%, transparent); outline: none; }
+.md-grid-menu-item kbd { font-size: 0.75rem; opacity: 0.65; }
 .md-table td code { white-space: nowrap; }
 
 /* Rules, media, footnotes, keys, definitions. */

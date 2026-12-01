@@ -21,7 +21,9 @@
   import { remoteFlash, observeRemoteEdits } from '../lib/remote-flash.ts';
   import { remoteActivity } from '../lib/remote-activity.svelte.ts';
   import { editorKeymap, vimInsertKeys } from '../lib/editor-keys.ts';
-  import { yUndoExtension, yUndoKeymap } from '../lib/editor-undo.ts';
+  import { yUndoExtension, yUndoKeymap, yUndo, yRedo } from '../lib/editor-undo.ts';
+  import { tableKeys, inTable, runTableCommand } from '../lib/table-editor.ts';
+  import { TABLE_CHORDS } from '../lib/table-commands.ts';
   import { Vim, vim, getCM } from '@replit/codemirror-vim';
   import { yCollab } from 'y-codemirror.next';
   import { readOnlyYSync } from '../lib/read-only-sync.ts';
@@ -34,9 +36,11 @@
   import { CHORD_TIMEOUT_MS } from '../lib/shell-keymap.ts';
   let spaceArmed = false;
   let spaceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** `Space |` was typed in a table: the next key is a table command. */
+  let tableArmed = false;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler } from '../lib/live-preview.ts';
+  import { livePreview, noteLinkHandler, tableGridUndo } from '../lib/live-preview.ts';
   import { linkHelper, insertLink } from '../lib/link-helper.ts';
   import { relativeLineNumbers } from '../lib/editor-gutter.ts';
   import { countWords, type EditorStats } from '../lib/textstats.ts';
@@ -256,6 +260,29 @@
               return true;
             }
           }
+          // `Space | <key>` (SPEC-KEYMAP §4.2) while the vim leader is not
+          // Space (with leader Space, the `<leader>|…` maps do it).
+          if (tableArmed) {
+            const k = leaderKeyName(e);
+            if (!k && e.key !== 'Escape') return false; // a lone modifier
+            tableArmed = false;
+            clearTimeout(spaceTimer);
+            e.preventDefault();
+            e.stopPropagation();
+            if (k) runTableCommand(v, TABLE_CHORDS[k] ?? null);
+            onvimstate?.({ mode: vimMode, pending: null });
+            return true;
+          }
+          if (eff.leader !== '<Space>' && spaceArmed && leaderKeyName(e) === '|' && inTable(v)) {
+            spaceArmed = false;
+            tableArmed = true;
+            clearTimeout(spaceTimer);
+            spaceTimer = setTimeout(() => { tableArmed = false; onvimstate?.({ mode: vimMode, pending: null }); }, CHORD_TIMEOUT_MS);
+            e.preventDefault();
+            e.stopPropagation();
+            onvimstate?.({ mode: vimMode, pending: `${eff.leader}|` });
+            return true;
+          }
           // `Space ;` = lumi's command line while the vim leader is not
           // Space (owner 2026-12-01; with leader Space, `<leader>;` maps it).
           if (eff.leader !== '<Space>') {
@@ -310,6 +337,10 @@
       // Fold placeholders for vim zc/zo/za (headings, lists, code).
       codeFolding({ placeholderText: '⋯' }),
       keysC.of(baseKeys(s)),
+      // Tab / Shift-Tab / Enter inside a table (typing only: vim INSERT,
+      // or always without vim) move between cells and re-align.
+      tableKeys((v) => !eff.vim || !!(getCM(v)?.state.vim as { insertMode?: boolean } | undefined)?.insertMode),
+      ...(session.readOnly ? [] : [tableGridUndo.of((v, redo) => (redo ? yRedo(v) : yUndo(v)))]),
       langC.of(lumiMarkdown(languages)),
       EditorView.updateListener.of((u) => {
         if (htmlWanted || !u.docChanged) return;

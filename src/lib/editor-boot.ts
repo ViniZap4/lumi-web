@@ -177,20 +177,39 @@ function waitSettled(s: EditorSession): Promise<void> {
 const TOGGLE_JOIN_MS = 8_000;
 
 /**
- * Toggle task `index` of a note that is NOT open in the editor: join
+ * Apply a planned ranged edit to a note from the reader. When a pane
+ * has the note open, its live session takes the edit; otherwise join
  * the note's live doc headless (empty doc, wait for the server's
- * SyncStep2 — CRDT client protocol §2), locate the marker in the
- * *current* CRDT text and apply a single-character ranged change in
- * one transaction. Returns the new text, or an error string.
+ * SyncStep2 — CRDT client protocol §2). `plan` runs on the *current*
+ * CRDT text and returns disjoint edits (one transaction), null when the
+ * target is gone, or an error message. Returns the new text.
  */
-export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number): Promise<{ text: string } | { error: string }> {
-  // Viewer / mirror book: a task toggle is an edit — never mint a ticket.
+export async function editHeadless(
+  vaultID: string,
+  noteID: string,
+  plan: (text: string) => Array<{ from: number; to: number; insert: string }> | null | string,
+  missing = 'A nota mudou: tente de novo.',
+): Promise<{ text: string } | { error: string }> {
+  // Viewer / mirror book: an edit — never mint a ticket.
   if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
-  const { taskToggle } = await import('./markdown.ts');
+  const apply = (s: EditorSession): { text: string } | { error: string } => {
+    const edits = plan(s.ytext.toString());
+    if (typeof edits === 'string') return { error: edits };
+    if (!edits) return { error: missing };
+    s.ydoc.transact(() => {
+      for (const e of [...edits].sort((a, b) => b.from - a.from)) {
+        if (e.to > e.from) s.ytext.delete(e.from, e.to - e.from);
+        if (e.insert) s.ytext.insert(e.from, e.insert);
+      }
+    });
+    return { text: s.ytext.toString() };
+  };
+  const live = editorPool.peek(vaultID, noteID);
+  if (live && live.editable && !live.isDestroyed) return apply(live);
   const Ctor = await loadEditorSession();
-  const plan = await planSession(vaultID, noteID, { headless: true });
-  if (typeof plan === 'string') return { error: plan };
-  const s = startSession(Ctor, plan);
+  const p = await planSession(vaultID, noteID, { headless: true });
+  if (typeof p === 'string') return { error: p };
+  const s = startSession(Ctor, p);
   try {
     const started = Date.now();
     while (!s.editable && !s.stopped && !s.isDestroyed && Date.now() - started < TOGGLE_JOIN_MS) {
@@ -198,23 +217,41 @@ export async function toggleTaskHeadless(vaultID: string, noteID: string, index:
     }
     if (!s.editable || s.isDestroyed) return { error: 'Sem conexão com o editor ao vivo — tente de novo.' };
     if (s.emptyAtSync) return { error: 'Abra a nota no editor para inicializar a edição ao vivo.' };
-    const change = taskToggle(s.ytext.toString(), index);
-    if (!change) return { error: 'Tarefa não encontrada (a nota mudou?).' };
-    s.ydoc.transact(() => {
-      s.ytext.delete(change.from, change.to - change.from);
-      s.ytext.insert(change.from, change.insert);
-    });
-    const text = s.ytext.toString();
+    const r = apply(s);
+    if ('error' in r) return r;
     // Let the update reach the server (or the offline replica).
     const sent = Date.now();
     while (s.unsent && !s.isDestroyed && Date.now() - sent < 4_000) {
       if (s.liveSynced) void s.confirmNow();
       await new Promise((r) => setTimeout(r, 150));
     }
-    return { text };
+    return r;
   } finally {
     s.destroy();
   }
+}
+
+/** Toggle task `index` of a note from the reader: a single-character
+ *  ranged change in one transaction (editHeadless). */
+export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number): Promise<{ text: string } | { error: string }> {
+  const { taskToggle } = await import('./markdown.ts');
+  return editHeadless(vaultID, noteID, (text) => {
+    const c = taskToggle(text, index);
+    return c ? [c] : null;
+  }, 'Tarefa não encontrada (a nota mudou?).');
+}
+
+let tableChain: Promise<unknown> = Promise.resolve();
+
+/** Table edits from the reader, one after the other (lib/table-reader.ts). */
+export function editTableHeadless(vaultID: string, noteID: string, req: import('./table-reader.ts').TableEditRequest): Promise<{ text: string } | { error: string }> {
+  const run = async () => {
+    const { planOnText } = await import('./table-reader.ts');
+    return editHeadless(vaultID, noteID, (text) => planOnText(text, req), 'A tabela mudou: tente de novo.');
+  };
+  const next = tableChain.then(run, run);
+  tableChain = next.catch(() => {});
+  return next;
 }
 
 // ---- shared sessions for panes -------------------------------------------------

@@ -10,7 +10,9 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import { renderBlocks, createDocRenderCache, taskToggle, startsWithTitle } from '../../lib/markdown.ts';
-  import { toggleTaskHeadless } from '../../lib/editor-boot.ts';
+  import { toggleTaskHeadless, editTableHeadless } from '../../lib/editor-boot.ts';
+  import { applyTextEdits } from '../../lib/text-diff.ts';
+  import type { TableEditRequest } from '../../lib/table-reader.ts';
   import { canTogglePublish, isPublished } from '../../lib/publish.ts';
   import { countWords, readingTime } from '../../lib/textstats.ts';
   import MarkdownView from '../../components/MarkdownView.svelte';
@@ -86,6 +88,29 @@
     }
   }
 
+  /** A table cell / row / column edit on the reader's grid: applied
+   *  locally at once, then written through the live session (in
+   *  order). The CRDT text is adopted once no edit is in flight. */
+  let tableWrites = 0;
+  function editTableFromReader(req: TableEditRequest): void {
+    const vid = vaults.selectedID;
+    const id = notes.selectedID;
+    const body = notes.content?.body ?? '';
+    if (!vid || !id || books.isReadOnly(vid)) return;
+    notes.applyLocalBody(id, applyTextEdits(body, req.edits));
+    tableWrites++;
+    void editTableHeadless(vid, id, req).then((r) => {
+      tableWrites--;
+      if (notes.selectedID !== id) return;
+      if ('error' in r) {
+        ws.flash(r.error, 'warn');
+        if (tableWrites === 0) notes.applyLocalBody(id, body);
+      } else if (tableWrites === 0) {
+        notes.applyLocalBody(id, r.text);
+      }
+    });
+  }
+
   function zoomOnDblClick(e: MouseEvent): void {
     if (pn.multi && !(e.target as Element).closest('button, input')) pn.toggleZoom(pn.primaryLeaf);
   }
@@ -127,7 +152,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={notes.content?.body ?? ''} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} />
 </article>
 
 <style>

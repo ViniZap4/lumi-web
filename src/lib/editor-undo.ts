@@ -24,6 +24,9 @@
 //     link) are a unit each. With vim off, typing and deleting runs
 //     group as in CodeMirror (500 ms); anything else is its own unit.
 //
+// A transaction annotated with `undoUnit` (lib/undo-unit.ts) names its
+// unit explicitly: the table grid groups one cell's typing that way.
+//
 // Cursor after undo/redo: vim puts it at the start of the changed
 // text (as CodeMirror vim did with CM history); without vim, undo
 // restores the selection from before the change (relative positions,
@@ -35,6 +38,7 @@ import { EditorSelection, Facet, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, type KeyBinding, type ViewUpdate } from '@codemirror/view';
 import { ySyncFacet, type YSyncConfig } from 'y-codemirror.next';
 import { CodeMirror, Vim, getCM } from '@replit/codemirror-vim';
+import { undoUnit } from './undo-unit.ts';
 
 /** Vim grouping is by command/insert session, never by time. */
 export const VIM_CAPTURE_TIMEOUT = 2 ** 31;
@@ -136,6 +140,10 @@ class UndoPlugin {
 
   /** The undo unit a local change belongs to. */
   private keyOf(u: ViewUpdate): unknown {
+    for (const tr of u.transactions) {
+      const unit = tr.annotation(undoUnit);
+      if (unit) return unit;
+    }
     const cm = this.cm;
     if (cm) {
       if (this.insertKey) return this.insertKey;
@@ -165,10 +173,11 @@ class UndoPlugin {
       return;
     }
     const s = sharedOf(this.um);
-    this.um.captureTimeout = this.vimOn ? VIM_CAPTURE_TIMEOUT : PLAIN_CAPTURE_TIMEOUT;
     // A new unit starts whenever the key changes (fresh `{}` keys
     // always differ: a standalone edit is a unit of its own).
     const key = this.keyOf(u);
+    const explicit = u.transactions.some((tr) => tr.annotation(undoUnit) !== undefined);
+    this.um.captureTimeout = this.vimOn || explicit ? VIM_CAPTURE_TIMEOUT : PLAIN_CAPTURE_TIMEOUT;
     if (key !== s.lastKey) this.um.stopCapturing();
     s.lastKey = key;
     this.before = this.sync.toYRange(u.startState.selection.main);

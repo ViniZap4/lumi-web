@@ -7,6 +7,9 @@ import { installVimUndo } from './editor-undo.ts';
 import { motionAllowed } from './motion.ts';
 import { zen } from './zen.svelte.ts';
 import { openCmdline } from './cmdline.ts';
+import { runTableCommand } from './table-editor.ts';
+import { parseTableEx } from './table-ops.ts';
+import type { EditorView } from '@codemirror/view';
 
 /** Per-editor ex handlers. Vim ex commands are registered once on
  *  the global Vim singleton; each dispatches to the editor it ran in
@@ -67,6 +70,13 @@ export function registerVimEx(): void {
   Vim.defineEx('zen', 'zen', () => zen.toggle());
   // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.
   Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });
+  // :table <command> [arg] (and the `<leader>|…` maps, SPEC-KEYMAP
+  // §4.2): rows, columns, alignment, sort and format of the table under
+  // the cursor; nothing outside a table.
+  Vim.defineEx('table', 'table', (cm: unknown, p: ExParams) => {
+    const v = (cm as { cm6?: EditorView } | null)?.cm6;
+    if (v) runTableCommand(v, parseTableEx(argOf(p)));
+  });
   // u / Ctrl-r / :undo / :redo → the session's Y.UndoManager.
   installVimUndo();
   // Neovim-style yank highlight (purely visual).

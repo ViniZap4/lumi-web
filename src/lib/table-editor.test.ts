@@ -176,7 +176,7 @@ describe('commands and undo', () => {
     const v = mount(s);
     v.dispatch({ selection: { anchor: DOC.indexOf('1 |') } });
     keys(v, '<F35>|o');
-    expect(text(v)).toBe('intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n|     |     |\n\nend');
+    expect(text(v)).toBe('intro\n\n| a   | b   |\n| --- | --- |\n| 1   | 2   |\n|     |     |\n\nend');
     keys(v, 'u');
     expect(text(v)).toBe(DOC);
     v.dispatch({ selection: { anchor: 1 } });

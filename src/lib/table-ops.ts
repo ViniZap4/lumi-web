@@ -19,6 +19,13 @@
 //   are padded with empty cells, extra cells are kept verbatim after
 //   the table's columns (GFM drops them when rendering).
 //
+// Output format (SPEC-LFM "Table formatting", shared with the Mac so
+// the two never re-format each other): `| a   | b   |` with outer pipes
+// and no indent, every column padded to its widest cell's display
+// width (minimum 3), padding always AFTER the text whatever the
+// alignment, delimiter cells `---` / `:--` / `--:` / `:-:` filling the
+// width. Alignment changes rewrite only the delimiter cell.
+//
 // Offsets are UTF-16 code units (Y.Text / CodeMirror). Widths for
 // alignment are display widths: East Asian wide/fullwidth and emoji
 // count 2 columns, combining marks 0.
@@ -78,35 +85,22 @@ export interface TablePlan {
 // ---------------------------------------------------------------------------
 // Display width
 
+// The same ranges as the Mac's TableOps.displayWidth (SPEC-LFM table
+// formatting): both clients must measure alike or they would keep
+// re-padding each other's tables.
 const WIDE_RANGES: ReadonlyArray<[number, number]> = [
-  [0x1100, 0x115f], [0x231a, 0x231b], [0x2329, 0x232a], [0x23e9, 0x23ec], [0x23f0, 0x23f0], [0x23f3, 0x23f3],
-  [0x25fd, 0x25fe], [0x2614, 0x2615], [0x2648, 0x2653], [0x267f, 0x267f], [0x2693, 0x2693], [0x26a1, 0x26a1],
-  [0x26aa, 0x26ab], [0x26bd, 0x26be], [0x26c4, 0x26c5], [0x26ce, 0x26ce], [0x26d4, 0x26d4], [0x26ea, 0x26ea],
-  [0x26f2, 0x26f3], [0x26f5, 0x26f5], [0x26fa, 0x26fa], [0x26fd, 0x26fd], [0x2705, 0x2705], [0x270a, 0x270b],
-  [0x2728, 0x2728], [0x274c, 0x274c], [0x274e, 0x274e], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
-  [0x27b0, 0x27b0], [0x27bf, 0x27bf], [0x2b1b, 0x2b1c], [0x2b50, 0x2b50], [0x2b55, 0x2b55],
-  [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xa960, 0xa97f],
-  [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe10, 0xfe19], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6],
-  [0x16fe0, 0x16fe4], [0x17000, 0x18cd5], [0x1b000, 0x1b2ff], [0x1f004, 0x1f004], [0x1f0cf, 0x1f0cf],
-  [0x1f18e, 0x1f18e], [0x1f191, 0x1f19a], [0x1f200, 0x1f251], [0x1f300, 0x1f64f], [0x1f680, 0x1f6ff],
-  [0x1f7e0, 0x1f7eb], [0x1f90c, 0x1f9ff], [0x1fa70, 0x1faff], [0x20000, 0x3fffd],
+  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff],
+  [0xa000, 0xa4cf], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60],
+  [0xffe0, 0xffe6], [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x2fffd], [0x30000, 0x3fffd],
 ];
 
 function isWide(cp: number): boolean {
-  if (cp < 0x1100) return false;
-  let lo = 0;
-  let hi = WIDE_RANGES.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const [a, b] = WIDE_RANGES[mid];
-    if (cp < a) hi = mid - 1;
-    else if (cp > b) lo = mid + 1;
-    else return true;
-  }
+  for (const [a, b] of WIDE_RANGES) if (cp >= a && cp <= b) return true;
   return false;
 }
 
-const ZERO_WIDTH_RE = /^[\p{Mn}\p{Me}\p{Cf}]$/u;
+const ZERO_WIDTH_RE = /^[\p{Mn}\p{Me}]$/u;
+const EMOJI_PRES_RE = /\p{Emoji_Presentation}/u;
 
 type Segmenter = { segment(s: string): Iterable<{ segment: string }> };
 let segmenter: Segmenter | null | undefined;
@@ -127,19 +121,17 @@ export function displayWidth(s: string): number {
   let w = 0;
   let ascii = true;
   for (let i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) > 0x7e || s.charCodeAt(i) < 0x20) {
+    if (s.charCodeAt(i) > 0x7e) {
       ascii = false;
       break;
     }
   }
   if (ascii) return s.length;
   for (const g of graphemes(s)) {
-    const cp = g.codePointAt(0)!;
-    if (g.length === 1 && ZERO_WIDTH_RE.test(g)) continue;
-    if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) continue;
-    // An emoji presentation selector or a ZWJ sequence draws wide.
-    if (isWide(cp) || g.includes('️') || (g.includes('‍') && /\p{Extended_Pictographic}/u.test(g))) w += 2;
-    else if (/^\p{Regional_Indicator}{2}$/u.test(g)) w += 2;
+    const first = String.fromCodePoint(g.codePointAt(0)!);
+    if (EMOJI_PRES_RE.test(g) || (first.length < g.length && g.includes('\ufe0f'))) w += 2;
+    else if (isWide(first.codePointAt(0)!)) w += 2;
+    else if (ZERO_WIDTH_RE.test(first) || first === '\u200b') continue;
     else w += 1;
   }
   return w;
@@ -398,14 +390,11 @@ function widthsOf(m: Matrix): number[] {
   return w;
 }
 
-function pad(text: string, width: number, align: Align): string {
-  const gap = Math.max(0, width - displayWidth(text));
-  if (align === 'right') return ' '.repeat(gap) + text;
-  if (align === 'center') {
-    const l = gap >> 1;
-    return ' '.repeat(l) + text + ' '.repeat(gap - l);
-  }
-  return text + ' '.repeat(gap);
+/** Padding always trails the text, whatever the alignment, so changing
+ *  an alignment only ever touches the delimiter row (SPEC-LFM tables
+ *  formatting; same as the Mac's TableOps). */
+function pad(text: string, width: number): string {
+  return text + ' '.repeat(Math.max(0, width - displayWidth(text)));
 }
 
 function delimCell(width: number, align: Align): string {
@@ -425,13 +414,14 @@ function renderCells(cells: readonly string[], cols: number, widths: readonly nu
   const parts: string[] = [];
   for (let c = 0; c < cols; c++) {
     const text = c < cells.length ? cells[c] : '';
-    parts.push(delim ? delimCell(widths[c], aligns[c] ?? 'none') : pad(text, widths[c], aligns[c] ?? 'none'));
+    parts.push(delim ? delimCell(widths[c], aligns[c] ?? 'none') : pad(text, widths[c]));
   }
   // Extra cells (beyond the header) are kept verbatim.
   for (let c = cols; c < cells.length; c++) parts.push(cells[c]);
-  if (st.outer) return st.indent + '| ' + parts.join(' | ') + ' |';
-  const line = st.indent + parts.join(' | ');
-  return line.replace(/[ \t]+$/, '');
+  // Canonical form: outer pipes, no indent (a pipe-less or indented
+  // table is normalised the first time it is formatted).
+  void st;
+  return '| ' + parts.join(' | ') + ' |';
 }
 
 function renderMatrix(m: Matrix, st: Style): string[] {
@@ -739,46 +729,41 @@ export function applyPlan(text: string, plan: Pick<TablePlan, 'edits'>): string 
   return applyEditsTo(text, plan.edits);
 }
 
-function widthsFor(t: TableModel): number[] {
-  return widthsOf(matrixOf(t));
-}
+// Every structural operation outputs the canonical table (re-aligned),
+// as minimal edits: lines that come out equal are never touched.
 
-function emptyRowLine(t: TableModel): string {
-  return renderCells([], t.cols, widthsFor(t), t.aligns, styleOf(t));
+function bodyOp(text: string, t: TableModel, f: (rows: string[][]) => string[][] | null, cursor: { row: number; col: number }): TablePlan | null {
+  const m = matrixOf(t);
+  const rows = f(m.rows.map((r) => [...r]));
+  if (!rows) return null;
+  return planLines(text, t, renderMatrix({ ...m, rows }, styleOf(t)), cursor);
 }
 
 /** Insert an empty body row above/below logical row `row` (header:
- *  both insert the first body row). Other lines are untouched. */
+ *  both insert the first body row). */
 export function insertRow(text: string, t: TableModel, row: number, where: 'above' | 'below', col = 0): TablePlan {
-  const lines = tableLines(t);
-  // Line index of body row k (1-based logical) is k + 1.
-  let at = row === 0 ? 2 : where === 'above' ? row + 1 : row + 2;
-  at = Math.max(2, Math.min(at, lines.length));
-  const next = [...lines.slice(0, at), emptyRowLine(t), ...lines.slice(at)];
-  return planLines(text, t, next, { row: at - 1, col });
+  const at = row === 0 ? 0 : where === 'above' ? row - 1 : row;
+  const i = Math.max(0, Math.min(at, t.body.length));
+  return bodyOp(text, t, (rows) => [...rows.slice(0, i), new Array<string>(t.cols).fill(''), ...rows.slice(i)], { row: i + 1, col })!;
 }
 
 export function deleteRow(text: string, t: TableModel, row: number, col = 0): TablePlan | null {
   if (row < 1 || row > t.body.length) return null;
-  const lines = tableLines(t);
-  const next = [...lines.slice(0, row + 1), ...lines.slice(row + 2)];
-  return planLines(text, t, next, { row: Math.min(row, t.body.length - 1), col });
+  return bodyOp(text, t, (rows) => [...rows.slice(0, row - 1), ...rows.slice(row)], { row: Math.min(row, t.body.length - 1), col });
 }
 
 export function duplicateRow(text: string, t: TableModel, row: number, col = 0): TablePlan | null {
   if (row < 1 || row > t.body.length) return null;
-  const lines = tableLines(t);
-  const next = [...lines.slice(0, row + 2), lines[row + 1], ...lines.slice(row + 2)];
-  return planLines(text, t, next, { row: row + 1, col });
+  return bodyOp(text, t, (rows) => [...rows.slice(0, row), [...rows[row - 1]], ...rows.slice(row)], { row: row + 1, col });
 }
 
 export function moveRow(text: string, t: TableModel, row: number, dir: 'up' | 'down', col = 0): TablePlan | null {
   const to = dir === 'up' ? row - 1 : row + 1;
   if (row < 1 || row > t.body.length || to < 1 || to > t.body.length) return null;
-  const lines = tableLines(t);
-  const next = [...lines];
-  [next[row + 1], next[to + 1]] = [next[to + 1], next[row + 1]];
-  return planLines(text, t, next, { row: to, col });
+  return bodyOp(text, t, (rows) => {
+    [rows[row - 1], rows[to - 1]] = [rows[to - 1], rows[row - 1]];
+    return rows;
+  }, { row: to, col });
 }
 
 function withColumns(t: TableModel, f: (cells: string[], isDelim: boolean) => string[], aligns: Align[]): Matrix {
@@ -836,38 +821,24 @@ export function setAlign(text: string, t: TableModel, col: number, align: Align,
 
 // ---- sorting -------------------------------------------------------------------
 
-/** A cell as a number (pt-BR `1.234,5`, `1,234.5`, `12,5%`), or null.
- *  One separator alone: `,` is the decimal mark; `.` is decimal unless
- *  it repeats (`1.234.567`). */
-export function cellNumber(raw: string): number | null {
-  let s = plainText(raw).replace(/^(R\$|US\$|\$|€|£)\s*/, '').replace(/\s*%$/, '').replace(/\s/g, '');
-  if (!/^[-+−]?[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
-  s = s.replace('−', '-');
-  const lastDot = s.lastIndexOf('.');
-  const lastComma = s.lastIndexOf(',');
-  if (lastDot >= 0 && lastComma >= 0) {
-    const dec = lastDot > lastComma ? '.' : ',';
-    const grp = dec === '.' ? ',' : '.';
-    s = s.split(grp).join('').replace(dec, '.');
-  } else if (lastComma >= 0) {
-    if (s.indexOf(',') !== lastComma) s = s.split(',').join('');
-    else s = s.replace(',', '.');
-  } else if (lastDot >= 0 && s.indexOf('.') !== lastDot) {
-    s = s.split('.').join('');
-  }
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
-}
+const PT_THOUSANDS = /^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$/;
+const EN_THOUSANDS = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;
+const PT_DECIMAL = /^[+-]?\d+(,\d+)?$/;
+const PLAIN_DECIMAL = /^[+-]?\d*\.\d+$|^[+-]?\d+$/;
 
-/** Inline markdown stripped for comparing (emphasis, code, links). */
-function plainText(raw: string): string {
-  return raw
-    .replace(/\\\|/g, '|')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
-    .replace(/[*_~`=]+/g, '')
-    .trim();
+/** A cell as a number, or null (SPEC-LFM tables, shared with the Mac):
+ *  `1.234,5` and `1,234.5` both work; `1.500` is pt-BR thousands (1500),
+ *  `1,234` English thousands; `3.14` / `3,14` are decimals. Only the
+ *  cell's trimmed source counts (no currency, %, or markup). */
+export function cellNumber(raw: string): number | null {
+  const s = raw.trim();
+  let n: number;
+  if (PT_THOUSANDS.test(s)) n = Number(s.replace(/\./g, '').replace(',', '.'));
+  else if (EN_THOUSANDS.test(s)) n = Number(s.replace(/,/g, ''));
+  else if (PT_DECIMAL.test(s)) n = Number(s.replace(',', '.'));
+  else if (PLAIN_DECIMAL.test(s)) n = Number(s);
+  else return null;
+  return Number.isFinite(n) ? n : null;
 }
 
 let collator: Intl.Collator | null = null;
@@ -877,35 +848,26 @@ function collate(a: string, b: string): number {
 }
 
 /** Sort body rows by column `col` (stable; empty cells last in both
- *  orders; numbers before text). Row lines move verbatim. */
+ *  orders; numerically when both cells are numbers, else pt-BR
+ *  collation). The table comes out canonical. */
 export function sortRows(text: string, t: TableModel, col: number, order: 'asc' | 'desc', row = 0): TablePlan | null {
-  if (col < 0 || col >= t.cols || t.body.length < 2) return t.body.length < 2 ? planLines(text, t, tableLines(t), { row, col }) : null;
+  if (col < 0 || col >= t.cols || t.body.length < 2) return null;
   const keyed = t.body.map((r, i) => {
     const raw = r.cells[col]?.text ?? '';
-    const plain = plainText(raw);
-    return { i, line: r.text, plain, num: cellNumber(raw), empty: plain === '' };
+    return { i, raw, num: cellNumber(raw), empty: raw.trim() === '' };
   });
   const sign = order === 'asc' ? 1 : -1;
   keyed.sort((a, b) => {
     if (a.empty !== b.empty) return a.empty ? 1 : -1;
     if (a.empty) return a.i - b.i;
-    let d: number;
-    if (a.num !== null && b.num !== null) d = a.num - b.num;
-    else if (a.num !== null) d = -1;
-    else if (b.num !== null) d = 1;
-    else d = collate(a.plain, b.plain);
+    const d = a.num !== null && b.num !== null ? a.num - b.num : collate(a.raw, b.raw);
     return d !== 0 ? sign * d : a.i - b.i;
   });
-  const lines = tableLines(t);
-  const next = [lines[0], lines[1], ...keyed.map((k) => k.line)];
   // Follow the cursor's row to where it went.
   const newRow = row >= 1 ? keyed.findIndex((k) => k.i === row - 1) + 1 : row;
-  return planLines(text, t, next, { row: newRow, col });
+  return bodyOp(text, t, (rows) => keyed.map((k) => rows[k.i]), { row: newRow, col });
 }
 
-// ---- one entry point for keys, ex and menus ------------------------------------
-
-/** Plan `cmd` at (row, col). Null: nothing to do there. */
 export function planCommand(text: string, t: TableModel, row: number, col: number, cmd: TableCommand): TablePlan | null {
   switch (cmd.id) {
     case 'table.format': return formatTable(text, t, { row, col });

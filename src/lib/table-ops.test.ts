@@ -131,7 +131,8 @@ describe('format', () => {
     const t = table(T1);
     const plan = formatTable(T1, t);
     const out = roundTrip(T1, plan);
-    expect(out).toBe(['intro', '', '| a   |   b    |', '| --- | :----: |', '| 1   |   2    |', '| x   | longer |', '', 'outro'].join('\n'));
+    // Padding always trails the text, also in a centred column.
+    expect(out).toBe(['intro', '', '| a   | b      |', '| --- | :----: |', '| 1   | 2      |', '| x   | longer |', '', 'outro'].join('\n'));
     // No edit rewrites cell content: only whitespace and dashes move.
     for (const e of plan.edits) expect(T1.slice(e.from, e.to) + e.insert).toMatch(/^[ \-:|]*$/);
   });
@@ -153,13 +154,13 @@ describe('format', () => {
     expect(out).toBe('| a   | b   | c   |\n| --- | --- | --- |\n| 1   |     |     |\n| 1   | 2   | 3   | 4 |');
   });
 
-  it('keeps the indent and the pipe-less style', () => {
+  it('normalises pipe-less and indented tables to the canonical form', () => {
     const src = 'a | bb\n--|--\nccc | d';
     const out = roundTrip(src, formatTable(src, table(src, 0)));
-    expect(out).toBe('a   | bb\n--- | ---\nccc | d');
+    expect(out).toBe('| a   | bb  |\n| --- | --- |\n| ccc | d   |');
     const ind = '  | a |\n  |-|\n  | bbbb |';
     const t = parseTable(ind.split('\n'), 0)!;
-    expect(applyPlan(ind, formatTable(ind, t))).toBe('  | a    |\n  | ---- |\n  | bbbb |');
+    expect(applyPlan(ind, formatTable(ind, t))).toBe('| a    |\n| ---- |\n| bbbb |');
   });
 
   it('preserves escaped pipes and code spans byte for byte', () => {
@@ -250,36 +251,41 @@ describe('cell edits', () => {
 
 describe('rows', () => {
   const src = '| h |\n|---|\n| 1 |\n| 2 |\n| 3 |';
-  it('insert above/below leaves other lines alone', () => {
+  it('insert above/below, and the table comes out canonical', () => {
     const t = table(src);
     const p = insertRow(src, t, 2, 'below');
-    const out = roundTrip(src, p);
-    expect(out).toBe('| h |\n|---|\n| 1 |\n| 2 |\n|     |\n| 3 |');
-    expect(p.edits.length).toBe(1);
+    expect(roundTrip(src, p)).toBe('| h   |\n| --- |\n| 1   |\n| 2   |\n|     |\n| 3   |');
     expect(p.cursor?.row).toBe(3);
-    expect(applyPlan(src, insertRow(src, t, 1, 'above'))).toBe('| h |\n|---|\n|     |\n| 1 |\n| 2 |\n| 3 |');
-    expect(applyPlan(src, insertRow(src, t, 0, 'above'))).toBe('| h |\n|---|\n|     |\n| 1 |\n| 2 |\n| 3 |');
-    expect(applyPlan(src, insertRow(src, t, 3, 'below'))).toBe('| h |\n|---|\n| 1 |\n| 2 |\n| 3 |\n|     |');
+    expect(applyPlan(src, insertRow(src, t, 1, 'above'))).toBe('| h   |\n| --- |\n|     |\n| 1   |\n| 2   |\n| 3   |');
+    expect(applyPlan(src, insertRow(src, t, 0, 'above'))).toBe('| h   |\n| --- |\n|     |\n| 1   |\n| 2   |\n| 3   |');
+    expect(applyPlan(src, insertRow(src, t, 3, 'below'))).toBe('| h   |\n| --- |\n| 1   |\n| 2   |\n| 3   |\n|     |');
+  });
+
+  it('on a canonical table, a row op touches only the rows involved', () => {
+    const canon = applyPlan(src, formatTable(src, table(src)));
+    const t = table(canon);
+    const ins = insertRow(canon, t, 2, 'below');
+    expect(ins.edits.length).toBe(1);
+    const mv = moveRow(canon, t, 1, 'down')!;
+    expect(editCost(mv.edits)).toBeLessThanOrEqual(2 * '| 1   |\n'.length);
   });
 
   it('delete, duplicate and move', () => {
     const t = table(src);
-    expect(roundTrip(src, deleteRow(src, t, 2)!)).toBe('| h |\n|---|\n| 1 |\n| 3 |');
-    expect(roundTrip(src, deleteRow(src, t, 3)!)).toBe('| h |\n|---|\n| 1 |\n| 2 |');
+    expect(roundTrip(src, deleteRow(src, t, 2)!)).toBe('| h   |\n| --- |\n| 1   |\n| 3   |');
+    expect(roundTrip(src, deleteRow(src, t, 3)!)).toBe('| h   |\n| --- |\n| 1   |\n| 2   |');
     expect(deleteRow(src, t, 0)).toBeNull();
-    expect(roundTrip(src, duplicateRow(src, t, 1)!)).toBe('| h |\n|---|\n| 1 |\n| 1 |\n| 2 |\n| 3 |');
+    expect(roundTrip(src, duplicateRow(src, t, 1)!)).toBe('| h   |\n| --- |\n| 1   |\n| 1   |\n| 2   |\n| 3   |');
     const mv = moveRow(src, t, 1, 'down')!;
-    expect(roundTrip(src, mv)).toBe('| h |\n|---|\n| 2 |\n| 1 |\n| 3 |');
+    expect(roundTrip(src, mv)).toBe('| h   |\n| --- |\n| 2   |\n| 1   |\n| 3   |');
     expect(mv.cursor?.row).toBe(2);
     expect(moveRow(src, t, 1, 'up')).toBeNull();
     expect(moveRow(src, t, 3, 'down')).toBeNull();
-    // A move touches only the two rows' lines.
-    expect(editCost(mv.edits)).toBeLessThanOrEqual(12);
   });
 
   it('delete the last body row of a table ending the document', () => {
     const s = '| h |\n|---|\n| 1 |';
-    expect(roundTrip(s, deleteRow(s, table(s), 1)!)).toBe('| h |\n|---|');
+    expect(roundTrip(s, deleteRow(s, table(s), 1)!)).toBe('| h   |\n| --- |');
   });
 });
 
@@ -287,16 +293,16 @@ describe('columns', () => {
   const src = '| a | b |\n|:--|--:|\n| 1 | 2 |';
   it('insert left/right, with alignment none', () => {
     const t = table(src);
-    expect(roundTrip(src, insertColumn(src, t, 0, 'right'))).toBe('| a   |     |   b |\n| :-- | --- | --: |\n| 1   |     |   2 |');
-    expect(applyPlan(src, insertColumn(src, t, 0, 'left'))).toBe('|     | a   |   b |\n| --- | :-- | --: |\n|     | 1   |   2 |');
+    expect(roundTrip(src, insertColumn(src, t, 0, 'right'))).toBe('| a   |     | b   |\n| :-- | --- | --: |\n| 1   |     | 2   |');
+    expect(applyPlan(src, insertColumn(src, t, 0, 'left'))).toBe('|     | a   | b   |\n| --- | :-- | --: |\n|     | 1   | 2   |');
   });
 
   it('delete and move keep alignments with their column', () => {
     const t = table(src);
-    expect(roundTrip(src, deleteColumn(src, t, 0)!)).toBe('|   b |\n| --: |\n|   2 |');
+    expect(roundTrip(src, deleteColumn(src, t, 0)!)).toBe('| b   |\n| --: |\n| 2   |');
     expect(deleteColumn('| a |\n|---|', table('| a |\n|---|'), 0)).toBeNull();
     const mv = moveColumn(src, t, 0, 'right')!;
-    expect(roundTrip(src, mv)).toBe('|   b | a   |\n| --: | :-- |\n|   2 | 1   |');
+    expect(roundTrip(src, mv)).toBe('| b   | a   |\n| --: | :-- |\n| 2   | 1   |');
     expect(mv.cursor?.col).toBe(1);
     expect(moveColumn(src, t, 1, 'right')).toBeNull();
   });
@@ -331,22 +337,25 @@ describe('sort', () => {
     roundTrip(src, sortRows(src, t, 1, 'desc')!);
   });
 
-  it('keeps row lines verbatim and the header in place', () => {
+  it('keeps the header in place and comes out canonical', () => {
     const src = '| k |\n|---|\n|b|\n|  a   |';
     const out = applyPlan(src, sortRows(src, table(src), 0, 'asc')!);
-    expect(out).toBe('| k |\n|---|\n|  a   |\n|b|');
+    expect(out).toBe('| k   |\n| --- |\n| a   |\n| b   |');
+    expect(sortRows('| k |\n|---|\n| a |', table('| k |\n|---|\n| a |'), 0, 'asc')).toBeNull();
   });
 
-  it('parses numbers in both conventions', () => {
+  it('parses numbers like the Mac (pt-BR first)', () => {
     expect(cellNumber('1.234,5')).toBe(1234.5);
     expect(cellNumber('1,234.5')).toBe(1234.5);
+    expect(cellNumber('1.500')).toBe(1500);
+    expect(cellNumber('1,234')).toBe(1234);
     expect(cellNumber('12,5')).toBe(12.5);
-    expect(cellNumber('1.5')).toBe(1.5);
+    expect(cellNumber('3.14')).toBe(3.14);
     expect(cellNumber('1.234.567')).toBe(1234567);
-    expect(cellNumber('R$ 10,00')).toBe(10);
-    expect(cellNumber('50%')).toBe(50);
-    expect(cellNumber('**7**')).toBe(7);
-    expect(cellNumber('-3')).toBe(-3);
+    expect(cellNumber(' -3 ')).toBe(-3);
+    expect(cellNumber('R$ 10,00')).toBeNull();
+    expect(cellNumber('50%')).toBeNull();
+    expect(cellNumber('**7**')).toBeNull();
     expect(cellNumber('v1.2')).toBeNull();
     expect(cellNumber('')).toBeNull();
   });

@@ -12,11 +12,29 @@
   import NoteIcon from '../../components/NoteIcon.svelte';
   import SyncDot from '../../components/SyncDot.svelte';
   import SyncStatusPopover from '../../components/SyncStatusPopover.svelte';
+  import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+  import { zen } from '../../lib/zen.svelte.ts';
   import { OFFLINE_HINT } from './explorer.svelte.ts';
   import { useWorkspace } from './context.ts';
 
   const ws = useWorkspace();
   const ex = ws.explorer;
+  const ed = ws.edit;
+
+  // Modo zen hides the note bar, so the revealed top bar carries what the
+  // writer reaches for: the view mode, the split preview and the way out.
+  const zenNote = $derived(zen.on && ws.pane === 'note' && !!notes.selected);
+  const editMode = $derived(editorSettings.value.editMode);
+
+  function zenMode(m: 'reading' | 'live' | 'source'): void {
+    if (m === 'reading') { if (ed.mode) ed.exitAnimated(); return; }
+    ed.setEditMode(m);
+    if (!ed.mode) void ed.enter();
+  }
+  function zenSplit(): void {
+    ed.toggleSplit();
+    if (!ed.mode) void ed.enter();
+  }
 </script>
 
 <header class="topbar">
@@ -39,6 +57,19 @@
     {/if}
   </div>
   <div class="topbar-right">
+    {#if zenNote}
+      <div class="ui-seg zen-seg" role="group" aria-label="View mode" data-testid="zen-view-mode">
+        <button type="button" class:active={!ed.mode} aria-pressed={!ed.mode} onclick={() => zenMode('reading')} title="Reading ({keyLabel('⌘E')})">Reading</button>
+        <button type="button" class:active={ed.mode && editMode === 'live'} aria-pressed={ed.mode && editMode === 'live'} onclick={() => zenMode('live')} title="Live Preview">Live</button>
+        <button type="button" class:active={ed.mode && editMode === 'source'} aria-pressed={ed.mode && editMode === 'source'} onclick={() => zenMode('source')} title="Source">Source</button>
+      </div>
+      <button class="ui-btn ghost sm icon" type="button" onclick={zenSplit}
+        aria-pressed={ed.mode && ed.splitOn} aria-label="Preview beside source" class:on={ed.mode && ed.splitOn}
+        title="Preview beside source ({ws.cmd.eff.leader}p · {keyLabel('⌘⌥P')})" data-testid="zen-split">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M10 6h2.5M10 8.5h2.5M10 11h1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".7"/></svg>
+      </button>
+      <span class="zen-divider" aria-hidden="true"></span>
+    {/if}
     <button class="ui-btn ghost sm explorer-btn" type="button" onclick={(e) => { setOrigin(e.currentTarget); ex.open(); }} aria-label="Explorer" aria-haspopup="dialog" aria-expanded={!!ex.fx} title="Explorer (-, {ws.cmd.eff.leader}e, :explore)" data-testid="explorer-button">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.75h5a1.5 1.5 0 0 1 1.5 1.5v6.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
       <span class="explorer-label">Explorer</span><kbd>-</kbd>
@@ -55,6 +86,9 @@
     <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('editor')} type="button" title="Settings (,)" aria-label="Settings">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
     </button>
+    {#if zen.on}
+      <button class="ui-btn sm zen-exit" type="button" onclick={() => zen.set(false)} title="Sair do modo zen (:zen)" data-testid="zen-exit">Sair do zen</button>
+    {/if}
   </div>
 </header>
 
@@ -140,6 +174,11 @@
   .crumb-note { color: var(--color-text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; animation: crumb-in var(--spring-gentle-ms) var(--spring-gentle) both; }
   @keyframes crumb-in { from { opacity: 0; transform: translateX(-4px); } }
   .sep { color: var(--ink-4); }
+
+  .zen-seg { height: 26px; }
+  .ui-btn.on { background: var(--accent-soft); color: var(--accent-ink); }
+  .zen-divider { width: 1px; height: 16px; background: var(--hairline); margin: 0 var(--sp-1); }
+  .zen-exit { margin-left: var(--sp-1); }
 
   @media (max-width: 720px) {
     .book-btn { max-width: 46vw; }

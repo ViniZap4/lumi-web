@@ -15,6 +15,8 @@
   import ZoomButton from './ZoomButton.svelte';
   import type { NoteEditorComp } from './edit.svelte.ts';
   import { useWorkspace } from './context.ts';
+  import { portal } from '../../lib/portal.ts';
+  import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
 
   const { session, NoteEditor }: { session: EditorSession; NoteEditor: NoteEditorComp } = $props();
 
@@ -49,7 +51,7 @@
     {#key ed.vimState.mode}<span class="mode-sweep" aria-hidden="true"></span>{/key}
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header class="note-bar" data-testid="note-bar" ondblclick={zoomOnDblClick}>
+  <header class="note-bar" data-testid="note-bar" ondblclick={zoomOnDblClick} use:portal={pn.multi ? null : TOPBAR_NOTE_SLOT}>
     <div class="nb-lead">
       {#if pn.zoomed === pn.primaryLeaf}<ZoomBadge />{/if}
       <span class="conn-dot conn-{session.status}" data-testid="conn-status" title="Live sync: {session.status}">{session.status}</span>
@@ -272,6 +274,22 @@
   .split-btn[aria-pressed='true'] { color: var(--accent-ink); background: var(--accent-soft); }
   .nb-divider { width: 1px; height: 16px; margin: 0 var(--sp-2); background: var(--hairline); }
   .nb-done { height: 26px; padding: 0 12px; }
+  /* Single pane: the note bar lives inside the shell's top bar (one row
+     in line with the window controls). The top bar's breadcrumb carries
+     the location and the title (click → rename), so they are not shown
+     twice; no surface, edge or hairline of its own. */
+  .note-bar:global([data-portaled]) {
+    height: auto;
+    padding: 0;
+    border-bottom: none;
+    background: none;
+    flex: none;
+    gap: var(--sp-2);
+  }
+  .note-bar:global([data-portaled])::after { display: none; }
+  .note-bar:global([data-portaled]) .nb-lead { flex: none; }
+  .note-bar:global([data-portaled]) .nb-crumbs,
+  .note-bar:global([data-portaled]) .nb-title { display: none; }
   .conn-dot {
     position: relative;
     flex: none;

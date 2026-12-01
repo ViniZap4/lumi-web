@@ -15,6 +15,7 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { zen } from '../../lib/zen.svelte.ts';
   import { OFFLINE_HINT } from './explorer.svelte.ts';
+  import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import { useWorkspace } from './context.ts';
 
   const ws = useWorkspace();
@@ -52,11 +53,13 @@
           <span class="sep" aria-hidden="true">/</span>
         {/each}
         <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={noteIconKind(notes.selected, notes.content?.id === notes.selected.id ? notes.content : null)} size={12} /></span>
-        <span class="crumb-note" aria-current="page">{notes.selected.title}</span>
+        <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title="Rename or move (r)">{notes.selected.title}</button>
       </nav>
     {/if}
   </div>
   <div class="topbar-right">
+    <!-- The single-pane note bar / reading head shows here (portal). -->
+    <div class="tb-note" id={TOPBAR_NOTE_SLOT.slice(1)}></div>
     {#if zenNote}
       <div class="ui-seg zen-seg" role="group" aria-label="View mode" data-testid="zen-view-mode">
         <button type="button" class:active={!ed.mode} aria-pressed={!ed.mode} onclick={() => zenMode('reading')} title="Reading ({keyLabel('⌘E')})">Reading</button>
@@ -171,9 +174,19 @@
     transition: background var(--dur-tap) var(--ease), color var(--dur-fade) var(--ease);
   }
   .crumb:hover, .crumb:focus-visible { background: var(--tint-hover); color: var(--color-text); }
-  .crumb-note { color: var(--color-text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; animation: crumb-in var(--spring-gentle-ms) var(--spring-gentle) both; }
+  .crumb-note { min-width: 0; border: none; background: transparent; font: inherit; color: var(--color-text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; border-radius: var(--radius-sm); cursor: text; animation: crumb-in var(--spring-gentle-ms) var(--spring-gentle) both; transition: background var(--dur-tap) var(--ease); }
+  .crumb-note:hover, .crumb-note:focus-visible { background: var(--tint-hover); }
   @keyframes crumb-in { from { opacity: 0; transform: translateX(-4px); } }
   .sep { color: var(--ink-4); }
+
+  /* The note's own bar (portaled in): one row with the shell's items. */
+  .tb-note { display: flex; align-items: center; min-width: 0; }
+  .tb-note:empty { display: none; }
+  .topbar:has(.tb-note:not(:empty)) .palette-btn { min-width: 0; background: transparent; box-shadow: none; border-color: transparent; }
+  .topbar:has(.tb-note:not(:empty)) .palette-label,
+  .topbar:has(.tb-note:not(:empty)) .palette-btn kbd,
+  .topbar:has(.tb-note:not(:empty)) .explorer-label { display: none; }
+  .topbar:has(.tb-note:not(:empty)) .tb-note { margin-right: var(--sp-1); padding-right: var(--sp-2); border-right: 1px solid var(--hairline-soft); }
 
   .zen-seg { height: 26px; }
   .ui-btn.on { background: var(--accent-soft); color: var(--accent-ink); }

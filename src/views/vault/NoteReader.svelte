@@ -18,6 +18,8 @@
   import ZoomButton from './ZoomButton.svelte';
   import { OFFLINE_HINT } from './explorer.svelte.ts';
   import { useWorkspace } from './context.ts';
+  import { portal } from '../../lib/portal.ts';
+  import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
 
   const ws = useWorkspace();
   const { panes: pn, edit: ed, explorer: ex } = ws;
@@ -91,7 +93,7 @@
 
 <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header class="reading-head" ondblclick={zoomOnDblClick}>
+  <header class="reading-head" ondblclick={zoomOnDblClick} use:portal={pn.multi ? null : TOPBAR_NOTE_SLOT}>
     {#if pn.zoomed === pn.primaryLeaf}<ZoomBadge />{/if}
     {#if ws.noteCrumbs.length > 0}
       <nav class="note-crumbs" aria-label="Note location">
@@ -153,6 +155,17 @@
     line-height: 1.4;
     background: linear-gradient(to bottom, var(--surface-0) 70%, transparent);
   }
+  /* Single pane: the head lives inside the shell's top bar (see
+     EditorFrame's note bar); the top bar's breadcrumb shows the path. */
+  .reading-head:global([data-portaled]) {
+    position: static;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    background: none;
+    font-size: var(--text-sm);
+  }
+  .reading-head:global([data-portaled]) .note-crumbs { display: none; }
   .note-crumbs {
     display: flex;
     align-items: baseline;

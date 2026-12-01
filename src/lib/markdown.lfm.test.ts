@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// LFM 1.0 conformance (docs/SPEC-LFM.md §7): every vector in the shared
+// LFM 1.1 conformance (docs/SPEC-LFM.md §7): every vector in the shared
 // lumi-spec repo (vectors/lfm/*.json) is rendered by lib/markdown.ts,
 // mapped onto the normalised render tree by test/lfm-adapter.ts and
 // compared with the pinned tree.
@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { webRenderTree } from '../test/lfm-adapter.ts';
 
-const WIKI = 'the reader does not render wikilinks/embeds yet; it prints [[…]] literally (SPEC-LFM §3.7)';
+const WIKI = 'the reader does not render plain [[wikilinks]] yet; it prints them literally (SPEC-LFM §3.7). ![[embeds]] render.';
 const XFAIL: Record<string, string> = {
   'task-empty': 'marked needs content after "[ ]", but taskMarkers() still counts the marker, so toggles drift by one (SPEC-LFM §3.4)',
   'mark-triple': 'the ==mark== tokenizer lets the closing character be "=" (SPEC-LFM §3.5)',
@@ -30,23 +30,17 @@ const XFAIL: Record<string, string> = {
   'wiki-nonbmp': WIKI,
   'wiki-two': WIKI,
   'wiki-in-field': WIKI,
-  'embed-note': WIKI,
-  'embed-note-heading': WIKI,
-  'embed-image': WIKI,
-  'embed-image-alias': WIKI,
-  'embed-inline': WIKI,
   'edge-tag-in-wikilink-alias': WIKI,
+  'es-plain-wikilink': WIKI,
   'tag-leading-digit': 'the tag rule requires a letter or "_" first; LFM allows digits when a non-digit follows (SPEC-LFM §3.8)',
   'tag-intraword': 'the tag tokenizer has no left-boundary check when a text token ends right before "#" (SPEC-LFM §3.8)',
   'tag-in-link': 'the tag extension also runs inside link text (SPEC-LFM §3.8)',
   'inl-math': 'no $…$ inline math on the web (SPEC-LFM §3.10)',
   'inl-math-display': 'no $$…$$ display math on the web (SPEC-LFM §3.10)',
-  'emb-youtube-in-fence': 'liftMediaEmbeds rewrites YouTube/Vimeo image lines before lexing, even inside fenced code (SPEC-LFM §3.11)',
   'norm-bom-heading': 'a leading U+FEFF is not stripped (SPEC-LFM §2)',
   'norm-bom-frontmatter': 'a leading U+FEFF is not stripped, so the frontmatter is missed (SPEC-LFM §2)',
   'fm-dots': 'stripFrontmatter accepts "..." as the closing fence; the server does not (SPEC-LFM §2.2)',
   'fm-empty': 'stripFrontmatter needs a line between the fences (SPEC-LFM §2.2)',
-  'edge-image-alt-formatting': 'marked keeps the raw markdown in alt instead of its plain text (SPEC-LFM §3.11)',
 };
 
 interface Vector {
@@ -151,9 +145,10 @@ function validator(files: Record<string, unknown>) {
 const files = vectorFiles();
 if (!files && import.meta.env.LUMI_SPEC_REQUIRED === '1') throw new Error('LFM vectors not found (spec/ submodule missing)');
 
-describe.skipIf(!files)('LFM 1.0 render-tree vectors (web)', () => {
+describe.skipIf(!files)('LFM render-tree vectors (web)', () => {
   const loaded = Object.keys(files ?? {})
-    .filter((f) => !f.endsWith('.schema.json'))
+    // family.json is the folder's manifest (lumi-spec validator), not a vector file.
+    .filter((f) => !f.endsWith('.schema.json') && f !== 'family.json')
     .sort()
     .map((f) => ({ file: f, data: files![f] as VectorFile }));
   const all = loaded.flatMap((l) => l.data.cases);

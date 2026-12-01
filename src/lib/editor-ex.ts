@@ -7,6 +7,7 @@ import { installVimUndo } from './editor-undo.ts';
 import { motionAllowed } from './motion.ts';
 import { zen } from './zen.svelte.ts';
 import { openCmdline } from './cmdline.ts';
+import { alignArg, embedAt, planParamChange, sizeArg, type ParamPatch } from './embed-edit.ts';
 
 /** Per-editor ex handlers. Vim ex commands are registered once on
  *  the global Vim singleton; each dispatches to the editor it ran in
@@ -67,6 +68,18 @@ export function registerVimEx(): void {
   Vim.defineEx('zen', 'zen', () => zen.toggle());
   // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.
   Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });
+  // Embed size / alignment on the cursor's line (LFM 1.1 §3.14):
+  // `:imgsize 400|640x360|50%|s|m|l|full|orig`, `:imgalign left|center|right|none`.
+  Vim.defineEx('imgsize', 'imgs', (cm: unknown, p: ExParams) => {
+    const v = sizeArg(argOf(p));
+    if (v === undefined) return notify(cm, 'imgsize: use 400, 640x360, 50%, s, m, l, full ou orig');
+    embedEx(cm, { size: v });
+  });
+  Vim.defineEx('imgalign', 'imga', (cm: unknown, p: ExParams) => {
+    const v = alignArg(argOf(p));
+    if (v === undefined) return notify(cm, 'imgalign: use left, center, right ou none');
+    embedEx(cm, { align: v });
+  });
   // u / Ctrl-r / :undo / :redo → the session's Y.UndoManager.
   installVimUndo();
   // Neovim-style yank highlight (purely visual).
@@ -87,4 +100,27 @@ export function focusExHandlers(h: ExHandlers): void {
 /** The editor with `h` is going away. */
 export function releaseExHandlers(h: ExHandlers): void {
   if (lastFocused === h) lastFocused = null;
+}
+
+interface ExView {
+  state: { readOnly: boolean; doc: { toString(): string }; selection: { main: { head: number } } };
+  dispatch(tr: { changes: { from: number; to: number; insert: string }; userEvent: string }): void;
+}
+
+function notify(cm: unknown, msg: string): void {
+  (cm as { openNotification?: (m: string, o?: object) => void } | null)?.openNotification?.(msg, { bottom: true, duration: 3000 });
+}
+
+/** One ranged change of the parameter run of the embed under the
+ *  cursor (or the first on its line), in one transaction. */
+function embedEx(cm: unknown, patch: ParamPatch): void {
+  const view = (cm as { cm6?: ExView } | null)?.cm6;
+  if (!view || view.state.readOnly) return;
+  const doc = view.state.doc.toString();
+  const pos = view.state.selection.main.head;
+  const site = embedAt(doc, pos);
+  if (!site) return notify(cm, 'Nenhuma mídia nesta linha');
+  const change = planParamChange(doc, site, patch);
+  if (!change) return;
+  view.dispatch({ changes: change, userEvent: 'input.embed' });
 }

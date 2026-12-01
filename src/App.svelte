@@ -29,6 +29,9 @@
     const root = document.documentElement;
     root.dataset.measure = editorSettings.value.readingWidth;
     root.dataset.density = editorSettings.value.density;
+    // Settings → Divisor: the calm hairline is the default (no attribute).
+    if (editorSettings.value.hrStyle === 'gradient') root.dataset.hr = 'gradient';
+    else delete root.dataset.hr;
   });
 
   let offAmbient: (() => void) | null = null;

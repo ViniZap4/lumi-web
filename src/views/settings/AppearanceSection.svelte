@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Settings → Appearance: theme mode and palettes, legend, motion.
+  // Settings → Appearance: theme mode and palettes, legend, motion, and the
+  // theme customisation ornaments (Personalização de tema: Divisor).
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
-  import type { MotionSetting } from '../../lib/editor-settings.ts';
+  import type { HrStyle, MotionSetting } from '../../lib/editor-settings.ts';
   import { theme } from '../../lib/theme.svelte.ts';
   import { themes, themeOrder } from '../../lib/themes.ts';
   import type { ThemeMode } from '../../lib/types.ts';
@@ -49,6 +50,16 @@
       <div class="row-text"><span class="row-title">Command legend</span><span class="row-desc">A one-line strip above the status bar with the keys for what you are doing now (explorer, reader, vim normal/insert/visual), and completions after <kbd>g</kbd>, <kbd>z</kbd> or the leader.</span></div>
       <input type="checkbox" class="ui-switch" checked={s.legend} onchange={(e) => editorSettings.update({ legend: checked(e) })} data-testid="legend-toggle" />
     </label>
+  {/if}
+  {#if show('divider')}
+    <div class="row">
+      <div class="row-text"><span class="row-title">Divisor</span><span class="row-desc">How a <code>---</code> rule draws in notes. Linha: a calm hairline. Gradiente: a fading colour line in the theme's accents.</span></div>
+      <div class="ui-seg" data-testid="hr-style">
+        {#each [['line', 'Linha'], ['gradient', 'Gradiente']] as [v, label] (v)}
+          <button type="button" aria-pressed={s.hrStyle === v} onclick={() => editorSettings.update({ hrStyle: v as HrStyle })}>{label}</button>
+        {/each}
+      </div>
+    </div>
   {/if}
   {#if show('motion')}
     <div class="row">

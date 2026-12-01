@@ -49,6 +49,7 @@
     themeMode: ['appearance', 'theme mode dark light auto system colour color'],
     themes: ['appearance', 'theme dark light tokyo catppuccin dracula obsidian palette'],
     legend: ['appearance', 'command legend bottom bar hints which-key keys'],
+    divider: ['appearance', 'divisor divider horizontal rule hr line linha gradient gradiente personalização de tema ornament'],
     motion: ['appearance', 'reduce motion animation transitions accessibility vestibular'],
     keymap: ['keys', 'keymap shortcuts keys reference yazi help'],
     keysLegend: ['keys', 'command legend bottom bar hints which-key'],

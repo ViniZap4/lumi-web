@@ -137,10 +137,11 @@
     return el;
   }
   function gutterExt(s: EffectiveSettings): Extension {
-    const numbers = s.relativeLineNumbers ? relativeLineNumbers() : s.lineNumbers ? lineNumbers() : [];
+    const gutterOn = s.editMode !== 'live' || s.lineNumbersInLive;
+    const numbers = !gutterOn ? [] : s.relativeLineNumbers ? relativeLineNumbers() : s.lineNumbers ? lineNumbers() : [];
     // Fold chevrons in Source (headings, lists, code); they show on hover.
     const folds = s.editMode === 'source' ? foldGutter({ markerDOM: foldMarker }) : [];
-    const active = s.lineNumbers || s.relativeLineNumbers ? highlightActiveLineGutter() : [];
+    const active = gutterOn && (s.lineNumbers || s.relativeLineNumbers) ? highlightActiveLineGutter() : [];
     return [numbers, folds, active];
   }
   function wrapExt(s: EffectiveSettings): Extension {
@@ -198,7 +199,7 @@
   $effect(() => {
     const s = eff;
     // Touch every field so the effect tracks them all.
-    void [s.vim, s.lineNumbers, s.relativeLineNumbers, s.lineWrapping, s.editMode, s.tabSize, s.fontSize, s.indentWidth, s.indentWithSpaces];
+    void [s.vim, s.lineNumbers, s.relativeLineNumbers, s.lineNumbersInLive, s.lineWrapping, s.editMode, s.tabSize, s.fontSize, s.indentWidth, s.indentWithSpaces];
     void [s.escapeSequences.length, s.mappings.length, s.escapeTimeout, s.vimrc];
     applyVimConfig(Vim, s);
     if (!view) return;

@@ -99,6 +99,10 @@
       <div class="row-text"><span class="row-title">Relative line numbers <OverriddenBadge k="relativeLineNumbers" /></span><span class="row-desc">Distance from the cursor line, for <kbd>5j</kbd>-style motions.</span></div>
       <input type="checkbox" class="ui-switch" checked={eff.relativeLineNumbers} disabled={over('relativeLineNumbers')} onchange={(e) => editorSettings.update({ relativeLineNumbers: checked(e) })} />
     </label>
+    <label class="row">
+      <div class="row-text"><span class="row-title">Line numbers in Live</span><span class="row-desc">Show the numbers (or the relative distances) in Live Preview too, not only in Source.</span></div>
+      <input type="checkbox" class="ui-switch" checked={eff.lineNumbersInLive} disabled={!eff.lineNumbers && !eff.relativeLineNumbers} onchange={(e) => editorSettings.update({ lineNumbersInLive: checked(e) })} />
+    </label>
   {/if}
   {#if show('tabSize')}
     <div class="row">

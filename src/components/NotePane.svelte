@@ -12,7 +12,8 @@
   import { renderBlocks, startsWithTitle, taskToggle, createDocRenderCache } from '../lib/markdown.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { acquireEditorSession, editorPool, toggleTaskHeadless } from '../lib/editor-boot.ts';
+  import { acquireEditorSession, editorPool, toggleTaskHeadless, editHeadless } from '../lib/editor-boot.ts';
+  import { planEmbedPatch, type ParamPatch } from '../lib/embed-edit.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { focusPane } from '../lib/view-focus.ts';
   import { keyLabel } from '../lib/platform.ts';
@@ -250,6 +251,18 @@
     content = { ...content, body: 'error' in r ? before : r.text };
   }
 
+  /** Embed size / alignment from this pane's reader (LFM 1.1 §3.14). */
+  async function editEmbed(raw: string, occurrence: number, patch: ParamPatch): Promise<void> {
+    if (!content || books.isReadOnly(p.vaultID)) return;
+    const before = content.body;
+    const ch = planEmbedPatch(before, raw, occurrence, patch);
+    if (!ch) return;
+    content = { ...content, body: before.slice(0, ch.from) + ch.insert + before.slice(ch.to) };
+    const r = await editHeadless(p.vaultID, p.leaf.note, (text) => planEmbedPatch(text, raw, occurrence, patch), 'Mídia não encontrada (a nota mudou?).');
+    if (!content || content.id !== p.leaf.note) return;
+    content = { ...content, body: 'error' in r ? before : r.text };
+  }
+
   function setMode(m: 'live' | 'source'): void {
     editorSettings.update({ editMode: m });
   }
@@ -384,7 +397,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} />
+          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

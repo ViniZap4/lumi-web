@@ -33,6 +33,8 @@
     prose?: 'sans' | 'serif' | 'mono';
     onratio: (r: number) => void;
     ontoggletask?: (index: number) => void;
+    /** Embed size / alignment edits from the preview (LFM 1.1 §3.14). */
+    onembededit?: (raw: string, occurrence: number, patch: import('../lib/embed-edit.ts').ParamPatch) => void;
     onlink?: (href: string, e: MouseEvent) => void;
     /** Which side has keyboard focus (subtle indicator). */
     focused?: 'editor' | 'split' | null;
@@ -40,7 +42,7 @@
     onnarrow?: (narrow: boolean) => void;
     children: Snippet;
   }
-  const { enabled, ytext, editorView, ratio, prose = 'sans', onratio, ontoggletask, onlink, focused = null, onnarrow, children }: Props = $props();
+  const { enabled, ytext, editorView, ratio, prose = 'sans', onratio, ontoggletask, onembededit, onlink, focused = null, onnarrow, children }: Props = $props();
 
   let text = $state(untrack(() => (enabled ? ytext.toString() : '')));
   // Per-document cache: a one-block edit re-lexes and re-renders that
@@ -491,7 +493,7 @@
       <div class="find-bar idle" aria-live="polite"><span class="find-slash" aria-hidden="true">/</span>{findQuery}<span class="find-info">{findInfo} · n N</span></div>
     {/if}
     <article class="rendered lumi-prose split-rendered" data-prose={prose}>
-      <MarkdownView {blocks} bind:element={body} {ontoggletask} {onlink} animateUpdates onrendered={onRendered} />
+      <MarkdownView {blocks} bind:element={body} {ontoggletask} {onembededit} {onlink} animateUpdates onrendered={onRendered} />
     </article>
   </section>
   {/if}

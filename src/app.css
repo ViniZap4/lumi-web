@@ -967,6 +967,68 @@ details.md-callout[open] > summary::after { transform: rotate(90deg); }
 .md-remote-img[aria-busy="true"] { cursor: progress; opacity: 0.7; }
 a.md-remote-img-link { cursor: pointer; text-decoration: none; }
 .md-caption { display: block; margin-top: 0.6em; font-size: 0.84em; line-height: 1.45; color: var(--md-dim); }
+/* Embeds (LFM 1.1 §3.14, lib/markdown.ts embedHTML). The size arrives as
+   custom properties the sanitiser set from validated numbers; the
+   alignment as a class. Never wider than the measure. Without an
+   alignment, images stay centred and other media at the start (the
+   pre-1.1 look). */
+.md-embed { position: relative; display: block; max-width: 100%; margin-block: 1.3em; }
+.md-embed[data-w] { width: var(--md-embed-w); }
+.md-embed-image:not([data-w]) { width: fit-content; }
+.md-embed-image { margin-inline: auto; }
+.md-embed.md-align-left { margin-inline: 0 auto; }
+.md-embed.md-align-center { margin-inline: auto; }
+.md-embed.md-align-right { margin-inline: auto 0; }
+.md-embed > img, .md-embed .md-figure img { display: block; margin: 0 auto; }
+.md-embed .md-figure { margin: 0; }
+.md-embed[data-w] img, .md-embed[data-w] video, .md-embed[data-w] audio, .md-embed[data-w] iframe { width: 100%; }
+.md-embed[data-h] img, .md-embed[data-h] video { height: var(--md-embed-h); object-fit: contain; }
+.md-body .md-embed iframe, .md-body .md-embed video { margin: 0; }
+.md-embed[data-h] iframe { height: var(--md-embed-h); aspect-ratio: auto; }
+.md-embed audio { display: block; width: 100%; max-width: 100%; }
+.md-embed-audio:not([data-w]) { width: min(100%, 28em); }
+.md-body img[data-w] { width: var(--md-embed-w); }
+.md-body img[data-h] { height: var(--md-embed-h); object-fit: contain; }
+.md-embed-file, .md-embed-note-card, .md-embed-link {
+  display: flex; align-items: center; gap: 0.7em; box-sizing: border-box; width: 100%;
+  min-height: var(--md-embed-h, auto); padding: 0.75em 1em;
+  border: 1px solid var(--md-rule); border-radius: var(--radius); background: var(--md-code-bg);
+  color: inherit; text-decoration: none; line-height: 1.4;
+}
+.md-embed-pdf:not([data-w]), .md-embed-note:not([data-w]) { width: min(100%, 30em); }
+.md-embed-file-kind, .md-embed-note-icon { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.78em; font-weight: 700; color: var(--md-link); }
+.md-embed-file-name, .md-embed-note-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-embed-file-open, .md-embed-link-host { font-size: 0.84em; color: var(--md-dim); }
+.md-embed-link-label { color: var(--md-dim); }
+a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
+.md-body a.md-embed-file, .md-body a.md-embed-link { background-image: none; }
+.md-body a.md-embed-link::after { content: none; }
+.md-wiki-embed:not(img) { padding: 0 0.35em; border-radius: var(--radius); background: var(--md-code-bg); color: var(--md-dim); }
+/* Editing toolbar + resize handle (lib/embed-tools.ts), only where the
+   user can write. Shown on hover / keyboard focus; never moves layout. */
+.md-embed-tools {
+  position: absolute; top: 0.4em; right: 0.4em; z-index: 2; display: flex; align-items: center; gap: 2px;
+  padding: 2px; border-radius: var(--radius); background: var(--color-background, Canvas);
+  box-shadow: 0 0 0 1px var(--md-rule), 0 6px 18px -8px var(--md-shadow);
+  font: 600 0.72rem/1 var(--font-sans, system-ui); opacity: 0; pointer-events: none; transition: opacity 120ms ease;
+}
+.md-embed-editable:hover > .md-embed-tools, .md-embed-tools:focus-within, .md-embed-dragging > .md-embed-tools { opacity: 1; pointer-events: auto; }
+.md-embed-tool { all: unset; box-sizing: border-box; min-width: 1.9em; padding: 0.35em 0.45em; text-align: center; border-radius: calc(var(--radius) - 2px); cursor: pointer; color: var(--md-dim); }
+.md-embed-tool:hover, .md-embed-tool:focus-visible { color: var(--md-link); background: color-mix(in srgb, var(--md-link) 12%, transparent); }
+.md-embed-tool[aria-pressed="true"] { color: var(--md-link); }
+.md-embed-tools-sep { width: 1px; align-self: stretch; margin: 2px; background: var(--md-rule); }
+.md-embed-handle {
+  position: absolute; right: -5px; bottom: -5px; z-index: 2; width: 12px; height: 12px; border-radius: 3px;
+  background: var(--md-link); box-shadow: 0 0 0 2px var(--color-background, Canvas); cursor: nwse-resize; touch-action: none;
+  opacity: 0; transition: opacity 120ms ease;
+}
+.md-embed-editable:hover > .md-embed-handle, .md-embed-dragging > .md-embed-handle { opacity: 1; }
+.md-embed-width:empty { display: none; }
+.md-embed-width {
+  position: absolute; right: 0.4em; bottom: 0.6em; z-index: 2; padding: 0.2em 0.5em; border-radius: var(--radius);
+  background: var(--md-link); color: var(--color-background, Canvas); font: 600 0.72rem/1.2 var(--font-mono, ui-monospace, monospace);
+}
+.md-embed-dragging { outline: 1px dashed var(--md-link); outline-offset: 2px; user-select: none; }
 .md-body iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: var(--radius); background: var(--md-code-bg); box-shadow: 0 0 0 1px var(--md-rule); }
 .md-body video { box-shadow: 0 0 0 1px var(--md-rule); background: var(--md-code-bg); }
 .md-fn-ref { font-size: 0.72em; line-height: 0; }
@@ -1092,6 +1154,25 @@ a.md-remote-img-link { cursor: pointer; text-decoration: none; }
 .cm-lp-bullet { color: var(--md-marker); display: inline-block; width: 1em; text-align: center; margin-left: -0.1em; }
 .cm-lp-image { max-width: 100%; max-height: 28em; vertical-align: middle; border-radius: var(--radius); }
 .cm-lp-image-blocked { color: var(--md-dim); font-style: italic; }
+/* Live Preview embeds (LFM 1.1 §3.14): same sizing/alignment contract. */
+.cm-lp-embed { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+.cm-lp-embed[data-w] { width: var(--md-embed-w); }
+.cm-lp-embed-block { display: block; width: fit-content; margin-inline: auto; }
+.cm-lp-embed-block:not(.md-embed-image) { margin-inline: 0 auto; }
+.cm-lp-embed-block[data-w] { width: var(--md-embed-w); }
+.cm-lp-embed.md-align-left { margin-inline: 0 auto; }
+.cm-lp-embed.md-align-center { margin-inline: auto; }
+.cm-lp-embed.md-align-right { margin-inline: auto 0; }
+.cm-lp-embed > .cm-lp-image { display: block; margin: 0 auto; }
+.cm-lp-embed[data-w] > .cm-lp-image, .cm-lp-embed[data-w] > .cm-lp-media, .cm-lp-embed[data-w] > .cm-lp-embed-card { width: 100%; max-height: none; }
+.cm-lp-embed[data-h] > .cm-lp-image, .cm-lp-embed[data-h] > .cm-lp-media { height: var(--md-embed-h); object-fit: contain; }
+.cm-lp-media { max-width: 100%; border-radius: var(--radius); }
+.cm-lp-embed-card {
+  display: inline-flex; align-items: center; gap: 0.6em; box-sizing: border-box; max-width: 100%;
+  min-height: var(--md-embed-h, auto); padding: 0.5em 0.85em; border: 1px solid var(--md-rule); border-radius: var(--radius);
+  background: var(--md-code-bg); color: var(--md-dim); font-size: 0.9em;
+}
+.cm-lp-embed-kind { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 700; color: var(--md-link); }
 .cm-lp-table { padding: 0.2em 0; cursor: text; }
 .cm-lp-table .md-table { margin: 0.4em 0; }
 

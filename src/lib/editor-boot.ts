@@ -184,13 +184,30 @@ const TOGGLE_JOIN_MS = 8_000;
  * one transaction. Returns the new text, or an error string.
  */
 export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number): Promise<{ text: string } | { error: string }> {
-  // Viewer / mirror book: a task toggle is an edit — never mint a ticket.
-  if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
   const { taskToggle } = await import('./markdown.ts');
+  return editHeadless(vaultID, noteID, (text) => taskToggle(text, index), 'Tarefa não encontrada (a nota mudou?).');
+}
+
+/**
+ * Apply one planned ranged change to a note that is NOT open in the
+ * editor (task toggles, embed size/alignment from the reader). Joins the
+ * note's live doc headless (empty doc, wait for the server's SyncStep2 —
+ * CRDT client protocol §2), plans against the *current* CRDT text and
+ * applies the change in one transaction. Returns the new text, or an
+ * error string (`notFound` when the plan finds nothing to change).
+ */
+export async function editHeadless(
+  vaultID: string,
+  noteID: string,
+  plan: (text: string) => { from: number; to: number; insert: string } | null,
+  notFound: string,
+): Promise<{ text: string } | { error: string }> {
+  // Viewer / mirror book: an edit — never mint a ticket.
+  if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
   const Ctor = await loadEditorSession();
-  const plan = await planSession(vaultID, noteID, { headless: true });
-  if (typeof plan === 'string') return { error: plan };
-  const s = startSession(Ctor, plan);
+  const planned = await planSession(vaultID, noteID, { headless: true });
+  if (typeof planned === 'string') return { error: planned };
+  const s = startSession(Ctor, planned);
   try {
     const started = Date.now();
     while (!s.editable && !s.stopped && !s.isDestroyed && Date.now() - started < TOGGLE_JOIN_MS) {
@@ -198,11 +215,11 @@ export async function toggleTaskHeadless(vaultID: string, noteID: string, index:
     }
     if (!s.editable || s.isDestroyed) return { error: 'Sem conexão com o editor ao vivo — tente de novo.' };
     if (s.emptyAtSync) return { error: 'Abra a nota no editor para inicializar a edição ao vivo.' };
-    const change = taskToggle(s.ytext.toString(), index);
-    if (!change) return { error: 'Tarefa não encontrada (a nota mudou?).' };
+    const change = plan(s.ytext.toString());
+    if (!change) return { error: notFound };
     s.ydoc.transact(() => {
-      s.ytext.delete(change.from, change.to - change.from);
-      s.ytext.insert(change.from, change.insert);
+      if (change.to > change.from) s.ytext.delete(change.from, change.to - change.from);
+      if (change.insert) s.ytext.insert(change.from, change.insert);
     });
     const text = s.ytext.toString();
     // Let the update reach the server (or the offline replica).

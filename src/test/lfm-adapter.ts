@@ -11,6 +11,7 @@
 
 import { renderBlocks } from '../lib/markdown.ts';
 import { stripFrontmatter } from '../lib/hover-preview.ts';
+import { dimFromAttr } from '../lib/embed-params.ts';
 
 export type Inline = Record<string, unknown> & { t: string };
 export type Block = Record<string, unknown> & { t: string };
@@ -97,6 +98,7 @@ function block(el: Element): Block | null {
   if (tag === 'SECTION' && el.classList.contains('md-footnotes')) return footnotes(el);
   if (el.classList.contains('md-callout')) return callout(el);
   if (tag === 'DIV') {
+    if (el.classList.contains('md-embed')) return embed(el);
     if (el.classList.contains('md-code')) {
       return { t: 'code', lang: el.getAttribute('data-lang') ?? '', text: el.querySelector('code')?.textContent ?? '' };
     }
@@ -108,6 +110,42 @@ function block(el: Element): Block | null {
     }
   }
   return { t: 'html' };
+}
+
+/** `data-w` / `data-h` → the tree's width / height (LFM 1.1 §3.14). */
+function sizes(el: Element, out: Record<string, unknown>): void {
+  const w = dimFromAttr(el.getAttribute('data-w'));
+  const h = dimFromAttr(el.getAttribute('data-h'));
+  if (w) out.width = w;
+  if (h) out.height = h;
+}
+
+/** A block embed (`div.md-embed`, lib/markdown.ts embedHTML). */
+function embed(el: Element): Block {
+  const kind = el.getAttribute('data-kind') ?? 'image';
+  let out: Block;
+  if (kind === 'youtube' || kind === 'vimeo') {
+    const f = el.querySelector('iframe');
+    out = f ? iframe(f) : { t: 'html' };
+  } else if (kind === 'note') {
+    out = { t: 'embed', kind, target: el.getAttribute('data-wiki') ?? '' };
+    const h = el.getAttribute('data-wiki-heading');
+    const a = el.getAttribute('data-wiki-alias');
+    if (h) out.heading = h;
+    if (a) out.alias = a;
+  } else if (kind === 'image') {
+    const img = el.querySelector('img, .md-remote-img');
+    out = { ...(img ? inline(img)[0] : {}), t: 'embed', kind };
+  } else {
+    const media = el.querySelector('video, audio, a[href]');
+    out = { t: 'embed', kind, src: media?.getAttribute('src') ?? media?.getAttribute('href') ?? '', alt: el.getAttribute('data-alt') ?? '' };
+    const title = el.getAttribute('data-title');
+    if (title) out.title = title;
+  }
+  sizes(el, out);
+  const align = /\bmd-align-(left|center|right)\b/.exec(el.className);
+  if (align) out.align = align[1];
+  return out;
 }
 
 function iframe(el: Element): Block {
@@ -239,9 +277,11 @@ function inline(n: Node): Inline[] {
     case 'KBD':
       return [{ t: 'kbd', v: el.textContent ?? '' }];
     case 'IMG': {
+      if (el.hasAttribute('data-wiki')) return [wikiEmbed(el)];
       const out: Inline = { t: 'img', src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '' };
       const title = el.getAttribute('title');
       if (title) out.title = title;
+      sizes(el, out);
       return [out];
     }
     case 'SUP':
@@ -252,6 +292,9 @@ function inline(n: Node): Inline[] {
       return Array.from(el.childNodes).flatMap(inline);
     case 'SPAN':
       if (el.classList.contains('md-tag')) return [{ t: 'tag', v: (el.textContent ?? '').replace(/^#/, '') }];
+      if (el.classList.contains('md-wiki-embed')) return [wikiEmbed(el)];
+      // Click-to-load remote image placeholder (lib/remote-images.ts).
+      if (el.classList.contains('md-remote-img')) return [{ t: 'img', src: el.getAttribute('data-remote-src') ?? '', alt: el.getAttribute('data-alt') ?? '' }];
       if (el.classList.contains('md-figure')) return inline(el.querySelector('img')!);
       return Array.from(el.childNodes).flatMap(inline);
     case 'A': {
@@ -267,4 +310,16 @@ function inline(n: Node): Inline[] {
       // unwrapped: its text stays, the tag does not (§3.9).
       return Array.from(el.childNodes).flatMap(inline);
   }
+}
+
+/** An inline `![[…]]` (img or chip) → `wikilink` with `embed: true`. */
+function wikiEmbed(el: Element): Inline {
+  const out: Inline = { t: 'wikilink', target: el.getAttribute('data-wiki') ?? '' };
+  const h = el.getAttribute('data-wiki-heading');
+  const a = el.getAttribute('data-wiki-alias');
+  if (h) out.heading = h;
+  if (a) out.alias = a;
+  out.embed = true;
+  sizes(el, out);
+  return out;
 }

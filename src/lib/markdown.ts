@@ -19,6 +19,10 @@ import DOMPurify from 'dompurify';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';
+import {
+  cssLength, dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
+  type EmbedKind, type EmbedParams,
+} from './embed-params.ts';
 
 // Allow-list of iframe sources for media embeds. Anything else gets
 // scrubbed during sanitisation.
@@ -72,6 +76,16 @@ const SRCSET_REMOTE = /(?:^|,)\s*(?:https?:)?\/\//i;
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const el = node as Element;
   if (typeof el.getAttribute !== 'function') return;
+  // Embed size (LFM 1.1 §3.14): `data-w` / `data-h` become CSS custom
+  // properties only after a strict numeric check; note content never
+  // reaches a style attribute as text.
+  if (el.hasAttribute('data-w') || el.hasAttribute('data-h')) {
+    const w = cssLength(el.getAttribute('data-w'));
+    const h = cssLength(el.getAttribute('data-h'));
+    if (!w) el.removeAttribute('data-w');
+    if (!h) el.removeAttribute('data-h');
+    if (w || h) el.setAttribute('style', [w && `--md-embed-w:${w}`, h && `--md-embed-h:${h}`].filter(Boolean).join(';'));
+  }
   const tag = el.tagName.toLowerCase();
   if (tag === 'iframe') return;
   if (tag === 'img') {
@@ -99,7 +113,7 @@ export const FORBID_ATTR = ['style', 'onerror', 'onload', 'onclick', 'onmouseove
 const PURIFY_CONFIG = {
   USE_PROFILES: { html: true },
   ADD_TAGS: ['iframe'],
-  ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'scrolling', 'sandbox', 'loading', 'decoding', 'referrerpolicy', 'target', 'rel'],
+  ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'scrolling', 'sandbox', 'loading', 'decoding', 'referrerpolicy', 'target', 'rel', 'controls', 'preload'],
   FORBID_TAGS,
   FORBID_ATTR,
 };
@@ -234,6 +248,27 @@ const markedInstance = new Marked({ gfm: true, breaks: true, pedantic: false });
 markedInstance.use({
   extensions: [
     {
+      // ![[target#heading|alias|size|align]] (SPEC-LFM §3.7, §3.14).
+      // Alone in a paragraph it lifts to a block embed (paragraph
+      // renderer); inline it is an image (file kinds) or a chip.
+      name: 'wikiEmbed',
+      level: 'inline',
+      start: (src: string) => {
+        const i = src.indexOf('![[');
+        return i >= 0 ? i : undefined;
+      },
+      tokenizer(src: string) {
+        const m = /^!\[\[([^[\]\n]+)\]\]/.exec(src);
+        if (!m) return undefined;
+        const w = parseWikiEmbed(m[1]);
+        if (!w) return undefined;
+        return { type: 'wikiEmbed', raw: m[0], embed: w };
+      },
+      renderer(tok) {
+        return wikiEmbedInlineHTML(tok as unknown as WikiEmbedToken);
+      },
+    },
+    {
       name: 'footnoteRef',
       level: 'inline',
       start: (src: string) => src.indexOf('[^'),
@@ -306,12 +341,18 @@ markedInstance.use({
       base.parser = this.parser;
       return `<div class="md-table">${base.table(token)}</div>\n`;
     },
-    image({ href, title, text }: Tokens.Image) {
-      if (isRemoteURL(href)) return remoteImageHTML(href, text ?? '');
-      const alt = escapeHTML(text ?? '');
-      const t = title ? escapeHTML(title) : '';
-      const img = `<img src="${escapeHTML(href)}" alt="${alt}"${t ? ` title="${t}"` : ''} loading="lazy" decoding="async">`;
-      return t ? `<span class="md-figure">${img}<span class="md-caption">${t}</span></span>` : img;
+    image({ href, title, text, raw }: Tokens.Image) {
+      // Inline image (block images are lifted by `paragraph`): its size
+      // applies, an alignment is consumed and dropped (§3.14).
+      const a = parseImageAlt(text ?? '');
+      return imageHTML(href, title ?? null, plainAlt(a.alt), paramsFor('inline', a.params), raw);
+    },
+    paragraph(this: Renderer, { tokens }: Tokens.Paragraph) {
+      const only = tokens.filter((t) => !(t.type === 'text' && !(t as Tokens.Text).text.trim()));
+      if (only.length === 1 && (only[0].type === 'image' || only[0].type === 'wikiEmbed')) {
+        return embedBlockHTML(only[0]) + '\n';
+      }
+      return `<p>${this.parser.parseInline(tokens)}</p>\n`;
     },
     blockquote(this: Renderer, token: Tokens.Blockquote) {
       const lines = token.text.split('\n');
@@ -537,7 +578,7 @@ function countNL(s: string): number {
  */
 export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   if (!src) return [];
-  const text = liftMediaEmbeds(src.replace(/\r\n?/g, '\n'));
+  const text = src.replace(/\r\n?/g, '\n');
   const fn = scanFootnotes(text);
   footnoteOrder = fn.order;
   const doc = opts.cache;
@@ -611,49 +652,168 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
   return blocksToHTML(renderBlocks(src, opts));
 }
 
-// liftMediaEmbeds rewrites `![alt](https://www.youtube.com/...)` and
-// `![alt](https://player.vimeo.com/...)` paragraphs into raw
-// <iframe> blocks so marked emits them as HTML rather than <img>.
-function liftMediaEmbeds(src: string): string {
-  return src.replace(
-    /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/gm,
-    (match, _alt, url) => {
-      const embed = embedHTMLFor(url);
-      return embed ?? match;
-    },
-  );
+// ── embeds (SPEC-LFM §3.7, §3.11, §3.14) ─────────────────────────────────
+
+interface WikiEmbedToken {
+  raw: string;
+  embed: NonNullable<ReturnType<typeof parseWikiEmbed>>;
 }
 
-function embedHTMLFor(rawURL: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(rawURL);
-  } catch {
-    return null;
+/** Plain text of an alt written in markdown (`*a* b` → `a b`, `\|` → `|`). */
+function plainAlt(md: string): string {
+  if (!/[\\*_`~=<&[#$!]/.test(md)) return md;
+  const html = markedInstance.parseInline(md, { async: false }) as string;
+  return decodeEntities(html.replace(/<[^>]*>/g, ''));
+}
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|#39);/gi, (_m, e: string) => {
+    const k = e.toLowerCase();
+    if (k === 'amp') return '&';
+    if (k === 'lt') return '<';
+    if (k === 'gt') return '>';
+    if (k === 'quot') return '"';
+    if (k.startsWith('#x')) return String.fromCodePoint(parseInt(k.slice(2), 16));
+    return String.fromCodePoint(Number(k.slice(1)));
+  });
+}
+
+/** `data-w` / `data-h` attributes of validated params (the sanitiser
+ *  turns them into custom properties). */
+function sizeAttrs(p: EmbedParams): string {
+  return (p.width ? ` data-w="${dimAttr(p.width)}"` : '') + (p.height ? ` data-h="${dimAttr(p.height)}"` : '');
+}
+
+/** An `<img>` (or the remote placeholder), captioned when titled. */
+function imageHTML(href: string, title: string | null, alt: string, p: EmbedParams, raw: string, extra = ''): string {
+  if (isRemoteURL(href)) return remoteImageHTML(href, alt);
+  const t = title ? escapeHTML(title) : '';
+  const img = `<img src="${escapeHTML(href)}" alt="${escapeHTML(alt)}"${t ? ` title="${t}"` : ''}${sizeAttrs(p)}${raw ? ` data-er="${escapeHTML(raw)}"` : ''}${extra} loading="lazy" decoding="async">`;
+  return t ? `<span class="md-figure">${img}<span class="md-caption">${t}</span></span>` : img;
+}
+
+function wikiAttrs(w: WikiEmbedToken['embed']): string {
+  return ` data-wiki="${escapeHTML(w.target)}"`
+    + (w.heading ? ` data-wiki-heading="${escapeHTML(w.heading)}"` : '')
+    + (w.alias ? ` data-wiki-alias="${escapeHTML(w.alias)}"` : '');
+}
+
+function wikiSrc(w: WikiEmbedToken['embed']): string {
+  return encodeHref(w.target) + (w.heading ? '#' + encodeHref(w.heading) : '');
+}
+
+/** Inline `![[…]]`: an image for image files, else a chip. */
+function wikiEmbedInlineHTML(tok: WikiEmbedToken): string {
+  const w = tok.embed;
+  const p = paramsFor('inline', w.params);
+  if (wikiKind(w.target) === 'image') {
+    return imageHTML(wikiSrc(w), null, w.alias ?? w.target, p, tok.raw, ` class="md-wiki-embed"${wikiAttrs(w)}`);
   }
-  // YouTube.
-  if (u.host === 'www.youtube.com' || u.host === 'youtube.com' || u.host === 'youtu.be') {
-    let id = '';
-    if (u.host === 'youtu.be') {
-      id = u.pathname.slice(1);
-    } else if (u.pathname.startsWith('/watch')) {
-      id = u.searchParams.get('v') ?? '';
-    } else if (u.pathname.startsWith('/embed/')) {
-      id = u.pathname.split('/')[2] ?? '';
+  const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+  return `<span class="md-wiki-embed"${wikiAttrs(w)}${sizeAttrs(p)} data-er="${escapeHTML(tok.raw)}">${escapeHTML(label)}</span>`;
+}
+
+interface EmbedSpec {
+  kind: EmbedKind;
+  raw: string;
+  params: EmbedParams;
+  src?: string;
+  alt?: string;
+  title?: string;
+  id?: string;
+  wiki?: WikiEmbedToken['embed'];
+}
+
+/** A paragraph's only image / `![[…]]` → a block embed. */
+function embedBlockHTML(tok: Token): string {
+  let spec: EmbedSpec;
+  if (tok.type === 'wikiEmbed') {
+    const t = tok as unknown as WikiEmbedToken;
+    const w = t.embed;
+    const kind = wikiKind(w.target);
+    spec = { kind, raw: t.raw, params: paramsFor(kind, w.params), wiki: w };
+    if (kind !== 'note') {
+      spec.src = wikiSrc(w);
+      spec.alt = w.alias ?? w.target;
     }
-    if (!id) return null;
-    return `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}" allowfullscreen frameborder="0"></iframe>`;
+  } else {
+    const t = tok as Tokens.Image;
+    const a = parseImageAlt(t.text ?? '');
+    const kind = imageDestKind(t.href);
+    spec = { kind, raw: t.raw, params: paramsFor(kind, a.params), src: t.href, alt: plainAlt(a.alt) };
+    if (t.title) spec.title = t.title;
+    const host = videoHost(t.href);
+    if (host) spec.id = host.id;
   }
-  // Vimeo.
-  if (u.host === 'vimeo.com' || u.host === 'player.vimeo.com') {
-    const id =
-      u.host === 'vimeo.com'
-        ? u.pathname.split('/').filter(Boolean)[0] ?? ''
-        : u.pathname.split('/').filter(Boolean)[1] ?? '';
-    if (!id) return null;
-    return `<iframe src="https://player.vimeo.com/video/${encodeURIComponent(id)}" allowfullscreen frameborder="0"></iframe>`;
+  return embedHTML(spec);
+}
+
+const EXTERNAL = 'target="_blank" rel="noopener noreferrer"';
+
+function embedHTML(e: EmbedSpec): string {
+  const p = e.params;
+  const cls = `md-embed md-embed-${e.kind}${p.align ? ` md-align-${p.align}` : ''}`;
+  const alt = e.alt ?? '';
+  const data = ` data-kind="${e.kind}"${sizeAttrs(p)} data-er="${escapeHTML(e.raw)}"`
+    + (e.alt !== undefined ? ` data-alt="${escapeHTML(alt)}"` : '')
+    + (e.title ? ` data-title="${escapeHTML(e.title)}"` : '');
+  const src = e.src ?? '';
+  const remote = isRemoteURL(src);
+  let inner: string;
+  switch (e.kind) {
+    case 'image':
+      // The wrapper carries the source (`data-er`), not the image.
+      inner = imageHTML(src, e.title ?? null, alt, {}, '');
+      break;
+    case 'youtube':
+      inner = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(e.id ?? '')}" allowfullscreen frameborder="0"></iframe>`;
+      break;
+    case 'vimeo':
+      inner = `<iframe src="https://player.vimeo.com/video/${encodeURIComponent(e.id ?? '')}" allowfullscreen frameborder="0"></iframe>`;
+      break;
+    case 'video':
+    case 'audio':
+      // Remote media never loads by itself (WP0.6): a link card instead.
+      inner = remote
+        ? mediaLinkCard(e.kind === 'video' ? 'Vídeo externo' : 'Áudio externo', src, alt)
+        : `<${e.kind} src="${escapeHTML(src)}" controls preload="metadata"${e.title ? ` title="${escapeHTML(e.title)}"` : ''}${alt ? ` aria-label="${escapeHTML(alt)}"` : ''}></${e.kind}>`;
+      break;
+    case 'pdf':
+      // No inline PDF viewer: frame-src stays YouTube/Vimeo only and a
+      // sandboxed frame cannot run the browser's PDF viewer. A sized
+      // card that opens the file in a new tab.
+      inner = `<a class="md-embed-file" href="${escapeHTML(src)}" ${EXTERNAL}><span class="md-embed-file-kind">PDF</span>`
+        + `<span class="md-embed-file-name">${escapeHTML(alt || fileName(src))}</span><span class="md-embed-file-open">Abrir</span></a>`;
+      break;
+    case 'note': {
+      const w = e.wiki!;
+      const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+      return `<div class="${cls}"${data}${wikiAttrs(w)}><span class="md-embed-note-card"><span class="md-embed-note-icon" aria-hidden="true">↪</span>`
+        + `<span class="md-embed-note-title">${escapeHTML(label)}</span></span></div>`;
+    }
   }
-  return null;
+  return `<div class="${cls}"${data}>${inner}</div>`;
+}
+
+function mediaLinkCard(label: string, src: string, alt: string): string {
+  let host = '';
+  try {
+    host = new URL(src, 'https://x.invalid').host;
+  } catch {
+    /* keep empty */
+  }
+  return `<a class="md-embed-link" href="${escapeHTML(src)}" ${EXTERNAL}><span class="md-embed-link-label">${label}</span>`
+    + (host ? `<span class="md-embed-link-host">${escapeHTML(host)}</span>` : '')
+    + (alt ? `<span class="md-embed-link-alt">${escapeHTML(alt)}</span>` : '') + '</a>';
+}
+
+function fileName(src: string): string {
+  const p = src.split(/[?#]/)[0];
+  try {
+    return decodeURIComponent(p.slice(p.lastIndexOf('/') + 1));
+  } catch {
+    return p.slice(p.lastIndexOf('/') + 1);
+  }
 }
 
 function resolveRelativeURLs(html: string, base: string): string {

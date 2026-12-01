@@ -7,6 +7,7 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import { renderBlocks, createDocRenderCache, taskToggle } from '../../lib/markdown.ts';
+  import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
   import MarkdownView from '../../components/MarkdownView.svelte';
@@ -37,6 +38,15 @@
     if (!v) return;
     const ch = taskToggle(v.state.doc.toString(), index);
     if (ch) v.dispatch({ changes: ch, userEvent: 'input.toggle-task' });
+  }
+
+  /** Split preview embed toolbar: one ranged change of the parameter
+   *  run through CodeMirror (one transaction, one undo step). */
+  function editEmbedInEditor(raw: string, occurrence: number, patch: ParamPatch): void {
+    const v = ed.editorRef?.editorView();
+    if (!v) return;
+    const ch = planEmbedPatch(v.state.doc.toString(), raw, occurrence, patch);
+    if (ch) v.dispatch({ changes: ch, userEvent: 'input.embed' });
   }
 
   function zoomOnDblClick(e: MouseEvent): void {
@@ -138,6 +148,7 @@
       prose={editorSettings.value.proseFont}
       onratio={(r) => editorSettings.update({ previewRatio: r })}
       ontoggletask={session.readOnly ? undefined : toggleTaskInEditor}
+      onembededit={session.readOnly ? undefined : editEmbedInEditor}
       onlink={ws.onMdLink}
     >
       <NoteEditor

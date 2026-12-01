@@ -374,8 +374,23 @@ export function cardLines(text: string, checked = false, marker = '-', indent = 
 
 /** A new board file in the layout the obsidian-kanban plugin writes. */
 export function buildKanban(model: KanbanModel): string {
+  return `---\n\nkanban-plugin: ${model.format ?? 'board'}\n\n---\n\n` + buildKanbanBody(model);
+}
+
+/** Lanes the "new board" command starts with (pt-BR UI copy). */
+export const NEW_BOARD_LANES = ['A fazer', 'Fazendo', 'Feito'] as const;
+
+/** The body of a new board, without frontmatter: what POST /notes sends
+ *  as `body` next to `frontmatter: {"kanban-plugin": "board"}` (the
+ *  server writes the frontmatter; a body never carries its own). */
+export function newBoardBody(lanes: readonly string[] = NEW_BOARD_LANES): string {
+  return buildKanbanBody({ lanes: lanes.map((title) => ({ title, cards: [] })) });
+}
+
+/** A board's text after the frontmatter, in the plugin's layout. */
+export function buildKanbanBody(model: KanbanModel): string {
   const format = model.format ?? 'board';
-  let out = `---\n\nkanban-plugin: ${format}\n\n---\n\n`;
+  let out = '';
   for (const lane of model.lanes) {
     out += `## ${lane.title}\n\n`;
     if (lane.complete) out += '**Complete**\n';

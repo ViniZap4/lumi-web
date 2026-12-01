@@ -296,7 +296,9 @@ const server = http.createServer((req, res) => {
       const canvas = inp.kind === 'canvas';
       const base = String(inp.title || 'untitled').replace(/\.(md|canvas)$/i, '');
       const id = base.replace(/[^a-z0-9/-]+/gi, '-').toLowerCase();
-      addNote(id, base + (canvas ? '.canvas' : '.md'), inp.body || (canvas ? '{"nodes":[],"edges":[]}\n' : ''), canvas ? 'canvas' : 'markdown');
+      // Like the server: allow-listed frontmatter (`kanban-plugin`) on create.
+      const fm = inp.frontmatter && typeof inp.frontmatter['kanban-plugin'] === 'string' ? { 'kanban-plugin': inp.frontmatter['kanban-plugin'] } : {};
+      addNote(id, base + (canvas ? '.canvas' : '.md'), inp.body || (canvas ? '{"nodes":[],"edges":[]}\n' : ''), canvas ? 'canvas' : 'markdown', fm);
       json(res, 201, summary(notes.get(id)));
     });
     return;

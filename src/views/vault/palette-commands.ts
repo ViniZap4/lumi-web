@@ -50,8 +50,9 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'books', title: 'Switch book…', keys: 'gb', group: 'navigate books vault accounts floating', run: ex.openBooks },
     { id: 'root', title: 'Explorer at book root', keys: 'gh', group: 'navigate home files', run: () => ex.open({ root: true }) },
     { id: 'filter', title: 'Filter a folder…', keys: '- /', group: 'search files explorer', run: () => ex.open({ initial: 'filter' }) },
-    { id: 'new', title: 'New note…', keys: 'a', group: 'create file', run: ex.beginCreate },
-    { id: 'new-canvas', title: 'New canvas…', keys: 'a name.canvas', group: 'create canvas json', run: ex.beginCreateCanvas },
+    { id: 'new', title: 'New note…', keys: 'a ␣nn', leader: 'nn', group: 'create file nova nota', run: ex.beginCreate },
+    { id: 'new-canvas', title: 'New canvas…', keys: 'a name.canvas ␣nc', leader: 'nc', group: 'create canvas json novo', run: ex.beginCreateCanvas },
+    { id: 'new-board', title: 'Novo quadro (kanban)…', keys: '␣nk', leader: 'nk', group: 'create new board kanban obsidian lanes cards novo', run: ex.beginCreateBoard },
     { id: 'new-folder', title: 'New folder…', keys: 'a dir/', group: 'create directory', run: ex.beginNewFolder },
     ...(ws.pane === 'note'
       ? [

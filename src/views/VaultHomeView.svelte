@@ -120,9 +120,10 @@
       notes={notes.list}
       commandMode={cmd.paletteMode === 'command'}
       onex={cmd.runExLine}
+      initialQuery={cmd.paletteQuery}
       oncommandmode={() => (cmd.paletteMode = 'command')}
       onnote={(id) => ws.openNote(id)}
-      onclose={() => { cmd.paletteMode = null; }}
+      onclose={() => { cmd.paletteMode = null; cmd.paletteQuery = ''; }}
     />
   {/if}
 

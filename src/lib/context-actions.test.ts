@@ -16,13 +16,17 @@ describe('context menu mirrors the keymap', () => {
       const items = menuFor(entry, { canPaste: true, reader });
       expect(items.length).toBeGreaterThan(2);
       for (const it of items) {
-        if (!it.keys || it.action === 'newFolder' || it.action === 'copyLink' || it.action === 'openRight' || it.action === 'openBelow') continue;
+        if (!it.keys || it.action === 'newFolder' || it.action === 'newBoard' || it.action === 'copyLink' || it.action === 'openRight' || it.action === 'openBelow') continue;
         const km = new ShellKeymap();
         const a = km.feed({ key: keyName(it.keys), ctrlKey: false, metaKey: false, altKey: false }, reader ? 'reader' : 'explorer', false);
         expect(a?.kind, `${it.label} (${it.keys})`).toBe(it.action);
       }
     });
   }
+  it('empty space offers a new board (Space n k), disabled offline', () => {
+    expect(menuFor(null).find((i) => i.action === 'newBoard')).toMatchObject({ label: 'Novo quadro (kanban)…', keys: '␣nk', disabled: false });
+    expect(menuFor(null, { offline: true }).find((i) => i.action === 'newBoard')?.disabled).toBe(true);
+  });
   it('offline disables structural actions', () => {
     const items = menuFor(note, { offline: true });
     expect(items.find((i) => i.id === 'rename')?.disabled).toBe(true);

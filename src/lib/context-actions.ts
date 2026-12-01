@@ -6,7 +6,7 @@
 import type { Entry } from './notetree.ts';
 import type { ShellAction } from './shell-keymap.ts';
 
-export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'openRight' | 'openBelow';
+export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'newBoard' | 'openRight' | 'openBelow';
 
 export interface MenuItem {
   id: string;
@@ -35,6 +35,7 @@ export function menuFor(entry: Entry | null, c: MenuContext = {}): MenuItem[] {
   if (!entry) {
     return [
       { id: 'new', label: 'New note…', keys: 'a', action: 'create', disabled: off },
+      { id: 'new-board', label: 'Novo quadro (kanban)…', keys: '␣nk', action: 'newBoard', disabled: off },
       { id: 'new-folder', label: 'New folder…', keys: 'a dir/', action: 'newFolder', disabled: off },
       { id: 'paste', label: 'Paste copy here', keys: 'p', action: 'paste', disabled: off || !c.canPaste },
       { id: 'filter', label: 'Filter…', keys: '/', action: 'filter', sep: true },

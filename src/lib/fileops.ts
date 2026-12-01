@@ -15,19 +15,26 @@
 //   - `r dir/`        → move, keep the title
 //   - `r file.md`     → set the file name explicitly
 //   - `a name.canvas` → create a JSON Canvas (POST kind:"canvas")
+//   - "Novo quadro" / `Space n k` → the same prompt in board mode: a
+//                       markdown note with `kanban-plugin: board`
+//                       frontmatter and three empty lanes
 // Canvases have no title of their own (title = file name), so every
 // canvas rename is a move that keeps the `.canvas` extension.
 // Paths are validated with the server's canonical-form rules (no dot
 // segments, no backslashes, bounded) so errors show before a request.
 
 import { baseName, dirOf, normalizePath } from './notetree.ts';
+import { newBoardBody, type KanbanFormat } from './kanban/kanban.ts';
 
 export const MAX_PATH_BYTES = 512;
 
 export type CreatePlan =
   | { kind: 'folder'; path: string }
-  | { kind: 'note'; title: string; folder: string; noteKind?: 'canvas' }
+  | { kind: 'note'; title: string; folder: string; noteKind?: NewNoteKind }
   | { kind: 'error'; message: string };
+
+/** What a create makes besides a plain note. */
+export type NewNoteKind = 'canvas' | 'kanban';
 
 export type RenamePlan =
   | { kind: 'note'; title?: string; path?: string }
@@ -72,7 +79,7 @@ export function stem(path: string): string {
   return baseName(path).replace(/\.(md|canvas)$/i, '');
 }
 
-export function planCreate(dir: string, raw: string): CreatePlan {
+export function planCreate(dir: string, raw: string, board = false): CreatePlan {
   const input = raw.trim();
   if (!input || input === '/') return { kind: 'error', message: 'type a name (end with / for a folder)' };
   const isFolder = input.endsWith('/');
@@ -83,8 +90,11 @@ export function planCreate(dir: string, raw: string): CreatePlan {
   if (isFolder) return { kind: 'folder', path: rel };
   const title = stem(rel).trim();
   if (!title) return { kind: 'error', message: 'the note needs a name' };
-  if (/\.canvas$/i.test(rel)) return { kind: 'note', title, folder: dirOf(rel), noteKind: 'canvas' };
-  return { kind: 'note', title, folder: dirOf(rel) };
+  if (/\.canvas$/i.test(rel)) {
+    if (board) return { kind: 'error', message: 'a board is a markdown note: drop .canvas' };
+    return { kind: 'note', title, folder: dirOf(rel), noteKind: 'canvas' };
+  }
+  return board ? { kind: 'note', title, folder: dirOf(rel), noteKind: 'kanban' } : { kind: 'note', title, folder: dirOf(rel) };
 }
 
 /** Rename/move a note. `notePath` is its current path, `title` its
@@ -170,8 +180,17 @@ export function copyTitle(title: string, taken: ReadonlySet<string>): string {
  * Body of POST /notes for a new note. A canvas with no template sends NO
  * body, so the server's empty canvas applies (EMPTY_CANVAS, the same
  * multi-line layout everywhere); a blank template is never sent as ''.
+ * A board is a markdown note: the server writes `kanban-plugin: board`
+ * into the frontmatter (the body never carries a frontmatter block) and
+ * the body starts with the default lanes.
  */
-export function noteCreateInput(title: string, body: string, kind?: 'canvas'): { title: string; body?: string; kind?: 'canvas' } {
+export function noteCreateInput(
+  title: string,
+  body: string,
+  kind?: NewNoteKind,
+  format: KanbanFormat = 'board',
+): { title: string; body?: string; kind?: 'canvas'; frontmatter?: { 'kanban-plugin': KanbanFormat } } {
   if (kind === 'canvas') return body.trim() ? { title, body, kind } : { title, kind };
+  if (kind === 'kanban') return { title, body: body.trim() ? body : newBoardBody(), frontmatter: { 'kanban-plugin': format } };
   return { title, body };
 }

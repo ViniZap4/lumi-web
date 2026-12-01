@@ -6,7 +6,7 @@
   import { onMount, tick } from 'svelte';
   import { fuzzyScore, linkCandidates } from '../lib/links.ts';
   import type { NoteSummary } from '../lib/types.ts';
-  import type { PaletteCommand } from '../lib/palette.ts';
+  import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
   import { keyLabel } from '../lib/platform.ts';
   import { noteIconKind, disambiguateTitles } from '../lib/note-icons.ts';
   import type { NoteViewKind } from '../lib/note-kind.ts';
@@ -26,14 +26,24 @@
     /** `Space ;`: a `;` typed first into the search turns the palette
      *  into lumi's command line (`:` is vim only, owner 2026-12-01). */
     oncommandmode?: () => void;
+    /** Leader keys already typed (the editor's `Space n`). */
+    initialQuery?: string;
     onclose: () => void;
   }
-  const { commands, notes = [], commandMode = false, onnote, onex, oncommandmode, onclose }: Props = $props();
+  const { commands, notes = [], commandMode = false, onnote, onex, oncommandmode, initialQuery = '', onclose }: Props = $props();
 
   function onInput(): void {
-    if (!commandMode && query === ';' && oncommandmode) {
+    if (commandMode) return;
+    if (query === ';' && oncommandmode) {
       query = '';
       oncommandmode();
+      return;
+    }
+    // `Space n k` and the rest of the leader tree (SPEC-KEYMAP §3.1).
+    const hit = leaderCommand(commands, query);
+    if (hit) {
+      onclose();
+      hit.run();
     }
   }
 
@@ -41,7 +51,8 @@
     | { kind: 'cmd'; key: string; title: string; detail?: string; cmd: PaletteCommand }
     | { kind: 'note'; key: string; title: string; detail: string; id: string; icon: NoteViewKind };
 
-  let query = $state('');
+  // svelte-ignore state_referenced_locally
+  let query = $state(initialQuery);
   let cursor = $state(0);
   let inputEl = $state<HTMLInputElement | null>(null);
   let listEl = $state<HTMLElement | null>(null);

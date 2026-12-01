@@ -28,19 +28,19 @@
   const plan: FxPlan | null = $derived.by(() => {
     const p = prompt;
     if (!p || !p.text.trim()) return null;
-    if (p.kind === 'create') return planCreate(dir, p.text);
+    if (p.kind === 'create') return planCreate(dir, p.text, p.board);
     if (p.entry.kind === 'folder') return planFolderRename(p.entry.path, p.text);
     return planRename(p.entry.path, p.entry.note.title ?? p.entry.name, p.text);
   });
   const preview = $derived.by(() => {
     const pl = plan;
-    if (!pl) return prompt?.kind === 'create' ? 'name · a/b/name · dir/' : 'new name · dir/name · dir/';
+    if (!pl) return prompt?.kind === 'create' ? (prompt.board ? 'board name · a/b/name' : 'name · a/b/name · dir/') : 'new name · dir/name · dir/';
     switch (pl.kind) {
       case 'error': return pl.message;
       case 'none': return 'unchanged';
       case 'folder': return 'path' in pl ? `folder ${pl.path}/` : `move folder → ${pl.to}/`;
       case 'note':
-        if ('folder' in pl) return `note “${pl.title}” in ${pl.folder ? pl.folder + '/' : 'book root'}`;
+        if ('folder' in pl) return `${pl.noteKind === 'kanban' ? 'board' : pl.noteKind === 'canvas' ? 'canvas' : 'note'} “${pl.title}” in ${pl.folder ? pl.folder + '/' : 'book root'}`;
         return [pl.title ? `title “${pl.title}”` : '', pl.path ? `→ ${pl.path}` : ''].filter(Boolean).join(' · ');
     }
     return '';

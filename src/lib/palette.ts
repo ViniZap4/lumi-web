@@ -6,5 +6,16 @@ export interface PaletteCommand {
   keys?: string;
   /** Extra search words. */
   group?: string;
+  /** Leader-tree keys after Space (`nk` = `Space n k`, SPEC-KEYMAP
+   *  §3.1): typed as the whole query of a fresh palette, they run the
+   *  command at once. */
+  leader?: string;
   run: () => void;
+}
+
+/** The command a fresh palette query names as a leader sequence
+ *  (`Space n k` = Space opens the palette, `nk` runs "Novo quadro"). */
+export function leaderCommand(commands: readonly PaletteCommand[], query: string): PaletteCommand | null {
+  if (query.length < 2) return null;
+  return commands.find((c) => c.leader === query) ?? null;
 }

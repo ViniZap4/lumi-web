@@ -87,15 +87,15 @@
     visibility: hidden;
     pointer-events: none;
     transition:
-      opacity var(--spring-glide-ms, 410ms) var(--spring-glide, ease),
-      visibility 0s linear var(--spring-glide-ms, 410ms);
+      opacity var(--spring-glide-ms, 480ms) var(--spring-glide, ease),
+      visibility 0s linear var(--spring-glide-ms, 480ms);
   }
   :global(:root[data-zen][data-zen-reveal] .vault-home .topbar) {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
     transition:
-      opacity var(--spring-glide-ms, 410ms) var(--spring-glide, ease),
+      opacity var(--spring-glide-ms, 480ms) var(--spring-glide, ease),
       visibility 0s;
   }
 

@@ -44,11 +44,13 @@ describe('Spring integrator', () => {
     for (let i = 0; i < 10; i++) b.step(0.01);
     expect(Math.abs(a.x - b.x)).toBeLessThan(0.02);
   });
-  it('underdamped springs overshoot (visible physics), soft does not', () => {
+  it('underdamped springs overshoot (visible physics, ≤ 8 %), soft barely', () => {
     const b = new Spring(SPRING.bouncy.params, 0, 1);
-    expect(Math.max(...run(b, 800))).toBeGreaterThan(1.12);
+    const peak = Math.max(...run(b, 800));
+    expect(peak).toBeGreaterThan(1.06);
+    expect(peak).toBeLessThanOrEqual(1.08);
     const s = new Spring(SPRING.soft.params, 0, 1);
-    expect(Math.max(...run(s, 1200))).toBeLessThanOrEqual(1.0005);
+    expect(Math.max(...run(s, 1200))).toBeLessThanOrEqual(1.002);
   });
   it('retarget mid-flight keeps position and velocity (no jump, no queue)', () => {
     const s = new Spring(SPRING.glide.params, 0, 100);

@@ -4,7 +4,7 @@
 // (settings), which also sets `data-motion="reduce"` on <html> so the
 // CSS kill-switch in app.css applies to every transition.
 //
-// Springs: a tiny damped-oscillator solver samples the curve once and
+// Springs: the closed-form step response samples the curve once and
 // turns it into a CSS `linear()` easing (the same strings are pasted
 // into app.css as --spring-*), so WAAPI and CSS share one feel.
 //
@@ -70,31 +70,48 @@ export interface SpringCurve {
   ms: number;
 }
 
-/** Simulate a unit spring from 0 to 1 (semi-implicit Euler, 1 ms step)
- *  until it rests within `epsilon`; sample `samples` points over that
- *  time. The last point is exactly 1. */
-export function springCurve({ stiffness, damping, mass = 1 }: SpringParams, samples = 22, epsilon = 0.004): SpringCurve {
-  const dt = 1 / 1000;
-  let x = 0;
-  let v = 0;
-  const trace: number[] = [0];
-  let rest = 0;
-  for (let t = 1; t <= 2000; t++) {
-    const a = (-stiffness * (x - 1) - damping * v) / mass;
-    v += a * dt;
-    x += v * dt;
-    trace.push(x);
-    if (Math.abs(1 - x) < epsilon && Math.abs(v) < epsilon * 10) {
-      if (!rest) rest = t;
-      if (t - rest > 8) break;
-    } else rest = 0;
+/** Unit step response x(t) of a damped spring (mass m, from 0 to 1, at
+ *  rest at t = 0), t in seconds. Closed form, so every client derives
+ *  the same times as spec/vectors/motion/springs.json. */
+export function springStep({ stiffness, damping, mass = 1 }: SpringParams): (t: number) => number {
+  const w = Math.sqrt(stiffness / mass);
+  const z = damping / (2 * Math.sqrt(stiffness * mass));
+  if (z < 1) {
+    const wd = w * Math.sqrt(1 - z * z);
+    return (t) => 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + ((z * w) / wd) * Math.sin(wd * t));
   }
-  const ms = rest || trace.length - 1;
+  if (z === 1) return (t) => 1 - Math.exp(-w * t) * (1 + w * t);
+  const r = w * Math.sqrt(z * z - 1);
+  const r1 = -z * w + r, r2 = -z * w - r;
+  return (t) => 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
+}
+
+/** The vector's times (ms): 90 % rise and settle (the last time outside
+ *  ±0.1 % of rest), at 0.01 ms resolution. */
+export function springTimes(p: SpringParams): { rise90: number; settle: number; overshoot: number } {
+  const x = springStep(p);
+  let rise90 = -1;
+  let settle = 0;
+  let peak = 0;
+  for (let i = 0; i <= 300_000; i++) {
+    const ms = i / 100;
+    const v = x(ms / 1000);
+    if (rise90 < 0 && v >= 0.9) rise90 = ms;
+    if (Math.abs(v - 1) > 0.001) settle = ms;
+    if (v > peak) peak = v;
+  }
+  return { rise90, settle, overshoot: Math.max(0, (peak - 1) * 100) };
+}
+
+/** Sample a unit spring from 0 to 1 over its settle time rounded up to
+ *  10 ms (the CSS duration); `samples` points evenly spaced in time, the
+ *  last exactly 1. */
+export function springCurve(p: SpringParams, samples = 22): SpringCurve {
+  const x = springStep(p);
+  // Whole milliseconds first (the vector's settle_ms), then up to 10 ms.
+  const ms = Math.ceil(Math.floor(springTimes(p).settle) / 10) * 10;
   const points: number[] = [];
-  for (let i = 0; i < samples; i++) {
-    const t = Math.round((i / (samples - 1)) * ms);
-    points.push(i === samples - 1 ? 1 : trace[t]);
-  }
+  for (let i = 0; i < samples; i++) points.push(i === samples - 1 ? 1 : x(((i / (samples - 1)) * ms) / 1000));
   return { points, ms };
 }
 
@@ -113,9 +130,9 @@ export interface SpringToken {
   points: readonly number[];
 }
 
-function token(params: SpringParams, cap: number): SpringToken {
+function token(params: SpringParams): SpringToken {
   const { ms, points } = springCurve(params);
-  return { easing: springLinear(params), ms: Math.min(cap, Math.ceil(ms / 10) * 10), params, points };
+  return { easing: springLinear(params), ms, params, points };
 }
 
 /** t (0..1) → progress along a sampled spring (svelte transitions). */
@@ -128,27 +145,26 @@ export function springEase(points: readonly number[], t: number): number {
 }
 
 /**
- * The named springs of the motion language, v2 (docs/DESIGN-LANGUAGE.md
- * §6). v1 was tuned so tight (≤ 220 ms, ≤ 1 % overshoot) that nobody
- * could see it; v2 keeps the 90 %-there time short (≈ 90–160 ms, so
- * nothing feels slow) but lets the tail carry visible physics.
- * The same numbers drive the Mac (SwiftUI .interpolatingSpring) and the
- * TUI (harmonica), and tokens.css carries the sampled `linear()` strings.
- * - snappy (ζ .72, ≈ 3 % overshoot): press, small UI, the typing path's
- *   neighbours;
- * - glide (ζ .67, ≈ 6 %): things that travel — cursor slab, folder
- *   carousel, mode pill, landing cards, pane sizes;
- * - gentle (ζ .87): panes, views, content rising in;
- * - bouncy (ζ .5, ≈ 16 %): things that pop — overlays opening, badges,
- *   toasts, node spawn, names;
- * - soft (ζ .9): large surfaces, veils, ambient.
+ * The named springs of the motion language: ONE table for web, Mac and
+ * TUI (docs/DESIGN-LANGUAGE.md §6.1, Q6), pinned by
+ * spec/vectors/motion/springs.json (motion.springs.test.ts asserts it).
+ * The Mac uses the same k/c in SwiftUI .interpolatingSpring, the TUI the
+ * same ω0/ζ in harmonica; styles/tokens.css carries the sampled
+ * `linear()` strings and the settle times rounded up to 10 ms.
+ * - snappy (ζ .794, 1.7 % overshoot, 318 ms): press, pills, small UI;
+ * - glide (ζ .732, 3.4 %, 480 ms): things that travel — the lamp,
+ *   carets, panes, the folder carousel, landing;
+ * - gentle (ζ .930, 0.03 %, 430 ms): content and views arriving;
+ * - bouncy (ζ .634, 7.6 %, 503 ms): only things that pop into existence
+ *   by user command — overlays opening, new canvas nodes, the kanban drop;
+ * - soft (ζ .898, 0.2 %, 687 ms): large surfaces, veils.
  */
 export const SPRING = {
-  snappy: token({ stiffness: 700, damping: 38 }, 360),
-  glide: token({ stiffness: 380, damping: 26 }, 520),
-  gentle: token({ stiffness: 260, damping: 28 }, 520),
-  bouncy: token({ stiffness: 400, damping: 20 }, 720),
-  soft: token({ stiffness: 150, damping: 22 }, 720),
+  snappy: token({ stiffness: 700, damping: 42 }),
+  glide: token({ stiffness: 420, damping: 30 }),
+  gentle: token({ stiffness: 260, damping: 30 }),
+  bouncy: token({ stiffness: 420, damping: 26 }),
+  soft: token({ stiffness: 150, damping: 22 }),
 } as const;
 
 /** Non-spring durations (ms) of the motion language. */

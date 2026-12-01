@@ -76,13 +76,15 @@ describe('springs', () => {
     expect(s.split(',').length).toBeLessThanOrEqual(24);
     expect(s.endsWith(', 1)')).toBe(true);
   });
-  it('tokens v2: perceptible but never slow (90 % there fast; tails ≤ 720 ms)', () => {
-    expect(SPRING.snappy.ms).toBeLessThanOrEqual(360);
-    expect(SPRING.gentle.ms).toBeLessThanOrEqual(520);
-    expect(SPRING.bouncy.ms).toBeLessThanOrEqual(720);
-    // Visible physics: the overshoot of the "travel" and "pop" springs.
-    expect(Math.max(...SPRING.glide.points)).toBeGreaterThan(1.04);
-    expect(Math.max(...SPRING.bouncy.points)).toBeGreaterThan(1.12);
+  it('tokens: perceptible but never slow (90 % there fast; tails ≤ 700 ms)', () => {
+    expect(SPRING.snappy.ms).toBeLessThanOrEqual(320);
+    expect(SPRING.gentle.ms).toBeLessThanOrEqual(430);
+    expect(SPRING.bouncy.ms).toBeLessThanOrEqual(510);
+    expect(SPRING.soft.ms).toBeLessThanOrEqual(700);
+    // Visible but bounded physics (overshoot ≤ 8 %, DESIGN-LANGUAGE §6.1).
+    expect(Math.max(...SPRING.glide.points)).toBeGreaterThan(1.02);
+    expect(Math.max(...SPRING.bouncy.points)).toBeGreaterThan(1.06);
+    for (const t of Object.values(SPRING)) expect(Math.max(...t.points)).toBeLessThanOrEqual(1.08);
     // …and yet 90 % of the way in ≤ 40 % of the tail (not sluggish).
     for (const k of ['snappy', 'glide', 'bouncy'] as const) {
       const pts = SPRING[k].points;

@@ -21,6 +21,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
     getNoteContent: vi.fn(),
     applyNoteDiff: vi.fn(),
     createNoteWsTicket: vi.fn(),
+    createNote: vi.fn(),
   };
 });
 
@@ -30,6 +31,8 @@ import { vaults } from '../lib/vaults.svelte.ts';
 import { notes } from '../lib/notes.svelte.ts';
 import { accounts } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
+import { freshStructured } from '../lib/structured-mode.svelte.ts';
+import { noteCreateInput } from '../lib/fileops.ts';
 import { fakeServer, flushMicrotasks } from '../test/fake-provider.ts';
 import { ApiError } from '../lib/types.ts';
 
@@ -208,6 +211,32 @@ describe('VaultHomeView structured notes', () => {
       d.startViewTransition = had;
     }
   });
+  // A new canvas has nothing to read: the explorer's `a name.canvas`
+  // marks it (createNoteIn → notes.create's beforeSelect), so it opens in
+  // Edit with the create hints; other opens stay in Reading.
+  it('a canvas marked fresh at creation opens in Edit with the create hints', async () => {
+    fakeServer.seed('c2/sync', '{}');
+    const created = { id: 'c2', vault_id: 'v1', path: 'map.canvas', title: 'map', kind: 'canvas', created_at: '', updated_at: '' };
+    vi.mocked(api.createNote).mockResolvedValue(created as any);
+    vi.mocked(api.getNoteContent).mockImplementation(async (_v: string, id: string) =>
+      id === 'c2'
+        ? { id: 'c2', vault_id: 'v1', path: 'map.canvas', frontmatter: {}, body: '{}', kind: 'canvas' as const }
+        : { id: 'c1', vault_id: 'v1', path: 'plan.canvas', frontmatter: {}, body: CANVAS, kind: 'canvas' as const });
+    cmp = mount(VaultHomeView, { target });
+    await waitFor(() => notes.vaultID === 'v1' && !notes.loadingList && notes.list.length > 0, 'notes');
+    await settle();
+    vi.mocked(api.listNotes).mockResolvedValue({ notes: [created, ...notes.list], limit: 200, offset: 0 } as any);
+    await notes.create(noteCreateInput('map', '', 'canvas'), (c, vid) => freshStructured.mark(vid, c.id));
+    const snv = await waitFor(() => target.querySelector<HTMLElement>('[data-testid="structured-note"]'), 'canvas');
+    expect(snv.getAttribute('data-mode')).toBe('edit');
+    const empty = await waitFor(() => target.querySelector<HTMLElement>('[data-testid="canvas-empty"][data-state="edit"]'), 'edit hints');
+    expect(empty.textContent).toContain('cria um cartão');
+    // Opening an existing canvas still starts in Reading.
+    await notes.select('c1');
+    await waitFor(() => target.querySelector('[data-testid="canvas-view"]') && target.textContent?.includes('Hello canvas'), 'c1');
+    expect(target.querySelector('[data-testid="structured-note"]')!.getAttribute('data-mode')).toBe('read');
+  });
+
   // SPEC-PARTE2 §5b: `-` always opens the explorer — from a focused
   // canvas or board, in Reading and in Edit (canvas zoom moved off `-`).
   for (const kind of ['canvas', 'board'] as const) {

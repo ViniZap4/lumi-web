@@ -21,7 +21,7 @@
   import { normalizePath } from '../lib/notetree.ts';
   import type { CanvasNoteRef } from '../lib/canvas/canvas.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { initialStructuredMode, structuredFocus, type StructuredMode } from '../lib/structured-mode.svelte.ts';
+  import { openingStructuredMode, structuredFocus, type StructuredMode } from '../lib/structured-mode.svelte.ts';
 
   interface Props {
     vaultID: string;
@@ -49,8 +49,10 @@
   const preview = memoryLiveText(body, false);
 
   // Reading | Edit | Source (SPEC-PARTE2 §5a): opens in Reading unless
-  // "open notes in" is set to editing. Source is `onsource`.
-  let mode = $state<StructuredMode>(initialStructuredMode(editorSettings.value.openIn));
+  // "open notes in" is set to editing, or the note was just created
+  // (explorer `a name.canvas`). Source is `onsource`.
+  // svelte-ignore state_referenced_locally
+  let mode = $state<StructuredMode>(openingStructuredMode(vaultID, noteID, editorSettings.value.openIn));
   const focusOwner = {};
   function setMode(m: StructuredMode): void {
     mode = m;
@@ -207,7 +209,7 @@
     {#if kind === 'kanban'}
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} />
     {:else}
-      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} />
+      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} />
     {/if}
   {:else}
     <div class="placeholder"><span class="spinner" aria-hidden="true"></span>Loading…</div>

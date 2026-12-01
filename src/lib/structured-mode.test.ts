@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { modeKey, initialStructuredMode, structuredFocus } from './structured-mode.svelte.ts';
+import { modeKey, initialStructuredMode, openingStructuredMode, freshStructured, structuredFocus } from './structured-mode.svelte.ts';
 import { legendFor, CANVAS_READ_ITEMS, CANVAS_EDIT_ITEMS, BOARD_READ_ITEMS, BOARD_EDIT_ITEMS } from './legend.ts';
 import { CanvasKeys } from './canvas/canvas-keys.ts';
 
@@ -8,6 +8,15 @@ describe('structured note modes (SPEC-PARTE2 §5a)', () => {
     expect(initialStructuredMode('reading')).toBe('read');
     expect(initialStructuredMode(undefined)).toBe('read');
     expect(initialStructuredMode('editing')).toBe('edit');
+  });
+
+  it('a note just created from the explorer opens in Edit, once', () => {
+    freshStructured.mark('v1', 'board');
+    expect(openingStructuredMode('v1', 'other', 'reading')).toBe('read');
+    expect(openingStructuredMode('v2', 'board', 'reading')).toBe('read');
+    expect(openingStructuredMode('v1', 'board', 'reading')).toBe('edit');
+    expect(openingStructuredMode('v1', 'board', 'reading')).toBe('read');
+    expect(openingStructuredMode('v1', 'board', 'editing')).toBe('edit');
   });
 
   it('i / e enter Edit from Reading; other keys are not mode keys', () => {
@@ -62,5 +71,8 @@ describe('structured note modes (SPEC-PARTE2 §5a)', () => {
     expect(legendFor('board', null, { structuredMode: 'read' })).toBe(BOARD_READ_ITEMS);
     expect(legendFor('board', null, { structuredMode: 'edit' })).toBe(BOARD_EDIT_ITEMS);
     expect(CANVAS_READ_ITEMS.map((i) => i.label)).not.toContain('delete');
+    // The way in comes first in Reading; creating comes first in Edit.
+    expect(CANVAS_READ_ITEMS[0].label).toBe('edit');
+    expect(CANVAS_EDIT_ITEMS[0].label).toBe('new card');
   });
 });

@@ -266,7 +266,9 @@ class NotesStore {
    * select the new note. Returns the created summary on success.
    * Server-side conflicts (duplicate-after-slugify) bubble up via
    * the standard ApiError. */
-  async create(input: api.CreateNoteInput): Promise<NoteSummary | null> {
+  /** `beforeSelect` runs with the created note before it opens (e.g. to
+   *  open a new canvas in Edit). */
+  async create(input: api.CreateNoteInput, beforeSelect?: (created: NoteSummary, vaultID: string) => void): Promise<NoteSummary | null> {
     const vaultID = this.vaultID;
     if (vaultID == null) return null;
     const epoch = this.vaultEpoch;
@@ -276,6 +278,7 @@ class NotesStore {
     // mutations (slug suffixing on title collision, etc).
     this.list = [created, ...this.list.filter((n) => n.id !== created.id)];
     void this.refresh();
+    beforeSelect?.(created, vaultID);
     await this.select(created.id);
     return created;
   }

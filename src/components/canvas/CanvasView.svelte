@@ -56,8 +56,11 @@
     onmode?: (m: StructuredMode) => void;
     /** Pane controls at the end of the bar (split panes: one header row). */
     paneControls?: Snippet;
+    /** The user may edit this note (role): Reading offers Edit (the
+     *  empty state's button, a double-click on empty space). */
+    canEdit?: boolean;
   }
-  let { doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls }: Props = $props();
+  let { doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls, canEdit = true }: Props = $props();
 
   // ---- text → canvas ------------------------------------------------------------
   let text = $state('');
@@ -112,6 +115,15 @@
     if (replaceText(keepDocumentText(cur, newerDocument(docs, lastGoodText)))) flash('Versão mais recente mantida (u desfaz)');
   }
   const reading = $derived(mode === 'read');
+  /** Reading on a canvas the user may switch to Edit (role, live doc). */
+  const canRequestEdit = $derived(reading && canEdit && !!onmode && doc.editable && !invalid);
+  /** The empty canvas's message (SPEC-PARTE2 §6; Mac `CanvasEmptyState`):
+   *  null with nodes or invalid JSON (its banner speaks). */
+  const emptyState = $derived.by<'reading' | 'edit' | 'readonly' | null>(() => {
+    if (invalid || baseNodes.length) return null;
+    if (reading) return canRequestEdit ? 'reading' : 'readonly';
+    return editable ? 'edit' : 'readonly';
+  });
   const editable = $derived(doc.editable && !invalid && !reading);
   const lockedMsg = $derived(reading ? 'Reading — press e to edit' : invalid ? 'JSON inválido: corrija no Source' : 'Read-only');
   const baseNodes = $derived(parsed.ok ? parsed.nodes : lastGood.nodes);
@@ -683,9 +695,14 @@
     const nodeEl = t.closest<HTMLElement>('[data-node-id]');
     const edgeEl = t.closest<HTMLElement>('[data-edge-id]');
     if (reading) {
-      // Reading: double-click opens file / link nodes, nothing else.
+      // Reading: double-click opens file / link nodes; on empty space it
+      // is the way into Edit (the gesture that creates a card there).
       const n = nodeEl ? byId.get(nodeEl.dataset.nodeId!) : null;
       if (n && (n.type === 'file' || n.type === 'link')) openNode(n, e.metaKey || e.ctrlKey);
+      else if (!nodeEl && !edgeEl) {
+        if (canRequestEdit) onmode?.('edit');
+        else flash(lockedMsg);
+      }
       return;
     }
     if (nodeEl) {
@@ -1024,9 +1041,15 @@
     <div class="cv-banner warn cv-ui" title={parsed.issues.join('\n')}>{parsed.issues.length} item{parsed.issues.length === 1 ? '' : 's'} could not be shown (kept in the file).</div>
   {/if}
 
-  {#if baseNodes.length === 0 && !invalid}
-    <div class="cv-empty cv-ui">
-      Empty canvas. Double-click or press <kbd>a</kbd> to add a card, <kbd>f</kbd> to add a note.
+  {#if emptyState}
+    <div class="cv-empty cv-ui" data-testid="canvas-empty" data-state={emptyState}>
+      <p class="cv-empty-title">Canvas vazio</p>
+      {#if emptyState === 'reading'}
+        <p class="cv-empty-hint">Aperte <kbd>e</kbd> ou dê um duplo clique para editar</p>
+        <button class="ui-btn sm" type="button" onclick={() => onmode?.('edit')} title="Edit mode (e · ⌘E)" data-testid="canvas-empty-edit">Editar</button>
+      {:else if emptyState === 'edit'}
+        <p class="cv-empty-hint"><kbd>a</kbd> ou duplo clique cria um cartão · <kbd>f</kbd> adiciona uma nota</p>
+      {/if}
     </div>
   {/if}
 
@@ -1289,7 +1312,13 @@
   .cv-banner-msg { margin: 0; line-height: 1.45; }
   .cv-banner-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .cv-banner.warn { background: color-mix(in srgb, var(--color-warning) 14%, var(--color-background)); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); }
-  .cv-empty { position: absolute; inset: 36px 0 0; display: grid; place-items: center; color: var(--color-text-dim); font-size: var(--text-sm); pointer-events: none; }
+  /* Calm and centred; only the Editar button takes the pointer, so a
+     double-click anywhere else still reaches the canvas. */
+  .cv-empty { position: absolute; inset: 36px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--color-text-dim); font-size: var(--text-sm); text-align: center; padding: 24px; pointer-events: none; }
+  .cv-empty p { margin: 0; }
+  .cv-empty-title { font-size: var(--text-lg, 1.125rem); font-weight: 600; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
+  .cv-empty kbd { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; color: var(--color-text); }
+  .cv-empty .ui-btn { pointer-events: auto; margin-top: 4px; }
   .cv-tools {
     position: absolute;
     right: 16px;

@@ -83,6 +83,11 @@ export interface EditorSettings {
    *  "Sugestões no Source" / "Sugestões no Live". */
   suggestSource: boolean;
   suggestLive: boolean;
+  /** Theme customisation ("Personalização de tema"), "Divisor": how a
+   *  `---` rule draws in the reader, split preview and Live Preview.
+   *  `line` (Linha, default) is a calm 1 px hairline; `gradient`
+   *  (Gradiente) is the decorative primary→secondary fade. */
+  hrStyle: HrStyle;
 }
 
 export type MotionSetting = 'full' | 'soft' | 'reduced';
@@ -91,6 +96,8 @@ export type ReadingWidth = 'narrow' | 'medium' | 'wide' | 'full';
 export type Density = 'comfortable' | 'compact';
 export const READING_WIDTHS: readonly ReadingWidth[] = ['narrow', 'medium', 'wide', 'full'];
 export const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
+export type HrStyle = 'line' | 'gradient';
+export const HR_STYLES: readonly HrStyle[] = ['line', 'gradient'];
 /** CSS value of --md-measure per reading width (app.css mirrors this). */
 export const READING_MEASURE: Record<ReadingWidth, string> = { narrow: '68ch', medium: '84ch', wide: '110ch', full: '100%' };
 
@@ -133,6 +140,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   density: 'comfortable',
   suggestSource: true,
   suggestLive: true,
+  hrStyle: 'line',
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -247,6 +255,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,
     suggestSource: bool(o.suggestSource, d.suggestSource),
     suggestLive: bool(o.suggestLive, d.suggestLive),
+    hrStyle: (HR_STYLES as readonly unknown[]).includes(o.hrStyle) ? (o.hrStyle as HrStyle) : d.hrStyle,
   };
 }
 

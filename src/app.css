@@ -926,11 +926,18 @@ details.md-callout[open] > summary::after { transform: rotate(90deg); }
 .md-table td code { white-space: nowrap; }
 
 /* Rules, media, footnotes, keys, definitions. */
+/* `---`: ornaments default calm (DESIGN-LANGUAGE §2.6). --md-hr is the
+   theme-level token (always an image, so Live Preview can size it): a
+   plain 1 px hairline; Settings → Divisor →
+   Gradiente sets data-hr="gradient" on <html> for the decorative fade.
+   Reader, split preview and Live Preview all paint from it. */
+:root { --md-hr: linear-gradient(var(--hairline-strong), var(--hairline-strong)); }
+:root[data-hr='gradient'] { --md-hr: linear-gradient(to right, transparent, color-mix(in srgb, var(--md-h1) 55%, transparent) 22%, color-mix(in srgb, var(--md-h2) 55%, transparent) 78%, transparent); }
 .md-body hr {
   border: none;
   height: 1px;
   margin: 2.4em 0;
-  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--md-h1) 55%, transparent) 22%, color-mix(in srgb, var(--md-h2) 55%, transparent) 78%, transparent);
+  background: var(--md-hr);
 }
 .md-body img, .md-body video {
   max-width: 100%;
@@ -1132,7 +1139,7 @@ a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
   color: var(--md-quote-fg);
   font-style: italic;
 }
-.cm-line.cm-lp-hr { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--md-h1) 55%, transparent) 22%, color-mix(in srgb, var(--md-h2) 55%, transparent) 78%, transparent) center / 100% 1px no-repeat; }
+.cm-line.cm-lp-hr { background: var(--md-hr) center / 100% 1px no-repeat; }
 .cm-lp-bullet { color: var(--md-list-marker) !important; }
 .cm-line.cm-lp-codeblock {
   font-family: var(--font-mono);

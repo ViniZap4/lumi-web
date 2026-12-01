@@ -140,6 +140,7 @@ export const KEYMAP: readonly KeymapSection[] = [
     rows: [
       ['space  ⌘K', 'command palette'],
       ['space ;', 'command line (: is vim only)'],
+      ['space n n  n c  n k', 'new note / canvas / board (kanban)'],
       [',', 'settings'],
       ['?', 'this help'],
       ['⟨leader⟩z  :zen', 'Modo zen: no bars; point at the top-left corner to reveal'],

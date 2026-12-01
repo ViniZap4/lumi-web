@@ -59,6 +59,8 @@ export class CommandController {
   panePending = $state(false);
   previewPending = $state<string | null>(null);
   paletteMode = $state<null | 'all' | 'command'>(null);
+  /** Leader keys the palette opens with (the editor's `Space n`). */
+  paletteQuery = $state('');
   hintsOpen = $state(false);
   /** Hint mode scope (the split preview's `f` labels only its links). */
   hintRoot = $state<(() => HTMLElement | null) | null>(null);
@@ -125,7 +127,12 @@ export class CommandController {
 
   install(): void {
     // `Space ;` / `:lumi` from the editor open the command line here.
-    $effect(() => setCmdlineOpener(() => (this.paletteMode = 'command')));
+    $effect(() =>
+      setCmdlineOpener((o) => {
+        this.paletteQuery = o.mode === 'leader' ? o.keys : '';
+        this.paletteMode = o.mode === 'leader' ? 'all' : 'command';
+      }),
+    );
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).
     $effect(() => {
       this.keymap.leader = this.eff.leader;
@@ -572,6 +579,9 @@ export class CommandController {
       }
       case 'newFolder':
         this.ws.explorer.beginNewFolder();
+        return;
+      case 'newBoard':
+        this.ws.explorer.beginCreateBoard();
         return;
       default:
         this.runAction({ kind: it.action } as ShellAction);

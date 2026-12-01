@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { openCmdline, setCmdlineOpener, spaceChordStep } from './cmdline.ts';
+import { openCmdline, openLeader, setCmdlineOpener, spaceChordStep, type ShellOpen } from './cmdline.ts';
+import { leaderCommand, type PaletteCommand } from './palette.ts';
 
 describe('cmdline', () => {
   it('opens through the registered shell only', () => {
@@ -20,5 +21,30 @@ describe('cmdline', () => {
     expect(spaceChordStep(true, 'j')).toBe('replay');
     expect(spaceChordStep(true, '<Space>')).toBe('replay');
     expect(spaceChordStep(true, null)).toBe('replay');
+  });
+
+  it('Space n in the editor hands the leader tree to the palette (Space n k = new board)', () => {
+    expect(spaceChordStep(true, 'n')).toBe('leader');
+    expect(spaceChordStep(false, 'n')).toBe('pass');
+    const seen: ShellOpen[] = [];
+    const off = setCmdlineOpener((o) => seen.push(o));
+    expect(openLeader('n')).toBe(true);
+    expect(openCmdline()).toBe(true);
+    expect(seen).toEqual([{ mode: 'leader', keys: 'n' }, { mode: 'command' }]);
+    off();
+    expect(openLeader('n')).toBe(false);
+  });
+
+  it('palette leader sequences run only on an exact whole query', () => {
+    const cmds: PaletteCommand[] = [
+      { id: 'new', title: 'New note…', leader: 'nn', run: () => {} },
+      { id: 'new-board', title: 'Novo quadro (kanban)…', leader: 'nk', run: () => {} },
+      { id: 'x', title: 'Other', run: () => {} },
+    ];
+    expect(leaderCommand(cmds, 'nk')?.id).toBe('new-board');
+    expect(leaderCommand(cmds, 'nn')?.id).toBe('new');
+    expect(leaderCommand(cmds, 'n')).toBeNull();
+    expect(leaderCommand(cmds, 'nkx')).toBeNull();
+    expect(leaderCommand(cmds, 'kanban')).toBeNull();
   });
 });

@@ -3,10 +3,14 @@
 // vim only). The editor reaches it through `:lumi`, `<leader>;` and its
 // Space chord; the book shell registers the opener.
 
-let opener: (() => void) | null = null;
+/** What the editor asks the shell to open: the command line, or the
+ *  palette with the leader keys typed so far (`Space n` → `n`). */
+export type ShellOpen = { mode: 'command' } | { mode: 'leader'; keys: string };
+
+let opener: ((o: ShellOpen) => void) | null = null;
 
 /** The shell that owns the palette registers here; returns an unregister. */
-export function setCmdlineOpener(fn: () => void): () => void {
+export function setCmdlineOpener(fn: (o: ShellOpen) => void): () => void {
   opener = fn;
   return () => {
     if (opener === fn) opener = null;
@@ -16,18 +20,31 @@ export function setCmdlineOpener(fn: () => void): () => void {
 /** Open lumi's command line; false when no shell is mounted. */
 export function openCmdline(): boolean {
   if (!opener) return false;
-  opener();
+  opener({ mode: 'command' });
   return true;
 }
+
+/** Open the palette with leader keys already typed (the editor's
+ *  `Space n …`; the palette finishes the sequence). */
+export function openLeader(keys: string): boolean {
+  if (!opener) return false;
+  opener({ mode: 'leader', keys });
+  return true;
+}
+
+/** First keys of the leader tree the editor's Space chord hands to the
+ *  palette (SPEC-KEYMAP §3.1: `Space n n|c|k` new note / canvas / board). */
+export const LEADER_FIRST_KEYS: ReadonlySet<string> = new Set(['n']);
 
 /**
  * The editor's `Space ;` chord while the vim leader is not Space (the
  * Q7 transition). Space in vim NORMAL is armed instead of moving; the
  * next key decides: `;` opens the command line, anything else replays
  * the Space to vim first (so Space keeps moving right), and so does the
- * chord timeout.
+ * chord timeout. A leader-tree first key (`n`) opens the palette with it
+ * typed, so `Space n k` creates a board from the editor too.
  */
-export function spaceChordStep(armed: boolean, key: string | null): 'arm' | 'cmdline' | 'replay' | 'pass' {
-  if (armed) return key === ';' ? 'cmdline' : 'replay';
+export function spaceChordStep(armed: boolean, key: string | null): 'arm' | 'cmdline' | 'leader' | 'replay' | 'pass' {
+  if (armed) return key === ';' ? 'cmdline' : key != null && LEADER_FIRST_KEYS.has(key) ? 'leader' : 'replay';
   return key === '<Space>' ? 'arm' : 'pass';
 }

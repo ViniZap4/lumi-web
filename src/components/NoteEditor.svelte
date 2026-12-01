@@ -30,7 +30,7 @@
   import type { EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
-  import { openCmdline, spaceChordStep } from '../lib/cmdline.ts';
+  import { openCmdline, openLeader, spaceChordStep } from '../lib/cmdline.ts';
   import { CHORD_TIMEOUT_MS } from '../lib/shell-keymap.ts';
   let spaceArmed = false;
   let spaceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -261,13 +261,14 @@
           // Space (owner 2026-12-01; with leader Space, `<leader>;` maps it).
           if (eff.leader !== '<Space>') {
             const step = spaceChordStep(spaceArmed, leaderKeyName(e));
-            if (step === 'cmdline' || step === 'replay') {
+            if (step === 'cmdline' || step === 'leader' || step === 'replay') {
               spaceArmed = false;
               clearTimeout(spaceTimer);
-              if (step === 'cmdline') {
+              if (step === 'cmdline' || step === 'leader') {
                 e.preventDefault();
                 e.stopPropagation();
-                openCmdline();
+                if (step === 'cmdline') openCmdline();
+                else openLeader(e.key);
                 return true;
               }
               Vim.handleKey(cm, '<Space>', 'user');

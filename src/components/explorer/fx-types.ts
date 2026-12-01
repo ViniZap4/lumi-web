@@ -5,12 +5,13 @@ import type { Entry, FolderEntry, NoteEntry } from '../../lib/notetree.ts';
 import type { CreatePlan, RenamePlan, FolderRenamePlan } from '../../lib/fileops.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
 
-export type FxPrompt = { kind: 'create'; text: string } | { kind: 'rename'; text: string; entry: Entry };
+/** `board`: the create makes a Kanban board (palette "Novo quadro", `Space n k`). */
+export type FxPrompt = { kind: 'create'; text: string; board?: boolean } | { kind: 'rename'; text: string; entry: Entry };
 export type FxPlan = CreatePlan | RenamePlan | FolderRenamePlan;
 export type FxLevel = 'files' | 'books';
 /** What the overlay does right after it opens (reader `a`, `r`, the
  *  context menu's Delete, the palette's "Filter…"). */
-export type FxInitial = 'create' | 'createCanvas' | 'newFolder' | 'rename' | 'delete' | 'filter' | 'paste' | null;
+export type FxInitial = 'create' | 'createCanvas' | 'createBoard' | 'newFolder' | 'rename' | 'delete' | 'filter' | 'paste' | null;
 
 /** File operations, run by the view. */
 export interface FxOps {

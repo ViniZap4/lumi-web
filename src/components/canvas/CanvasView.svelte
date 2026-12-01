@@ -13,6 +13,7 @@
   // minimal ranged edit in the file's own JSON style (canvas.ts
   // commitCanvas). Selection is by node/edge id, so remote edits never
   // drop it.
+  import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
   import {
@@ -258,7 +259,7 @@
     }
   });
   $effect(() => {
-    if (autofocus && root) root.focus({ preventScroll: true });
+    if (autofocus && root && !overlayHoldsFocus()) root.focus({ preventScroll: true });
   });
 
   function screenPoint(e: { clientX: number; clientY: number }): Point {

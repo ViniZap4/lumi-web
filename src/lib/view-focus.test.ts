@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { focusPane, paneFocusTarget } from './view-focus.ts';
+import { focusPane, paneFocusTarget, overlayHoldsFocus } from './view-focus.ts';
 
 // Regression: "o canvas trava ao abrir, depois de dar reload ele volta".
 // Opening a canvas in-app ran the shell's post-transition
@@ -48,5 +48,21 @@ describe('focusPane', () => {
   it('is a no-op without a root', () => {
     expect(() => focusPane(null)).not.toThrow();
     expect(paneFocusTarget(null)).toBeNull();
+  });
+});
+
+// Regression (owner 2026-12-01, "o kanban não consegui testar"): a board
+// created from the explorer's prompt mounted under the open explorer and
+// took focus from it, so Esc went to the board and the overlay stayed.
+describe('overlayHoldsFocus', () => {
+  it('true while focus is inside a modal overlay, false elsewhere', () => {
+    document.body.innerHTML = '<div role="dialog" aria-modal="true"><div id="col" tabindex="0"></div></div><div id="pane" tabindex="0"></div>';
+    (document.getElementById('col') as HTMLElement).focus();
+    expect(overlayHoldsFocus()).toBe(true);
+    (document.getElementById('pane') as HTMLElement).focus();
+    expect(overlayHoldsFocus()).toBe(false);
+    (document.activeElement as HTMLElement).blur();
+    expect(overlayHoldsFocus()).toBe(false);
+    expect(overlayHoldsFocus(null)).toBe(false);
   });
 });

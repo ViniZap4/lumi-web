@@ -160,6 +160,9 @@ export interface CreateNoteInput {
   tags?: string[];
   /** `canvas` creates `<slug>.canvas` (empty body → empty canvas). */
   kind?: NoteFileKind;
+  /** Extra frontmatter the server allow-lists on create: today only
+   *  `kanban-plugin: board|basic` (a new Kanban board). */
+  frontmatter?: { 'kanban-plugin': 'board' | 'basic' };
 }
 
 export interface UpdateNoteInput {

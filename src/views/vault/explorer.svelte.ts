@@ -10,8 +10,9 @@ import * as api from '../../lib/api.ts';
 import { ApiError } from '../../lib/types.ts';
 import { rememberLastNote } from '../../lib/book-home.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
+import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/kanban.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
-import { movedPath, copyTitle, noteCreateInput } from '../../lib/fileops.ts';
+import { movedPath, copyTitle, noteCreateInput, type NewNoteKind } from '../../lib/fileops.ts';
 import { findLeaf } from '../../lib/pane-tree.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
 import type { ShellAction } from '../../lib/shell-keymap.ts';
@@ -121,6 +122,8 @@ export class ExplorerController {
   beginCreate = (): void => this.prompt('create');
   /** `a` prompt prefilled with `.canvas` (POST kind:"canvas"). */
   beginCreateCanvas = (): void => this.prompt('createCanvas');
+  /** The `a` prompt in board mode: a Kanban note (palette "Novo quadro", `Space n k`). */
+  beginCreateBoard = (): void => this.prompt('createBoard');
   beginRename = (): void => this.prompt('rename');
   beginDelete = (): void => this.prompt('delete');
   beginNewFolder = (): void => this.prompt('newFolder');
@@ -151,8 +154,10 @@ export class ExplorerController {
       if (!vid) return;
       const c = await api.getNoteContent(vid, src.note.id);
       const taken = new Set(notes.list.map((x) => x.title));
-      const isCanvas = noteViewKind({ path: src.note.path, kind: src.note.kind ?? c.kind }) === 'canvas';
-      await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, c.body ?? '', isCanvas ? 'canvas' : undefined);
+      const view = noteViewKind({ path: src.note.path, kind: src.note.kind ?? c.kind, frontmatter: c.frontmatter });
+      // A board's marker lives in the frontmatter: the copy carries it.
+      const kind = view === 'markdown' ? undefined : view;
+      await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, c.body ?? '', kind, kanbanFormatOf(c.frontmatter) ?? 'board');
     },
     move: async (key, folder) => {
       const note = notes.list.find((n) => 'n:' + n.id === key);
@@ -196,8 +201,8 @@ export class ExplorerController {
   }
 
   /** POST (always at the book root), then PATCH the path into `folder`. */
-  private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: 'canvas'): Promise<void> {
-    const created = await notes.create(noteCreateInput(title, body, kind));
+  private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: NewNoteKind, format?: KanbanFormat): Promise<void> {
+    const created = await notes.create(noteCreateInput(title, body, kind, format));
     if (!created) return;
     let final = created;
     if (folder) {

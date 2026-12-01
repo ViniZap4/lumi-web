@@ -188,6 +188,10 @@ export class FxController {
         if (this.p().ops.offline()) return this.flash('creating needs the server');
         void this.openPrompt({ kind: 'create', text: '.canvas' }, true);
         return;
+      case 'createBoard':
+        if (this.p().ops.offline()) return this.flash('creating needs the server');
+        void this.openPrompt({ kind: 'create', text: '', board: true });
+        return;
       case 'newFolder':
         if (this.p().ops.offline()) return this.flash('creating needs the server');
         void this.openPrompt({ kind: 'create', text: '/' }, true);
@@ -525,9 +529,10 @@ export class FxController {
       if (e?.kind === 'note') this.p().ops.copyLink?.(e);
       return;
     }
-    if (it.action === 'newFolder') {
+    if (it.action === 'newFolder' || it.action === 'newBoard') {
       if (this.p().ops.offline()) return this.flash('creating needs the server');
-      void this.openPrompt({ kind: 'create', text: '/' }, true);
+      if (it.action === 'newBoard') void this.openPrompt({ kind: 'create', text: '', board: true });
+      else void this.openPrompt({ kind: 'create', text: '/' }, true);
       return;
     }
     this.run({ kind: it.action } as ShellAction);

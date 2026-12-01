@@ -7,6 +7,7 @@
   // anchor, and applies the planner's minimal ranged edits in one
   // transaction (kanban-edits.ts). Focus follows the focused card's key,
   // so a remote edit elsewhere never moves the cursor.
+  import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { flip } from 'svelte/animate';
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
@@ -131,7 +132,7 @@
     });
   });
   $effect(() => {
-    if (autofocus && root) root.focus({ preventScroll: true });
+    if (autofocus && root && !overlayHoldsFocus()) root.focus({ preventScroll: true });
   });
 
   // ---- operations -----------------------------------------------------------

@@ -92,7 +92,17 @@ if (!appKey) {
   console.error('size-gate: the entry does not import the App chunk dynamically; update the shell definition');
   process.exit(2);
 }
-const editorKey = Object.keys(manifest).find((k) => manifest[k].src === 'src/components/NoteEditor.svelte');
+// NoteEditor.svelte is normally its own dynamic entry. When a lazy module
+// (e.g. lib/suggest/source.ts) shares CodeMirror code with it, rollup folds
+// the component into a shared chunk named after it (`_NoteEditor-<hash>.js`,
+// no `src`); measure that chunk then, so the editor metric never vanishes.
+const editorKey =
+  Object.keys(manifest).find((k) => manifest[k].src === 'src/components/NoteEditor.svelte') ??
+  Object.keys(manifest).find((k) => manifest[k].name === 'NoteEditor' && manifest[k].file?.endsWith('.js'));
+if (!editorKey) {
+  console.error('size-gate: NoteEditor chunk not found in the manifest; the editor.js metric would be lost');
+  process.exit(2);
+}
 
 const entryClosure = closure([entryKey]);
 const shellClosure = closure([entryKey, appKey]);

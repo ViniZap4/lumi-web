@@ -202,7 +202,6 @@ describe('Reading | Edit modes', () => {
     for (const k of ['a', 'f', 'd', 'x', 'Backspace', 'Delete', 'H', 'J', 'K', 'L', 'c', '1', 'u', 'Enter']) key(root, k);
     key(root, 'r', { ctrlKey: true });
     key(root, 'ArrowLeft', { shiftKey: true });
-    dbl(root);
     dbl(root.querySelector('[data-node-id="a"]')!);
     await settle();
     expect(calls).toHaveLength(0);
@@ -213,6 +212,13 @@ describe('Reading | Edit modes', () => {
     expect(modes).toEqual([]);
     // Keys Reading does not own reach the shell.
     expect(key(root, 'K').defaultPrevented).toBe(false);
+    // A double-click on empty space is the way into Edit — it asks for
+    // the mode and still writes nothing.
+    dbl(root);
+    await settle();
+    expect(modes).toEqual(['edit']);
+    expect(calls).toHaveLength(0);
+    expect(doc.read()).toBe(CANVAS);
   });
 
   it('canvas: i/e enter Edit, Esc with a selection clears it, then returns to Reading; ⌘E toggles', async () => {

@@ -83,3 +83,23 @@ class StructuredFocus {
 }
 
 export const structuredFocus = new StructuredFocus();
+
+/** Notes just created from the explorer (`a name.canvas`): they open in
+ *  Edit once — an empty canvas in Reading has nothing to read (Mac
+ *  parity: opening for edit goes to Edit, never Source). */
+const fresh = new Set<string>();
+export const freshStructured = {
+  mark(vaultID: string, noteID: string): void {
+    fresh.add(`${vaultID}/${noteID}`);
+  },
+  /** True once for a marked note (the view consumes it on mount). */
+  take(vaultID: string, noteID: string): boolean {
+    return fresh.delete(`${vaultID}/${noteID}`);
+  },
+};
+
+/** Mode a structured note opens in: Edit right after it was created,
+ *  else the "open notes in" setting. */
+export function openingStructuredMode(vaultID: string, noteID: string, openIn: string | null | undefined): StructuredMode {
+  return freshStructured.take(vaultID, noteID) ? 'edit' : initialStructuredMode(openIn);
+}

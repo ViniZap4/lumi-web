@@ -60,20 +60,21 @@ export interface LegendExtras {
 
 /** Canvas in Reading: look, never change (SPEC-PARTE2 §5a). */
 export const CANVAS_READ_ITEMS: LegendItem[] = [
+  // The way in first: what a reader looks for on a canvas.
+  { keys: 'e i', label: 'edit', tip: 'Edit mode (also ⌘E, the switch, a double-click on empty space)' },
   { keys: 'h j k l', label: 'pan' },
   { keys: '+ _ 0', label: 'zoom/fit', tip: 'Zoom in: + = zi ⌘+ · out: _ zo ⌘- · fit: 0 zf' },
   { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
   { keys: 'Tab', label: 'next node' },
   { keys: '⏎ gf', label: 'open', tip: 'Open the selected file / link node' },
   { keys: '⌃w f', label: 'open in split' },
-  { keys: 'e i', label: 'edit', tip: 'Edit mode (also ⌘E / the switch)' },
   { keys: 'space', label: 'commands', do: 'shell:palette' },
   { keys: '?', label: 'keys', do: 'shell:help' },
 ];
 
 /** Canvas in Edit (SPEC-PARTE2 §6). */
 export const CANVAS_EDIT_ITEMS: LegendItem[] = [
-  { keys: 'a', label: 'new card' },
+  { keys: 'a', label: 'new card', tip: 'New text card (a double-click on empty space too)' },
   { keys: 'f', label: 'add note' },
   { keys: 'H J K L', label: 'move' },
   { keys: '⏎', label: 'edit/open' },

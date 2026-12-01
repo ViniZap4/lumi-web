@@ -13,6 +13,7 @@ import { noteViewKind } from '../../lib/note-kind.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
 import { movedPath, copyTitle, noteCreateInput } from '../../lib/fileops.ts';
 import { findLeaf } from '../../lib/pane-tree.ts';
+import { freshStructured } from '../../lib/structured-mode.svelte.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
 import type { ShellAction } from '../../lib/shell-keymap.ts';
 import type { OpenWhere } from '../../lib/link-open.ts';
@@ -179,7 +180,7 @@ export class ExplorerController {
       } else if (plan.kind === 'folder') {
         await this.moveFolder(plan.from, plan.to, n);
       } else if (plan.kind === 'note' && 'folder' in plan) {
-        await this.createNoteIn(n, plan.title, plan.folder, '', plan.noteKind);
+        await this.createNoteIn(n, plan.title, plan.folder, '', plan.noteKind, true);
       } else if (plan.kind === 'note' && p.kind === 'rename' && p.entry.kind === 'note') {
         const input: { title?: string; path?: string } = {};
         if (plan.title) input.title = plan.title;
@@ -196,8 +197,9 @@ export class ExplorerController {
   }
 
   /** POST (always at the book root), then PATCH the path into `folder`. */
-  private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: 'canvas'): Promise<void> {
-    const created = await notes.create(noteCreateInput(title, body, kind));
+  private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: 'canvas', fresh = false): Promise<void> {
+    // A new (empty) canvas opens in Edit: Reading would show nothing to do.
+    const created = await notes.create(noteCreateInput(title, body, kind), fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
     if (!created) return;
     let final = created;
     if (folder) {

@@ -30,3 +30,16 @@ export function focusPane(root: HTMLElement | null, doc: Document | null = typeo
   if (active && active !== root && root.contains(active) && active.closest(STRUCTURED_FOCUS_SELECTOR)) return;
   paneFocusTarget(root)?.focus({ preventScroll: true });
 }
+
+/**
+ * Whether a modal overlay (the floating explorer, the palette, a dialog)
+ * holds keyboard focus. A board or canvas that mounts behind one must not
+ * take focus from it: a board created from the explorer's prompt
+ * (`Space n k`, `a`) opened under the still-open explorer and swallowed
+ * its keys, so Esc never closed the overlay. The overlay hands focus to
+ * the pane when it closes (focusPane).
+ */
+export function overlayHoldsFocus(doc: Document | null = typeof document !== 'undefined' ? document : null): boolean {
+  const a = doc?.activeElement ?? null;
+  return !!a && a !== doc?.body && !!a.closest('[aria-modal="true"]');
+}

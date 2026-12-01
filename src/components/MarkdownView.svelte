@@ -14,6 +14,7 @@
   import { loadRemoteImage } from '../lib/remote-images.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { riseBlocks } from '../lib/motion-actions.ts';
+  import type { TableEditRequest } from '../lib/table-reader.ts';
 
   interface Props {
     blocks: readonly MdBlock[];
@@ -32,8 +33,74 @@
     /** Motion v2: when a different note arrives, its blocks rise in
      *  (staggered 26 ms, ≤ 240 ms in total). Edits never trigger it. */
     rise?: boolean;
+    /** Edit tables on the grid (absent → read-only). `source` is the
+     *  markdown the blocks were rendered from. */
+    ontableedit?: (req: TableEditRequest) => void;
+    source?: string;
   }
-  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true }: Props = $props();
+  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '' }: Props = $props();
+
+  // ---- table grid (lazy: lib/table-grid.ts + the planner) ----------------
+  type GridMod = typeof import('../lib/table-grid.ts');
+  type ReaderMod = typeof import('../lib/table-reader.ts');
+  let gridMods: Promise<[GridMod, ReaderMod]> | null = null;
+  let gridBlockLine: number | null = null;
+  const loadGrid = () => (gridMods ??= Promise.all([import('../lib/table-grid.ts'), import('../lib/table-reader.ts')]));
+
+  /** The grid over the table block at `line` (null: not a top-level
+   *  table, or the rendered shape differs from the source). */
+  function attachGrid(m: [GridMod, ReaderMod], block: HTMLElement): InstanceType<GridMod['TableGrid']> | null {
+    const [g, r] = m;
+    const existing = g.gridOf(block);
+    if (existing) return existing;
+    const line = Number(block.dataset.line);
+    const table = block.querySelector<HTMLTableElement>(':scope > .md-table > table');
+    if (!table || !Number.isFinite(line)) return null;
+    const host = {
+      live: false,
+      current: () => {
+        const t = r.locateTable(source, line);
+        return t ? { text: source, table: t } : null;
+      },
+      run: (plan: (text: string, t: import('../lib/table-ops.ts').TableModel) => import('../lib/table-ops.ts').TablePlan | null) => {
+        const t = r.locateTable(source, line);
+        if (!t || !ontableedit) return false;
+        const p = plan(source, t);
+        if (!p || !p.edits.length) return false;
+        gridBlockLine = line;
+        ontableedit({ line, hint: source.slice(t.from, t.to), plan, edits: p.edits });
+        return true;
+      },
+      leave: () => {
+        (block.closest('[tabindex]') as HTMLElement | null)?.focus({ preventScroll: true });
+      },
+    };
+    const cur = host.current();
+    if (!cur || !g.gridMatches(table, cur.table)) return null;
+    return new g.TableGrid(block, host);
+  }
+
+  async function editCell(cell: HTMLTableCellElement): Promise<void> {
+    const block = cell.closest<HTMLElement>('.md-b');
+    if (!block || !ontableedit) return;
+    const m = await loadGrid();
+    const grid = attachGrid(m, block);
+    const tr = cell.parentElement as HTMLTableRowElement;
+    grid?.activate(tr.rowIndex, cell.cellIndex);
+  }
+
+  /** After a render: re-open the cell a Tab / Enter moved to. */
+  async function reattachGrid(): Promise<void> {
+    if (gridBlockLine === null || !gridMods || !element) return;
+    const m = await gridMods;
+    const pending = m[0].takePendingActivation();
+    const line = gridBlockLine;
+    gridBlockLine = null;
+    if (!pending) return;
+    const block = element.querySelector<HTMLElement>(`:scope > .md-b[data-line="${line}"]`);
+    if (!block) return;
+    attachGrid(m, block)?.activate(pending.row, pending.col, pending.caret);
+  }
 
   let zoom = $state<{ src: string; alt: string } | null>(null);
   let zoomReturn: HTMLElement | null = null;
@@ -60,6 +127,7 @@
       }
       prevKeys = new Set(bs.map((b) => b.key));
       untrack(() => onrendered?.());
+      void untrack(() => reattachGrid());
     });
   });
 
@@ -98,6 +166,12 @@
         return;
       }
       ontoggletask(Number(box.dataset.task));
+      return;
+    }
+    const cell = ontableedit ? t.closest<HTMLTableCellElement>('.md-b > .md-table > table th, .md-b > .md-table > table td') : null;
+    if (cell && !t.closest('a[href], input, button, .md-grid-menu')) {
+      e.preventDefault();
+      void editCell(cell);
       return;
     }
     const img = t.closest<HTMLImageElement>('img[data-zoom]');

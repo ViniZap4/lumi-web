@@ -12,7 +12,9 @@
   import { renderBlocks, startsWithTitle, taskToggle, createDocRenderCache } from '../lib/markdown.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { acquireEditorSession, editorPool, toggleTaskHeadless, editHeadless } from '../lib/editor-boot.ts';
+  import { acquireEditorSession, editorPool, toggleTaskHeadless, editTableHeadless, editHeadless } from '../lib/editor-boot.ts';
+  import { applyTextEdits } from '../lib/text-diff.ts';
+  import type { TableEditRequest } from '../lib/table-reader.ts';
   import { planEmbedPatch, type ParamPatch } from '../lib/embed-edit.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { focusPane } from '../lib/view-focus.ts';
@@ -251,6 +253,21 @@
     content = { ...content, body: 'error' in r ? before : r.text };
   }
 
+  /** Grid edits from the reader (see NoteReader.editTableFromReader). */
+  let tableWrites = 0;
+  function editTable(req: TableEditRequest): void {
+    if (!content || books.isReadOnly(p.vaultID)) return;
+    const before = content.body;
+    const note = p.leaf.note;
+    content = { ...content, body: applyTextEdits(before, req.edits) };
+    tableWrites++;
+    void editTableHeadless(p.vaultID, note, req).then((r) => {
+      tableWrites--;
+      if (!content || content.id !== note || tableWrites > 0) return;
+      content = { ...content, body: 'error' in r ? before : r.text };
+    });
+  }
+
   /** Embed size / alignment from this pane's reader (LFM 1.1 §3.14). */
   async function editEmbed(raw: string, occurrence: number, patch: ParamPatch): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
@@ -397,7 +414,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

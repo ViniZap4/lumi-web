@@ -17,6 +17,7 @@
 // settings' mapping list, the vimrc, then lumi's own defaults
 // (`<leader>l` → link helper) — so the vimrc can rebind them.
 
+import { TABLE_CHORDS, tableExOf } from './table-commands.ts';
 import type { EditorSettings, MapMode } from './editor-settings.ts';
 import { parseVimrc, DEFAULT_LEADER, type ParsedVimrc, type VimrcMode } from './vimrc.ts';
 
@@ -65,6 +66,15 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     { lhs: '-', rhs: ':explore<CR>', ctx: 'normal', noremap: false, source: 'default' },
     { lhs: 'gf', rhs: ':follow<CR>', ctx: 'normal', noremap: false, source: 'default' },
     { lhs: 'K', rhs: ':hover<CR>', ctx: 'normal', noremap: false, source: 'default' },
+    // Tables (SPEC-KEYMAP §4.2): `<leader>|` + a key; nothing outside a table.
+    ...Object.entries(TABLE_CHORDS).map(([k, cmd]): PlannedMap => ({
+      lhs: `${LEADER_TOKEN}|${k === '<' ? '<lt>' : k}`,
+      rhs: `:table ${tableExOf(cmd)}<CR>`,
+      ctx: 'normal',
+      noremap: false,
+      source: 'default',
+      display: `${leader}|${k}`,
+    })),
   ];
 }
 

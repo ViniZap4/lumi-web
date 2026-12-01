@@ -33,6 +33,8 @@ import { renderMarkdown } from './markdown.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
 import { createMermaidBlock, paintMermaid, setMermaidSource } from './mermaid.ts';
 import { modName } from './platform.ts';
+import { liveGrids, tableGridUndo as gridUndo } from './table-hooks.ts';
+import { undoUnit } from './undo-unit.ts';
 import { isRemoteURL, remoteImageElement, loadRemoteImage } from './remote-images.ts';
 import {
   dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
@@ -577,6 +579,8 @@ class ImageWidget extends WidgetType {
   }
 }
 
+export { tableGridUndo } from './table-hooks.ts';
+
 /** Live Preview toolbar / drag → one ranged change of the parameter
  *  run of the embed the widget stands for (one transaction). */
 function commitEmbedPatch(view: EditorView, el: HTMLElement, patch: ParamPatch): void {
@@ -600,13 +604,36 @@ class TableWidget extends WidgetType {
     // Same marked -> DOMPurify path as the reading view.
     wrap.innerHTML = renderMarkdown(this.source);
     wrap.addEventListener('mousedown', (e) => {
-      // Clicking the rendered table drops the cursor into its source.
+      const target = e.target as HTMLElement;
+      // The grid's own controls handle their events.
+      if (target.closest('.md-grid-menu, .md-grid-handle, .md-grid-input')) return;
       e.preventDefault();
-      const pos = view.posAtDOM(wrap);
-      view.dispatch({ selection: { anchor: pos } });
-      view.focus();
+      const cell = target.closest<HTMLTableCellElement>('th, td');
+      if (e.button !== 0) return;
+      const toSource = () => {
+        // Read-only (or a table the grid can't map): the cursor goes to
+        // the table's source.
+        view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } });
+        view.focus();
+      };
+      if (!cell || view.state.readOnly) return toSource();
+      // Editable book: edit the cell on the grid.
+      const tr = cell.parentElement as HTMLTableRowElement;
+      void import('./table-live.ts').then((m) => {
+        if (!m.activateLiveCell(view, wrap, tr.rowIndex, cell.cellIndex, { liveGrids, tableGridUndo: gridUndo, annotate: (u) => undoUnit.of(u) })) toSource();
+      });
     });
     return wrap;
+  }
+  updateDOM(dom: HTMLElement): boolean {
+    const html = renderMarkdown(this.source);
+    const grid = liveGrids.get(dom);
+    if (grid) grid.refresh(html, this.source);
+    else dom.innerHTML = html;
+    return true;
+  }
+  destroy(dom: HTMLElement): void {
+    liveGrids.get(dom)?.destroy();
   }
   ignoreEvent() { return true; }
 }

@@ -10,7 +10,9 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import { renderBlocks, createDocRenderCache, taskToggle, startsWithTitle } from '../../lib/markdown.ts';
-  import { toggleTaskHeadless, editHeadless } from '../../lib/editor-boot.ts';
+  import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
+  import { applyTextEdits } from '../../lib/text-diff.ts';
+  import type { TableEditRequest } from '../../lib/table-reader.ts';
   import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
   import { canTogglePublish, isPublished } from '../../lib/publish.ts';
   import { countWords, readingTime } from '../../lib/textstats.ts';
@@ -87,6 +89,29 @@
     }
   }
 
+  /** A table cell / row / column edit on the reader's grid: applied
+   *  locally at once, then written through the live session (in
+   *  order). The CRDT text is adopted once no edit is in flight. */
+  let tableWrites = 0;
+  function editTableFromReader(req: TableEditRequest): void {
+    const vid = vaults.selectedID;
+    const id = notes.selectedID;
+    const body = notes.content?.body ?? '';
+    if (!vid || !id || books.isReadOnly(vid)) return;
+    notes.applyLocalBody(id, applyTextEdits(body, req.edits));
+    tableWrites++;
+    void editTableHeadless(vid, id, req).then((r) => {
+      tableWrites--;
+      if (notes.selectedID !== id) return;
+      if ('error' in r) {
+        ws.flash(r.error, 'warn');
+        if (tableWrites === 0) notes.applyLocalBody(id, body);
+      } else if (tableWrites === 0) {
+        notes.applyLocalBody(id, r.text);
+      }
+    });
+  }
+
   /** Embed size / alignment from the reader (LFM 1.1 §3.14): the same
    *  headless live session as task toggles applies one ranged change of
    *  the parameter run. The page updates at once; a failure reverts it. */
@@ -148,7 +173,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={notes.content?.body ?? ''} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
 </article>
 
 <style>

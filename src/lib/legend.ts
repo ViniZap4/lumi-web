@@ -10,6 +10,8 @@
 // Items with `do` are clickable: the view runs the same action the
 // keys would (`shell:<action>`, `vim:<keys>`, `ex:<cmd>`, `app:<id>`).
 
+import { TABLE_MENU, parseTableEx, tableExOf } from './table-commands.ts';
+
 export type LegendContext =
   /** The book's empty home (no note open). */
   | 'home'
@@ -278,11 +280,18 @@ const VIM_OPERATOR: LegendItem[] = [
   { keys: 'j k', label: 'lines' },
 ];
 
+const TABLE_RHS = /^:table\b/;
+
 /** Friendly description of a mapping rhs for the leader legend. */
 export function describeRhs(rhs: string): string {
   const ex = /^:([A-Za-z][\w-]*)(.*?)(<CR>)?$/i.exec(rhs);
   if (ex) {
     const name = ex[1];
+    if (name === 'table') {
+      const cmd = parseTableEx(ex[2]);
+      const item = cmd && TABLE_MENU.find((it) => tableExOf(it.cmd) === tableExOf(cmd));
+      if (item) return item.label.toLowerCase();
+    }
     const known: Record<string, string> = {
       link: 'insert link',
       explore: 'explorer',
@@ -411,8 +420,18 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
 
   if (ctx === 'normal' || ctx === 'visual') {
     if (pend === leader || pend === '<leader>') {
-      const maps = (x.leaderMaps ?? []).map((m) => ({ keys: leader + m.keys, label: describeRhs(m.rhs), do: rhsAction(m.rhs) }));
+      // The table group (`<leader>|…`, SPEC-KEYMAP §4.2) shows as one item.
+      const all = x.leaderMaps ?? [];
+      const maps: LegendItem[] = all
+        .filter((m) => !TABLE_RHS.test(m.rhs))
+        .map((m) => ({ keys: leader + m.keys, label: describeRhs(m.rhs), do: rhsAction(m.rhs) }));
+      if (all.some((m) => TABLE_RHS.test(m.rhs))) maps.push({ keys: `${leader}|`, label: 'tabela…' });
       return maps.length ? maps : [{ keys: `${leader}l`, label: 'insert link' }];
+    }
+    if (pend === `${leader}|`) {
+      return (x.leaderMaps ?? [])
+        .filter((m) => TABLE_RHS.test(m.rhs))
+        .map((m) => ({ keys: leader + m.keys.replace('<lt>', '<'), label: describeRhs(m.rhs), do: rhsAction(m.rhs) }));
     }
     const count = /^(\d+)/.exec(pend)?.[1];
     const rest = pend.replace(/^\d+/, '');

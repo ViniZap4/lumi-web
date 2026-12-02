@@ -169,7 +169,7 @@
         <KanbanMini text={content.body ?? ''} onopen={() => onopen('current')} />
       {:else if body != null}
         <div class="lumi-prose compact" data-prose={editorSettings.value.proseFont}>
-          <MarkdownView {blocks} rise={false} />
+          <MarkdownView {blocks} rise={false} self={note} />
         </div>
         {#if truncated}<div class="hc-more">…</div>{/if}
       {:else if error}

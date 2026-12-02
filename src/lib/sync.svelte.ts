@@ -20,6 +20,7 @@
 
 import { untrack } from 'svelte';
 import { remoteActivity } from './remote-activity.svelte.ts';
+import { aiShell } from './ai-shell.svelte.ts';
 import { FeedConnection, type FeedEvent, type FeedState, type FeedStateInfo } from './feed.ts';
 import {
   bookStatus,
@@ -342,6 +343,7 @@ export class SyncCoordinator {
             this.books.markRevoked(b.vault_id, key, 'removed');
           }
         }
+        aiShell.onHello(key);
         if (unknown) await this.books.refreshAccount(key);
         await Promise.all(
           this.books.list.filter((b) => this.books.accountKeyOf(b) === key).map((b) => this.maybeCatchUp(b)),
@@ -373,6 +375,7 @@ export class SyncCoordinator {
         try {
           const v = await this.accounts.client(key).getVault(ev.vault_id);
           if (this.boundBook(key, ev.vault_id)) this.books.applyVaultUpdate(ev.vault_id, v);
+          if (ev.fields.includes('ai_policy')) void aiShell.checkPolicy(ev.vault_id, this.accounts.client(key), true);
           if (ev.fields.includes('federation') && v.federation?.status === 'severed') {
             this.books.pushBanner({
               kind: 'severed',
@@ -402,6 +405,15 @@ export class SyncCoordinator {
       }
       case 'reconnect':
         return; // handled by FeedConnection
+      case 'ai.changeset':
+        // SPEC-AI §7 (loads the AI chunk on first use). Same isolation
+        // rule as every book event: only books bound to this account.
+        if (this.boundBook(key, ev.vault_id)) aiShell.onFeed(key, ev);
+        return;
+      case 'ai.confirm':
+        // Addressed to the token owner's own streams (any book).
+        aiShell.onFeed(key, ev);
+        return;
     }
   }
 

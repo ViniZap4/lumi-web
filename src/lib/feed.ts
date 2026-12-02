@@ -34,7 +34,39 @@ export type FeedEvent =
   | { type: 'vault.updated'; vault_id: string; fields: string[] }
   | { type: 'vault.revoked'; vault_id: string; reason: string }
   | { type: 'session.ended'; reason: string }
-  | { type: 'reconnect'; after_ms: number };
+  | { type: 'reconnect'; after_ms: number }
+  | AIChangesetEvent
+  | AIConfirmEvent;
+
+/** SPEC-AI §7: an agent applied (or reverted, `reverts`) a changeset in a
+ *  book this stream can read. Only `vault_id` is checked by the feed
+ *  parser; the AI inbox normalises the rest (normalizeAIEvent). */
+export interface AIChangesetEvent {
+  type: 'ai.changeset';
+  vault_id: string;
+  changeset_id: string;
+  origin: string;
+  user_id: string;
+  token_name?: string;
+  ops: string[];
+  notes: string[];
+  reverts?: string;
+  created_at?: string;
+}
+
+/** SPEC-AI §6.3/§7: an agent write waits for this user's decision. */
+export interface AIConfirmEvent {
+  type: 'ai.confirm';
+  confirmation_id: string;
+  vault_id: string;
+  token_name: string;
+  runtime: string;
+  ops: string[];
+  notes: string[];
+  reasons: string[];
+  adds_remote_urls: boolean;
+  expires_at: string;
+}
 
 export interface FeedStateInfo {
   reason?: string;
@@ -106,6 +138,11 @@ export function parseFeedEvent(event: string, data: string): FeedEvent | null {
       return { type: 'session.ended', reason: str(p.reason) ? p.reason : 'ended' };
     case 'reconnect':
       return { type: 'reconnect', after_ms: num(p.after_ms) && p.after_ms > 0 ? p.after_ms : 0 };
+    case 'ai.changeset':
+    case 'ai.confirm':
+      // SPEC-AI §7. Fields are checked by the lazy AI inbox
+      // (lib/ai/inbox.svelte.ts), so the shell parser stays small.
+      return str(p.vault_id) ? ({ ...p, type: event } as AIChangesetEvent | AIConfirmEvent) : null;
     default:
       return null;
   }

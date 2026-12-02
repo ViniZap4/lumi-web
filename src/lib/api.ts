@@ -94,6 +94,9 @@ export interface RequestOpts {
   anonymous?: boolean;
 }
 
+/** The `client` kind this app declares at sign-in (SPEC-OPS §10.5). */
+export const CLIENT_KIND = 'web';
+
 export interface RegisterInput {
   username: string;
   password: string;
@@ -283,10 +286,13 @@ export class ApiClient {
 
   // ---- auth --------------------------------------------------------------
 
+  // Sign-ins declare the client kind (SPEC-OPS §10.5): the server stores
+  // it on the session and derives the op origin (`op:web`) from it.
+  // Servers before the ops layer ignore the field.
   login(username: string, password: string): Promise<SessionResponse> {
     return this.request<SessionResponse>('/api/auth/login', {
       method: 'POST',
-      body: { username, password },
+      body: { username, password, client: CLIENT_KIND },
       anonymous: true,
     });
   }
@@ -294,7 +300,7 @@ export class ApiClient {
   register(input: RegisterInput): Promise<SessionResponse> {
     return this.request<SessionResponse>('/api/auth/register', {
       method: 'POST',
-      body: input,
+      body: { ...input, client: CLIENT_KIND },
       anonymous: true,
     });
   }

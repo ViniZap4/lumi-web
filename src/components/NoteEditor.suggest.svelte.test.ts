@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import * as Y from 'yjs';
-import { completionStatus, startCompletion } from '@codemirror/autocomplete';
+import { completionStatus, currentCompletions, startCompletion } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import NoteEditor from './NoteEditor.svelte';
 import { defaultSettings, suggestionsOn, type EditorSettings } from '../lib/editor-settings.ts';
@@ -79,5 +79,18 @@ describe('suggestions settings', () => {
     startCompletion(t.view);
     expect(await settle(t.view, 120)).toBeNull();
     t.done();
+  });
+
+  it('a bare `/` opens the snippets (line start, list item, after a space) in Live and Source (#12)', async () => {
+    for (const editMode of ['live', 'source'] as const) {
+      const t = setup({ editMode });
+      for (const [text, first] of [['/', 'Tabela'], ['- /', 'Tabela'], ['veja /', 'Link']] as const) {
+        t.clear();
+        t.type(text);
+        expect(await settle(t.view), `${editMode} ${text}`).toBe('active');
+        expect(currentCompletions(t.view.state)[0]?.label).toBe(first);
+      }
+      t.done();
+    }
   });
 });

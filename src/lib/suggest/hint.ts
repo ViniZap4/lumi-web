@@ -6,7 +6,7 @@ export const SUGGEST_HINT =
 
 // Suggestions v2: `/snippet`, an inline opener on the line, a word of
 // three or more characters at the caret.
-const SNIPPET_HINT = /(?:^|\s)\/\p{L}[\p{L}\p{M}\p{N}]*$/u;
+const SNIPPET_HINT = /(?:^|\s)\/(?:\p{L}[\p{L}\p{M}\p{N}]*)?$/u;
 const CLOSER_HINT = /[*_=~`$[]/;
 const WORD_HINT = /[\p{L}\p{M}\p{N}_-]{3,}$/u;
 const OPEN_WIKI = /\[\[[^\]\n]*$/;

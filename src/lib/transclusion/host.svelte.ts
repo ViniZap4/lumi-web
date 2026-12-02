@@ -42,8 +42,8 @@ export interface LiveText {
 
 export interface BookHostDeps {
   notes(): readonly NoteSummary[];
-  /** The book's wikilink router (path, title, file name). */
-  find(target: string): NoteSummary | null;
+  /** The book's wikilink router (link-resolve.ts from `fromPath`, then title). */
+  find(target: string, fromPath?: string): NoteSummary | null;
   /** Open live text of a note, if any. */
   live(noteID: string): LiveText | null;
   /** Cached / fetched body (throws when unavailable). */
@@ -62,7 +62,7 @@ export class BookTranscludeHost implements TranscludeHost {
 
   resolve(target: string, from: TNote | null): TNote | null {
     if (!target) return from;
-    return this.deps.find(target);
+    return this.deps.find(target, from?.path ?? '');
   }
 
   async load(note: TNote): Promise<string | null> {

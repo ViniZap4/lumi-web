@@ -182,6 +182,15 @@ export interface UpdateNoteInput {
 
 const enc = encodeURIComponent;
 
+/** One binary file of a book (attachments contract v1). */
+export interface BookFile {
+  path: string;
+  size: number;
+  mime: string;
+  sha256: string;
+  updated_at: string;
+}
+
 export class ApiClient {
   readonly ctx: AccountContext;
 
@@ -605,6 +614,38 @@ export class ApiClient {
     return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
   }
 
+  // ---- attachments (binary files in the book, outside the CRDT) ----------
+
+  /**
+   * A raw authenticated request (binary bodies / responses). Same token
+   * header and auth-failure handling as `request`, but the Response is
+   * returned as is for any status; only network failures throw.
+   */
+  async raw(path: string, init: { method?: Method; headers?: Record<string, string>; body?: BodyInit; signal?: AbortSignal } = {}): Promise<Response> {
+    const headers: Record<string, string> = { ...(init.headers ?? {}) };
+    const sentToken = this.ctx.getToken();
+    if (sentToken) headers['X-Lumi-Token'] = sentToken;
+    const doFetch = this.ctx.fetch ?? globalThis.fetch.bind(globalThis);
+    let res: Response;
+    try {
+      res = await doFetch(`${this.ctx.serverUrl}${path}`, { method: init.method ?? 'GET', headers, body: init.body, signal: init.signal, credentials: 'omit' });
+    } catch (e) {
+      if (isAbortError(e)) throw e;
+      throw new ApiError(0, { error: 'network_error', detail: e instanceof Error ? e.message : 'network error' });
+    }
+    if (res.status === 401 && sentToken != null && sentToken === this.ctx.getToken()) {
+      const err = new ApiError(401, { error: 'unauthorized', detail: res.statusText });
+      if (isAuthFailure(err)) {
+        try {
+          this.ctx.onUnauthorized?.(err);
+        } catch {
+          // never mask the response
+        }
+      }
+    }
+    return res;
+  }
+
   /** Retries a request on network errors and 502/503/504 (same body, so
    *  the same idempotency key). */
   private async retrying<T>(run: () => Promise<T>, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number }): Promise<T> {
@@ -720,6 +761,8 @@ export async function createNoteWsTicket(v: string, n: string, mode?: 'read') { 
 export async function getNoteSnapshot(v: string, n: string) { return vc(v).getNoteSnapshot(v, n); }
 export async function getNoteStateVector(v: string, n: string) { return vc(v).getNoteStateVector(v, n); }
 export async function applyNoteDiff(v: string, n: string, t: string, b?: string) { return vc(v).applyNoteDiff(v, n, t, b); }
+/** The client of the account bound to book `v` (attachments: raw requests). */
+export async function vaultClient(v: string): Promise<ApiClient> { return vc(v); }
 
 /**
  * Runs registry ops headless on the vault's server (SPEC-OPS §10): ONE

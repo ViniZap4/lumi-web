@@ -144,7 +144,8 @@ function wikiHeading(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   if (!m) return null;
   const [, target, caret, q] = m;
   const notes = idx.notes();
-  const note = target.trim() ? findNoteByWiki(notes, target) : notes.find((n) => n.id === idx.selfID()) ?? null;
+  const self = notes.find((n) => n.id === idx.selfID()) ?? null;
+  const note = target.trim() ? findNoteByWiki(notes, target, self?.path ?? '') : self;
   if (!note) return null;
   const from = inp.pos - q.length;
   const list = caret ? idx.blocks(note.id) : idx.headings(note.id);

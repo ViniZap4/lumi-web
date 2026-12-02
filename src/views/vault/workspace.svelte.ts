@@ -13,6 +13,7 @@
 // shell reach it through `useWorkspace()` (context.ts). Effects are
 // installed by `install()`, which the shell calls during its own init.
 
+import { onFilesChanged, setFileHost } from '../../lib/attachments/host.ts';
 import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
@@ -107,7 +108,7 @@ export class Workspace {
   /** Transclusion host of the open book (SPEC-LFM 1.2 §3.16). */
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
-    find: (target) => findNoteByWiki(notes.list, target),
+    find: (target, fromPath) => findNoteByWiki(notes.list, target, fromPath ?? ''),
     live: (id) => {
       const vid = vaults.selectedID;
       const s = vid ? editorPool.peek(vid, id) : null;
@@ -124,6 +125,7 @@ export class Workspace {
   private focusWanted = false;
   private lastSelectedID: string | null = null;
   private lastBook: string | null = null;
+  private offFiles: (() => void) | null = null;
 
   constructor() {
     this.edit = new EditingController(this);
@@ -142,6 +144,14 @@ export class Workspace {
 
   /** Install every effect; call once during the shell's init. */
   install(): void {
+    // Book attachments (ATTACHMENTS.md): rendered files resolve against
+    // the open book; a files change re-runs the passes (missing chips retry).
+    setFileHost({ vaultID: () => vaults.selectedID, notePath: () => this.leafPath(this.panes.primaryLeaf) });
+    this.offFiles = onFilesChanged((v) => {
+      // Chips retry and changed files (state reset by filesChanged) reload;
+      // other loaded files keep their blob URLs.
+      if (v === vaults.selectedID && document.querySelector('.md-file-missing, [data-lumi-src]:not([data-lumi-state])')) this.tx.bump();
+    });
     this.installBookEffects();
     this.edit.install();
     this.panes.install();
@@ -150,6 +160,10 @@ export class Workspace {
 
   /** The shell unmounts (e.g. logout while an editor is open). */
   destroy(): void {
+    this.offFiles?.();
+    setFileHost(null);
+    // Revoke the blob: URLs of book files (sign-out, book closed).
+    void import('../../lib/attachments/store.ts').then((m) => m.fileStore().clear());
     this.explorer.destroy();
     this.cmd.destroy();
     this.hover.intent.cancel();
@@ -488,8 +502,8 @@ export class Workspace {
         if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
         return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
-      case 'missing': this.flash(`no note at ${t.path}`, 'warn'); return;
-      case 'unsafe': this.flash('link not followed (unsupported scheme)', 'warn'); return;
+      case 'missing': this.flash(`nenhuma nota em ${t.path}`, 'warn'); return;
+      case 'unsafe': this.flash('link não seguido (esquema não suportado)', 'warn'); return;
       case 'anchor': return;
     }
   }

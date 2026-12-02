@@ -83,18 +83,26 @@ export const ORIGIN_INIT_FROM_FILE = 'lumi:init-from-file';
  *   4401 — token invalid/expired (proposed server code; see spec)
  *   4403 — capability missing (proposed server code)
  *   4404 — note does not exist (proposed server code)
- *   1008 — policy violation (server uses it for the per-user
- *          concurrent-connection cap)
+ * (1008, the server's per-user socket cap, is NOT final: the session
+ * backs off for 30–60 s and retries, see TOO_MANY_CLOSE_CODE.)
  */
 export const FATAL_CLOSE_CODES: Record<number, string> = {
   4401: 'Your session expired. Sign in again.',
   4403: 'You no longer have permission to edit this note.',
   4404: 'This note no longer exists.',
-  1008: 'Too many open connections. Close other editor tabs and retry.',
   // Client-side only (never sent by the server): the lineage gate
   // refused to merge a persisted replica into another CRDT history.
   4409: 'Esta cópia local pertence a outra versão da nota; ela foi guardada como cópia em conflito.',
 };
+/** Policy violation: the server's per-user concurrent-socket cap. Not
+ *  final: back off for a long while and retry (other tabs or panes may
+ *  close meanwhile), with a calm notice instead of a dead view. */
+export const TOO_MANY_CLOSE_CODE = 1008;
+export const TOO_MANY_NOTICE = 'Muitas conexões abertas neste servidor; tentando de novo em instantes.';
+/** Backoff after a 1008: 30 s, then 60 s, plus up to 5 s of jitter. */
+export function tooManyBackoffMs(attempt: number, rand: () => number = Math.random): number {
+  return (attempt <= 0 ? 30_000 : 60_000) + Math.floor(rand() * 5_000);
+}
 /** Client-side close code raised by the lineage gate. */
 export const LINEAGE_CLOSE_CODE = 4409;
 const NOTE_GONE_CLOSE_CODE = 4404;
@@ -111,6 +119,8 @@ export interface ProviderLike {
   on(event: string, fn: (...args: any[]) => void): void;
   off(event: string, fn: (...args: any[]) => void): void;
   disconnect(): void;
+  /** Reopen after `disconnect()` (y-websocket's `connect`). */
+  connect?(): void;
   destroy(): void;
 }
 
@@ -290,6 +300,8 @@ export class EditorSession {
   private destroyed = false;
   private openedThisAttempt = false;
   private failedAttempts = 0;
+  private tooManyAttempts = 0;
+  private tooManyTimer: ReturnType<typeof setTimeout> | null = null;
   private probing = false;
   private syncWaiters: Array<() => void> = [];
   private readonly offline: OfflineOptions | null;
@@ -340,6 +352,7 @@ export class EditorSession {
     // A full handshake proves the credentials work: re-arm the one-shot
     // 4401 ticket retry.
     this.authRetryUsed = false;
+    this.tooManyAttempts = 0;
     if (this.offline) {
       // The server's Step2 can arrive before it applied ours: confirm
       // through its state vector instead of assuming.
@@ -381,6 +394,10 @@ export class EditorSession {
       // auth failure.
       this.authRetryUsed = true;
       this.openedThisAttempt = false;
+      return;
+    }
+    if (code === TOO_MANY_CLOSE_CODE) {
+      this.backOffTooMany();
       return;
     }
     if (code === NOTE_GONE_CLOSE_CODE) void this.handleNoteGone();
@@ -538,6 +555,8 @@ export class EditorSession {
     this.destroyed = true;
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
     this.confirmTimer = null;
+    if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
+    this.tooManyTimer = null;
     // Encodes the state synchronously, so it is safe before the doc
     // is destroyed below.
     void this.persistence?.close();
@@ -733,6 +752,22 @@ export class EditorSession {
       this.confirmFailures = 0;
       this.confirmStuck = false;
     }
+  }
+
+  /** 1008: stop y-websocket's short backoff, wait 30–60 s, retry. */
+  private backOffTooMany(): void {
+    this.lastError = TOO_MANY_NOTICE;
+    this.status = 'disconnected';
+    this.openedThisAttempt = false;
+    try { this.provider.disconnect(); } catch {}
+    if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
+    const delay = tooManyBackoffMs(this.tooManyAttempts++);
+    this.tooManyTimer = setTimeout(() => {
+      this.tooManyTimer = null;
+      if (this.destroyed || this.stopped) return;
+      this.status = 'connecting';
+      try { this.provider.connect?.(); } catch {}
+    }, delay);
   }
 
   private stop(reason: string): void {

@@ -36,7 +36,9 @@ export const SNIPPETS: readonly Snippet[] = [
 /** Snippets whose accept hands over to another provider. */
 export const REOPEN = new Set(['wikilink', 'image']);
 
-export const SNIPPET_TRIGGER = /(^|\s)\/(\p{L}[\p{L}\p{M}\p{N}]*)$/u;
+// A bare `/` opens the whole menu (owner report 2026-12-02 #12: typing
+// `/` in INSERT must show the snippets); letters after it filter.
+export const SNIPPET_TRIGGER = /(^|\s)\/(\p{L}[\p{L}\p{M}\p{N}]*)?$/u;
 const LINE_START = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/;
 const WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u;
 
@@ -73,7 +75,7 @@ function tier(q: string, s: Snippet): number {
 export function matchSnippets(before: string, after: string, table: readonly Snippet[] = SNIPPETS): SnippetMatch | null {
   const m = SNIPPET_TRIGGER.exec(before);
   if (!m || WORD_CHAR.test(after)) return null;
-  const query = m[2];
+  const query = m[2] ?? '';
   const from = before.length - query.length - 1;
   const ls = LINE_START.exec(before.slice(0, from));
   const marker = ls?.[4] ?? '';

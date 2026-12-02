@@ -14,6 +14,8 @@
   // ranged edits, in the file's own JSON style, in ONE transaction
   // (canvas-commit.ts). Selection is by node/edge id, so remote edits
   // never drop it.
+  import { filesIn } from '../../lib/attachments/action.ts';
+  import { fileHost } from '../../lib/attachments/host.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
@@ -418,6 +420,31 @@
     if (commit(addNode(node))) select([node.id]);
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
+  // ---- dropped files (attachments) → file nodes -------------------------------------
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  function onFileDragOver(e: DragEvent): void {
+    if (!hasFiles(e) || !editable || !fileHost()?.vaultID()) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+  /** Upload each dropped file and add a `file` node at the drop point
+   *  (one commit per node, CRDT §13.1). */
+  function onFileDrop(e: DragEvent): void {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const vaultID = fileHost()?.vaultID();
+    if (!editable || !vaultID) return flash(lockedMsg);
+    const at = worldPoint(e);
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    void import('../../lib/attachments/canvas-drop.ts').then((m) => m.dropOnCanvas(vaultID, files, {
+      flash,
+      add: (file, i) => {
+        const node: FileNode = { id: newCanvasId(), type: 'file', file, x: Math.round(at.x - 160 + i * 30), y: Math.round(at.y - 120 + i * 30), width: 320, height: 240 };
+        if (commit(addNode(node))) select([node.id]);
+      },
+    }));
+  }
+
   function onPickerKey(e: KeyboardEvent): void {
     e.stopPropagation();
     if (!picker) return;
@@ -481,6 +508,8 @@
   // ---- file previews ------------------------------------------------------------------------
   let previews = $state<Record<string, { state: 'loading' | 'ok' | 'missing'; html: string }>>({});
   const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+  /** Book media / PDFs: not notes, no markdown preview. */
+  const MEDIA = /\.(mp4|webm|mov|m4v|mp3|m4a|ogg|wav|flac|pdf)$/i;
   /** Preview key: the file plus its subpath (one node may show a section). */
   const pvKey = (n: CanvasNode) => (n as FileNode).file + '\u0000' + subOf(n);
   $effect(() => {
@@ -489,7 +518,7 @@
       const f = (n as FileNode).file;
       const key = pvKey(n);
       const sub = subOf(n);
-      if (!f || previews[key] || IMAGE.test(f) || /\.canvas$/i.test(f)) continue;
+      if (!f || previews[key] || IMAGE.test(f) || MEDIA.test(f) || /\.canvas$/i.test(f)) continue;
       if (!loadNote) {
         previews[key] = { state: 'missing', html: '' };
         continue;
@@ -925,6 +954,8 @@
   {onpointerup}
   onpointercancel={onpointerup}
   {ondblclick}
+  ondragover={onFileDragOver}
+  ondrop={onFileDrop}
 >
   <div class="cv-grid" aria-hidden="true" style={gridShift}></div>
   <div class="cv-world" class:ease={easing} style="transform: translate({view.x}px, {view.y}px) scale({view.zoom})">
@@ -995,12 +1026,15 @@
             {#if (n as FileNode).subpath}<span class="cv-sub">{(n as FileNode).subpath}</span>{/if}
           </div>
           {#if IMAGE.test(f)}
-            <div class="cv-body cv-muted">Image · {f}</div>
+            <!-- A book image (attachments): book-root path, blob: URL via the files API. -->
+            <div class="cv-body cv-image" use:filesIn={f}><img data-lumi-src={'/' + f} alt={baseName(f)} draggable="false" /></div>
+          {:else if MEDIA.test(f)}
+            <div class="cv-body cv-muted">Arquivo · {f}</div>
           {:else if /\.canvas$/i.test(f)}
             <div class="cv-body cv-muted">Canvas · {f}</div>
           {:else if pv?.state === 'ok'}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick}>{@html pv.html}</div>
+            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick} use:filesIn={pv.html}>{@html pv.html}</div>
           {:else if pv?.state === 'loading'}
             <div class="cv-body cv-muted">Loading…</div>
           {:else if (n as FileNode).subpath}
@@ -1193,6 +1227,8 @@
   .cv-body :global(.md-b > :first-child) { margin-top: 0; }
   .cv-body :global(.md-b:last-child > :last-child) { margin-bottom: 0; }
   .cv-muted { color: var(--color-text-dim); font-size: var(--text-sm); }
+  .cv-image { display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden; }
+  .cv-image :global(img) { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
   .cv-embed { border-top: 1px solid var(--hairline); --prose-size: 13px; }
   .cv-text-edit {
     flex: 1;

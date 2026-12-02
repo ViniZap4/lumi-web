@@ -22,6 +22,8 @@
   import { keyLabel } from '../lib/platform.ts';
   import { resolveView, viewsFor, MARKDOWN_VIEW } from '../lib/note-views.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
+  import type { ReaderLive } from '../lib/reader-live.svelte.ts';
+  import { bookReaderLive } from '../lib/reader-live-book.ts';
   import type { PaneDir, WinCmd } from '../lib/pane-nav.ts';
   import type { LinkAt, OpenWhere } from '../lib/link-open.ts';
   import type { NoteContent } from '../lib/types.ts';
@@ -77,7 +79,23 @@
   const path = $derived(meta?.path ?? content?.path ?? '');
   const title = $derived(meta?.title ?? content?.id ?? p.leaf.note);
   const folder = $derived(path ? dirOf(path) : '');
-  const body = $derived(content?.body ?? '');
+  // Reading is live per keystroke (lib/reader-live.svelte.ts): the
+  // note's Y.Text once synced, else the REST body. The editor brings
+  // its own session, so the reader's ends while editing.
+  let live = $state<ReaderLive<EditorSession> | null>(null);
+  const isCanvas = $derived((content?.kind ?? meta?.kind) === 'canvas');
+  $effect(() => {
+    const v = p.vaultID;
+    const n = p.leaf.note;
+    if (editing || isCanvas) return;
+    const l = untrack(() => bookReaderLive(v, n));
+    live = l;
+    return () => {
+      l.dispose();
+      if (live === l) live = null;
+    };
+  });
+  const body = $derived((live && !editing && live.noteID === content?.id ? live.text : null) ?? content?.body ?? '');
   const docCache = createDocRenderCache();
   const blocks = $derived(content ? renderBlocks(body, { cache: docCache }) : []);
   const titleInBody = $derived(!!content && startsWithTitle(body, title));
@@ -260,7 +278,7 @@
    *  "Desfazer". */
   async function toggleTask(i: number): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
-    const before = content.body;
+    const before = body;
     const ch = taskToggle(before, i);
     if (!ch) return;
     const note = p.leaf.note;
@@ -279,7 +297,7 @@
   let tableWrites = 0;
   function editTable(req: TableEditRequest): void {
     if (!content || books.isReadOnly(p.vaultID)) return;
-    const before = content.body;
+    const before = body;
     const note = p.leaf.note;
     content = { ...content, body: applyTextEdits(before, req.edits) };
     tableWrites++;
@@ -293,7 +311,7 @@
   /** Embed size / alignment from this pane's reader (LFM 1.1 §3.14). */
   async function editEmbed(raw: string, occurrence: number, patch: ParamPatch): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
-    const before = content.body;
+    const before = body;
     const ch = planEmbedPatch(before, raw, occurrence, patch);
     if (!ch) return;
     content = { ...content, body: before.slice(0, ch.from) + ch.insert + before.slice(ch.to) };

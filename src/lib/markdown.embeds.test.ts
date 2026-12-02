@@ -21,19 +21,23 @@ describe('renderer: block embeds', () => {
     expect(el.classList.contains('md-align-center')).toBe(true);
     expect(el.getAttribute('data-w')).toBe('400px');
     expect(el.getAttribute('style')).toBe('--md-embed-w:400px');
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('foto.png');
+    // Book files load through the files API: the source is parked (attachments/hydrate.ts).
+    expect(el.querySelector('img')?.getAttribute('data-lumi-src')).toBe('foto.png');
+    expect(el.querySelector('img')?.hasAttribute('src')).toBe(false);
     expect(el.getAttribute('data-er')).toBe('![[foto.png|400|center]]');
   });
   it('percent width, px height', () => {
     const el = dom('![[manual.pdf|100%x800]]').querySelector<HTMLElement>('.md-embed')!;
     expect(el.getAttribute('style')).toBe('--md-embed-w:100%;--md-embed-h:800px');
-    expect(el.querySelector('a.md-embed-file')?.getAttribute('href')).toBe('manual.pdf');
+    expect(el.querySelector('a.md-embed-file')?.getAttribute('data-lumi-src')).toBe('manual.pdf');
+    expect(el.querySelector('a.md-embed-file')?.hasAttribute('href')).toBe(false);
     expect(el.querySelector('a.md-embed-file')?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(el.querySelector('iframe, object, embed')).toBeNull();
   });
   it('local video and audio get controls; audio has no height', () => {
     const v = dom('![[aula.mp4|640x360|left]]').querySelector('video')!;
-    expect(v.getAttribute('src')).toBe('aula.mp4');
+    expect(v.getAttribute('data-lumi-src')).toBe('aula.mp4');
+    expect(v.hasAttribute('src')).toBe(false);
     expect(v.hasAttribute('controls')).toBe(true);
     expect(v.getAttribute('preload')).toBe('metadata');
     const a = dom('![[p.mp3|300x50]]').querySelector<HTMLElement>('.md-embed')!;
@@ -53,6 +57,20 @@ describe('renderer: block embeds', () => {
     const f = el.querySelector('iframe')!;
     expect(f.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/abc123');
     expect(f.getAttribute('sandbox')).toContain('allow-scripts');
+  });
+  it('video players get an origin-only Referer (YouTube Error 153, #17); nothing else does', () => {
+    const yt = dom('![](https://youtu.be/abc123)').querySelector('iframe')!;
+    expect(yt.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    const vimeo = dom('![](https://vimeo.com/42)').querySelector('iframe')!;
+    expect(vimeo.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    // Raw HTML cannot opt out of (or widen) the policy.
+    const raw = dom('<iframe src="https://www.youtube.com/embed/x" referrerpolicy="unsafe-url"></iframe>').querySelector('iframe')!;
+    expect(raw.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    // Off the allow-list (or plain http) the iframe is gone.
+    expect(dom('<iframe src="http://www.youtube.com/embed/x"></iframe>').querySelector('iframe')).toBeNull();
+    expect(dom('<iframe src="https://evil.example/x"></iframe>').querySelector('iframe')).toBeNull();
+    // Remote images keep no-referrer (click-to-load placeholder).
+    expect(dom('![x](https://img.test/a.png)').innerHTML).not.toContain('strict-origin');
   });
   it('note transclusion card takes width and alignment', () => {
     const el = dom('![[Plano#Riscos|50%|right]]').querySelector<HTMLElement>('.md-embed-note')!;

@@ -17,6 +17,7 @@
 // re-probe every few minutes instead of erroring or hammering.
 
 import { SSEParser } from './sse.ts';
+import type { ChangesResponse } from './types.ts';
 
 export type FeedState = 'connecting' | 'open' | 'backoff' | 'auth_dead' | 'disabled';
 
@@ -450,4 +451,22 @@ export class FeedConnection {
       }
     }
   }
+}
+
+/**
+ * The cursor after one `/changes` page: the max seq across notes,
+ * deleted AND files (a page holding only file entries must still move
+ * it, or `more: true` would stall). At the last page the head counts too.
+ */
+export function changesCursor(cursor: number, r: Pick<ChangesResponse, 'notes' | 'deleted' | 'files' | 'more' | 'head'>): number {
+  let last = cursor;
+  for (const n of r.notes ?? []) last = Math.max(last, n.change_seq ?? 0);
+  for (const d of r.deleted ?? []) last = Math.max(last, d.seq ?? 0);
+  for (const f of r.files ?? []) last = Math.max(last, f.seq ?? 0);
+  return r.more ? last : Math.max(last, r.head ?? last);
+}
+
+/** Paths of the file entries of a `/changes` page (put or delete). */
+export function changedFilePaths(r: Pick<ChangesResponse, 'files'>): string[] {
+  return (r.files ?? []).filter((f) => f && f.kind === 'file' && typeof f.path === 'string').map((f) => f.path);
 }

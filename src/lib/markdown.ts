@@ -16,6 +16,7 @@
 
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
+import { isLocalFileRef } from './attachments/host.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';
@@ -31,6 +32,17 @@ const EMBED_HOST_ALLOWLIST = new Set<string>([
   'www.youtube.com',
   'player.vimeo.com',
 ]);
+
+// Referrer policy per embed host. YouTube refuses to play without a
+// Referer ("Error 153", owner report #17) and Vimeo's privacy settings
+// check it, so video players get the origin only (never the path:
+// no book, note or publish slug). Everything else stays no-referrer.
+const VIDEO_REFERRER_HOSTS = new Set<string>(['www.youtube-nocookie.com', 'www.youtube.com', 'player.vimeo.com']);
+
+/** The `referrerpolicy` an allow-listed embed iframe gets. */
+export function embedReferrerPolicy(host: string): ReferrerPolicy {
+  return VIDEO_REFERRER_HOSTS.has(host) ? 'strict-origin-when-cross-origin' : 'no-referrer';
+}
 
 const INPUT_ATTRS = new Set(['type', 'checked', 'disabled', 'class']);
 
@@ -52,19 +64,21 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
   if (data.tagName !== 'iframe') return;
   const el = node as HTMLIFrameElement;
   const src = el.getAttribute('src') ?? '';
+  let host: string;
   try {
     const url = new URL(src);
-    if (!EMBED_HOST_ALLOWLIST.has(url.host)) {
+    if (url.protocol !== 'https:' || !EMBED_HOST_ALLOWLIST.has(url.host)) {
       el.remove();
       return;
     }
+    host = url.host;
   } catch {
     el.remove();
     return;
   }
   el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
   el.setAttribute('loading', 'lazy');
-  el.setAttribute('referrerpolicy', 'no-referrer');
+  el.setAttribute('referrerpolicy', embedReferrerPolicy(host));
 });
 
 // Nothing in rendered note content may make the browser fetch another
@@ -94,9 +108,16 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (isRemoteURL(src) || SRCSET_REMOTE.test(srcset)) {
       const url = isRemoteURL(src) ? src : (srcset.trim().split(/\s+/)[0] ?? '');
       el.replaceWith(remoteImageElement(el.ownerDocument, url, el.getAttribute('alt') ?? ''));
+    } else {
+      parkLocalSrc(el, 'src');
     }
     return;
   }
+  // Book attachments (ATTACHMENTS.md): a local source can only load
+  // through the authenticated files API. Park it in `data-lumi-src`;
+  // lib/attachments/hydrate.ts swaps in a blob: URL (or a missing chip).
+  if (tag === 'video' || tag === 'audio' || tag === 'source') parkLocalSrc(el, 'src');
+  else if (tag === 'a' && el.classList.contains('md-embed-file')) parkLocalSrc(el, 'href');
   for (const attr of ['src', 'poster', 'background', 'data']) {
     const v = el.getAttribute(attr);
     if (v && isRemoteURL(v)) el.removeAttribute(attr);
@@ -104,6 +125,13 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const set = el.getAttribute('srcset');
   if (set && SRCSET_REMOTE.test(set)) el.removeAttribute('srcset');
 });
+
+function parkLocalSrc(el: Element, attr: 'src' | 'href'): void {
+  const v = el.getAttribute(attr);
+  if (!v || !isLocalFileRef(v)) return;
+  el.setAttribute('data-lumi-src', v);
+  el.removeAttribute(attr);
+}
 
 /** Tags and attributes note HTML may never carry. Shared with the
  *  mermaid SVG sanitiser (lib/mermaid.ts), which extends this base. */

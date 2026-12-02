@@ -14,6 +14,7 @@
 
 import type { NoteSummary } from './types.ts';
 import { baseName, dirOf, normalizePath } from './notetree.ts';
+import { resolveLinkPath } from './link-resolve.ts';
 
 export interface LinkCandidate {
   id: string;
@@ -139,13 +140,14 @@ export function resolveNoteHref(fromPath: string, href: string): string | null {
   return p;
 }
 
-/** Find the note an href points at (path match, case-insensitive
- *  fallback). */
+/** Find the note an href points at: the relative path first, then the
+ *  book root and a unique file name (link-resolve.ts), so a markdown
+ *  link written Obsidian-style (`[x](Nota%20b.md)`) finds `pasta/Nota b.md`. */
 export function findNoteByHref(notes: readonly NoteSummary[], fromPath: string, href: string): NoteSummary | null {
-  const target = resolveNoteHref(fromPath, href);
-  if (!target) return null;
-  const norm = (n: NoteSummary) => normalizePath(n.path || n.id + '.md');
-  return notes.find((n) => norm(n) === target) ?? notes.find((n) => norm(n).toLowerCase() === target.toLowerCase()) ?? null;
+  const h = (href ?? '').trim().replace(/^<|>$/g, '');
+  if (!h || h.startsWith('#') || h.startsWith('//') || SCHEME_RE.test(h)) return null;
+  // Strip `?query` / `#fragment` before decoding (an encoded `%23` stays in the name).
+  return resolveLinkPath(notes, fromPath, h.replace(/[?#].*$/, ''));
 }
 
 /** A single pasted absolute URL (http/https/mailto), else null. */

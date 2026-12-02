@@ -29,7 +29,8 @@ import { EditorState, StateField, Facet, Range, type Extension, type Text, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { renderMarkdown } from './markdown.ts';
+import { renderMarkdown, parseWikiLink, wikiRaw } from './markdown.ts';
+import { hydrateAttachments, isLocalFileRef } from './attachments/host.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
 import { createMermaidBlock, paintMermaid, setMermaidSource } from './mermaid.ts';
 import { modName } from './platform.ts';
@@ -73,7 +74,7 @@ export function noteHref(raw: string): string | null {
 }
 
 /** In-app handler for note links (Ctrl/Cmd+click in Live Preview). */
-export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent) => void>();
+export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent, wiki?: boolean) => void>();
 
 /** Note transclusion in Live (SPEC-LFM 1.2 §3.16): a block `![[nota#x]]`
  *  shows the rendered fragment; the cursor on the line reveals the raw
@@ -155,7 +156,7 @@ export interface LPEmbed {
 
 export type LPSpec =
   | { type: 'hide'; from: number; to: number }
-  | { type: 'mark'; from: number; to: number; cls: string; href?: string | null; note?: string | null }
+  | { type: 'mark'; from: number; to: number; cls: string; href?: string | null; note?: string | null; wiki?: string }
   | { type: 'line'; pos: number; cls: string }
   | { type: 'widget'; from: number; to: number; widget: LPWidget; block?: boolean };
 
@@ -290,6 +291,25 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
           return false;
         }
         case 'Link': {
+          // `[[target#sub|alias]]`: lezer reads the inner `[…]` as a
+          // reference link. Draw the label as a note link (Mod-click
+          // follows it, the hover card reads `data-wiki-link`).
+          if (!node.getChild('URL') && from > 0 && doc.sliceString(from - 1, from) === '[' && doc.sliceString(to, to + 1) === ']'
+            && (from < 2 || doc.sliceString(from - 2, from - 1) !== '!')) {
+            const inner = doc.sliceString(from + 1, to - 1);
+            const w = parseWikiLink(inner);
+            if (w) {
+              const bar = inner.indexOf('|');
+              const labelFrom = bar >= 0 ? from + 2 + bar : from + 1;
+              const labelTo = to - 1;
+              if (labelTo > labelFrom) specs.push({ type: 'mark', from: labelFrom, to: labelTo, cls: 'cm-lp-link cm-lp-note-link cm-lp-wikilink', wiki: wikiRaw(w) });
+              if (!revealed(from - 1, to + 1) && labelTo > labelFrom) {
+                specs.push({ type: 'hide', from: from - 1, to: labelFrom });
+                specs.push({ type: 'hide', from: labelTo, to: to + 1 });
+              }
+              return false;
+            }
+          }
           const marks = node.getChildren('LinkMark');
           const url = node.getChild('URL');
           const rawUrl = url ? doc.sliceString(url.from, url.to) : '';
@@ -584,8 +604,18 @@ class ImageWidget extends WidgetType {
       name.className = 'cm-lp-embed-name';
       name.textContent = this.embed?.label || this.alt || (media === 'pdf' ? 'PDF' : '');
       card.append(kind, name);
+      if (media === 'pdf' && this.src && isLocalFileRef(this.src)) {
+        // A book PDF: "abrir" opens the blob in a new tab (no inline viewer).
+        const open = document.createElement('a');
+        open.className = 'md-embed-file cm-lp-file-open';
+        open.dataset.lumiSrc = this.src;
+        open.textContent = 'abrir';
+        card.append(open);
+        hydrateSoon(card);
+      }
       return card;
     }
+    if (this.src && isLocalFileRef(this.src)) return this.bookFile(media);
     if (!this.src) {
       const s = document.createElement('span');
       s.className = 'cm-lp-image-blocked';
@@ -634,16 +664,49 @@ class ImageWidget extends WidgetType {
     img.referrerPolicy = 'no-referrer';
     return img;
   }
+  /** A book attachment: parked source, filled with a blob: URL by the
+   *  hydrate pass (or swapped for a missing chip) inside a holder, so
+   *  the widget's own root never changes. */
+  private bookFile(media: string): HTMLElement {
+    const holder = document.createElement('span');
+    holder.className = 'cm-lp-file';
+    let el: HTMLElement;
+    if (media === 'video' || media === 'audio') {
+      const m = document.createElement(media);
+      m.className = 'cm-lp-media';
+      m.controls = true;
+      m.preload = 'metadata';
+      if (this.alt) m.setAttribute('aria-label', this.alt);
+      el = m;
+    } else {
+      const img = document.createElement('img');
+      img.className = 'cm-lp-image';
+      img.alt = this.alt;
+      img.decoding = 'async';
+      el = img;
+    }
+    el.dataset.lumiSrc = this.src!;
+    holder.append(el);
+    hydrateSoon(holder);
+    return holder;
+  }
   // Events on the click-to-load placeholder (or its fallback link), the
   // embed toolbar / resize handle and media controls are the widget's
   // own; a click elsewhere moves the cursor there.
   ignoreEvent(e: Event) {
     const t = e.target as Element | null;
-    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio, [data-wiki-link]');
+    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio, [data-wiki-link], a.md-embed-file');
   }
 }
 
 export { tableGridUndo } from './table-hooks.ts';
+
+/** Run the attachments pass once the widget is in the document. */
+function hydrateSoon(el: HTMLElement): void {
+  queueMicrotask(() => {
+    if (el.isConnected) hydrateAttachments(el);
+  });
+}
 
 /** Live Preview toolbar / drag → one ranged change of the parameter
  *  run of the embed the widget stands for (one transaction). */
@@ -784,6 +847,10 @@ function specsToRanges(specs: LPSpec[], doc?: Text): Range<Decoration>[] {
         if (s.note) {
           attributes['data-lp-note'] = s.note;
           attributes.title = `${s.note} (${modName()}-click to open the note)`;
+        }
+        if (s.wiki) {
+          attributes['data-wiki-link'] = s.wiki;
+          attributes.title = `${s.wiki} (${modName()}-click to open the note)`;
         }
         ranges.push(Decoration.mark({ class: s.cls, attributes }).range(s.from, s.to));
         break;
@@ -1134,6 +1201,15 @@ const inlineLayer = ViewPlugin.fromClass(
 const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
     if (!(e.metaKey || e.ctrlKey) || e.button !== 0) return false;
+    const wikiEl = (e.target as HTMLElement | null)?.closest?.('.cm-lp-wikilink[data-wiki-link]');
+    const wiki = wikiEl?.getAttribute('data-wiki-link');
+    if (wiki != null) {
+      const handlers = view.state.facet(noteLinkHandler);
+      if (handlers.length === 0) return false;
+      e.preventDefault();
+      handlers[0](wiki, e, true);
+      return true;
+    }
     const noteEl = (e.target as HTMLElement | null)?.closest?.('[data-lp-note]');
     const note = noteEl?.getAttribute('data-lp-note');
     if (note && noteHref(note)) {

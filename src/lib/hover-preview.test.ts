@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HoverIntent, HOVER_DELAY_MS, HOVER_HIDE_MS, previewExcerpt, stripFrontmatter, updatedLabel } from './hover-preview.ts';
+import { HoverIntent, HOVER_DELAY_MS, HOVER_HIDE_MS, previewExcerpt, stripFrontmatter, updatedLabel, inTriangle, inGap, inSafeZone } from './hover-preview.ts';
 import { renderBlocks, blocksToHTML } from './markdown.ts';
 
 describe('hover timing', () => {
@@ -65,6 +65,34 @@ describe('hover timing', () => {
     expect(show).toHaveBeenCalledTimes(1);
   });
 
+  it('grace is 300 ms; extend() restarts it while the pointer heads for the card', () => {
+    expect(HOVER_HIDE_MS).toBe(300);
+    const hide = vi.fn();
+    const h = new HoverIntent<string>(() => {}, hide);
+    h.extend(); // nothing shown, nothing pending: no-op
+    h.enter('a', 'a');
+    vi.advanceTimersByTime(HOVER_DELAY_MS);
+    h.leave();
+    expect(h.hiding).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(250);
+      h.extend(); // still in the safe zone
+    }
+    expect(hide).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(HOVER_HIDE_MS);
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(h.hiding).toBe(false);
+  });
+
+  it('extend() does not revive a card that is not hiding', () => {
+    const hide = vi.fn();
+    const h = new HoverIntent<string>(() => {}, hide);
+    h.showNow('a', 'a');
+    h.extend();
+    vi.advanceTimersByTime(5000);
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   it('cancel drops pending timers (unmount)', () => {
     const show = vi.fn();
     const h = new HoverIntent<string>(show, () => {});
@@ -113,5 +141,44 @@ describe('updated label', () => {
     expect(updatedLabel('2026-11-21T12:00:00Z', now)).toBe('3 days ago');
     expect(updatedLabel('2026-01-01T00:00:00Z', now)).toBe('2026-01-01');
     expect(updatedLabel('garbage', now)).toBe('');
+  });
+});
+
+describe('safe zone (link → card)', () => {
+  const link = { left: 100, top: 100, right: 180, bottom: 118 };
+  const below = { left: 84, top: 126, right: 504, bottom: 486 };
+  const above = { left: 84, top: 0, right: 504, bottom: 92 };
+
+  it('triangle containment', () => {
+    const a = { x: 0, y: 0 }, b = { x: 10, y: 0 }, c = { x: 0, y: 10 };
+    expect(inTriangle({ x: 2, y: 2 }, a, b, c)).toBe(true);
+    expect(inTriangle({ x: 0, y: 0 }, a, b, c)).toBe(true);
+    expect(inTriangle({ x: 8, y: 8 }, a, b, c)).toBe(false);
+  });
+
+  it('the gap between link and card is safe, above or below', () => {
+    expect(inGap({ x: 140, y: 122 }, link, below)).toBe(true);
+    expect(inGap({ x: 500, y: 122 }, link, below)).toBe(true);
+    expect(inGap({ x: 140, y: 96 }, link, above)).toBe(true);
+    expect(inGap({ x: 700, y: 122 }, link, below)).toBe(false);
+    expect(inGap({ x: 140, y: 200 }, link, below)).toBe(false);
+  });
+
+  it('a diagonal path from the exit point to the far corner stays safe; moving away does not', () => {
+    const origin = { x: 170, y: 116 };
+    // Heading down-right toward the card's top-right corner.
+    for (let t = 0.1; t < 1; t += 0.2) {
+      const p = { x: origin.x + (500 - origin.x) * t, y: origin.y + (126 - origin.y) * t };
+      expect(inSafeZone(p, origin, link, below)).toBe(true);
+    }
+    // Back up and away (above the link, off to the side).
+    expect(inSafeZone({ x: 400, y: 60 }, origin, link, below)).toBe(false);
+    expect(inSafeZone({ x: 900, y: 120 }, origin, link, below)).toBe(false);
+  });
+
+  it('works when the card opens above the link', () => {
+    const origin = { x: 110, y: 101 };
+    expect(inSafeZone({ x: 300, y: 95 }, origin, link, above)).toBe(true);
+    expect(inSafeZone({ x: 300, y: 200 }, origin, link, above)).toBe(false);
   });
 });

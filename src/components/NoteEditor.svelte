@@ -44,6 +44,8 @@
   import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
   import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo } from '../lib/live-preview.ts';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import { attachmentUploads } from '../lib/attachments/editor.ts';
+  import { toasts } from '../lib/toasts.svelte.ts';
   import { linkHelper, insertLink, releaseSuggest, type LinkHelperDeps } from '../lib/link-helper.ts';
   import { relativeLineNumbers } from '../lib/editor-gutter.ts';
   import { countWords, type EditorStats } from '../lib/textstats.ts';
@@ -375,6 +377,8 @@
       // or always without vim) move between cells and re-align.
       tableKeys((v) => !eff.vim || !!(getCM(v)?.state.vim as { insertMode?: boolean } | undefined)?.insertMode),
       ...(session.readOnly ? [] : [tableGridUndo.of((v, redo) => (redo ? yRedo(v) : yUndo(v)))]),
+      // Paste / drop a file → upload + `![[attachments/…]]` (ATTACHMENTS.md).
+      ...(session.readOnly ? [] : [attachmentUploads({ vaultID: () => session.vaultID, notify: (t) => toasts.push(t, 'warn') })]),
       langC.of(lumiMarkdown(languages)),
       EditorView.updateListener.of((u) => {
         if (htmlWanted || !u.docChanged) return;
@@ -406,10 +410,10 @@
           );
         },
       }),
-      noteLinkHandler.of((href, ev) => {
+      noteLinkHandler.of((href, ev, wiki = false) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
-        if (onfollow) onfollow({ href, wiki: false, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
-        else onopennote?.(href);
+        if (onfollow) onfollow({ href, wiki, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
+        else if (!wiki) onopennote?.(href);
       }),
       EditorView.domEventHandlers({
         focus: () => {

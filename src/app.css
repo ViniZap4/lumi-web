@@ -1016,6 +1016,23 @@ a.md-remote-img-link { cursor: pointer; text-decoration: none; }
 a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
 .md-body a.md-embed-file, .md-body a.md-embed-link { background-image: none; }
 .md-body a.md-embed-link::after { content: none; }
+/* Book attachments (lib/attachments): a parked source waits for its
+   blob: URL; one that cannot load is a calm chip, never a broken icon. */
+img[data-lumi-src]:not([src]) {
+  display: inline-block; min-width: 8em; min-height: 4.5em; border-radius: var(--radius);
+  background: var(--md-code-bg); color: transparent; vertical-align: middle;
+}
+.md-file-missing {
+  display: inline-flex; align-items: baseline; gap: 0.45em; max-width: 100%; box-sizing: border-box;
+  padding: 0.15em 0.6em; border: 1px dashed var(--md-rule); border-radius: var(--radius);
+  background: var(--md-code-bg); color: var(--md-dim); font-size: 0.9em; line-height: 1.5; vertical-align: baseline;
+}
+.md-embed > .md-file-missing, .cm-lp-embed-block .md-file-missing { display: flex; padding: 0.6em 0.9em; }
+.md-file-missing-icon { color: var(--md-marker); }
+.md-file-missing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); }
+.md-file-missing-why { color: var(--md-marker); font-size: 0.88em; }
+a.md-embed-file:not([href]) { cursor: progress; }
+.cm-lp-file-open { margin-left: auto; color: var(--md-link); font-size: 0.9em; cursor: pointer; }
 .md-wiki-embed:not(img) { padding: 0 0.35em; border-radius: var(--radius); background: var(--md-code-bg); color: var(--md-dim); }
 /* Editing toolbar + resize handle (lib/embed-tools.ts), only where the
    user can write. Shown on hover / keyboard focus; never moves layout. */
@@ -1176,7 +1193,10 @@ a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
 .cm-lp-embed.md-align-left { margin-inline: 0 auto; }
 .cm-lp-embed.md-align-center { margin-inline: auto; }
 .cm-lp-embed.md-align-right { margin-inline: auto 0; }
-.cm-lp-embed > .cm-lp-image { display: block; margin: 0 auto; }
+.cm-lp-embed > .cm-lp-image, .cm-lp-embed > .cm-lp-file > .cm-lp-image { display: block; margin: 0 auto; }
+.cm-lp-embed > .cm-lp-file { display: block; }
+.cm-lp-embed[data-w] > .cm-lp-file > .cm-lp-image, .cm-lp-embed[data-w] > .cm-lp-file > .cm-lp-media { width: 100%; max-height: none; }
+.cm-lp-embed[data-h] > .cm-lp-file > .cm-lp-image, .cm-lp-embed[data-h] > .cm-lp-file > .cm-lp-media { height: var(--md-embed-h); object-fit: contain; }
 .cm-lp-embed[data-w] > .cm-lp-image, .cm-lp-embed[data-w] > .cm-lp-media, .cm-lp-embed[data-w] > .cm-lp-embed-card { width: 100%; max-height: none; }
 .cm-lp-embed[data-h] > .cm-lp-image, .cm-lp-embed[data-h] > .cm-lp-media { height: var(--md-embed-h); object-fit: contain; }
 .cm-lp-media { max-width: 100%; border-radius: var(--radius); }

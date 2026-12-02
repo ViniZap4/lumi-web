@@ -21,19 +21,23 @@ describe('renderer: block embeds', () => {
     expect(el.classList.contains('md-align-center')).toBe(true);
     expect(el.getAttribute('data-w')).toBe('400px');
     expect(el.getAttribute('style')).toBe('--md-embed-w:400px');
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('foto.png');
+    // Book files load through the files API: the source is parked (attachments/hydrate.ts).
+    expect(el.querySelector('img')?.getAttribute('data-lumi-src')).toBe('foto.png');
+    expect(el.querySelector('img')?.hasAttribute('src')).toBe(false);
     expect(el.getAttribute('data-er')).toBe('![[foto.png|400|center]]');
   });
   it('percent width, px height', () => {
     const el = dom('![[manual.pdf|100%x800]]').querySelector<HTMLElement>('.md-embed')!;
     expect(el.getAttribute('style')).toBe('--md-embed-w:100%;--md-embed-h:800px');
-    expect(el.querySelector('a.md-embed-file')?.getAttribute('href')).toBe('manual.pdf');
+    expect(el.querySelector('a.md-embed-file')?.getAttribute('data-lumi-src')).toBe('manual.pdf');
+    expect(el.querySelector('a.md-embed-file')?.hasAttribute('href')).toBe(false);
     expect(el.querySelector('a.md-embed-file')?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(el.querySelector('iframe, object, embed')).toBeNull();
   });
   it('local video and audio get controls; audio has no height', () => {
     const v = dom('![[aula.mp4|640x360|left]]').querySelector('video')!;
-    expect(v.getAttribute('src')).toBe('aula.mp4');
+    expect(v.getAttribute('data-lumi-src')).toBe('aula.mp4');
+    expect(v.hasAttribute('src')).toBe(false);
     expect(v.hasAttribute('controls')).toBe(true);
     expect(v.getAttribute('preload')).toBe('metadata');
     const a = dom('![[p.mp3|300x50]]').querySelector<HTMLElement>('.md-embed')!;

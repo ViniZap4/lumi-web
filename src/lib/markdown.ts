@@ -16,6 +16,7 @@
 
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
+import { isLocalFileRef } from './attachments/host.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';
@@ -94,9 +95,16 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (isRemoteURL(src) || SRCSET_REMOTE.test(srcset)) {
       const url = isRemoteURL(src) ? src : (srcset.trim().split(/\s+/)[0] ?? '');
       el.replaceWith(remoteImageElement(el.ownerDocument, url, el.getAttribute('alt') ?? ''));
+    } else {
+      parkLocalSrc(el, 'src');
     }
     return;
   }
+  // Book attachments (ATTACHMENTS.md): a local source can only load
+  // through the authenticated files API. Park it in `data-lumi-src`;
+  // lib/attachments/hydrate.ts swaps in a blob: URL (or a missing chip).
+  if (tag === 'video' || tag === 'audio' || tag === 'source') parkLocalSrc(el, 'src');
+  else if (tag === 'a' && el.classList.contains('md-embed-file')) parkLocalSrc(el, 'href');
   for (const attr of ['src', 'poster', 'background', 'data']) {
     const v = el.getAttribute(attr);
     if (v && isRemoteURL(v)) el.removeAttribute(attr);
@@ -104,6 +112,13 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const set = el.getAttribute('srcset');
   if (set && SRCSET_REMOTE.test(set)) el.removeAttribute('srcset');
 });
+
+function parkLocalSrc(el: Element, attr: 'src' | 'href'): void {
+  const v = el.getAttribute(attr);
+  if (!v || !isLocalFileRef(v)) return;
+  el.setAttribute('data-lumi-src', v);
+  el.removeAttribute(attr);
+}
 
 /** Tags and attributes note HTML may never carry. Shared with the
  *  mermaid SVG sanitiser (lib/mermaid.ts), which extends this base. */

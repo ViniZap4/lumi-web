@@ -30,6 +30,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { renderMarkdown, parseWikiLink, wikiRaw } from './markdown.ts';
+import { hydrateAttachments, isLocalFileRef } from './attachments/host.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
 import { createMermaidBlock, paintMermaid, setMermaidSource } from './mermaid.ts';
 import { modName } from './platform.ts';
@@ -603,8 +604,18 @@ class ImageWidget extends WidgetType {
       name.className = 'cm-lp-embed-name';
       name.textContent = this.embed?.label || this.alt || (media === 'pdf' ? 'PDF' : '');
       card.append(kind, name);
+      if (media === 'pdf' && this.src && isLocalFileRef(this.src)) {
+        // A book PDF: "abrir" opens the blob in a new tab (no inline viewer).
+        const open = document.createElement('a');
+        open.className = 'md-embed-file cm-lp-file-open';
+        open.dataset.lumiSrc = this.src;
+        open.textContent = 'abrir';
+        card.append(open);
+        hydrateSoon(card);
+      }
       return card;
     }
+    if (this.src && isLocalFileRef(this.src)) return this.bookFile(media);
     if (!this.src) {
       const s = document.createElement('span');
       s.className = 'cm-lp-image-blocked';
@@ -653,16 +664,49 @@ class ImageWidget extends WidgetType {
     img.referrerPolicy = 'no-referrer';
     return img;
   }
+  /** A book attachment: parked source, filled with a blob: URL by the
+   *  hydrate pass (or swapped for a missing chip) inside a holder, so
+   *  the widget's own root never changes. */
+  private bookFile(media: string): HTMLElement {
+    const holder = document.createElement('span');
+    holder.className = 'cm-lp-file';
+    let el: HTMLElement;
+    if (media === 'video' || media === 'audio') {
+      const m = document.createElement(media);
+      m.className = 'cm-lp-media';
+      m.controls = true;
+      m.preload = 'metadata';
+      if (this.alt) m.setAttribute('aria-label', this.alt);
+      el = m;
+    } else {
+      const img = document.createElement('img');
+      img.className = 'cm-lp-image';
+      img.alt = this.alt;
+      img.decoding = 'async';
+      el = img;
+    }
+    el.dataset.lumiSrc = this.src!;
+    holder.append(el);
+    hydrateSoon(holder);
+    return holder;
+  }
   // Events on the click-to-load placeholder (or its fallback link), the
   // embed toolbar / resize handle and media controls are the widget's
   // own; a click elsewhere moves the cursor there.
   ignoreEvent(e: Event) {
     const t = e.target as Element | null;
-    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio, [data-wiki-link]');
+    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio, [data-wiki-link], a.md-embed-file');
   }
 }
 
 export { tableGridUndo } from './table-hooks.ts';
+
+/** Run the attachments pass once the widget is in the document. */
+function hydrateSoon(el: HTMLElement): void {
+  queueMicrotask(() => {
+    if (el.isConnected) hydrateAttachments(el);
+  });
+}
 
 /** Live Preview toolbar / drag → one ranged change of the parameter
  *  run of the embed the widget stands for (one transaction). */

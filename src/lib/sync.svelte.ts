@@ -18,6 +18,7 @@
 // /api/info every few minutes and switches over by itself once the
 // server gains the endpoint.
 
+import { filesChanged } from './attachments/host.ts';
 import { untrack } from 'svelte';
 import { remoteActivity } from './remote-activity.svelte.ts';
 import { aiShell } from './ai-shell.svelte.ts';
@@ -354,7 +355,12 @@ export class SyncCoordinator {
         const b = this.boundBook(key, ev.vault_id);
         if (!b) return;
         // The head moved past what we know: a change from elsewhere.
-        if (ev.seq > this.cu(b.id).head) remoteActivity.bump(b.vault_id);
+        if (ev.seq > this.cu(b.id).head) {
+          remoteActivity.bump(b.vault_id);
+          // Attachments are part of the head too (a put / delete): the
+          // cached file list is stale.
+          filesChanged(b.vault_id);
+        }
         this.setHead(b, ev.seq);
         await this.maybeCatchUp(b);
         return;

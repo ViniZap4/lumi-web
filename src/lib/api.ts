@@ -182,6 +182,20 @@ export interface UpdateNoteInput {
 
 const enc = encodeURIComponent;
 
+/** A book-relative file path as a URL path: each segment encoded. */
+export function filePathURL(path: string): string {
+  return path.split('/').map(enc).join('/');
+}
+
+/** One binary file of a book (attachments contract v1). */
+export interface BookFile {
+  path: string;
+  size: number;
+  mime: string;
+  sha256: string;
+  updated_at: string;
+}
+
 export class ApiClient {
   readonly ctx: AccountContext;
 
@@ -605,6 +619,59 @@ export class ApiClient {
     return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
   }
 
+  // ---- attachments (binary files in the book, outside the CRDT) ----------
+
+  /**
+   * A raw authenticated request (binary bodies / responses). Same token
+   * header and auth-failure handling as `request`, but the Response is
+   * returned as is for any status; only network failures throw.
+   */
+  async raw(path: string, init: { method?: Method; headers?: Record<string, string>; body?: BodyInit; signal?: AbortSignal } = {}): Promise<Response> {
+    const headers: Record<string, string> = { ...(init.headers ?? {}) };
+    const sentToken = this.ctx.getToken();
+    if (sentToken) headers['X-Lumi-Token'] = sentToken;
+    const doFetch = this.ctx.fetch ?? globalThis.fetch.bind(globalThis);
+    let res: Response;
+    try {
+      res = await doFetch(`${this.ctx.serverUrl}${path}`, { method: init.method ?? 'GET', headers, body: init.body, signal: init.signal, credentials: 'omit' });
+    } catch (e) {
+      if (isAbortError(e)) throw e;
+      throw new ApiError(0, { error: 'network_error', detail: e instanceof Error ? e.message : 'network error' });
+    }
+    if (res.status === 401 && sentToken != null && sentToken === this.ctx.getToken()) {
+      const err = new ApiError(401, { error: 'unauthorized', detail: res.statusText });
+      if (isAuthFailure(err)) {
+        try {
+          this.ctx.onUnauthorized?.(err);
+        } catch {
+          // never mask the response
+        }
+      }
+    }
+    return res;
+  }
+
+  listFiles(vaultID: string, prefix = '', signal?: AbortSignal): Promise<BookFile[]> {
+    const q = prefix ? `?prefix=${enc(prefix)}` : '';
+    return this.request<BookFile[] | { files: BookFile[] } | null>(`/api/vaults/${enc(vaultID)}/files${q}`, { signal }).then((r) =>
+      Array.isArray(r) ? r : (r?.files ?? []),
+    );
+  }
+
+  getFile(vaultID: string, path: string, o: { etag?: string; signal?: AbortSignal } = {}): Promise<Response> {
+    return this.raw(`/api/vaults/${enc(vaultID)}/files/${filePathURL(path)}`, { headers: o.etag ? { 'If-None-Match': o.etag } : {}, signal: o.signal });
+  }
+
+  putFile(vaultID: string, path: string, body: Blob, o: { create?: boolean; signal?: AbortSignal } = {}): Promise<Response> {
+    const headers: Record<string, string> = { 'Content-Type': body.type || 'application/octet-stream' };
+    if (o.create) headers['If-None-Match'] = '*';
+    return this.raw(`/api/vaults/${enc(vaultID)}/files/${filePathURL(path)}`, { method: 'PUT', headers, body, signal: o.signal });
+  }
+
+  deleteFile(vaultID: string, path: string): Promise<Response> {
+    return this.raw(`/api/vaults/${enc(vaultID)}/files/${filePathURL(path)}`, { method: 'DELETE' });
+  }
+
   /** Retries a request on network errors and 502/503/504 (same body, so
    *  the same idempotency key). */
   private async retrying<T>(run: () => Promise<T>, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number }): Promise<T> {
@@ -720,6 +787,10 @@ export async function createNoteWsTicket(v: string, n: string, mode?: 'read') { 
 export async function getNoteSnapshot(v: string, n: string) { return vc(v).getNoteSnapshot(v, n); }
 export async function getNoteStateVector(v: string, n: string) { return vc(v).getNoteStateVector(v, n); }
 export async function applyNoteDiff(v: string, n: string, t: string, b?: string) { return vc(v).applyNoteDiff(v, n, t, b); }
+export async function listFiles(v: string, prefix = '', s?: AbortSignal) { return vc(v).listFiles(v, prefix, s); }
+export async function getFile(v: string, p: string, o: { etag?: string; signal?: AbortSignal } = {}) { return vc(v).getFile(v, p, o); }
+export async function putFile(v: string, p: string, b: Blob, o: { create?: boolean; signal?: AbortSignal } = {}) { return vc(v).putFile(v, p, b, o); }
+export async function deleteFile(v: string, p: string) { return vc(v).deleteFile(v, p); }
 
 /**
  * Runs registry ops headless on the vault's server (SPEC-OPS §10): ONE

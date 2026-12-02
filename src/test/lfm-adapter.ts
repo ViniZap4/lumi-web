@@ -145,8 +145,8 @@ function embed(el: Element): Block {
     const img = el.querySelector('img, .md-remote-img');
     out = { ...(img ? inline(img)[0] : {}), t: 'embed', kind };
   } else {
-    const media = el.querySelector('video, audio, a[href]');
-    out = { t: 'embed', kind, src: media?.getAttribute('src') ?? media?.getAttribute('href') ?? '', alt: el.getAttribute('data-alt') ?? '' };
+    const media = el.querySelector('video, audio, a[href], a[data-lumi-src]');
+    out = { t: 'embed', kind, src: media?.getAttribute('data-lumi-src') ?? media?.getAttribute('src') ?? media?.getAttribute('href') ?? '', alt: el.getAttribute('data-alt') ?? '' };
     const title = el.getAttribute('data-title');
     if (title) out.title = title;
   }
@@ -288,7 +288,8 @@ function inline(n: Node): Inline[] {
       return [{ t: 'kbd', v: el.textContent ?? '' }];
     case 'IMG': {
       if (el.hasAttribute('data-wiki')) return [wikiEmbed(el)];
-      const out: Inline = { t: 'img', src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '' };
+      // Book files are parked in data-lumi-src (attachments, loaded via the files API).
+      const out: Inline = { t: 'img', src: el.getAttribute('data-lumi-src') ?? el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '' };
       const title = el.getAttribute('title');
       if (title) out.title = title;
       sizes(el, out);

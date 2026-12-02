@@ -67,6 +67,8 @@ export class Workspace {
   plannedFor = $state<string | null>(null);
   /** Book settings (members, roles) modal. */
   showSettings = $state(false);
+  /** Tab the book settings open on (e.g. 'ai' from the AI banner). */
+  settingsTab = $state<string | null>(null);
   homeIndex = $state(-1);
   readonly noteHistory = new NoteHistory();
 

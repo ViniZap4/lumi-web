@@ -1,13 +1,13 @@
 <script lang="ts">
   // Tabbed settings modal for the active book: Members, Invites, Roles,
-  // Sharing and Federation. State and actions live in
+  // Sharing, Federation and IA (the book's AI policy, SPEC-AI §4.1). State and actions live in
   // vault-settings/settings.svelte.ts; each tab is a component. This
   // file owns the dialog, the tab strip and the keyboard.
   //
   // Capability gating: affordances the current user cannot use are
   // hidden. The server is the source of truth either way (it rejects
   // without the capability), so this is purely UX.
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { captureFocus, focusables, isTextTarget, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
   import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
@@ -19,13 +19,17 @@
   import RolesTab from './vault-settings/RolesTab.svelte';
   import SharingTab from './vault-settings/SharingTab.svelte';
   import FederationTab from './vault-settings/FederationTab.svelte';
+  import { lazyComponent } from '../views/vault/lazy.svelte.ts';
+  // The IA tab loads when opened (SPEC-AI §11).
+  const AITab = lazyComponent(() => import('./vault-settings/AITab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
 
-  interface Props { onclose: () => void; }
-  const { onclose }: Props = $props();
+  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai';
+  interface Props { onclose: () => void; initialTab?: string | null; }
+  const { onclose, initialTab = null }: Props = $props();
 
-  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation';
-  let tab = $state<Tab>('members');
+  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai'];
+  let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'members')));
 
   const s = new VaultSettingsController();
   s.install();
@@ -37,6 +41,7 @@
       case 'roles': return `Roles (${vaultMembers.roles.length})`;
       case 'sharing': return 'Sharing';
       case 'federation': return `Federation (${federation.federations.length})`;
+      case 'ai': return 'IA';
     }
   };
 
@@ -56,10 +61,9 @@
 
   // ---- keyboard ---------------------------------------------------------
   // Esc / q (outside text fields) closes the topmost layer (a confirm,
-  // an inline form, then the modal). ←/→ or [ ] or 1–5 switch tabs;
+  // an inline form, then the modal). ←/→ or [ ] or 1–6 switch tabs;
   // j/k/gg/G walk the rows of the current tab, Enter/l enters a row
   // (focuses its first control); Tab cycles inside the dialog.
-  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation'];
   let panelEl = $state<HTMLElement | null>(null);
   const restoreFocus = captureFocus();
   const chord = newChord();
@@ -94,7 +98,7 @@
       void selectTab(TABS[(i - 1 + TABS.length) % TABS.length]);
       return;
     }
-    if (/^[1-5]$/.test(e.key)) {
+    if (/^[1-6]$/.test(e.key)) {
       e.preventDefault();
       void selectTab(TABS[Number(e.key) - 1]);
       return;
@@ -172,6 +176,8 @@
       <SharingTab {s} />
     {:else if tab === 'federation'}
       <FederationTab {s} />
+    {:else if tab === 'ai' && AITab.current}
+      <AITab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

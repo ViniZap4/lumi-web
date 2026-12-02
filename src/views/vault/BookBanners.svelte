@@ -1,14 +1,28 @@
 <script lang="ts">
   // Book-level notices under the top bar: the offline hint, conflict
   // copies of notes deleted on the server, and the books store's
-  // banners (dedupe, renames).
+  // banners (dedupe, renames), and the AI notice of a shared book with
+  // AI on (SPEC-AI §4.1: every member sees it; dismissible per tab).
+  import { untrack } from 'svelte';
   import { books } from '../../lib/books.svelte.ts';
+  import { vaults } from '../../lib/vaults.svelte.ts';
+  import { aiShell } from '../../lib/ai-shell.svelte.ts';
   import { offline } from '../../lib/offline.svelte.ts';
   import { exportAllConflicts } from './conflicts.ts';
   import { useWorkspace } from './context.ts';
 
   const ws = useWorkspace();
   const orphans = $derived(ws.orphanConflicts);
+
+  $effect(() => {
+    const v = vaults.selectedID;
+    if (v) untrack(() => void aiShell.checkPolicy(v, books.clientForVault(v)));
+  });
+  const aiBanner = $derived(aiShell.banner(vaults.selectedID));
+  function openAISettings(): void {
+    ws.settingsTab = 'ai';
+    ws.showSettings = true;
+  }
 </script>
 
 {#if ws.explorer.offlineHint}
@@ -23,6 +37,15 @@
     <span class="banner-actions">
       <button class="ui-btn sm" type="button" onclick={() => exportAllConflicts(orphans)}>Baixar</button>
       <button class="ui-btn sm ghost" type="button" onclick={() => { for (const c of orphans) void offline.discardConflict(c.id); }}>Descartar</button>
+    </span>
+  </div>
+{/if}
+{#if aiBanner && vaults.selectedID}
+  <div class="banner" role="status" data-testid="ai-banner">
+    <span>{aiBanner}</span>
+    <span class="banner-actions">
+      <button class="ui-btn sm ghost" type="button" onclick={openAISettings}>Ajustes do livro</button>
+      <button class="ui-btn sm ghost" type="button" aria-label="Ocultar aviso da IA nesta aba" onclick={() => vaults.selectedID && aiShell.dismiss(vaults.selectedID)}>ok</button>
     </span>
   </div>
 {/if}

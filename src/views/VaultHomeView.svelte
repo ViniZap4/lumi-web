@@ -186,7 +186,7 @@
   {/if}
 
   {#if ws.showSettings && VaultSettingsModal.current}
-    <VaultSettingsModal.current onclose={() => (ws.showSettings = false)} />
+    <VaultSettingsModal.current initialTab={ws.settingsTab} onclose={() => { ws.showSettings = false; ws.settingsTab = null; }} />
   {/if}
 
   {#if uiState.createBookOpen && VaultCreateModal.current}

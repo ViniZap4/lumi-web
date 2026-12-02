@@ -63,6 +63,12 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
       : []),
     { id: 'edit', title: ed.mode ? 'Reading view' : 'Edit note', keys: '⌘E', group: 'editor', run: () => { if (ed.mode) ed.exit(); else { const t = ws.noteUnderFocus(); if (t) void ed.editNote(t); } } },
     { id: 'live', title: s.editMode === 'live' ? 'Switch to Source mode' : 'Switch to Live Preview', keys: '⌘⇧E', group: 'editor', run: () => editorSettings.toggleEditMode() },
+    ...(ed.mode
+      ? [
+          { id: 'copy-heading-link', title: 'Copiar link para este título', keys: 'Space y h', group: 'link heading section copy wikilink transclusion', run: () => void ed.editorRef?.run('copylink:heading') },
+          { id: 'copy-block-link', title: 'Copiar link para este bloco', keys: 'Space y b', group: 'link block id copy wikilink transclusion ^', run: () => void ed.editorRef?.run('copylink:block') },
+        ]
+      : []),
     { id: 'split', title: ed.splitOn ? 'Hide preview beside source' : 'Show preview beside source', keys: '\\p ⌘⌥P', group: 'editor split side by side render', run: ed.toggleSplit },
     { id: 'vsplit', title: 'Split vertically (:vsplit)', keys: '⌃w v', group: 'pane window side by side', run: () => pn.runWin('vsplit') },
     { id: 'hsplit', title: 'Split horizontally (:split)', keys: '⌃w s', group: 'pane window stacked below', run: () => pn.runWin('split') },

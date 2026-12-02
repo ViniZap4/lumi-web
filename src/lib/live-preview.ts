@@ -75,6 +75,16 @@ export function noteHref(raw: string): string | null {
 /** In-app handler for note links (Ctrl/Cmd+click in Live Preview). */
 export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent) => void>();
 
+/** Note transclusion in Live (SPEC-LFM 1.2 §3.16): a block `![[nota#x]]`
+ *  shows the rendered fragment; the cursor on the line reveals the raw
+ *  text. `fill` (lazy, from the editor) fills a card in place; `open`
+ *  follows a `[[…]]` from its header. */
+export interface LiveTransclusion {
+  fill(card: HTMLElement): void;
+  open(raw: string, e: MouseEvent): void;
+}
+export const liveTransclusion = Facet.define<LiveTransclusion, LiveTransclusion | null>({ combine: (v) => v[0] ?? null });
+
 /** Image source safe to show. Remote (http/https) sources are returned
  *  too, but the widget shows them as click-to-load (CSP img-src is
  *  self data: blob:, WP0.6). */
@@ -137,6 +147,8 @@ export interface LPEmbed {
   block: boolean;
   /** Card text for kinds drawn as a card (note, pdf, YouTube, Vimeo). */
   label?: string;
+  /** Note embeds: the target ('' = this note) and its subpath. */
+  wiki?: { target: string; heading?: string };
 }
 
 export type LPSpec =
@@ -320,10 +332,13 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
             if (!w) return false;
             const media = wikiKind(w.target);
             const src = media === 'note' ? null : safeImageSrc(encodeHref(w.target) + (w.heading ? '#' + encodeHref(w.heading) : ''));
-            const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+            const label = w.alias ?? (w.heading ? (w.target ? `${w.target} › ${w.heading}` : w.heading) : w.target);
             specs.push({
               type: 'widget', from, to,
-              widget: { kind: 'image', src, alt: w.alias ?? w.target, embed: { media, params: paramsFor(alone ? media : 'inline', w.params), block: alone, label } },
+              widget: {
+                kind: 'image', src, alt: w.alias ?? w.target,
+                embed: { media, params: paramsFor(alone ? media : 'inline', w.params), block: alone, label, ...(media === 'note' ? { wiki: { target: w.target, ...(w.heading ? { heading: w.heading } : {}) } } : {}) },
+              },
             });
             return false;
           }
@@ -482,11 +497,13 @@ class ImageWidget extends WidgetType {
   constructor(readonly src: string | null, readonly alt: string, readonly embed?: LPEmbed) { super(); }
   eq(o: ImageWidget) {
     return o.src === this.src && o.alt === this.alt && o.embed?.media === this.embed?.media && o.embed?.block === this.embed?.block
-      && o.embed?.label === this.embed?.label && sameParams(o.embed?.params, this.embed?.params);
+      && o.embed?.label === this.embed?.label && sameParams(o.embed?.params, this.embed?.params)
+      && o.embed?.wiki?.target === this.embed?.wiki?.target && o.embed?.wiki?.heading === this.embed?.wiki?.heading;
   }
   toDOM(view: EditorView): HTMLElement {
     const e = this.embed;
-    const inner = this.inner();
+    const tx = e?.media === 'note' && e.block && e.wiki ? view.state.facet(liveTransclusion) : null;
+    const inner = tx ? this.transclusion(view, tx) : this.inner();
     const sized = !!e && (e.params.width || e.params.height);
     if (!e || (!e.block && !sized && e.media === 'image')) return inner;
     // Sized / block / media embed: a wrapper carrying the size as
@@ -507,6 +524,30 @@ class ImageWidget extends WidgetType {
       attachEmbedTools(wrap, { commit: (el, patch) => commitEmbedPatch(view, el, patch) });
     }
     return wrap;
+  }
+  /** A block note embed: a prose box the transclusion pass fills. */
+  private transclusion(view: EditorView, tx: LiveTransclusion): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'cm-lp-tx md-body';
+    const card = document.createElement('div');
+    card.className = 'md-embed md-embed-note';
+    card.dataset.wiki = this.embed!.wiki!.target;
+    if (this.embed!.wiki!.heading) card.dataset.wikiHeading = this.embed!.wiki!.heading;
+    card.append(this.inner());
+    box.append(card);
+    box.addEventListener('mousedown', (ev) => {
+      const head = (ev.target as Element | null)?.closest?.('[data-wiki-link]');
+      if (!head || ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      tx.open(head.getAttribute('data-wiki-link') ?? '', ev);
+    });
+    queueMicrotask(() => {
+      if (!box.isConnected) return;
+      tx.fill(box);
+      view.requestMeasure();
+    });
+    return box;
   }
   private inner(): HTMLElement {
     const media = this.embed?.media ?? 'image';
@@ -575,7 +616,7 @@ class ImageWidget extends WidgetType {
   // own; a click elsewhere moves the cursor there.
   ignoreEvent(e: Event) {
     const t = e.target as Element | null;
-    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio');
+    return !!t?.closest?.('.md-remote-img, .md-embed-tools, .md-embed-handle, video, audio, [data-wiki-link]');
   }
 }
 

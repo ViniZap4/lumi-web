@@ -75,6 +75,9 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
       source: 'default',
       display: `${leader}|${k}`,
     })),
+    // Copy a link to the caret's heading / block (SPEC-KEYMAP `Space y`).
+    { lhs: `${LEADER_TOKEN}yh`, rhs: ':copylink heading<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}yh` },
+    { lhs: `${LEADER_TOKEN}yb`, rhs: ':copylink block<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}yb` },
   ];
 }
 

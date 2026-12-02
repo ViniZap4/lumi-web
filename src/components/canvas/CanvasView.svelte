@@ -14,6 +14,9 @@
   // commitCanvas). Selection is by node/edge id, so remote edits never
   // drop it.
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
+  import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
+  import { transcludeIn } from '../../lib/transclusion/action.ts';
+  import { fragment } from '../../lib/transclusion/fragment.ts';
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
   import {
@@ -441,10 +444,16 @@
       return null;
     }
   }
+  /** A file node's `subpath` (`#Título`, `#^id`) without its `#`. */
+  function subOf(n: CanvasNode): string {
+    return ((n as FileNode).subpath ?? '').replace(/^#/, '').trim();
+  }
   function openNode(n: CanvasNode, split = false): void {
     if (n.type === 'file') {
       const f = (n as FileNode).file;
-      if (f) onopenfile?.(f, { split });
+      const sub = subOf(n);
+      // The heading / block travels as the link fragment (SPEC-PARTE2 §14).
+      if (f) onopenfile?.(sub ? `${f}#${encodeURIComponent(sub)}` : f, { split });
     } else if (n.type === 'link') {
       const u = safeURL((n as LinkNode).url);
       if (!u) return flash('Only http(s) links open');
@@ -469,26 +478,33 @@
   // ---- file previews ------------------------------------------------------------------------
   let previews = $state<Record<string, { state: 'loading' | 'ok' | 'missing'; html: string }>>({});
   const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+  /** Preview key: the file plus its subpath (one node may show a section). */
+  const pvKey = (n: CanvasNode) => (n as FileNode).file + '\u0000' + subOf(n);
   $effect(() => {
     for (const n of baseNodes) {
       if (n.type !== 'file') continue;
       const f = (n as FileNode).file;
-      if (!f || previews[f] || IMAGE.test(f) || /\.canvas$/i.test(f)) continue;
+      const key = pvKey(n);
+      const sub = subOf(n);
+      if (!f || previews[key] || IMAGE.test(f) || /\.canvas$/i.test(f)) continue;
       if (!loadNote) {
-        previews[f] = { state: 'missing', html: '' };
+        previews[key] = { state: 'missing', html: '' };
         continue;
       }
-      previews[f] = { state: 'loading', html: '' };
+      previews[key] = { state: 'loading', html: '' };
       void loadNote(f).then(
         (md) => {
-          previews[f] = md == null ? { state: 'missing', html: '' } : { state: 'ok', html: renderMarkdown(md.split('\n').slice(0, 40).join('\n')) };
+          // `subpath` shows that fragment (SPEC-LFM 1.2 §3.16), else the first lines.
+          const text = md == null ? null : sub ? fragment(md, sub) : md.split('\n').slice(0, 40).join('\n');
+          previews[key] = text == null ? { state: 'missing', html: '' } : { state: 'ok', html: renderMarkdown(text) };
         },
         () => {
-          previews[f] = { state: 'missing', html: '' };
+          previews[key] = { state: 'missing', html: '' };
         },
       );
     }
   });
+  const txHost = getTranscludeHost();
   function baseName(p: string): string {
     return p.split('/').pop()!.replace(/\.md$/i, '');
   }
@@ -881,7 +897,8 @@
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    if (onlink) onlink(a.getAttribute('href') ?? '', e);
+    const wl = a.getAttribute('data-wiki-link');
+    if (onlink) onlink(wl != null ? `[[${wl}]]` : (a.getAttribute('href') ?? ''), e);
   }
 </script>
 
@@ -964,11 +981,11 @@
             <textarea class="cv-text-edit" bind:value={editing.draft} use:focusEl oninput={onTyping} onkeydown={onEditKey} onblur={finishEdit} aria-label="Text node"></textarea>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick}>{@html textNodeHTML((n as TextNode).text)}</div>
+            <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>
           {/if}
         {:else if n.type === 'file'}
           {@const f = (n as FileNode).file}
-          {@const pv = previews[f]}
+          {@const pv = previews[pvKey(n)]}
           <div class="cv-file-head" title={f}>
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 1.75h5.5L12.25 4.5v9.75H4z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.25 1.75V4.75h3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
             <span class="cv-file-name">{baseName(f) || '(no file)'}</span>
@@ -983,6 +1000,8 @@
             <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick}>{@html pv.html}</div>
           {:else if pv?.state === 'loading'}
             <div class="cv-body cv-muted">Loading…</div>
+          {:else if (n as FileNode).subpath}
+            <div class="cv-body cv-muted">não encontrado: {baseName(f)}{(n as FileNode).subpath}</div>
           {:else}
             <div class="cv-body cv-muted">Note not found in this book.</div>
           {/if}

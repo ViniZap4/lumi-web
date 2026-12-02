@@ -30,8 +30,7 @@ export function findTarget(root: HTMLElement, subpath: string): HTMLElement | nu
   const i = findHeadingPath(hs.map((h) => ({ level: Number(h.tagName[1]) || 1, text: headingText(h) })), ref.path);
   if (i >= 0) return hs[i];
   // Legacy in-note anchors (`#h-…` ids).
-  const byId = root.querySelector<HTMLElement>(`[id="${CSS.escape(subpath)}"]`);
-  return byId;
+  return Array.from(root.querySelectorAll<HTMLElement>('[id]')).find((e) => e.id === subpath) ?? null;
 }
 
 const FLASH_MS = 1400;

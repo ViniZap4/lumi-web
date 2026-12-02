@@ -9,6 +9,9 @@
   import { memoryLiveText } from '../lib/live-text.ts';
   import { theme } from '../lib/theme.svelte.ts';
   import { getPublicBook, getPublicNote, publicNotePath, PublicError, type PublicBook, type PublicNote } from './public-api.ts';
+  import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import type { TranscludeHost, TNote } from '../lib/transclusion/transclude.ts';
+  import { tick } from 'svelte';
 
   interface Props {
     slug: string;
@@ -28,6 +31,35 @@
   let Canvas = $state<Component<any> | null>(null);
 
   const blocks = $derived(note && note.kind === 'markdown' ? renderBlocks(note.body) : []);
+
+  // Transclusion (SPEC-LFM 1.2 §3.16): only notes that are themselves
+  // published resolve (the book listing holds nothing else); any other
+  // target is a chip without a link. Bodies are cached per updated_at.
+  const bodies = new Map<string, Promise<string | null>>();
+  const publicHost: TranscludeHost = {
+    resolve: (target, from) => {
+      if (!target) return from;
+      if (!book) return null;
+      // The wikilink router's order: path, title, file name (case-insensitive).
+      const want = target.trim().toLowerCase().replace(/\.md$/i, '');
+      const md = book.notes.filter((n) => n.kind === 'markdown');
+      const path = (n: TNote) => n.path.toLowerCase().replace(/\.md$/i, '');
+      return md.find((n) => path(n) === want) ?? md.find((n) => (n.title ?? '').trim().toLowerCase() === want)
+        ?? md.find((n) => path(n).split('/').pop() === want) ?? null;
+    },
+    load: (n) => {
+      const k = `${n.id}\u0000${n.updated_at ?? ''}`;
+      let p = bodies.get(k);
+      if (!p) {
+        p = getPublicNote(server, slug, n.id, fetchImpl).then((r) => r.body, () => null);
+        bodies.set(k, p);
+      }
+      return p;
+    },
+    linkable: (n) => !!n,
+  };
+  setTranscludeHost(publicHost);
+  const selfNote = $derived(note ? (book?.notes.find((n) => n.id === note!.id) ?? null) : null);
   const canvasDoc = $derived(note && note.kind === 'canvas' ? memoryLiveText(note.body, false) : null);
 
   function errText(e: unknown): string {
@@ -89,6 +121,23 @@
   });
 
   function onLink(e: MouseEvent): void {
+    // `[[…]]` links and transclusion headers: published notes only.
+    const wl = (e.target as HTMLElement).closest?.('[data-wiki-link]')?.getAttribute('data-wiki-link');
+    if (wl != null) {
+      e.preventDefault();
+      const name = wl.split('#')[0].trim();
+      const ref = name ? publicHost.resolve(name, null) : selfNote;
+      const sub = wl.includes('#') ? wl.slice(wl.indexOf('#') + 1).trim() : '';
+      if (!ref) return;
+      void (ref.id === currentID ? Promise.resolve() : open(ref.id)).then(async () => {
+        if (!sub) return;
+        await tick();
+        const root = document.querySelector<HTMLElement>('[data-testid="public-note"] .md-body');
+        const m = await import('../lib/transclusion/reveal.ts');
+        m.revealInRendered(root, sub);
+      });
+      return;
+    }
     // Internal note links resolve inside the published book only.
     const a = (e.target as HTMLElement).closest?.('a');
     const href = a?.getAttribute('href');
@@ -132,7 +181,7 @@
         {:else if note}
           <article class="rendered lumi-prose" data-testid="public-note">
             <h1 class="rendered-title">{note.title}</h1>
-            <MarkdownView {blocks} />
+            <MarkdownView {blocks} self={selfNote} />
           </article>
         {:else}
           <p class="pub-muted">Escolha uma nota.</p>

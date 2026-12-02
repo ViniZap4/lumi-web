@@ -8,6 +8,8 @@
   // transaction (kanban-edits.ts). Focus follows the focused card's key,
   // so a remote edit elsewhere never moves the cursor.
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
+  import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
+  import { transcludeIn } from '../../lib/transclusion/action.ts';
   import { flip } from 'svelte/animate';
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
@@ -633,8 +635,14 @@
     if (!a || !onlink) return;
     e.preventDefault();
     e.stopPropagation();
-    onlink(a.getAttribute('href') ?? '', e);
+    // `[[…]]` links and transclusion headers route as wikilinks (SPEC-PARTE2 §14).
+    const wl = a.getAttribute('data-wiki-link');
+    onlink(wl != null ? `[[${wl}]]` : (a.getAttribute('href') ?? ''), e);
   }
+
+  // A card whose text is `![[nota#x]]` shows that fragment (SPEC-PARTE2 §14).
+  const txHost = getTranscludeHost();
+  const txSelf = $derived(txHost && title ? txHost.resolve(title, null) : null);
 
   const totalCards = $derived(board.lanes.reduce((n, l) => n + l.cards.length, 0));
   const doneCards = $derived(board.lanes.reduce((n, l) => n + l.cards.filter((c) => c.checked).length, 0));
@@ -756,7 +764,7 @@
                         onclick={(e) => { e.preventDefault(); toggle(vm); }}
                       />
                       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                      <div class="kb-card-body lumi-prose compact md-body" onclick={onBodyClick}>{@html vm.html}</div>
+                      <div class="kb-card-body lumi-prose compact md-body" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
                       {#if confirmKey === vm.key}
                         <div class="kb-confirm" role="alertdialog" aria-label="Delete card?">
                           Delete card? <kbd>y</kbd> / <kbd>n</kbd>

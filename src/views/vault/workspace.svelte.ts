@@ -28,7 +28,7 @@ import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory } fr
 import { peekNote, loadNote } from '../../lib/note-content.ts';
 import { BookTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
 import { revealInRendered, subpathLine } from '../../lib/transclusion/reveal.ts';
-import { classifyLink, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
+import { classifyLink, findNoteByWiki, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { formatDeepLink } from '../../lib/deeplink.ts';
 import { resolveView, viewsFor } from '../../lib/note-views.ts';
 import { dirOf, normalizePath, type NoteEntry } from '../../lib/notetree.ts';
@@ -105,6 +105,7 @@ export class Workspace {
   /** Transclusion host of the open book (SPEC-LFM 1.2 §3.16). */
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
+    find: (target) => findNoteByWiki(notes.list, target),
     live: (id) => {
       const vid = vaults.selectedID;
       const s = vid ? editorPool.peek(vid, id) : null;

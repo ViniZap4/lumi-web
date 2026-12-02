@@ -7,7 +7,6 @@
 
 import { getContext, setContext } from 'svelte';
 import type { TranscludeHost, TNote } from './transclude.ts';
-import { findNoteByWiki } from '../link-open.ts';
 import type { NoteSummary } from '../types.ts';
 
 const KEY = Symbol('lumi-transclude');
@@ -43,6 +42,8 @@ export interface LiveText {
 
 export interface BookHostDeps {
   notes(): readonly NoteSummary[];
+  /** The book's wikilink router (path, title, file name). */
+  find(target: string): NoteSummary | null;
   /** Open live text of a note, if any. */
   live(noteID: string): LiveText | null;
   /** Cached / fetched body (throws when unavailable). */
@@ -61,7 +62,7 @@ export class BookTranscludeHost implements TranscludeHost {
 
   resolve(target: string, from: TNote | null): TNote | null {
     if (!target) return from;
-    return findNoteByWiki(this.deps.notes(), target);
+    return this.deps.find(target);
   }
 
   async load(note: TNote): Promise<string | null> {

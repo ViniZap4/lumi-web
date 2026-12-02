@@ -38,9 +38,12 @@
   let spaceTimer: ReturnType<typeof setTimeout> | undefined;
   /** `Space |` was typed in a table: the next key is a table command. */
   let tableArmed = false;
+  /** `Space y` armed: `h` / `b` copy a heading / block link (SPEC-PARTE2 §14). */
+  let yArmed = false;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler, tableGridUndo } from '../lib/live-preview.ts';
+  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo } from '../lib/live-preview.ts';
+  import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { linkHelper, insertLink, releaseSuggest, type LinkHelperDeps } from '../lib/link-helper.ts';
   import { relativeLineNumbers } from '../lib/editor-gutter.ts';
   import { countWords, type EditorStats } from '../lib/textstats.ts';
@@ -282,6 +285,27 @@
             onvimstate?.({ mode: vimMode, pending: null });
             return true;
           }
+          if (yArmed) {
+            const k = leaderKeyName(e);
+            if (!k && e.key !== 'Escape') return false;
+            yArmed = false;
+            clearTimeout(spaceTimer);
+            e.preventDefault();
+            e.stopPropagation();
+            if (k === 'h' || k === 'b') exHandlers.copyLink?.(k === 'h' ? 'heading' : 'block');
+            onvimstate?.({ mode: vimMode, pending: null });
+            return true;
+          }
+          if (eff.leader !== '<Space>' && spaceArmed && leaderKeyName(e) === 'y') {
+            spaceArmed = false;
+            yArmed = true;
+            clearTimeout(spaceTimer);
+            spaceTimer = setTimeout(() => { yArmed = false; onvimstate?.({ mode: vimMode, pending: null }); }, CHORD_TIMEOUT_MS);
+            e.preventDefault();
+            e.stopPropagation();
+            onvimstate?.({ mode: vimMode, pending: 'Space y' });
+            return true;
+          }
           if (eff.leader !== '<Space>' && spaceArmed && leaderKeyName(e) === '|' && inTable(v)) {
             spaceArmed = false;
             tableArmed = true;
@@ -371,6 +395,10 @@
       remoteCaretGlide((session.provider?.awareness ?? null) as Parameters<typeof remoteCaretGlide>[0]),
       EditorView.updateListener.of(scheduleStats),
       helperC.of(helperExt(s)),
+      liveTransclusion.of({
+        fill: (box) => fillLiveTransclusion(box),
+        open: (raw) => onfollow?.({ href: raw, wiki: true, from: 0, to: 0 }, 'current'),
+      }),
       noteLinkHandler.of((href, ev) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
         if (onfollow) onfollow({ href, wiki: false, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
@@ -451,7 +479,35 @@
     return l ? { ...l, from: l.from + line.from, to: l.to + line.from } : null;
   }
 
+  // ---- transclusion in Live (SPEC-LFM 1.2 §3.16; lazy chunk) -----------------
+  const txHost = getTranscludeHost();
+  let txMod: Promise<typeof import('../lib/transclusion/transclude.ts')> | null = null;
+  function fillLiveTransclusion(box: HTMLElement): void {
+    if (!txHost) return;
+    const list = notes?.() ?? [];
+    const self = list.find((n) => n.id === session.noteID) ?? null;
+    txMod ??= import('../lib/transclusion/transclude.ts');
+    void txMod.then((m) => m.transclude(box, txHost, self, { enhance: (el) => void import('../lib/rendered-enhance.ts').then((r) => r.enhanceRendered(el, { canToggle: false })) }))
+      .then(() => view?.requestMeasure());
+  }
+  // Embedded notes changed (feed, another open session): refill in place.
+  $effect(() => {
+    void txHost?.version;
+    untrack(() => {
+      view?.dom.querySelectorAll<HTMLElement>('.cm-lp-tx').forEach((b) => fillLiveTransclusion(b));
+    });
+  });
+
   const exHandlers: ExHandlers = {
+    copyLink: (kind) => {
+      if (!view) return;
+      const v = view;
+      const list = notes?.() ?? [];
+      const self = list.find((n) => n.id === session.noteID) ?? { id: session.noteID, path: notePath?.() ?? '' };
+      void Promise.all([import('../lib/transclusion/copy-link.ts'), import('../lib/transclusion/host.svelte.ts')]).then(([c, h]) =>
+        c.copyLinkFromView(v, kind, self.path ? h.linkName(self, list) : null, session.readOnly),
+      );
+    },
     exit: () => onexit?.(),
     quit: () => (onquit ?? onexit)?.(),
     settings: () => onopensettings?.(),
@@ -503,6 +559,10 @@
   export function run(action: string): boolean {
     if (!view) return false;
     view.focus();
+    if (action === 'copylink:heading' || action === 'copylink:block') {
+      exHandlers.copyLink?.(action === 'copylink:block' ? 'block' : 'heading');
+      return true;
+    }
     const cm = eff.vim ? getCM(view) : null;
     if (action.startsWith('ex:')) {
       if (!cm) return false;

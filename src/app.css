@@ -1249,3 +1249,6 @@ a.md-tx-chip:hover { color: var(--md-link); }
 @media (prefers-reduced-motion: reduce) { .md-target-flash { animation: none; } }
 /* Compact surfaces (kanban cards): the fragment is clipped with a fade. */
 .lumi-prose.compact .md-tx-body { max-height: 9em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+/* Live: the transclusion box is rendered prose inside a CodeMirror line. */
+.cm-lp-tx { display: block; white-space: normal; margin: 0.2em 0; cursor: default; }
+.cm-lp-tx .md-embed-note { margin: 0; }

@@ -25,7 +25,9 @@ import { toasts } from '../../lib/toasts.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
 import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory } from '../../lib/book-home.ts';
-import { peekNote } from '../../lib/note-content.ts';
+import { peekNote, loadNote } from '../../lib/note-content.ts';
+import { BookTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
+import { revealInRendered, subpathLine } from '../../lib/transclusion/reveal.ts';
 import { classifyLink, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { formatDeepLink } from '../../lib/deeplink.ts';
 import { resolveView, viewsFor } from '../../lib/note-views.ts';
@@ -99,6 +101,21 @@ export class Workspace {
   readonly primaryView = $derived.by(() =>
     resolveView(this.primaryMatch, this.panes.state ? (findLeaf(this.panes.state.root, this.panes.primaryLeaf)?.view ?? null) : null),
   );
+
+  /** Transclusion host of the open book (SPEC-LFM 1.2 §3.16). */
+  readonly tx = new BookTranscludeHost({
+    notes: () => notes.list,
+    live: (id) => {
+      const vid = vaults.selectedID;
+      const s = vid ? editorPool.peek(vid, id) : null;
+      return s && s.synced && s.protocolState !== 'closed' ? s.ytext : null;
+    },
+    fetch: async (id) => {
+      const vid = vaults.selectedID;
+      if (!vid) throw new Error('no book');
+      return (await loadNote(vid, id)).content.body ?? '';
+    },
+  });
 
   /** A focus request made while the stage was not mounted yet. */
   private focusWanted = false;
@@ -456,7 +473,14 @@ export class Workspace {
   followLink(href: string, where: OpenWhere, fromPath: string, wiki = false, leaf: string = this.panes.activeLeafId): void {
     const t = classifyLink(notes.list, fromPath, href, wiki);
     switch (t.kind) {
-      case 'note': this.openIn(t.note.id, where, leaf); return;
+      case 'note':
+        if (t.anchor && where === 'current' && t.note.id === this.leafNoteID(leaf)) {
+          this.revealAnchor(t.note.id, t.anchor, leaf);
+          return;
+        }
+        this.openIn(t.note.id, where, leaf);
+        if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
+        return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
       case 'missing': this.flash(`no note at ${t.path}`, 'warn'); return;
       case 'unsafe': this.flash('link not followed (unsupported scheme)', 'warn'); return;
@@ -465,14 +489,58 @@ export class Workspace {
   }
 
   /** Link clicks in rendered markdown: plain click = this pane,
-   *  Cmd/Ctrl-click = vertical split, Shift-Cmd/Ctrl-click = horizontal. */
+   *  Cmd/Ctrl-click = vertical split, Shift-Cmd/Ctrl-click = horizontal.
+   *  `[[…]]` (MarkdownView's wikilink form) routes as a wikilink. */
   routeClick(href: string, e: MouseEvent, fromPath: string, leaf: string): void {
     if (href.startsWith('#')) return;
     const where = whereFromClick(e, MAC);
     if (!where) return; // middle / Alt-click: the browser's
     e.preventDefault();
     this.hover.intent.hide();
-    this.followLink(href, where, fromPath, false, leaf);
+    const wiki = href.startsWith('[[') && href.endsWith(']]');
+    this.followLink(wiki ? href.slice(2, -2) : href, where, fromPath, wiki, leaf);
+  }
+
+  /** The note shown in pane `leaf`. */
+  leafNoteID(leaf: string): string | null {
+    if (this.panes.multi && leaf !== this.panes.primaryLeaf && this.panes.state) {
+      return findLeaf(this.panes.state.root, leaf)?.note ?? null;
+    }
+    return notes.selectedID;
+  }
+
+  /**
+   * Scroll to a heading / block (`Título`, `A#B`, `^id`, a slug) once the
+   * note is on screen: the editor's line when it is being edited, else the
+   * rendered element (SPEC-PARTE2 §14). Gives up quietly after ~2 s.
+   */
+  revealAnchor(noteID: string, subpath: string, leaf: string | null): void {
+    let frames = 0;
+    const tryOnce = () => {
+      if (++frames > 120) return;
+      if (this.leafNoteID(leaf ?? this.panes.activeLeafId) !== noteID && frames < 120) {
+        requestAnimationFrame(tryOnce);
+        return;
+      }
+      const view = this.edit.mode && notes.selectedID === noteID ? this.edit.editorRef?.editorView() : null;
+      if (view && !(this.edit.splitOn && this.panes.activePane === 'split')) {
+        const line = subpathLine(view.state.doc.toString(), subpath);
+        if (line == null) return;
+        this.edit.editorRef?.gotoLine(line + 1);
+        void import('@codemirror/view').then(({ EditorView }) => {
+          view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'start', yMargin: 24 }) });
+        });
+        return;
+      }
+      const root = this.activeReaderRoot();
+      const body = root?.querySelector<HTMLElement>('.md-body') ?? root;
+      if (!body || !body.querySelector('.md-b')) {
+        requestAnimationFrame(tryOnce);
+        return;
+      }
+      revealInRendered(body, subpath);
+    };
+    requestAnimationFrame(tryOnce);
   }
 
   /** Open a relative note link from the open note (Live Preview
@@ -499,9 +567,11 @@ export class Workspace {
       const r = root.getBoundingClientRect();
       el = Array.from(root.querySelectorAll('.md-body a[href]')).find((x) => {
         const b = x.getBoundingClientRect();
-        return b.bottom > r.top && b.top < r.bottom && !(x.getAttribute('href') ?? '').startsWith('#');
+        return b.bottom > r.top && b.top < r.bottom && (x.hasAttribute('data-wiki-link') || !(x.getAttribute('href') ?? '').startsWith('#'));
       }) ?? null;
     }
+    const wl = el?.getAttribute('data-wiki-link');
+    if (wl != null) return { href: wl, wiki: true, from: 0, to: 0 };
     const href = el?.getAttribute('href');
     return href ? { href, wiki: false, from: 0, to: 0 } : null;
   }

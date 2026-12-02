@@ -15,6 +15,9 @@
   import { motionAllowed } from '../lib/motion.ts';
   import { riseBlocks } from '../lib/motion-actions.ts';
   import type { TableEditRequest } from '../lib/table-reader.ts';
+  import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import type { TNote } from '../lib/transclusion/transclude.ts';
+  import { toasts } from '../lib/toasts.svelte.ts';
 
   interface Props {
     blocks: readonly MdBlock[];
@@ -37,8 +40,45 @@
      *  markdown the blocks were rendered from. */
     ontableedit?: (req: TableEditRequest) => void;
     source?: string;
+    /** The note rendered here (same-note `![[#h]]`, copy-link). Absent:
+     *  the nearest `[data-note-path]` ancestor names it. */
+    self?: TNote | null;
   }
-  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '' }: Props = $props();
+  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null }: Props = $props();
+
+  // ---- transclusion (SPEC-LFM 1.2 §3.16; lazy chunk) ----------------------
+  const tx = getTranscludeHost();
+  let txMod: Promise<typeof import('../lib/transclusion/transclude.ts')> | null = null;
+
+  function selfNote(): TNote | null {
+    if (self) return self;
+    const path = element?.closest<HTMLElement>('[data-note-path]')?.dataset.notePath;
+    return path && tx ? tx.resolve(path, null) : null;
+  }
+
+  function runTransclusion(): void {
+    if (!tx || !element || !element.querySelector('.md-embed-note[data-wiki]')) return;
+    const root = element;
+    txMod ??= import('../lib/transclusion/transclude.ts');
+    void txMod.then((m) => m.transclude(root, tx, selfNote(), { enhance: (el) => enhanceRendered(el, { canToggle: false }) }))
+      .then(() => untrack(() => onrendered?.()));
+  }
+
+  /** `#` beside a heading: copy `[[nota#Título]]` (Alt: `![[…]]`). */
+  function copyHeadingLink(h: HTMLElement, embed: boolean): boolean {
+    const note = selfNote();
+    const name = note && tx?.linkName ? tx.linkName(note) : null;
+    if (!name) return false;
+    const copy = h.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('.md-anchor').forEach((a) => a.remove());
+    const title = (copy.textContent ?? '').trim().replace(/[[\]|#^]/g, ' ').replace(/\s+/g, ' ').trim();
+    const link = `${embed ? '!' : ''}[[${name}#${title}]]`;
+    void navigator.clipboard?.writeText(link).then(
+      () => toasts.push('Link copiado', 'info'),
+      () => toasts.push('Área de transferência indisponível', 'warn'),
+    );
+    return true;
+  }
 
   // ---- table grid (lazy: lib/table-grid.ts + the planner) ----------------
   type GridMod = typeof import('../lib/table-grid.ts');
@@ -110,9 +150,11 @@
   $effect(() => {
     const bs = blocks;
     const canToggle = !!ontoggletask;
+    void tx?.version;
     void tick().then(() => {
       if (!element) return;
       enhanceRendered(element, { canToggle });
+      runTransclusion();
       const edit = untrack(() => onembededit);
       if (edit) enhanceEmbeds(element, (raw, occ, patch) => edit(raw, occ, patch));
       if (animateUpdates && prevKeys.size && motionAllowed()) {
@@ -180,6 +222,18 @@
       openZoom(img);
       return;
     }
+    const wl = t.closest<HTMLElement>('[data-wiki-link]');
+    if (wl) {
+      // Wikilinks and transclusion headers / chips route as `[[…]]`.
+      e.preventDefault();
+      onlink?.(`[[${wl.dataset.wikiLink ?? ''}]]`, e);
+      return;
+    }
+    const anchor = t.closest<HTMLElement>('.md-h > a.md-anchor');
+    if (anchor && copyHeadingLink(anchor.parentElement as HTMLElement, e.altKey)) {
+      e.preventDefault();
+      return;
+    }
     const a = t.closest<HTMLAnchorElement>('a[href]');
     if (!a) return;
     const href = a.getAttribute('href') ?? '';
@@ -187,9 +241,15 @@
       // In-note anchors (headings, footnotes): scroll inside the pane,
       // never touch the app URL.
       e.preventDefault();
-      const id = decodeURIComponent(href.slice(1));
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // keep as written
+      }
       const target = element?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`);
-      target?.scrollIntoView({ block: 'start', behavior: motionAllowed() ? 'smooth' : 'auto' });
+      if (target) target.scrollIntoView({ block: 'start', behavior: motionAllowed() ? 'smooth' : 'auto' });
+      else if (element && id) void import('../lib/transclusion/reveal.ts').then((m) => m.revealInRendered(element, id));
       return;
     }
     onlink?.(href, e);

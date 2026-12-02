@@ -12,7 +12,8 @@
 import type { NoteSummary } from './types.ts';
 
 export type HoverTarget =
-  | { kind: 'note'; note: NoteSummary }
+  /** `anchor`: a heading path / `^id` — the card shows that fragment. */
+  | { kind: 'note'; note: NoteSummary; anchor?: string }
   | { kind: 'missing'; path: string }
   | { kind: 'external'; url: string };
 

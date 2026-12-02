@@ -10,7 +10,7 @@
   // (views/vault/*.svelte.ts); this file wires them to the window and
   // lays the chrome out. Heavy, rarely used surfaces (book settings,
   // new book, help, the hover card) load on first use.
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import { vaults } from '../lib/vaults.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
@@ -20,6 +20,7 @@
   import { registerStructuredViews } from '../lib/structured-views.ts';
   import { Workspace } from './vault/workspace.svelte.ts';
   import { provideWorkspace } from './vault/context.ts';
+  import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
   import { loadHoverCard, preloadBookChunks } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
@@ -44,6 +45,14 @@
 
   const ws = provideWorkspace(new Workspace());
   ws.install();
+  setTranscludeHost(ws.tx);
+  // Note list changes (feed, refresh, saves) re-render transclusions; the
+  // note-content cache keys bodies by updated_at, so only changed notes refetch.
+  $effect(() => {
+    void notes.list.map((n) => n.id + (n.updated_at ?? '')).join('|');
+    untrack(() => ws.tx.bump());
+  });
+  onDestroy(() => ws.tx.dispose());
   const { cmd, explorer: ex, hover: hv, panes: pn, edit: ed } = ws;
 
   onMount(() => {

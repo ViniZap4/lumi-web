@@ -162,12 +162,12 @@ export function parseWikiEmbed(inner: string): WikiEmbed | null {
   const head = unescapePipes(fields[0].text);
   const hash = head.indexOf('#');
   const target = (hash >= 0 ? head.slice(0, hash) : head).trim();
-  if (!target) return null;
+  const h = hash >= 0 ? head.slice(hash + 1).trim() : '';
+  // An empty target names the current note (`![[#Título]]`, LFM 1.2 §3.16);
+  // without a heading it is not an embed.
+  if (!target && !h) return null;
   const out: WikiEmbed = { target, params: run.params, run };
-  if (hash >= 0) {
-    const h = head.slice(hash + 1).trim();
-    if (h) out.heading = h;
-  }
+  if (h) out.heading = h;
   if (run.keep > 1) {
     const alias = unescapePipes(fields.slice(1, run.keep).map((f) => f.text).join('|')).trim();
     if (alias) out.alias = alias;

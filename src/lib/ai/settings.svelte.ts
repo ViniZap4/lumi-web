@@ -1,0 +1,259 @@
+// Settings → IA e agentes (docs/SPEC-AI.md §2, §5): the account's agent
+// tokens (`lpk_`, minted here from the session, shown ONCE) and its
+// consent ledger (revoke one, erase all, export). Per account: the
+// section works on one account at a time.
+
+import type { ApiClient } from '../api.ts';
+import { ApiError } from '../types.ts';
+import { aiShell, store, writeJSON, AI_HINT_KEY } from '../ai-shell.svelte.ts';
+import {
+  deleteConsent,
+  eraseConsents,
+  exportConsents,
+  downloadJSON,
+  listConsents,
+  listTokens,
+  mintToken,
+  revokeToken,
+  scopeFor,
+  setConsent,
+  type AgentToken,
+  type AIConsent,
+  type AIScope,
+  type ConsentScope,
+  type MintResult,
+} from './api.ts';
+
+/** Remembers on this device whether an account holds agent tokens, so
+ *  the shell loads the AI chunk at boot only for those (SPEC-AI §11). */
+export function setAIHint(accountKey: string, hasTokens: boolean): void {
+  const cur = aiShell.hinted().filter((k) => k !== accountKey);
+  if (hasTokens) cur.push(accountKey);
+  if (cur.length) writeJSON(store('localStorage'), AI_HINT_KEY, cur);
+  else {
+    try {
+      store('localStorage')?.removeItem(AI_HINT_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export const EXPIRY_CHOICES = [30, 90, 180, 365] as const;
+export const MAX_NAME = 64;
+
+/** The MCP setup the token goes into (SPEC-AI §1, R1). */
+export const MCP_ADD_CMD = 'claude mcp add lumi -- lumi mcp';
+export const MCP_TOKEN_CMD = 'lumi ai token';
+
+export interface AISettingsDeps {
+  client(accountKey: string): ApiClient | null;
+  download(data: unknown): void;
+  copy(text: string): Promise<void>;
+}
+
+const defaultDeps = (): AISettingsDeps => ({
+  client: () => null,
+  download: (d) => downloadJSON(d),
+  copy: (t) => navigator.clipboard.writeText(t),
+});
+
+export class AISettings {
+  accountKey = $state<string | null>(null);
+  tokens = $state<AgentToken[]>([]);
+  consents = $state<AIConsent[]>([]);
+  loading = $state(false);
+  error = $state<string | null>(null);
+  unavailable = $state(false);
+
+  // ---- mint form
+  name = $state('Claude Code');
+  allBooks = $state(true);
+  selectedBooks = $state<string[]>([]);
+  level = $state<AIScope>('write');
+  days = $state<number>(90);
+  minting = $state(false);
+  mintError = $state<string | null>(null);
+  /** The freshly minted secret: shown once, dropped on dismiss. */
+  minted = $state<MintResult | null>(null);
+  copied = $state(false);
+  /** After a mint: ask for consent (minting is not consent, §5). */
+  consentAsk = $state<{ provider: string; vaults: Array<string | null> } | null>(null);
+
+  // ---- confirms
+  confirmRevoke = $state<string | null>(null);
+  confirmErase = $state(false);
+
+  private deps: AISettingsDeps;
+
+  constructor(deps: Partial<AISettingsDeps> = {}) {
+    this.deps = { ...defaultDeps(), ...deps };
+  }
+
+  get client(): ApiClient | null {
+    return this.accountKey ? this.deps.client(this.accountKey) : null;
+  }
+
+  get activeTokens(): AgentToken[] {
+    return this.tokens.filter((t) => t.active);
+  }
+
+  get canMint(): boolean {
+    const n = this.name.trim();
+    return !this.minting && n.length > 0 && n.length <= MAX_NAME && (this.allBooks || this.selectedBooks.length > 0);
+  }
+
+  async open(accountKey: string | null): Promise<void> {
+    this.accountKey = accountKey;
+    this.minted = null;
+    this.consentAsk = null;
+    this.selectedBooks = [];
+    await this.load();
+  }
+
+  async load(): Promise<void> {
+    const c = this.client;
+    this.tokens = [];
+    this.consents = [];
+    this.unavailable = false;
+    if (!c) return;
+    this.loading = true;
+    this.error = null;
+    try {
+      const [tokens, consents] = await Promise.all([listTokens(c), listConsents(c)]);
+      this.tokens = tokens;
+      this.consents = consents;
+      if (this.accountKey) setAIHint(this.accountKey, tokens.some((t) => t.active));
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) this.unavailable = true;
+      else this.error = describe(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  toggleBook(vaultID: string): void {
+    this.selectedBooks = this.selectedBooks.includes(vaultID)
+      ? this.selectedBooks.filter((v) => v !== vaultID)
+      : [...this.selectedBooks, vaultID];
+  }
+
+  async mint(): Promise<boolean> {
+    const c = this.client;
+    if (!c || !this.canMint) return false;
+    this.minting = true;
+    this.mintError = null;
+    try {
+      const books = this.allBooks ? ('*' as const) : [...this.selectedBooks];
+      const r = await mintToken(c, {
+        name: this.name.trim(),
+        runtime: 'mcp',
+        books,
+        scope: scopeFor(this.level),
+        expires_in_days: this.days,
+      });
+      this.minted = r;
+      this.copied = false;
+      this.tokens = [r.agent_token, ...this.tokens.filter((t) => t.id !== r.agent_token.id)];
+      if (this.accountKey) setAIHint(this.accountKey, true);
+      this.consentAsk = { provider: r.agent_token.provider || 'anthropic', vaults: books === '*' ? [null] : books };
+      return true;
+    } catch (e) {
+      this.mintError = e instanceof ApiError && e.code === 'too_many_tokens'
+        ? 'Limite de 20 tokens ativos atingido. Revogue um antes de criar outro.'
+        : describe(e);
+      return false;
+    } finally {
+      this.minting = false;
+    }
+  }
+
+  async copyToken(): Promise<void> {
+    if (!this.minted) return;
+    try {
+      await this.deps.copy(this.minted.token);
+      this.copied = true;
+    } catch {
+      this.copied = false;
+    }
+  }
+
+  /** Forget the secret: it is never shown again. */
+  dismissMinted(): void {
+    this.minted = null;
+    this.copied = false;
+  }
+
+  async answerConsent(scope: ConsentScope): Promise<void> {
+    const c = this.client;
+    const ask = this.consentAsk;
+    this.consentAsk = null;
+    if (!c || !ask) return;
+    try {
+      for (const v of ask.vaults) await setConsent(c, ask.provider, v, scope);
+      this.consents = await listConsents(c);
+    } catch (e) {
+      this.error = describe(e);
+    }
+  }
+
+  skipConsent(): void {
+    this.consentAsk = null;
+  }
+
+  async revoke(id: string): Promise<void> {
+    const c = this.client;
+    this.confirmRevoke = null;
+    if (!c) return;
+    try {
+      await revokeToken(c, id);
+      await this.load();
+    } catch (e) {
+      this.error = describe(e);
+    }
+  }
+
+  async revokeConsent(id: string): Promise<void> {
+    const c = this.client;
+    if (!c) return;
+    try {
+      await deleteConsent(c, id);
+      this.consents = this.consents.filter((x) => x.id !== id);
+    } catch (e) {
+      this.error = describe(e);
+    }
+  }
+
+  async eraseAll(): Promise<number> {
+    const c = this.client;
+    this.confirmErase = false;
+    if (!c) return 0;
+    try {
+      const n = await eraseConsents(c);
+      this.consents = [];
+      return n;
+    } catch (e) {
+      this.error = describe(e);
+      return 0;
+    }
+  }
+
+  async exportAll(): Promise<void> {
+    const c = this.client;
+    if (!c) return;
+    try {
+      this.deps.download(await exportConsents(c));
+    } catch (e) {
+      this.error = describe(e);
+    }
+  }
+}
+
+function describe(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 0) return 'Sem conexão com o servidor.';
+    if (e.status === 403) return 'Esta ação precisa de uma sessão sua neste servidor.';
+    return e.detail ?? e.code;
+  }
+  return e instanceof Error ? e.message : 'Erro desconhecido.';
+}

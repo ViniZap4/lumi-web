@@ -8,7 +8,7 @@ export interface AccountModalState {
   username: string | null;
 }
 
-export type SettingsSection = 'editor' | 'vim' | 'appearance' | 'keys' | 'storage' | 'account';
+export type SettingsSection = 'editor' | 'vim' | 'appearance' | 'keys' | 'storage' | 'account' | 'ai';
 
 class UIState {
   themePickerOpen = $state(false);

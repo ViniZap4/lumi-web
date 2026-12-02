@@ -1,6 +1,7 @@
 <script lang="ts">
   // Settings, full screen (replaces the cramped editor-settings modal).
-  // Sections: Editor, Vim, Appearance, Keys, Offline & storage, Account.
+  // Sections: Editor, Vim, Appearance, Keys, Offline & storage, Account,
+  // IA e agentes.
   // Every control writes through its store (editorSettings / theme),
   // which sanitises + persists per device and is picked up live by a
   // mounted editor — no global save step. The .vimrc is the exception:
@@ -17,6 +18,9 @@
   import KeysSection from './settings/KeysSection.svelte';
   import StorageSection from './settings/StorageSection.svelte';
   import AccountSection from './settings/AccountSection.svelte';
+  import { lazyComponent } from './vault/lazy.svelte.ts';
+  // IA e agentes loads on first view (SPEC-AI §11: AI unused, nothing loads).
+  const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
   import { DeviceStorage } from './settings/storage.svelte.ts';
 
   const SECTIONS: Array<{ id: SettingsSection; label: string; hint: string }> = [
@@ -26,6 +30,7 @@
     { id: 'keys', label: 'Keys', hint: 'Keymap reference' },
     { id: 'storage', label: 'Offline & storage', hint: 'Local copies, conflicts' },
     { id: 'account', label: 'Account', hint: 'Servers and sign-in' },
+    { id: 'ai', label: 'IA e agentes', hint: 'Tokens, consentimentos' },
   ];
 
   /** Searchable rows: id → [section, title + keywords]. */
@@ -60,6 +65,8 @@
     storage: ['storage', 'offline storage quota space persist local copies indexeddb'],
     conflicts: ['storage', 'conflict copies export download discard'],
     accounts: ['account', 'account sign in servers logout sair entrar'],
+    aiTokens: ['ai', 'ia ai agentes agents tokens lpk claude code mcp revogar revoke'],
+    aiConsents: ['ai', 'ia ai consentimentos consent lgpd apagar erase exportar export provedor provider'],
   };
 
   let section = $state<SettingsSection>(untrack(() => uiState.settings) ?? 'editor');
@@ -97,7 +104,7 @@
     if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) {
       e.preventDefault();
       searchEl?.focus();
-    } else if (/^[1-6]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+    } else if (/^[1-7]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
       section = SECTIONS[Number(e.key) - 1].id;
       query = '';
     }
@@ -190,6 +197,11 @@
       <!-- ── Account ──────────────────────────────────────────────── -->
       {#if sectionVisible('account')}
         <AccountSection {show} />
+      {/if}
+
+      <!-- ── IA e agentes ─────────────────────────────────────────── -->
+      {#if sectionVisible('ai') && AISection.current}
+        <AISection.current {show} />
       {/if}
     </div>
   </main>

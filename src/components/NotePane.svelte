@@ -124,7 +124,10 @@
     untrack(() => {
       if (id === lastNote) return;
       lastNote = id;
-      if (session) exitEdit();
+      // Also while the editor is still loading: `editing` alone (no
+      // session yet) used to survive the switch, and every later
+      // enterEdit() returned early — the pane was stuck out of edit.
+      if (session || editing) exitEdit();
       scroller?.scrollTo?.({ top: 0 });
     });
   });
@@ -135,6 +138,7 @@
   });
 
   onDestroy(() => {
+    editSeq++;
     if (session) editorPool.release(session, { defer: true });
     session = null;
   });
@@ -160,35 +164,43 @@
     });
   });
 
+  /** Generation of the editor load: exitEdit / a note switch / unmount
+   *  make a load in flight stale (its session is released, never kept). */
+  let editSeq = 0;
+
   export async function enterEdit(): Promise<void> {
     if (session || editing) return;
+    const my = ++editSeq;
+    const note = p.leaf.note;
     editing = true;
     editError = null;
     try {
       const [mod, s] = await Promise.all([
         NoteEditor ? Promise.resolve(null) : import('./NoteEditor.svelte'),
-        acquireEditorSession(p.vaultID, p.leaf.note),
+        acquireEditorSession(p.vaultID, note),
       ]);
       if (mod) NoteEditor = mod.default;
+      if (my !== editSeq || note !== p.leaf.note) {
+        if (typeof s !== 'string') editorPool.release(s);
+        return;
+      }
       if (typeof s === 'string') {
         editError = s;
         editing = false;
-        return;
-      }
-      if (!editing || s.noteID !== p.leaf.note) {
-        editorPool.release(s);
         return;
       }
       session = s;
       await tick();
       editorRef?.focus();
     } catch (e) {
+      if (my !== editSeq) return;
       editError = `Failed to load editor: ${(e as Error).message}`;
       editing = false;
     }
   }
 
   export function exitEdit(): void {
+    editSeq++;
     sourceLine = null;
     const s = session;
     if (s && s.editable && !s.isDestroyed && content && content.id === s.noteID) {

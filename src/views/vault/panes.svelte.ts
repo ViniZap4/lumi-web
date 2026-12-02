@@ -417,8 +417,12 @@ export class PanesController {
       if (!this.state) this.primaryLeaf = leaves(next.root)[0].id;
       delete this.refs[id];
       await tick();
+      // Focus once the new tree is on screen. A view transition runs this
+      // update a frame later: focusing on the next microtask (as before)
+      // aimed at the old tree — a pane about to unmount — and the
+      // keyboard fell to <body>.
+      this.focusLeaf(next.active);
     });
-    void tick().then(() => this.focusLeaf(next.active));
   };
 
   onlyLeaf(id: string = this.activeLeafId): void {
@@ -427,8 +431,8 @@ export class PanesController {
     void withViewTransition(async () => {
       this.state = null;
       await tick();
+      this.focusLeaf(this.primaryLeaf);
     });
-    void tick().then(() => this.focusLeaf(this.primaryLeaf));
   }
 
   setPrimaryView(view: string | null): void {

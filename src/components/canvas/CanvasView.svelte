@@ -15,6 +15,7 @@
   // (canvas-commit.ts). Selection is by node/edge id, so remote edits
   // never drop it.
   import { filesIn } from '../../lib/attachments/action.ts';
+  import { fileHost } from '../../lib/attachments/host.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
@@ -419,6 +420,37 @@
     if (commit(addNode(node))) select([node.id]);
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
+  // ---- dropped files (attachments) → file nodes -------------------------------------
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  function onFileDragOver(e: DragEvent): void {
+    if (!hasFiles(e) || !editable || !fileHost()?.vaultID()) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+  /** Upload each dropped file to attachments/ and add a `file` node at
+   *  the drop point (one commit per node, CRDT §13.1). */
+  async function onFileDrop(e: DragEvent): Promise<void> {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const vaultID = fileHost()?.vaultID();
+    if (!editable || !vaultID) return flash(lockedMsg);
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    const at = worldPoint(e);
+    const store = await import('../../lib/attachments/store.ts');
+    await Promise.all(files.map(async (f, i) => {
+      const name = store.safeFileName(store.nameFor(f));
+      if (!store.ALLOWED_EXT.has(store.extOf(name))) return flash(`${name}: ${store.fileErrorText(415)}`);
+      flash(`enviando ${name}…`);
+      try {
+        const path = await store.fileStore().upload(vaultID, name, f);
+        const node: FileNode = { id: newCanvasId(), type: 'file', file: path, x: Math.round(at.x - 160 + i * 30), y: Math.round(at.y - 120 + i * 30), width: 320, height: 240 };
+        if (commit(addNode(node))) select([node.id]);
+      } catch (err) {
+        flash(`${name}: ${err instanceof Error ? err.message : 'falha no envio'}`);
+      }
+    }));
+  }
+
   function onPickerKey(e: KeyboardEvent): void {
     e.stopPropagation();
     if (!picker) return;
@@ -482,6 +514,8 @@
   // ---- file previews ------------------------------------------------------------------------
   let previews = $state<Record<string, { state: 'loading' | 'ok' | 'missing'; html: string }>>({});
   const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+  /** Book media / PDFs: not notes, no markdown preview. */
+  const MEDIA = /\.(mp4|webm|mov|m4v|mp3|m4a|ogg|wav|flac|pdf)$/i;
   /** Preview key: the file plus its subpath (one node may show a section). */
   const pvKey = (n: CanvasNode) => (n as FileNode).file + '\u0000' + subOf(n);
   $effect(() => {
@@ -490,7 +524,7 @@
       const f = (n as FileNode).file;
       const key = pvKey(n);
       const sub = subOf(n);
-      if (!f || previews[key] || IMAGE.test(f) || /\.canvas$/i.test(f)) continue;
+      if (!f || previews[key] || IMAGE.test(f) || MEDIA.test(f) || /\.canvas$/i.test(f)) continue;
       if (!loadNote) {
         previews[key] = { state: 'missing', html: '' };
         continue;
@@ -926,6 +960,8 @@
   {onpointerup}
   onpointercancel={onpointerup}
   {ondblclick}
+  ondragover={onFileDragOver}
+  ondrop={onFileDrop}
 >
   <div class="cv-grid" aria-hidden="true" style={gridShift}></div>
   <div class="cv-world" class:ease={easing} style="transform: translate({view.x}px, {view.y}px) scale({view.zoom})">
@@ -998,6 +1034,8 @@
           {#if IMAGE.test(f)}
             <!-- A book image (attachments): book-root path, blob: URL via the files API. -->
             <div class="cv-body cv-image" use:filesIn={f}><img data-lumi-src={'/' + f} alt={baseName(f)} draggable="false" /></div>
+          {:else if MEDIA.test(f)}
+            <div class="cv-body cv-muted">Arquivo · {f}</div>
           {:else if /\.canvas$/i.test(f)}
             <div class="cv-body cv-muted">Canvas · {f}</div>
           {:else if pv?.state === 'ok'}

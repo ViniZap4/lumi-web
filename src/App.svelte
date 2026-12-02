@@ -14,6 +14,11 @@
   const VaultsView = lazyComponent(() => import('./views/VaultsView.svelte'));
   const SettingsView = lazyComponent(() => import('./views/SettingsView.svelte'));
   const ThemePickerModal = lazyComponent(() => import('./components/ThemePickerModal.svelte'));
+  // AI confirmations (SPEC-AI §6.3): loaded only once the AI layer wakes
+  // (an ai.* feed event, or an account known to hold agent tokens).
+  const AIConfirmDialog = lazyComponent(() => import('./components/ai/AIConfirmDialog.svelte'));
+  import { aiShell } from './lib/ai-shell.svelte.ts';
+  import { accounts } from './lib/accounts.svelte.ts';
   import OfflineRescueBanner from './components/OfflineRescueBanner.svelte';
   import { editorSettings } from './lib/editor-settings.svelte.ts';
   import { setMotionLevel } from './lib/motion.ts';
@@ -39,6 +44,7 @@
     theme.init();
     offAmbient = installAmbient();
     await boot();
+    aiShell.boot(accounts.list.filter((a) => a.status === 'ok').map((a) => a.key));
     followDeepLink();
     window.addEventListener('hashchange', followDeepLink);
   });
@@ -116,6 +122,10 @@
 
 {#if uiState.settings && route !== 'login' && SettingsView.current}
   <SettingsView.current />
+{/if}
+
+{#if aiShell.awake && auth.authenticated && AIConfirmDialog.current}
+  <AIConfirmDialog.current />
 {/if}
 
 {#if uiState.themePickerOpen && ThemePickerModal.current}

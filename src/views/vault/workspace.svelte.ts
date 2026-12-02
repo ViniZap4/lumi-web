@@ -488,8 +488,8 @@ export class Workspace {
         if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
         return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
-      case 'missing': this.flash(`no note at ${t.path}`, 'warn'); return;
-      case 'unsafe': this.flash('link not followed (unsupported scheme)', 'warn'); return;
+      case 'missing': this.flash(`nenhuma nota em ${t.path}`, 'warn'); return;
+      case 'unsafe': this.flash('link não seguido (esquema não suportado)', 'warn'); return;
       case 'anchor': return;
     }
   }

@@ -357,6 +357,12 @@
     select([], e.id);
     editing = { kind: 'edge', id: e.id, draft: e.label ?? '' };
   }
+  // The inline editors' binding. Svelte re-reads a bound value one tick
+  // after an input event; Esc may have closed the editor by then.
+  const draftGet = () => editing?.draft ?? '';
+  const draftSet = (v: string) => {
+    if (editing) editing.draft = v;
+  };
   function finishEdit(): void {
     const e = editing;
     if (!e) return;
@@ -1104,7 +1110,7 @@
         style="left: {g.x}px; top: {g.y}px; width: {g.width}px; height: {g.height}px; {c ? `--c: ${c}` : ''}"
       >
         {#if editing?.kind === 'label' && editing.id === g.id}
-          <input class="cv-group-label cv-input" bind:value={editing.draft} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Group label" />
+          <input class="cv-group-label cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Group label" />
         {:else}
           <div class="cv-group-label">{g.label || 'Group'}</div>
         {/if}
@@ -1130,7 +1136,7 @@
       {#if ev.edge.label || (editing?.kind === 'edge' && editing.id === ev.edge.id)}
         <div class="cv-edge-label" class:sel={selectedEdge === ev.edge.id} data-edge-id={ev.edge.id} style="left: {ev.mid.x}px; top: {ev.mid.y}px; {ev.color ? `--c: ${ev.color}` : ''}">
           {#if editing?.kind === 'edge' && editing.id === ev.edge.id}
-            <input class="cv-input" bind:value={editing.draft} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Edge label" />
+            <input class="cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Edge label" />
           {:else}{ev.edge.label}{/if}
         </div>
       {/if}
@@ -1148,7 +1154,7 @@
       >
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
-            <textarea class="cv-text-edit" bind:value={editing.draft} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
+            <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:clipFade use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>

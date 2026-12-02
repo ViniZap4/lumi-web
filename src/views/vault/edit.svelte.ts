@@ -56,6 +56,12 @@ export class EditingController {
 
   readonly splitOn = $derived(editorSettings.value.editMode === 'source' && editorSettings.value.previewSplit);
 
+  /** Generation of the editor load in flight: a newer enter() (another
+   *  note) or an exit() makes an older load stale. */
+  private enterSeq = 0;
+  /** The note the editor load in flight is for. */
+  loadingNote: string | null = null;
+
   constructor(private readonly ws: Workspace) {}
 
   install(): void {
@@ -78,9 +84,16 @@ export class EditingController {
     const vaultID = vaults.selectedID;
     const noteID = notes.selectedID;
     if (!notes.content || !vaultID || !noteID) return;
-    if (this.loading || this.session) return;
+    if (this.session) return;
+    // A load for THIS note is already on its way. A load for another note
+    // (the user moved on while the chunks loaded) must not block this
+    // one: it goes stale below instead (it used to swallow the new
+    // enter, so the note opened in Reading and needed a second `i`).
+    if (this.loading && this.loadingNote === noteID) return;
 
+    const my = ++this.enterSeq;
     this.loading = true;
+    this.loadingNote = noteID;
     this.error = null;
     try {
       // First edit per session pulls the CM6 + vim + y-codemirror.next
@@ -97,6 +110,11 @@ export class EditingController {
         acquireEditorSession(vaultID, noteID),
       ]);
       if (editorMod) this.NoteEditor = editorMod.default;
+      if (my !== this.enterSeq) {
+        // Superseded (another note's enter, or exit): never resurrect.
+        if (typeof sess !== 'string') editorPool.release(sess);
+        return;
+      }
       if (typeof sess === 'string') {
         this.error = sess;
         return;
@@ -112,14 +130,24 @@ export class EditingController {
       this.vimState = { mode: 'normal', pending: null };
       this.ws.pane = 'note';
     } catch (e) {
-      this.error = `Failed to load editor: ${(e as Error).message}`;
+      if (my === this.enterSeq) this.error = `Failed to load editor: ${(e as Error).message}`;
     } finally {
-      this.loading = false;
+      if (my === this.enterSeq) {
+        this.loading = false;
+        this.loadingNote = null;
+      }
     }
   }
 
   /** Leave edit mode and release the single-note session. */
   exit(): void {
+    // A load still in flight is abandoned (its session is released when
+    // it lands), so a late load never flips the editor back on.
+    if (this.loading) {
+      this.enterSeq++;
+      this.loading = false;
+      this.loadingNote = null;
+    }
     this.sourceLine = null;
     const sess = this.session;
     if (sess) {

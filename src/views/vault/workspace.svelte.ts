@@ -172,7 +172,10 @@ export class Workspace {
       untrack(() => {
         if (id === this.lastSelectedID) return;
         this.lastSelectedID = id;
-        if (this.edit.session && this.edit.session.noteID !== id) this.edit.exit();
+        // An editor still loading for the note we left goes too (else its
+        // skeleton covered the new note until the old load landed).
+        const stale = this.edit.session ? this.edit.session.noteID !== id : this.edit.loading && this.edit.loadingNote !== id;
+        if (stale) this.edit.exit();
         this.edit.error = null;
       });
     });
@@ -428,7 +431,7 @@ export class Workspace {
       this.panes.setLeafNote(leaf, id);
       return;
     }
-    if (this.edit.mode) this.edit.exit();
+    if (this.edit.mode || this.edit.loading) this.edit.exit();
     if (o.history !== false) this.noteHistory.visit(id);
     if (editorSettings.value.openIn === 'editing') {
       if (o.closeFx) this.explorer.fx = null;

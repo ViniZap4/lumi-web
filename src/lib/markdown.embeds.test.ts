@@ -54,6 +54,20 @@ describe('renderer: block embeds', () => {
     expect(f.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/abc123');
     expect(f.getAttribute('sandbox')).toContain('allow-scripts');
   });
+  it('video players get an origin-only Referer (YouTube Error 153, #17); nothing else does', () => {
+    const yt = dom('![](https://youtu.be/abc123)').querySelector('iframe')!;
+    expect(yt.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    const vimeo = dom('![](https://vimeo.com/42)').querySelector('iframe')!;
+    expect(vimeo.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    // Raw HTML cannot opt out of (or widen) the policy.
+    const raw = dom('<iframe src="https://www.youtube.com/embed/x" referrerpolicy="unsafe-url"></iframe>').querySelector('iframe')!;
+    expect(raw.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    // Off the allow-list (or plain http) the iframe is gone.
+    expect(dom('<iframe src="http://www.youtube.com/embed/x"></iframe>').querySelector('iframe')).toBeNull();
+    expect(dom('<iframe src="https://evil.example/x"></iframe>').querySelector('iframe')).toBeNull();
+    // Remote images keep no-referrer (click-to-load placeholder).
+    expect(dom('![x](https://img.test/a.png)').innerHTML).not.toContain('strict-origin');
+  });
   it('note transclusion card takes width and alignment', () => {
     const el = dom('![[Plano#Riscos|50%|right]]').querySelector<HTMLElement>('.md-embed-note')!;
     expect(el.textContent).toContain('Plano › Riscos');

@@ -32,6 +32,17 @@ const EMBED_HOST_ALLOWLIST = new Set<string>([
   'player.vimeo.com',
 ]);
 
+// Referrer policy per embed host. YouTube refuses to play without a
+// Referer ("Error 153", owner report #17) and Vimeo's privacy settings
+// check it, so video players get the origin only (never the path:
+// no book, note or publish slug). Everything else stays no-referrer.
+const VIDEO_REFERRER_HOSTS = new Set<string>(['www.youtube-nocookie.com', 'www.youtube.com', 'player.vimeo.com']);
+
+/** The `referrerpolicy` an allow-listed embed iframe gets. */
+export function embedReferrerPolicy(host: string): ReferrerPolicy {
+  return VIDEO_REFERRER_HOSTS.has(host) ? 'strict-origin-when-cross-origin' : 'no-referrer';
+}
+
 const INPUT_ATTRS = new Set(['type', 'checked', 'disabled', 'class']);
 
 // DOMPurify hook: iframes are checked against the allow-list and
@@ -52,19 +63,21 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
   if (data.tagName !== 'iframe') return;
   const el = node as HTMLIFrameElement;
   const src = el.getAttribute('src') ?? '';
+  let host: string;
   try {
     const url = new URL(src);
-    if (!EMBED_HOST_ALLOWLIST.has(url.host)) {
+    if (url.protocol !== 'https:' || !EMBED_HOST_ALLOWLIST.has(url.host)) {
       el.remove();
       return;
     }
+    host = url.host;
   } catch {
     el.remove();
     return;
   }
   el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
   el.setAttribute('loading', 'lazy');
-  el.setAttribute('referrerpolicy', 'no-referrer');
+  el.setAttribute('referrerpolicy', embedReferrerPolicy(host));
 });
 
 // Nothing in rendered note content may make the browser fetch another

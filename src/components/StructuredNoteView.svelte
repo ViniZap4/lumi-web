@@ -17,7 +17,8 @@
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
-  import { getNoteContent } from '../lib/api.ts';
+  import { getNoteContent, ops as runOps } from '../lib/api.ts';
+  import { ApiError } from '../lib/types.ts';
   import { normalizePath } from '../lib/notetree.ts';
   import type { CanvasNoteRef } from '../lib/canvas/canvas.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
@@ -189,6 +190,61 @@
       return null;
     }
   }
+  // Kanban: WIP limits live in the frontmatter (`lumi-wip`, SPEC-OPS
+  // §7.4), outside the CRDT, so `lane.setWip` runs on the executor and
+  // the limits are re-read from the note's content.
+  let frontmatter = $state<Record<string, unknown> | null>(null);
+  async function refreshFrontmatter(v: string, n: string): Promise<void> {
+    try {
+      const c = await getNoteContent(v, n);
+      if (v === vaultID && n === noteID) frontmatter = c.frontmatter ?? null;
+    } catch {
+      /* offline: no limits shown */
+    }
+  }
+  $effect(() => {
+    if (kind !== 'kanban' || readonly) return;
+    void refreshFrontmatter(vaultID, noteID);
+  });
+  const wip = $derived.by((): Record<string, number> => {
+    const m = frontmatter?.['lumi-wip'];
+    const out: Record<string, number> = {};
+    if (m && typeof m === 'object') for (const [k, v] of Object.entries(m as Record<string, unknown>)) if (typeof v === 'number') out[k] = Math.trunc(v);
+    return out;
+  });
+  function opError(e: unknown, fallback: string): string {
+    return e instanceof ApiError ? (e.body?.message_pt ?? e.message) : fallback;
+  }
+  async function setWip(lane: string, limit: number | null): Promise<string | null> {
+    const v = vaultID;
+    const n = noteID;
+    try {
+      const r = await runOps(v, [{ op: 'lane.setWip', note: n, args: { lane: { title: lane }, limit } }]);
+      const res = r.results[0];
+      if (res && !res.ok) return res.error?.message_pt ?? 'Não foi possível salvar o limite.';
+      await refreshFrontmatter(v, n);
+      return null;
+    } catch (e) {
+      return opError(e, 'Não foi possível salvar o limite (sem conexão?).');
+    }
+  }
+  /** `card.promote` (multi-note): the executor creates the note and
+   *  rewrites the card; the rewrite reaches this board through the CRDT. */
+  async function promoteCard(card: { lane: number; index: number; text: string }): Promise<string | null> {
+    const { liveCardAddr } = await import('../lib/ops/board.ts');
+    const addr = live ? liveCardAddr(live.read(), card.lane, card.index) : null;
+    const path = notes.list.find((x) => x.id === noteID)?.path;
+    if (!addr || !path) return 'O cartão mudou: tente de novo.';
+    const { at: _at, ...wire } = addr;
+    try {
+      const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire } }]);
+      const res = r.results[0];
+      return res && !res.ok ? (res.error?.message_pt ?? 'Não foi possível promover o cartão.') : null;
+    } catch (e) {
+      return opError(e, 'Não foi possível promover o cartão (sem conexão?).');
+    }
+  }
+
   function openFile(path: string, opts: { split: boolean }): void {
     if (onopenfile) return onopenfile(path, opts);
     const n = findByPath(path.replace(/#.*$/, ''));
@@ -207,7 +263,7 @@
   {/if}
   {#if View}
     {#if kind === 'kanban'}
-      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} />
+      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
     {:else}
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} />
     {/if}

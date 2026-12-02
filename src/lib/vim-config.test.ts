@@ -6,9 +6,14 @@ import { TABLE_CHORDS, tableExOf } from './table-commands.ts';
 
 // The table group (SPEC-KEYMAP §4.2): `<leader>|` + a key, after the others.
 const TABLE = Object.entries(TABLE_CHORDS).map(([k, c]) => ({ lhs: `<F35>|${k === '<' ? '<lt>' : k}`, rhs: `:table ${tableExOf(c)}<CR>`, key: k }));
-const TABLE_MAPS = TABLE.map((t) => `map normal ${t.lhs} ${t.rhs}`);
-const TABLE_UNMAPS = TABLE.map((t) => `unmap normal ${t.lhs}`);
-const TABLE_PLANNED = TABLE.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: 'normal', noremap: false, source: 'default', display: `\\|${t.key}` }));
+// Then the link-copy group (SPEC-KEYMAP `Space y`, SPEC-PARTE2 §14).
+const COPY = [{ lhs: '<F35>yh', rhs: ':copylink heading<CR>', key: 'yh' }, { lhs: '<F35>yb', rhs: ':copylink block<CR>', key: 'yb' }];
+const TABLE_MAPS = [...TABLE, ...COPY].map((t) => `map normal ${t.lhs} ${t.rhs}`);
+const TABLE_UNMAPS = [...TABLE, ...COPY].map((t) => `unmap normal ${t.lhs}`);
+const TABLE_PLANNED = [
+  ...TABLE.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: 'normal', noremap: false, source: 'default', display: `\\|${t.key}` })),
+  ...COPY.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: 'normal', noremap: false, source: 'default', display: `\\${t.key}` })),
+];
 
 class FakeVim implements VimApiLike {
   log: string[] = [];
@@ -53,7 +58,7 @@ describe('planVimMappings', () => {
         { mode: 'normal', lhs: 'H', rhs: '^', noremap: true },
       ],
     });
-    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', ...TABLE.map((t) => `normal:${t.lhs}->${t.rhs}`)]);
+    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', ...[...TABLE, ...COPY].map((t) => `normal:${t.lhs}->${t.rhs}`)]);
   });
 });
 
@@ -71,7 +76,7 @@ describe('applyVimConfig', () => {
     const v = new FakeVim();
     v.throwOn.add('jk');
     const applied = applyVimConfig(v, { ...defaultSettings(), escapeSequences: ['jk', 'jj'] });
-    expect(applied.map((a) => a.lhs)).toEqual(['jj', '<F35>l', '<F35>p', '<F35>e', '<F35>z', '<F35>;', '-', 'gf', 'K', ...TABLE.map((t) => t.lhs)]);
+    expect(applied.map((a) => a.lhs)).toEqual(['jj', '<F35>l', '<F35>p', '<F35>e', '<F35>z', '<F35>;', '-', 'gf', 'K', ...[...TABLE, ...COPY].map((t) => t.lhs)]);
   });
 
   it('applies vimrc maps (all-mode maps without a context) and the vimrc leader', () => {

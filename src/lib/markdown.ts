@@ -269,6 +269,28 @@ markedInstance.use({
       },
     },
     {
+      // [[target#heading|alias]] (SPEC-LFM §3.7): a link the reader routes
+      // through link-open.ts. `[[#h]]` names the current note (1.2).
+      name: 'wikilink',
+      level: 'inline',
+      start: (src: string) => {
+        for (let i = src.indexOf('[['); i >= 0; i = src.indexOf('[[', i + 1)) {
+          if (i === 0 || (src[i - 1] !== '!' && src[i - 1] !== '\\')) return i;
+        }
+        return undefined;
+      },
+      tokenizer(src: string) {
+        const m = /^\[\[([^[\]\n]+)\]\]/.exec(src);
+        if (!m) return undefined;
+        const w = parseWikiLink(m[1]);
+        if (!w) return undefined;
+        return { type: 'wikilink', raw: m[0], link: w };
+      },
+      renderer(tok) {
+        return wikiLinkHTML((tok as unknown as { link: WikiLink }).link);
+      },
+    },
+    {
       name: 'footnoteRef',
       level: 'inline',
       start: (src: string) => src.indexOf('[^'),
@@ -322,24 +344,22 @@ markedInstance.use({
     heading(this: Renderer, { tokens, depth }: Tokens.Heading) {
       const inner = this.parser.parseInline(tokens);
       const id = slugify(inner);
-      return `<h${depth} id="${id}" class="md-h">${inner}<a class="md-anchor" href="#${id}" aria-label="Link to this section" tabindex="-1">#</a></h${depth}>\n`;
+      return `<h${depth} id="${id}" class="md-h">${inner}<a class="md-anchor" href="#${id}" aria-label="Copiar link para este título" title="Copiar link · Alt: transclusão" tabindex="-1">#</a></h${depth}>\n`;
     },
-    code({ text, lang }: Tokens.Code) {
-      const l = cleanLang(lang);
-      const cls = l ? ` class="language-${l}"` : '';
-      if (l === 'math' || l === 'latex' || l === 'tex') {
-        return `<div class="md-math" data-lang="math"><code>${escapeHTML(text)}</code></div>\n`;
-      }
-      if (isMermaidLang(l)) {
-        // Drawn by lib/mermaid.ts (lazy chunk) after the DOM pass; until
-        // then — and on surfaces without that pass — the source shows.
-        return `<div class="md-mermaid" data-lang="mermaid" data-kind="${mermaidKind(text)}"><pre class="md-mermaid-src"><code class="language-mermaid">${escapeHTML(text)}</code></pre></div>\n`;
-      }
-      return `<div class="md-code" data-lang="${l}"><pre><code${cls}>${escapeHTML(text)}</code></pre></div>\n`;
+    code(token: Tokens.Code) {
+      return withBlockId(codeHTML(token), blockIdOf(token));
     },
     table(this: Renderer, token: Tokens.Table) {
       base.parser = this.parser;
-      return `<div class="md-table">${base.table(token)}</div>\n`;
+      return withBlockId(`<div class="md-table">${base.table(token)}</div>\n`, blockIdOf(token));
+    },
+    list(this: Renderer, token: Tokens.List) {
+      // marked's own list(), so items go through our listitem().
+      let body = '';
+      for (const item of token.items) body += this.listitem(item);
+      const tag = token.ordered ? 'ol' : 'ul';
+      const start = token.ordered && token.start !== 1 ? ` start="${token.start}"` : '';
+      return withBlockId(`<${tag}${start}>\n${body}</${tag}>\n`, blockIdOf(token));
     },
     image({ href, title, text, raw }: Tokens.Image) {
       // Inline image (block images are lifted by `paragraph`): its size
@@ -347,41 +367,162 @@ markedInstance.use({
       const a = parseImageAlt(text ?? '');
       return imageHTML(href, title ?? null, plainAlt(a.alt), paramsFor('inline', a.params), raw);
     },
-    paragraph(this: Renderer, { tokens }: Tokens.Paragraph) {
+    paragraph(this: Renderer, token: Tokens.Paragraph) {
+      const { tokens } = token;
+      if ((token as BlockTok).dropMarker) return '';
       const only = tokens.filter((t) => !(t.type === 'text' && !(t as Tokens.Text).text.trim()));
       if (only.length === 1 && (only[0].type === 'image' || only[0].type === 'wikiEmbed')) {
         return embedBlockHTML(only[0]) + '\n';
       }
-      return `<p>${this.parser.parseInline(tokens)}</p>\n`;
+      const id = blockIdOf(token);
+      return `<p${id ? ` data-block="${escapeHTML(id)}"` : ''}>${this.parser.parseInline(tokens)}</p>\n`;
     },
     blockquote(this: Renderer, token: Tokens.Blockquote) {
       const lines = token.text.split('\n');
       const m = CALLOUT.exec(lines[0].trim());
       if (!m) {
         base.parser = this.parser;
-        return base.blockquote(token);
+        return withBlockId(base.blockquote(token), blockIdOf(token));
+      }
+      // A trailing ` ^id` on the callout's last line names the callout (§3.16).
+      let calloutId: string | null = null;
+      const lastIdx = lines.length - 1;
+      if (lastIdx > 0) {
+        const bm = MARKER_TEXT.exec(lines[lastIdx]);
+        if (bm && (bm[1] || lines[lastIdx].trim().startsWith('^'))) {
+          calloutId = bm[2];
+          lines[lastIdx] = lines[lastIdx].slice(0, bm.index).replace(/[ \t]+$/, '');
+        }
       }
       const raw = m[1].toLowerCase();
       const kind = CALLOUT_ALIASES[raw] ?? (CALLOUT_KINDS.has(raw) ? raw : 'note');
       const titleHtml = m[3] ? markedInstance.parseInline(m[3], { async: false }) as string : escapeHTML(raw[0].toUpperCase() + raw.slice(1));
       const body = lines.slice(1).join('\n');
-      const bodyHtml = body.trim() ? (markedInstance.parse(body, { async: false }) as string) : '';
+      const bodyHtml = body.trim() ? parseBlocks(body) : '';
+      const data = calloutId ? ` data-block="${escapeHTML(calloutId)}"` : '';
       if (m[2]) {
-        return `<details class="md-callout" data-callout="${kind}"${m[2] === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
+        return `<details class="md-callout" data-callout="${kind}"${data}${m[2] === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
       }
-      return `<div class="md-callout" data-callout="${kind}"><p class="md-callout-title">${titleHtml}</p>${bodyHtml ? `<div class="md-callout-body">${bodyHtml}</div>` : ''}</div>\n`;
+      return `<div class="md-callout" data-callout="${kind}"${data}><p class="md-callout-title">${titleHtml}</p>${bodyHtml ? `<div class="md-callout-body">${bodyHtml}</div>` : ''}</div>\n`;
     },
     checkbox({ checked }: Tokens.Checkbox) {
       return `<input type="checkbox" class="md-task"${checked ? ' checked' : ''} disabled> `;
     },
     listitem(this: Renderer, item: Tokens.ListItem) {
       base.parser = this.parser;
-      const html = base.listitem(item);
-      if (!item.task) return html;
-      return html.replace(/^<li>/, `<li class="md-task-item${item.checked ? ' done' : ''}">`);
+      let html = base.listitem(item);
+      if (item.task) html = html.replace(/^<li>/, `<li class="md-task-item${item.checked ? ' done' : ''}">`);
+      return withBlockId(html, blockIdOf(item));
     },
   },
 });
+
+function codeHTML({ text, lang }: Tokens.Code): string {
+  const l = cleanLang(lang);
+  const cls = l ? ` class="language-${l}"` : '';
+  if (l === 'math' || l === 'latex' || l === 'tex') {
+    return `<div class="md-math" data-lang="math"><code>${escapeHTML(text)}</code></div>\n`;
+  }
+  if (isMermaidLang(l)) {
+    // Drawn by lib/mermaid.ts (lazy chunk) after the DOM pass; until
+    // then — and on surfaces without that pass — the source shows.
+    return `<div class="md-mermaid" data-lang="mermaid" data-kind="${mermaidKind(text)}"><pre class="md-mermaid-src"><code class="language-mermaid">${escapeHTML(text)}</code></pre></div>\n`;
+  }
+  return `<div class="md-code" data-lang="${l}"><pre><code${cls}>${escapeHTML(text)}</code></pre></div>\n`;
+}
+
+/** Full block parse of a nested document (callout bodies), block ids marked. */
+function parseBlocks(src: string): string {
+  const tokens = markedInstance.lexer(src) as Token[];
+  markBlockIds(tokens);
+  return markedInstance.parser(tokens);
+}
+
+// ── block ids (SPEC-LFM 1.2 §3.16) ──────────────────────────────────────
+
+/** A token that may carry a block id: its own trailing marker (persistent,
+ *  the marker is cut from its inline tokens) or one named by a marker
+ *  paragraph right after it (recomputed on every pass). */
+type BlockTok = Token & { blockId?: string; nextId?: string; dropMarker?: boolean; tokens?: Token[]; items?: Token[] };
+
+/** ` ^id` at the end of a text token (group 1: the whitespace before it). */
+const MARKER_TEXT = /(^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
+const MARKER_PARA = /^\^([A-Za-z0-9-]+)$/;
+const NEXT_ELIGIBLE = new Set(['paragraph', 'list', 'blockquote', 'table', 'code']);
+
+function blockIdOf(t: unknown): string | null {
+  const b = t as BlockTok;
+  return b.blockId ?? b.nextId ?? null;
+}
+
+function withBlockId(html: string, id: string | null): string {
+  return id ? html.replace(/^<([a-z0-9]+)/i, `<$1 data-block="${escapeHTML(id)}"`) : html;
+}
+
+/** Cut a trailing ` ^id` from inline tokens; the id, or null. */
+function takeMarker(inl: Token[] | undefined): string | null {
+  if (!inl?.length) return null;
+  const last = inl[inl.length - 1] as Tokens.Text & { tokens?: Token[] };
+  if (last.type !== 'text') return null;
+  const m = MARKER_TEXT.exec(last.text);
+  if (!m) return null;
+  if (!m[1] && (m.index !== 0 || (inl.length > 1 && inl[inl.length - 2].type !== 'br'))) return null;
+  if (last.tokens?.length) {
+    // A list item's block-level text token: its inline tokens hold the marker.
+    if (takeMarker(last.tokens) === null) return null;
+  }
+  const rest = last.text.slice(0, m.index).replace(/[ \t]+$/, '');
+  if (rest) {
+    last.text = rest;
+  } else {
+    inl.pop();
+    if (inl.length && inl[inl.length - 1].type === 'br') inl.pop();
+  }
+  return m[2];
+}
+
+/** Mark block ids on sibling block tokens (idempotent). */
+function markBlockIds(tokens: Token[]): void {
+  let prev: BlockTok | null = null;
+  for (const raw of tokens) {
+    const t = raw as BlockTok;
+    if (t.type === 'space' || t.type === 'def') continue;
+    t.nextId = undefined;
+    if (t.type === 'paragraph') {
+      const text = (t as Tokens.Paragraph).text.trim();
+      const solo = MARKER_PARA.exec(text);
+      if (solo && prev && NEXT_ELIGIBLE.has(prev.type) && !prev.dropMarker) {
+        prev.nextId = solo[1];
+        t.dropMarker = true;
+        prev = t;
+        continue;
+      }
+      t.dropMarker = false;
+      if (!solo) {
+        const id = takeMarker(t.tokens);
+        if (id) t.blockId = id;
+      }
+    } else if (t.type === 'list') {
+      for (const it of (t.items ?? []) as BlockTok[]) {
+        const first = (it.tokens ?? []).find((c) => c.type !== 'checkbox') as BlockTok | undefined;
+        if (first && (first.type === 'text' || first.type === 'paragraph')) {
+          const id = takeMarker(first.tokens);
+          if (id) it.blockId = id;
+        }
+        if (it.tokens) markBlockIds(it.tokens);
+      }
+    } else if (t.type === 'blockquote' && t.tokens) {
+      markBlockIds(t.tokens);
+      const kids = t.tokens.filter((c) => c.type !== 'space') as BlockTok[];
+      const last = kids[kids.length - 1];
+      if (last?.type === 'paragraph' && last.blockId) {
+        t.blockId = last.blockId;
+        last.blockId = undefined;
+      }
+    }
+    prev = t;
+  }
+}
 
 export interface RenderOptions {
   /** Absolute base URL for relative image / link resolution. Optional. */
@@ -588,6 +729,7 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
   const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '');
+  markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
   const nextHTML = doc ? new Map<string, string>() : null;
 
@@ -599,7 +741,8 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
     const start = line;
     line += countNL(raw);
     if (tok.type === 'space' || tok.type === 'def') continue;
-    const ck = raw + '\u0000' + ctx;
+    const bid = blockIdOf(tok);
+    const ck = raw + (bid ? '\u0003' + bid : '') + ((tok as BlockTok).dropMarker ? '\u0004' : '') + '\u0000' + ctx;
     let html = nextHTML ? (nextHTML.get(ck) ?? prevHTML!.get(ck)) : cacheGet(ck);
     if (html === undefined) {
       renderCount++;
@@ -692,7 +835,48 @@ function imageHTML(href: string, title: string | null, alt: string, p: EmbedPara
   return t ? `<span class="md-figure">${img}<span class="md-caption">${t}</span></span>` : img;
 }
 
-function wikiAttrs(w: WikiEmbedToken['embed']): string {
+// ── plain wikilinks (SPEC-LFM §3.7, 1.2 §3.16) ─────────────────────────────
+
+export interface WikiLink {
+  target: string;
+  heading?: string;
+  alias?: string;
+}
+
+/** `target#heading|alias` (trimmed; empty target = the current note, 1.2). */
+export function parseWikiLink(inner: string): WikiLink | null {
+  const bar = inner.indexOf('|');
+  const head = bar >= 0 ? inner.slice(0, bar) : inner;
+  const hash = head.indexOf('#');
+  const target = (hash >= 0 ? head.slice(0, hash) : head).trim();
+  const heading = hash >= 0 ? head.slice(hash + 1).trim() : '';
+  if (!target && !heading) return null;
+  const out: WikiLink = { target };
+  if (heading) out.heading = heading;
+  if (bar >= 0) {
+    const alias = inner.slice(bar + 1).trim();
+    if (alias) out.alias = alias;
+  }
+  return out;
+}
+
+/** Display text of a wikilink: the alias, else `target › heading`. */
+export function wikiLabel(w: WikiLink): string {
+  if (w.alias) return w.alias;
+  if (!w.heading) return w.target;
+  return w.target ? `${w.target} › ${w.heading}` : w.heading;
+}
+
+/** The `[[…]]` text routed by link-open.ts (no alias). */
+export function wikiRaw(w: { target: string; heading?: string }): string {
+  return w.target + (w.heading ? '#' + w.heading : '');
+}
+
+function wikiLinkHTML(w: WikiLink): string {
+  return `<a class="md-wikilink" href="#" data-wiki-link="${escapeHTML(wikiRaw(w))}"${wikiAttrs(w)}>${escapeHTML(wikiLabel(w))}</a>`;
+}
+
+function wikiAttrs(w: { target: string; heading?: string; alias?: string }): string {
   return ` data-wiki="${escapeHTML(w.target)}"`
     + (w.heading ? ` data-wiki-heading="${escapeHTML(w.heading)}"` : '')
     + (w.alias ? ` data-wiki-alias="${escapeHTML(w.alias)}"` : '');
@@ -709,7 +893,7 @@ function wikiEmbedInlineHTML(tok: WikiEmbedToken): string {
   if (wikiKind(w.target) === 'image') {
     return imageHTML(wikiSrc(w), null, w.alias ?? w.target, p, tok.raw, ` class="md-wiki-embed"${wikiAttrs(w)}`);
   }
-  const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+  const label = wikiLabel(w);
   return `<span class="md-wiki-embed"${wikiAttrs(w)}${sizeAttrs(p)} data-er="${escapeHTML(tok.raw)}">${escapeHTML(label)}</span>`;
 }
 
@@ -787,7 +971,7 @@ function embedHTML(e: EmbedSpec): string {
       break;
     case 'note': {
       const w = e.wiki!;
-      const label = w.alias ?? (w.heading ? `${w.target} › ${w.heading}` : w.target);
+      const label = wikiLabel(w);
       return `<div class="${cls}"${data}${wikiAttrs(w)}><span class="md-embed-note-card"><span class="md-embed-note-icon" aria-hidden="true">↪</span>`
         + `<span class="md-embed-note-title">${escapeHTML(label)}</span></span></div>`;
     }

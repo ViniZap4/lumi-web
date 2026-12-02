@@ -583,9 +583,15 @@ html { scroll-behavior: smooth; }
   background: linear-gradient(to right, color-mix(in srgb, var(--md-h2) 70%, transparent), var(--md-rule) 32%, transparent);
 }
 .lumi-prose.compact h1::after { display: none; }
+/* The heading's `#` sits in the left margin (SPEC-PARTE2 §14): click
+   copies [[nota#Título]], Alt-click ![[nota#Título]]. Kept last in the
+   DOM so the heading text stays first for readers and the adapter. */
 .md-anchor {
-  margin-left: 0.3em;
-  padding: 0 0.15em;
+  position: absolute;
+  left: -1.05em;
+  width: 1em;
+  text-align: center;
+  padding: 0;
   color: var(--md-marker);
   font-weight: 400;
   text-decoration: none !important;
@@ -1203,3 +1209,50 @@ a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* ── transclusion (SPEC-LFM 1.2 §3.16, DESIGN-LANGUAGE §2.6: calm) ───── */
+.md-body a.md-wikilink { cursor: pointer; }
+.md-embed-note.md-embed-tx { display: block; }
+.md-embed-note.md-embed-tx:not([data-w]) { width: 100%; }
+.md-embed-note[data-w].md-embed-tx { width: min(100%, var(--md-embed-w)); }
+.md-tx {
+  margin: 0;
+  padding: 0.05em 0 0.05em 1em;
+  border-left: 1px solid var(--hairline-strong);
+}
+.md-body a.md-tx-head, .md-tx-head {
+  display: inline-block;
+  margin-bottom: 0.25em;
+  font-size: 0.78em;
+  letter-spacing: 0.01em;
+  color: var(--md-dim);
+  text-decoration: none;
+  background-image: none;
+}
+.md-body a.md-tx-head:hover { color: var(--md-link); }
+.md-tx-body > .md-b:first-child > :first-child { margin-top: 0; }
+.md-tx-body > .md-b:last-child > :last-child { margin-bottom: 0; }
+.md-body .md-tx-chip, .md-tx-chip {
+  display: inline-block;
+  padding: 0.1em 0.5em;
+  border-radius: var(--radius);
+  background: var(--md-code-bg);
+  color: var(--md-dim);
+  font-size: 0.9em;
+  text-decoration: none;
+  background-image: none;
+}
+.md-tx-chip[data-tx-state='missing'] { font-style: italic; opacity: 0.8; }
+a.md-tx-chip:hover { color: var(--md-link); }
+.md-target-flash { animation: md-target-flash 1400ms var(--spring-gentle); border-radius: var(--radius); }
+@keyframes md-target-flash { 0%, 30% { background: color-mix(in srgb, var(--md-link) 16%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .md-target-flash { animation: none; } }
+/* Compact surfaces (kanban cards): the fragment is clipped with a fade. */
+.lumi-prose.compact .md-tx-body { max-height: 9em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+/* Live: the transclusion box is rendered prose inside a CodeMirror line. */
+.cm-lp-tx { display: block; white-space: normal; margin: 0.2em 0; cursor: default; }
+.cm-lp-tx .md-embed-note { margin: 0; }
+/* Live: the heading's `#` in the left margin copies its link (SPEC-PARTE2 §14). */
+.cm-line.cm-lp-h { position: relative; }
+.cm-line.cm-lp-h::before { content: '#'; position: absolute; left: -1.1em; width: 1em; text-align: center; font-weight: 400; color: var(--md-marker); opacity: 0; cursor: pointer; transition: opacity 120ms var(--ease); }
+.cm-line.cm-lp-h:hover::before { opacity: 1; }

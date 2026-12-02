@@ -16,22 +16,9 @@
 import { describe, it, expect } from 'vitest';
 import { webRenderTree } from '../test/lfm-adapter.ts';
 
-const WIKI = 'the reader does not render plain [[wikilinks]] yet; it prints them literally (SPEC-LFM §3.7). ![[embeds]] render.';
 const XFAIL: Record<string, string> = {
   'task-empty': 'marked needs content after "[ ]", but taskMarkers() still counts the marker, so toggles drift by one (SPEC-LFM §3.4)',
   'mark-triple': 'the ==mark== tokenizer lets the closing character be "=" (SPEC-LFM §3.5)',
-  'wiki-basic': WIKI,
-  'wiki-alias': WIKI,
-  'wiki-heading': WIKI,
-  'wiki-heading-alias': WIKI,
-  'wiki-folder': WIKI,
-  'wiki-md-ext': WIKI,
-  'wiki-trim': WIKI,
-  'wiki-nonbmp': WIKI,
-  'wiki-two': WIKI,
-  'wiki-in-field': WIKI,
-  'edge-tag-in-wikilink-alias': WIKI,
-  'es-plain-wikilink': WIKI,
   'tag-leading-digit': 'the tag rule requires a letter or "_" first; LFM allows digits when a non-digit follows (SPEC-LFM §3.8)',
   'tag-intraword': 'the tag tokenizer has no left-boundary check when a text token ends right before "#" (SPEC-LFM §3.8)',
   'tag-in-link': 'the tag extension also runs inside link text (SPEC-LFM §3.8)',

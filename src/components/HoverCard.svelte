@@ -9,7 +9,8 @@
   // s) in a horizontal one, Esc / q close.
   import { onMount, tick } from 'svelte';
   import { loadNote, peekNote } from '../lib/note-content.ts';
-  import { previewExcerpt, updatedLabel, type HoverTarget } from '../lib/hover-preview.ts';
+  import { previewExcerpt, stripFrontmatter, updatedLabel, type HoverTarget } from '../lib/hover-preview.ts';
+  import { fragment } from '../lib/transclusion/fragment.ts';
   import { renderBlocks } from '../lib/markdown.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { urlCard, type OpenWhere } from '../lib/link-open.ts';
@@ -85,7 +86,10 @@
 
   function setBody(c: NoteContent): void {
     content = c;
-    const ex = previewExcerpt(c.body ?? '');
+    // A heading / block link previews that fragment (SPEC-PARTE2 §14).
+    const anchor = target.kind === 'note' ? target.anchor : undefined;
+    const frag = anchor ? fragment(stripFrontmatter(c.body ?? ''), anchor) : null;
+    const ex = previewExcerpt(frag ?? c.body ?? '');
     body = ex.text;
     truncated = ex.truncated;
   }
@@ -165,7 +169,7 @@
         <KanbanMini text={content.body ?? ''} onopen={() => onopen('current')} />
       {:else if body != null}
         <div class="lumi-prose compact" data-prose={editorSettings.value.proseFont}>
-          <MarkdownView {blocks} rise={false} />
+          <MarkdownView {blocks} rise={false} self={note} />
         </div>
         {#if truncated}<div class="hc-more">…</div>{/if}
       {:else if error}

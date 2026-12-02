@@ -313,7 +313,7 @@ export class CommandController {
         return;
       case 'follow': {
         const l = ws.readerLinkTarget();
-        if (l) ws.followLink(l.href, 'current', ws.leafPath(primary));
+        if (l) ws.followLink(l.href, 'current', ws.leafPath(primary), l.wiki);
         return;
       }
       default:
@@ -471,7 +471,7 @@ export class CommandController {
       case 'follow': {
         const l = ws.readerLinkTarget();
         if (!l) return ws.flash('no link to follow — Tab to one, or f for hints', 'warn');
-        ws.followLink(l.href, 'current', ws.leafPath());
+        ws.followLink(l.href, 'current', ws.leafPath(), l.wiki);
         return;
       }
     }

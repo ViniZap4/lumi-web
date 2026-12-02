@@ -21,7 +21,7 @@ type HoverReq = { href: string; fromPath: string; leaf: string; el: HTMLElement;
 /** The hover card's target for a link, or null for anchors / unsafe. */
 export function hoverTargetFor(list: typeof notes.list, href: string, fromPath: string, wiki: boolean): HoverTarget | null {
   const t = classifyLink(list, fromPath, href, wiki);
-  if (t.kind === 'note') return { kind: 'note', note: t.note };
+  if (t.kind === 'note') return t.anchor ? { kind: 'note', note: t.note, anchor: t.anchor } : { kind: 'note', note: t.note };
   if (t.kind === 'external') return { kind: 'external', url: t.url };
   if (t.kind === 'missing') return { kind: 'missing', path: t.path };
   return null;
@@ -80,7 +80,10 @@ export class HoverController {
     const h = this.current;
     if (!h) return;
     this.close();
-    if (h.target.kind === 'note') this.ws.openIn(h.target.note.id, where, h.leaf);
+    if (h.target.kind === 'note') {
+      this.ws.openIn(h.target.note.id, where, h.leaf);
+      if (h.target.anchor) this.ws.revealAnchor(h.target.note.id, h.target.anchor, where === 'current' ? h.leaf : null);
+    }
     else if (h.target.kind === 'external') window.open(h.target.url, '_blank', 'noopener,noreferrer');
   };
 
@@ -93,13 +96,14 @@ export class HoverController {
     if (e.pointerType === 'touch' || !editorSettings.value.hoverPreview || Date.now() < this.quietUntil) return;
     const el = hoverLinkEl(e.target);
     if (!el) return;
-    const href = el.getAttribute('data-lp-note') ?? el.getAttribute('href') ?? el.getAttribute('data-lp-href') ?? '';
-    if (!href || href.startsWith('#')) return;
+    const wl = el.getAttribute('data-wiki-link');
+    const href = wl ?? el.getAttribute('data-lp-note') ?? el.getAttribute('href') ?? el.getAttribute('data-lp-href') ?? '';
+    if (!href || (wl == null && href.startsWith('#'))) return;
     this.lastEl = el;
     const host = el.closest<HTMLElement>('[data-leaf]');
     const leaf = host?.dataset.leaf ?? this.ws.panes.primaryLeaf;
     const fromPath = el.closest<HTMLElement>('[data-note-path]')?.dataset.notePath ?? this.ws.leafPath(leaf);
-    this.intent.enter({ href, fromPath, leaf, el, wiki: false }, `${leaf}|${fromPath}|${href}`);
+    this.intent.enter({ href, fromPath, leaf, el, wiki: wl != null }, `${leaf}|${fromPath}|${href}`);
   };
 
   onOut = (e: PointerEvent): void => {
@@ -113,5 +117,5 @@ export class HoverController {
 
 function linkElFor(root: HTMLElement | null, href: string): HTMLElement | null {
   if (!root) return null;
-  return Array.from(root.querySelectorAll<HTMLElement>('a[href]')).find((x) => x.getAttribute('href') === href) ?? null;
+  return Array.from(root.querySelectorAll<HTMLElement>('a[href]')).find((x) => (x.getAttribute('data-wiki-link') ?? x.getAttribute('href')) === href) ?? null;
 }

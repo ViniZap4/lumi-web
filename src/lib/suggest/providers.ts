@@ -12,6 +12,7 @@ import { fuzzyScore } from '../links.ts';
 import { findNoteByWiki } from '../link-open.ts';
 import { baseName, dirOf, normalizePath } from '../notetree.ts';
 import { fileKind } from '../embed-params.ts';
+import { slug } from '../transclusion/fragment.ts';
 import type { Counted } from './book-index.ts';
 import { matchSnippets, expandSnippet, REOPEN } from './snippets.ts';
 import { closerAt } from './closers.ts';
@@ -150,7 +151,8 @@ function wikiHeading(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   if (list == null) return { from, to: inp.pos, items: [], needs: note.id };
   const close = closeWiki(inp.after);
   const uniq = [...new Set(list)];
-  const items = rank(uniq, q, (h) => [h]).map<SuggestItem>((h) =>
+  // Headings also match by slug (`![[plano#titulo-x`, SPEC-PARTE2 §14).
+  const items = rank(uniq, q, (h) => (caret ? [h] : [h, slug(h), fold(slug(h))])).map<SuggestItem>((h) =>
     caret
       ? { label: '^' + h, kind: 'block', insert: h + close }
       : { label: h, kind: 'heading', insert: h.replace(/[[\]|#^]/g, ' ').trim() + close },

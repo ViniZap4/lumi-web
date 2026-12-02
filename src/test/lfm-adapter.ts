@@ -69,7 +69,15 @@ function blocks(nodes: Node[]): Block[] {
   return out;
 }
 
+/** Block id (LFM 1.2 §3.16): `data-block` on the element or its wrapper. */
 function block(el: Element): Block | null {
+  const b = blockOf(el);
+  const id = el.getAttribute('data-block');
+  if (b && id && ['para', 'quote', 'callout', 'list', 'table', 'code'].includes(String(b.t))) b.id = id;
+  return b;
+}
+
+function blockOf(el: Element): Block | null {
   const tag = el.tagName;
   if (/^H[1-6]$/.test(tag)) {
     const copy = el.cloneNode(true) as Element;
@@ -177,6 +185,8 @@ function list(el: Element): Block {
       if (next && next.nodeType === 3) next.textContent = (next.textContent ?? '').replace(/^[ \t]+/, '');
     }
     item.c = blocks(Array.from(copy.childNodes));
+    const id = li.getAttribute('data-block');
+    if (id) item.id = id;
     return item;
   });
   const out: Block = { t: 'list', ordered, tight, items };
@@ -298,6 +308,14 @@ function inline(n: Node): Inline[] {
       if (el.classList.contains('md-figure')) return inline(el.querySelector('img')!);
       return Array.from(el.childNodes).flatMap(inline);
     case 'A': {
+      if (el.classList.contains('md-wikilink')) {
+        const w: Inline = { t: 'wikilink', target: el.getAttribute('data-wiki') ?? '' };
+        const h = el.getAttribute('data-wiki-heading');
+        const a = el.getAttribute('data-wiki-alias');
+        if (h) w.heading = h;
+        if (a) w.alias = a;
+        return [w];
+      }
       const out: Inline = { t: 'link', href: el.getAttribute('href') ?? '', c: kids() };
       const title = el.getAttribute('title');
       if (title) out.title = title;

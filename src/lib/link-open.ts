@@ -35,7 +35,8 @@ export function whereFromClick(e: ClickMods, mac: boolean): OpenWhere | null {
 }
 
 export type LinkTarget =
-  | { kind: 'note'; note: NoteSummary }
+  /** `anchor`: the heading path or `^id` to scroll to (LFM 1.2 §3.16). */
+  | { kind: 'note'; note: NoteSummary; anchor?: string }
   /** A note link whose target does not exist (yet). */
   | { kind: 'missing'; path: string }
   | { kind: 'external'; url: string }
@@ -59,18 +60,47 @@ export function findNoteByWiki(notes: readonly NoteSummary[], raw: string): Note
   );
 }
 
+/** The note at `path` (the note a link was found in). */
+export function noteAtPath(notes: readonly NoteSummary[], path: string): NoteSummary | null {
+  const p = normalizePath(path).toLowerCase();
+  if (!p) return null;
+  return notes.find((n) => normalizePath(n.path || n.id + '.md').toLowerCase() === p) ?? null;
+}
+
+/** `[[target#sub|alias]]` → its subpath (`Título`, `A#B`, `^id`), if any. */
+export function wikiSubpath(raw: string): string | undefined {
+  const head = raw.split('|')[0];
+  const i = head.indexOf('#');
+  const sub = i >= 0 ? head.slice(i + 1).trim() : '';
+  return sub || undefined;
+}
+
 /** Classify an href found in note `fromPath`. `wiki` = the `[[…]]` form. */
 export function classifyLink(notes: readonly NoteSummary[], fromPath: string, href: string, wiki = false): LinkTarget {
   const h = (href ?? '').trim();
   if (wiki) {
-    const n = findNoteByWiki(notes, h);
-    return n ? { kind: 'note', note: n } : { kind: 'missing', path: h.split('|')[0].trim() };
+    const anchor = wikiSubpath(h);
+    const name = h.split('|')[0].split('#')[0].trim();
+    // `[[#Título]]`: the note the link is in (LFM 1.2).
+    const n = name ? findNoteByWiki(notes, h) : anchor ? noteAtPath(notes, fromPath) : null;
+    if (!n) return { kind: 'missing', path: h.split('|')[0].trim() };
+    return anchor ? { kind: 'note', note: n, anchor } : { kind: 'note', note: n };
   }
   if (h.startsWith('#')) return { kind: 'anchor', id: h.slice(1) };
   if (h.startsWith('//')) return { kind: 'unsafe' };
   if (SCHEME_RE.test(h)) return /^(https?|mailto):/i.test(h) ? { kind: 'external', url: h } : { kind: 'unsafe' };
   const n = findNoteByHref(notes, fromPath, h);
-  if (n) return { kind: 'note', note: n };
+  if (n) {
+    // `[x](nota.md#titulo-slug)`: the fragment, percent-decoded.
+    const i = h.indexOf('#');
+    let frag = i >= 0 ? h.slice(i + 1) : '';
+    try {
+      frag = decodeURIComponent(frag);
+    } catch {
+      // keep as written
+    }
+    return frag.trim() ? { kind: 'note', note: n, anchor: frag.trim() } : { kind: 'note', note: n };
+  }
   const p = resolveNoteHref(fromPath, h);
   return p ? { kind: 'missing', path: p } : { kind: 'unsafe' };
 }

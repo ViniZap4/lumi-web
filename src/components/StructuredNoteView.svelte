@@ -191,7 +191,7 @@
   }
   function openFile(path: string, opts: { split: boolean }): void {
     if (onopenfile) return onopenfile(path, opts);
-    const n = findByPath(path);
+    const n = findByPath(path.replace(/#.*$/, ''));
     if (n) void notes.select(n.id);
   }
 </script>

@@ -4,7 +4,8 @@ import { FileStore, fileErrorText, withSuffix, safeFileName, pastedName, nameFor
 import { hydrateFiles, fileLabel } from './hydrate.ts';
 import { filesChanged, setFileHost, isLocalFileRef } from './host.ts';
 import { renderMarkdown } from '../markdown.ts';
-import { filePathURL, createClient, type BookFile } from '../api.ts';
+import { createClient, type BookFile } from '../api.ts';
+import { filePathURL, putFileWith } from './files-api.ts';
 
 const f = (path: string, sha = 'h-' + path, mime = 'image/png'): BookFile => ({ path, size: 10, mime, sha256: sha, updated_at: '' });
 
@@ -54,7 +55,7 @@ describe('files API wire', () => {
       calls.push({ url, init });
       return new Response('{}', { status: 201, headers: { 'Content-Type': 'application/json' } });
     }) as unknown as typeof fetch });
-    await c.putFile('v1', 'attachments/a b.png', new Blob(['x'], { type: 'image/png' }), { create: true });
+    await putFileWith(c, 'v1', 'attachments/a b.png', new Blob(['x'], { type: 'image/png' }), { create: true });
     expect(calls[0].url).toBe('https://s.test/api/vaults/v1/files/attachments/a%20b.png');
     const h = calls[0].init.headers as Record<string, string>;
     expect(h['X-Lumi-Token']).toBe('tok');
@@ -195,7 +196,8 @@ describe('editor upload: placeholder + one ranged insert', () => {
   it('the placeholder maps through edits; success is one insert at its spot; failure toasts', async () => {
     const { EditorState } = await import('@codemirror/state');
     const { EditorView } = await import('@codemirror/view');
-    const { attachmentUploads, uploadAt, pendingUploads } = await import('./editor.ts');
+    const { attachmentUploads } = await import('./editor.ts');
+    const { uploadAt, pendingUploads } = await import('./upload-run.ts');
     const { undoUnit } = await import('../undo-unit.ts');
     let release!: (p: string) => void;
     const notes: string[] = [];

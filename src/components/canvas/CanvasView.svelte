@@ -427,27 +427,21 @@
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
   }
-  /** Upload each dropped file to attachments/ and add a `file` node at
-   *  the drop point (one commit per node, CRDT §13.1). */
-  async function onFileDrop(e: DragEvent): Promise<void> {
+  /** Upload each dropped file and add a `file` node at the drop point
+   *  (one commit per node, CRDT §13.1). */
+  function onFileDrop(e: DragEvent): void {
     if (!hasFiles(e)) return;
     e.preventDefault();
     const vaultID = fileHost()?.vaultID();
     if (!editable || !vaultID) return flash(lockedMsg);
-    const files = Array.from(e.dataTransfer?.files ?? []);
     const at = worldPoint(e);
-    const store = await import('../../lib/attachments/store.ts');
-    await Promise.all(files.map(async (f, i) => {
-      const name = store.safeFileName(store.nameFor(f));
-      if (!store.ALLOWED_EXT.has(store.extOf(name))) return flash(`${name}: ${store.fileErrorText(415)}`);
-      flash(`enviando ${name}…`);
-      try {
-        const path = await store.fileStore().upload(vaultID, name, f);
-        const node: FileNode = { id: newCanvasId(), type: 'file', file: path, x: Math.round(at.x - 160 + i * 30), y: Math.round(at.y - 120 + i * 30), width: 320, height: 240 };
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    void import('../../lib/attachments/canvas-drop.ts').then((m) => m.dropOnCanvas(vaultID, files, {
+      flash,
+      add: (file, i) => {
+        const node: FileNode = { id: newCanvasId(), type: 'file', file, x: Math.round(at.x - 160 + i * 30), y: Math.round(at.y - 120 + i * 30), width: 320, height: 240 };
         if (commit(addNode(node))) select([node.id]);
-      } catch (err) {
-        flash(`${name}: ${err instanceof Error ? err.message : 'falha no envio'}`);
-      }
+      },
     }));
   }
 

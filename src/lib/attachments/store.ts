@@ -2,7 +2,8 @@
 // downloads turned into blob: URLs (LRU, revoked on eviction) and
 // uploads with name de-duplication. Contract: ATTACHMENTS.md v1.
 
-import { listFiles, getFile, putFile, type BookFile } from '../api.ts';
+import type { BookFile } from '../api.ts';
+import { listFiles, getFile, putFile } from './files-api.ts';
 import { resolveLinkPath } from '../link-resolve.ts';
 import { takeStale, filesChanged } from './host.ts';
 

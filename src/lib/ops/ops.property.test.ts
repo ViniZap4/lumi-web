@@ -11,7 +11,7 @@ import { scanMarkdown, isTask, lineAddrOf } from './markdown-ops.ts';
 import { parseKanban } from './kanban.ts';
 import { addrOf } from './board.ts';
 
-const RUNS = Number(process.env.FC_RUNS ?? 300);
+const RUNS = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FC_RUNS ?? 300);
 
 const piece = fc.constantFrom('a', 'é', '😀', ' ', '\t', '\n', '\r\n', '- [ ] ', '- [x] ', '## ', '**Complete**', '  ', '#p1', '@{2026-12-05}', '^k1', '```', '***', '%% kanban:settings', '{', '}', '"', ',');
 const text = fc.array(piece, { maxLength: 60 }).map((xs) => xs.join(''));

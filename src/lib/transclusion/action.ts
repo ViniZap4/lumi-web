@@ -4,7 +4,7 @@
 // `key` (the HTML, the host version…) re-runs the pass when it changes.
 
 import type { TranscludeHost, TNote } from './transclude.ts';
-import { hydrateAttachments } from '../attachments/host.ts';
+import { hydrateAttachments } from '../attachments/ref.ts';
 
 export interface TranscludeArg {
   host: TranscludeHost | undefined;

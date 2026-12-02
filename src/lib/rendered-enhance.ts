@@ -10,7 +10,7 @@ export interface EnhanceOptions {
 }
 
 import { enhanceMermaid } from './mermaid.ts';
-import { hydrateAttachments } from './attachments/host.ts';
+import { hydrateAttachments } from './attachments/ref.ts';
 
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 

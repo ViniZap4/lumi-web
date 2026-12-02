@@ -3,7 +3,7 @@
 // MarkdownView pass (Kanban cards, canvas nodes). Re-runs when `key`
 // changes; the hydrate chunk loads only when something is parked.
 
-import { hydrateAttachments } from './host.ts';
+import { hydrateAttachments } from './ref.ts';
 
 function run(node: HTMLElement): void {
   queueMicrotask(() => {

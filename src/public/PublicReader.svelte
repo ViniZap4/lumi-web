@@ -3,7 +3,6 @@
   // request goes through public-api.ts (no token, no cookies, no
   // Referer). Markdown is rendered by the shared sanitised renderer
   // (lib/markdown.ts, DOMPurify); canvases open read-only.
-  import { displayTarget, resolveLinkPath } from '../lib/link-resolve.ts';
   import { onMount, type Component } from 'svelte';
   import { renderBlocks } from '../lib/markdown.ts';
   import MarkdownView from '../components/MarkdownView.svelte';
@@ -37,10 +36,14 @@
   // published resolve (the book listing holds nothing else); any other
   // target is a chip without a link. Bodies are cached per updated_at.
   const bodies = new Map<string, Promise<string | null>>();
+  // The link resolver loads with the book listing (never before it is
+  // usable), so it stays out of the shared eager chunk the app shell loads.
+  let linkResolve: typeof import('../lib/link-resolve.ts') | null = null;
   const publicHost: TranscludeHost = {
     resolve: (target, from) => {
       if (!target) return from;
-      if (!book) return null;
+      if (!book || !linkResolve) return null;
+      const { resolveLinkPath, displayTarget } = linkResolve;
       // The book's link resolver (link-resolve.ts: relative, root,
       // unique file name), then the title.
       const md = book.notes.filter((n) => n.kind === 'markdown');
@@ -109,7 +112,9 @@
     window.addEventListener('popstate', onPop);
     void (async () => {
       try {
-        book = await getPublicBook(server, slug, fetchImpl);
+        const [b, lr] = await Promise.all([getPublicBook(server, slug, fetchImpl), import('../lib/link-resolve.ts')]);
+        linkResolve = lr;
+        book = b;
         document.title = book.name;
         if (currentID) await open(currentID, false);
       } catch (e) {

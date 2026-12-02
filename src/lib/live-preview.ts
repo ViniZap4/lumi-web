@@ -30,7 +30,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { renderMarkdown, parseWikiLink, wikiRaw } from './markdown.ts';
-import { hydrateAttachments, isLocalFileRef } from './attachments/host.ts';
+import { hydrateAttachments, isLocalFileRef } from './attachments/ref.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
 import { createMermaidBlock, paintMermaid, setMermaidSource } from './mermaid.ts';
 import { modName } from './platform.ts';

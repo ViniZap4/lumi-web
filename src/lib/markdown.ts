@@ -16,7 +16,7 @@
 
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
-import { isLocalFileRef } from './attachments/host.ts';
+import { isLocalFileRef } from './attachments/ref.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';

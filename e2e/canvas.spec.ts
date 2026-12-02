@@ -8,9 +8,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, seed, signIn } from './fixtures.ts';
 
-const MAPA = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/perf/fixtures/exemplos/Mapa.canvas'), 'utf8');
+const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/perf/fixtures/exemplos');
+const MAPA = fs.readFileSync(path.join(FIX, 'Mapa.canvas'), 'utf8');
 
 async function freshCanvas(page: Page): Promise<string> {
+  // The board the canvas embeds as a file node (taller than its box).
+  await page.request.post('/api/vaults/v1/notes', { data: { title: 'Projetos/Quadro do projeto', body: fs.readFileSync(path.join(FIX, 'Quadro do projeto.md'), 'utf8') } });
   const title = `Mapa ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const r = await page.request.post('/api/vaults/v1/notes', { data: { title, kind: 'canvas', body: MAPA } });
   return ((await r.json()) as { id: string }).id;

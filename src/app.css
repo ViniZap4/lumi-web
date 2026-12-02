@@ -1033,6 +1033,11 @@ img[data-lumi-src]:not([src]) {
 .md-file-missing-why { color: var(--md-marker); font-size: 0.88em; }
 a.md-embed-file:not([href]) { cursor: progress; }
 .cm-lp-file-open { margin-left: auto; color: var(--md-link); font-size: 0.9em; cursor: pointer; }
+.cm-upload-pending {
+  display: inline-block; margin: 0 0.15em; padding: 0 0.5em; border-radius: var(--radius);
+  background: var(--md-code-bg); color: var(--md-dim); font-size: 0.85em; animation: lumi-upload-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes lumi-upload-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 .md-wiki-embed:not(img) { padding: 0 0.35em; border-radius: var(--radius); background: var(--md-code-bg); color: var(--md-dim); }
 /* Editing toolbar + resize handle (lib/embed-tools.ts), only where the
    user can write. Shown on hover / keyboard focus; never moves layout. */

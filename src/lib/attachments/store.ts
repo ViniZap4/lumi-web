@@ -207,9 +207,15 @@ export function withSuffix(name: string, n: number): string {
 /** A file name safe as one path segment (path rules: no `/`, `\`, `.`,
  *  `..`, control characters, nothing under `.lumi/`). */
 export function safeFileName(name: string): string {
-  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\]/g, ' ').replace(/\s+/g, ' ').trim();
+  // `[ ] | # ^` would end or split the `![[…]]` the editor inserts.
+  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\[\]|#^]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^\.+/, '').trim();
   return s || 'arquivo';
+}
+
+/** The embed the editor inserts for an uploaded path. */
+export function embedFor(path: string): string {
+  return `![[${path}]]`;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

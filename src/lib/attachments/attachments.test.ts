@@ -190,3 +190,53 @@ describe('rendering: parked sources and the hydrate pass', () => {
     expect(fileLabel('img/Gr%C3%A1fico%201.png')).toBe('Gráfico 1.png');
   });
 });
+
+describe('editor upload: placeholder + one ranged insert', () => {
+  it('the placeholder maps through edits; success is one insert at its spot; failure toasts', async () => {
+    const { EditorState } = await import('@codemirror/state');
+    const { EditorView } = await import('@codemirror/view');
+    const { attachmentUploads, uploadAt, pendingUploads } = await import('./editor.ts');
+    const { undoUnit } = await import('../undo-unit.ts');
+    let release!: (p: string) => void;
+    const notes: string[] = [];
+    const deps = {
+      vaultID: () => 'v',
+      upload: (_v: string, _f: File, name: string) => new Promise<string>((r) => (release = (p) => r(p || 'attachments/' + name))),
+      notify: (t: string) => void notes.push(t),
+      now: () => new Date(2026, 11, 2, 10, 0, 0),
+    };
+    const view = new EditorView({ state: EditorState.create({ doc: 'abc\ndef', extensions: [attachmentUploads(deps)] }), parent: document.body });
+    const trs: Array<{ changes: string; unit: boolean }> = [];
+    const orig = view.dispatch.bind(view);
+    view.dispatch = ((...a: Parameters<typeof view.dispatch>) => {
+      const tr = view.state.update(...(a as [never]));
+      if (tr.docChanged) trs.push({ changes: JSON.stringify(tr.changes.toJSON()), unit: !!tr.annotation(undoUnit) });
+      orig(tr);
+    }) as typeof view.dispatch;
+    const file = new File(['x'], 'image.png', { type: 'image/png' });
+    const done = uploadAt(view, 4, [file], deps);
+    await new Promise((r) => setTimeout(r, 0));
+    // The placeholder is a decoration, not text.
+    expect(view.state.doc.toString()).toBe('abc\ndef');
+    expect(view.dom.querySelector('.cm-upload-pending')?.textContent).toContain('colado-20261202-100000.png');
+    // A remote / local edit before it moves it.
+    view.dispatch({ changes: { from: 0, insert: 'XY' } });
+    const at: number[] = [];
+    view.state.field(pendingUploads).between(0, view.state.doc.length, (from) => void at.push(from));
+    expect(at).toEqual([6]);
+    release('');
+    await done;
+    expect(view.state.doc.toString()).toBe('XYabc\n![[attachments/colado-20261202-100000.png]]def');
+    expect(trs.at(-1)).toEqual({ changes: JSON.stringify([6, [0, '![[attachments/colado-20261202-100000.png]]'], 3]), unit: true });
+    expect(view.state.field(pendingUploads).size).toBe(0);
+    // Failure: chip gone, toast with the reason, doc untouched.
+    const failing = { ...deps, upload: () => Promise.reject(new Error('arquivo maior que 25 MB')) };
+    await uploadAt(view, 0, [new File(['x'], 'big.mp4', { type: 'video/mp4' })], failing);
+    expect(notes.at(-1)).toBe('big.mp4: arquivo maior que 25 MB');
+    expect(view.state.field(pendingUploads).size).toBe(0);
+    // A type the server refuses never uploads.
+    await uploadAt(view, 0, [new File(['x'], 'nota.svg', { type: 'image/svg+xml' })], failing);
+    expect(notes.at(-1)).toBe('nota.svg: tipo não suportado');
+    view.destroy();
+  });
+});

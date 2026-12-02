@@ -394,6 +394,23 @@ export function addEdge(edge: CanvasEdge): CanvasOp {
   );
 }
 
+/** Several ops as ONE gesture (e.g. a node and the edge to it): the
+ *  registry calls in order, planned op after op into one transaction. */
+export function seqOps(...ops: CanvasOp[]): CanvasOp {
+  return withCalls(
+    (d) => ops.reduce((acc, o) => o(acc), d),
+    (text) => {
+      const out: CanvasOpCall[] = [];
+      for (const o of ops) {
+        const c = o.calls?.(text) ?? null;
+        if (!c) return null;
+        out.push(...c);
+      }
+      return out;
+    },
+  );
+}
+
 /** Remove nodes and every edge touching them, plus the given edges. */
 export function removeItems(nodeIDs: readonly string[], edgeIDs: readonly string[] = []): CanvasOp {
   const ns = new Set(nodeIDs);

@@ -171,8 +171,9 @@ addNote('showcase', 'Showcase.md', [
 for (let i = 0; i < 14; i++) addNote(`log-${i}`, `journal/2026-11-${String(10 + i).padStart(2, '0')}.md`, `# Day ${i + 1}\n\n## Morning\n\nWalked the ${i % 2 ? 'north' : 'south'} bank.\n\n## Afternoon\n\n- logged depth\n- **cleaned** the gauge\n\n${'A quiet paragraph about the water and the light. '.repeat(6)}\n`);
 // The owner's "Exemplos" book (batch 2026-12-02): a board with metadata
 // tokens, multi-line and transclusion cards, the canvas that shows file
-// nodes, and the notes they embed.
-{
+// nodes, and the notes they embed. MOCK_EXEMPLOS=1 (screenshots); the
+// e2e specs create their own copies, so the visual baselines keep the tree.
+if (process.env.MOCK_EXEMPLOS) {
   const ex = (f) => fs.readFileSync(path.join(here, 'fixtures/exemplos', f), 'utf8');
   addNote('quadro', 'Projetos/Quadro do projeto.md', ex('Quadro do projeto.md'), 'markdown', { 'kanban-plugin': 'board', 'lumi-wip': { Fazendo: 2, 'Revisão': 1 } });
   addNote('mapa', 'Projetos/Mapa.canvas', ex('Mapa.canvas'));

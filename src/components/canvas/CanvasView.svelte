@@ -21,12 +21,12 @@
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
   import {
-    parseCanvas, patchNodes, patchEdge, addNode, addEdge, removeItems, newCanvasId, canvasColor,
+    parseCanvas, patchNodes, patchEdge, addNode, addEdge, removeItems, newCanvasId, canvasColor, seqOps,
     type CanvasNode, type CanvasEdge, type CanvasNoteRef, type CanvasOp, type CanvasSide, type FileNode, type LinkNode, type TextNode, type GroupNode,
   } from '../../lib/canvas/canvas.ts';
   import {
     zoomAt, panBy, toWorld, toScreen, fitRect, boundsOf, wheel as wheelView, edgeGeometry, curve, sidePoint, nearestSide,
-    hitNode, readingOrder, arrowHead, contains, type Viewport, type Point,
+    hitNode, readingOrder, arrowHead, contains, snap, type Viewport, type Point,
   } from '../../lib/canvas/canvas-view.ts';
   import { CanvasKeys } from '../../lib/canvas/canvas-keys.ts';
   import { planCanvasCommit } from '../../lib/canvas/canvas-commit.ts';
@@ -132,11 +132,20 @@
   const editable = $derived(doc.editable && !invalid && !reading);
   const lockedMsg = $derived(reading ? 'Reading — press e to edit' : invalid ? 'JSON inválido: corrija no Source' : 'Read-only');
   const baseNodes = $derived(parsed.ok ? parsed.nodes : lastGood.nodes);
-  const edges = $derived(parsed.ok ? parsed.edges : lastGood.edges);
 
   // Local drafts during gestures (never written until drop).
   let draft = $state<Record<string, { x: number; y: number; width: number; height: number }>>({});
-  const nodes = $derived(baseNodes.map((n) => (draft[n.id] ? ({ ...n, ...draft[n.id] } as CanvasNode) : n)));
+  /** A text node being created (double-click, Texto, a handle dropped on
+   *  empty space) and the edge to it: local until the text is done, then
+   *  ONE commit (node + edge), one undo step. Empty text: nothing written. */
+  let pendingNode = $state<TextNode | null>(null);
+  let pendingEdge = $state<CanvasEdge | null>(null);
+  const baseEdges = $derived(parsed.ok ? parsed.edges : lastGood.edges);
+  const edges = $derived(pendingEdge ? [...baseEdges, pendingEdge] : baseEdges);
+  const nodes = $derived([
+    ...baseNodes.map((n) => (draft[n.id] ? ({ ...n, ...draft[n.id] } as CanvasNode) : n)),
+    ...(pendingNode ? [pendingNode] : []),
+  ]);
   const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
   const groups = $derived(nodes.filter((n) => n.type === 'group') as GroupNode[]);
   const cards = $derived(nodes.filter((n) => n.type !== 'group'));
@@ -302,7 +311,10 @@
     const el = root;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest?.('.cv-scrollable') && !(e.ctrlKey || e.metaKey)) return;
+      const sc = (e.target as HTMLElement).closest?.('.cv-scrollable') as HTMLElement | null;
+      // Node content scrolls inside its box when it overflows; otherwise
+      // the wheel pans the board.
+      if (sc && !(e.ctrlKey || e.metaKey) && sc.scrollHeight > sc.clientHeight + 1) return;
       e.preventDefault();
       setView(wheelView(view, e, screenPoint(e)));
     };
@@ -317,7 +329,7 @@
   const hasSelection = $derived(selected.length > 0 || !!selectedEdge);
   $effect(() => {
     // Drop ids that no longer exist (deleted remotely).
-    const ids = new Set(baseNodes.map((n) => n.id));
+    const ids = new Set(nodes.map((n) => n.id));
     if (selected.some((id) => !ids.has(id))) selected = selected.filter((id) => ids.has(id));
     if (selectedEdge && !edges.some((e) => e.id === selectedEdge)) selectedEdge = null;
   });
@@ -331,7 +343,6 @@
     | { kind: 'label'; id: string; draft: string }
     | { kind: 'edge'; id: string; draft: string };
   let editing = $state<Editing | null>(null);
-  let typingTimer: ReturnType<typeof setTimeout> | null = null;
 
   function startEdit(n: CanvasNode, isNew = false): void {
     if (!editable) return flash(lockedMsg);
@@ -344,26 +355,26 @@
     select([], e.id);
     editing = { kind: 'edge', id: e.id, draft: e.label ?? '' };
   }
-  function flushTyping(): void {
-    if (typingTimer) clearTimeout(typingTimer);
-    typingTimer = null;
-    const e = editing;
-    if (e?.kind === 'text') commit(patchNodes({ [e.id]: { text: e.draft } }));
-  }
-  function onTyping(): void {
-    // Live collaboration while typing: debounced ranged commits.
-    if (typingTimer) clearTimeout(typingTimer);
-    typingTimer = setTimeout(flushTyping, 450);
-  }
   function finishEdit(): void {
     const e = editing;
     if (!e) return;
-    if (typingTimer) clearTimeout(typingTimer);
-    typingTimer = null;
     editing = null;
     if (e.kind === 'text') {
-      if (e.isNew && !e.draft.trim()) commit(removeItems([e.id]));
-      else commit(patchNodes({ [e.id]: { text: e.draft } }));
+      // One commit per edit (Esc / click-out), never per keystroke.
+      const pn = pendingNode;
+      const pe = pendingEdge;
+      if (pn && pn.id === e.id) {
+        pendingNode = null;
+        pendingEdge = null;
+        if (e.draft.trim()) {
+          const add = addNode({ ...pn, text: e.draft });
+          commit(pe ? seqOps(add, addEdge(pe)) : add);
+        } else select([]);
+      } else {
+        const cur = byId.get(e.id);
+        if (e.isNew && !e.draft.trim()) commit(removeItems([e.id]));
+        else if (!cur || cur.type !== 'text' || (cur as TextNode).text !== e.draft) commit(patchNodes({ [e.id]: { text: e.draft } }));
+      }
     } else if (e.kind === 'label') {
       commit(patchNodes({ [e.id]: { label: e.draft.trim() || undefined } }));
     } else {
@@ -381,18 +392,91 @@
       finishEdit();
     }
   }
+  /** Marks a clipped node body (`data-clip`: a soft bottom fade) while
+   *  more content sits below its box (#11, #19). */
+  function clipFade(el: HTMLElement) {
+    const check = () => {
+      const more = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+      if (more !== el.hasAttribute('data-clip')) el.toggleAttribute('data-clip', more);
+    };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(check) : null;
+    mo?.observe(el, { childList: true, subtree: true });
+    el.addEventListener('scroll', check, { passive: true });
+    queueMicrotask(check);
+    return {
+      destroy() {
+        ro?.disconnect();
+        mo?.disconnect();
+        el.removeEventListener('scroll', check);
+      },
+    };
+  }
   function focusEl(el: HTMLInputElement | HTMLTextAreaElement): void {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }
 
   // ---- creating -----------------------------------------------------------------------------
-  function addTextAt(p: Point): void {
+  /** Grid for moves, resizes and new nodes (Alt frees them). */
+  const GRID = 20;
+  const NEW_W = 260;
+  const NEW_H = 80;
+  /** A new text node in edit mode; written once its text is done. */
+  function addTextAt(p: Point, edge: { from: string; side: CanvasSide } | null = null, centred = true): void {
     if (!editable) return flash(lockedMsg);
-    const node: TextNode = { id: newCanvasId(), type: 'text', text: '', x: Math.round(p.x - 125), y: Math.round(p.y - 30), width: 250, height: 60 };
-    if (commit(addNode(node))) {
-      select([node.id]);
-      editing = { kind: 'text', id: node.id, draft: '', isNew: true };
+    if (editing) finishEdit();
+    let x = p.x - NEW_W / 2;
+    let y = p.y - NEW_H / 2;
+    let toSide: CanvasSide = 'left';
+    if (edge && !centred) {
+      // The new node's facing side sits where the handle was dropped.
+      const opp: Record<CanvasSide, CanvasSide> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+      toSide = opp[edge.side];
+      if (edge.side === 'right') x = p.x;
+      else if (edge.side === 'left') x = p.x - NEW_W;
+      else if (edge.side === 'bottom') y = p.y;
+      else y = p.y - NEW_H;
+      if (edge.side === 'left' || edge.side === 'right') y = p.y - NEW_H / 2;
+      else x = p.x - NEW_W / 2;
+    }
+    const node: TextNode = { id: newCanvasId(), type: 'text', text: '', x: snap(x, GRID), y: snap(y, GRID), width: NEW_W, height: NEW_H };
+    pendingNode = node;
+    pendingEdge = edge ? { id: newCanvasId(), fromNode: edge.from, fromSide: edge.side, toNode: node.id, toSide } : null;
+    select([node.id]);
+    editing = { kind: 'text', id: node.id, draft: '', isNew: true };
+  }
+  function addGroupAt(p: Point): void {
+    if (!editable) return flash(lockedMsg);
+    const g: GroupNode = { id: newCanvasId(), type: 'group', label: 'Grupo', x: snap(p.x - 240, GRID), y: snap(p.y - 160, GRID), width: 480, height: 320 };
+    if (commit(addNode(g))) {
+      select([g.id]);
+      editing = { kind: 'label', id: g.id, draft: 'Grupo' };
+    }
+  }
+  let linkPrompt = $state<{ url: string; at: Point } | null>(null);
+  function addLink(): void {
+    const lp = linkPrompt;
+    linkPrompt = null;
+    if (!lp) return;
+    let u = lp.url.trim();
+    if (u && !/^[a-z]+:\/\//i.test(u)) u = 'https://' + u;
+    if (!u) return;
+    if (!safeURL(u)) return flash('Só links http(s)');
+    const node: LinkNode = { id: newCanvasId(), type: 'link', url: u, x: snap(lp.at.x - 180, GRID), y: snap(lp.at.y - 60, GRID), width: 360, height: 120 };
+    if (commit(addNode(node))) select([node.id]);
+    void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+  function onLinkKey(e: KeyboardEvent): void {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addLink();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      linkPrompt = null;
+      root?.focus();
     }
   }
   function nextSlot(wd: number): Point {
@@ -401,20 +485,22 @@
     return centerWorld();
   }
 
-  let picker = $state<{ query: string; at: Point; cursor: number } | null>(null);
+  let picker = $state<{ query: string; at: Point; cursor: number; images?: boolean } | null>(null);
   const pickList = $derived.by(() => {
     if (!picker) return [];
     const q = picker.query.trim().toLowerCase();
-    return notes.filter((n) => !q || n.path.toLowerCase().includes(q) || (n.title ?? '').toLowerCase().includes(q)).slice(0, 50);
+    const img = !!picker.images;
+    return notes.filter((n) => IMAGE.test(n.path) === img && (!q || n.path.toLowerCase().includes(q) || (n.title ?? '').toLowerCase().includes(q))).slice(0, 50);
   });
-  function openPicker(at?: Point): void {
+  function openPicker(at?: Point, images = false): void {
     if (!editable) return flash(lockedMsg);
-    picker = { query: '', at: at ?? nextSlot(400), cursor: 0 };
+    linkPrompt = null;
+    picker = { query: '', at: at ?? nextSlot(400), cursor: 0, images };
   }
   function pickNote(n: CanvasNoteRef): void {
     const at = picker?.at ?? centerWorld();
     picker = null;
-    const node: FileNode = { id: newCanvasId(), type: 'file', file: n.path, x: Math.round(at.x - 200), y: Math.round(at.y - 150), width: 400, height: 300 };
+    const node: FileNode = { id: newCanvasId(), type: 'file', file: n.path, x: snap(at.x - 200, GRID), y: snap(at.y - 150, GRID), width: 400, height: 300 };
     if (commit(addNode(node))) select([node.id]);
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
@@ -538,6 +624,7 @@
     | { kind: 'move'; start: Point; origin: Record<string, { x: number; y: number; width: number; height: number }>; moved: boolean }
     | { kind: 'resize'; id: string; start: Point; w0: number; h0: number; x0: number; y0: number }
     | { kind: 'connect'; from: string; side: CanvasSide; to: Point }
+    | { kind: 'marquee'; start: Point; to: Point; base: string[] }
     | { kind: 'pinch'; d0: number; z0: Viewport; m0: Point };
   let gesture = $state<Gesture | null>(null);
   const pointers = new Map<number, Point>();
@@ -569,6 +656,7 @@
     if (e.button !== 0 && e.button !== 1) return;
     root.setPointerCapture?.(e.pointerId);
     if (picker) picker = null;
+    if (linkPrompt) linkPrompt = null;
     if (editing) finishEdit();
 
     if (spaceDown || e.button === 1) {
@@ -610,7 +698,17 @@
       return;
     }
     if (!e.shiftKey) select([]);
+    // Edit: a drag on empty space draws a marquee (pan: space+drag, the
+    // middle button, the trackpad). Reading: it pans.
+    if (editable) {
+      const p = worldPoint(e);
+      gesture = { kind: 'marquee', start: p, to: p, base: e.shiftKey ? [...selected] : [] };
+      return;
+    }
     gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+  }
+  function marqueeRect(g: { start: Point; to: Point }) {
+    return { x: Math.min(g.start.x, g.to.x), y: Math.min(g.start.y, g.to.y), width: Math.abs(g.to.x - g.start.x), height: Math.abs(g.to.y - g.start.y) };
   }
 
   // Pan perf: pointermove can fire several times per frame; the view
@@ -667,13 +765,31 @@
       const dy = p.y - g.start.y;
       if (!g.moved && Math.hypot(dx, dy) * view.zoom < 3) return;
       g.moved = true;
+      // Snap the move by the first node's corner (the group keeps its
+      // shape); Alt frees it.
+      const first = Object.values(g.origin)[0];
+      let sdx = dx;
+      let sdy = dy;
+      if (first && !e.altKey) {
+        sdx = snap(first.x + dx, GRID) - first.x;
+        sdy = snap(first.y + dy, GRID) - first.y;
+      }
       const next: typeof draft = {};
-      for (const [id, o] of Object.entries(g.origin)) next[id] = { ...o, x: Math.round(o.x + dx), y: Math.round(o.y + dy) };
+      for (const [id, o] of Object.entries(g.origin)) next[id] = { ...o, x: Math.round(o.x + sdx), y: Math.round(o.y + sdy) };
       draft = next;
     } else if (g.kind === 'resize') {
-      draft = { [g.id]: { x: g.x0, y: g.y0, width: Math.max(80, Math.round(g.w0 + p.x - g.start.x)), height: Math.max(40, Math.round(g.h0 + p.y - g.start.y)) } };
+      const fit = (v: number, min: number) => Math.max(min, e.altKey ? Math.round(v) : snap(v, GRID));
+      draft = { [g.id]: { x: g.x0, y: g.y0, width: fit(g.w0 + p.x - g.start.x, 120), height: fit(g.h0 + p.y - g.start.y, 60) } };
     } else if (g.kind === 'connect') {
       gesture = { ...g, to: p };
+    } else if (g.kind === 'marquee') {
+      const next = { ...g, to: p };
+      gesture = next;
+      const r = marqueeRect(next);
+      if (r.width * view.zoom < 4 && r.height * view.zoom < 4) return;
+      const hit = nodes.filter((n) => n.x < r.x + r.width && n.x + n.width > r.x && n.y < r.y + r.height && n.y + n.height > r.y && !(n.type === 'group' && contains(n, r))).map((n) => n.id);
+      const ids = [...new Set([...g.base, ...hit])];
+      if (ids.length !== selected.length || ids.some((id, i) => selected[i] !== id)) select(ids);
     }
   }
 
@@ -704,6 +820,12 @@
       if (target) {
         const edge: CanvasEdge = { id: newCanvasId(), fromNode: g.from, fromSide: g.side, toNode: target.id, toSide: nearestSide(target, g.to) };
         if (commit(addEdge(edge))) select([], edge.id);
+      } else {
+        // Dropped on empty space: a new text node there plus the edge,
+        // open for typing; written together when the text is done.
+        const a = byId.get(g.from);
+        const sp = a ? sidePoint(a, g.side) : g.to;
+        if (Math.hypot(g.to.x - sp.x, g.to.y - sp.y) * view.zoom > 24) addTextAt(g.to, { from: g.from, side: g.side }, false);
       }
     }
   }
@@ -741,6 +863,20 @@
     }
     addTextAt(worldPoint(e));
   }
+
+  /** Mini bar over the one selected node: color, edit, open, delete. */
+  const miniBar = $derived.by(() => {
+    const n = selNode;
+    if (!n || !editable || gesture || editing || picker || pendingNode) return null;
+    const top = toScreen(view, { x: n.x + n.width / 2, y: n.y });
+    if (top.y < BAR_H + 44 || top.x < 0 || top.x > w) return null;
+    return { n, x: top.x, y: top.y - 10 };
+  });
+  let swatchesOpen = $state(false);
+  $effect(() => {
+    void selNode;
+    swatchesOpen = false;
+  });
 
   // ---- keyboard -------------------------------------------------------------------------------
   const keys = new CanvasKeys();
@@ -981,48 +1117,68 @@
       >
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
-            <textarea class="cv-text-edit" bind:value={editing.draft} use:focusEl oninput={onTyping} onkeydown={onEditKey} onblur={finishEdit} aria-label="Text node"></textarea>
+            <textarea class="cv-text-edit" bind:value={editing.draft} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>
+            <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:clipFade use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>
           {/if}
         {:else if n.type === 'file'}
           {@const f = (n as FileNode).file}
           {@const pv = previews[pvKey(n)]}
           <div class="cv-file-head" title={f}>
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 1.75h5.5L12.25 4.5v9.75H4z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.25 1.75V4.75h3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-            <span class="cv-file-name">{baseName(f) || '(no file)'}</span>
-            {#if (n as FileNode).subpath}<span class="cv-sub">{(n as FileNode).subpath}</span>{/if}
+            <span class="cv-file-name">{baseName(f) || '(sem arquivo)'}{#if subOf(n)}<span class="cv-sub"> › {subOf(n).replace(/^\^/, '^')}</span>{/if}</span>
           </div>
           {#if IMAGE.test(f)}
-            <div class="cv-body cv-muted">Image · {f}</div>
+            <div class="cv-body cv-muted">Imagem · {f}</div>
           {:else if /\.canvas$/i.test(f)}
             <div class="cv-body cv-muted">Canvas · {f}</div>
           {:else if pv?.state === 'ok'}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick}>{@html pv.html}</div>
+            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick} use:clipFade>{@html pv.html}</div>
           {:else if pv?.state === 'loading'}
-            <div class="cv-body cv-muted">Loading…</div>
+            <div class="cv-body cv-muted">Carregando…</div>
           {:else if (n as FileNode).subpath}
             <div class="cv-body cv-muted">não encontrado: {baseName(f)}{(n as FileNode).subpath}</div>
           {:else}
-            <div class="cv-body cv-muted">Note not found in this book.</div>
+            <div class="cv-body cv-muted">Nota não encontrada neste livro.</div>
           {/if}
         {:else if n.type === 'link'}
           {@const u = (n as LinkNode).url}
           <div class="cv-link">
             <span class="cv-link-host">{hostOf(u)}</span>
             <span class="cv-link-url">{u}</span>
-            <button class="ui-btn sm cv-link-open" type="button" onclick={() => openNode(n)} disabled={!safeURL(u)}>Open ↗</button>
+            <button class="ui-btn sm cv-link-open" type="button" onclick={() => openNode(n)} disabled={!safeURL(u)}>Abrir ↗</button>
           </div>
         {/if}
         {#if sel && editable && selected.length === 1}
-          {#each SIDES as s (s)}<div class="cv-handle cv-h-{s}" data-handle={s} title="Drag to connect"></div>{/each}
-          <div class="cv-resize" data-resize="1" title="Resize"></div>
+          {#each SIDES as s (s)}<div class="cv-handle cv-h-{s}" data-handle={s} title="Arraste para conectar (em espaço vazio cria um cartão)"></div>{/each}
+          <div class="cv-resize" data-resize="1" title="Redimensionar (Alt: sem grade)"></div>
         {/if}
       </div>
     {/each}
+    {#if gesture?.kind === 'marquee'}
+      {@const r = marqueeRect(gesture)}
+      <div class="cv-marquee" style="left: {r.x}px; top: {r.y}px; width: {r.width}px; height: {r.height}px" aria-hidden="true"></div>
+    {/if}
   </div>
+
+  {#if miniBar}
+    {@const mn = miniBar.n}
+    <div class="cv-mini cv-ui" role="toolbar" aria-label="Ações do nó" style="left: {miniBar.x}px; top: {miniBar.y}px" data-testid="canvas-mini-bar">
+      {#if swatchesOpen}
+        <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label="Sem cor" title="Sem cor (c0)"></button>
+        {#each PRESETS as p, i (p)}
+          <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={PRESET_NAMES[i]} title="{PRESET_NAMES[i]} (c{p})"></button>
+        {/each}
+      {:else}
+        <button type="button" class="cv-mini-btn" onclick={() => (swatchesOpen = true)} title="Cor (c1–c6)"><span class="cv-dot" style="--c: {colorCSS(mn.color) ?? 'transparent'}"></span>Cor</button>
+        {#if mn.type === 'text' || mn.type === 'group'}<button type="button" class="cv-mini-btn" onclick={() => startEdit(mn)} title="Editar (Enter)">Editar</button>{/if}
+        {#if mn.type === 'file' || mn.type === 'link'}<button type="button" class="cv-mini-btn" onclick={() => openNode(mn)} title="Abrir (Enter, gf)">Abrir</button>{/if}
+        <button type="button" class="cv-mini-btn danger" onclick={() => { commit(removeItems([mn.id])); select([]); flash('Nó excluído (u desfaz)'); }} title="Excluir (Delete)">Excluir</button>
+      {/if}
+    </div>
+  {/if}
 
   <header class="cv-bar cv-ui">
     <div class="cv-lead">
@@ -1076,8 +1232,8 @@
   {/if}
 
   <div class="cv-tools cv-ui" role="toolbar" aria-label="Canvas tools">
-    {#if hasSelection && editable}
-      <div class="cv-palette" role="group" aria-label="Color">
+    {#if hasSelection && editable && !miniBar}
+      <div class="cv-palette" role="group" aria-label="Cor">
         <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label="No color" title="No color (c0)"></button>
         {#each PRESETS as p, i (p)}
           <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={PRESET_NAMES[i]} title="{PRESET_NAMES[i]} (c{p})"></button>
@@ -1085,8 +1241,13 @@
       </div>
       <span class="cv-sep" aria-hidden="true"></span>
     {/if}
-    <button class="ui-btn ghost sm" type="button" onclick={() => addTextAt(nextSlot(250))} disabled={!editable} title="Add text card (a)">+ Card</button>
-    <button class="ui-btn ghost sm" type="button" onclick={() => openPicker()} disabled={!editable} title="Add note (f)">+ Note</button>
+    {#if !reading}
+      <button class="ui-btn ghost sm" type="button" onclick={() => addTextAt(centerWorld())} disabled={!editable} title="Novo cartão de texto (a, duplo clique)">Texto</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld())} disabled={!editable} title="Adicionar nota (f)">Nota…</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => { picker = null; linkPrompt = { url: '', at: centerWorld() }; }} disabled={!editable} title="Adicionar link">Link</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => addGroupAt(centerWorld())} disabled={!editable} title="Adicionar grupo">Grupo</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld(), true)} disabled={!editable} title="Adicionar imagem do livro">Imagem</button>
+    {/if}
     <span class="cv-sep" aria-hidden="true"></span>
     <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1 / 1.2), true)} aria-label="Zoom out" title="Zoom out (_ zo ⌘-)">−</button>
     <span class="cv-zoom" aria-live="polite">{zoomPct}%</span>
@@ -1094,9 +1255,16 @@
     <button class="ui-btn ghost sm" type="button" onclick={() => fitAll()} title="Fit (0 zf)">Fit</button>
   </div>
 
+  {#if linkPrompt}
+    <div class="cv-picker cv-ui" role="dialog" aria-label="Adicionar link">
+      <input class="cv-input" bind:value={linkPrompt.url} use:focusEl onkeydown={onLinkKey} placeholder="https://…" aria-label="Endereço do link" />
+      <small class="cv-muted">Enter adiciona · Esc cancela</small>
+    </div>
+  {/if}
+
   {#if picker}
-    <div class="cv-picker cv-ui" role="dialog" aria-label="Add a note to the canvas">
-      <input class="cv-input" bind:value={picker.query} use:focusEl onkeydown={onPickerKey} placeholder="Find a note…" aria-label="Find a note" />
+    <div class="cv-picker cv-ui" role="dialog" aria-label={picker.images ? 'Adicionar imagem ao canvas' : 'Adicionar nota ao canvas'}>
+      <input class="cv-input" bind:value={picker.query} use:focusEl onkeydown={onPickerKey} placeholder={picker.images ? 'Buscar imagem…' : 'Buscar nota…'} aria-label={picker.images ? 'Buscar imagem' : 'Buscar nota'} />
       <ul role="listbox">
         {#each pickList as n, i (n.path)}
           <li role="option" aria-selected={i === picker.cursor}>
@@ -1105,7 +1273,7 @@
             </button>
           </li>
         {:else}
-          <li class="cv-muted">No matching notes</li>
+          <li class="cv-muted">{picker.images ? 'Nenhuma imagem neste livro' : 'Nenhuma nota encontrada'}</li>
         {/each}
       </ul>
     </div>
@@ -1187,13 +1355,37 @@
     white-space: nowrap;
     cursor: text;
   }
-  .cv-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; cursor: inherit; }
+  /* Content never paints outside its node (#11, #19): it scrolls inside
+     the box, with a soft fade while more sits below. */
+  .cv-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; cursor: inherit; scrollbar-width: thin; }
+  .cv-body:global([data-clip]) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+  .cv-node:not(.sel):not(:hover) .cv-body { scrollbar-width: none; }
+  .cv-node:not(.sel):not(:hover) .cv-body::-webkit-scrollbar { display: none; }
+  .cv-marquee { position: absolute; border: 1px solid var(--color-primary); background: color-mix(in srgb, var(--color-primary) 10%, transparent); border-radius: 2px; pointer-events: none; }
+  .cv-mini {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius);
+    background: var(--color-overlay-bg);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-pop);
+    z-index: 4;
+    white-space: nowrap;
+  }
+  .cv-mini-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+  .cv-mini-btn:hover { background: var(--tint-active); }
+  .cv-mini-btn.danger { color: var(--color-error); }
+  .cv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); border: 1.5px solid color-mix(in srgb, var(--color-text) 30%, transparent); }
   /* Card-size prose: the shared `.lumi-prose.compact` system (app.css). */
   .cv-body.lumi-prose { max-width: none; user-select: text; }
   .cv-body :global(.md-b > :first-child) { margin-top: 0; }
   .cv-body :global(.md-b:last-child > :last-child) { margin-bottom: 0; }
   .cv-muted { color: var(--color-text-dim); font-size: var(--text-sm); }
-  .cv-embed { border-top: 1px solid var(--hairline); --prose-size: 13px; }
+  .cv-embed { --prose-size: 13px; }
   .cv-text-edit {
     flex: 1;
     width: 100%;
@@ -1211,8 +1403,9 @@
     box-sizing: border-box;
     user-select: text;
   }
-  .cv-file-head { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: var(--text-sm); font-weight: 600; color: var(--color-text); min-width: 0; }
-  .cv-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cv-file-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: var(--text-sm); font-weight: 600; color: var(--color-text); min-width: 0; border-bottom: 1px solid var(--hairline); }
+  .cv-file-head svg { flex: none; }
+  .cv-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cv-sub { color: var(--color-text-dim); font-weight: 400; }
   .cv-link { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; height: 100%; box-sizing: border-box; }
   .cv-link-host { font-weight: 600; font-size: var(--text-md); }

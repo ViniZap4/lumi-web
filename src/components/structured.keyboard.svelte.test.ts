@@ -159,12 +159,30 @@ describe('CanvasView keys', () => {
     expect(key(root, 'Escape').defaultPrevented).toBe(false);
   });
 
-  it('a adds a text node and opens the inline editor', async () => {
+  it('a adds a text node and opens the inline editor; it is written once, on Esc', async () => {
     const { doc, root } = await mountCanvas();
     key(root, 'a');
     await settle();
-    expect(root.querySelector('textarea.cv-text-edit')).not.toBeNull();
+    const ta = root.querySelector<HTMLTextAreaElement>('textarea.cv-text-edit')!;
+    expect(ta).not.toBeNull();
+    // Nothing is written while typing (one commit per edit, one undo step).
+    expect((doc.read().match(/"type":"text"/g) ?? []).length).toBe(2);
+    ta.value = 'Novo cartão';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
     expect((doc.read().match(/"type":"text"/g) ?? []).length).toBe(3);
+    expect(doc.read()).toContain('Novo cartão');
+  });
+
+  it('an empty new text node is never written', async () => {
+    const { doc, root } = await mountCanvas();
+    const before = doc.read();
+    key(root, 'a');
+    await settle();
+    root.querySelector<HTMLTextAreaElement>('textarea.cv-text-edit')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(doc.read()).toBe(before);
   });
 });
 

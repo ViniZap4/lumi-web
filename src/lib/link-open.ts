@@ -10,7 +10,8 @@
 
 import type { NoteSummary } from './types.ts';
 import { findNoteByHref, resolveNoteHref } from './links.ts';
-import { baseName, normalizePath } from './notetree.ts';
+import { normalizePath } from './notetree.ts';
+import { displayTarget, linkTargetPath, resolveLinkPath } from './link-resolve.ts';
 
 export type OpenWhere = 'current' | 'vsplit' | 'hsplit';
 
@@ -46,18 +47,17 @@ export type LinkTarget =
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 
-/** `[[Name]]` / `[[folder/Name|alias]]` / `[[Name#Heading]]` → note. */
-export function findNoteByWiki(notes: readonly NoteSummary[], raw: string): NoteSummary | null {
-  const name = raw.split('|')[0].split('#')[0].trim();
+/** `[[Name]]` / `[[folder/Name|alias]]` / `[[Name#Heading]]` → note.
+ *  Obsidian shortest-path resolution from the note at `fromPath`
+ *  (link-resolve.ts: relative, book root, unique suffix; case-sensitive
+ *  then -insensitive), then a title match as the last resort. */
+export function findNoteByWiki(notes: readonly NoteSummary[], raw: string, fromPath = ''): NoteSummary | null {
+  const name = linkTargetPath(raw);
   if (!name) return null;
-  const lower = name.toLowerCase().replace(/\.md$/i, '');
-  const path = (n: NoteSummary) => normalizePath(n.path || n.id + '.md').toLowerCase().replace(/\.md$/i, '');
-  return (
-    notes.find((n) => path(n) === lower) ??
-    notes.find((n) => (n.title ?? '').trim().toLowerCase() === lower) ??
-    notes.find((n) => baseName(path(n)) === lower) ??
-    null
-  );
+  const hit = resolveLinkPath(notes, fromPath, name);
+  if (hit) return hit;
+  const want = displayTarget(name).toLowerCase().replace(/\.md$/i, '');
+  return notes.find((n) => (n.title ?? '').trim().normalize('NFC').toLowerCase() === want) ?? null;
 }
 
 /** The note at `path` (the note a link was found in). */
@@ -80,10 +80,10 @@ export function classifyLink(notes: readonly NoteSummary[], fromPath: string, hr
   const h = (href ?? '').trim();
   if (wiki) {
     const anchor = wikiSubpath(h);
-    const name = h.split('|')[0].split('#')[0].trim();
+    const name = linkTargetPath(h);
     // `[[#Título]]`: the note the link is in (LFM 1.2).
-    const n = name ? findNoteByWiki(notes, h) : anchor ? noteAtPath(notes, fromPath) : null;
-    if (!n) return { kind: 'missing', path: h.split('|')[0].trim() };
+    const n = name ? findNoteByWiki(notes, h, fromPath) : anchor ? noteAtPath(notes, fromPath) : null;
+    if (!n) return { kind: 'missing', path: displayTarget(h) || h.split('|')[0].trim() };
     return anchor ? { kind: 'note', note: n, anchor } : { kind: 'note', note: n };
   }
   if (h.startsWith('#')) return { kind: 'anchor', id: h.slice(1) };
@@ -102,7 +102,7 @@ export function classifyLink(notes: readonly NoteSummary[], fromPath: string, hr
     return frag.trim() ? { kind: 'note', note: n, anchor: frag.trim() } : { kind: 'note', note: n };
   }
   const p = resolveNoteHref(fromPath, h);
-  return p ? { kind: 'missing', path: p } : { kind: 'unsafe' };
+  return p ? { kind: 'missing', path: p.normalize('NFC') } : { kind: 'unsafe' };
 }
 
 export interface LinkAt {

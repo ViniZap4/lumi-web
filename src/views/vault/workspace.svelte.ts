@@ -107,7 +107,7 @@ export class Workspace {
   /** Transclusion host of the open book (SPEC-LFM 1.2 §3.16). */
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
-    find: (target) => findNoteByWiki(notes.list, target),
+    find: (target, fromPath) => findNoteByWiki(notes.list, target, fromPath ?? ''),
     live: (id) => {
       const vid = vaults.selectedID;
       const s = vid ? editorPool.peek(vid, id) : null;

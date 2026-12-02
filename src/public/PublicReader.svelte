@@ -3,6 +3,7 @@
   // request goes through public-api.ts (no token, no cookies, no
   // Referer). Markdown is rendered by the shared sanitised renderer
   // (lib/markdown.ts, DOMPurify); canvases open read-only.
+  import { displayTarget, resolveLinkPath } from '../lib/link-resolve.ts';
   import { onMount, type Component } from 'svelte';
   import { renderBlocks } from '../lib/markdown.ts';
   import MarkdownView from '../components/MarkdownView.svelte';
@@ -40,12 +41,13 @@
     resolve: (target, from) => {
       if (!target) return from;
       if (!book) return null;
-      // The wikilink router's order: path, title, file name (case-insensitive).
-      const want = target.trim().toLowerCase().replace(/\.md$/i, '');
+      // The book's link resolver (link-resolve.ts: relative, root,
+      // unique file name), then the title.
       const md = book.notes.filter((n) => n.kind === 'markdown');
-      const path = (n: TNote) => n.path.toLowerCase().replace(/\.md$/i, '');
-      return md.find((n) => path(n) === want) ?? md.find((n) => (n.title ?? '').trim().toLowerCase() === want)
-        ?? md.find((n) => path(n).split('/').pop() === want) ?? null;
+      const hit = resolveLinkPath(md, from?.path ?? '', target);
+      if (hit) return hit;
+      const want = displayTarget(target).toLowerCase().replace(/\.md$/i, '');
+      return md.find((n) => (n.title ?? '').trim().normalize('NFC').toLowerCase() === want) ?? null;
     },
     load: (n) => {
       const k = `${n.id}\u0000${n.updated_at ?? ''}`;
@@ -126,7 +128,7 @@
     if (wl != null) {
       e.preventDefault();
       const name = wl.split('#')[0].trim();
-      const ref = name ? publicHost.resolve(name, null) : selfNote;
+      const ref = name ? publicHost.resolve(name, selfNote) : selfNote;
       const sub = wl.includes('#') ? wl.slice(wl.indexOf('#') + 1).trim() : '';
       if (!ref) return;
       void (ref.id === currentID ? Promise.resolve() : open(ref.id)).then(async () => {

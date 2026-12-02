@@ -406,10 +406,10 @@
           );
         },
       }),
-      noteLinkHandler.of((href, ev) => {
+      noteLinkHandler.of((href, ev, wiki = false) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
-        if (onfollow) onfollow({ href, wiki: false, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
-        else onopennote?.(href);
+        if (onfollow) onfollow({ href, wiki, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
+        else if (!wiki) onopennote?.(href);
       }),
       EditorView.domEventHandlers({
         focus: () => {

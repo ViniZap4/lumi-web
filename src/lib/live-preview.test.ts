@@ -211,4 +211,21 @@ describe('live preview: note links', () => {
     expect(opened).toEqual(['work/plan.md']);
     view.destroy();
   });
+
+  it('[[wikilinks]] draw as note links: brackets and target hidden, alias shown, Mod-click follows as wiki', () => {
+    const doc = 'a [[Texto e citações]] b [[Nota#H|apelido]] c ![[img.png]]\n\nend';
+    expect(hidden(doc, doc.length)).toEqual(['[[', ']]', '[[Nota#H|', ']]', '![[img.png]]']);
+    // The cursor line reveals the raw text.
+    expect(hidden(doc, 1)).toEqual([]);
+    const opened: Array<[string, boolean | undefined]> = [];
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdown({ base: markdownLanguage }), livePreview(), noteLinkHandler.of((h, _e, wiki) => opened.push([h, wiki]))] }),
+      parent: document.body,
+    });
+    const els = Array.from(view.contentDOM.querySelectorAll<HTMLElement>('.cm-lp-wikilink'));
+    expect(els.map((e) => [e.textContent, e.getAttribute('data-wiki-link')])).toEqual([['Texto e citações', 'Texto e citações'], ['apelido', 'Nota#H']]);
+    els[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, metaKey: true, button: 0 }));
+    expect(opened).toEqual([['Nota#H', true]]);
+    view.destroy();
+  });
 });

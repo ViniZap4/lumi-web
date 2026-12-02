@@ -1135,7 +1135,7 @@ a.md-embed-file:hover, a.md-embed-link:hover { border-color: var(--md-link); }
   text-decoration-color: var(--md-link-line);
   text-underline-offset: 0.22em;
 }
-.cm-lp-link[data-lp-href], .cm-lp-link[data-lp-note] { cursor: pointer; }
+.cm-lp-link[data-lp-href], .cm-lp-link[data-lp-note], .cm-lp-link[data-wiki-link] { cursor: pointer; }
 .cm-lp-link:hover { text-decoration-color: currentColor; }
 .cm-lp-note-link { text-decoration-style: dotted; }
 .cm-line.cm-lp-quote {

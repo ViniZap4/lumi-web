@@ -27,10 +27,24 @@ export function fileHost(): FileHost | null {
   return host;
 }
 
-/** The book's files changed (feed head moved, an upload): the next
- *  lookup refetches the list and listeners re-run the hydrate pass. */
-export function filesChanged(vaultID: string): void {
+const stalePaths = new Map<string, Set<string>>();
+
+/** The book's files changed (`/changes` file entries, an upload): the
+ *  next lookup refetches the list; elements showing one of `paths`
+ *  (put again or deleted) lose their blob so the next pass reloads them;
+ *  listeners re-run the passes. */
+export function filesChanged(vaultID: string, paths: readonly string[] = []): void {
   stale.add(vaultID);
+  if (paths.length) {
+    const set = stalePaths.get(vaultID) ?? new Set<string>();
+    for (const p of paths) set.add(p.normalize('NFC'));
+    stalePaths.set(vaultID, set);
+    if (typeof document !== 'undefined' && host?.vaultID() === vaultID) {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-lumi-path][data-lumi-state="ok"]'))) {
+        if (set.has((el.dataset.lumiPath ?? '').normalize('NFC'))) delete el.dataset.lumiState;
+      }
+    }
+  }
   for (const fn of listeners) {
     try {
       fn(vaultID);
@@ -38,6 +52,13 @@ export function filesChanged(vaultID: string): void {
       // a listener never breaks the others
     }
   }
+}
+
+/** Paths changed since the last call (the store drops their blobs). */
+export function takeStalePaths(vaultID: string): Set<string> | null {
+  const s = stalePaths.get(vaultID) ?? null;
+  stalePaths.delete(vaultID);
+  return s;
 }
 
 /** True once per `filesChanged` (the store drops its cached list). */

@@ -62,10 +62,22 @@ export interface ServerInfo {
   registration?: string | boolean;
 }
 
+/** A book file put / deleted (GET /changes `files`). */
+export interface FileChange {
+  kind: 'file';
+  path: string;
+  op: 'put' | 'delete';
+  sha256?: string;
+  size?: number;
+  seq: number;
+}
+
 // GET /api/vaults/:vault/changes?after=N. SPEC-LIVROS §3.5.
 export interface ChangesResponse {
   notes: Array<NoteSummary & { change_seq: number }>;
   deleted: Array<{ id: string; seq: number }>;
+  /** Book files (attachments, ATTACHMENTS.md amendment 2). Absent on older servers. */
+  files?: FileChange[];
   head: number;
   more: boolean;
 }

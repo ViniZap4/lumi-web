@@ -5,7 +5,7 @@
 import type { BookFile } from '../api.ts';
 import { listFiles, getFile, putFile } from './files-api.ts';
 import { resolveLinkPath } from '../link-resolve.ts';
-import { takeStale, filesChanged } from './host.ts';
+import { takeStale, takeStalePaths, filesChanged } from './host.ts';
 
 export interface FilesApi {
   listFiles(vaultID: string): Promise<BookFile[]>;
@@ -40,6 +40,7 @@ export class FileError extends Error {
 export function fileErrorText(status: number): string {
   switch (status) {
     case 0: return 'sem conexão com o servidor';
+    case 400: return 'nome de arquivo inválido';
     case 401: return 'sessão expirada';
     case 403: return 'sem permissão neste livro';
     case 404: return 'arquivo não encontrado';
@@ -48,6 +49,18 @@ export function fileErrorText(status: number): string {
     case 507: return 'servidor sem espaço';
     default: return status >= 500 ? 'erro no servidor' : `erro ${status}`;
   }
+}
+
+/** The reason of a failed upload, from the error body when it says more
+ *  (`file_too_large` + `max_bytes`, `mirror_read_only`). */
+export async function uploadErrorText(res: Response): Promise<string> {
+  type ErrBody = { error?: string; max_bytes?: number };
+  const body = (await res.json().catch(() => null)) as ErrBody | null;
+  if (res.status === 413 && typeof body?.max_bytes === 'number' && body.max_bytes > 0) {
+    return `arquivo maior que ${Math.floor(body.max_bytes / (1024 * 1024))} MB`;
+  }
+  if (res.status === 403 && body?.error === 'mirror_read_only') return 'livro somente leitura';
+  return fileErrorText(res.status);
 }
 
 const LIST_TTL_MS = 60_000;
@@ -80,6 +93,8 @@ export class FileStore {
     const cur = this.lists.get(vaultID);
     const stale = takeStale(vaultID);
     if (stale) this.failed.clear();
+    const paths = takeStalePaths(vaultID);
+    if (paths) this.dropPaths(vaultID, paths);
     if (cur && !stale && this.now() - cur.at < cur.ttl) return cur.files;
     const entry = { at: this.now(), ttl: LIST_TTL_MS, files: null as unknown as Promise<BookFile[]> };
     entry.files = this.api.listFiles(vaultID).catch((e) => {
@@ -149,6 +164,17 @@ export class FileStore {
     }
   }
 
+  /** Revoke the cached blobs of `paths` (put again or deleted). */
+  dropPaths(vaultID: string, paths: ReadonlySet<string>): void {
+    for (const [k, e] of this.blobs) {
+      const [v, p] = k.split('\u0000');
+      if (v !== vaultID || !paths.has(p.normalize('NFC'))) continue;
+      this.blobs.delete(k);
+      this.bytes -= e.size;
+      this.urls.revoke(e.url);
+    }
+  }
+
   /** Revoke every URL (sign-out, leaving the book). */
   clear(vaultID?: string): void {
     for (const [k, e] of this.blobs) {
@@ -181,7 +207,7 @@ export class FileStore {
         throw new FileError(0, fileErrorText(0));
       }
       if (res.status === 412) continue;
-      if (!res.ok) throw new FileError(res.status, fileErrorText(res.status));
+      if (!res.ok) throw new FileError(res.status, await uploadErrorText(res));
       filesChanged(vaultID);
       try {
         const j = (await res.json()) as { path?: string };

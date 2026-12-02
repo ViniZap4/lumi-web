@@ -148,9 +148,9 @@ export class Workspace {
     // the open book; a files change re-runs the passes (missing chips retry).
     setFileHost({ vaultID: () => vaults.selectedID, notePath: () => this.leafPath(this.panes.primaryLeaf) });
     this.offFiles = onFilesChanged((v) => {
-      // Only chips need a retry; loaded files keep their blob URLs and
-      // the stale list is refetched lazily by the next render.
-      if (v === vaults.selectedID && document.querySelector('.md-file-missing')) this.tx.bump();
+      // Chips retry and changed files (state reset by filesChanged) reload;
+      // other loaded files keep their blob URLs.
+      if (v === vaults.selectedID && document.querySelector('.md-file-missing, [data-lumi-src]:not([data-lumi-state])')) this.tx.bump();
     });
     this.installBookEffects();
     this.edit.install();

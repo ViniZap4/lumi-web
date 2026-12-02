@@ -80,6 +80,7 @@ function apply(el: HTMLElement, url: string, path: string): void {
     a.dataset.lumiPath = path;
   } else if (tag === 'img' || tag === 'video' || tag === 'audio' || tag === 'source') {
     target.setAttribute('src', url);
+    target.dataset.lumiPath = path;
   }
   target.dataset.lumiState = 'ok';
 }

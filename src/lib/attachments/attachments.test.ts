@@ -117,6 +117,12 @@ describe('upload naming', () => {
     const big = new FileStore(fakeApi([], { status: () => 413 }), urls());
     await expect(big.upload('v', 'a.mp4', new Blob(['x']))).rejects.toMatchObject({ status: 413, message: 'arquivo maior que 25 MB' });
     expect(fileErrorText(415)).toBe('tipo não suportado');
+    expect(fileErrorText(400)).toBe('nome de arquivo inválido');
+    const api = fakeApi([]);
+    api.putFile = async () => new Response(JSON.stringify({ error: 'file_too_large', max_bytes: 10 * 1024 * 1024 }), { status: 413, headers: { 'Content-Type': 'application/json' } });
+    await expect(new FileStore(api, urls()).upload('v', 'a.png', new Blob(['x']))).rejects.toMatchObject({ message: 'arquivo maior que 10 MB' });
+    api.putFile = async () => new Response(JSON.stringify({ error: 'mirror_read_only' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+    await expect(new FileStore(api, urls()).upload('v', 'a.png', new Blob(['x']))).rejects.toMatchObject({ message: 'livro somente leitura' });
   });
   it('names', () => {
     expect(withSuffix('foto.png', 2)).toBe('foto 2.png');
@@ -240,5 +246,40 @@ describe('editor upload: placeholder + one ranged insert', () => {
     await uploadAt(view, 0, [new File(['x'], 'nota.svg', { type: 'image/svg+xml' })], failing);
     expect(notes.at(-1)).toBe('nota.svg: tipo não suportado');
     view.destroy();
+  });
+});
+
+describe('/changes file entries', () => {
+  it('a page with only file entries and more=true advances the cursor (no stall)', async () => {
+    const { changesCursor, changedFilePaths } = await import('../feed.ts');
+    const page = { notes: [], deleted: [], files: [{ kind: 'file' as const, path: 'attachments/a.png', op: 'put' as const, sha256: 'x', seq: 41 }, { kind: 'file' as const, path: 'b.pdf', op: 'delete' as const, seq: 42 }], more: true, head: 90 };
+    expect(changesCursor(40, page)).toBe(42);
+    expect(changedFilePaths(page)).toEqual(['attachments/a.png', 'b.pdf']);
+    // Max across notes, deleted and files; the head counts on the last page.
+    expect(changesCursor(0, { notes: [{ change_seq: 5 } as never], deleted: [{ id: 'x', seq: 7 }], files: [{ kind: 'file', path: 'p', op: 'put', seq: 6 }], more: true, head: 9 })).toBe(7);
+    expect(changesCursor(0, { notes: [], deleted: [], files: [{ kind: 'file', path: 'p', op: 'put', seq: 6 }], more: false, head: 9 })).toBe(9);
+    // Older servers: no files array.
+    expect(changesCursor(3, { notes: [], deleted: [], more: false, head: 3 })).toBe(3);
+  });
+  it('a changed path drops its blob and reloads the elements showing it', async () => {
+    setFileHost({ vaultID: () => 'v', notePath: () => '' });
+    const u = urls();
+    let sha = 'one';
+    const api = fakeApi([]);
+    api.listFiles = async () => [f('attachments/a.png', sha)];
+    const s = new FileStore(api, u);
+    const root = document.createElement('div');
+    root.innerHTML = renderMarkdown('![[a.png]]');
+    document.body.append(root);
+    await hydrateFiles(root, { store: s, vaultID: 'v' });
+    const first = root.querySelector('img')!.getAttribute('src');
+    expect(root.querySelector('img')!.dataset.lumiPath).toBe('attachments/a.png');
+    sha = 'two';
+    filesChanged('v', ['attachments/a.png']);
+    expect(root.querySelector('img')!.dataset.lumiState).toBeUndefined();
+    await hydrateFiles(root, { store: s, vaultID: 'v' });
+    expect(u.revoked).toContain(first);
+    expect(root.querySelector('img')!.getAttribute('src')).not.toBe(first);
+    root.remove();
   });
 });

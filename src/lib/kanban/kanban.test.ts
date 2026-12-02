@@ -274,4 +274,14 @@ describe('kanban keys', () => {
     expect(k.feed({ key: 'r', ctrlKey: true }, at(0, 0), shape)).toEqual({ kind: 'redo' });
     expect(k.feed({ key: 'j', metaKey: true }, at(0, 0), shape)).toBeNull();
   });
+
+  it('gt toggles and md opens the due field (SPEC-KEYMAP board keys)', () => {
+    expect(k.feed({ key: 'g' }, at(0, 0), shape)).toBeNull();
+    expect(k.feed({ key: 't' }, at(0, 0), shape)).toEqual({ kind: 'toggle' });
+    expect(k.feed({ key: 'm' }, at(0, 1), shape)).toBeNull();
+    expect(k.pending).toBe('m');
+    expect(k.feed({ key: 'd' }, at(0, 1), shape)).toEqual({ kind: 'meta', field: 'due' });
+    expect(k.feed({ key: 'm' }, at(1, -1), shape)).toBeNull();
+    expect(k.pending).toBeNull();
+  });
 });

@@ -89,3 +89,24 @@ describe('canvas commits through the planners', () => {
     expect(um.undoStack.length).toBe(0);
   });
 });
+
+describe('seqOps: a node plus its edge is one commit', () => {
+  it('plans canvas.node.add then canvas.edge.add', async () => {
+    const { seqOps, addNode, addEdge, parseCanvas } = await import('./canvas.ts');
+    const { planCanvasCommit } = await import('./canvas-commit.ts');
+    const { applyTextEdits } = await import('../text-diff.ts');
+    const text = '{\n\t"nodes":[\n\t\t{"id":"a","type":"text","text":"A","x":0,"y":0,"width":250,"height":60}\n\t],\n\t"edges":[]\n}';
+    const op = seqOps(
+      addNode({ id: 'b', type: 'text', text: 'B', x: 400, y: 0, width: 260, height: 60 }),
+      addEdge({ id: 'e', fromNode: 'a', fromSide: 'right', toNode: 'b', toSide: 'left' }),
+    );
+    const plan = planCanvasCommit(text, op);
+    expect(plan.error).toBeNull();
+    expect(plan.steps).toHaveLength(2);
+    let t = text;
+    for (const s of plan.steps) t = applyTextEdits(t, s);
+    const p = parseCanvas(t);
+    expect(p.ok && p.nodes.map((n) => n.id)).toEqual(['a', 'b']);
+    expect(p.ok && p.edges.map((e) => e.id)).toEqual(['e']);
+  });
+});

@@ -5,6 +5,18 @@
 // plugin's settings block survives. Board ⇄ Source switch included.
 import type { Page } from '@playwright/test';
 import { test, expect, seed, signIn } from './fixtures.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BOARD = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/perf/fixtures/exemplos/Quadro do projeto.md'), 'utf8');
+
+/** A fresh copy of the owner's example board (the mock is shared per worker). */
+async function freshBoard(page: Page): Promise<string> {
+  const title = `Quadro ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const r = await page.request.post('/api/vaults/v1/notes', { data: { title, body: BOARD, frontmatter: { 'kanban-plugin': 'board', 'lumi-wip': { Fazendo: 2 } } } });
+  return ((await r.json()) as { id: string }).id;
+}
 
 async function noteBody(page: Page, id: string): Promise<string> {
   const r = await page.request.get(`/api/vaults/v1/notes/${id}/content`);
@@ -49,11 +61,13 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
 
   // Edit mode: add two cards.
   await page.keyboard.press('e');
+  // Quick add keeps the composer open for the next card; Esc closes it.
+  await page.keyboard.press('a');
   for (const t of ['Primeiro', 'Segundo']) {
-    await page.keyboard.press('a');
     await page.keyboard.type(t);
     await page.keyboard.press('Enter');
   }
+  await page.keyboard.press('Escape');
   await expect.poll(() => lanes(page)).toEqual([['Primeiro', 'Segundo'], [], []]);
 
   // k then L: "Primeiro" moves to Fazendo; x toggles it.
@@ -74,6 +88,7 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
 
   // Edit a card's text (Enter), then the text has it; settings survive.
   await page.keyboard.press('Enter');
+  await expect(page.getByTestId('kanban-detail-title')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' editado');
   await page.keyboard.press('Enter');
@@ -85,4 +100,139 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   await expect(page.locator('.cm-content')).toBeVisible();
   await page.getByRole('button', { name: 'Board' }).first().click();
   await expect(page.locator('.kb-lane')).toHaveCount(3);
+});
+
+// #21 (owner 2026-12-02: dragging a card "trava"): a drag must always
+// end — on a release the page never saw (the next move has no button
+// down), a window blur, Esc or pointercancel — and the press must not
+// start the browser's own text selection / native drag.
+test('a card drag always ends: missed release, blur, Esc, native drag (#21)', async ({ page }) => {
+  await seed(page, { motion: 'full' });
+  const id = await freshBoard(page);
+  await page.goto('/');
+  await signIn(page);
+  await page.goto(`/#/b/v1/n/${id}`);
+  await expect(page.locator('.kb-lane')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('e');
+  await expect(page.locator('.kb-add').first()).toBeEnabled();
+  const ghost = page.getByTestId('kanban-ghost');
+  const lane = (i: number) => page.locator('.kb-lane').nth(i);
+
+  /** Presses on a card and drags it over lane `to` (no release). */
+  async function lift(text: string, to: number): Promise<{ x: number; y: number }> {
+    const card = page.locator('.kb-card').filter({ hasText: text }).first();
+    // Wait until the card rests (no settle / FLIP in flight, no view
+    // transition over the page) and is what the pointer would hit.
+    let a = (await card.boundingBox())!;
+    await expect
+      .poll(async () => {
+        const b = (await card.boundingBox())!;
+        const still = Math.abs(b.x - a.x) < 0.5 && Math.abs(b.y - a.y) < 0.5;
+        a = b;
+        return still && (await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.kb-card'), { x: b.x + 40, y: b.y + 12 }));
+      })
+      .toBe(true);
+    const b = (await lane(to).boundingBox())!;
+    await page.mouse.move(a.x + 40, a.y + 12);
+    await page.mouse.down();
+    const x = b.x + b.width / 2;
+    const y = b.y + 60;
+    for (let i = 1; i <= 8; i++) await page.mouse.move(a.x + 40 + ((x - a.x - 40) * i) / 8, a.y + 12 + ((y - a.y - 12) * i) / 8);
+    await expect(ghost).toBeVisible();
+    return { x, y };
+  }
+
+  // The press never starts a native drag (it would swallow the release).
+  const prevented = await page.locator('.kb-card').first().evaluate((el) => {
+    const ev = new DragEvent('dragstart', { bubbles: true, cancelable: true });
+    el.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+
+  // 1. The release is lost (native drag, outside the window…): the next
+  //    move arrives with no button down and drops the card there.
+  const at = await lift('Pesquisa com usuários', 1);
+  await page.evaluate(({ x, y }) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: x, clientY: y + 4, bubbles: true }));
+  }, at);
+  await expect(ghost).toHaveCount(0);
+  await page.mouse.up();
+  await expect(lane(1).locator('.kb-card').filter({ hasText: 'Pesquisa com usuários' })).toHaveCount(1);
+  await expect(page.locator('.kb-card-ph')).toHaveCount(0);
+
+  // 2. The window loses focus mid-drag: the drag is cancelled, nothing moves.
+  await lift('Tema escuro', 2);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(ghost).toHaveCount(0);
+  await page.mouse.up();
+  await expect(lane(1).locator('.kb-card').filter({ hasText: 'Tema escuro' })).toHaveCount(1);
+
+  // 3. Esc cancels; 4. pointercancel cancels.
+  await lift('Tema escuro', 3);
+  await page.keyboard.press('Escape');
+  await expect(ghost).toHaveCount(0);
+  await page.mouse.up();
+  await lift('Tema escuro', 3);
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true })));
+  await expect(ghost).toHaveCount(0);
+  await page.mouse.up();
+  await expect(lane(1).locator('.kb-card').filter({ hasText: 'Tema escuro' })).toHaveCount(1);
+
+  // The board still answers: a real drag lands, and a click opens the card.
+  await lift('Tema escuro', 2);
+  await page.mouse.up();
+  await expect(ghost).toHaveCount(0);
+  await expect(lane(2).locator('.kb-card').filter({ hasText: 'Tema escuro' })).toHaveCount(1);
+  await page.locator('.kb-card').filter({ hasText: 'Sincronização offline' }).click();
+  await expect(page.getByTestId('kanban-card-detail')).toBeVisible();
+});
+
+test('chips, quick add and the card detail panel write card ops (batch 12-02)', async ({ page }) => {
+  await seed(page, { motion: 'reduced' });
+  const id = await freshBoard(page);
+  await page.goto('/');
+  await signIn(page);
+  await page.goto(`/#/b/v1/n/${id}`);
+  await expect(page.locator('.kb-lane')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('e');
+  await expect(page.locator('.kb-add').first()).toBeEnabled();
+
+  // Tokens render as chips; the raw tokens stay in the text only.
+  const first = page.locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' });
+  await expect(first.locator('.kb-card-body')).toHaveText('Desenhar a tela de login');
+  await expect(first.locator('.kb-chip-priority')).toHaveText('P1');
+  await expect(first.locator('.kb-chip-est')).toHaveText('3 pts');
+  await expect(page.locator('.kb-lane').nth(1).getByTestId('kanban-count')).toHaveText(/\/2$/);
+
+  // Quick add: Enter adds and keeps the composer open; Esc closes.
+  await page.locator('.kb-lane').nth(1).getByRole('button', { name: '+ Adicionar cartão' }).click();
+  const qa = page.getByTestId('kanban-quick-add');
+  await qa.fill('Um @{2026-12-20} #p3');
+  await page.keyboard.press('Enter');
+  await expect(qa).toBeFocused();
+  await qa.fill('Dois');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(qa).toHaveCount(0);
+  await expect.poll(() => noteBody(page, id)).toContain('- [ ] Um @{2026-12-20} #p3\n- [ ] Dois\n');
+
+  // Detail panel: title, priority and a tag, each one card op.
+  await page.locator('.kb-card').filter({ hasText: 'Dois' }).click();
+  const panel = page.getByTestId('kanban-card-detail');
+  await expect(panel).toBeVisible();
+  const title = page.getByTestId('kanban-detail-title');
+  await title.fill('Dois e meio');
+  await title.press('Enter');
+  await panel.getByRole('button', { name: 'P2' }).click();
+  await panel.getByLabel('Adicionar tag').fill('ui');
+  await panel.getByLabel('Adicionar tag').press('Enter');
+  await expect.poll(() => noteBody(page, id)).toContain('- [ ] Dois e meio #p2 #ui\n');
+  // One undo step per field change.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press('u');
+  await expect.poll(() => noteBody(page, id)).toContain('- [ ] Dois e meio #p2\n');
 });

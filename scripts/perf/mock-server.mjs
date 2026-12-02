@@ -169,7 +169,18 @@ addNote('showcase', 'Showcase.md', [
   '',
 ].join('\n'));
 for (let i = 0; i < 14; i++) addNote(`log-${i}`, `journal/2026-11-${String(10 + i).padStart(2, '0')}.md`, `# Day ${i + 1}\n\n## Morning\n\nWalked the ${i % 2 ? 'north' : 'south'} bank.\n\n## Afternoon\n\n- logged depth\n- **cleaned** the gauge\n\n${'A quiet paragraph about the water and the light. '.repeat(6)}\n`);
-addNote('invalid', 'invalid.canvas', '{"nodes":[{"id":"x","type":"text","text":"broken",');
+// The owner's "Exemplos" book (batch 2026-12-02): a board with metadata
+// tokens, multi-line and transclusion cards, the canvas that shows file
+// nodes, and the notes they embed. MOCK_EXEMPLOS=1 (screenshots); the
+// e2e specs create their own copies, so the visual baselines keep the tree.
+if (process.env.MOCK_EXEMPLOS) {
+  const ex = (f) => fs.readFileSync(path.join(here, 'fixtures/exemplos', f), 'utf8');
+  addNote('quadro', 'Projetos/Quadro do projeto.md', ex('Quadro do projeto.md'), 'markdown', { 'kanban-plugin': 'board', 'lumi-wip': { Fazendo: 2, 'Revisão': 1 } });
+  addNote('mapa', 'Projetos/Mapa.canvas', ex('Mapa.canvas'));
+  addNote('blocos', 'Componentes/Blocos reutilizáveis.md', ex('Blocos reutilizáveis.md'));
+  addNote('texto-citacoes', 'Formatação/Texto e citações.md', ex('Texto e citações.md'));
+}
+addNote('invalid', 'invalid.canvas','{"nodes":[{"id":"x","type":"text","text":"broken",');
 // Extra notes for a check script: MOCK_EXTRA_NOTES=<file.json> holding
 // [{ "id", "path", "body" }] (scripts/perf/no-remote-requests.mjs).
 if (process.env.MOCK_EXTRA_NOTES) {
@@ -300,6 +311,27 @@ const server = http.createServer((req, res) => {
   if (p === `/api/vaults/${VAULT}/members`) return json(res, 200, { members: [{ vault_id: VAULT, user_id: 'u1', role_id: 'r1', username: 'admin', display_name: 'Admin', role_name: 'Admin', capabilities: ADMIN_CAPS, joined_at: NOW }] });
   if (p === `/api/vaults/${VAULT}/roles`) return json(res, 200, { roles: [{ id: 'r1', vault_id: VAULT, name: 'Admin', capabilities: ADMIN_CAPS, is_seed: true }] });
   if (p === `/api/vaults/${VAULT}/changes`) return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
+  // Executor (SPEC-OPS §10), only what the board needs headless:
+  // `lane.setWip` writes the note's frontmatter `lumi-wip`.
+  if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST') {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const inp = JSON.parse(raw || '{}');
+      const results = (inp.ops || []).map((o) => {
+        const n = notes.get(o.note);
+        if (o.op !== 'lane.setWip' || !n) return { ok: false, error: { code: 'invalid_args', message_pt: 'Operação indisponível no mock.' } };
+        const w = { ...(n.frontmatter['lumi-wip'] || {}) };
+        const lane = o.args?.lane?.title ?? o.args?.lane;
+        if (o.args?.limit == null) delete w[lane];
+        else w[lane] = o.args.limit;
+        n.frontmatter = { ...n.frontmatter, 'lumi-wip': w };
+        return { ok: true };
+      });
+      json(res, 200, { results });
+    });
+    return;
+  }
   if (p === `/api/vaults/${VAULT}/notes` && req.method === 'POST') {
     let raw = '';
     req.on('data', (c) => (raw += c));
@@ -310,6 +342,8 @@ const server = http.createServer((req, res) => {
       const id = base.replace(/[^a-z0-9/-]+/gi, '-').toLowerCase();
       // Like the server: allow-listed frontmatter (`kanban-plugin`) on create.
       const fm = inp.frontmatter && typeof inp.frontmatter['kanban-plugin'] === 'string' ? { 'kanban-plugin': inp.frontmatter['kanban-plugin'] } : {};
+      // Test hook (not the server's contract): seed WIP limits.
+      if (inp.frontmatter?.['lumi-wip']) fm['lumi-wip'] = inp.frontmatter['lumi-wip'];
       addNote(id, base + (canvas ? '.canvas' : '.md'), inp.body || (canvas ? '{"nodes":[],"edges":[]}\n' : ''), canvas ? 'canvas' : 'markdown', fm);
       json(res, 201, summary(notes.get(id)));
     });

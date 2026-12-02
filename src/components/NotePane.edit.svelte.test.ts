@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+//
+// A secondary pane switched to another note while its editor was still
+// loading (owner report 2026-12-01, "o split é meio bugado, principalmente
+// quando entra no modo de edição"): the pane must not stay stuck in a
+// half-entered edit, and the old note's late session is released.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+
+vi.mock('../lib/editor-boot.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/editor-boot.ts')>();
+  return { ...actual, acquireEditorSession: vi.fn() };
+});
+vi.mock('../lib/note-content.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/note-content.ts')>();
+  return {
+    ...actual,
+    peekNote: vi.fn(() => null),
+    loadNote: vi.fn(async (vid: string, id: string) => ({
+      content: { id, vault_id: vid, path: `${id}.md`, frontmatter: {}, body: `# ${id}\n\nbody of ${id}\n` },
+      stale: false,
+    })),
+  };
+});
+vi.mock('./NoteEditor.svelte', () => ({ default: () => {} }));
+
+import NotePane from './NotePane.svelte';
+import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
+import type { EditorSession } from '../lib/editor-session.svelte.ts';
+import type { PaneLeaf } from '../lib/pane-tree.ts';
+
+let target: HTMLElement | null = null;
+let cmp: Record<string, any> | null = null;
+afterEach(() => {
+  if (cmp) unmount(cmp);
+  cmp = null;
+  target?.remove();
+  target = null;
+  vi.mocked(acquireEditorSession).mockReset();
+  vi.restoreAllMocks();
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await Promise.resolve();
+    await tick();
+  }
+  flushSync();
+}
+
+const noop = () => {};
+
+describe('NotePane: note switch while the editor loads', () => {
+  it('leaves the half-entered edit, releases the late session, and can edit the new note', async () => {
+    let resolveA!: (s: EditorSession) => void;
+    vi.mocked(acquireEditorSession).mockImplementation((_v, id) =>
+      id === 'a' ? new Promise((r) => (resolveA = r as never)) : new Promise(() => {}),
+    );
+    const release = vi.spyOn(editorPool, 'release').mockImplementation(() => {});
+    const states: { editing: boolean; title: string }[] = [];
+    const props = $state({
+      leaf: { kind: 'leaf', id: 'L2', note: 'a', view: null } as PaneLeaf,
+      vaultID: 'v1',
+      active: true,
+      onfocus: noop, onclose: noop, onfollow: noop, onlink: noop, onhover: noop, onexplore: noop,
+      onwin: noop, onpane: () => false, onpanepending: noop, onvimstate: noop,
+      onstate: (s: { editing: boolean; title: string }) => states.push(s),
+      onview: noop,
+    });
+    target = document.createElement('div');
+    document.body.appendChild(target);
+    cmp = mount(NotePane, { target, props });
+    await settle();
+
+    const first = cmp.enterEdit() as Promise<void>;
+    expect(cmp.isEditing()).toBe(true);
+    // The explorer / a link puts note b in this pane before a's editor came.
+    props.leaf = { kind: 'leaf', id: 'L2', note: 'b', view: null } as PaneLeaf;
+    await settle();
+    expect(cmp.isEditing()).toBe(false);
+
+    resolveA({ vaultID: 'v1', noteID: 'a' } as EditorSession);
+    await first;
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ noteID: 'a' }));
+
+    // Editing b works on the first try (it used to return early forever).
+    void cmp.enterEdit();
+    await settle();
+    expect(acquireEditorSession).toHaveBeenLastCalledWith('v1', 'b');
+  });
+});

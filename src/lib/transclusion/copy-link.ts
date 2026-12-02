@@ -5,7 +5,7 @@
 import type { EditorView } from '@codemirror/view';
 import { undoUnit } from '../undo-unit.ts';
 import { toasts } from '../toasts.svelte.ts';
-import { headingForLink, planBlockLink } from './block-link.ts';
+import { headingForLink, linkHeadingText, planBlockLink } from './block-link.ts';
 
 export type CopyKind = 'heading' | 'block';
 
@@ -18,6 +18,16 @@ function copy(link: string): void {
   } catch {
     fail();
   }
+}
+
+/** Copy `[[name#Título]]` (or `![[…]]`) for a heading (Live's `#`). */
+export function copyHeadingLink(name: string | null, title: string, embed: boolean): void {
+  if (!name) {
+    toasts.push('Esta nota ainda não tem nome para o link', 'warn');
+    return;
+  }
+  const t = linkHeadingText(title);
+  if (t) copy(`${embed ? '!' : ''}[[${name}#${t}]]`);
 }
 
 /** Copy the link to the caret's heading or block of the note named `name`. */

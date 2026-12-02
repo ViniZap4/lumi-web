@@ -1252,3 +1252,7 @@ a.md-tx-chip:hover { color: var(--md-link); }
 /* Live: the transclusion box is rendered prose inside a CodeMirror line. */
 .cm-lp-tx { display: block; white-space: normal; margin: 0.2em 0; cursor: default; }
 .cm-lp-tx .md-embed-note { margin: 0; }
+/* Live: the heading's `#` in the left margin copies its link (SPEC-PARTE2 §14). */
+.cm-line.cm-lp-h { position: relative; }
+.cm-line.cm-lp-h::before { content: '#'; position: absolute; left: -1.1em; width: 1em; text-align: center; font-weight: 400; color: var(--md-marker); opacity: 0; cursor: pointer; transition: opacity 120ms var(--ease); }
+.cm-line.cm-lp-h:hover::before { opacity: 1; }

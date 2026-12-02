@@ -82,6 +82,8 @@ export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent) => vo
 export interface LiveTransclusion {
   fill(card: HTMLElement): void;
   open(raw: string, e: MouseEvent): void;
+  /** The heading's `#` in the left margin: copy its link (Alt: `![[…]]`). */
+  copyHeading?(title: string, embed: boolean): void;
 }
 export const liveTransclusion = Facet.define<LiveTransclusion, LiveTransclusion | null>({ combine: (v) => v[0] ?? null });
 
@@ -1134,8 +1136,32 @@ const linkClicks = EditorView.domEventHandlers({
 // Styles live in app.css (`.cm-lp-*`), next to `.md-body`, so Live
 // Preview and the reader share one set of typographic tokens.
 
+/** A click on a Live heading's `#` (drawn in the left margin by app.css,
+ *  `.cm-lp-h::before`): copy `[[nota#Título]]`, Alt `![[…]]` (SPEC-PARTE2 §14). */
+const headingLinkClicks = EditorView.domEventHandlers({
+  mousedown(e, view) {
+    if (e.button !== 0) return false;
+    const line = (e.target as HTMLElement | null)?.closest?.('.cm-lp-h');
+    if (!line || e.clientX >= line.getBoundingClientRect().left) return false;
+    const cfg = view.state.facet(liveTransclusion);
+    if (!cfg?.copyHeading) return false;
+    let text: string;
+    try {
+      text = view.state.doc.lineAt(view.posAtDOM(line)).text;
+    } catch {
+      return false;
+    }
+    const m = /^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(text);
+    const title = (m?.[1] ?? '').trim();
+    if (!title) return false;
+    e.preventDefault();
+    cfg.copyHeading(title, e.altKey);
+    return true;
+  },
+});
+
 /** The Live Preview extension (block field + viewport plugin + click
  *  handling; styles live in app.css). */
 export function livePreview(): Extension {
-  return [blockLayerField, inlineLayer, linkClicks];
+  return [blockLayerField, inlineLayer, linkClicks, headingLinkClicks];
 }

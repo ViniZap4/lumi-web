@@ -398,6 +398,13 @@
       liveTransclusion.of({
         fill: (box) => fillLiveTransclusion(box),
         open: (raw) => onfollow?.({ href: raw, wiki: true, from: 0, to: 0 }, 'current'),
+        copyHeading: (title, embed) => {
+          const list = notes?.() ?? [];
+          const self = list.find((n) => n.id === session.noteID) ?? { id: session.noteID, path: notePath?.() ?? '' };
+          void Promise.all([import('../lib/transclusion/copy-link.ts'), import('../lib/transclusion/host.svelte.ts')]).then(([c, h]) =>
+            c.copyHeadingLink(self.path ? h.linkName(self, list) : null, title, embed),
+          );
+        },
       }),
       noteLinkHandler.of((href, ev) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).

@@ -328,6 +328,13 @@ export function editTableHeadless(vaultID: string, noteID: string, req: import('
  *  one note share one session / Y.Doc. */
 export const editorPool = new SessionPool<EditorSession>();
 
+// The reader of a note this tab edits live follows the session's text
+// on feed changes, without a /content round trip.
+notes.liveBody = (vaultID, noteID) => {
+  const s = editorPool.peek(vaultID, noteID);
+  return s && s.editable && !s.isDestroyed ? s.ytext.toString() : null;
+};
+
 /**
  * Take a reference on the note's live session, joining it when no pane
  * holds one yet. Returns a user-facing error string when the book's

@@ -70,6 +70,12 @@ class NotesStore {
   content = $state<NoteContent | null>(null);
   loadingContent = $state(false);
   contentError = $state<string | null>(null);
+  /** `updated_at` of the selected note's list entry when `content` was
+   *  loaded. A newer one (live feed) means `content` is behind. */
+  private contentVersion: string | null = null;
+  /** The text of a live session this tab holds for the note, if any
+   *  (set by editor-boot): a feed refresh then costs no round trip. */
+  liveBody: ((vaultID: string, noteID: string) => string | null) | null = null;
 
   private vaultEpoch = 0;
   private listSeq = 0;
@@ -145,6 +151,7 @@ class NotesStore {
       this.staleAt = null;
       void this.offlineHooks?.saveNotesCache(vaultID, all).catch(() => {});
       void this.offlineHooks?.onFullList(vaultID, all).catch(() => {});
+      if (this.selectedID) void this.refreshContent(this.selectedID);
       // Keep selectedID stable if the note still exists; drop it otherwise.
       if (this.selectedID && !this.list.some((n) => n.id === this.selectedID)) {
         this.selectedID = null;
@@ -229,9 +236,13 @@ class NotesStore {
     if (seeded) this.content = seed!;
     this.loadingContent = !seeded;
     try {
+      const version = this.versionOf(id);
       const content = await api.getNoteContent(vaultID, id, ctrl.signal);
       if (seq !== this.contentSeq || vaultID !== this.vaultID) return;
       this.content = content;
+      this.contentVersion = version;
+      // The feed announced a change while this fetch was in flight.
+      if (this.versionOf(id) !== version) queueMicrotask(() => void this.refreshContent(id));
     } catch (e) {
       if (seq !== this.contentSeq || vaultID !== this.vaultID || isAbort(e)) return;
       // A seeded body stays on screen when the refresh fails.
@@ -308,6 +319,7 @@ class NotesStore {
         const content = await api.getNoteContent(vaultID, updated.id, ctrl.signal);
         if (seq === this.contentSeq && epoch === this.vaultEpoch && this.selectedID === updated.id) {
           this.content = content;
+          this.contentVersion = updated.updated_at ?? null;
         }
       } catch (e) {
         if (!isAbort(e)) throw e;
@@ -375,6 +387,7 @@ class NotesStore {
     if (vaultID !== this.vaultID) return false;
     const gone = new Set(deleted.map((d) => d.id));
     const upd = new Map(changed.map((n) => [n.id, n]));
+    const sel = this.selectedID ? upd.get(this.selectedID) : undefined;
     let list = this.list.filter((n) => !gone.has(n.id)).map((n) => upd.get(n.id) ?? n);
     const known = new Set(list.map((n) => n.id));
     const fresh = changed.filter((n) => !known.has(n.id) && !gone.has(n.id));
@@ -387,8 +400,64 @@ class NotesStore {
       this.selectedID = null;
       this.content = null;
       this.loadingContent = false;
+    } else if (sel && !gone.has(sel.id)) {
+      void this.refreshContent(sel.id);
     }
     return true;
+  }
+
+  /** The list's `updated_at` for a note of the open vault. */
+  private versionOf(id: string): string | null {
+    return this.list.find((n) => n.id === id)?.updated_at ?? null;
+  }
+
+  /** True when `content` is the note's body as of its list entry (not
+   *  behind a change the feed already announced). */
+  contentCurrent(vaultID: string, id: string): boolean {
+    return (
+      this.vaultID === vaultID &&
+      this.content?.id === id &&
+      !this.contentStale &&
+      this.contentVersion === this.versionOf(id)
+    );
+  }
+
+  /**
+   * Bring the selected note's body up to date after the feed announced a
+   * change (another client, the CLI, an agent). The reader re-renders
+   * from `content`; it used to keep the body of the first load until the
+   * note was reopened. The old body stays on screen until the new one
+   * arrives (no skeleton flash). A live session in this tab is read
+   * directly; otherwise /content (the server serves the live doc).
+   */
+  async refreshContent(id: string): Promise<void> {
+    const vaultID = this.vaultID;
+    if (vaultID == null || this.selectedID !== id || this.content?.id !== id) return;
+    const version = this.versionOf(id);
+    if (version != null && version === this.contentVersion) return;
+    const live = this.liveBody?.(vaultID, id) ?? null;
+    if (live != null) {
+      if (live !== this.content.body) this.applyLocalBody(id, live);
+      this.contentVersion = version;
+      return;
+    }
+    // A fetch in flight re-checks the version when it lands.
+    if (this.contentAbort) return;
+    const seq = ++this.contentSeq;
+    const ctrl = new AbortController();
+    this.contentAbort = ctrl;
+    try {
+      const content = await api.getNoteContent(vaultID, id, ctrl.signal);
+      if (seq !== this.contentSeq || vaultID !== this.vaultID || this.selectedID !== id) return;
+      this.content = content;
+      this.contentStale = false;
+      this.contentVersion = version;
+      if (this.versionOf(id) !== version) queueMicrotask(() => void this.refreshContent(id));
+    } catch {
+      // Keep the body on screen; the next feed event retries.
+    } finally {
+      if (seq === this.contentSeq) this.contentAbort = null;
+    }
   }
 
   private abortList(): void {

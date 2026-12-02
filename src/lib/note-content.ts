@@ -45,7 +45,9 @@ export async function loadNote(vaultID: string, noteID: string, signal?: AbortSi
     return hit;
   }
   // The note open in the main reader is already loaded.
-  if (notes.vaultID === vaultID && notes.content?.id === noteID && !notes.contentStale) {
+  // Only while it is current: after a feed change it may still be the
+  // previous body (its refresh is in flight).
+  if (notes.contentCurrent(vaultID, noteID) && notes.content) {
     return remember(k, { content: notes.content, stale: false });
   }
   try {

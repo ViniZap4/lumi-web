@@ -179,8 +179,11 @@ describe('kanban properties', () => {
         const edits = planKanban(b, { type: 'moveCard', lane, card, toLane, toIndex });
         expect([0, 2]).toContain(edits.length);
         if (!edits.length) return;
-        expect(edits[0].insert).toBe('');
-        expect(edits[1].from).toBe(edits[1].to);
+        // lumi-ops/1 edits are normalised (ascending): the delete comes
+        // first only when the card moves down.
+        const del = edits.find((e) => e.insert === '');
+        const ins = edits.find((e) => e.from === e.to);
+        expect(del && ins && del !== ins).toBe(true);
         const after = parseKanban(applyTextEdits(text, edits));
         expect(cardCount(after)).toBe(cardCount(b));
         expect(cardTexts(after)).toBe(cardTexts(b));

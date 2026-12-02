@@ -3,7 +3,8 @@
 // Undo through the real NoteEditor (its extension order, keymaps, vim
 // plugin, link helper) over a real EditorSession on the fake server.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { loadTasks } from '../lib/live-preview.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import NoteEditor from './NoteEditor.svelte';
 import { EditorSession } from '../lib/editor-session.svelte.ts';
@@ -73,6 +74,8 @@ async function setup(body: string, over: Partial<EditorSettings> = {}) {
 }
 
 describe('NoteEditor undo', () => {
+  // The Live Preview checkbox plans task.toggle with a lazy chunk.
+  beforeAll(() => loadTasks());
   it('vim u / Ctrl-r (real keydown) undo and redo through the session', async () => {
     const t = await setup('one two\n');
     t.vim('<Esc>0dw');

@@ -25,8 +25,8 @@ import {
 } from './core.ts';
 import { apply, diffRange, normalize, shift, type Edit } from './edits.ts';
 import { currentMeta, findFrontmatter, validateMetaPatch, withMeta, type MetaPatch } from './meta.ts';
-import { doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
-import { appendTokenFirstLine } from './board.ts';
+import { appendTokenFirstLine, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
+
 import type { Plan } from './plan.ts';
 
 export interface MdLine extends KLine {

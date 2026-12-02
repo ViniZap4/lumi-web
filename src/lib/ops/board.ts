@@ -35,7 +35,7 @@ import {
   type Lane,
 } from './kanban.ts';
 import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
-import { appendPoint, decodeMetaChange, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText, type CardMeta } from './tokens.ts';
+import { appendTokenFirstLine, decodeMetaChange, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText, type CardMeta } from './tokens.ts';
 import type { Plan } from './plan.ts';
 
 /** A card address (SPEC-OPS §5.1). `at` is a live-client extension: the
@@ -243,15 +243,6 @@ export function newCardAddr(lane: string, body: string, index: number): CardAddr
 function laneIndexAfter(lane: Lane, index: number, skip: Card | null): number {
   const n = lane.cards.filter((c) => c !== skip).length;
   return Math.max(0, Math.min(index, n));
-}
-
-/** Adds a token at the append point of a body's first line. */
-export function appendTokenFirstLine(body: string, tok: string): string {
-  const nl = body.indexOf('\n');
-  let first = nl < 0 ? body : body.slice(0, nl);
-  const p = appendPoint(first);
-  first = first.slice(0, p) + (p === 0 ? '' : ' ') + tok + first.slice(p);
-  return nl < 0 ? first : first + '\n' + body.slice(nl + 1);
 }
 
 export function planCardAdd(text: string, raw: unknown, ctx: PlanCtx): Plan {

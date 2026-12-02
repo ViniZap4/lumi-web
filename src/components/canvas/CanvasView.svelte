@@ -9,10 +9,11 @@
   //
   // Rendering is derived from the CURRENT text. Gestures keep a local
   // draft (positions/sizes) and commit once on drop; every commit
-  // re-parses the current text, applies a pure op and writes ONE
-  // minimal ranged edit in the file's own JSON style (canvas.ts
-  // commitCanvas). Selection is by node/edge id, so remote edits never
-  // drop it.
+  // plans the gesture's registry ops (canvas.node.update, …) with the
+  // lumi-ops/1 planners against the current text and writes the minimal
+  // ranged edits, in the file's own JSON style, in ONE transaction
+  // (canvas-commit.ts). Selection is by node/edge id, so remote edits
+  // never drop it.
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
@@ -20,7 +21,7 @@
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
   import {
-    parseCanvas, commitCanvas, patchNodes, patchEdge, addNode, addEdge, removeItems, newCanvasId, canvasColor,
+    parseCanvas, patchNodes, patchEdge, addNode, addEdge, removeItems, newCanvasId, canvasColor,
     type CanvasNode, type CanvasEdge, type CanvasNoteRef, type CanvasOp, type CanvasSide, type FileNode, type LinkNode, type TextNode, type GroupNode,
   } from '../../lib/canvas/canvas.ts';
   import {
@@ -28,8 +29,9 @@
     hitNode, readingOrder, arrowHead, contains, type Viewport, type Point,
   } from '../../lib/canvas/canvas-view.ts';
   import { CanvasKeys } from '../../lib/canvas/canvas-keys.ts';
+  import { planCanvasCommit } from '../../lib/canvas/canvas-commit.ts';
   import { splitJsonDocuments, newerDocument, keepDocumentText } from '../../lib/canvas/canvas-recover.ts';
-  import { applyTextEdits, diffRange } from '../../lib/text-diff.ts';
+  import { diffRange } from '../../lib/text-diff.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
@@ -154,23 +156,24 @@
   }
 
   const MAX_BYTES = 4 * 1024 * 1024;
+  /** Plans `op` with the lumi-ops/1 planners against the CURRENT text
+   *  and applies every step in one transaction (canvas-commit.ts). */
   function commit(op: CanvasOp): boolean {
     if (!editable) {
       flash(lockedMsg);
       return false;
     }
     const cur = doc.read();
-    const edits = commitCanvas(cur, op);
+    const plan = planCanvasCommit(cur, op);
+    if (plan.error) console.warn('canvas: op not applied', plan.error.code, plan.error.message);
     // Server limit: 4 MiB of UTF-8 per file.
-    if (edits.length && cur.length + edits.reduce((n, e) => n + e.insert.length, 0) > 1_000_000) {
-      const next = applyTextEdits(cur, edits);
-      if (new TextEncoder().encode(next).length > MAX_BYTES) {
-        flash('Canvas too large (4 MiB limit)');
-        return false;
-      }
+    if (plan.steps.length && plan.text.length > 1_000_000 && new TextEncoder().encode(plan.text).length > MAX_BYTES) {
+      flash('Canvas too large (4 MiB limit)');
+      return false;
     }
-    if (edits.length) doc.apply(edits);
-    return edits.length > 0;
+    if (plan.steps.length === 1) doc.apply(plan.steps[0]);
+    else if (plan.steps.length) doc.applySeq(plan.steps);
+    return plan.steps.length > 0;
   }
 
   // ---- viewport ---------------------------------------------------------------------

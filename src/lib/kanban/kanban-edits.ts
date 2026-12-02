@@ -1,14 +1,24 @@
 // Kanban edit planner: board operations → minimal ranged text edits.
 //
-// Pure: takes a parsed board (kanban.ts) and an operation, returns
-// disjoint TextEdits in the coordinates of `board.text`. The caller
-// applies them right to left in ONE transaction (LiveText.apply), so a
-// move is a delete plus an insert in the same Yjs transaction
-// (SPEC-PARTE2 §5). Nothing outside the touched card/lane changes, so
-// the settings block and unknown content survive byte for byte.
+// Since lumi-ops/1 (SPEC-OPS §11) this is a thin adapter: a view
+// operation becomes a registry op (`card.move`, `lane.rename`, …) and
+// the shared planner (lib/ops, the port of lumi-spec go/ops) plans it,
+// so the board, the executor, the TUI and the Mac write the same bytes.
+// The view addresses cards by live position (lane index, card index):
+// the adapter turns that into a card address pinned to the card's
+// offset (`at`, a live-client extension of §5.1), and a lane into
+// {title, i}. A failed plan (empty text, stale target) yields no edits.
+//
+// The caller applies the edits right to left in ONE transaction
+// (LiveText.apply, origin `lumi:op`), so a move is a delete plus an
+// insert in the same Yjs transaction and one undo step.
 
-import { cardLines, type KanbanBoard, type KanbanCard, type KanbanLane } from './kanban.ts';
-import { diffRange, type TextEdit } from '../text-diff.ts';
+import type { KanbanBoard } from './kanban.ts';
+import type { TextEdit } from '../text-diff.ts';
+import { runOp } from '../ops/run.ts';
+import { parseKanban as parseOpsBoard } from '../ops/kanban.ts';
+import { addrOf } from '../ops/board.ts';
+import type { Ctx } from '../ops/core.ts';
 
 export type KanbanOp =
   | { type: 'addCard'; lane: number; index: number; text: string; checked?: boolean }
@@ -23,179 +33,68 @@ export type KanbanOp =
   /** `toIndex` counts positions with the lane removed. */
   | { type: 'moveLane'; lane: number; toIndex: number };
 
-function oneLine(s: string): string {
-  return s.replace(/[\r\n]+/g, ' ').trim();
+/** A registry op call. */
+export interface KanbanOpCall {
+  op: string;
+  args: Record<string, unknown>;
 }
 
-/** Card lines without their trailing line break. */
-function cardBody(board: KanbanBoard, c: KanbanCard): string {
-  return board.text.slice(c.start, c.textEnd);
-}
-
-/** Range that removes a card, line break included (EOF cards eat the previous break). */
-function cardDeleteRange(board: KanbanBoard, c: KanbanCard): { from: number; to: number } {
-  if (c.end > c.textEnd) return { from: c.start, to: c.end };
-  const t = board.text;
-  let from = c.start;
-  if (from > 0 && t[from - 1] === '\n') from -= from > 1 && t[from - 2] === '\r' ? 2 : 1;
-  return { from, to: c.end };
-}
-
-/**
- * Where a card line goes for (lane, index). `skip` is ignored when
- * counting (the card being moved). Returns the offset and the text to
- * wrap the card body with.
- */
-function cardInsertion(
-  board: KanbanBoard,
-  lane: KanbanLane,
-  index: number,
-  skip: KanbanCard | null,
-): { at: number; before: string; after: string } {
-  const eol = board.eol;
-  const t = board.text;
-  const list = lane.cards.filter((c) => c !== skip);
-  const i = Math.max(0, Math.min(index, list.length));
-  if (i < list.length) return { at: list[i].start, before: '', after: eol };
-  if (list.length) {
-    const last = list[list.length - 1];
-    if (last.end > last.textEnd) return { at: last.end, before: '', after: eol };
-    return { at: last.end, before: eol, after: '' };
-  }
-  // Empty lane: after the heading, one blank line and the **Complete** flag.
-  let at = lane.headingEnd;
-  if (at === lane.start || (at === t.length && !t.endsWith('\n'))) {
-    // Heading is the last line, without a break.
-    return { at: t.length, before: eol + eol, after: '' };
-  }
-  const lineAt = (p: number) => {
-    const nl = t.indexOf('\n', p);
-    const end = nl < 0 ? t.length : nl + 1;
-    return { s: t.slice(p, nl < 0 ? t.length : nl).replace(/\r$/, ''), end };
+/** The registry op for a view operation on `text`, or null when its
+ *  lane/card does not exist. */
+export function kanbanOpCall(text: string, op: KanbanOp): KanbanOpCall | null {
+  const b = parseOpsBoard(text);
+  const laneRef = (i: number) => {
+    const l = b.lanes[i];
+    return l ? { title: l.title, i: l.index } : null;
   };
-  let blank = false;
-  if (at < lane.end) {
-    const l = lineAt(at);
-    if (/^[ \t]*$/.test(l.s)) {
-      blank = true;
-      at = l.end;
-    }
-  }
-  if (at < lane.end) {
-    const l = lineAt(at);
-    if (/^\*\*Complete\*\*[ \t]*$/.test(l.s)) at = l.end;
-  }
-  // Indented lines with no card above them (and blank lines before
-  // more of them) would become the new card's continuation lines,
-  // changing its text. Land after them (found by the fast-check
-  // property tests).
-  for (let p = at; p < lane.end; ) {
-    const l = lineAt(p);
-    if (/^[ \t]+\S/.test(l.s)) {
-      at = l.end;
-      blank = true;
-    } else if (!/^[ \t]*$/.test(l.s)) break;
-    p = l.end;
-  }
-  const atEOFNoBreak = at === t.length && t.length > 0 && !t.endsWith('\n');
-  return { at, before: (atEOFNoBreak ? eol : '') + (blank ? '' : eol), after: atEOFNoBreak ? '' : eol };
-}
-
-/** Where a lane goes for `index` (with `skip` removed). */
-function laneInsertion(board: KanbanBoard, index: number, skip: KanbanLane | null): { at: number; prefix: string } {
-  const list = board.lanes.filter((l) => l !== skip);
-  const i = Math.max(0, Math.min(index, list.length));
-  if (i < list.length) return { at: list[i].start, prefix: '' };
-  const at = list.length ? list[list.length - 1].end : board.preambleEnd;
-  const before = board.text.slice(0, at);
-  const eol = board.eol;
-  const prefix = before === '' || before.endsWith(eol + eol) ? '' : before.endsWith('\n') ? eol : eol + eol;
-  return { at, prefix };
-}
-
-/** Lane text normalized to end with a blank line (for re-insertion). */
-function laneBlock(board: KanbanBoard, lane: KanbanLane): string {
-  const eol = board.eol;
-  let raw = board.text.slice(lane.start, lane.end);
-  if (!raw.endsWith('\n')) raw += eol;
-  if (!raw.endsWith(eol + eol)) raw += eol;
-  return raw;
-}
-
-export function planKanban(board: KanbanBoard, op: KanbanOp): TextEdit[] {
-  const lane = 'lane' in op ? board.lanes[op.lane] : undefined;
-  const card = lane && 'card' in op ? lane.cards[op.card] : undefined;
-  const eol = board.eol;
-
+  const cardRef = (lane: number, card: number) => {
+    const c = b.lanes[lane]?.cards[card];
+    return c ? { ...addrOf(b, c), at: c.start } : null;
+  };
   switch (op.type) {
     case 'addCard': {
-      if (!lane) return [];
-      const ins = cardInsertion(board, lane, op.index, null);
-      const body = cardLines(op.text.trimEnd(), !!op.checked, board.marker, board.indent, eol);
-      return [{ from: ins.at, to: ins.at, insert: ins.before + body + ins.after }];
+      const lane = laneRef(op.lane);
+      return lane ? { op: 'card.add', args: { lane, text: op.text, index: op.index, ...(op.checked ? { checked: true } : {}) } } : null;
     }
     case 'editCard': {
-      if (!card) return [];
-      const [first, ...rest] = op.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
-      const ind = card.indent || board.indent;
-      const next = [first, ...rest.map((r) => (r === '' ? ind : ind + r))].join(eol);
-      const e = diffRange(board.text.slice(card.textStart, card.textEnd), next, card.textStart);
-      return e ? [e] : [];
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'card.edit', args: { card, text: op.text } } : null;
     }
     case 'toggleCard': {
-      if (!card) return [];
-      if (card.hasCheckbox) {
-        return [{ from: card.checkOffset, to: card.checkOffset + 1, insert: card.checked ? ' ' : 'x' }];
-      }
-      return [{ from: card.textStart, to: card.textStart, insert: '[x] ' }];
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'card.toggle', args: { card } } : null;
     }
     case 'deleteCard': {
-      if (!card) return [];
-      const r = cardDeleteRange(board, card);
-      return [{ from: r.from, to: r.to, insert: '' }];
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'card.delete', args: { card } } : null;
     }
     case 'moveCard': {
-      const to = board.lanes[op.toLane];
-      if (!card || !lane || !to) return [];
-      if (op.toLane === op.lane && op.toIndex === op.card) return [];
-      const ins = cardInsertion(board, to, op.toIndex, card);
-      const del = cardDeleteRange(board, card);
-      // Same place after all (adjacent slot in the same lane).
-      if (to === lane && ins.at >= del.from && ins.at <= del.to) return [];
-      return [
-        { from: del.from, to: del.to, insert: '' },
-        { from: ins.at, to: ins.at, insert: ins.before + cardBody(board, card) + ins.after },
-      ];
+      const card = cardRef(op.lane, op.card);
+      const to = laneRef(op.toLane);
+      return card && to ? { op: 'card.move', args: { card, to_lane: to, to_index: op.toIndex } } : null;
     }
-    case 'addLane': {
-      const title = oneLine(op.title);
-      const ins = laneInsertion(board, op.index, null);
-      const tail = ins.at < board.text.length ? eol + eol + eol : eol + eol;
-      return [{ from: ins.at, to: ins.at, insert: ins.prefix + `## ${title}` + tail }];
-    }
+    case 'addLane':
+      return { op: 'lane.add', args: { title: op.title, index: op.index } };
     case 'renameLane': {
-      if (!lane) return [];
-      const title = oneLine(op.title);
-      if (lane.title === '' && lane.titleStart === lane.titleEnd) {
-        // `##` with no text: add the separating space too.
-        return [{ from: lane.titleStart, to: lane.titleEnd, insert: title ? ' ' + title : '' }];
-      }
-      const e = diffRange(lane.title, title, lane.titleStart);
-      return e ? [e] : [];
+      const lane = laneRef(op.lane);
+      return lane ? { op: 'lane.rename', args: { lane, title: op.title } } : null;
     }
     case 'deleteLane': {
-      if (!lane) return [];
-      return [{ from: lane.start, to: lane.end, insert: '' }];
+      const lane = laneRef(op.lane);
+      return lane ? { op: 'lane.delete', args: { lane } } : null;
     }
     case 'moveLane': {
-      if (!lane) return [];
-      if (op.toIndex === op.lane) return [];
-      const ins = laneInsertion(board, op.toIndex, lane);
-      if (ins.at === lane.start) return [];
-      return [
-        { from: lane.start, to: lane.end, insert: '' },
-        { from: ins.at, to: ins.at, insert: ins.prefix + laneBlock(board, lane) },
-      ];
+      const lane = laneRef(op.lane);
+      return lane ? { op: 'lane.move', args: { lane, to_index: op.toIndex } } : null;
     }
   }
+}
+
+/** The planner's edits for `op` on the board's text ([] when the op does
+ *  not apply). `ctx` carries the note's frontmatter (sprint stamps). */
+export function planKanban(board: KanbanBoard, op: KanbanOp, ctx: Ctx = {}): TextEdit[] {
+  const call = kanbanOpCall(board.text, op);
+  if (!call) return [];
+  const r = runOp(call.op, board.text, call.args, { kind: 'board', ...ctx });
+  return r.ok ? r.out.edits : [];
 }

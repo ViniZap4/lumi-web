@@ -272,7 +272,25 @@ export function parseCanvas(text: string): CanvasParse {
 
 // ---- ops -------------------------------------------------------------------------
 
-export type CanvasOp = (d: CanvasData) => CanvasData;
+/** A registry op (lumi-ops/1) a CanvasOp stands for. */
+export interface CanvasOpCall {
+  op: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * A model transform. The builders below also say which registry ops they
+ * are (`calls`, SPEC-OPS §7.6): the canvas view plans those with the
+ * shared planners (canvas-commit.ts) so every client writes the same
+ * bytes; the transform itself stays for previews, tests and the edits
+ * lumi-ops/1 has no op for (`patchEdge`). `calls` returns null when the
+ * transform cannot be expressed as registry ops.
+ */
+export type CanvasOp = ((d: CanvasData) => CanvasData) & { calls?: (text: string) => CanvasOpCall[] | null };
+
+function withCalls(fn: (d: CanvasData) => CanvasData, calls: (text: string) => CanvasOpCall[] | null): CanvasOp {
+  return Object.assign(fn, { calls });
+}
 
 /** 16 hex chars, as Obsidian generates. */
 export function newCanvasId(rand: () => number = Math.random): string {
@@ -285,62 +303,125 @@ function idOf(x: unknown): string | null {
   return isObj(x) && typeof x.id === 'string' ? x.id : null;
 }
 
+/** Node keys canvas.node.update can set (geometry, content, color). */
+const NODE_SET_KEYS = new Set(['text', 'file', 'subpath', 'url', 'label', 'background', 'backgroundStyle', 'x', 'y', 'width', 'height', 'color']);
+
 /** Patch nodes by id (keys keep their position; new keys append; `undefined` deletes). */
 export function patchNodes(patches: Record<string, Record<string, unknown>>): CanvasOp {
-  return (d) => ({
-    ...d,
-    nodes: d.nodes.map((n) => {
-      const id = idOf(n);
-      const p = id ? patches[id] : undefined;
-      if (!p || !isObj(n)) return n;
-      const out: Json = { ...n };
-      for (const [k, v] of Object.entries(p)) {
-        if (v === undefined) delete out[k];
-        else out[k] = typeof v === 'number' && ['x', 'y', 'width', 'height'].includes(k) ? Math.round(v) : v;
-      }
-      return out;
+  return withCalls(
+    (d) => ({
+      ...d,
+      nodes: d.nodes.map((n) => {
+        const id = idOf(n);
+        const p = id ? patches[id] : undefined;
+        if (!p || !isObj(n)) return n;
+        const out: Json = { ...n };
+        for (const [k, v] of Object.entries(p)) {
+          if (v === undefined) delete out[k];
+          else out[k] = typeof v === 'number' && ['x', 'y', 'width', 'height'].includes(k) ? Math.round(v) : v;
+        }
+        return out;
+      }),
     }),
-  });
+    () => {
+      const calls: CanvasOpCall[] = [];
+      for (const [id, p] of Object.entries(patches)) {
+        const set: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(p)) {
+          if (!NODE_SET_KEYS.has(k)) return null;
+          set[k] = v === undefined ? null : v;
+        }
+        if (Object.keys(set).length) calls.push({ op: 'canvas.node.update', args: { id, set } });
+      }
+      return calls;
+    },
+  );
 }
 
 export function patchEdge(id: string, patch: Record<string, unknown>): CanvasOp {
-  return (d) => ({
-    ...d,
-    edges: d.edges.map((e) => {
-      if (idOf(e) !== id || !isObj(e)) return e;
-      const out: Json = { ...e };
-      for (const [k, v] of Object.entries(patch)) {
-        if (v === undefined) delete out[k];
-        else out[k] = v;
-      }
-      return out;
+  // lumi-ops/1 has no canvas.edge.update: no registry calls.
+  return withCalls(
+    (d) => ({
+      ...d,
+      edges: d.edges.map((e) => {
+        if (idOf(e) !== id || !isObj(e)) return e;
+        const out: Json = { ...e };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === undefined) delete out[k];
+          else out[k] = v;
+        }
+        return out;
+      }),
     }),
-  });
+    () => null,
+  );
 }
+
+/** Node keys canvas.node.add takes. */
+const NODE_ADD_KEYS = ['id', 'type', 'text', 'file', 'subpath', 'url', 'label', 'background', 'backgroundStyle', 'x', 'y', 'width', 'height', 'color'];
 
 /** Append a node (top of z order); groups go to the bottom so they stay behind. */
 export function addNode(node: CanvasNode): CanvasOp {
   const n = { ...node, x: Math.round(node.x), y: Math.round(node.y), width: Math.round(node.width), height: Math.round(node.height) };
-  return (d) => ({ ...d, nodes: node.type === 'group' ? [n, ...d.nodes] : [...d.nodes, n] });
+  return withCalls(
+    (d) => ({ ...d, nodes: node.type === 'group' ? [n, ...d.nodes] : [...d.nodes, n] }),
+    () => {
+      const args: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (v === undefined) continue;
+        if (!NODE_ADD_KEYS.includes(k)) return null;
+        args[k] = v;
+      }
+      return [{ op: 'canvas.node.add', args }];
+    },
+  );
 }
 
+const EDGE_ARG: Record<string, string> = { id: 'id', fromNode: 'from', toNode: 'to', fromSide: 'from_side', toSide: 'to_side', toEnd: 'to_end', label: 'label', color: 'color' };
+
 export function addEdge(edge: CanvasEdge): CanvasOp {
-  return (d) => ({ ...d, edges: [...d.edges, edge] });
+  return withCalls(
+    (d) => ({ ...d, edges: [...d.edges, edge] }),
+    () => {
+      const args: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(edge)) {
+        if (v === undefined) continue;
+        if (!Object.prototype.hasOwnProperty.call(EDGE_ARG, k) || typeof v !== 'string') return null;
+        args[EDGE_ARG[k]] = v;
+      }
+      return [{ op: 'canvas.edge.add', args }];
+    },
+  );
 }
 
 /** Remove nodes and every edge touching them, plus the given edges. */
 export function removeItems(nodeIDs: readonly string[], edgeIDs: readonly string[] = []): CanvasOp {
   const ns = new Set(nodeIDs);
   const es = new Set(edgeIDs);
-  return (d) => ({
-    ...d,
-    nodes: d.nodes.filter((n) => !ns.has(idOf(n) ?? '')),
-    edges: d.edges.filter((e) => {
-      if (es.has(idOf(e) ?? '')) return false;
-      if (!isObj(e)) return true;
-      return !ns.has(e.fromNode as string) && !ns.has(e.toNode as string);
+  return withCalls(
+    (d) => ({
+      ...d,
+      nodes: d.nodes.filter((n) => !ns.has(idOf(n) ?? '')),
+      edges: d.edges.filter((e) => {
+        if (es.has(idOf(e) ?? '')) return false;
+        if (!isObj(e)) return true;
+        return !ns.has(e.fromNode as string) && !ns.has(e.toNode as string);
+      }),
     }),
-  });
+    (text) => {
+      const p = parseCanvas(text);
+      if (!p.ok) return null;
+      const calls: CanvasOpCall[] = [];
+      if (ns.size) calls.push({ op: 'canvas.node.remove', args: { ids: [...ns] } });
+      // Edges touching a removed node go with it (canvas.node.remove).
+      const rest = [...es].filter((id) => {
+        const e = p.data.edges.find((x) => idOf(x) === id);
+        return isObj(e) && !ns.has(e.fromNode as string) && !ns.has(e.toNode as string);
+      });
+      if (rest.length) calls.push({ op: 'canvas.edge.remove', args: { ids: rest } });
+      return calls;
+    },
+  );
 }
 
 /**

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -12,6 +12,7 @@ import {
   taskToggleChange,
   noteHref,
   noteLinkHandler,
+  loadTasks,
   type LPSpec,
 } from './live-preview.ts';
 
@@ -153,6 +154,8 @@ describe('URL safety', () => {
 });
 
 describe('checkbox widget → Y.Text', () => {
+  // The task.toggle planner is a lazy chunk: load it before clicking.
+  beforeAll(() => loadTasks());
   it('clicking a checkbox emits a 1-char ranged delta on the Y.Text', async () => {
     const Y = await import('yjs');
     const { yCollab } = await import('y-codemirror.next');

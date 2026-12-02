@@ -30,14 +30,19 @@
   const previewBlocks = $derived(notes.content ? renderBlocks(notes.content.body ?? '', { cache: docCache }) : []);
   const ownsEdge = $derived(!pn.multi || pn.activeLeafId === pn.primaryLeaf);
 
-  /** Split preview: the editor owns the doc — dispatch the 1-char
-   *  change through CodeMirror (y-codemirror turns it into a ranged
-   *  Y.Text op). */
-  function toggleTaskInEditor(index: number): void {
+  /** Split preview: the editor owns the doc — plan `task.toggle` (lib/ops,
+   *  lazy) and dispatch its edits through CodeMirror (y-codemirror turns
+   *  them into ranged Y.Text ops; one undo unit). A task the planners do
+   *  not see (inside a quote) keeps the 1-char change. */
+  async function toggleTaskInEditor(index: number): Promise<void> {
+    const { taskToggleEditsAt } = await import('../../lib/ops/tasks.ts');
     const v = ed.editorRef?.editorView();
     if (!v) return;
-    const ch = taskToggle(v.state.doc.toString(), index);
-    if (ch) v.dispatch({ changes: ch, userEvent: 'input.toggle-task' });
+    const text = v.state.doc.toString();
+    const ch = taskToggle(text, index);
+    if (!ch) return;
+    const changes = taskToggleEditsAt(text, ch.from) ?? ch;
+    v.dispatch({ changes, userEvent: 'input.toggle-task' });
   }
 
   /** Split preview embed toolbar: one ranged change of the parameter

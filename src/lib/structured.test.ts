@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as Y from 'yjs';
-import { yLiveText, ORIGIN_STRUCTURED } from './live-text-y.ts';
+import { yLiveText, ORIGIN_OP } from './live-text-y.ts';
 import { memoryLiveText } from './live-text.ts';
 import { noteViewKind } from './note-kind.ts';
 import { parseKanban } from './kanban/kanban.ts';
@@ -38,7 +38,7 @@ describe('yLiveText', () => {
     doc.on('update', (u: Uint8Array) => updates.push(u));
     lt.apply(planKanban(parseKanban(lt.read()), { type: 'moveCard', lane: 0, card: 0, toLane: 1, toIndex: 1 }));
     expect(txs).toHaveLength(1);
-    expect(txs[0].origin).toBe(ORIGIN_STRUCTURED);
+    expect(txs[0].origin).toBe(ORIGIN_OP);
     expect(updates).toHaveLength(1);
     expect(ytext.toString()).toBe('## A\n\n- [ ] two\n\n## B\n\n- [ ] three\n- [ ] one\n');
   });

@@ -445,7 +445,7 @@ export class EditorSession {
     this.ydoc = new Y.Doc();
     this.ytext = this.ydoc.getText('content');
     // Tracks only origins registered by the editor views (their
-    // YSyncConfig) and the structured views ('lumi:structured') — never
+    // YSyncConfig) and the structured views ('lumi:op', SPEC-OPS §11) — never
     // the default `null` origin, so no untagged write (task toggle,
     // recovery) can ever be undone as if it were the user's edit.
     this.undoManager = new Y.UndoManager(this.ytext, { trackedOrigins: new Set() });

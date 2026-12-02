@@ -2,9 +2,10 @@
 // runMulti a multi-note op. Both normalise the edits, compute the
 // inverse and the meta inverse, and turn failures into OpError.
 
-import { ErrInvalidArgs, ErrUnknownOp, FrontmatterExternal, FrontmatterInline, OpError, PlanCtx, errf, type Ctx } from './core.ts';
+import { ErrUnknownOp, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
 import { apply, inverse, normalize } from './edits.ts';
 import { metaEmpty, metaInverse } from './meta.ts';
+import { asOpError, runPlanner, type Planner, type RunResult } from './run-core.ts';
 import {
   planNoteAppend,
   planNoteEdit,
@@ -18,7 +19,7 @@ import {
   planTaskDelete,
   planTaskEdit,
   planTaskToggle,
-} from './markdown.ts';
+} from './markdown-ops.ts';
 import {
   planBoardRead,
   planCardAdd,
@@ -45,9 +46,9 @@ import {
   planCanvasRead,
 } from './canvas.ts';
 import { multiPlanners, planSprintStatus } from './multi.ts';
-import type { MultiIn, MultiOutput, Output, Plan, Step } from './plan.ts';
+import type { MultiIn, MultiOutput, Output, Step } from './plan.ts';
+export type { RunResult } from './run-core.ts';
 
-type Planner = (text: string, raw: unknown, ctx: PlanCtx) => Plan;
 
 /** Single-note planners, by registry name. */
 const planners: Record<string, Planner> = {
@@ -103,19 +104,6 @@ export function isPlanned(name: string): boolean {
   return has(planners, name) || has(multiPlanners, name);
 }
 
-/** A planner failure, or a planner bug surfaced as an OpError. */
-function asOpError(e: unknown): OpError {
-  if (e instanceof OpError) return e;
-  return new OpError('internal', e instanceof Error ? e.message : String(e));
-}
-
-function checkMode(ctx: PlanCtx): void {
-  if (ctx.frontmatter === '') ctx.frontmatter = FrontmatterExternal;
-  if (ctx.frontmatter !== FrontmatterExternal && ctx.frontmatter !== FrontmatterInline) throw errf(ErrInvalidArgs, 'ctx.frontmatter must be external or inline');
-}
-
-export type RunResult<T> = { ok: true; out: T } | { ok: false; error: OpError };
-
 /** Plans a single-note op against text. Never throws. */
 export function runOp(name: string, text: string, args: unknown, ctx: Ctx | PlanCtx = {}): RunResult<Output> {
   try {
@@ -128,22 +116,7 @@ export function runOp(name: string, text: string, args: unknown, ctx: Ctx | Plan
 /** runOp that throws its OpError. */
 export function runOpOrThrow(name: string, text: string, args: unknown, ctx: Ctx | PlanCtx = {}): Output {
   if (!has(planners, name)) throw errf(ErrUnknownOp, `unknown op "${name}"`);
-  const c = ctx instanceof PlanCtx ? ctx.copy() : new PlanCtx(ctx);
-  checkMode(c);
-  const plan = planners[name](text, args, c);
-  let es;
-  try {
-    es = normalize(text, plan.edits);
-  } catch (e) {
-    throw new OpError('internal', `planner produced bad edits: ${(e as Error).message}`);
-  }
-  const out: Output = { edits: es, inverse: inverse(text, es) };
-  if (plan.result !== undefined) out.result = plan.result;
-  if (plan.meta && !metaEmpty(plan.meta)) {
-    out.meta = plan.meta;
-    out.meta_inverse = metaInverse(c.meta, plan.meta);
-  }
-  return out;
+  return runPlanner(planners[name], text, args, ctx);
 }
 
 /** Plans a multi-note op. Never throws. */

@@ -459,6 +459,15 @@ export function scanBlockWidgets(state: EditorState, active: Set<number>, from =
 // ---------------------------------------------------------------------------
 // Widgets
 
+type TasksModule = typeof import('./ops/tasks.ts');
+let tasksModule: TasksModule | null = null;
+let tasksLoading: Promise<TasksModule> | null = null;
+/** The task.toggle planner (lib/ops, lazy; tests await it before clicking). */
+export function loadTasks(): Promise<TasksModule> {
+  tasksLoading ??= import('./ops/tasks.ts').then((m) => (tasksModule = m));
+  return tasksLoading;
+}
+
 class CheckboxWidget extends WidgetType {
   constructor(readonly checked: boolean) { super(); }
   eq(o: CheckboxWidget) { return o.checked === this.checked; }
@@ -468,14 +477,26 @@ class CheckboxWidget extends WidgetType {
     box.className = 'cm-lp-checkbox';
     box.checked = this.checked;
     box.setAttribute('aria-label', this.checked ? 'Mark task as not done' : 'Mark task as done');
+    if (!tasksModule) void loadTasks().catch(() => {});
     box.addEventListener('mousedown', (e) => {
       // Keep focus/selection where they are; toggle on our terms.
       e.preventDefault();
       e.stopPropagation();
       if (view.state.readOnly) return;
       const pos = view.posAtDOM(box);
-      const change = taskToggleChange(view.state.doc, pos);
-      if (change) view.dispatch({ changes: change, userEvent: 'input.toggle-task' });
+      const doc = view.state.doc;
+      // `task.toggle` (SPEC-OPS §11): the planner's edits, through
+      // CodeMirror (one transaction, one undo unit). A task the planners
+      // do not see (inside a quote) keeps the one-character change. The
+      // planners are a lazy chunk (warmed when a checkbox renders).
+      const run = (m: TasksModule | null) => {
+        if (view.state.doc !== doc) return; // the text moved on while loading: the click is stale
+        const planned = m ? m.taskToggleEditsAt(doc.toString(), pos + 1) : null;
+        const change = planned ?? taskToggleChange(doc, pos);
+        if (change && (!Array.isArray(change) || change.length)) view.dispatch({ changes: change, userEvent: 'input.toggle-task' });
+      };
+      if (tasksModule) run(tasksModule);
+      else void loadTasks().then(run, () => run(null));
     });
     box.addEventListener('click', (e) => e.preventDefault());
     return box;

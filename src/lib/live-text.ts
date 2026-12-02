@@ -8,6 +8,10 @@
 //    between (CRDT protocol §3.2).
 //  - `apply(edits)` takes disjoint edits in the coordinates of that read
 //    and applies them right to left in ONE transaction.
+//  - `applySeq(steps)` applies several edit lists in ONE transaction,
+//    each in the coordinates of the text the previous one left (a
+//    sequence of planned ops, SPEC-OPS §11: one user action, one undo
+//    step).
 //  - `subscribe(fn)` fires after every change, local or remote, with
 //    `remote` telling them apart.
 //  - `anchor(i)` returns a sticky position: it follows the character at
@@ -18,6 +22,7 @@ import { applyTextEdits, assertDisjoint, type TextEdit } from './text-diff.ts';
 export interface LiveText {
   read(): string;
   apply(edits: readonly TextEdit[]): void;
+  applySeq(steps: readonly (readonly TextEdit[])[]): void;
   subscribe(fn: (remote: boolean) => void): () => void;
   readonly editable: boolean;
   anchor(index: number): () => number | null;
@@ -52,14 +57,20 @@ export function memoryLiveText(initial: string, editable = true): MemoryLiveText
     }
   }
   function run(edits: readonly TextEdit[], remote: boolean): void {
-    if (!edits.length) return;
-    assertDisjoint(edits);
+    runSeq([edits], remote);
+  }
+  function runSeq(steps: readonly (readonly TextEdit[])[], remote: boolean): void {
+    const live = steps.filter((s) => s.length);
+    if (!live.length) return;
+    for (const s of live) assertDisjoint(s);
     if (!remote) {
       history.push(text);
       future.length = 0;
     }
-    text = applyTextEdits(text, edits);
-    mapAnchors(edits);
+    for (const s of live) {
+      text = applyTextEdits(text, s);
+      mapAnchors(s);
+    }
     for (const fn of subs) fn(remote);
   }
   return {
@@ -68,6 +79,10 @@ export function memoryLiveText(initial: string, editable = true): MemoryLiveText
     apply(edits) {
       if (!this.editable) return;
       run(edits, false);
+    },
+    applySeq(steps) {
+      if (!this.editable) return;
+      runSeq(steps, false);
     },
     remote: (edits) => run(edits, true),
     subscribe(fn) {

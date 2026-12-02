@@ -308,6 +308,15 @@ export function appendPoint(line: string): number {
   return p;
 }
 
+/** Adds a token at the append point of a body's first line. */
+export function appendTokenFirstLine(body: string, tok: string): string {
+  const nl = body.indexOf('\n');
+  let first = nl < 0 ? body : body.slice(0, nl);
+  const p = appendPoint(first);
+  first = first.slice(0, p) + (p === 0 ? '' : ' ') + tok + first.slice(p);
+  return nl < 0 ? first : first + '\n' + body.slice(nl + 1);
+}
+
 /** Plans token edits on one line (offsets relative to the line). */
 export function planLineMeta(line: string, ch: MetaChange): Edit[] {
   const toks = parseTokens(line);

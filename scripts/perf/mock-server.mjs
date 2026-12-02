@@ -282,6 +282,18 @@ const server = http.createServer((req, res) => {
     req.on('close', () => clearInterval(t));
     return;
   }
+  // MOCK_AI=1: the AI layer (SPEC-AI) — a shared book with AI on, one
+  // agent token and one pending confirmation (screenshots of the banner
+  // and the confirmation dialog).
+  if (process.env.MOCK_AI) {
+    const soon = () => new Date(Date.now() + 100_000).toISOString();
+    if (p === `/api/vaults/${VAULT}/ai-policy`) return json(res, 200, { policy: 'allowed', effective: 'allowed', shared: true, set_by: 'u2', set_by_username: 'ana', set_at: NOW });
+    if (p === '/api/agent-tokens') return json(res, 200, { agent_tokens: [{ id: 't1', prefix: 'lpk_Ab12Cd34', name: 'Claude Code no Mac', runtime: 'mcp', provider: 'anthropic', books: '*', scope: ['read', 'write', 'destructive'], origin: 'ai:mcp', created_at: NOW, expires_at: '2027-03-01T00:00:00Z', last_used_at: NOW, revoked_at: null, active: true }] });
+    if (p === '/api/ai/consents') return json(res, 200, { ai_consents: [{ id: 'c1', provider: 'anthropic', vault_id: null, scope: 'always', created_at: NOW, updated_at: NOW }] });
+    if (p === '/api/ai/confirmations') return json(res, 200, { confirmations: [{ id: 'lcf_1', vault_id: VAULT, token_id: 't1', run_id: 'r1', reasons: ['destructive', 'tainted'], summary: { ops: ['task.delete', 'card.delete'], notes: ['showcase'], adds_remote_urls: true }, status: 'pending', created_at: NOW, expires_at: soon() }] });
+    const d = /^\/api\/ai\/confirmations\/([^/]+)\/(approve|deny)$/.exec(p);
+    if (d && req.method === 'POST') return json(res, 200, { id: d[1], status: d[2] === 'approve' ? 'approved' : 'denied' });
+  }
   if (p === '/api/users/me') return json(res, 200, user);
   if (p === '/api/vaults') return json(res, 200, { vaults: [vault] });
   if (p === `/api/vaults/${VAULT}`) return json(res, 200, vault);

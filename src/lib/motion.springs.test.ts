@@ -25,7 +25,9 @@ const vector = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0
 
 describe.skipIf(!vector)('springs: one table for web, Mac and TUI', () => {
   const v = vector as SpringsVector;
-  const names = Object.keys(v.springs);
+  // The describe body still runs when skipped (CI checks out web-client
+  // alone, without spec/): no vector, no names.
+  const names = v ? Object.keys(v.springs) : [];
 
   it('has exactly the canonical names', () => {
     expect(Object.keys(SPRING).sort()).toEqual([...names].sort());

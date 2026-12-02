@@ -6,7 +6,7 @@
 // one undo step per gesture, remote edits never undone, and the Live
 // Preview grid writing ranged cell edits.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { EditorView, keymap } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { defaultKeymap } from '@codemirror/commands';
@@ -204,6 +204,11 @@ describe('commands and undo', () => {
 });
 
 describe('Live Preview grid', () => {
+  // A click loads the grid with a dynamic import; warm it so a cold CI
+  // run resolves it within flush().
+  beforeAll(async () => {
+    await import('./table-live.ts');
+  });
   function liveTable(v: EditorView): HTMLElement {
     const w = v.dom.querySelector<HTMLElement>('.cm-lp-table');
     if (!w) throw new Error('no table widget');

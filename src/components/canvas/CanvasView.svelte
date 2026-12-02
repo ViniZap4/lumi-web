@@ -14,6 +14,7 @@
   // ranged edits, in the file's own JSON style, in ONE transaction
   // (canvas-commit.ts). Selection is by node/edge id, so remote edits
   // never drop it.
+  import { filesIn } from '../../lib/attachments/action.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
@@ -995,12 +996,13 @@
             {#if (n as FileNode).subpath}<span class="cv-sub">{(n as FileNode).subpath}</span>{/if}
           </div>
           {#if IMAGE.test(f)}
-            <div class="cv-body cv-muted">Image · {f}</div>
+            <!-- A book image (attachments): book-root path, blob: URL via the files API. -->
+            <div class="cv-body cv-image" use:filesIn={f}><img data-lumi-src={'/' + f} alt={baseName(f)} draggable="false" /></div>
           {:else if /\.canvas$/i.test(f)}
             <div class="cv-body cv-muted">Canvas · {f}</div>
           {:else if pv?.state === 'ok'}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick}>{@html pv.html}</div>
+            <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick} use:filesIn={pv.html}>{@html pv.html}</div>
           {:else if pv?.state === 'loading'}
             <div class="cv-body cv-muted">Loading…</div>
           {:else if (n as FileNode).subpath}
@@ -1193,6 +1195,8 @@
   .cv-body :global(.md-b > :first-child) { margin-top: 0; }
   .cv-body :global(.md-b:last-child > :last-child) { margin-bottom: 0; }
   .cv-muted { color: var(--color-text-dim); font-size: var(--text-sm); }
+  .cv-image { display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden; }
+  .cv-image :global(img) { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
   .cv-embed { border-top: 1px solid var(--hairline); --prose-size: 13px; }
   .cv-text-edit {
     flex: 1;

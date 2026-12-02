@@ -1183,7 +1183,7 @@
   <header class="cv-bar cv-ui">
     <div class="cv-lead">
       {#if title}<span class="cv-title">{title}</span>{/if}
-      <span class="cv-meta">{baseNodes.length} nodes · {edges.length} edges</span>
+      <span class="cv-meta">{baseNodes.length} {baseNodes.length === 1 ? "nó" : "nós"} · {baseEdges.length} {baseEdges.length === 1 ? "conexão" : "conexões"}</span>
       {#if status}<span class="cv-status" data-testid="canvas-status">{status}</span>{/if}
       {#if pending}<span class="cv-pending">{pending}</span>{/if}
       {#if notice}<span class="cv-notice" role="status">{notice}</span>{/if}

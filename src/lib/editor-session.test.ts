@@ -122,14 +122,46 @@ describe('auth failure', () => {
     expect(onAuthFailure).toHaveBeenCalledTimes(1);
   });
 
-  it('stops on policy-violation 1008 without logging out', async () => {
+  it('1008 (socket cap) backs off 30–60 s and retries with a calm notice, never logs out', async () => {
     const onAuthFailure = vi.fn();
     const s = newSession({ onAuthFailure });
     await s.whenSynced();
-    fakeServer.providers[0].serverClose(1008);
-    expect(s.stopped).toBe(true);
-    expect(s.lastError).toMatch(/connections/i);
-    expect(onAuthFailure).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      const p = fakeServer.providers[0];
+      p.serverClose(1008);
+      expect(s.stopped).toBe(false);
+      expect(s.status).toBe('disconnected');
+      expect(s.lastError).toMatch(/muitas conexões/i);
+      expect(p.shouldConnect).toBe(false); // y-websocket's short backoff is off
+      vi.advanceTimersByTime(29_000);
+      expect(p.shouldConnect).toBe(false);
+      vi.advanceTimersByTime(7_000);
+      expect(p.shouldConnect).toBe(true);
+      expect(onAuthFailure).not.toHaveBeenCalled();
+      s.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('1008 backoff grows to 60 s and the timer dies with the session', async () => {
+    const { tooManyBackoffMs } = await import('./editor-session.svelte.ts');
+    expect(tooManyBackoffMs(0, () => 0)).toBe(30_000);
+    expect(tooManyBackoffMs(1, () => 0.999)).toBeLessThan(65_000);
+    expect(tooManyBackoffMs(3, () => 0)).toBe(60_000);
+    const s = newSession();
+    await s.whenSynced();
+    vi.useFakeTimers();
+    try {
+      const p = fakeServer.providers[0];
+      p.serverClose(1008);
+      s.destroy();
+      vi.advanceTimersByTime(70_000);
+      expect(p.shouldConnect).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('probes auth after repeated failed upgrades and stops when the token is dead', async () => {

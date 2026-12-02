@@ -191,6 +191,11 @@ export class FakeProvider {
     this.connected = false;
   }
 
+  /** y-websocket's `connect()` after `disconnect()`. */
+  connect(): void {
+    this.reconnect();
+  }
+
   /** Reconnect after a drop (what y-websocket's backoff timer does). */
   reconnect(): void {
     this.shouldConnect = true;

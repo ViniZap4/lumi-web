@@ -25,6 +25,9 @@ export type KanbanOp =
   | { type: 'editCard'; lane: number; card: number; text: string }
   | { type: 'toggleCard'; lane: number; card: number }
   | { type: 'deleteCard'; lane: number; card: number }
+  /** `card.setMeta` (SPEC-OPS §5.4): null unsets a field. */
+  | { type: 'setMeta'; lane: number; card: number; set?: Partial<Record<'due' | 'time' | 'priority' | 'est', string | number | null>>; tags?: { add?: string[]; remove?: string[] }; assignees?: { add?: string[]; remove?: string[] } }
+  | { type: 'archiveCard'; lane: number; card: number }
   /** `toIndex` counts positions in the target lane with the card removed. */
   | { type: 'moveCard'; lane: number; card: number; toLane: number; toIndex: number }
   | { type: 'addLane'; index: number; title: string }
@@ -67,6 +70,19 @@ export function kanbanOpCall(text: string, op: KanbanOp): KanbanOpCall | null {
     case 'deleteCard': {
       const card = cardRef(op.lane, op.card);
       return card ? { op: 'card.delete', args: { card } } : null;
+    }
+    case 'setMeta': {
+      const card = cardRef(op.lane, op.card);
+      if (!card) return null;
+      const args: Record<string, unknown> = { card };
+      if (op.set && Object.keys(op.set).length) args.set = op.set;
+      if (op.tags) args.tags = op.tags;
+      if (op.assignees) args.assignees = op.assignees;
+      return { op: 'card.setMeta', args };
+    }
+    case 'archiveCard': {
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'card.archive', args: { card } } : null;
     }
     case 'moveCard': {
       const card = cardRef(op.lane, op.card);

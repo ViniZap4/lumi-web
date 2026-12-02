@@ -1,0 +1,186 @@
+// What a Kanban card SHOWS (batch 2026-12-02, DESIGN "Kanban"): the
+// card's text with its metadata tokens lifted out of the first line and
+// turned into chips. The tokens are parsed by the ops planners' own
+// scanner (ops/tokens.ts, SPEC-OPS §5.4), so the board and card.setMeta
+// never disagree on what a token is; the note text keeps the tokens.
+//
+// Pure and DOM-free: the view renders `title`/`rest` as markdown and
+// `chips` as small elements; the detail panel edits through card ops.
+
+import { parseTokens, metaOf, type CardMeta, type Token } from '../ops/tokens.ts';
+
+export type ChipKind = 'due' | 'priority' | 'tag' | 'assignee' | 'est';
+export type ChipTone = 'overdue' | 'soon' | 'done' | null;
+
+export interface Chip {
+  kind: ChipKind;
+  /** Display text (pt-BR). */
+  label: string;
+  /** Raw token value (date, p1, tag, user, number). */
+  value: string;
+  tone: ChipTone;
+  /** Accessible description. */
+  title: string;
+}
+
+/** card.setMeta args from the detail panel (null unsets). */
+export interface MetaArgs {
+  set?: Partial<Record<'due' | 'time' | 'priority' | 'est', string | number | null>>;
+  tags?: { add?: string[]; remove?: string[] };
+  assignees?: { add?: string[]; remove?: string[] };
+}
+
+export interface CardView {
+  /** First line without its tokens (markdown). */
+  title: string;
+  /** Continuation lines (markdown), '' when none. */
+  rest: string;
+  chips: Chip[];
+  meta: CardMeta;
+  /** The first line's token substrings in order (title edits keep them). */
+  tokens: string[];
+}
+
+/** Fields shown as chips or kept out of the title. */
+const HIDDEN = new Set(['due', 'time', 'priority', 'tag', 'assignee', 'est', 'created', 'done', 'id']);
+
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** Days from `today` to `date` (both YYYY-MM-DD, calendar days). */
+export function dayDiff(today: string, date: string): number {
+  const a = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+  const b = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** "hoje", "amanhã", "ontem" or "12 dez" (with the year when it differs). */
+export function dueLabel(today: string, date: string): string {
+  const d = dayDiff(today, date);
+  if (d === 0) return 'hoje';
+  if (d === 1) return 'amanhã';
+  if (d === -1) return 'ontem';
+  const m = MONTHS[+date.slice(5, 7) - 1] ?? date.slice(5, 7);
+  const day = String(+date.slice(8, 10));
+  return date.slice(0, 4) === today.slice(0, 4) ? `${day} ${m}` : `${day} ${m} ${date.slice(0, 4)}`;
+}
+
+/** Overdue (red) when past and not done; soon (amber) within 2 days. */
+export function dueTone(today: string, date: string, checked: boolean): ChipTone {
+  if (checked) return 'done';
+  const d = dayDiff(today, date);
+  if (d < 0) return 'overdue';
+  if (d <= 2) return 'soon';
+  return null;
+}
+
+/** Up to two initials of a user name (`vinizap` → "VI", `ana.souza` → "AS"). */
+export function initials(user: string): string {
+  const parts = user.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return user.slice(0, 2).toUpperCase();
+}
+
+function pts(n: number): string {
+  const s = Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
+  return n === 1 ? `${s} pt` : `${s} pts`;
+}
+
+/** Removes token ranges from a line, collapsing the blanks they leave. */
+function strip(line: string, toks: readonly Token[]): string {
+  let out = '';
+  let i = 0;
+  for (const t of toks) {
+    out += line.slice(i, t.start);
+    i = t.end;
+  }
+  out += line.slice(i);
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+/** Today's date (local) as YYYY-MM-DD. */
+export function todayISO(now: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/** The card's display model. `text` is KanbanCard.text (dedented). */
+export function cardView(text: string, checked: boolean, today: string): CardView {
+  const nl = text.indexOf('\n');
+  const first = nl < 0 ? text : text.slice(0, nl);
+  const rest = nl < 0 ? '' : text.slice(nl + 1);
+  const toks = parseTokens(first).filter((t) => HIDDEN.has(t.field));
+  const meta = metaOf(first);
+  const chips: Chip[] = [];
+  if (meta.due) {
+    const when = dueLabel(today, meta.due) + (meta.time ? ` · ${meta.time}` : '');
+    chips.push({ kind: 'due', label: when, value: meta.due, tone: dueTone(today, meta.due, checked), title: `Prazo: ${meta.due}${meta.time ? ' ' + meta.time : ''}` });
+  }
+  if (meta.priority) {
+    const n = meta.priority.slice(1);
+    chips.push({ kind: 'priority', label: `P${n}`, value: meta.priority, tone: null, title: `Prioridade ${n}` });
+  }
+  for (const t of meta.tags ?? []) chips.push({ kind: 'tag', label: t, value: t, tone: null, title: `#${t}` });
+  if (meta.est != null) chips.push({ kind: 'est', label: pts(meta.est), value: String(meta.est), tone: null, title: `Estimativa: ${pts(meta.est)}` });
+  for (const u of meta.assignees ?? []) chips.push({ kind: 'assignee', label: initials(u), value: u, tone: null, title: `@${u}` });
+  return {
+    title: strip(first, toks),
+    rest,
+    chips,
+    meta,
+    tokens: toks.filter((t) => t.field !== 'id').map((t) => first.slice(t.start, t.end)),
+  };
+}
+
+/** The card text after a title edit: the new title, the first line's
+ *  tokens kept in order, the continuation lines unchanged. `card.edit`
+ *  keeps a `^id` itself. */
+export function withTitle(v: CardView, title: string): string {
+  const t = title.replace(/\s*\n\s*/g, ' ').trim();
+  const first = [t, ...v.tokens].filter(Boolean).join(' ');
+  return v.rest ? `${first}\n${v.rest}` : first;
+}
+
+/** The card text with new continuation lines (description, subtasks). */
+export function withRest(text: string, rest: string): string {
+  const nl = text.indexOf('\n');
+  const first = nl < 0 ? text : text.slice(0, nl);
+  const r = rest.replace(/\s+$/, '');
+  return r ? `${first}\n${r}` : first;
+}
+
+export interface Subtask {
+  /** Line index inside `rest`. */
+  line: number;
+  checked: boolean;
+  text: string;
+}
+
+const SUBTASK = /^([ \t]*[-*+][ \t]+)\[(.)\][ \t]?(.*)$/;
+
+/** `- [ ]` lines of the continuation (the card's checklist). */
+export function subtasks(rest: string): Subtask[] {
+  if (!rest) return [];
+  const out: Subtask[] = [];
+  rest.split('\n').forEach((l, i) => {
+    const m = SUBTASK.exec(l);
+    if (m) out.push({ line: i, checked: m[2] !== ' ', text: m[3] });
+  });
+  return out;
+}
+
+/** `rest` with the subtask on `line` toggled (a one-character change). */
+export function toggleSubtask(rest: string, line: number): string {
+  const lines = rest.split('\n');
+  const m = SUBTASK.exec(lines[line] ?? '');
+  if (!m) return rest;
+  lines[line] = `${m[1]}[${m[2] === ' ' ? 'x' : ' '}]${lines[line].slice(m[1].length + 3)}`;
+  return lines.join('\n');
+}
+
+/** `rest` with a new unchecked subtask appended. */
+export function addSubtask(rest: string, text: string): string {
+  const t = text.trim();
+  if (!t) return rest;
+  const line = `- [ ] ${t}`;
+  return rest.replace(/\s+$/, '') ? `${rest.replace(/\s+$/, '')}\n${line}` : line;
+}

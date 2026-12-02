@@ -12,6 +12,7 @@
 //   dd        delete card (confirm)     /        filter
 //   r         rename column             < / >    move column left/right
 //   u / C-r   undo / redo               Esc      clear pending / filter
+//   gt        toggle done (as x)        md       card metadata: due date
 
 export interface KanbanCursor {
   lane: number;
@@ -26,6 +27,8 @@ export type KanbanKeyAction =
   | { kind: 'newLane' }
   | { kind: 'edit' }
   | { kind: 'toggle' }
+  /** `m*` (SPEC-KEYMAP `board.card.meta`): open the card's details at a field. */
+  | { kind: 'meta'; field: 'due' }
   | { kind: 'delete' }
   | { kind: 'filter' }
   | { kind: 'rename' }
@@ -71,7 +74,11 @@ export class KanbanKeys {
     const p = this.pending;
     this.pending = null;
     if (p === 'd') return k === 'd' && cur.card >= 0 ? { kind: 'delete' } : null;
-    if (p === 'g') return k === 'g' && n ? { kind: 'cursor', cursor: { lane: cur.lane, card: 0 } } : null;
+    if (p === 'g') {
+      if (k === 'g') return n ? { kind: 'cursor', cursor: { lane: cur.lane, card: 0 } } : null;
+      return k === 't' && cur.card >= 0 ? { kind: 'toggle' } : null;
+    }
+    if (p === 'm') return k === 'd' && cur.card >= 0 ? { kind: 'meta', field: 'due' } : null;
 
     switch (k) {
       case 'h':
@@ -116,6 +123,10 @@ export class KanbanKeys {
         return cur.card >= 0 ? { kind: 'edit' } : null;
       case 'x':
         return cur.card >= 0 ? { kind: 'toggle' } : null;
+      case 'm':
+        if (cur.card < 0) return null;
+        this.pending = 'm';
+        return null;
       case 'd':
         if (cur.card < 0) return null;
         this.pending = 'd';

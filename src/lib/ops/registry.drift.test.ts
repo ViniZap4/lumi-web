@@ -1,0 +1,34 @@
+// The embedded registry (registry.gen.ts) must equal lumi-spec's
+// ops/registry.json, and every planner op must be a registry op.
+// Regenerate with `node scripts/gen-ops-registry.mjs [spec]`. Skips when
+// spec/ is absent (CI checks out web-client alone).
+
+import { describe, expect, it } from 'vitest';
+import { OPS_REGISTRY, opEntry } from './registry.ts';
+import { plannerNames } from './run.ts';
+
+const fromSubmodule = import.meta.glob('/spec/ops/registry.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+const fromUmbrella = import.meta.glob('../../../../spec/ops/registry.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+const spec = Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0];
+
+describe.skipIf(!spec)('ops registry drift (lumi-spec ops/registry.json)', () => {
+  it('registry.gen.ts equals the spec registry', () => {
+    expect(JSON.parse(JSON.stringify(OPS_REGISTRY))).toEqual(spec);
+  });
+});
+
+describe('ops registry', () => {
+  it('every planner op is in the registry with executor "planner"', () => {
+    const { single, multi } = plannerNames();
+    for (const n of single) expect(opEntry(n)?.scope, n).toBe('note');
+    for (const n of multi) expect(opEntry(n)?.scope, n).toBe('multi');
+    for (const n of [...single, ...multi]) expect(opEntry(n)?.executor, n).toBe('planner');
+  });
+
+  it('every planner-executed registry op has a planner', () => {
+    const { single, multi } = plannerNames();
+    const planned = new Set([...single, ...multi]);
+    const missing = OPS_REGISTRY.ops.filter((o) => o.executor === 'planner' && !planned.has(o.name)).map((o) => o.name);
+    expect(missing).toEqual([]);
+  });
+});

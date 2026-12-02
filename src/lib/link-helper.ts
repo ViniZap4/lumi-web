@@ -7,9 +7,10 @@
 //     flow: with a selection it becomes `[selection](` + picker
 //   - pasting a URL over a single-line selection makes `[sel](url)`
 //   - the editor suggestions (SPEC-PARTE2 §13: wikilink headings and
-//     embeds, tags, callouts, fence languages, frontmatter) share the
-//     same popup; their providers load lazily from ./suggest/ at the
-//     first line that looks like a trigger
+//     embeds, tags, callouts, fence languages, frontmatter, `/`
+//     snippets, closers, words already used) share the same popup;
+//     their providers load lazily from ./suggest/ at the first line
+//     that looks like a trigger
 //
 // Every edit is ONE ranged change over exactly the text being replaced
 // (CRDT client protocol: never replace the document), so y-codemirror
@@ -24,6 +25,7 @@ import {
   completionKeymap,
   completionStatus,
   moveCompletionSelection,
+  selectedCompletion,
   startCompletion,
   type Completion,
   type CompletionContext,
@@ -32,7 +34,8 @@ import {
 import type { NoteSummary } from './types.ts';
 import { linkCandidates, linkDestination, linkFromPaste, markdownLink, type LinkCandidate } from './links.ts';
 import type { SuggestDeps } from './suggest/source.ts';
-import { SUGGEST_HINT } from './suggest/hint.ts';
+import { suggestHint } from './suggest/hint.ts';
+import { softAnchor, suppressField, suppressSoft } from './suggest/suppress.ts';
 
 export interface LinkHelperDeps {
   notes: () => readonly NoteSummary[];
@@ -169,7 +172,7 @@ export function suggestCompletionSource(deps: LinkHelperDeps) {
     const line = ctx.state.doc.lineAt(ctx.pos);
     const before = line.text.slice(0, ctx.pos - line.from);
     const fm = line.number > 1 && ctx.state.doc.line(1).text.trimEnd() === '---';
-    if (!fm && !SUGGEST_HINT.test(before)) return null;
+    if (!fm && !suggestHint(before, s.providers?.() ?? { snippets: true, closers: true, words: true })) return null;
     return loadSuggest().then((m) => (ctx.aborted ? null : m.runSuggest(ctx, s)));
   };
 }
@@ -230,30 +233,60 @@ export const completionEscape: KeyBinding = {
   key: 'Escape',
   run: (view) => {
     const status = completionStatus(view.state);
-    if (status === 'active') return closeCompletion(view);
+    if (status === 'active') {
+      const sel = selectedCompletion(view.state);
+      const soft = sel ? softAnchor.get(sel) : undefined;
+      if (soft) {
+        // A dismissed word / closer stays closed until the caret leaves
+        // it, and Esc still reaches vim: a passive popup must not cost
+        // a second Esc to leave INSERT.
+        view.dispatch({ effects: suppressSoft.of(soft) });
+        closeCompletion(view);
+        return false;
+      }
+      return closeCompletion(view);
+    }
     if (status === 'pending') closeCompletion(view);
     return false;
   },
 };
 
+/** Words and closers are soft (SPEC-PARTE2 §13): Enter does not take
+ *  them, it closes the popup and makes the new line as usual. */
+const SOFT_TYPES = new Set(['word', 'closer']);
+export const completionEnter: KeyBinding = {
+  key: 'Enter',
+  run: (view) => {
+    if (completionStatus(view.state) !== 'active') return false;
+    if (SOFT_TYPES.has(selectedCompletion(view.state)?.type ?? '')) {
+      closeCompletion(view);
+      return false;
+    }
+    return acceptCompletion(view);
+  },
+};
+
 /** Popup keys (only while it is open; each returns false otherwise, so
- *  vim's Ctrl-n/Ctrl-p, Tab indent and Esc behave as usual). */
+ *  vim's Ctrl-n/Ctrl-p/Ctrl-y, Tab indent and Esc behave as usual). */
 export const suggestKeys: readonly KeyBinding[] = [
   completionEscape,
-  ...completionKeymap.filter((b) => b.key !== 'Escape'),
+  completionEnter,
+  ...completionKeymap.filter((b) => b.key !== 'Escape' && b.key !== 'Enter'),
   { key: 'Ctrl-n', run: moveCompletionSelection(true) },
   { key: 'Ctrl-p', run: moveCompletionSelection(false) },
+  { key: 'Ctrl-y', run: acceptCompletion },
   { key: 'Tab', run: acceptCompletion },
 ];
 
 /** Kind glyphs (SPEC-PARTE2 §13: kind icon + label + dim detail). */
 const KIND_ICONS: Record<string, string> = {
-  note: '¶', heading: 'H', block: '^', media: '▣', tag: '#', callout: '!', lang: '{}', key: ':',
+  note: '¶', heading: 'H', block: '^', media: '▣', tag: '#', callout: '!', lang: '{}', key: ':', snippet: '/', closer: '⇥', word: 'a',
 };
 
 /** The editor extension: completion (links + suggestions) + paste. */
 export function linkHelper(deps: LinkHelperDeps, opts: LinkHelperOptions = {}): Extension {
   return [
+    suppressField,
     Prec.highest(keymap.of(suggestKeys)),
     autocompletion({
       defaultKeymap: false,

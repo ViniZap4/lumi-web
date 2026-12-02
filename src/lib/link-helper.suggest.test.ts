@@ -8,7 +8,8 @@ import { EditorView, keymap } from '@codemirror/view';
 import { CompletionContext, completionStatus, startCompletion, currentCompletions, selectedCompletionIndex } from '@codemirror/autocomplete';
 import { Vim, vim, getCM } from '@replit/codemirror-vim';
 import { linkCompletionSource, suggestCompletionSource, linkHelper, type LinkHelperDeps } from './link-helper.ts';
-import { SUGGEST_HINT } from './suggest/hint.ts';
+import { SUGGEST_HINT, suggestHint } from './suggest/hint.ts';
+import { defaultKeymap } from '@codemirror/commands';
 import type { NoteSummary } from './types.ts';
 
 const R = Range.prototype as unknown as Record<string, unknown>;
@@ -28,7 +29,7 @@ async function until(cond: () => boolean, ms = 1500): Promise<boolean> {
   return true;
 }
 function key(view: EditorView, k: string, o: KeyboardEventInit = {}): void {
-  const codes: Record<string, number> = { Escape: 27, Tab: 9, Enter: 13, n: 78, p: 80 };
+  const codes: Record<string, number> = { Escape: 27, Tab: 9, Enter: 13, n: 78, p: 80, y: 89 };
   view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: codes[k] ?? 0, bubbles: true, cancelable: true, ...o }));
 }
 const insertMode = (v: EditorView) => !!(getCM(v)?.state.vim as { insertMode?: boolean } | undefined)?.insertMode;
@@ -114,5 +115,59 @@ describe('popup keys with vim', () => {
     view.contentDOM.dispatchEvent(ev);
     expect(view.state.doc.toString()).toBe('[Beta](beta.md)');
     view.destroy();
+  });
+});
+
+// Suggestions v2: words and closers are soft (Tab / Ctrl-y only).
+describe('soft items (closers)', () => {
+  const sdeps: LinkHelperDeps = { ...deps, suggest: { vaultID: () => 'v', notes: () => NOTES, selfID: () => null, notePath: () => 'x.md', languages: () => [], fetch: async () => ({ body: '' }) } };
+  async function opened(doc: string): Promise<EditorView> {
+    const view = new EditorView({ state: EditorState.create({ doc: '', extensions: [keymap.of(defaultKeymap), linkHelper(sdeps)] }), parent: document.body });
+    view.dispatch({ changes: { from: 0, insert: doc }, selection: { anchor: doc.length }, userEvent: 'input.type' });
+    expect(await until(() => completionStatus(view.state) === 'active')).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    return view;
+  }
+  it('Enter closes the popup and makes the new line', async () => {
+    const view = await opened('**bold');
+    expect(currentCompletions(view.state)[0].label).toBe('Fechar **');
+    key(view, 'Enter');
+    expect(view.state.doc.toString()).toBe('**bold\n');
+    view.destroy();
+  });
+  it('Ctrl-y accepts: the closer lands at the caret', async () => {
+    const view = await opened('veja [texto');
+    key(view, 'y', { ctrlKey: true });
+    expect(view.state.doc.toString()).toBe('veja [texto]()');
+    expect(view.state.selection.main.head).toBe('veja [texto]('.length);
+    view.destroy();
+  });
+  it('after Esc the same opener stays closed until the caret leaves the line', async () => {
+    const view = await opened('**bold');
+    key(view, 'Escape');
+    expect(completionStatus(view.state)).toBeNull();
+    view.dispatch({ changes: { from: 6, insert: 'e' }, selection: { anchor: 7 }, userEvent: 'input.type' });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(completionStatus(view.state)).toBeNull();
+    view.dispatch({ changes: { from: 7, insert: '\n**x' }, selection: { anchor: 11 }, userEvent: 'input.type' });
+    expect(await until(() => completionStatus(view.state) === 'active')).toBe(true);
+    view.destroy();
+  });
+  it('with vim, Esc on a soft popup closes it AND leaves INSERT', async () => {
+    const view = new EditorView({ state: EditorState.create({ doc: '', extensions: [keymap.of([]), vim(), linkHelper(sdeps)] }), parent: document.body });
+    Vim.handleKey(getCM(view)! as never, 'i', 'user');
+    view.dispatch({ changes: { from: 0, insert: '**bold' }, selection: { anchor: 6 }, userEvent: 'input.type' });
+    expect(await until(() => completionStatus(view.state) === 'active')).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    key(view, 'Escape');
+    expect(completionStatus(view.state)).toBeNull();
+    expect(insertMode(view)).toBe(false);
+    view.destroy();
+  });
+  it('the hint follows the sub-toggles', () => {
+    expect(suggestHint('**bold', { snippets: false, closers: true, words: false })).toBe(true);
+    expect(suggestHint('**bold', { snippets: false, closers: false, words: false })).toBe(false);
+    expect(suggestHint('planej', { snippets: false, closers: false, words: true })).toBe(true);
+    expect(suggestHint('x /tab', { snippets: true, closers: false, words: false })).toBe(true);
   });
 });

@@ -5,6 +5,7 @@
 
 import { fileKind } from '../embed-params.ts';
 import { resolveNoteHref } from '../links.ts';
+import { lineWords, type WordCounts } from './words.ts';
 
 export interface NoteFacts {
   tags: string[];
@@ -13,9 +14,11 @@ export interface NoteFacts {
   blocks: string[];
   /** Book-relative media paths (as a `![[…]]` target would name them). */
   media: string[];
+  /** Words already used (suggestions v2), spelling → count. */
+  words: WordCounts;
 }
 
-export const EMPTY_FACTS: NoteFacts = Object.freeze({ tags: [], fmKeys: [], headings: [], blocks: [], media: [] }) as NoteFacts;
+export const EMPTY_FACTS: NoteFacts = Object.freeze({ tags: [], fmKeys: [], headings: [], blocks: [], media: [], words: new Map() }) as NoteFacts;
 
 /** LFM §3.8 tag name (at least one non-digit). */
 export const TAG_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_/-]*$/u;
@@ -71,6 +74,7 @@ export function scanNote(text: string, path = '', skipLine = -1): NoteFacts {
   const headings: string[] = [];
   const blocks: string[] = [];
   const media = new Set<string>();
+  const words: WordCounts = new Map();
 
   const fmEnd = frontmatterEnd(lines);
   let listKey: string | null = null;
@@ -101,6 +105,7 @@ export function scanNote(text: string, path = '', skipLine = -1): NoteFacts {
       continue;
     }
     if (i === skipLine) continue;
+    lineWords(l, words);
     const h = ATX.exec(l);
     if (h) headings.push(h[1].trim());
     const b = BLOCK_ID.exec(l);
@@ -119,7 +124,7 @@ export function scanNote(text: string, path = '', skipLine = -1): NoteFacts {
       }
     }
   }
-  return { tags: [...tags], fmKeys: [...fmKeys], headings, blocks, media: [...media] };
+  return { tags: [...tags], fmKeys: [...fmKeys], headings, blocks, media: [...media], words };
 }
 
 /** Facts of a note served by `/content` (body without the frontmatter,

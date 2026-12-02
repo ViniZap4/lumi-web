@@ -8,13 +8,14 @@
 import type { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
-import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { NoteSummary } from '../types.ts';
-import { suggest, type IndexView, type LangInfo, type SuggestInput, type SuggestItem, type SuggestResult } from './providers.ts';
+import { suggest, ALL_PROVIDERS, SOFT_KINDS, type IndexView, type LangInfo, type ProviderFlags, type SuggestInput, type SuggestItem, type SuggestResult } from './providers.ts';
 import { minimalChange } from './accept.ts';
 import { BookIndex, crawl, indexOne, staleNotes, type FetchedNote } from './book-index.ts';
 import { scanNote } from './scan.ts';
-import { SUGGEST_HINT } from './hint.ts';
+import { suggestHint } from './hint.ts';
+import { isSuppressed, softAnchor } from './suppress.ts';
 import { getNoteContent } from '../api.ts';
 
 export interface SuggestDeps {
@@ -24,6 +25,8 @@ export interface SuggestDeps {
   notePath: () => string;
   /** Code languages the renderer highlights (@codemirror/language-data). */
   languages: () => readonly LangDesc[];
+  /** Suggestions v2 sub-toggles (default: all on). */
+  providers?: () => ProviderFlags;
   /** `/content` of a note of the open book (default: the API). */
   fetch?: (vaultID: string, noteID: string) => Promise<FetchedNote>;
 }
@@ -86,7 +89,7 @@ export function codeContext(state: EditorState, pos: number): { inCode: boolean;
   return { inCode: false, closingFence: false };
 }
 
-export function inputAt(state: EditorState, pos: number, explicit: boolean): SuggestInput {
+export function inputAt(state: EditorState, pos: number, explicit: boolean, providers: ProviderFlags = ALL_PROVIDERS): SuggestInput {
   const line = state.doc.lineAt(pos);
   return {
     before: line.text.slice(0, pos - line.from),
@@ -95,6 +98,7 @@ export function inputAt(state: EditorState, pos: number, explicit: boolean): Sug
     ...codeContext(state, pos),
     fmAbove: frontmatterAbove(state, pos),
     explicit,
+    providers,
   };
 }
 
@@ -149,7 +153,9 @@ function refresh(state: EditorState, deps: SuggestDeps): void {
     const doc = state.doc;
     const skip = doc.lineAt(state.selection.main.head).number - 1;
     void idle().then(() => {
-      if (book?.index === index && liveDoc === doc) index.setLive(self, scanNote(doc.toString(), deps.notePath(), skip));
+      if (book?.index !== index || liveDoc !== doc) return;
+      index.setLive(self, scanNote(doc.toString(), deps.notePath(), skip));
+      if ((deps.providers?.() ?? ALL_PROVIDERS).words) index.buildWords(self);
     });
   }
   if (crawling || Date.now() - lastCrawl < CRAWL_EVERY_MS) return;
@@ -166,6 +172,7 @@ function refresh(state: EditorState, deps: SuggestDeps): void {
   }).finally(() => {
     crawling = false;
     lastCrawl = Date.now();
+    if ((deps.providers?.() ?? ALL_PROVIDERS).words && book?.index === index) void idle().then(() => index.buildWords(deps.selfID()));
   });
 }
 
@@ -179,6 +186,7 @@ function view(index: BookIndex, deps: SuggestDeps): IndexView {
     headings: (id) => index.facts(id)?.headings ?? null,
     blocks: (id) => index.facts(id)?.blocks ?? null,
     languages: () => langInfos(deps.languages()),
+    words: () => index.words(),
   };
 }
 
@@ -187,13 +195,15 @@ function view(index: BookIndex, deps: SuggestDeps): IndexView {
 /** Apply an accepted item as one minimal ranged edit. */
 export function applyItem(v: EditorView, item: SuggestItem, from: number, to: number): void {
   const old = v.state.sliceDoc(from, to);
-  const end = from + item.insert.length;
+  const end = from + (item.caret ?? item.insert.length);
   const ch = minimalChange(old, from, item.insert);
   v.dispatch({
     ...(ch ? { changes: ch } : {}),
     selection: { anchor: end },
     userEvent: 'input.complete',
   });
+  // `/wikilink`, `/image`: the `[[` / `![[` provider takes over.
+  if (item.reopen) setTimeout(() => startCompletion(v), 0);
 }
 
 function toResult(r: SuggestResult): CompletionResult {
@@ -201,23 +211,30 @@ function toResult(r: SuggestResult): CompletionResult {
     from: r.from,
     to: r.to,
     filter: false,
-    options: r.items.map<Completion>((it, i) => ({
-      label: it.label,
-      detail: it.detail,
-      type: it.kind,
-      boost: -i,
-      section: r.section,
-      // CodeMirror passes our from/to mapped through any edit since.
-      apply: (v, _c, from, to) => applyItem(v, it, from, to),
-    })),
+    options: r.items.map<Completion>((it, i) => {
+      const c: Completion = {
+        label: it.label,
+        detail: it.detail,
+        type: it.kind,
+        // Soft rows sort after the note picker's when both answer
+        // (`[label](dest` lists notes and "Fechar )").
+        boost: SOFT_KINDS.has(it.kind) ? -50 - i : -i,
+        section: r.section,
+        // CodeMirror passes our from/to mapped through any edit since.
+        apply: (v, _c, from, to) => applyItem(v, it, from, to),
+      };
+      if (r.anchor != null && SOFT_KINDS.has(it.kind)) softAnchor.set(c, { kind: it.kind as 'word' | 'closer', anchor: r.anchor });
+      return c;
+    }),
   };
 }
 
 export async function runSuggest(ctx: CompletionContext, deps: SuggestDeps): Promise<CompletionResult | null> {
   const vaultID = deps.vaultID();
   if (!vaultID) return null;
-  const inp = inputAt(ctx.state, ctx.pos, ctx.explicit);
-  if (!inp.fmAbove && !SUGGEST_HINT.test(inp.before)) return null;
+  const providers = deps.providers?.() ?? ALL_PROVIDERS;
+  const inp = inputAt(ctx.state, ctx.pos, ctx.explicit, providers);
+  if (!inp.fmAbove && !suggestHint(inp.before, providers)) return null;
   clearTimeout(forgetTimer);
   const index = indexFor(vaultID);
   refresh(ctx.state, deps);
@@ -231,5 +248,8 @@ export async function runSuggest(ctx: CompletionContext, deps: SuggestDeps): Pro
     r = suggest(inp, view(index, deps));
     if (!r || r.needs) return null;
   }
-  return r && r.items.length ? toResult(r) : null;
+  if (!r || !r.items.length) return null;
+  const kind = r.items[0].kind;
+  if (r.anchor != null && (kind === 'word' || kind === 'closer') && isSuppressed(ctx.state, kind, r.anchor)) return null;
+  return toResult(r);
 }

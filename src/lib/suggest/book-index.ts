@@ -7,6 +7,7 @@
 
 import type { NoteSummary } from '../types.ts';
 import { factsFromContent, EMPTY_FACTS, type NoteFacts } from './scan.ts';
+import { WordTable } from './words.ts';
 
 export const CRAWL_CAP = 500;
 
@@ -25,21 +26,31 @@ export class BookIndex {
   /** The open note's live facts (rescanned from the editor). */
   private live = new Map<string, NoteFacts>();
   private agg: { tags: Counted[]; fmKeys: Counted[]; media: string[] } | null = null;
+  /** Words table (suggestions v2): rebuilt off the typing path by
+   *  `buildWords`, read as is (possibly one scan stale) by queries. */
+  private wordsTable: WordTable | null = null;
+  private wordsFor: string | null = null;
+  private wordsDirty = true;
 
   /** Facts of a note fetched at `updated`. */
   set(id: string, updated: string, facts: NoteFacts): void {
     this.entries.set(id, { updated, facts });
     this.agg = null;
+    this.wordsDirty = true;
   }
 
   /** The editor's current view of a note (wins over the fetched one). */
   setLive(id: string, facts: NoteFacts): void {
     this.live.set(id, facts);
     this.agg = null;
+    this.wordsDirty = true;
   }
 
   dropLive(id: string): void {
-    if (this.live.delete(id)) this.agg = null;
+    if (this.live.delete(id)) {
+      this.agg = null;
+      this.wordsDirty = true;
+    }
   }
 
   has(id: string, updated: string): boolean {
@@ -56,6 +67,7 @@ export class BookIndex {
       if (!ids.has(id)) {
         this.entries.delete(id);
         this.agg = null;
+        this.wordsDirty = true;
       }
     }
   }
@@ -92,6 +104,22 @@ export class BookIndex {
     const byCount = (a: Counted, b: Counted) => b.count - a.count || a.name.localeCompare(b.name);
     this.agg = { tags: [...tags.values()].sort(byCount), fmKeys: [...keys.values()].sort(byCount), media: [...media].sort() };
     return this.agg;
+  }
+
+  /** Rebuild the words table for the open note `self` (idle only). */
+  buildWords(self: string | null): WordTable {
+    if (this.wordsTable && !this.wordsDirty && this.wordsFor === self) return this.wordsTable;
+    const others = [];
+    for (const id of new Set([...this.entries.keys(), ...this.live.keys()])) if (id !== self) others.push((this.facts(id) ?? EMPTY_FACTS).words);
+    this.wordsTable = new WordTable(self ? (this.facts(self)?.words ?? null) : null, others);
+    this.wordsFor = self;
+    this.wordsDirty = false;
+    return this.wordsTable;
+  }
+
+  /** The last built words table (null before the first build). */
+  words(): WordTable | null {
+    return this.wordsTable;
   }
 
   tags(): readonly Counted[] {

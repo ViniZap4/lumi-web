@@ -95,6 +95,36 @@ describe('accepting', () => {
     expect(view.state.selection.main.head).toBe(8);
     view.destroy();
   });
+  it('a multi-line snippet is ONE minimal change, the caret lands on $0', async () => {
+    forgetIndex();
+    const doc = 'x\n> /code';
+    const view = new EditorView({ state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: ext }), parent: document.body });
+    const r = (await runSuggest(new CompletionContext(view.state, doc.length, false), deps()))!;
+    const code = r.options.find((o) => o.label === 'Bloco de código') as Completion;
+    let n = 0;
+    const orig = view.dispatch.bind(view);
+    view.dispatch = ((...a: Parameters<typeof orig>) => {
+      n++;
+      return orig(...a);
+    }) as typeof view.dispatch;
+    (code.apply as (v: EditorView, c: Completion, f: number, t: number) => void)(view, code, r.from, r.to!);
+    expect(view.state.doc.toString()).toBe('x\n> ```\n>\n> ```');
+    expect(n).toBe(1);
+    expect(view.state.selection.main.head).toBe('x\n> ```'.length);
+    view.destroy();
+  });
+  it('words come from the open note once the idle scan built the table', async () => {
+    forgetIndex();
+    const doc = 'planejamento e planejamento\nplane';
+    const s = stateOf(doc);
+    const first = await runSuggest(new CompletionContext(s, doc.length, false), deps());
+    expect(first).toBeNull(); // nothing indexed yet: the scan runs at idle
+    await new Promise((r) => setTimeout(r, 120));
+    const r = await runSuggest(new CompletionContext(s, doc.length, false), deps());
+    expect(r!.options.map((o) => [o.label, o.detail, o.type])).toEqual([['planejamento', '2×', 'word']]);
+    const off = await runSuggest(new CompletionContext(s, doc.length, false), { ...deps(), providers: () => ({ words: false, snippets: true, closers: true }) });
+    expect(off).toBeNull();
+  });
   it('applyItem with nothing to change only moves the cursor', () => {
     const view = new EditorView({ state: EditorState.create({ doc: '#tag' }), parent: document.body });
     applyItem(view, { label: '#tag', kind: 'tag', insert: 'tag' }, 1, 4);

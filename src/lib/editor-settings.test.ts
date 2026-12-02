@@ -6,6 +6,7 @@ import {
   loadSettings,
   saveSettings,
   sanitizeSettings,
+  suggestProviders,
   validateEscapeSequence,
   validateMapping,
   type KVStorage,
@@ -161,5 +162,11 @@ describe('editor suggestions settings (SPEC-PARTE2 §13)', () => {
   it('both modes default on; each is kept, junk falls back to on', () => {
     expect(defaultSettings()).toMatchObject({ suggestSource: true, suggestLive: true });
     expect(sanitizeSettings({ suggestSource: false, suggestLive: 'no' })).toMatchObject({ suggestSource: false, suggestLive: true });
+  });
+  it('v2 sub-toggles default on and sanitize to booleans', () => {
+    expect(defaultSettings()).toMatchObject({ suggestWords: true, suggestSnippets: true, suggestClosers: true });
+    const s = sanitizeSettings({ suggestWords: false, suggestSnippets: 1, suggestClosers: false });
+    expect(s).toMatchObject({ suggestWords: false, suggestSnippets: true, suggestClosers: false });
+    expect(suggestProviders(s)).toEqual({ words: false, snippets: true, closers: false });
   });
 });

@@ -39,6 +39,18 @@
       <div class="row-text"><span class="row-title">Sugestões no Live</span><span class="row-desc">The same suggestions in Live Preview. Off: only <kbd>{keyLabel('⌘K')}</kbd> opens the link picker.</span></div>
       <input type="checkbox" class="ui-switch" checked={s.suggestLive} onchange={(e) => editorSettings.update({ suggestLive: checked(e) })} data-testid="suggest-live-toggle" />
     </label>
+    <label class="row sub">
+      <div class="row-text"><span class="row-title">Palavras usadas</span><span class="row-desc">Complete words already used in this note and book. Only <kbd>Tab</kbd> or <kbd>Ctrl-y</kbd> accept; <kbd>Enter</kbd> still makes a new line.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.suggestWords} disabled={!s.suggestSource && !s.suggestLive} onchange={(e) => editorSettings.update({ suggestWords: checked(e) })} data-testid="suggest-words-toggle" />
+    </label>
+    <label class="row sub">
+      <div class="row-text"><span class="row-title">Snippets (/)</span><span class="row-desc"><kbd>/</kbd> + a name inserts a table, callout, code block, task, heading, date…</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.suggestSnippets} disabled={!s.suggestSource && !s.suggestLive} onchange={(e) => editorSettings.update({ suggestSnippets: checked(e) })} data-testid="suggest-snippets-toggle" />
+    </label>
+    <label class="row sub">
+      <div class="row-text"><span class="row-title">Fechar marcações</span><span class="row-desc">After <kbd>**</kbd>, <kbd>`</kbd>, <kbd>[</kbd>… offer the closing marker. Only <kbd>Tab</kbd> or <kbd>Ctrl-y</kbd> accept.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.suggestClosers} disabled={!s.suggestSource && !s.suggestLive} onchange={(e) => editorSettings.update({ suggestClosers: checked(e) })} data-testid="suggest-closers-toggle" />
+    </label>
   {/if}
   {#if show('openIn')}
     <div class="row">
@@ -125,3 +137,8 @@
     </div>
   {/if}
 </section>
+
+<style>
+  /* Sub-toggles of the two "Sugestões" rows. */
+  .row.sub { padding-left: var(--sp-5); }
+</style>

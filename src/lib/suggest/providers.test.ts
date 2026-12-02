@@ -30,6 +30,7 @@ function at(text: string, o: Partial<SuggestInput> = {}): SuggestInput {
   const after = i < 0 ? '' : text.slice(i + 1);
   return { before, after, pos: before.length, inCode: false, closingFence: false, fmAbove: null, explicit: false, ...o };
 }
+const V1_ONLY = { snippets: false, closers: false, words: false };
 const labels = (t: string, o?: Partial<SuggestInput>) => suggest(at(t, o), IDX)?.items.map((x) => x.label) ?? null;
 
 describe('wikilink headings and blocks', () => {
@@ -82,7 +83,8 @@ describe('tags', () => {
     expect(labels('text #')).toBeNull();
     expect(labels('a#pro')).toBeNull();
     expect(labels('x #pro', { inCode: true })).toBeNull();
-    expect(labels('[x](#pro')).toBeNull();
+    expect(labels('[x](#pro', { providers: V1_ONLY })).toBeNull();
+    expect(labels('[x](#pro')).toEqual(['Fechar )']); // v2 closer
     expect(labels('#12')).toBeNull();
   });
 });
@@ -102,7 +104,7 @@ describe('callouts', () => {
     expect(r.to - r.from).toBe(3);
   });
   it('not outside a quote', () => {
-    expect(labels('[!tip')).toBeNull();
+    expect(labels('[!tip', { providers: V1_ONLY })).toBeNull();
   });
 });
 

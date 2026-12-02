@@ -29,7 +29,7 @@
   import { readOnlyYSync } from '../lib/read-only-sync.ts';
   import { remoteCaretGlide } from '../lib/remote-caret-glide.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
-  import { suggestionsOn, type EditorSettings } from '../lib/editor-settings.ts';
+  import { suggestionsOn, suggestProviders, type EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
   import { openCmdline, openLeader, spaceChordStep } from '../lib/cmdline.ts';
@@ -532,6 +532,7 @@
       selfID: () => session.noteID,
       notePath: () => notePath?.() ?? '',
       languages: () => languages,
+      providers: () => suggestProviders(eff),
     },
     /** Typed keys are text: vim INSERT, or vim off. */
     typing: (v: EditorView) => {

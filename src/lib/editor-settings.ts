@@ -83,6 +83,11 @@ export interface EditorSettings {
    *  "Sugestões no Source" / "Sugestões no Live". */
   suggestSource: boolean;
   suggestLive: boolean;
+  /** Suggestions v2 sub-toggles (all on by default): "Palavras usadas",
+   *  "Snippets (/)", "Fechar marcações". Off = that provider never opens. */
+  suggestWords: boolean;
+  suggestSnippets: boolean;
+  suggestClosers: boolean;
   /** Theme customisation ("Personalização de tema"), "Divisor": how a
    *  `---` rule draws in the reader, split preview and Live Preview.
    *  `line` (Linha, default) is a calm 1 px hairline; `gradient`
@@ -140,6 +145,9 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   density: 'comfortable',
   suggestSource: true,
   suggestLive: true,
+  suggestWords: true,
+  suggestSnippets: true,
+  suggestClosers: true,
   hrStyle: 'line',
 });
 
@@ -255,6 +263,9 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,
     suggestSource: bool(o.suggestSource, d.suggestSource),
     suggestLive: bool(o.suggestLive, d.suggestLive),
+    suggestWords: bool(o.suggestWords, d.suggestWords),
+    suggestSnippets: bool(o.suggestSnippets, d.suggestSnippets),
+    suggestClosers: bool(o.suggestClosers, d.suggestClosers),
     hrStyle: (HR_STYLES as readonly unknown[]).includes(o.hrStyle) ? (o.hrStyle as HrStyle) : d.hrStyle,
   };
 }
@@ -262,6 +273,11 @@ export function sanitizeSettings(input: unknown): EditorSettings {
 /** Whether the editor suggestions open while typing in `mode`. */
 export function suggestionsOn(s: Pick<EditorSettings, 'suggestSource' | 'suggestLive'>, mode: EditMode): boolean {
   return mode === 'live' ? s.suggestLive : s.suggestSource;
+}
+
+/** The suggestions v2 providers the settings leave on. */
+export function suggestProviders(s: Pick<EditorSettings, 'suggestWords' | 'suggestSnippets' | 'suggestClosers'>): { words: boolean; snippets: boolean; closers: boolean } {
+  return { words: s.suggestWords, snippets: s.suggestSnippets, closers: s.suggestClosers };
 }
 
 /** Minimal Storage surface (localStorage or a test double). */

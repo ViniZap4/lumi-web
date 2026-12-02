@@ -13,8 +13,14 @@ import { findNoteByWiki } from '../link-open.ts';
 import { baseName, dirOf, normalizePath } from '../notetree.ts';
 import { fileKind } from '../embed-params.ts';
 import type { Counted } from './book-index.ts';
+import { matchSnippets, expandSnippet, REOPEN } from './snippets.ts';
+import { closerAt } from './closers.ts';
+import { wordPrefix, wordItems, type WordTable } from './words.ts';
 
-export type SuggestKind = 'note' | 'heading' | 'block' | 'media' | 'tag' | 'callout' | 'lang' | 'key';
+export type SuggestKind = 'note' | 'heading' | 'block' | 'media' | 'tag' | 'callout' | 'lang' | 'key' | 'snippet' | 'closer' | 'word';
+
+/** Kinds only Tab / Ctrl-y accept; Enter makes the new line (prose safety). */
+export const SOFT_KINDS: ReadonlySet<string> = new Set(['closer', 'word']);
 
 export interface SuggestItem {
   label: string;
@@ -22,6 +28,12 @@ export interface SuggestItem {
   kind: SuggestKind;
   /** Text that replaces the result's `from…to`. */
   insert: string;
+  /** Caret after accepting, as an offset into `insert` (default: its end). */
+  caret?: number;
+  /** Stable id (snippet keyword, closer marker, word). */
+  id?: string;
+  /** Reopen the popup after accepting (`/wikilink` hands over to `[[`). */
+  reopen?: boolean;
 }
 
 export interface SuggestResult {
@@ -33,7 +45,18 @@ export interface SuggestResult {
   section?: string;
   /** The items need this note's facts first (glue fetches, re-runs). */
   needs?: string;
+  /** Soft results (words, closers): where the word / opener starts, so
+   *  Esc can keep them closed until the caret leaves it. */
+  anchor?: number;
 }
+
+/** Suggestions v2 providers (per-device sub-toggles). */
+export interface ProviderFlags {
+  snippets: boolean;
+  closers: boolean;
+  words: boolean;
+}
+export const ALL_PROVIDERS: ProviderFlags = Object.freeze({ snippets: true, closers: true, words: true });
 
 export interface SuggestInput {
   /** Line text before / after the cursor. */
@@ -50,6 +73,10 @@ export interface SuggestInput {
   fmAbove: string[] | null;
   /** Ctrl-Space / ⌘K: empty queries also list. */
   explicit: boolean;
+  /** v2 providers on (default all). */
+  providers?: ProviderFlags;
+  /** Local clock for date / time snippets (default: now). */
+  now?: Date;
 }
 
 export interface LangInfo {
@@ -71,6 +98,8 @@ export interface IndexView {
   headings(noteID: string): readonly string[] | null;
   blocks(noteID: string): readonly string[] | null;
   languages(): readonly LangInfo[];
+  /** The book's words (null: none indexed yet). */
+  words?(): WordTable | null;
 }
 
 export const MAX_ITEMS = 40;
@@ -298,11 +327,63 @@ function frontmatter(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   return items.length ? { from: inp.pos - q.length, to: inp.pos, items } : null;
 }
 
+// ---- suggestions v2: snippets, closers, words --------------------------------------
+
+function lineStartOf(inp: SuggestInput): number {
+  return inp.pos - inp.before.length;
+}
+
+export function snippets(inp: SuggestInput): SuggestResult | null {
+  const m = matchSnippets(inp.before, inp.after);
+  if (!m) return null;
+  const now = inp.now ?? new Date();
+  const base = lineStartOf(inp);
+  const items = m.items.map<SuggestItem>((s) => {
+    const { insert, caret } = expandSnippet(s, m, now);
+    return { label: s.label, detail: '/' + s.keyword, kind: 'snippet', insert, caret, id: s.keyword, reopen: REOPEN.has(s.keyword) || undefined };
+  });
+  return { from: base + m.from, to: base + m.to, items };
+}
+
+export function closers(inp: SuggestInput): SuggestResult | null {
+  const c = closerAt(inp.before, inp.after);
+  if (!c) return null;
+  const item: SuggestItem = { label: 'Fechar ' + c.insert, detail: c.detail, kind: 'closer', insert: c.insert, caret: c.caret, id: c.insert };
+  return { from: inp.pos, to: inp.pos, items: [item], anchor: lineStartOf(inp) + c.at };
+}
+
+export function words(inp: SuggestInput, table: WordTable | null): SuggestResult | null {
+  if (!table) return null;
+  const m = wordPrefix(inp.before, inp.after);
+  if (!m) return null;
+  const items = wordItems(table, m.prefix).map<SuggestItem>((w) => ({
+    label: w.word,
+    detail: `${w.count}×`,
+    kind: 'word',
+    insert: w.insert,
+    id: w.word,
+  }));
+  if (!items.length) return null;
+  const from = lineStartOf(inp) + m.from;
+  return { from, to: inp.pos, items, anchor: from };
+}
+
+const OPEN_WIKI = /\[\[[^\]\n]*$/;
+
+/** The v2 chain: snippets, then closers, then words. */
+export function suggestV2(inp: SuggestInput, table: WordTable | null): SuggestResult | null {
+  if (inp.inCode || inp.fmAbove) return null;
+  // An open `[[` belongs to the note picker (link-helper.ts).
+  if (OPEN_WIKI.test(inp.before)) return null;
+  const on = inp.providers ?? ALL_PROVIDERS;
+  return (on.snippets ? snippets(inp) : null) ?? (on.closers ? closers(inp) : null) ?? (on.words ? words(inp, table) : null);
+}
+
 // ---- entry ---------------------------------------------------------------------
 
 /** First provider that claims the cursor context wins. */
 export function suggest(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   if (inp.fmAbove) return frontmatter(inp, idx);
   if (inp.inCode) return null;
-  return wikiHeading(inp, idx) ?? wikiEmbed(inp, idx) ?? callouts(inp) ?? fences(inp, idx) ?? tags(inp, idx);
+  return wikiHeading(inp, idx) ?? wikiEmbed(inp, idx) ?? callouts(inp) ?? fences(inp, idx) ?? tags(inp, idx) ?? suggestV2(inp, idx.words?.() ?? null);
 }

@@ -23,6 +23,10 @@
   import { OFFLINE_HINT } from './explorer.svelte.ts';
   import { useWorkspace } from './context.ts';
   import { portal } from '../../lib/portal.ts';
+  import { untrack } from 'svelte';
+  import { bookReaderLive } from '../../lib/reader-live-book.ts';
+  import type { ReaderLive } from '../../lib/reader-live.svelte.ts';
+  import type { EditorSession } from '../../lib/editor-session.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
 
   const ws = useWorkspace();
@@ -31,11 +35,29 @@
   // Sanitised preview HTML. Per-document cache: a one-block edit
   // re-lexes and re-renders that block only (lib/markdown.ts DocRenderCache).
   const docCache = createDocRenderCache();
-  const previewBlocks = $derived(notes.content ? renderBlocks(notes.content.body ?? '', { cache: docCache }) : []);
-  const readingWords = $derived(notes.content ? countWords(notes.content.body ?? '') : 0);
+  // Live per keystroke (lib/reader-live.svelte.ts): the note's Y.Text
+  // once synced, else the REST body.
+  let live = $state<ReaderLive<EditorSession> | null>(null);
+  const isCanvas = $derived(notes.content?.kind === 'canvas');
+  $effect(() => {
+    const v = vaults.selectedID;
+    const n = notes.selectedID;
+    if (!v || !n || isCanvas) return;
+    const l = untrack(() => bookReaderLive(v, n));
+    live = l;
+    return () => {
+      l.dispose();
+      if (live === l) live = null;
+    };
+  });
+  const readerBody = $derived(
+    (live && live.noteID === notes.content?.id ? live.text : null) ?? notes.content?.body ?? '',
+  );
+  const previewBlocks = $derived(notes.content ? renderBlocks(readerBody, { cache: docCache }) : []);
+  const readingWords = $derived(notes.content ? countWords(readerBody) : 0);
   const readingMinutes = $derived(readingTime(readingWords));
   /** The body opens with `# <title>`: don't print the title twice. */
-  const titleInBody = $derived(!!notes.content && startsWithTitle(notes.content.body ?? '', notes.selected?.title ?? ''));
+  const titleInBody = $derived(!!notes.content && startsWithTitle(readerBody, notes.selected?.title ?? ''));
 
   // M3: per-note "Publicar" (frontmatter publish: true; markdown only,
   // needs note.edit). Offered on books that are a federation home, or
@@ -77,7 +99,7 @@
   async function toggleTaskFromReader(index: number): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
-    const body = notes.content?.body ?? '';
+    const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return; // viewer / mirror: never an edit
     const ch = taskToggle(body, index);
     if (!ch) return;
@@ -102,7 +124,7 @@
   function editTableFromReader(req: TableEditRequest): void {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
-    const body = notes.content?.body ?? '';
+    const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return;
     notes.applyLocalBody(id, applyTextEdits(body, req.edits));
     tableWrites++;
@@ -124,7 +146,7 @@
   async function editEmbedFromReader(raw: string, occurrence: number, patch: ParamPatch): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
-    const body = notes.content?.body ?? '';
+    const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return;
     const ch = planEmbedPatch(body, raw, occurrence, patch);
     if (!ch) return;
@@ -179,7 +201,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={notes.content?.body ?? ''} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
 </article>
 
 <style>

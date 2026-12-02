@@ -117,8 +117,10 @@ describe('VaultHomeView editor', () => {
     const lines = Array.from(target.querySelectorAll('.cm-line')).map((l) => l.textContent);
     expect(lines).toEqual(BODY.split('\n'));
     // Connected to the book's account server with its token (the
-    // server has no ticket endpoint in this test → legacy fallback).
-    expect(fakeServer.providers[0].url).toBe('wss://lumi.work.com/api/vaults/v1/notes/n1/sync?token=tk');
+    // server has no ticket endpoint in this test → legacy fallback). The
+    // reader's own read socket came first and closed when editing began.
+    expect(fakeServer.providers.at(-1)!.url).toBe('wss://lumi.work.com/api/vaults/v1/notes/n1/sync?token=tk');
+    expect(fakeServer.providers.filter((p) => !p.destroyed)).toHaveLength(1);
     // Server doc (what gets mirrored to disk) is untouched.
     expect(fakeServer.text('n1/sync')).toBe(BODY);
     // Joining never pushed the text through the LWW /diff path.
@@ -134,7 +136,10 @@ describe('VaultHomeView editor', () => {
   });
 
   it('read-only book: reader task checkboxes are disabled and never request an edit ticket', async () => {
-    vi.mocked(api.getNoteContent).mockResolvedValue({ id: 'n1', vault_id: 'v1', path: 'n1.md', frontmatter: {}, body: '# T\n\n- [ ] one\n- [x] two\n' });
+    const TASKS = '# T\n\n- [ ] one\n- [x] two\n';
+    fakeServer.reset();
+    fakeServer.seed('n1/sync', TASKS);
+    vi.mocked(api.getNoteContent).mockResolvedValue({ id: 'n1', vault_id: 'v1', path: 'n1.md', frontmatter: {}, body: TASKS });
     vi.mocked(api.createNoteWsTicket).mockResolvedValue({ ticket: 'tkt', expires_at: '' });
     books.canEdit = { ...books.canEdit, v1: false };
     cmp = mount(VaultHomeView, { target });
@@ -150,8 +155,9 @@ describe('VaultHomeView editor', () => {
     // it must still never start an edit.
     boxes[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await settle();
-    expect(api.createNoteWsTicket).not.toHaveBeenCalled();
-    expect(fakeServer.providers).toHaveLength(0);
+    // The live reader asks only for READ tickets; nothing edits.
+    for (const call of vi.mocked(api.createNoteWsTicket).mock.calls) expect(call[2]).toBe('read');
+    expect(fakeServer.text('n1/sync')).toBe(TASKS);
     expect(api.applyNoteDiff).not.toHaveBeenCalled();
   });
 
@@ -194,7 +200,7 @@ describe('VaultHomeView editor', () => {
     await waitFor(() => target.querySelector('[data-testid="editor-syncing"]'), 'syncing banner');
     expect(target.querySelector('.cm-content')).toBeNull();
 
-    fakeServer.providers[0].handshake();
+    fakeServer.providers.at(-1)!.handshake();
     await waitFor(() => target.querySelector('.cm-content'), 'editor after sync');
     expect(target.querySelector('[data-testid="editor-syncing"]')).toBeNull();
     expect(fakeServer.text('n1/sync')).toBe(BODY);
@@ -214,7 +220,19 @@ describe('VaultHomeView editor', () => {
     findButton('Done')!.click();
     await settle();
     expect(target.querySelector('.cm-content')).toBeNull();
-    expect(fakeServer.providers.every((p) => p.destroyed)).toBe(true);
+    // The reading view may keep (borrow) the note's session live; never more than one.
+    expect(fakeServer.providers.filter((p) => !p.destroyed).length).toBeLessThanOrEqual(1);
+  });
+
+  it('the Reading view is live: a remote keystroke shows without a refetch', async () => {
+    cmp = mount(VaultHomeView, { target });
+    await settle();
+    await notes.select('n1');
+    await settle();
+    fakeServer.doc('n1/sync').getText('content').insert(BODY.length, '\nAO VIVO\n');
+    await waitFor(() => (target.querySelector('.md-body')?.textContent?.includes('AO VIVO') ? true : null), 'live text in the reader');
+    expect(api.getNoteContent).toHaveBeenCalledTimes(1);
+    expect(api.applyNoteDiff).not.toHaveBeenCalled();
   });
 
   it('switching notes destroys the session', async () => {

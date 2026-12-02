@@ -87,7 +87,7 @@
 
 <!-- Hover previews are delegated: any rendered note link (reader,
      split preview, Live Preview, secondary panes) under this root. -->
-<div class="vault-home" bind:this={ws.rootEl} onpointerover={hv.onOver} onpointerout={hv.onOut} role="presentation" data-vim={ed.mode && cmd.eff.vim ? ed.vimState.mode : 'none'} class:note-dragging={pn.noteDragging}>
+<div class="vault-home" bind:this={ws.rootEl} onpointerover={hv.onOver} onpointerout={hv.onOut} onpointermove={hv.onMove} role="presentation" data-vim={ed.mode && cmd.eff.vim ? ed.vimState.mode : 'none'} class:note-dragging={pn.noteDragging}>
   <TopBar />
   <BookBanners />
 
@@ -172,8 +172,10 @@
       keyboard={hv.current.keyboard}
       onopen={hv.openFrom}
       onclose={hv.close}
+      onlink={hv.linkFrom}
       onhold={() => hv.intent.hold()}
       onleave={hv.leave}
+      bind:element={hv.cardEl}
     />
   {/if}
 

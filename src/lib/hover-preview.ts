@@ -1,9 +1,13 @@
 // Hover link preview (SPEC-PARTE2 §4).
 //
 // `HoverIntent` is the timing: a link must be hovered for
-// HOVER_DELAY_MS before the card shows; moving onto the card keeps it;
-// leaving both hides it after a short grace (so the pointer can travel
-// from the link to the card). Timers are injectable for tests.
+// HOVER_DELAY_MS before the card shows; the card stays while the
+// pointer is over the link OR the card; leaving both starts a
+// HOVER_HIDE_MS grace timer, which `extend()` restarts while the
+// pointer travels through the safe zone (`inSafeZone`: the gap between
+// link and card plus the triangle from the exit point to the card's
+// near edge), so crossing to the card never closes it. Timers are
+// injectable for tests.
 //
 // `previewExcerpt` cuts the note to its first ~40 lines without
 // leaving a code fence open; the card renders the excerpt through the
@@ -18,7 +22,7 @@ export type HoverTarget =
   | { kind: 'external'; url: string };
 
 export const HOVER_DELAY_MS = 350;
-export const HOVER_HIDE_MS = 220;
+export const HOVER_HIDE_MS = 300;
 export const EXCERPT_LINES = 40;
 
 export interface Timers {
@@ -76,6 +80,21 @@ export class HoverIntent<T> {
     this.clearHide();
   }
 
+  /** A hide is pending (the pointer left both link and card). */
+  get hiding(): boolean {
+    return this.hideTimer != null;
+  }
+
+  /** The pointer is still heading for the card: restart the grace. */
+  extend(): void {
+    if (this.hideTimer == null || this.shownKey == null) return;
+    this.clearHide();
+    this.hideTimer = this.timers.set(() => {
+      this.hideTimer = null;
+      this.hide();
+    }, this.grace);
+  }
+
   /** Shown without hovering (`K`): no delay. */
   showNow(target: T, key: string): void {
     this.cancel();
@@ -107,6 +126,58 @@ export class HoverIntent<T> {
     if (this.hideTimer != null) this.timers.clear(this.hideTimer);
     this.hideTimer = null;
   }
+}
+
+// ---- safe zone (pointer travelling from the link to the card) -----------------
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function cross(a: Pt, b: Pt, c: Pt): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+/** `p` inside (or on) the triangle a-b-c. */
+export function inTriangle(p: Pt, a: Pt, b: Pt, c: Pt): boolean {
+  const d1 = cross(a, b, p);
+  const d2 = cross(b, c, p);
+  const d3 = cross(c, a, p);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+
+/** The band between the link and the card (the vertical gap, spanning
+ *  both boxes horizontally), `pad` px of slack all round. */
+export function inGap(p: Pt, link: Box, card: Box, pad = 6): boolean {
+  const above = card.bottom <= link.top;
+  const top = above ? card.bottom : link.bottom;
+  const bottom = above ? link.top : card.top;
+  if (bottom < top) return false;
+  const left = Math.min(link.left, card.left) - pad;
+  const right = Math.max(link.right, card.right) + pad;
+  return p.x >= left && p.x <= right && p.y >= top - pad && p.y <= bottom + pad;
+}
+
+/**
+ * The pointer at `p` is on its way from `origin` (where it left the
+ * link) to the card: inside the gap band, or inside the triangle from
+ * the origin to the card's near edge (widened by `pad`).
+ */
+export function inSafeZone(p: Pt, origin: Pt, link: Box, card: Box, pad = 8): boolean {
+  if (inGap(p, link, card)) return true;
+  const below = card.top >= origin.y;
+  const y = below ? card.top : card.bottom;
+  return inTriangle(p, origin, { x: card.left - pad, y }, { x: card.right + pad, y });
 }
 
 /** Strip a leading YAML frontmatter block. */

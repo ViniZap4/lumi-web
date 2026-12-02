@@ -7,7 +7,9 @@ import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { notes } from './notes.svelte.ts';
-import { isAuthFailure, createNoteWsTicket, getNoteSnapshot, getNoteStateVector, getNote } from './api.ts';
+import { isAuthFailure, isNetworkError, createNoteWsTicket, getNoteSnapshot, getNoteStateVector, getNote, ops as opsCall } from './api.ts';
+import { ApiError } from './types.ts';
+import { ORIGIN_OP } from './ops/origin.ts';
 import { makeServerProbe } from './lineage.ts';
 import { serverLabel } from './serverurl.ts';
 import { SessionPool } from './session-pool.ts';
@@ -236,11 +238,74 @@ export async function editHeadless(
   }
 }
 
-/** Toggle task `index` of a note from the reader: a single-character
- *  ranged change in one transaction (editHeadless). */
-export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number): Promise<{ text: string } | { error: string }> {
-  const { taskToggle } = await import('./markdown.ts');
-  return editHeadless(vaultID, noteID, (text) => taskToggle(text, index), 'Tarefa não encontrada (a nota mudou?).');
+/** A headless write: the new text, plus the changeset to offer "Desfazer"
+ *  with when the executor wrote it (SPEC-OPS §12). */
+export type HeadlessWrite = { text: string; changesetID?: string } | { error: string };
+
+const TASK_GONE = 'Tarefa não encontrada (a nota mudou?).';
+
+/** Applies planned op edits to a live session: ONE transaction with the
+ *  tracked origin `lumi:op`, one undo step (SPEC-OPS §11). */
+function applyAsOp(s: EditorSession, edits: readonly HeadlessEdit[]): void {
+  s.undoManager.addTrackedOrigin(ORIGIN_OP);
+  s.undoManager.stopCapturing();
+  s.ydoc.transact(() => {
+    for (const e of [...edits].sort((a, b) => b.from - a.from)) {
+      if (e.to > e.from) s.ytext.delete(e.from, e.to - e.from);
+      if (e.insert) s.ytext.insert(e.from, e.insert);
+    }
+  }, ORIGIN_OP);
+  s.undoManager.stopCapturing();
+}
+
+/** The server has no operations executor (before lumi-ops/1): its 404 /
+ *  405 / 501 carries no `message_pt`. */
+function opsUnsupported(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501) && !e.body.message_pt;
+}
+
+/**
+ * Toggle task `index` of a note from the reader as `task.toggle`
+ * (SPEC-OPS §7.2, §11). `body` is the text the reader rendered.
+ *
+ *  - A pane holds the note live: plan on the CRDT text and apply in one
+ *    `lumi:op` transaction (undoable from that pane).
+ *  - Otherwise: the executor (`POST /ops`, content address, explicit
+ *    `checked` so a retry is idempotent), which returns a changeset the
+ *    caller offers to undo. This replaces the headless WS join.
+ *  - A task the planners do not see (inside a quote), a server without
+ *    the executor, or no network (the offline replica keeps the edit
+ *    pending): the single-character change through a headless session.
+ */
+export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string): Promise<HeadlessWrite> {
+  if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
+  const [{ taskToggle }, tasks] = await Promise.all([import('./markdown.ts'), import('./ops/tasks.ts')]);
+  const live = editorPool.peek(vaultID, noteID);
+  if (live && live.editable && !live.isDestroyed) {
+    const text = live.ytext.toString();
+    const ch = taskToggle(text, index);
+    if (!ch) return { error: TASK_GONE };
+    applyAsOp(live, tasks.taskToggleEditsAt(text, ch.from) ?? [ch]);
+    return { text: live.ytext.toString() };
+  }
+  const ch = body != null ? taskToggle(body, index) : null;
+  const call = body != null && ch ? tasks.taskToggleCallAt(body, ch.from) : null;
+  if (body != null && call) {
+    try {
+      const r = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
+      const res = r.results[0];
+      if (!res?.ok) return { error: res?.error?.message_pt ?? TASK_GONE };
+      const planned = tasks.planTaskToggle(body, call);
+      const text = planned.ok ? planned.edits.reduceRight((t, e) => t.slice(0, e.from) + e.insert + t.slice(e.to), body) : body;
+      return r.changeset_id ? { text, changesetID: r.changeset_id } : { text };
+    } catch (e) {
+      if (!(isNetworkError(e) || opsUnsupported(e))) {
+        return { error: e instanceof ApiError ? (e.body.message_pt ?? e.message) : 'A tarefa não foi alterada.' };
+      }
+      // offline / older server: the headless session below
+    }
+  }
+  return editHeadless(vaultID, noteID, (text) => taskToggle(text, index), TASK_GONE);
 }
 
 let tableChain: Promise<unknown> = Promise.resolve();

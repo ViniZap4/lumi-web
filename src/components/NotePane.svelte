@@ -13,6 +13,7 @@
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { acquireEditorSession, editorPool, toggleTaskHeadless, editTableHeadless, editHeadless } from '../lib/editor-boot.ts';
+  import { offerUndo } from '../lib/headless-undo.ts';
   import { applyTextEdits } from '../lib/text-diff.ts';
   import type { TableEditRequest } from '../lib/table-reader.ts';
   import { planEmbedPatch, type ParamPatch } from '../lib/embed-edit.ts';
@@ -254,15 +255,24 @@
     return path;
   }
 
+  /** `task.toggle` from the reading pane (SPEC-OPS §11): the executor,
+   *  or a live session another pane holds; executor writes offer
+   *  "Desfazer". */
   async function toggleTask(i: number): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
     const before = content.body;
     const ch = taskToggle(before, i);
     if (!ch) return;
+    const note = p.leaf.note;
+    const vault = p.vaultID;
     content = { ...content, body: before.slice(0, ch.from) + ch.insert + before.slice(ch.to) };
-    const r = await toggleTaskHeadless(p.vaultID, p.leaf.note, i);
-    if (!content || content.id !== p.leaf.note) return;
+    const r = await toggleTaskHeadless(vault, note, i, before);
+    if (!content || content.id !== note) return;
     content = { ...content, body: 'error' in r ? before : r.text };
+    if ('error' in r) return;
+    offerUndo(vault, r.changesetID, ch.insert === ' ' ? 'Tarefa reaberta.' : 'Tarefa concluída.', () => {
+      if (content && content.id === note && content.body === r.text) content = { ...content, body: before };
+    });
   }
 
   /** Grid edits from the reader (see NoteReader.editTableFromReader). */

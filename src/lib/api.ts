@@ -44,6 +44,9 @@ import {
   type ChangesResponse,
 } from './types.ts';
 import type { WsTicket } from './ws-ticket.ts';
+import { ulid, type OpCallWire, type OpsRequestBody, type OpsResponse } from './ops-wire.ts';
+
+export type { OpCallWire, OpsRequestBody, OpsResponse } from './ops-wire.ts';
 
 /** Optional default/first server, baked at build time. Only used to
  *  prefill the "add server" form — never as an implicit target. */
@@ -570,6 +573,53 @@ export class ApiClient {
       body: { text, base_clock: baseClock, origin: 'web' },
     });
   }
+
+  // ---- operations executor (SPEC-OPS §10, §12) ------------------------------
+
+  /**
+   * `POST /api/vaults/:vault/ops`: run registry ops headless (no live
+   * session holds the note). The idempotency key names ONE user action:
+   * a network failure or a 502/503/504 is retried with the same key, so
+   * the server applies the action at most once (§10.4; a replay answers
+   * the stored response). A whole-request failure throws the ApiError
+   * of the flat envelope (`code`, `messagePt`, `body.results`); a 207 is
+   * returned with `partial: true` and per-op `error`s.
+   */
+  async ops(vaultID: string, body: OpsRequestBody, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number } = {}): Promise<OpsResponse> {
+    const res = await this.retrying(
+      () => this.request<Omit<OpsResponse, 'partial'>>(`/api/vaults/${vaultID}/ops`, { method: 'POST', body, signal: opts.signal }),
+      opts,
+    );
+    const results = res?.results ?? [];
+    return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
+  }
+
+  /** `POST /api/changesets/:id/revert` (§12): undo a headless write. A
+   *  drifted note answers per note (`partial`) or 409 stale_address. */
+  async revertChangeset(changesetID: string, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number } = {}): Promise<OpsResponse> {
+    const res = await this.retrying(
+      () => this.request<Omit<OpsResponse, 'partial'>>(`/api/changesets/${enc(changesetID)}/revert`, { method: 'POST', signal: opts.signal }),
+      opts,
+    );
+    const results = res?.results ?? [];
+    return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
+  }
+
+  /** Retries a request on network errors and 502/503/504 (same body, so
+   *  the same idempotency key). */
+  private async retrying<T>(run: () => Promise<T>, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number }): Promise<T> {
+    const retries = opts.retries ?? 2;
+    const backoff = opts.backoffMs ?? 400;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await run();
+      } catch (e) {
+        const transient = e instanceof ApiError && (isNetworkError(e) || e.status === 502 || e.status === 503 || e.status === 504);
+        if (!transient || attempt >= retries || opts.signal?.aborted) throw e;
+        await new Promise((r) => setTimeout(r, backoff * 2 ** attempt));
+      }
+    }
+  }
 }
 
 /** Build a client for one account. `getToken` is read on every request
@@ -670,6 +720,18 @@ export async function createNoteWsTicket(v: string, n: string, mode?: 'read') { 
 export async function getNoteSnapshot(v: string, n: string) { return vc(v).getNoteSnapshot(v, n); }
 export async function getNoteStateVector(v: string, n: string) { return vc(v).getNoteStateVector(v, n); }
 export async function applyNoteDiff(v: string, n: string, t: string, b?: string) { return vc(v).applyNoteDiff(v, n, t, b); }
+
+/**
+ * Runs registry ops headless on the vault's server (SPEC-OPS §10): ONE
+ * user action, one fresh ULID idempotency key, reused by the retries.
+ */
+export async function ops(v: string, calls: OpCallWire[], o: { dryRun?: boolean; signal?: AbortSignal; key?: string } = {}): Promise<OpsResponse> {
+  const body: OpsRequestBody = { idempotency_key: o.key ?? ulid(), ops: calls };
+  if (o.dryRun) body.dry_run = true;
+  return vc(v).ops(v, body, { signal: o.signal });
+}
+/** Undoes a headless write (SPEC-OPS §12) on the vault's server. */
+export async function revertChangeset(v: string, changesetID: string) { return vc(v).revertChangeset(changesetID); }
 
 export function isAbortError(err: unknown): boolean {
   return (

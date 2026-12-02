@@ -285,6 +285,10 @@ export interface ServerError {
   capability?: string; // present on capability_missing
   head?: number; // present on 410 resync_required (changes feed)
   retry_after?: number; // seconds; present on 423 account_locked (login)
+  // Operations executor (SPEC-OPS §10.3): the flat whole-request envelope.
+  message_pt?: string;
+  details?: Record<string, unknown>;
+  results?: unknown[];
 }
 
 // Thrown by the API client on non-2xx. Code mirrors the server's
@@ -303,7 +307,7 @@ export class ApiError extends Error {
     this.body = body;
     this.status = status;
     this.code = body.error;
-    this.detail = body.detail ?? body.message;
+    this.detail = body.detail ?? body.message ?? body.message_pt;
     this.capability = body.capability;
     if (typeof body.retry_after === 'number' && Number.isFinite(body.retry_after) && body.retry_after >= 0) this.retryAfter = body.retry_after;
   }

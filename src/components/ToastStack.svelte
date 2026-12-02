@@ -37,16 +37,29 @@
 
 <div class="toast-stack" style="bottom: {bottom}px" role="status" aria-live="polite" data-testid="toast-stack">
   {#each toasts.list as t (t.id)}
-    <button
-      type="button"
-      class="toast {t.tone}"
-      data-testid="toast"
-      animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }}
-      in:springUp
-      out:dropOut
-      onclick={() => toasts.dismiss(t.id)}
-      title="Dismiss"
-    ><span class="tone-dot" aria-hidden="true"></span>{t.text}</button>
+    <div class="toast-item" animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }} in:springUp out:dropOut>
+      {#if t.action}
+        {@const action = t.action}
+        <!-- A toast with an action ("Desfazer") is not itself a button. -->
+        <div class="toast {t.tone} with-action" data-testid="toast"><span class="tone-dot" aria-hidden="true"></span><span>{t.text}</span><button
+            type="button"
+            class="toast-action"
+            data-testid="toast-action"
+            onclick={() => {
+              toasts.dismiss(t.id);
+              action.run();
+            }}
+          >{action.label}</button></div>
+      {:else}
+        <button
+          type="button"
+          class="toast {t.tone}"
+          data-testid="toast"
+          onclick={() => toasts.dismiss(t.id)}
+          title="Dismiss"
+        ><span class="tone-dot" aria-hidden="true"></span>{t.text}</button>
+      {/if}
+    </div>
   {/each}
 </div>
 
@@ -63,6 +76,7 @@
     pointer-events: none;
     max-width: min(520px, calc(100vw - 32px));
   }
+  .toast-item { display: flex; justify-content: center; max-width: 100%; }
   .toast {
     pointer-events: auto;
     max-width: 100%;
@@ -91,4 +105,20 @@
   .toast.warn .tone-dot { background: var(--color-warning); box-shadow: 0 0 8px color-mix(in oklch, var(--color-warning) 60%, transparent); }
   .toast.error { border-color: color-mix(in oklch, var(--color-error) 45%, transparent); animation: shake 360ms var(--ease) 120ms both; }
   .toast.error .tone-dot { background: var(--color-error); box-shadow: 0 0 8px color-mix(in oklch, var(--color-error) 60%, transparent); }
+  /* A toast with an action (headless write → "Desfazer"): not a button itself. */
+  .toast.with-action { cursor: default; padding-right: 6px; }
+  .toast.with-action:hover, .toast.with-action:active { transform: none; }
+  .toast-action {
+    flex: none;
+    padding: 2px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toast-action:hover { background: color-mix(in oklch, var(--accent) 12%, transparent); }
+  .toast-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

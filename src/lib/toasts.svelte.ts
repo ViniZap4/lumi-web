@@ -5,10 +5,17 @@
 
 export type ToastTone = 'info' | 'warn' | 'error';
 
+/** A button on the toast (e.g. "Desfazer" after a headless write). */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   id: number;
   text: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 export const MAX_TOASTS = 3;
@@ -21,13 +28,13 @@ class Toasts {
   private timers = new Map<number, ReturnType<typeof setTimeout>>();
   private seq = 1;
 
-  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone]): number {
+  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone], action?: ToastAction): number {
     const last = this.list[this.list.length - 1];
-    if (last && last.text === text && last.tone === tone) {
+    if (!action && last && !last.action && last.text === text && last.tone === tone) {
       this.arm(last.id, ms);
       return last.id;
     }
-    const t: Toast = { id: this.seq++, text, tone };
+    const t: Toast = action ? { id: this.seq++, text, tone, action } : { id: this.seq++, text, tone };
     let next = [...this.list, t];
     while (next.length > MAX_TOASTS) {
       this.clearTimer(next[0].id);

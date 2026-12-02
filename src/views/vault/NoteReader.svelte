@@ -11,6 +11,7 @@
   import { keyLabel } from '../../lib/platform.ts';
   import { renderBlocks, createDocRenderCache, taskToggle, startsWithTitle } from '../../lib/markdown.ts';
   import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
+  import { offerUndo } from '../../lib/headless-undo.ts';
   import { applyTextEdits } from '../../lib/text-diff.ts';
   import type { TableEditRequest } from '../../lib/table-reader.ts';
   import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
@@ -69,24 +70,29 @@
     }
   }
 
-  /** Toggle a task without opening the editor — a headless live session
-   *  applies the single-character ranged change. The checkbox flips
-   *  immediately; a failure reverts it. */
+  /** Toggle a task without opening the editor: `task.toggle` through the
+   *  operations executor (or a pane's live session), SPEC-OPS §11. The
+   *  checkbox flips immediately; a failure reverts it; an executor write
+   *  offers "Desfazer" (its changeset). */
   async function toggleTaskFromReader(index: number): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
     const body = notes.content?.body ?? '';
-    if (!vid || !id || books.isReadOnly(vid)) return; // viewer / mirror: never an edit ticket
+    if (!vid || !id || books.isReadOnly(vid)) return; // viewer / mirror: never an edit
     const ch = taskToggle(body, index);
     if (!ch) return;
-    notes.applyLocalBody(id, body.slice(0, ch.from) + ch.insert + body.slice(ch.to));
-    const r = await toggleTaskHeadless(vid, id, index);
+    const flipped = body.slice(0, ch.from) + ch.insert + body.slice(ch.to);
+    notes.applyLocalBody(id, flipped);
+    const r = await toggleTaskHeadless(vid, id, index, body);
     if ('error' in r) {
       if (notes.selectedID === id) notes.applyLocalBody(id, body);
       ws.flash(r.error, 'warn');
-    } else if (notes.selectedID === id) {
-      notes.applyLocalBody(id, r.text);
+      return;
     }
+    if (notes.selectedID === id) notes.applyLocalBody(id, r.text);
+    offerUndo(vid, r.changesetID, ch.insert === ' ' ? 'Tarefa reaberta.' : 'Tarefa concluída.', () => {
+      if (notes.selectedID === id && notes.content?.body === r.text) notes.applyLocalBody(id, body);
+    });
   }
 
   /** A table cell / row / column edit on the reader's grid: applied

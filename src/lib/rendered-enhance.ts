@@ -10,6 +10,7 @@ export interface EnhanceOptions {
 }
 
 import { enhanceMermaid } from './mermaid.ts';
+import { hydrateAttachments } from './attachments/host.ts';
 
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
@@ -97,7 +98,13 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
   root.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
     if (!img.closest('a')) img.dataset.zoom = '';
   });
+
+  // Book attachments: blob: URLs through the files API (lazy chunk).
+  // Missing chips retry too (the store caches lists and failures, so a
+  // re-render costs no request).
+  if (root.querySelector('[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])')) hydrateAttachments(root);
 }
+
 
 /** Text of the code block a copy button belongs to. */
 export function codeTextFor(btn: Element): string {

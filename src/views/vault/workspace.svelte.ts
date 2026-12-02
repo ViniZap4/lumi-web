@@ -13,6 +13,7 @@
 // shell reach it through `useWorkspace()` (context.ts). Effects are
 // installed by `install()`, which the shell calls during its own init.
 
+import { onFilesChanged, setFileHost } from '../../lib/attachments/host.ts';
 import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
@@ -124,6 +125,7 @@ export class Workspace {
   private focusWanted = false;
   private lastSelectedID: string | null = null;
   private lastBook: string | null = null;
+  private offFiles: (() => void) | null = null;
 
   constructor() {
     this.edit = new EditingController(this);
@@ -142,6 +144,14 @@ export class Workspace {
 
   /** Install every effect; call once during the shell's init. */
   install(): void {
+    // Book attachments (ATTACHMENTS.md): rendered files resolve against
+    // the open book; a files change re-runs the passes (missing chips retry).
+    setFileHost({ vaultID: () => vaults.selectedID, notePath: () => this.leafPath(this.panes.primaryLeaf) });
+    this.offFiles = onFilesChanged((v) => {
+      // Chips retry and changed files (state reset by filesChanged) reload;
+      // other loaded files keep their blob URLs.
+      if (v === vaults.selectedID && document.querySelector('.md-file-missing, [data-lumi-src]:not([data-lumi-state])')) this.tx.bump();
+    });
     this.installBookEffects();
     this.edit.install();
     this.panes.install();
@@ -150,6 +160,10 @@ export class Workspace {
 
   /** The shell unmounts (e.g. logout while an editor is open). */
   destroy(): void {
+    this.offFiles?.();
+    setFileHost(null);
+    // Revoke the blob: URLs of book files (sign-out, book closed).
+    void import('../../lib/attachments/store.ts').then((m) => m.fileStore().clear());
     this.explorer.destroy();
     this.cmd.destroy();
     this.hover.intent.cancel();

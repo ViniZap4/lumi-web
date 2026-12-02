@@ -4,6 +4,7 @@
 // `key` (the HTML, the host version…) re-runs the pass when it changes.
 
 import type { TranscludeHost, TNote } from './transclude.ts';
+import { hydrateAttachments } from '../attachments/host.ts';
 
 export interface TranscludeArg {
   host: TranscludeHost | undefined;
@@ -15,6 +16,10 @@ let mod: Promise<typeof import('./transclude.ts')> | null = null;
 
 function run(node: HTMLElement, a: TranscludeArg): void {
   const host = a.host;
+  // Book attachments in the same {@html} (cards, nodes): blob URLs.
+  queueMicrotask(() => {
+    if (node.isConnected && node.querySelector('[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])')) hydrateAttachments(node);
+  });
   if (!host) return;
   queueMicrotask(() => {
     if (!node.isConnected || !node.querySelector('.md-embed-note[data-wiki]')) return;

@@ -69,7 +69,7 @@ describe('Live Preview: embed widgets and editing', () => {
     const el = view.dom.querySelector<HTMLElement>('.cm-lp-embed')!;
     expect(el.classList.contains('md-align-right')).toBe(true);
     expect(el.style.getPropertyValue('--md-embed-w')).toBe('400px');
-    expect(el.querySelector('img.cm-lp-image')?.getAttribute('src')).toBe('foto.png');
+    expect(el.querySelector('img.cm-lp-image')?.getAttribute('data-lumi-src')).toBe('foto.png');
     view.destroy();
   });
 

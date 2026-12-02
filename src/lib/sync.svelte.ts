@@ -18,10 +18,11 @@
 // /api/info every few minutes and switches over by itself once the
 // server gains the endpoint.
 
+import { filesChanged } from './attachments/host.ts';
 import { untrack } from 'svelte';
 import { remoteActivity } from './remote-activity.svelte.ts';
 import { aiShell } from './ai-shell.svelte.ts';
-import { FeedConnection, type FeedEvent, type FeedState, type FeedStateInfo } from './feed.ts';
+import { FeedConnection, changesCursor, changedFilePaths, type FeedEvent, type FeedState, type FeedStateInfo } from './feed.ts';
 import {
   bookStatus,
   type BookStatus,
@@ -434,6 +435,8 @@ export class SyncCoordinator {
     if (cur.head <= cur.cursor || this.running.has(b.id)) return;
     const key = this.books.accountKeyOf(b);
     if (this.notes.vaultID !== b.vault_id) {
+      // Not the open book: its cached file list (if any) may be stale.
+      filesChanged(b.vault_id);
       this.catchUp = { ...this.catchUp, [b.id]: { ...cur, cursor: cur.head, state: 'idle', failures: 0, reason: null } };
       return;
     }
@@ -447,12 +450,10 @@ export class SyncCoordinator {
         if (!this.boundBook(key, b.vault_id)) return; // rebound meanwhile
         this.notes.applyChanges(b.vault_id, r.notes ?? [], r.deleted ?? []);
         if (r.deleted?.length) await this.offline.onNotesDeleted(b.vault_id, r.deleted.map((d) => d.id));
-        const last = Math.max(
-          cursor,
-          ...(r.notes ?? []).map((n) => n.change_seq ?? 0),
-          ...(r.deleted ?? []).map((d) => d.seq ?? 0),
-        );
-        cursor = r.more ? last : Math.max(last, r.head ?? last);
+        // Book files changed (attachments): refetch the list, reload those paths.
+        const paths = changedFilePaths(r);
+        if (paths.length) filesChanged(b.vault_id, paths);
+        cursor = changesCursor(cursor, r);
         if (!r.more) break;
       }
       this.finishCatchUp(b.id, cursor);

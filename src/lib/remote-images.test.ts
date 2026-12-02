@@ -77,8 +77,8 @@ describe('remote content is never auto-loaded', () => {
     expect(holders[0].getAttribute('role')).toBe('button');
     // Links stay links (they only navigate on a click).
     expect(host.querySelector('a[href="https://evil.test/page"]')).not.toBeNull();
-    // Local images still render as images.
-    expect(host.querySelector('img[src="local.png"]')).not.toBeNull();
+    // Local images stay images, their source parked for the files API (attachments).
+    expect(host.querySelector('img[data-lumi-src="local.png"]:not([src])')).not.toBeNull();
     host.remove();
   });
 
@@ -93,7 +93,7 @@ describe('remote content is never auto-loaded', () => {
     expect(autoFetchURLs(view.dom)).toEqual([]);
     const holder = view.dom.querySelector<HTMLElement>('.md-remote-img');
     expect(holder?.dataset.remoteSrc).toBe('https://evil.test/lp.png?q=SECRET');
-    expect(view.dom.querySelector('img.cm-lp-image')?.getAttribute('src')).toBe('img/a.png');
+    expect(view.dom.querySelector('img.cm-lp-image')?.getAttribute('data-lumi-src')).toBe('img/a.png');
     view.destroy();
   });
 
@@ -161,6 +161,9 @@ describe('CSP', () => {
 
   it('img-src does not allow arbitrary https: hosts', () => {
     expect(directive(meta, 'img-src')).toBe("img-src 'self' data: blob:");
+  });
+  it('media-src allows only blob: URLs of book attachments (never remote hosts)', () => {
+    expect(directive(meta, 'media-src')).toBe("media-src 'self' blob:");
   });
   it('index.html and nginx.conf carry the same policy (nginx adds frame-ancestors only)', () => {
     expect(header.replace(/; frame-ancestors 'none'$/, '')).toBe(meta);

@@ -3,7 +3,7 @@
 
 import type { OpsRegistry } from './registry.ts';
 
-/** Every op of lumi-ops/1 1.3.0. */
+/** Every op of lumi-ops/1 1.4.0. */
 export type OpName =
   | 'agenda.read'
   | 'board.create'
@@ -56,12 +56,15 @@ export type OpName =
   | 'task.add'
   | 'task.delete'
   | 'task.edit'
-  | 'task.toggle';
+  | 'task.promote'
+  | 'task.toggle'
+  | 'template.insert'
+  | 'template.list';
 
 export const OPS_REGISTRY: OpsRegistry = {
   "$schema": "./registry.schema.json",
   "contract": "lumi-ops/1",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "spec": "docs/SPEC-OPS.md",
   "$defs": {
     "date": {
@@ -733,7 +736,7 @@ export const OPS_REGISTRY: OpsRegistry = {
     {
       "name": "note.create",
       "version": 1,
-      "summary": "Create a markdown note (fails when the path exists; a .canvas path is invalid_args: use canvas.create).",
+      "summary": "Create a note (fails when the path exists). `template` renders a template (SPEC-TEMPLATES); `kind` makes a board or a canvas; the book's folder rules apply when neither is given (`rules: false` turns them off). A .canvas path needs kind canvas.",
       "summary_pt": "Nova nota",
       "caps": [
         "note.create"
@@ -766,12 +769,116 @@ export const OPS_REGISTRY: OpsRegistry = {
             "additionalProperties": {
               "$ref": "#/$defs/metaValue"
             }
+          },
+          "template": {
+            "$ref": "#/$defs/path",
+            "description": "a book path, or a bare name looked up in the templates folder then the root; without an extension .md then .canvas"
+          },
+          "kind": {
+            "enum": [
+              "note",
+              "board",
+              "canvas"
+            ]
+          },
+          "rules": {
+            "type": "boolean",
+            "description": "apply the book's folder rules (default true)"
           }
         },
         "additionalProperties": false,
         "required": [
           "path"
         ]
+      }
+    },
+    {
+      "name": "template.insert",
+      "version": 1,
+      "summary": "Insert a rendered template into the note: at a 1-based line, at a UTF-16 cursor offset, or appended at the end (default); frontmatter keys the note lacks are added and tags merged. The runner hands the template note in ctx.template. Result: the inserted range and the {{cursor}} caret.",
+      "summary_pt": "Inserir modelo",
+      "caps": [
+        "note.edit"
+      ],
+      "read": false,
+      "destructive": false,
+      "idempotent": false,
+      "kinds": [
+        "markdown"
+      ],
+      "scope": "note",
+      "executor": "planner",
+      "aliases": {
+        "mcp": "lumi_template_insert",
+        "cli": "template insert",
+        "ex": "template insert"
+      },
+      "args": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "$ref": "#/$defs/path"
+          },
+          "at": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cursor": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "line"
+                ]
+              },
+              {
+                "required": [
+                  "cursor"
+                ]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "template"
+        ]
+      }
+    },
+    {
+      "name": "template.list",
+      "version": 1,
+      "summary": "Templates of the book: every .md and .canvas note under the templates folder (book setting templates.folder, default Modelos) with its kind and a short raw preview.",
+      "summary_pt": "Listar modelos",
+      "caps": [
+        "note.read"
+      ],
+      "read": true,
+      "destructive": false,
+      "idempotent": true,
+      "kinds": [],
+      "scope": "multi",
+      "executor": "planner",
+      "aliases": {
+        "mcp": "lumi_template_list",
+        "cli": "template list",
+        "ex": "template list"
+      },
+      "args": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -1481,7 +1588,7 @@ export const OPS_REGISTRY: OpsRegistry = {
     {
       "name": "card.promote",
       "version": 1,
-      "summary": "Promote a card to a note (`<KEY>-<n> <title>.md`); the card becomes a link (ctx.link_style: markdown by default, or wiki) with a ^id.",
+      "summary": "Promote a card to a note (`<KEY>-<n> <title>.md` in a project; else the promote-target rule's folder or the board's, named by the folder rule); `template` (else the folder rule's) renders the note; the card becomes a link (ctx.link_style: markdown by default, or wiki) with a ^id.",
       "summary_pt": "Promover a nota",
       "caps": [
         "note.create",
@@ -1518,12 +1625,61 @@ export const OPS_REGISTRY: OpsRegistry = {
           "key": {
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9]{1,9}$"
+          },
+          "template": {
+            "$ref": "#/$defs/path"
           }
         },
         "additionalProperties": false,
         "required": [
           "board",
           "card"
+        ]
+      }
+    },
+    {
+      "name": "task.promote",
+      "version": 1,
+      "summary": "Turn a task (or reminder) into a note: folder = arg, else the promote-target rule, else the task's note folder; template = arg, else the folder rule's; frontmatter from the task's dates and tags, body = its nested lines; the task becomes a link (ctx.link_style) + its tokens + ^id.",
+      "summary_pt": "Transformar tarefa em nota",
+      "caps": [
+        "note.create",
+        "note.edit"
+      ],
+      "read": false,
+      "destructive": false,
+      "idempotent": false,
+      "kinds": [],
+      "scope": "multi",
+      "executor": "planner",
+      "aliases": {
+        "mcp": "lumi_task_promote",
+        "cli": "task promote",
+        "ex": "task promote"
+      },
+      "args": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "$ref": "#/$defs/path"
+          },
+          "task": {
+            "$ref": "#/$defs/lineAddr"
+          },
+          "title": {
+            "type": "string"
+          },
+          "folder": {
+            "$ref": "#/$defs/path"
+          },
+          "template": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "note",
+          "task"
         ]
       }
     },
@@ -2655,7 +2811,7 @@ export const OPS_REGISTRY: OpsRegistry = {
     {
       "name": "daily.open",
       "version": 1,
-      "summary": "The daily note of a date (default today): its path, creating it from the book's daily template when missing.",
+      "summary": "The daily note of a date (default today): its path, creating it from the book's daily template (rendered by the shared template renderer) when missing.",
       "summary_pt": "Nota do dia",
       "caps": [
         "note.create"

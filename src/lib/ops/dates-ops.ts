@@ -51,6 +51,7 @@ import {
   type Dates,
 } from './dates.ts';
 import type { NoteIn, Plan, RawStep } from './plan.ts';
+import { buildCreate, dirOfPath, resolveTemplateFor, templateParts, templateVars, tplCreate } from './templates.ts';
 
 // ---- date.set ----------------------------------------------------------------------
 
@@ -367,7 +368,7 @@ function setDates(it: AgendaItem, d: Dates): void {
 }
 
 /** Strips date and metadata tokens from a line of prose. */
-function agendaTitle(s: string): { title: string; tags: string[]; people: string[] } {
+export function agendaTitle(s: string): { title: string; tags: string[]; people: string[] } {
   const cut: Edit[] = [];
   const tags: string[] = [];
   const people: string[] = [];
@@ -392,7 +393,7 @@ function agendaTitle(s: string): { title: string; tags: string[]; people: string
   return { title: trimSpace(out.replace(/[ \t]+/g, ' ')), tags, people };
 }
 
-function agendaNoteTitle(p: string, meta: Record<string, unknown> | null): string {
+export function agendaNoteTitle(p: string, meta: Record<string, unknown> | null): string {
   const t = meta?.title;
   if (typeof t === 'string' && trimSpace(t) !== '') return trimSpace(t);
   let base = p.slice(p.lastIndexOf('/') + 1);
@@ -618,21 +619,20 @@ export const planDailyOpen: MultiPlanner = (inp, raw, ctx) => {
   const p = cleanPath(dailyPath(date, cfg), '');
   if (exists(inp, p)) return { steps: [], result: { path: p, date, created: false } };
   const tpl = tplArg || cfg.template || '';
-  const title = p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/, '');
-  let body = '';
-  let meta: Record<string, unknown> | null = null;
+  const vars = templateVars(ctx, p.slice(p.lastIndexOf('/') + 1).replace(/\.md$/, ''), dirOfPath(p));
+  vars.date = date;
+  vars.date_format = cfg.format;
+  const c = tplCreate({ path: p, kind: 'markdown', vars });
   if (tpl) {
-    const tp = cleanPath(tpl, '.md');
-    const tn = noteOf(inp, tp);
-    body = renderDailyTemplate(tn.text, date, cfg.format, title);
-    if (!ctx.inline() && tn.meta && Object.keys(tn.meta).length) {
-      meta = {};
-      for (const [k, v] of Object.entries(tn.meta)) meta[k] = typeof v === 'string' ? renderDailyTemplate(v, date, cfg.format, title) : v;
-    }
+    const r = resolveTemplateFor(inp, tpl, ctx);
+    if (templateParts(r.path, r.note, ctx).kind === 'canvas') throw errf(ErrInvalidArgs, `a daily note cannot use the canvas template ${r.path}`);
+    c.tplPath = r.path;
+    c.tpl = r.note;
   }
-  const st: RawStep = { note: p, create: true, kind: 'markdown', text: '', edits: body ? [{ from: 0, to: 0, insert: body }] : [] };
-  if (meta && Object.keys(meta).length) st.meta = { set: meta };
-  return { steps: [st], result: { path: p, date, created: true } };
+  const { step, cursor } = buildCreate(c, ctx);
+  const res: Record<string, unknown> = { path: p, date, created: true };
+  if (cursor >= 0) res.cursor = cursor;
+  return { steps: [step], result: res };
 };
 
 /** Convenience for views: the merged dates of an agenda item's raw text. */

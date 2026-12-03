@@ -31,6 +31,9 @@ import { metaOf, parseTokens, type CardMeta } from './tokens.ts';
 import { autoSides, buildCanvasText, buildNode, canvasSides, decodeNodeSpec, roundJS, validateNodeSpec, CANVAS_GAP, type CNode, type JVal } from './canvas.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
 import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, planNoteMove } from './links.ts';
+import { buildCreate, ctxRule, promoteTemplate, promoteTitle, sourceLink, templateVars, tplCreate } from './templates.ts';
+import { promoteRule, ruleFileName, ruleFolder } from './template-render.ts';
+import { agendaNoteTitle } from './dates-ops.ts';
 
 export type MultiPlanner = (inp: Required<MultiIn>, raw: unknown, ctx: PlanCtx) => { steps: RawStep[]; result: unknown };
 
@@ -64,7 +67,7 @@ export function noteMeta(n: NoteIn, ctx: PlanCtx): Record<string, unknown> {
 
 /** A new note: body text plus frontmatter meta (folded into the text in
  *  inline mode). */
-function createStep(p: string, kind: string, body: string, meta: Record<string, unknown> | null, ctx: PlanCtx): RawStep {
+export function createStep(p: string, kind: string, body: string, meta: Record<string, unknown> | null, ctx: PlanCtx): RawStep {
   const st: RawStep = { note: p, create: true, kind, text: '', edits: [] };
   let text = body;
   if (meta && Object.keys(meta).length > 0 && kind !== 'canvas') {
@@ -75,7 +78,7 @@ function createStep(p: string, kind: string, body: string, meta: Record<string, 
   return st;
 }
 
-function boardBody(lanes: string[], complete: ReadonlySet<string>, ctx: PlanCtx): string {
+export function boardBody(lanes: string[], complete: ReadonlySet<string>, ctx: PlanCtx): string {
   const full = buildKanban(lanes, complete);
   if (ctx.inline()) return full;
   return full.slice(findFrontmatter(full).end);
@@ -109,17 +112,17 @@ function pathClean(p: string): string {
   return rooted ? '/' + s : s || '.';
 }
 
-function pathJoin(...parts: string[]): string {
+export function pathJoin(...parts: string[]): string {
   const ne = parts.filter((x) => x !== '');
   return ne.length ? pathClean(ne.join('/')) : '';
 }
 
-function pathDir(p: string): string {
+export function pathDir(p: string): string {
   const i = p.lastIndexOf('/');
   return pathClean(p.slice(0, i + 1));
 }
 
-function pathBase(p: string): string {
+export function pathBase(p: string): string {
   if (p === '') return '.';
   while (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
   const i = p.lastIndexOf('/');
@@ -127,21 +130,6 @@ function pathBase(p: string): string {
 }
 
 // ---- creates ------------------------------------------------------------
-
-const planNoteCreate: MultiPlanner = (inp, raw, ctx) => {
-  const a = argsObj(raw, ['path', 'text', 'meta']);
-  const path = argStr(a, 'path');
-  const text = argStr(a, 'text');
-  const meta = a.meta == null ? null : (a.meta as Record<string, unknown>);
-  if (meta != null && (typeof meta !== 'object' || Array.isArray(meta))) throw errf(ErrInvalidArgs, 'args: meta must be an object');
-  if (trimSpace(path).toLowerCase().endsWith('.canvas')) throw errf(ErrInvalidArgs, `note.create makes markdown notes; use canvas.create for "${path}"`);
-  const p = cleanPath(path, '.md');
-  if (exists(inp, p)) throw errf(ErrConflict, `${p} exists`);
-  if (meta && Object.keys(meta).length) validateMetaPatch({ set: meta });
-  let body = text.replace(/\r\n|\r/g, '\n');
-  if (body !== '' && !body.endsWith('\n')) body += '\n';
-  return { steps: [createStep(p, 'markdown', body, meta, ctx)], result: { path: p } };
-};
 
 const planBoardCreate: MultiPlanner = (inp, raw, ctx) => {
   const a = argsObj(raw, ['path', 'lanes', 'complete']);
@@ -527,14 +515,12 @@ const planProjectStatus: MultiPlanner = (inp, raw, ctx) => {
 
 // ---- card.promote -------------------------------------------------------------
 
-const reFileUnsafe = /[\\/:*?"<>|[\]#^]+/g;
-
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** The card's link to the promoted note in ctx.link_style. */
-function promoteLink(inp: Required<MultiIn>, ctx: PlanCtx, board: string, np: string, title: string): string {
+export function promoteLink(inp: Required<MultiIn>, ctx: PlanCtx, board: string, np: string, title: string): string {
   if (ctx.linkStyle === LinkStyleWiki) {
     const t = new LinkIndex([...linkFiles(inp), np]).shortestWikiTarget(board, np);
     if (t != null) return '[[' + t + ']]';
@@ -543,12 +529,13 @@ function promoteLink(inp: Required<MultiIn>, ctx: PlanCtx, board: string, np: st
 }
 
 const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
-  const a = argsObj(raw, ['board', 'card', 'title', 'folder', 'key']);
+  const a = argsObj(raw, ['board', 'card', 'title', 'folder', 'key', 'template']);
   const board = argStr(a, 'board');
   const addr = decodeCardAddr(a.card);
   const titleArg = argStr(a, 'title');
   const folderArg = argStr(a, 'folder');
   const keyArg = argStr(a, 'key');
+  const tplArg = argStr(a, 'template');
   const B = boardOf(inp, board, ctx);
   const b = B.b;
   const c = resolveCard(b, B.c, addr);
@@ -567,10 +554,7 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   plain += content.slice(last);
   let title = oneLine(titleArg);
   if (title === '') title = fields(plain).join(' ');
-  title = trimSpace(title.replace(reFileUnsafe, ' '));
-  title = fields(title).join(' ');
-  const runes = Array.from(title);
-  if (runes.length > 80) title = trimSpace(runes.slice(0, 80).join(''));
+  title = promoteTitle(title);
   if (title === '') throw errf(ErrInvalidArgs, 'the card has no title; pass title');
   const root = projectRoot(inp, board);
   let key = keyArg;
@@ -581,7 +565,20 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
       key = typeof k === 'string' ? k : '';
     }
   }
-  const folder = folderArg !== '' ? folderArg : root !== '' ? pathJoin(root, 'notas') : pathDir(board);
+  // folder: the argument, else the project's notas, else the rule marked
+  // promote_target, else the board's folder
+  let folder = folderArg.replace(/^\/+|\/+$/g, '');
+  if (folder === '') {
+    const k = promoteRule(ctx.rules);
+    if (root !== '') folder = pathJoin(root, 'notas');
+    else if (k >= 0) folder = ruleFolder(ctx.rules[k].folder ?? '');
+    else folder = pathDir(board);
+  }
+  if (folder === '.') folder = '';
+  const rule = ctxRule(ctx, folder);
+  const tp = promoteTemplate(inp, ctx, tplArg, rule);
+  const vars = templateVars(ctx, title, folder);
+  vars.task = fields(plain).join(' ');
   let name = title;
   if (key !== '') {
     if (!reProjectKey.test(key)) throw errf(ErrInvalidArgs, `invalid project key "${key}"`);
@@ -595,24 +592,32 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
       }
     }
     name = key + '-' + (n + 1) + ' ' + title;
-  }
+  } else if (rule && rule.name) name = ruleFileName(rule.name, vars);
   const np = cleanPath(pathJoin(folder, name), '.md');
   if (exists(inp, np)) throw errf(ErrConflict, `${np} exists`);
-  // new note
-  const m = metaOf(content);
-  const meta: Record<string, unknown> = { title, status: b.lanes[c.lane].title };
-  if (m.due) meta.due = m.due;
-  if (m.assignees?.length) meta.assignee = m.assignees[0];
-  let body = '# ' + title + '\n';
-  const nl = c.text.indexOf('\n');
-  if (nl >= 0 && trimSpace(c.text.slice(nl + 1)) !== '') body += '\n' + trimRight(c.text.slice(nl + 1), ' \t\n') + '\n';
-  const steps = [createStep(np, 'markdown', body, meta, ctx)];
-  // the card becomes a link + its tokens + ^id
   let id = cardID(b, c);
   if (id === '') {
     id = B.c.nextBlockID();
     ctx.idn = B.c.idn;
   }
+  vars.source = sourceLink(inp, ctx, np, board, agendaNoteTitle(board, noteMeta(B.n, B.c)), id);
+  // new note
+  const m = metaOf(content);
+  const meta: Record<string, unknown> = { title, status: b.lanes[c.lane].title };
+  if (m.due) meta.due = m.due;
+  if (m.assignees?.length) meta.assignee = m.assignees[0];
+  let cont = '';
+  const nl = c.text.indexOf('\n');
+  if (nl >= 0 && trimSpace(c.text.slice(nl + 1)) !== '') cont = trimRight(c.text.slice(nl + 1), ' \t\n') + '\n';
+  const cr = tplCreate({ path: np, kind: 'markdown', tplPath: tp.path, tpl: tp.note, vars, own: meta });
+  if (tp.note) cr.extra = cont;
+  else {
+    cr.fallback = '# ' + title + '\n';
+    if (cont !== '') cr.fallback += '\n' + cont;
+  }
+  const built = buildCreate(cr, ctx);
+  const steps = [built.step];
+  // the card becomes a link + its tokens + ^id
   const link = promoteLink(inp, ctx, board, np, title);
   let repl = link;
   if (kept.length) repl += ' ' + kept.join(' ');
@@ -622,14 +627,13 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   if (e) es.push(e);
   steps.push({ note: board, text: B.n.text, edits: es });
   const lane = b.lanes[c.lane].title;
-  return {
-    steps,
-    result: { note: np, link, card: { id, ...(lane ? { lane } : {}), h: hash(b.text.slice(c.start, c.textStart) + repl), i: c.index } },
-  };
+  const res: Record<string, unknown> = { note: np, link, card: { id, ...(lane ? { lane } : {}), h: hash(b.text.slice(c.start, c.textStart) + repl), i: c.index } };
+  if (tp.path !== '') res.template = tp.path;
+  if (built.cursor >= 0) res.cursor = built.cursor;
+  return { steps, result: res };
 };
 
 export const multiPlanners: Record<string, MultiPlanner> = {
-  'note.create': planNoteCreate,
   'board.create': planBoardCreate,
   'canvas.create': planCanvasCreate,
   'card.promote': planCardPromote,

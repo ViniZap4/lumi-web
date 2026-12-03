@@ -48,6 +48,7 @@ import {
 import { multiPlanners as baseMulti, planSprintStatus, type MultiPlanner } from './multi.ts';
 import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import { planBoardSettingsSet } from './board-settings.ts';
+import { planNoteCreate, planTaskPromote, planTemplateInsert, planTemplateList } from './templates.ts';
 import type { MultiIn, MultiOutput, Output, Step } from './plan.ts';
 export type { RunResult } from './run-core.ts';
 
@@ -92,6 +93,8 @@ const planners: Record<string, Planner> = {
   'outline.move': planOutlineMove,
   // SPEC-DATES
   'date.set': planDateSet,
+  // SPEC-TEMPLATES
+  'template.insert': planTemplateInsert,
 };
 
 /** Multi-note (and vault-scope) planners, by registry name. */
@@ -99,6 +102,10 @@ const multiPlanners: Record<string, MultiPlanner> = {
   ...baseMulti,
   'agenda.read': planAgendaRead,
   'daily.open': planDailyOpen,
+  // SPEC-TEMPLATES
+  'note.create': planNoteCreate,
+  'template.list': planTemplateList,
+  'task.promote': planTaskPromote,
 };
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);

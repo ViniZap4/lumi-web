@@ -276,7 +276,7 @@ export function planTaskToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
 
 /** Where a new block goes at the end of the section under heading (or
  *  the document when heading is ""), and the separator it needs. */
-function sectionInsert(t: string, ls: MdLine[], heading: string, wantList: boolean): { at: number; pre: string } {
+export function sectionInsert(t: string, ls: MdLine[], heading: string, wantList: boolean): { at: number; pre: string } {
   let from = 0;
   let to = ls.length;
   let headLine = -1;

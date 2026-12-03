@@ -9,6 +9,7 @@
   // Keys: j/k move, x conclui, r reagenda, Enter abre, v abre ao lado,
   // gg/G, z dobra a seção, m (or right click, or ⋯) abre o menu do item
   // (… Transformar em nota: task.promote / card.promote, SPEC-TEMPLATES).
+  import TaskStatusMark from '../TaskStatusMark.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
   import { AgendaStore, defaultWindow, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
@@ -296,7 +297,7 @@
                   <span class="ag-kind" title="Nó do canvas" aria-hidden="true">◇</span>
                 {/if}
                 <div class="ag-main">
-                  <button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button>
+                  <span class="ag-title-row"><TaskStatusMark status={it.status} /><button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button></span>
                   <div class="ag-meta">
                     {#if it.date}
                       <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">
@@ -362,6 +363,7 @@
   .ag-item:hover { background: var(--tint-hover); }
   .ag-item[aria-current='true'] { background: var(--tint-active); box-shadow: inset 2px 0 0 var(--accent); }
   .ag-item.dragging { opacity: 0.45; }
+  .ag-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .ag-item.done .ag-title { color: var(--ink-3); text-decoration: line-through; }
   .ag-check {
     flex: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%;

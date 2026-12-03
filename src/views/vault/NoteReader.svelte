@@ -1,6 +1,7 @@
 <script lang="ts">
   // The primary pane's reading view: a sticky head (crumbs, views,
   // words, split, publish, Edit, delete) over the rendered note.
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { notes } from '../../lib/notes.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
@@ -9,7 +10,8 @@
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
-  import { renderBlocks, createDocRenderCache, taskToggle, startsWithTitle } from '../../lib/markdown.ts';
+  import { renderBlocks, createDocRenderCache, startsWithTitle } from '../../lib/markdown.ts';
+  import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
   import { offerUndo } from '../../lib/headless-undo.ts';
   import { applyTextEdits } from '../../lib/text-diff.ts';
@@ -53,7 +55,7 @@
   const readerBody = $derived(
     (live && live.noteID === notes.content?.id ? live.text : null) ?? notes.content?.body ?? '',
   );
-  const previewBlocks = $derived(notes.content ? renderBlocks(readerBody, { cache: docCache }) : []);
+  const previewBlocks = $derived(notes.content && taskStatuses.rev >= 0 ? renderBlocks(readerBody, { cache: docCache }) : []);
   const readingWords = $derived(notes.content ? countWords(readerBody) : 0);
   const readingMinutes = $derived(readingTime(readingWords));
   /** The body opens with `# <title>`: don't print the title twice. */
@@ -96,23 +98,24 @@
    *  operations executor (or a pane's live session), SPEC-OPS §11. The
    *  checkbox flips immediately; a failure reverts it; an executor write
    *  offers "Desfazer" (its changeset). */
-  async function toggleTaskFromReader(index: number): Promise<void> {
+  async function toggleTaskFromReader(index: number, change: StatusChange = { cycle: true }): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
     const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return; // viewer / mirror: never an edit
-    const ch = taskToggle(body, index);
-    if (!ch) return;
-    const flipped = body.slice(0, ch.from) + ch.insert + body.slice(ch.to);
+    const local = taskStatusChanges(body, index, change, taskStatuses.set(vid));
+    if (!local || !local.changes.length) return;
+    const flipped = applyChanges(body, local.changes);
+    const after = flipped[local.marker.box];
     notes.applyLocalBody(id, flipped);
-    const r = await toggleTaskHeadless(vid, id, index, body);
+    const r = await toggleTaskHeadless(vid, id, index, body, change);
     if ('error' in r) {
       if (notes.selectedID === id) notes.applyLocalBody(id, body);
       ws.flash(r.error, 'warn');
       return;
     }
     if (notes.selectedID === id) notes.applyLocalBody(id, r.text);
-    offerUndo(vid, r.changesetID, ch.insert === ' ' ? 'Tarefa reaberta.' : 'Tarefa concluída.', () => {
+    offerUndo(vid, r.changesetID, statusToast(after, taskStatuses.set(vid)), () => {
       if (notes.selectedID === id && notes.content?.body === r.text) notes.applyLocalBody(id, body);
     });
   }
@@ -201,7 +204,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i) => void toggleTaskFromReader(i)} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(i, c)} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
 </article>
 
 <style>

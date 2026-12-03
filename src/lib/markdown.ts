@@ -16,6 +16,8 @@
 
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
+import { parseCheckbox, statusDone, type StatusSet } from './ops/status.ts';
+import { renderTaskStatuses, renderTaskStatusesKey } from './task-status-current.ts';
 import { isLocalFileRef } from './attachments/ref.ts';
 import { faviconHost } from './favicons.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
@@ -240,35 +242,66 @@ function scanFootnotes(src: string): FootnoteScan {
 
 // ── task markers ───────────────────────────────────────────────────────
 
-const TASK_LINE = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[([ xX])\](?=\s|$)/;
+const TASK_PREFIX = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[/;
+
+// The book's status registry (SPEC-PROJECTS §2.1) the renderer and the
+// task helpers read: set by the open book (lib/task-statuses.svelte.ts).
+// Part of every block cache key, so a registry change re-renders.
+export { setRenderTaskStatuses, renderTaskStatuses, renderTaskStatusesCtx } from './task-status-current.ts';
+
+/** A task marker in the source: the status character's offset, the
+ *  status and the modifier (`[x!]` → x, !). */
+export interface TaskMarker {
+  box: number;
+  symbol: string;
+  modifier: string;
+}
 
 /**
- * Offsets (UTF-16) of the character inside each task marker `[ ]` /
- * `[x]`, in document order — the same order the renderer emits task
- * checkboxes. Fenced code is skipped.
+ * Every task marker (`[ ]`, `[x]`, `[/]`, `[x!]` … — SPEC-PROJECTS §2.2)
+ * in document order: the same order the renderer emits task boxes.
+ * Fenced code is skipped.
  */
-export function taskMarkers(src: string): number[] {
-  const out: number[] = [];
+export function taskMarkerInfo(src: string): TaskMarker[] {
+  const out: TaskMarker[] = [];
   const lines = src.split('\n');
   const code = codeLines(lines);
   let off = 0;
   for (let i = 0; i < lines.length; i++) {
     if (!code[i]) {
-      const m = TASK_LINE.exec(lines[i]);
-      if (m) out.push(off + m[1].length + 1);
+      const m = TASK_PREFIX.exec(lines[i]);
+      const cb = m ? parseCheckbox(lines[i], m[1].length) : null;
+      if (cb) out.push({ box: off + cb.box, symbol: cb.symbol, modifier: cb.modifier });
     }
     off += lines[i].length + 1;
   }
   return out;
 }
 
-/** The single-character ranged change that toggles task `index`, or
- *  null when there is no such task. */
-export function taskToggle(src: string, index: number): { from: number; to: number; insert: string } | null {
-  const pos = taskMarkers(src)[index];
-  if (pos == null) return null;
-  const cur = src[pos];
-  return { from: pos, to: pos + 1, insert: cur === ' ' ? 'x' : ' ' };
+/** Offsets (UTF-16) of the status character of each task marker. */
+export function taskMarkers(src: string): number[] {
+  return taskMarkerInfo(src).map((m) => m.box);
+}
+
+/** The single-character ranged change that toggles task `index` (open →
+ *  the first DONE, done or cancelled → the first TODO; the modifier
+ *  stays), or null when there is no such task or it is a NON_TASK. */
+export function taskToggle(src: string, index: number, set: StatusSet = renderTaskStatuses()): { from: number; to: number; insert: string } | null {
+  const m = taskMarkerInfo(src)[index];
+  if (!m) return null;
+  const st = set.of(m.symbol);
+  if (st.type === 'NON_TASK') return null;
+  return { from: m.box, to: m.box + 1, insert: statusDone(st) ? set.todoSymbol() : set.doneSymbol() };
+}
+
+/** The single-character change that advances task `index` to its
+ *  status's `next` (a click), or null (no task, or `next` is itself). */
+export function taskCycle(src: string, index: number, set: StatusSet = renderTaskStatuses()): { from: number; to: number; insert: string } | null {
+  const m = taskMarkerInfo(src)[index];
+  if (!m) return null;
+  const next = set.of(m.symbol).next;
+  if (!next || next === m.symbol) return null;
+  return { from: m.box, to: m.box + 1, insert: next };
 }
 
 // ── renderer ───────────────────────────────────────────────────────────
@@ -449,13 +482,34 @@ markedInstance.use({
       }
       return `<div class="md-callout" data-callout="${kind}"${data}><p class="md-callout-title">${titleHtml}</p>${bodyHtml ? `<div class="md-callout-body">${bodyHtml}</div>` : ''}</div>\n`;
     },
-    checkbox({ checked }: Tokens.Checkbox) {
-      return `<input type="checkbox" class="md-task"${checked ? ' checked' : ''} disabled> `;
+    checkbox(tok: Tokens.Checkbox) {
+      const st = (tok as StatusTok).lumiStatus;
+      if (st === undefined || st === ' ' || st === 'x' || st === 'X') return `<input type="checkbox" class="md-task"${tok.checked ? ' checked' : ''} disabled> `;
+      // A non-GFM status (SPEC-PROJECTS §2): its icon in its tone. NON_TASK
+      // markers are a bullet, not a checkbox.
+      const s = renderTaskStatuses().of(st);
+      const cls = `md-task md-st md-st-i-${iconClass(s.icon)} md-st-t-${toneClass(s.tone)}`;
+      wantStatusStyles();
+      if (s.type === 'NON_TASK') return `<span class="${cls} md-st-bullet" role="img" aria-label="${escapeHTML(s.name)}"></span> `;
+      return `<input type="checkbox" class="${cls}"${tok.checked ? ' checked' : ''} disabled> `;
     },
     listitem(this: Renderer, item: Tokens.ListItem) {
       base.parser = this.parser;
       let html = base.listitem(item);
-      if (item.task) html = html.replace(/^<li>/, `<li class="md-task-item${item.checked ? ' done' : ''}">`);
+      const it = item as StatusItem;
+      if (item.task) {
+        let attrs = `class="md-task-item${item.checked ? ' done' : ''}"`;
+        const plain = it.lumiStatus === undefined || ((it.lumiStatus === ' ' || it.lumiStatus === 'x' || it.lumiStatus === 'X') && !it.lumiMod);
+        if (!plain && it.lumiStatus !== undefined) {
+          // The status as a code point: DOMPurify trims attribute values,
+          // and the space is a status.
+          const t = renderTaskStatuses().of(it.lumiStatus).type;
+          attrs = `class="md-task-item md-st-item md-st-${t.toLowerCase().replace('_', '-')}${item.checked ? ' done' : ''}" data-st-cp="${it.lumiStatus.charCodeAt(0)}"`;
+          if (it.lumiMod) attrs += ` data-mod="${escapeHTML(it.lumiMod)}"`;
+          if (it.lumiMod) wantStatusStyles();
+        }
+        html = html.replace(/^<li>/, `<li ${attrs}>`);
+      }
       return withBlockId(html, blockIdOf(item));
     },
   },
@@ -478,8 +532,97 @@ function codeHTML({ text, lang }: Tokens.Code): string {
 /** Full block parse of a nested document (callout bodies), block ids marked. */
 function parseBlocks(src: string): string {
   const tokens = markedInstance.lexer(src) as Token[];
+  markStatusItems(tokens);
   markBlockIds(tokens);
   return markedInstance.parser(tokens);
+}
+
+// ── task statuses (LFM 1.3 §3.4, SPEC-PROJECTS §2.2) ───────────────────
+
+type StatusTok = Tokens.Checkbox & { lumiStatus?: string; lumiMod?: string };
+type StatusItem = Tokens.ListItem & { lumiStatus?: string; lumiMod?: string; lumiBox?: StatusTok | null };
+
+const iconClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'circle');
+const toneClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'muted');
+
+let stylesWanted = false;
+/** The status icons' rules load on the first non-GFM marker rendered. */
+function wantStatusStyles(): void {
+  if (stylesWanted || typeof document === 'undefined') return;
+  stylesWanted = true;
+  void import('./task-status-icons.ts').then((m) => m.ensureStatusStyles());
+}
+
+/**
+ * Turns list items that start with a status marker marked does not know
+ * (`[/]`, `[-]`, `[x!]`, `[ ?]` …) into task items: the marker leaves the
+ * item's text and becomes a checkbox token carrying the status. GFM
+ * tasks (`[ ]`, `[x]`) keep marked's own token and gain the status only
+ * when it matters. Idempotent (cached token streams pass again).
+ */
+function markStatusItems(tokens: Token[]): void {
+  for (const t of tokens) {
+    if (t.type === 'list') {
+      for (const raw of (t as Tokens.List).items) {
+        const it = raw as StatusItem;
+        if (!it.task && it.lumiStatus === undefined) statusItem(it, (t as Tokens.List).loose);
+        else if (it.task && it.lumiStatus === undefined) {
+          // marked's own task: `[ ]` / `[x]` / `[X]`.
+          const cb = parseCheckbox(it.raw.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+/, ''), 0);
+          if (cb) {
+            it.lumiStatus = cb.symbol;
+            it.lumiBox = findCheckbox(it);
+            if (it.lumiBox) it.lumiBox.lumiStatus = cb.symbol;
+          }
+        }
+        if (it.lumiStatus !== undefined) {
+          // Done-ness follows the registry (re-evaluated on every pass).
+          it.checked = statusDone(renderTaskStatuses().of(it.lumiStatus));
+          if (it.lumiBox) it.lumiBox.checked = it.checked;
+        }
+        markStatusItems(it.tokens);
+      }
+    } else if (t.type === 'blockquote' && (t as Tokens.Blockquote).tokens) {
+      markStatusItems((t as Tokens.Blockquote).tokens);
+    }
+  }
+}
+
+function findCheckbox(it: Tokens.ListItem): StatusTok | null {
+  for (const c of it.tokens) {
+    if (c.type === 'checkbox') return c as StatusTok;
+    const kids = (c as { tokens?: Token[] }).tokens;
+    if ((c.type === 'paragraph' || c.type === 'text') && kids?.[0]?.type === 'checkbox') return kids[0] as StatusTok;
+  }
+  return null;
+}
+
+function statusItem(it: StatusItem, loose: boolean): void {
+  const cb = parseCheckbox(it.text, 0);
+  if (!cb) return;
+  const first = it.tokens[0] as (Tokens.Text | Tokens.Paragraph) | undefined;
+  if (first && first.type !== 'text' && first.type !== 'paragraph') return;
+  if (first && !first.text.startsWith(it.text.slice(0, cb.end))) return;
+  const set = renderTaskStatuses();
+  const st = set.of(cb.symbol);
+  const box: StatusTok = { type: 'checkbox', raw: it.text.slice(0, cb.end) + ' ', checked: statusDone(st), lumiStatus: cb.symbol, lumiMod: cb.modifier };
+  it.task = true;
+  it.checked = box.checked;
+  it.lumiStatus = cb.symbol;
+  it.lumiMod = cb.modifier;
+  it.lumiBox = box;
+  it.text = it.text.slice(cb.end).replace(/^[ \t]+/, '');
+  if (first) {
+    const rest = first.text.slice(cb.end).replace(/^[ \t]+/, '');
+    first.raw = first.raw.slice(Math.max(0, first.raw.indexOf(']') + 1)).replace(/^[ \t]+/, '');
+    first.text = rest;
+    (first as { tokens?: Token[] }).tokens = rest ? (markedInstance.Lexer.lexInline(rest, markedInstance.defaults) as Token[]) : [];
+    if (!rest) it.tokens.shift();
+  }
+  const head = it.tokens[0] as (Tokens.Paragraph & { tokens?: Token[] }) | undefined;
+  if (loose && head && head.type === 'paragraph' && head.tokens) head.tokens.unshift(box);
+  else if (loose) it.tokens.unshift({ type: 'paragraph', raw: box.raw, text: box.raw, tokens: [box] } as Tokens.Paragraph);
+  else it.tokens.unshift(box);
 }
 
 // ── block ids (SPEC-LFM 1.2 §3.16) ──────────────────────────────────────
@@ -772,7 +915,8 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   // Incremental lexing only runs without reference definitions, so an
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
-  const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '');
+  const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey();
+  markStatusItems(tokens as Token[]);
   markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
   const nextHTML = doc ? new Map<string, string>() : null;

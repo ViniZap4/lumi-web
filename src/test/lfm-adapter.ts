@@ -176,10 +176,15 @@ function list(el: Element): Block {
     const first = copy.firstElementChild;
     const box = [copy, first?.tagName === 'P' ? first : null]
       .flatMap((p) => (p ? Array.from(p.children) : []))
-      .find((c) => c.tagName === 'INPUT' && c.getAttribute('type') === 'checkbox');
+      .find((c) => (c.tagName === 'INPUT' && c.getAttribute('type') === 'checkbox') || (c.tagName === 'SPAN' && c.classList.contains('md-task')));
     const item: Block = { t: 'item', c: [] };
     if (box) {
-      item.checked = box.hasAttribute('checked');
+      // NON_TASK markers render as a bullet span: no `checked` (LFM 1.3).
+      if (box.tagName === 'INPUT') item.checked = box.hasAttribute('checked');
+      const cp = li.getAttribute('data-st-cp');
+      if (cp) item.status = String.fromCharCode(Number(cp));
+      const mod = li.getAttribute('data-mod');
+      if (mod) item.modifier = mod;
       const next = box.nextSibling;
       box.remove();
       if (next && next.nodeType === 3) next.textContent = (next.textContent ?? '').replace(/^[ \t]+/, '');

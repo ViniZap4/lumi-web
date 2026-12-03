@@ -17,6 +17,7 @@
   // Shift-Tab sections, x concludes a Hoje item, b cycles the Recentes
   // book, gb Livros, g1–g9 open a book, r refreshes, Space the palette.
   // Own lazy chunk (App.svelte).
+  import TaskStatusMark from '../components/TaskStatusMark.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
@@ -553,7 +554,7 @@
                     onchange={() => void toggle(r)}
                   />
                   <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => setCursor(i)} oncontextmenu={(e) => { e.preventDefault(); setCursor(i); itemMenu = { row: r, x: e.clientX, y: e.clientY }; }}>
-                    <span class="row-title">{@html inlineTitle(it.title || '(sem título)')}</span>
+                    <span class="row-title"><TaskStatusMark status={it.status} />{@html inlineTitle(it.title || '(sem título)')}</span>
                     <span class="row-meta">
                       <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
                       {#if it.board}<span class="mono">{it.board}{it.lane ? ` › ${it.lane}` : ''}</span>{/if}

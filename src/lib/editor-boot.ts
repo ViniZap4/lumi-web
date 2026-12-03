@@ -10,6 +10,7 @@ import { notes } from './notes.svelte.ts';
 import { isAuthFailure, isNetworkError, createNoteWsTicket, getNoteSnapshot, getNoteStateVector, getNote, ops as opsCall } from './api.ts';
 import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
+import type { StatusChange } from './task-status-edit.ts';
 import { makeServerProbe } from './lineage.ts';
 import { serverLabel } from './serverurl.ts';
 import { SessionPool } from './session-pool.ts';
@@ -265,39 +266,52 @@ function opsUnsupported(e: unknown): boolean {
 }
 
 /**
- * Toggle task `index` of a note from the reader as `task.toggle`
+ * Change the status of task `index` of a note from the reader
+ * (SPEC-PROJECTS §2.3): a click advances it (`{cycle: true}`, the
+ * default), the picker sets a status and/or a modifier — `task.setStatus`
  * (SPEC-OPS §7.2, §11). `body` is the text the reader rendered.
  *
  *  - A pane holds the note live: plan on the CRDT text and apply in one
  *    `lumi:op` transaction (undoable from that pane).
- *  - Otherwise: the executor (`POST /ops`, content address, explicit
- *    `checked` so a retry is idempotent), which returns a changeset the
- *    caller offers to undo. This replaces the headless WS join.
+ *  - Otherwise: the executor (`POST /ops`, content address), which
+ *    returns a changeset the caller offers to undo. This replaces the
+ *    headless WS join.
  *  - A task the planners do not see (inside a quote), a server without
  *    the executor, or no network (the offline replica keeps the edit
- *    pending): the single-character change through a headless session.
+ *    pending): the minimal character change through a headless session.
  */
-export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string): Promise<HeadlessWrite> {
+export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
   if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
-  const [{ taskToggle }, tasks] = await Promise.all([import('./markdown.ts'), import('./ops/tasks.ts')]);
+  const [{ taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
+  const set = taskStatuses.set(vaultID);
+  const ctx = { task_statuses: taskStatuses.ctx(vaultID) };
+  const local = (text: string) => {
+    const r = taskStatusChanges(text, index, change, set);
+    return r ? r.changes : null;
+  };
   const live = editorPool.peek(vaultID, noteID);
   if (live && live.editable && !live.isDestroyed) {
     const text = live.ytext.toString();
-    const ch = taskToggle(text, index);
-    if (!ch) return { error: TASK_GONE };
-    applyAsOp(live, tasks.taskToggleEditsAt(text, ch.from) ?? [ch]);
+    const r = taskStatusChanges(text, index, change, set);
+    if (!r) return { error: TASK_GONE };
+    const planned = tasks.taskStatusEditsAt(text, r.marker.box, change, ctx) ?? r.changes;
+    if (planned.length) applyAsOp(live, planned);
     return { text: live.ytext.toString() };
   }
-  const ch = body != null ? taskToggle(body, index) : null;
-  const call = body != null && ch ? tasks.taskToggleCallAt(body, ch.from) : null;
+  const r = body != null ? taskStatusChanges(body, index, change, set) : null;
+  if (r && !r.changes.length) return { text: body! }; // a NON_TASK click: nothing to write
+  // A click goes out as the explicit next symbol, so a retried request
+  // stays idempotent (like task.toggle's `checked`).
+  const wire = r && change.cycle ? { symbol: set.of(r.marker.symbol).next } : change;
+  const call = body != null && r ? tasks.taskStatusCallAt(body, r.marker.box, wire) : null;
   if (body != null && call) {
     try {
-      const r = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
-      const res = r.results[0];
+      const res0 = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
+      const res = res0.results[0];
       if (!res?.ok) return { error: res?.error?.message_pt ?? TASK_GONE };
-      const planned = tasks.planTaskToggle(body, call);
+      const planned = tasks.planTaskStatus(body, call, ctx);
       const text = planned.ok ? planned.edits.reduceRight((t, e) => t.slice(0, e.from) + e.insert + t.slice(e.to), body) : body;
-      return r.changeset_id ? { text, changesetID: r.changeset_id } : { text };
+      return res0.changeset_id ? { text, changesetID: res0.changeset_id } : { text };
     } catch (e) {
       if (!(isNetworkError(e) || opsUnsupported(e))) {
         return { error: e instanceof ApiError ? (e.body.message_pt ?? e.message) : 'A tarefa não foi alterada.' };
@@ -305,7 +319,7 @@ export async function toggleTaskHeadless(vaultID: string, noteID: string, index:
       // offline / older server: the headless session below
     }
   }
-  return editHeadless(vaultID, noteID, (text) => taskToggle(text, index), TASK_GONE);
+  return editHeadless(vaultID, noteID, local, TASK_GONE);
 }
 
 let tableChain: Promise<unknown> = Promise.resolve();

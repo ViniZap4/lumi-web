@@ -24,6 +24,8 @@ export type KanbanOp =
   | { type: 'addCard'; lane: number; index: number; text: string; checked?: boolean }
   | { type: 'editCard'; lane: number; card: number; text: string }
   | { type: 'toggleCard'; lane: number; card: number }
+  /** `card.setStatus` (SPEC-PROJECTS §2.4): a click cycles, the picker sets. */
+  | { type: 'setCardStatus'; lane: number; card: number; change: { cycle?: boolean; symbol?: string; modifier?: string } }
   | { type: 'deleteCard'; lane: number; card: number }
   /** `card.setMeta` (SPEC-OPS §5.4): null unsets a field. */
   | { type: 'setMeta'; lane: number; card: number; set?: Partial<Record<'due' | 'time' | 'priority' | 'est', string | number | null>>; tags?: { add?: string[]; remove?: string[] }; assignees?: { add?: string[]; remove?: string[] } }
@@ -70,6 +72,10 @@ export function kanbanOpCall(text: string, op: KanbanOp): KanbanOpCall | null {
     case 'toggleCard': {
       const card = cardRef(op.lane, op.card);
       return card ? { op: 'card.toggle', args: { card } } : null;
+    }
+    case 'setCardStatus': {
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'card.setStatus', args: { card, ...op.change } } : null;
     }
     case 'deleteCard': {
       const card = cardRef(op.lane, op.card);

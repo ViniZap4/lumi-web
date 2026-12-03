@@ -44,7 +44,7 @@
   let yArmed = false;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo, wikiCandidates } from '../lib/live-preview.ts';
+  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo, wikiCandidates, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { attachmentUploads } from '../lib/attachments/editor.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
@@ -523,6 +523,15 @@
   });
 
   const exHandlers: ExHandlers = {
+    taskStatus: () => {
+      // `gs` on a task line (SPEC-PROJECTS §2.3): the status picker at the marker.
+      if (!view || session.readOnly) return false;
+      const pos = taskMarkerOnLine(view.state.doc, view.state.selection.main.head);
+      if (pos == null) return false;
+      const c = view.coordsAtPos(pos);
+      void pickStatusAt(view, pos, c?.left ?? 0, (c?.bottom ?? 0) + 4);
+      return true;
+    },
     copyLink: (kind) => {
       if (!view) return;
       const v = view;

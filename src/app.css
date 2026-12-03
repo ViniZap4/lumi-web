@@ -742,6 +742,59 @@ a[data-fav]::before, .fav-ic {
 .md-body li.md-task-item > input.md-task:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
 .md-body ul:has(> li.md-task-item) { padding-left: 1.5em; }
 
+/* Task statuses (SPEC-PROJECTS §2, §4): a non-GFM marker draws its icon
+   (a line icon, --st-icon) in its tone (--st-tone); the classes come
+   from the renderer and the rules from lib/task-status-icons.ts, loaded
+   on the first such marker. CANCELLED dims and strikes; NON_TASK is a
+   callout-like bullet; a modifier is a small badge on the marker. */
+.md-body .md-task.md-st, .md-body input.md-task.md-st:checked, .cm-lp-checkbox.md-st, .cm-lp-checkbox.md-st:checked, .st-mark.md-st {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--st-tone, var(--ink-3));
+}
+.md-body .md-task.md-st::before, .md-body input.md-task.md-st:checked::before, .cm-lp-checkbox.md-st::before, .cm-lp-checkbox.md-st:checked::before, .st-mark.md-st::before {
+  content: '';
+  width: 1em;
+  height: 1em;
+  border: 0;
+  transform: none;
+  background: currentColor;
+  -webkit-mask: var(--st-icon) center / contain no-repeat;
+  mask: var(--st-icon) center / contain no-repeat;
+  transition: none;
+}
+.md-body .md-task.md-st:not(:disabled):hover, .cm-lp-checkbox.md-st:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.md-body span.md-task.md-st, span.cm-lp-checkbox.md-st, .st-mark { display: inline-grid; place-content: center; width: 1.02em; height: 1.02em; vertical-align: -0.15em; border-radius: 0.3em; }
+.md-body li.md-task-item > span.md-task,
+.md-body li.md-task-item > p:first-child > span.md-task { position: absolute; left: -1.35em; top: 0.3em; }
+.md-body li.md-st-cancelled { opacity: 0.62; }
+.md-body li.md-st-done.done > :not(ul):not(ol) { text-decoration-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.md-body li.md-st-non-task {
+  padding: 0.1em 0.5em;
+  margin-left: -1.35em;
+  border-radius: var(--radius-sm, 6px);
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+.md-body li.md-st-non-task > span.md-task, .md-body li.md-st-non-task > p:first-child > span.md-task { position: static; margin-right: 0.45em; }
+.md-body li.md-st-non-task > p { margin: 0.1em 0; }
+.md-body li.md-task-item[data-mod]::after, .cm-lp-st[data-mod]::after {
+  position: absolute;
+  left: -0.74em;
+  top: -0.05em;
+  font: 700 0.62em/1 var(--font-sans, system-ui);
+  padding: 0.1em 0.22em;
+  border-radius: 999px;
+  color: var(--color-background);
+  pointer-events: none;
+}
+.md-body li.md-task-item[data-mod='!']::after, .cm-lp-st[data-mod='!']::after { content: '!'; background: var(--color-error); }
+.md-body li.md-task-item[data-mod='?']::after, .cm-lp-st[data-mod='?']::after { content: '?'; background: var(--color-warning); }
+.md-body li.md-task-item[data-mod='*']::after, .cm-lp-st[data-mod='*']::after { content: '★'; background: var(--color-warning); }
+.cm-lp-st { position: relative; display: inline-block; }
+.cm-lp-st[data-mod]::after { left: auto; right: -0.4em; top: -0.1em; font-size: 0.55em; }
+.cm-lp-task-cancelled { opacity: 0.62; text-decoration: line-through; text-decoration-color: var(--md-rule); }
+
 /* Quotes + callouts. */
 .md-body blockquote {
   padding: 0.6em 1em 0.6em 1.15em;

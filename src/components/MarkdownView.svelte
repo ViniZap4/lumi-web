@@ -19,11 +19,15 @@
   import type { TNote } from '../lib/transclusion/transclude.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import { ambiguousTitle } from '../lib/link-ambiguous.ts';
+  import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
+  import type { StatusChange } from '../lib/task-status-edit.ts';
 
   interface Props {
     blocks: readonly MdBlock[];
-    /** Toggle task `index` (document order). Absent → read-only. */
-    ontoggletask?: (index: number) => void;
+    /** Change task `index` (document order): a click advances its status
+     *  (no `change`), the status picker passes a status / modifier
+     *  (SPEC-PROJECTS §2.3). Absent → read-only. */
+    ontoggletask?: (index: number, change?: StatusChange) => void;
     /** Resize / align the `occurrence`-th embed whose source is `raw`
      *  (LFM 1.1 §3.14). Absent → no embed toolbar (read-only). */
     onembededit?: (raw: string, occurrence: number, patch: ParamPatch) => void;
@@ -227,10 +231,15 @@
       void loadRemoteImage(remote);
       return;
     }
-    const box = t.closest<HTMLInputElement>('input[data-task]');
+    const box = t.closest<HTMLInputElement>('input[data-task], span.md-task[data-task]');
     if (box) {
       if (!ontoggletask) {
         e.preventDefault();
+        return;
+      }
+      if (box.tagName === 'SPAN') {
+        // A NON_TASK bullet: a click opens the picker (it has no cycle).
+        void pickStatus(box, e.clientX, e.clientY);
         return;
       }
       ontoggletask(Number(box.dataset.task));
@@ -281,11 +290,41 @@
     onlink?.(href, e);
   }
 
+  /** The status picker for the marker `box` (right-click, long-press,
+   *  a bullet's click, `s` on a focused marker). */
+  async function pickStatus(box: HTMLElement, x: number, y: number): Promise<void> {
+    const fn = ontoggletask;
+    if (!fn) return;
+    const [{ openStatusPicker }, { renderTaskStatuses }] = await Promise.all([import('../lib/status-picker.ts'), import('../lib/markdown.ts')]);
+    const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: renderedMarkerState(box), returnFocus: box });
+    if (change) fn(Number(box.dataset.task), change);
+  }
+
+  function oncontextmenu(e: MouseEvent): void {
+    const box = (e.target as HTMLElement | null)?.closest<HTMLElement>('input[data-task], span.md-task[data-task]');
+    if (!box || !ontoggletask) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void pickStatus(box, e.clientX, e.clientY);
+  }
+
+  $effect(() => {
+    const el = element;
+    if (!el) return;
+    return delegateLongPress(el, 'input[data-task], span.md-task[data-task]', (box, x, y) => void pickStatus(box, x, y));
+  });
+
   function onkeydown(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
-    if (e.key === 'Enter' && t?.matches?.('input[data-task]')) {
+    if ((e.key === 'Enter' && t?.matches?.('input[data-task]')) || ((e.key === 'Enter' || e.key === ' ') && t?.matches?.('span.md-task[data-task]'))) {
       e.preventDefault();
-      t.click();
+      t!.click();
+    }
+    if (e.key === 's' && !e.metaKey && !e.ctrlKey && t?.matches?.('input[data-task], span.md-task[data-task]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = t.getBoundingClientRect();
+      void pickStatus(t, r.left, r.bottom + 4);
     }
     if ((e.key === 'Enter' || e.key === ' ') && t?.matches?.('.md-remote-img[data-remote-src]')) {
       e.preventDefault();
@@ -325,7 +364,7 @@
 <!-- Clicks route links/tasks/copy; keyboard reaches the same targets
      as real links, checkboxes and buttons. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="md-body" bind:this={element} {onclick} {onkeydown} data-testid="md-body">
+<div class="md-body" bind:this={element} {onclick} {onkeydown} {oncontextmenu} data-testid="md-body">
   {#each blocks as b (b.key)}
     <div class="md-b" data-line={b.line}>{@html b.html}</div>
   {/each}

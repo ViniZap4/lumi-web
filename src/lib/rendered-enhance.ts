@@ -17,13 +17,19 @@ let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
 export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
   // Task checkboxes: numbered in document order (= taskMarkers order).
-  const boxes = root.querySelectorAll<HTMLInputElement>('input.md-task, li > input[type="checkbox"]');
+  // Status bullets (NON_TASK markers, SPEC-PROJECTS §2) are spans in the
+  // same order: they take an index too (the picker reaches them).
+  const boxes = root.querySelectorAll<HTMLInputElement>('input.md-task, span.md-task, li > input[type="checkbox"]');
   boxes.forEach((box, i) => {
     box.dataset.task = String(i);
     box.tabIndex = opts.canToggle ? 0 : -1;
+    const label = (box.parentElement?.textContent ?? '').trim().slice(0, 80);
+    if (box.tagName === 'SPAN') {
+      box.setAttribute('aria-label', `${box.getAttribute('aria-label')?.split(':')[0] ?? 'Marcador'}: ${label}`);
+      return;
+    }
     if (opts.canToggle) box.removeAttribute('disabled');
     else box.setAttribute('disabled', '');
-    const label = (box.parentElement?.textContent ?? '').trim().slice(0, 80);
     box.setAttribute('aria-label', `${box.checked ? 'Done' : 'To do'}: ${label}`);
   });
 

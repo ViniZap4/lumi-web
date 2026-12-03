@@ -4,12 +4,14 @@
   // session comes from the shared pool, so two panes on one note edit
   // one Y.Doc. The main pane (the note the explorer previews) is still
   // rendered by the view; this component is every other leaf.
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { onDestroy, tick, untrack } from 'svelte';
   import type { PaneLeaf, SplitDir } from '../lib/pane-tree.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
   import { loadNote, peekNote } from '../lib/note-content.ts';
-  import { renderBlocks, startsWithTitle, taskToggle, createDocRenderCache } from '../lib/markdown.ts';
+  import { renderBlocks, startsWithTitle, createDocRenderCache } from '../lib/markdown.ts';
+  import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../lib/task-status-edit.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { acquireEditorSession, editorPool, toggleTaskHeadless, editTableHeadless, editHeadless } from '../lib/editor-boot.ts';
@@ -99,7 +101,7 @@
   });
   const body = $derived((live && !editing && live.noteID === content?.id ? live.text : null) ?? content?.body ?? '');
   const docCache = createDocRenderCache();
-  const blocks = $derived(content ? renderBlocks(body, { cache: docCache }) : []);
+  const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(body, { cache: docCache }) : []);
   const titleInBody = $derived(!!content && startsWithTitle(body, title));
   const match = $derived({ path, kind: content?.kind ?? meta?.kind ?? null, frontmatter: content?.frontmatter ?? null, body });
   const views = $derived(viewsFor(match));
@@ -278,19 +280,21 @@
   /** `task.toggle` from the reading pane (SPEC-OPS §11): the executor,
    *  or a live session another pane holds; executor writes offer
    *  "Desfazer". */
-  async function toggleTask(i: number): Promise<void> {
+  async function toggleTask(i: number, change: StatusChange = { cycle: true }): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
     const before = body;
-    const ch = taskToggle(before, i);
-    if (!ch) return;
+    const local = taskStatusChanges(before, i, change, taskStatuses.set(p.vaultID));
+    if (!local || !local.changes.length) return;
     const note = p.leaf.note;
     const vault = p.vaultID;
-    content = { ...content, body: before.slice(0, ch.from) + ch.insert + before.slice(ch.to) };
-    const r = await toggleTaskHeadless(vault, note, i, before);
+    const flipped = applyChanges(before, local.changes);
+    const after = flipped[local.marker.box];
+    content = { ...content, body: flipped };
+    const r = await toggleTaskHeadless(vault, note, i, before, change);
     if (!content || content.id !== note) return;
     content = { ...content, body: 'error' in r ? before : r.text };
     if ('error' in r) return;
-    offerUndo(vault, r.changesetID, ch.insert === ' ' ? 'Tarefa reaberta.' : 'Tarefa concluída.', () => {
+    offerUndo(vault, r.changesetID, statusToast(after, taskStatuses.set(vault)), () => {
       if (content && content.id === note && content.body === r.text) content = { ...content, body: before };
     });
   }
@@ -457,7 +461,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i) => void toggleTask(i)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

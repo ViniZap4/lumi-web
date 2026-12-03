@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The reader's task toggle is `task.toggle` (SPEC-OPS §11): through the
+// The reader's task click is `task.setStatus` (SPEC-PROJECTS §2.3, SPEC-OPS §11): through the
 // operations executor when no live session holds the note (one ULID
 // per toggle, content address, explicit `checked`), through a pane's
 // live session as one `lumi:op` transaction otherwise.
@@ -30,12 +30,13 @@ beforeEach(() => {
 
 describe('toggleTaskHeadless', () => {
   it('without a live session, calls the executor and returns the changeset', async () => {
-    opsMock.mockResolvedValueOnce({ changeset_id: 'cs_1', results: [{ ok: true, op: 'task.toggle', result: { checked: true } }], partial: false });
+    opsMock.mockResolvedValueOnce({ changeset_id: 'cs_1', results: [{ ok: true, op: 'task.setStatus', result: { checked: true } }], partial: false });
     const r = await toggleTaskHeadless('v1', 'compras', 0, BODY);
     expect(opsMock).toHaveBeenCalledTimes(1);
     const [vault, calls] = opsMock.mock.calls[0];
     expect(vault).toBe('v1');
-    expect(calls).toEqual([{ op: 'task.toggle', note: 'compras', args: { task: { h: expect.stringMatching(/^[0-9a-f]{8}$/), n: 0 }, checked: true } }]);
+    // A click is task.setStatus with the explicit next symbol (idempotent on retry).
+    expect(calls).toEqual([{ op: 'task.setStatus', note: 'compras', args: { task: { h: expect.stringMatching(/^[0-9a-f]{8}$/), n: 0 }, symbol: 'x' } }]);
     expect(r).toEqual({ text: '# Compras\n\n- [x] café\n- [x] pão\n', changesetID: 'cs_1' });
   });
 

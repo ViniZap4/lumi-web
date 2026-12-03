@@ -29,7 +29,9 @@ import { EditorState, StateField, Facet, Range, type Extension, type Text, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { renderMarkdown, parseWikiLink, wikiRaw } from './markdown.ts';
+import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskStatusesCtx } from './markdown.ts';
+import { parseCheckbox, statusDone } from './ops/status.ts';
+import type { StatusChange } from './task-status-edit.ts';
 import { ambiguousTitle } from './link-ambiguous.ts';
 import { hydrateAttachments, isLocalFileRef } from './attachments/ref.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
@@ -141,7 +143,7 @@ export function activeLines(state: EditorState): Set<number> {
 // Spec model (what the builder decides; turned into Decorations later)
 
 export type LPWidget =
-  | { kind: 'checkbox'; checked: boolean }
+  | { kind: 'checkbox'; checked: boolean; status?: string; mod?: string }
   | { kind: 'bullet' }
   | { kind: 'image'; src: string | null; alt: string; embed?: LPEmbed }
   | { kind: 'table'; source: string }
@@ -404,13 +406,27 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
           const task = node.getChild('Task');
           const marker = task?.getChild('TaskMarker');
           const lineRevealed = revealed(from, from);
+          // A status marker lezer's GFM does not know (`[/]`, `[x!]` …,
+          // SPEC-PROJECTS §2.2): read it from the text after the bullet.
+          let box: { from: number; to: number; symbol: string; mod: string } | null = null;
           if (marker) {
             const txt = doc.sliceString(marker.from, marker.to);
-            const checked = /x/i.test(txt);
-            if (checked) specs.push({ type: 'line', pos: doc.lineAt(from).from, cls: 'cm-lp-task-done' });
+            box = { from: marker.from, to: marker.to, symbol: txt[1], mod: '' };
+          } else if (mark) {
+            const line = doc.lineAt(mark.from);
+            const after = doc.sliceString(mark.to, Math.min(line.to, mark.to + 12));
+            const ws = /^[ \t]+/.exec(after);
+            const cb = ws ? parseCheckbox(after, ws[0].length) : null;
+            if (cb) box = { from: mark.to + ws![0].length, to: mark.to + cb.end, symbol: cb.symbol, mod: cb.modifier };
+          }
+          if (box) {
+            const st = renderTaskStatuses().of(box.symbol);
+            const checked = statusDone(st);
+            if (checked) specs.push({ type: 'line', pos: doc.lineAt(from).from, cls: st.type === 'CANCELLED' ? 'cm-lp-task-done cm-lp-task-cancelled' : 'cm-lp-task-done' });
             if (!lineRevealed) {
-              if (mark) specs.push({ type: 'hide', from: mark.from, to: marker.from });
-              specs.push({ type: 'widget', from: marker.from, to: marker.to, widget: { kind: 'checkbox', checked } });
+              if (mark) specs.push({ type: 'hide', from: mark.from, to: box.from });
+              const plain = !box.mod && (box.symbol === ' ' || box.symbol === 'x' || box.symbol === 'X');
+              specs.push({ type: 'widget', from: box.from, to: box.to, widget: plain ? { kind: 'checkbox', checked } : { kind: 'checkbox', checked, status: box.symbol, mod: box.mod } });
             }
           } else if (mark && !lineRevealed && /^[-*+]$/.test(doc.sliceString(mark.from, mark.to))) {
             specs.push({ type: 'widget', from: mark.from, to: mark.to, widget: { kind: 'bullet' } });
@@ -509,38 +525,106 @@ export function loadTasks(): Promise<TasksModule> {
   return tasksLoading;
 }
 
+/** Plans a status change of the marker whose `[` is at `pos` (the
+ *  planners when loaded, else the minimal character change). */
+function statusEditsFor(m: TasksModule | null, text: string, pos: number, change: StatusChange): ChangeSpec | null {
+  const planned = m ? m.taskStatusEditsAt(text, pos + 1, change, { task_statuses: renderTaskStatusesCtx() }) : null;
+  if (planned) return planned;
+  const cb = parseCheckbox(text, pos);
+  if (!cb) return null;
+  const set = renderTaskStatuses();
+  const sym = change.cycle ? set.of(cb.symbol).next || cb.symbol : (change.symbol ?? cb.symbol);
+  const out: { from: number; to: number; insert: string }[] = [];
+  if (sym !== cb.symbol) out.push({ from: pos + 1, to: pos + 2, insert: sym });
+  if (change.modifier !== undefined && change.modifier !== cb.modifier) out.push({ from: pos + 2, to: pos + 2 + cb.modifier.length, insert: change.modifier });
+  return out.length ? out : null;
+}
+
+/** Applies a status change to the marker at `pos` (one transaction, one
+ *  undo unit; SPEC-OPS §11). Stale clicks (the text moved on while the
+ *  planners loaded) are dropped. */
+function changeStatus(view: EditorView, pos: number, change: StatusChange): void {
+  if (view.state.readOnly) return;
+  const doc = view.state.doc;
+  const run = (m: TasksModule | null) => {
+    if (view.state.doc !== doc) return;
+    const ch = statusEditsFor(m, doc.toString(), pos, change);
+    if (ch && (!Array.isArray(ch) || ch.length)) view.dispatch({ changes: ch, userEvent: 'input.toggle-task' });
+  };
+  if (tasksModule) run(tasksModule);
+  else void loadTasks().then(run, () => run(null));
+}
+
+/** The `[` of the task marker on the line holding `pos`, or null. */
+export function taskMarkerOnLine(doc: Text, pos: number): number | null {
+  const line = doc.lineAt(pos);
+  const m = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[/.exec(line.text);
+  if (!m || !parseCheckbox(line.text, m[1].length)) return null;
+  return line.from + m[1].length;
+}
+
+/** The status picker for the marker at `pos` (right-click, long-press,
+ *  `gs` in normal mode). */
+export async function pickStatusAt(view: EditorView, pos: number, x: number, y: number): Promise<void> {
+  const cb = parseCheckbox(view.state.doc.sliceString(pos, Math.min(view.state.doc.length, pos + 8)), 0);
+  if (!cb || view.state.readOnly) return;
+  const { openStatusPicker } = await import('./status-picker.ts');
+  const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: { symbol: cb.symbol, modifier: cb.modifier }, returnFocus: view.contentDOM });
+  if (change) changeStatus(view, pos, change);
+}
+
 class CheckboxWidget extends WidgetType {
-  constructor(readonly checked: boolean) { super(); }
-  eq(o: CheckboxWidget) { return o.checked === this.checked; }
+  constructor(readonly checked: boolean, readonly status?: string, readonly mod?: string) { super(); }
+  eq(o: CheckboxWidget) { return o.checked === this.checked && o.status === this.status && o.mod === this.mod; }
   toDOM(view: EditorView): HTMLElement {
-    const box = document.createElement('input');
-    box.type = 'checkbox';
+    const st = this.status !== undefined ? renderTaskStatuses().of(this.status) : null;
+    const plainSym = this.status === undefined || this.status === ' ' || this.status === 'x' || this.status === 'X';
+    const nonTask = st?.type === 'NON_TASK';
+    const box: HTMLElement = nonTask ? document.createElement('span') : document.createElement('input');
+    if (box instanceof HTMLInputElement) {
+      box.type = 'checkbox';
+      box.checked = this.checked;
+    }
     box.className = 'cm-lp-checkbox';
-    box.checked = this.checked;
-    box.setAttribute('aria-label', this.checked ? 'Mark task as not done' : 'Mark task as done');
+    if (st && !plainSym) {
+      box.classList.add('md-st', `md-st-i-${/^[a-z0-9-]{1,32}$/.test(st.icon ?? '') ? st.icon : 'circle'}`, `md-st-t-${/^[a-z0-9-]{1,32}$/.test(st.tone ?? '') ? st.tone : 'muted'}`);
+      void import('./task-status-icons.ts').then((m) => m.ensureStatusStyles());
+    }
+    box.setAttribute('aria-label', st && !plainSym ? `${st.name} (clique avança, botão direito escolhe)` : this.checked ? 'Mark task as not done' : 'Mark task as done');
     if (!tasksModule) void loadTasks().catch(() => {});
+    let pressed: ReturnType<typeof setTimeout> | null = null;
+    let longFired = false;
+    const at = () => view.posAtDOM(wrap);
     box.addEventListener('mousedown', (e) => {
-      // Keep focus/selection where they are; toggle on our terms.
+      // Keep focus/selection where they are; change on our terms.
       e.preventDefault();
       e.stopPropagation();
-      if (view.state.readOnly) return;
-      const pos = view.posAtDOM(box);
-      const doc = view.state.doc;
-      // `task.toggle` (SPEC-OPS §11): the planner's edits, through
-      // CodeMirror (one transaction, one undo unit). A task the planners
-      // do not see (inside a quote) keeps the one-character change. The
-      // planners are a lazy chunk (warmed when a checkbox renders).
-      const run = (m: TasksModule | null) => {
-        if (view.state.doc !== doc) return; // the text moved on while loading: the click is stale
-        const planned = m ? m.taskToggleEditsAt(doc.toString(), pos + 1) : null;
-        const change = planned ?? taskToggleChange(doc, pos);
-        if (change && (!Array.isArray(change) || change.length)) view.dispatch({ changes: change, userEvent: 'input.toggle-task' });
-      };
-      if (tasksModule) run(tasksModule);
-      else void loadTasks().then(run, () => run(null));
+      if (e.button !== 0) return;
+      if (nonTask) void pickStatusAt(view, at(), e.clientX, e.clientY);
+      else changeStatus(view, at(), { cycle: true });
     });
-    box.addEventListener('click', (e) => e.preventDefault());
-    return box;
+    box.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void pickStatusAt(view, at(), e.clientX, e.clientY);
+    });
+    box.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      longFired = false;
+      pressed = setTimeout(() => {
+        longFired = true;
+        void pickStatusAt(view, at(), e.clientX, e.clientY);
+      }, 500);
+    });
+    const cancel = () => { if (pressed) clearTimeout(pressed); pressed = null; };
+    box.addEventListener('pointerup', cancel);
+    box.addEventListener('pointercancel', cancel);
+    box.addEventListener('click', (e) => { e.preventDefault(); if (longFired) e.stopPropagation(); });
+    const wrap = document.createElement('span');
+    wrap.className = 'cm-lp-st';
+    if (this.mod) wrap.dataset.mod = this.mod;
+    wrap.appendChild(box);
+    return wrap;
   }
   ignoreEvent() { return true; }
 }
@@ -838,7 +922,7 @@ class MermaidWidget extends WidgetType {
 
 function widgetFor(w: LPWidget): WidgetType {
   switch (w.kind) {
-    case 'checkbox': return new CheckboxWidget(w.checked);
+    case 'checkbox': return new CheckboxWidget(w.checked, w.status, w.mod);
     case 'bullet': return new BulletWidget();
     case 'image': return new ImageWidget(w.src, w.alt, w.embed);
     case 'table': return new TableWidget(w.source);

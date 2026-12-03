@@ -4,6 +4,7 @@
 // The secret of a new token comes back once; it is never stored here.
 
 import type { ApiClient } from '../api.ts';
+import type { TaskStatus } from '../ops/status.ts';
 
 export interface DailySettings {
   folder: string;
@@ -23,6 +24,11 @@ export interface FolderRuleSetting {
 export interface BookSettings {
   timezone: string;
   daily: DailySettings;
+  /** The book's task statuses (SPEC-PROJECTS §2.1): the effective list;
+   *  PATCH `[]` restores the defaults. */
+  task_statuses?: TaskStatus[];
+  /** The registry differs from the defaults. */
+  task_statuses_custom?: boolean;
   /** SPEC-TEMPLATES §3 (lumi-ops 1.4.0; absent on older servers). */
   templates?: { folder: string };
   rules?: FolderRuleSetting[];

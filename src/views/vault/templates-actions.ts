@@ -153,8 +153,8 @@ export async function toggleAtCursor(ws: Workspace): Promise<void> {
   if (!c || !s?.editable) return;
   const addr = await L.taskAddrAt(c.text, c.at);
   if (!addr) return ws.flash('O cursor não está numa tarefa.', 'warn');
-  const [{ runOp }, { applyAsOp }, { todayLocal }] = await Promise.all([import('../../lib/ops/run.ts'), import('../../lib/editor-boot.ts'), import('../../lib/dates/when.ts')]);
-  const r = runOp('task.toggle', s.ytext.toString(), { task: addr }, { kind: 'markdown', today: todayLocal() });
+  const [{ runOp }, { applyAsOp }, { todayLocal }, { taskStatuses }] = await Promise.all([import('../../lib/ops/run.ts'), import('../../lib/editor-boot.ts'), import('../../lib/dates/when.ts'), import('../../lib/task-statuses.svelte.ts')]);
+  const r = runOp('task.toggle', s.ytext.toString(), { task: addr }, { kind: 'markdown', today: todayLocal(), task_statuses: taskStatuses.ctx(s.vaultID) });
   if (!r.ok) return ws.flash(r.error.message_pt, 'warn');
   applyAsOp(s, r.out.edits);
 }

@@ -2,11 +2,14 @@
   // The primary pane while editing: a slim note bar (live status, title,
   // peers, view modes, split, Done) over the editor — or its read-only
   // preview until the server's SyncStep2 arrives.
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { notes } from '../../lib/notes.svelte.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
-  import { renderBlocks, createDocRenderCache, taskToggle } from '../../lib/markdown.ts';
+  import { renderBlocks, createDocRenderCache } from '../../lib/markdown.ts';
+  import { vaults } from '../../lib/vaults.svelte.ts';
+  import { taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
@@ -27,22 +30,23 @@
   // Per-document cache: a one-block edit re-lexes and re-renders that
   // block only (lib/markdown.ts DocRenderCache).
   const docCache = createDocRenderCache();
-  const previewBlocks = $derived(notes.content ? renderBlocks(notes.content.body ?? '', { cache: docCache }) : []);
+  const previewBlocks = $derived(notes.content && taskStatuses.rev >= 0 ? renderBlocks(notes.content.body ?? '', { cache: docCache }) : []);
   const ownsEdge = $derived(!pn.multi || pn.activeLeafId === pn.primaryLeaf);
 
   /** Split preview: the editor owns the doc — plan `task.toggle` (lib/ops,
    *  lazy) and dispatch its edits through CodeMirror (y-codemirror turns
    *  them into ranged Y.Text ops; one undo unit). A task the planners do
    *  not see (inside a quote) keeps the 1-char change. */
-  async function toggleTaskInEditor(index: number): Promise<void> {
-    const { taskToggleEditsAt } = await import('../../lib/ops/tasks.ts');
+  async function toggleTaskInEditor(index: number, change: StatusChange = { cycle: true }): Promise<void> {
+    const { taskStatusEditsAt } = await import('../../lib/ops/tasks.ts');
     const v = ed.editorRef?.editorView();
     if (!v) return;
     const text = v.state.doc.toString();
-    const ch = taskToggle(text, index);
-    if (!ch) return;
-    const changes = taskToggleEditsAt(text, ch.from) ?? ch;
-    v.dispatch({ changes, userEvent: 'input.toggle-task' });
+    const vid = vaults.selectedID;
+    const local = taskStatusChanges(text, index, change, taskStatuses.set(vid));
+    if (!local) return;
+    const changes = taskStatusEditsAt(text, local.marker.box, change, { task_statuses: taskStatuses.ctx(vid) }) ?? local.changes;
+    if (changes.length) v.dispatch({ changes, userEvent: 'input.toggle-task' });
   }
 
   /** Split preview embed toolbar: one ranged change of the parameter

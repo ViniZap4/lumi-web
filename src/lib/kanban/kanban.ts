@@ -35,6 +35,9 @@
 // server's CRDT holds it (frontmatter stripped); both parse the same.
 // Offsets are UTF-16 code units.
 
+import { statusDone } from '../ops/status.ts';
+import { renderTaskStatuses } from '../task-status-current.ts';
+
 export type KanbanFormat = 'board' | 'basic';
 
 export interface KanbanCard {
@@ -51,6 +54,9 @@ export interface KanbanCard {
   /** Absolute offset of the checkbox character, or -1. */
   checkOffset: number;
   checkChar: string;
+  /** Compound marker modifier (`!` `?` `*`) or ''. */
+  checkMod: string;
+  /** Done-ness: a DONE or CANCELLED status (SPEC-PROJECTS §2.3). */
   checked: boolean;
   /** [textStart, textEnd): the card content (no marker, no trailing EOL). */
   textStart: number;
@@ -127,7 +133,9 @@ function splitLines(text: string): Line[] {
 const FM_OPEN = /^---[ \t]*$/;
 const FM_CLOSE = /^(?:---|\.\.\.)[ \t]*$/;
 const LANE = /^##(?:[ \t]+(.*?))?[ \t]*$/;
-const ITEM = /^([-*+])[ \t]+(?:\[(.)\](?=[ \t]|$)[ \t]?)?/;
+// A card's checkbox is a task marker (SPEC-PROJECTS §2.2): any BMP status
+// but a line break or a bracket, plus an optional modifier (`[x!]`).
+const ITEM = /^([-*+])[ \t]+(?:\[([^\[\]\r\n\uD800-\uDFFF])([!?*])?\](?=[ \t]|$)[ \t]?)?/;
 const SETTINGS = /^%%[ \t]*kanban:settings/;
 const ARCHIVE = /^\*\*\*[ \t]*$/;
 const COMPLETE = /^\*\*Complete\*\*[ \t]*$/;
@@ -307,7 +315,8 @@ export function parseKanban(text: string): KanbanBoard {
         hasCheckbox,
         checkOffset,
         checkChar: hasCheckbox ? im[2] : ' ',
-        checked: hasCheckbox && im[2] !== ' ',
+        checkMod: hasCheckbox ? (im[3] ?? '') : '',
+        checked: hasCheckbox && statusDone(renderTaskStatuses().of(im[2])),
         textStart: l.start + im[0].length,
         textEnd: lines[last].cEnd,
         text: textLines.join('\n'),

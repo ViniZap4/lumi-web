@@ -23,6 +23,9 @@
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, chipIcon, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import DateIcon from '../DateIcon.svelte';
+  import { renderTaskStatuses } from '../../lib/task-status-current.ts';
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
+  import { ensureStatusStyles, iconSVG } from '../../lib/task-status-icons.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed, motionLevel, SPRING, springEase } from '../../lib/motion.ts';
   import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP } from '../../lib/kanban/drag.ts';
@@ -251,6 +254,63 @@
     }, true);
     // The raw (and so the key) changed: refocus by position.
     focusAfter(vm.card.lane, vm.card.index);
+  }
+
+  // ---- task statuses on cards (SPEC-PROJECTS §2.3) --------------------------
+  /** A card whose marker is not a plain `[ ]` / `[x]` shows its status
+   *  (even with the plain checkbox hidden). */
+  function fancyStatus(c: KanbanCard): boolean {
+    const on = c.hasCheckbox && (!!c.checkMod || !(c.checkChar === ' ' || c.checkChar === 'x' || c.checkChar === 'X'));
+    if (on) ensureStatusStyles();
+    return on;
+  }
+  function statusOf(c: KanbanCard) {
+    void taskStatuses.rev;
+    return renderTaskStatuses().of(c.checkChar);
+  }
+  function setCardStatus(vm: CardVM, change: { cycle?: boolean; symbol?: string; modifier?: string }): void {
+    exec((b) => {
+      const c = findByKey(b, vm.key);
+      return c ? { type: 'setCardStatus', lane: c.lane, card: c.index, change } : null;
+    }, true);
+    focusAfter(vm.card.lane, vm.card.index);
+  }
+  async function pickCardStatus(vm: CardVM, x: number, y: number, el: HTMLElement | null): Promise<void> {
+    if (!movable) return flash(lockedMsg);
+    const { openStatusPicker } = await import('../../lib/status-picker.ts');
+    const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: { symbol: vm.card.hasCheckbox ? vm.card.checkChar : ' ', modifier: vm.card.checkMod }, returnFocus: el });
+    if (change) setCardStatus(vm, change);
+  }
+  let stPress: ReturnType<typeof setTimeout> | null = null;
+  function stPointerDown(e: PointerEvent, vm: CardVM): void {
+    e.stopPropagation(); // not a card drag
+    if (e.pointerType === 'mouse') return;
+    const el = e.currentTarget as HTMLElement;
+    stPress = setTimeout(() => {
+      stPress = null;
+      el.dataset.long = '1';
+      void pickCardStatus(vm, e.clientX, e.clientY, el);
+    }, 500);
+  }
+  function stPointerUp(): void {
+    if (stPress) clearTimeout(stPress);
+    stPress = null;
+  }
+  function stClick(e: MouseEvent, vm: CardVM): void {
+    const el = e.currentTarget as HTMLElement;
+    e.stopPropagation();
+    if (el.dataset.long) {
+      delete el.dataset.long;
+      return;
+    }
+    if (!movable) return flash(lockedMsg);
+    if (statusOf(vm.card).type === 'NON_TASK') void pickCardStatus(vm, e.clientX, e.clientY, el);
+    else setCardStatus(vm, { cycle: true });
+  }
+  function stContext(e: MouseEvent, vm: CardVM): void {
+    e.preventDefault();
+    e.stopPropagation();
+    void pickCardStatus(vm, e.clientX, e.clientY, e.currentTarget as HTMLElement);
   }
 
   function remove(key: string): void {
@@ -1463,6 +1523,7 @@
                   class:kb-card-new={'draft' in it}
                   class:focused
                   class:done={vm?.card.checked}
+                  class:kb-cancelled={!!vm && vm.card.hasCheckbox && statusOf(vm.card).type === 'CANCELLED'}
                   class:confirm={!!vm && confirmKey === vm.key}
                   class:open={!!vm && !!detailCard && detailCard.card.start === vm.card.start}
                   style={'placeholder' in it ? `height: ${drag?.h ?? 40}px` : undefined}
@@ -1483,7 +1544,24 @@
                     {#if editing?.kind === 'card' && editing.key === vm.key}
                       <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} aria-label="Texto do cartão"></textarea>
                     {:else}
-                      {#if showChecks}<button
+                      {#if fancyStatus(vm.card)}
+                        {@const st = statusOf(vm.card)}
+                        <button
+                          class="kb-status md-st-t-{st.tone && /^[a-z0-9-]+$/.test(st.tone) ? st.tone : 'muted'}"
+                          class:cancelled={st.type === 'CANCELLED'}
+                          type="button"
+                          disabled={!movable}
+                          data-mod={vm.card.checkMod || undefined}
+                          data-testid="kanban-card-status"
+                          aria-label={`${st.name}${vm.card.checkMod ? ' · ' + ({ '!': 'importante', '?': 'dúvida', '*': 'destaque' } as Record<string, string>)[vm.card.checkMod] : ''} (clique avança, botão direito escolhe)`}
+                          title={`${st.name} [${vm.card.checkChar}${vm.card.checkMod}]`}
+                          onpointerdown={(e) => stPointerDown(e, vm)}
+                          onpointerup={stPointerUp}
+                          onpointercancel={stPointerUp}
+                          onclick={(e) => stClick(e, vm)}
+                          oncontextmenu={(e) => stContext(e, vm)}
+                        >{@html iconSVG(st.icon ?? 'circle', 13)}</button>
+                      {:else if showChecks}<button
                         class="kb-check"
                         class:on={vm.card.checked}
                         type="button"
@@ -1840,6 +1918,24 @@
   .kb-check:hover:not(:disabled) { border-color: var(--color-primary); color: var(--ink-3); }
   .kb-check.on { background: var(--color-primary); border-color: transparent; color: var(--color-background); }
   .kb-check:disabled { cursor: default; }
+  /* A card's task status (SPEC-PROJECTS §2): its icon in its tone, a
+     small modifier badge; CANCELLED cards dim. */
+  .kb-status {
+    position: relative; flex: none; width: 18px; height: 18px; margin: 1px 6px 0 0; padding: 0;
+    display: inline-grid; place-content: center; border: 0; border-radius: 5px; background: transparent;
+    color: var(--st-tone, var(--ink-3)); cursor: pointer;
+  }
+  .kb-status:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .kb-status:disabled { cursor: default; }
+  .kb-status[data-mod]::after {
+    position: absolute; right: -4px; top: -4px; font: 700 8px/1 var(--font-sans, system-ui); padding: 1px 2px;
+    border-radius: 999px; color: var(--color-background); background: var(--color-warning);
+  }
+  .kb-status[data-mod='!']::after { content: '!'; background: var(--color-error); }
+  .kb-status[data-mod='?']::after { content: '?'; }
+  .kb-status[data-mod='*']::after { content: '★'; }
+  .kb-card.kb-cancelled { opacity: 0.6; }
+  .kb-card.kb-cancelled .kb-card-body { text-decoration: line-through; }
   .kb-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .kb-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .kb-chip {

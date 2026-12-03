@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// LFM 1.1 conformance (docs/SPEC-LFM.md §7): every vector in the shared
+// LFM 1.3 conformance (docs/SPEC-LFM.md §7): every vector in the shared
 // lumi-spec repo (vectors/lfm/*.json) is rendered by lib/markdown.ts,
 // mapped onto the normalised render tree by test/lfm-adapter.ts and
 // compared with the pinned tree.
@@ -17,7 +17,6 @@ import { describe, it, expect } from 'vitest';
 import { webRenderTree } from '../test/lfm-adapter.ts';
 
 const XFAIL: Record<string, string> = {
-  'task-empty': 'marked needs content after "[ ]", but taskMarkers() still counts the marker, so toggles drift by one (SPEC-LFM §3.4)',
   'mark-triple': 'the ==mark== tokenizer lets the closing character be "=" (SPEC-LFM §3.5)',
   'tag-leading-digit': 'the tag rule requires a letter or "_" first; LFM allows digits when a non-digit follows (SPEC-LFM §3.8)',
   'tag-intraword': 'the tag tokenizer has no left-boundary check when a text token ends right before "#" (SPEC-LFM §3.8)',

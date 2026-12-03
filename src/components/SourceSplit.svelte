@@ -11,6 +11,7 @@
   // - Narrow windows collapse to Source | Preview tabs.
   // - Focused, the preview is a keyboard reader (lib/preview-keys.ts):
   //   the view feeds keys, `run` scrolls / jumps / finds here.
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { EditorView } from '@codemirror/view';
   import type * as Y from 'yjs';
@@ -32,7 +33,7 @@
     /** Prose typeface (matches the reader). */
     prose?: 'sans' | 'serif' | 'mono';
     onratio: (r: number) => void;
-    ontoggletask?: (index: number) => void;
+    ontoggletask?: (index: number, change?: import('../lib/task-status-edit.ts').StatusChange) => void;
     /** Embed size / alignment edits from the preview (LFM 1.1 §3.14). */
     onembededit?: (raw: string, occurrence: number, patch: import('../lib/embed-edit.ts').ParamPatch) => void;
     onlink?: (href: string, e: MouseEvent) => void;
@@ -48,7 +49,7 @@
   // Per-document cache: a one-block edit re-lexes and re-renders that
   // block only (lib/markdown.ts DocRenderCache).
   const docCache = createDocRenderCache();
-  const blocks = $derived(enabled ? renderBlocks(text, { cache: docCache }) : []);
+  const blocks = $derived(enabled && taskStatuses.rev >= 0 ? renderBlocks(text, { cache: docCache }) : []);
   // Fresh text the moment the preview is switched on.
   $effect(() => {
     if (enabled) untrack(() => (text = ytext.toString()));

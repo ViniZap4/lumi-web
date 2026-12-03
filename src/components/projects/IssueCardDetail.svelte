@@ -2,8 +2,9 @@
   // The card detail panel of a PROJECT board (projects v2 §2): the card is
   // an issue note, so the panel edits the issue — its properties through
   // `issue.set` (one op per field, Desfazer) — and shows its body.
-  // ⏎ opens the note here (the card morphs into its header), o beside;
-  // j/k/e the fields; Esc closes. Lazy chunk.
+  // Opened with a click or `md` on the card; ⏎ / O opens the note here
+  // (the card morphs into its header), o beside; j/k/e the fields (e
+  // edits, ⏎ commits); Esc closes. Lazy chunk.
   import { onMount, tick } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
@@ -33,6 +34,8 @@
   onMount(() => void tick().then(() => root?.focus({ preventScroll: true })));
 
   function onkey(e: KeyboardEvent): void {
+    // Space stays the leader (Space P i, Space d c …) from the panel too.
+    if (e.key === ' ' && !(e.target as HTMLElement).closest('input, select, textarea')) return;
     e.stopPropagation();
     if (propsRef?.isEditing()) return;
     if (e.key === 'Escape' || (e.key === 'q' && !e.metaKey && !e.ctrlKey)) {
@@ -44,7 +47,7 @@
       e.preventDefault();
       return onopen(true, null);
     }
-    if (e.key === 'O' || (e.key === 'Enter' && e.shiftKey)) {
+    if (e.key === 'O' || (e.key === 'Enter' && (e.shiftKey || e.target === root))) {
       e.preventDefault();
       return onopen(false, titleEl);
     }
@@ -59,7 +62,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="icd" bind:this={root} role="dialog" aria-label="Issue {key ?? ''}" tabindex="-1" onkeydown={onkey} data-testid="issue-card-detail">
+<div class="icd" data-space-leader bind:this={root} role="dialog" aria-label="Issue {key ?? ''}" tabindex="-1" onkeydown={onkey} data-testid="issue-card-detail">
   <header class="icd-head">
     {#if key}<span class="icd-key">{key}</span>{/if}
     <span class="icd-lane">{lane}</span>
@@ -74,7 +77,7 @@
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="icd-body rendered lumi-prose compact" onclick={bodyClick}>{@html html}</div>
-  <p class="icd-keys">j/k campo · e edita · o ao lado · ⇧⏎ abre · Esc fecha</p>
+  <p class="icd-keys">j/k campo · e edita · o ao lado · ⏎ abre a nota · Esc fecha</p>
 </div>
 
 <style>

@@ -63,7 +63,7 @@ const PER_TAB: Record<ProjectTab, LegendItem[]> = {
     { keys: 'h j k l', label: 'célula' },
     { keys: 'e ⏎', label: 'editar' },
     { keys: 's S', label: 'ordenar' },
-    { keys: 'g', label: 'agrupar' },
+    { keys: 'gr', label: 'agrupar' },
     { keys: '/', label: 'filtrar' },
     { keys: 'a', label: 'nova' },
   ],

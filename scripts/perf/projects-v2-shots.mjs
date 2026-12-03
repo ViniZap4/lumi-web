@@ -3,7 +3,7 @@
 // issue note's properties header, the calendar (month / week / day) and
 // the agenda as pane views, and the Exemplos table. Dark/light, 1440 and
 // 390 px. Needs the mock with every fixture:
-//   MOCK_PM=1 MOCK_DATES=1 MOCK_EXEMPLOS=1 node scripts/perf/mock-server.mjs 4796 &
+//   MOCK_PM=1 MOCK_DATES=1 MOCK_EXEMPLOS=1 MOCK_HOME=1 node scripts/perf/mock-server.mjs 4796 &
 //   node scripts/perf/projects-v2-shots.mjs http://127.0.0.1:4796 <outdir>
 import { chromium } from 'playwright-core';
 const [BASE = 'http://127.0.0.1:4796', OUT = '.'] = process.argv.slice(2);
@@ -97,6 +97,37 @@ for (const scheme of ['dark', 'light']) {
   await leader(page, 'dc');
   await page.waitForTimeout(2000);
   await shot(page, 'split-board-calendar-dark-1440');
+  await ctx.close();
+}
+// v2b: the issue panel on a project card, dd's inline confirm, the
+// calendar with every book (needs MOCK_HOME=1 for the second book).
+{
+  const { ctx, page } = await session('dark', 1440, 900);
+  await page.goto(`${BASE}/#/b/v1/n/projetos-lumi-app-sprints-s2`);
+  await page.waitForSelector('[data-testid=project-board-bar]', { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  await page.locator('.kb-card', { hasText: 'APP-3' }).first().click();
+  await page.waitForSelector('[data-testid=issue-card-detail]', { timeout: 10000 });
+  await page.waitForTimeout(1000);
+  await shot(page, 'issue-panel-dark-1440');
+  await leader(page, 'Pi');
+  await page.waitForSelector('[data-testid=issue-row]', { timeout: 15000 });
+  await page.keyboard.press('j');
+  await page.keyboard.press('d');
+  await page.keyboard.press('d');
+  await page.waitForTimeout(400);
+  await shot(page, 'project-dd-confirm-dark-1440');
+  await page.keyboard.press('n');
+  await leader(page, 'dc');
+  await page.waitForSelector('[data-testid=calendar-view]', { timeout: 15000 });
+  await page.keyboard.press('b');
+  await page.keyboard.press('/');
+  await page.waitForTimeout(2500);
+  await shot(page, 'calendar-all-books-dark-1440');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('d');
+  await page.waitForTimeout(1500);
+  await shot(page, 'calendar-day-resize-dark-1440');
   await ctx.close();
 }
 await browser.close();

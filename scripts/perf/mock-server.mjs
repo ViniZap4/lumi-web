@@ -225,6 +225,8 @@ if (process.env.MOCK_DATES) {
     { id: 'k6', type: 'link', url: 'https://obsidian.md', x: 520, y: 260, width: 240, height: 110 },
     { id: 'k5', type: 'file', file: `Diário/${day(0)}.md`, x: 800, y: 0, width: 260, height: 160 },
   ], edges: [{ id: 'e1', fromNode: 'k1', fromSide: 'right', toNode: 'k2', toSide: 'left' }, { id: 'e2', fromNode: 'k2', fromSide: 'right', toNode: 'k3', toSide: 'left' }] }, null, '\t'));
+  // A timed note with an end time (calendar: resize its block's end).
+  addNote('workshop-hoje', 'Workshop de revisão.md', '# Workshop de revisão\n', 'markdown', { title: 'Workshop de revisão', start: `${day(0)}T16:00`, end: `${day(0)}T17:30` });
   addNote('viagem', 'Viagem a Lisboa.md', '# Viagem a Lisboa\n\nRoteiro e reservas.\n', 'markdown', { start: day(8), end: day(11), title: 'Viagem a Lisboa' });
   addNote('diario-hoje', `Diário/${day(0)}.md`, `# ${day(0)}\n\n- [ ] Revisar a agenda do dia\n`);
   addNote('diario-ontem', `Diário/${day(-1)}.md`, `# ${day(-1)}\n\nDia calmo.\n`);

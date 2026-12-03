@@ -795,15 +795,6 @@
         return;
       }
     }
-    if (reading && e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
-      // Reading: Enter follows the focused card's first link.
-      const a = root?.querySelector<HTMLAnchorElement>('[aria-current="true"] .kb-card-body a[href]');
-      if (a) {
-        e.preventDefault();
-        a.click();
-      }
-      return;
-    }
     // Project boards: `g p` opens the project; `o` (Reading) opens the
     // focused issue (else its first link) beside; Enter opens the issue.
     if (project) {
@@ -822,8 +813,10 @@
       }
       if (!keys.pending && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && fv?.issue) {
         e.preventDefault();
-        // ⇧⏎ opens the note (the card morphs into its header); ⏎ its details.
-        if (e.shiftKey && onissue) onissue(fv.issue.path, false, root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(fv.key)}"] .kb-card-body`) ?? null);
+        // ⏎ opens the issue note (keymap: board `<CR>` with state project =
+        // link.follow); the card morphs into the note's header. Its
+        // details panel opens with a click or `md`.
+        if (onissue) onissue(fv.issue.path, false, root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(fv.key)}"] .kb-card-body`) ?? null);
         else openIssueDetail(fv);
         return;
       }
@@ -834,6 +827,15 @@
         onlink(a.getAttribute('href') ?? '', new MouseEvent('click', { metaKey: true, ctrlKey: true }));
         return;
       }
+    }
+    if (reading && e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
+      // Reading: Enter follows the focused card's first link.
+      const a = root?.querySelector<HTMLAnchorElement>('[aria-current="true"] .kb-card-body a[href]');
+      if (a) {
+        e.preventDefault();
+        a.click();
+      }
+      return;
     }
     const had = keys.pending;
     const a = keys.feed(e, cur, shape);

@@ -125,6 +125,15 @@
    *  a count starts with 7–9 and then takes any digit (71j). A counted
    *  motion repeats on its target. */
   function oncapture(e: KeyboardEvent): void {
+    // `dd`'s inline y / n answers first (before the tab's own n, y …).
+    if (confirm && !e.metaKey && !e.ctrlKey && !['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const it = confirm;
+      confirm = null;
+      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') void verb('archive', it);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || !e.isTrusted) return;
     if ((e.target as HTMLElement).closest('input, select, textarea, [contenteditable="true"]')) return;
     if (/^[0-9]$/.test(e.key) && (count !== '' || /^[7-9]$/.test(e.key))) {
@@ -157,13 +166,6 @@
 
   let pendingBracket: string | null = null;
   function onkey(e: KeyboardEvent): void {
-    if (confirm && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      const it = confirm;
-      confirm = null;
-      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') void verb('archive', it);
-      return;
-    }
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const tg = e.target as HTMLElement;
     if (tg.closest('input, select, textarea, [contenteditable="true"], [role="dialog"]')) return;

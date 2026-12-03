@@ -45,8 +45,10 @@
     element?: HTMLElement | null;
     /** Convert the hovered wikilink into a markdown link (links contract §3). */
     onconvert?: () => void;
+    /** Ambiguous wikilink: make it an explicit link to one candidate. */
+    onpick?: (path: string) => void;
   }
-  let { target, vaultID, anchor, keyboard = false, onopen, onclose, onlink, onhold, onleave, element = $bindable(null), onconvert }: Props = $props();
+  let { target, vaultID, anchor, keyboard = false, onopen, onclose, onlink, onhold, onleave, element = $bindable(null), onconvert, onpick }: Props = $props();
 
   const W = 420;
   const H = 360;
@@ -225,9 +227,13 @@
     </header>
     {#if target.kind === 'note' && target.ambiguous && target.ambiguous.length > 1}
       <div class="hc-ambig" data-testid="hover-ambiguous" role="note">
-        <span class="hc-ambig-icon" aria-hidden="true">≈</span>
-        <span class="hc-ambig-text">Ambíguo: {target.ambiguous.length} notas com este nome. Abrindo <span class="mono">{note.path}</span>{#if target.ambiguous.length > 1}; também <span class="mono">{target.ambiguous.filter((p) => p !== note.path).join(', ')}</span>{/if}.</span>
-        {#if onconvert && target.convertible}<button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">Converter em link markdown</button>{/if}
+        <div class="hc-ambig-text"><span class="hc-ambig-icon" aria-hidden="true">≈</span> Ambíguo: {target.ambiguous.length} notas com este nome. Abrindo <span class="mono">{note.path}</span>.</div>
+        {#if onpick && target.convertible}
+          <div class="hc-ambig-picks">
+            <span class="hc-ambig-lead">Converter em link explícito para</span>
+            {#each target.ambiguous as p (p)}<button class="hc-pick" type="button" onclick={() => onpick?.(p)} data-testid="hover-pick">{p}</button>{/each}
+          </div>
+        {/if}
       </div>
     {:else if onconvert && target.kind === 'note' && target.convertible}
       <div class="hc-ambig quiet"><span class="hc-ambig-text">Wikilink</span><button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">Converter em link markdown</button></div>
@@ -322,8 +328,12 @@
   .hc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 6px; overscroll-behavior: contain; }
   .hc-prose { --prose-size: 13.5px; }
   .hc-more { color: var(--ink-3); text-align: center; padding-bottom: 6px; letter-spacing: 0.2em; }
-  .hc-ambig { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--color-warning, #d9a400) 10%, transparent); color: var(--ink-2, var(--color-text)); font-size: var(--text-2xs); line-height: 1.4; }
-  .hc-ambig.quiet { background: none; padding: 0 0 6px; color: var(--ink-3); justify-content: space-between; }
+  .hc-ambig { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--color-warning, #d9a400) 10%, transparent); color: var(--ink-2, var(--color-text)); font-size: var(--text-2xs); line-height: 1.4; }
+  .hc-ambig.quiet { flex-direction: row; align-items: center; background: none; padding: 0 0 6px; color: var(--ink-3); justify-content: space-between; }
+  .hc-ambig-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .hc-ambig-lead { color: var(--ink-3); margin-right: 2px; }
+  .hc-pick { font: inherit; font-family: var(--font-mono); font-size: var(--text-2xs); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--surface-1, transparent); color: var(--color-text); cursor: pointer; }
+  .hc-pick:hover, .hc-pick:focus-visible { border-color: var(--color-primary); color: var(--color-primary); outline: none; }
   .hc-ambig-icon { color: var(--color-warning, #d9a400); font-weight: 600; }
   .hc-ambig-text { flex: 1; min-width: 0; }
   .hc-ambig .mono { font-family: var(--font-mono); }

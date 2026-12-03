@@ -13,7 +13,7 @@ vi.mock('./api.ts', () => ({
   }),
 }));
 
-const { planConvert, planMoves, wikiTargetsFor, moveCounts } = await import('./links-convert.ts');
+const { planConvert, planMoves, wikiTargetsFor, moveCounts, explicitLinkEdits } = await import('./links-convert.ts');
 
 const n = (path: string, title = ''): NoteSummary => ({ id: path, vault_id: 'v', path, title, created_at: '', updated_at: '' });
 const BOOK = [n('Comece aqui.md'), n('Formatação/Texto e citações.md', 'Texto e citações'), n('a/plano.md'), n('b/plano.md')];
@@ -55,5 +55,14 @@ describe('single-link targets and move counts', () => {
     expect(p.counts).toEqual({ links: 3, notes: 2 });
     expect(moveCounts([{ rewritten: [{ note: 'x', count: 1 }] }, { rewritten: [{ note: 'x', count: 2 }] }])).toEqual({ links: 3, notes: 1 });
     expect((await p.apply()).changesetID).toBe('cs1');
+  });
+});
+
+describe('an ambiguous wikilink made explicit for the picked note', () => {
+  it('keeps fragment and alias, one edit per occurrence', () => {
+    const text = 'a [[plano]] b [[plano|o plano]] c [[plano#Escopo]] ![[plano]]';
+    const es = explicitLinkEdits(text, 'plano', 'Comece aqui.md', { path: 'a/plano.md', title: 'Plano A' });
+    expect(es.map((e) => e.insert)).toEqual(['[Plano A](a/plano.md)', '[o plano](a/plano.md)']);
+    expect(explicitLinkEdits(text, 'plano#Escopo', 'b/x.md', { path: 'a/plano.md' }).map((e) => e.insert)).toEqual(['[Escopo](../a/plano.md#Escopo)']);
   });
 });

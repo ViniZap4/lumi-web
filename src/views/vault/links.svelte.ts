@@ -65,6 +65,11 @@ export class LinksController {
     await (await loadUI()).convertOne(this.ws, raw, fromPath);
   }
 
+  /** An ambiguous wikilink: make it explicit for `toPath`. */
+  async pickTarget(raw: string, fromPath: string, toPath: string): Promise<void> {
+    await (await loadUI()).pickTarget(this.ws, raw, fromPath, toPath);
+  }
+
   /** Rename / move through note.move (see links-ui.ts). */
   async moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
     return (await loadUI()).moveWithLinks(this.ws, moves, label);

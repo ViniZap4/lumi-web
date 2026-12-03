@@ -178,6 +178,7 @@
       onleave={hv.leave}
       bind:element={hv.cardEl}
       onconvert={hv.current.src && !ws.readOnlyBook ? hv.convertFrom : undefined}
+      onpick={hv.current.src && !ws.readOnlyBook ? hv.pickFrom : undefined}
     />
   {/if}
 

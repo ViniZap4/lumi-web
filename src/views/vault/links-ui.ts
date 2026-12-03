@@ -6,7 +6,7 @@
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
-import { editorPool } from '../../lib/editor-boot.ts';
+import { editHeadless, editorPool } from '../../lib/editor-boot.ts';
 import { getNoteContent } from '../../lib/api.ts';
 import { offerUndo } from '../../lib/headless-undo.ts';
 import * as m from '../../lib/links-convert.ts';
@@ -103,6 +103,21 @@ export async function convertOne(ws: Workspace, raw: string, fromPath: string): 
   const targets = m.wikiTargetsFor(text, raw);
   if (!targets.length) return void ws.flash('Link não encontrado no texto da nota.', 'warn');
   await convert(ws, 'note', { noteID: note.id, targets });
+}
+
+/** An ambiguous wikilink → an explicit markdown link to the note the
+ *  user picked in the hover card (links contract §1). */
+export async function pickTarget(ws: Workspace, raw: string, fromPath: string, toPath: string): Promise<void> {
+  const vid = vaults.selectedID;
+  const note = notes.list.find((n) => m.notePath(n) === fromPath);
+  const to = notes.list.find((n) => m.notePath(n) === toPath);
+  if (!vid || !note || !to) return;
+  const r = await editHeadless(vid, note.id, (text) => {
+    const es = m.explicitLinkEdits(text, raw, fromPath, { path: m.notePath(to), title: to.title });
+    return es.length ? es : 'Link não encontrado no texto da nota.';
+  });
+  if ('error' in r) ws.flash(r.error, 'warn');
+  else ws.flash(`Link agora aponta para ${toPath}`);
 }
 
 /**

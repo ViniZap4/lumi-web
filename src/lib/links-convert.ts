@@ -18,6 +18,7 @@ import { applyAsOp } from './editor-boot.ts';
 import type { EditorSession } from './editor-session.svelte.ts';
 import { runMulti } from './ops/run.ts';
 import { scanLinks } from './ops/links.ts';
+import { markdownNoteLink } from './link-format.ts';
 import type { OpResultWire, OpsResponse } from './ops-wire.ts';
 import type { MultiOutput } from './ops/plan.ts';
 
@@ -142,6 +143,22 @@ export function wikiTargetsFor(text: string, raw: string): ConvertTarget[] {
     if (r.trim() === want) seen.add(text.slice(l.start, l.end));
   }
   return [...seen].map((t) => ({ text: t }));
+}
+
+/**
+ * An ambiguous wikilink made explicit for the note the user picked: each
+ * `[[…]]` in `text` whose routed form is `raw` becomes a markdown link to
+ * `to` (fragment and alias kept). One ranged edit per link.
+ */
+export function explicitLinkEdits(text: string, raw: string, fromPath: string, to: { path: string; title?: string | null }): Array<{ from: number; to: number; insert: string }> {
+  const want = raw.trim();
+  const out: Array<{ from: number; to: number; insert: string }> = [];
+  for (const l of scanLinks(text, 0)) {
+    if (!l.wiki || l.embed || (l.target + (l.hasFrag ? '#' + l.frag : '')).trim() !== want) continue;
+    const alias = l.hasAlias ? l.alias.trim() : '';
+    out.push({ from: l.start, to: l.end, insert: markdownNoteLink(fromPath, to, { ...(l.hasFrag ? { fragment: l.frag } : {}), ...(alias ? { alias } : {}) }) });
+  }
+  return out;
 }
 
 // ---- note.move -------------------------------------------------------------------

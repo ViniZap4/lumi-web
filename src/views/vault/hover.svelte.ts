@@ -124,6 +124,14 @@ export class HoverController {
     void this.ws.links.convertOne(src.raw, src.fromPath);
   };
 
+  /** An ambiguous wikilink: point it explicitly at `path`. */
+  pickFrom = (path: string): void => {
+    const src = this.current?.src;
+    if (!src) return;
+    this.close();
+    void this.ws.links.pickTarget(src.raw, src.fromPath, path);
+  };
+
   /** A link clicked inside the card: follow it from the previewed note
    *  (plain = this pane, ⌘/Ctrl = split), closing the card. */
   linkFrom = (href: string, e: MouseEvent): void => {

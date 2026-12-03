@@ -25,9 +25,11 @@
   import { tableKeys, inTable, runTableCommandLazy } from '../lib/table-keys.ts';
   import { TABLE_CHORDS } from '../lib/table-commands.ts';
   import { Vim, vim, getCM } from '@replit/codemirror-vim';
-  import { yCollab } from 'y-codemirror.next';
+  import { ySync, ySyncFacet, YSyncConfig } from 'y-codemirror.next';
   import { readOnlyYSync } from '../lib/read-only-sync.ts';
   import { remoteCaretGlide } from '../lib/remote-caret-glide.ts';
+  import { remotePresence, publishPresenceMode, type PresenceAwareness } from '../lib/remote-presence.ts';
+  import { localPeerMode } from '../lib/presence-shape.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import { suggestionsOn, suggestProviders, type EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
@@ -396,8 +398,16 @@
       // Read-only live view (viewer, mirror): Y → editor only; no undo.
       ...(session.readOnly
         ? [readOnlyYSync(session.ytext, session.provider?.awareness ?? null)]
-        : [yUndoExtension(session.undoManager), yCollab(session.ytext, session.provider?.awareness ?? null, { undoManager: false })]),
-      // After yCollab: peers' carets glide between positions (motion v2).
+        : [
+            yUndoExtension(session.undoManager),
+            // yCollab minus its presence and undo: presence is drawn and
+            // published by remotePresence (mode-shaped carets), undo is
+            // yUndoExtension above.
+            ySyncFacet.of(new YSyncConfig(session.ytext, null)),
+            ySync,
+            remotePresence(session.ytext, presenceAwareness()),
+          ]),
+      // After remotePresence: peers' carets glide between positions (motion v2).
       remoteCaretGlide((session.provider?.awareness ?? null) as Parameters<typeof remoteCaretGlide>[0]),
       EditorView.updateListener.of(scheduleStats),
       helperC.of(helperExt(s)),
@@ -637,17 +647,30 @@
     const pending = st && !st.insertMode && st.status ? st.status : null;
     onvimstate?.({ mode: vimMode, pending, sub: vimSub });
   }
+  /** The session's awareness (null when read-only: no presence sent). */
+  function presenceAwareness(): PresenceAwareness | null {
+    return (session.provider?.awareness ?? null) as PresenceAwareness | null;
+  }
+
   function watchVim(): void {
-    if (!view || !onvimstate) return;
+    if (!view) return;
     const cm = getCM(view);
     if (!cm) {
-      onvimstate({ mode: 'plain', pending: null });
+      // Peers draw a thin line for an editor without vim.
+      publishPresenceMode(presenceAwareness(), 'none');
+      onvimstate?.({ mode: 'plain', pending: null });
       return;
     }
     vimMode = cm.state.vim?.insertMode ? 'insert' : 'normal';
+    publishPresenceMode(presenceAwareness(), localPeerMode(true, vimMode));
+    if (!onvimstate) {
+      cm.on('vim-mode-change', (e: { mode: string }) => publishPresenceMode(presenceAwareness(), localPeerMode(true, e.mode)));
+      return;
+    }
     cm.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
       vimMode = e.mode;
       vimSub = e.mode === 'visual' ? (e.subMode ?? null) : null;
+      publishPresenceMode(presenceAwareness(), localPeerMode(true, e.mode));
       emitVim();
     });
     cm.on('vim-keypress', emitVim);

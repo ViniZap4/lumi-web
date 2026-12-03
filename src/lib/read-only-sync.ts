@@ -9,14 +9,14 @@
 //    no key (vim included), paste or command can change the text. The
 //    session also never sends (EditorSession.readOnly), so even a bug
 //    here could not reach the server.
-//  - Peers' carets are still drawn (yRemoteSelections reads the facet);
-//    this client publishes no presence.
+//  - Peers' carets are still drawn (lib/remote-presence.ts); this
+//    client publishes no presence (the session's local state is null).
 
 import { Annotation, EditorState, type Extension, type ChangeSpec } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import * as Y from 'yjs';
-import { ySyncFacet, YSyncConfig, yRemoteSelections, yRemoteSelectionsTheme } from 'y-codemirror.next';
 import type { Awareness } from 'y-protocols/awareness';
+import { remotePresence, type PresenceAwareness } from './remote-presence.ts';
 
 export const remoteChange = Annotation.define<boolean>();
 
@@ -49,6 +49,6 @@ export function readOnlyYSync(ytext: Y.Text, awareness: Awareness | null): Exten
     EditorState.transactionFilter.of((tr) => (tr.docChanged && !tr.annotation(remoteChange) ? [] : tr)),
     EditorView.contentAttributes.of({ 'aria-readonly': 'true' }),
     follow,
-    ...(awareness ? [ySyncFacet.of(new YSyncConfig(ytext, awareness)), yRemoteSelectionsTheme, yRemoteSelections] : []),
+    remotePresence(ytext, awareness as PresenceAwareness | null),
   ];
 }

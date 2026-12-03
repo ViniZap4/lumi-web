@@ -14,6 +14,7 @@
 // (all its notes moved/deleted) resolves to its nearest surviving
 // ancestor.
 
+import { nextMatch } from './list-motion.ts';
 import type { NoteSummary } from './types.ts';
 import {
   buildTree,
@@ -203,22 +204,10 @@ export class MillerNav {
    *  row matches, so this walks the filtered rows; otherwise it jumps
    *  between rows matching the last filter query. */
   findNext(dir: 1 | -1): boolean {
-    const n = this.entries.length;
-    if (n === 0) return false;
-    if (this.filter.trim()) {
-      this.setCursor((this.cursor + dir + n) % n);
-      return true;
-    }
-    const q = this.lastQuery.trim().toLowerCase();
-    if (!q) return false;
-    for (let step = 1; step <= n; step++) {
-      const i = (this.cursor + dir * step + n * step) % n;
-      if (this.entries[i].name.toLowerCase().includes(q)) {
-        this.setCursor(i);
-        return true;
-      }
-    }
-    return false;
+    const i = nextMatch(this.entries.map((e) => e.name), this.cursor, dir, this.filter, this.lastQuery);
+    if (i == null) return false;
+    this.setCursor(i);
+    return true;
   }
 
   toggleHidden(): void {

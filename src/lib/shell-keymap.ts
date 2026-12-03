@@ -1,5 +1,6 @@
 // Yazi-style keymap for the book shell: the floating explorer
-// ('explorer' context) and the note / empty home ('reader' context).
+// ('explorer' context), the note / empty book ('reader' context) and
+// Início ('list': the same motions over its sections).
 //
 // Mirrors the Apple client's ShellKeymap (LumiKit/Explorer) so the two
 // clients share one muscle memory: j/k/h/l, gg/G, ⌃d/⌃u, counts (5j),
@@ -59,7 +60,10 @@ export type ShellAction =
   /** First key of a chord (`g`, `z`) or a count digit: consumed. */
   | { kind: 'pending' };
 
-export type ShellContext = 'explorer' | 'reader';
+/** `list`: Início (and any plain list sharing the explorer's motions):
+ *  the motion grammar plus `/` `n` `N` `q`; every other letter is left
+ *  to the caller (`x`, `o`, `f`, `r`, `a`…). */
+export type ShellContext = 'explorer' | 'reader' | 'list';
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean };
 
@@ -209,6 +213,15 @@ export class ShellKeymap {
     }
 
     this.count = null;
+    if (context === 'list') {
+      switch (ch) {
+        case '/': return { kind: 'filter' };
+        case 'n': return { kind: 'nextMatch' };
+        case 'N': return { kind: 'prevMatch' };
+        case 'q': return { kind: 'clearOrBack' };
+        default: return null;
+      }
+    }
     if (context === 'explorer') {
       switch (ch) {
         case '/': return { kind: 'filter' };

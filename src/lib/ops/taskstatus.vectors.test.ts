@@ -23,7 +23,9 @@ const fromUmbrella = import.meta.glob('../../../../spec/vectors/taskstatus/cases
 const v = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0]) as Cases | undefined;
 
 describe.skipIf(!v)('taskstatus vectors (lumi-spec vectors/taskstatus)', () => {
-  const c = v!;
+  // The describe body still runs when skipped (CI checks out web-client
+  // alone, without spec/): no vectors, empty lists.
+  const c: Cases = v ?? { defaults: [], modifiers: [], parse: [], cycle: [], toggle: [], validate: [] };
   const set = new StatusSet(null);
 
   it('defaults and modifiers', () => {

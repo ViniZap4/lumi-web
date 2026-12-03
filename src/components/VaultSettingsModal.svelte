@@ -26,13 +26,15 @@
   const CalendarTab = lazyComponent(() => import('./vault-settings/CalendarTab.svelte'));
   // Pastas (SPEC-TEMPLATES §3: templates folder, folder rules) loads when opened.
   const FoldersTab = lazyComponent(() => import('./vault-settings/FoldersTab.svelte'));
+  // Tarefas: the book's task statuses (SPEC-PROJECTS §2.1), lazy too.
+  const TasksTab = lazyComponent(() => import('./vault-settings/TasksTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
 
-  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders';
+  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders'];
+  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks'];
   let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'members')));
 
   const s = new VaultSettingsController();
@@ -48,6 +50,7 @@
       case 'ai': return 'IA';
       case 'calendar': return 'Calendário';
       case 'folders': return 'Pastas';
+      case 'tasks': return 'Tarefas';
     }
   };
 
@@ -188,6 +191,8 @@
       <CalendarTab.current {s} />
     {:else if tab === 'folders' && FoldersTab.current}
       <FoldersTab.current {s} />
+    {:else if tab === 'tasks' && TasksTab.current}
+      <TasksTab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

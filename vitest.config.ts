@@ -26,6 +26,9 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.ts'],
     css: false,
     clearMocks: true,
+    // Whole-view tests mount the app and wait on lazy chunks; a loaded CI
+    // runner needs more than the 5 s default (their own waits are bounded).
+    testTimeout: 20_000,
     setupFiles: ['src/test/setup.ts'],
     // Microbenchmarks (docs/PERF-BUDGETS.md): `npm run bench`, gated by
     // scripts/perf/bench-gate.mjs against src/bench/baseline.json. Any

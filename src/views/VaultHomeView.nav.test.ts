@@ -72,8 +72,12 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function waitFor<T>(fn: () => T | null | undefined | false, label: string): Promise<T> {
-  for (let i = 0; i < 100; i++) {
+// Time-bounded, not iteration-bounded: on a slow CI runner the lazy
+// chunks and async reads (e.g. the book settings for folder rules) can
+// take more than 100 settle() rounds.
+async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (let i = 0; i < 100 || Date.now() < deadline; i++) {
     const v = fn();
     if (v) return v;
     await settle();

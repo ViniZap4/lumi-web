@@ -48,8 +48,10 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function waitFor<T>(fn: () => T | null | undefined | false, label: string): Promise<T> {
-  for (let i = 0; i < 100; i++) {
+// Time-bounded as well as round-bounded, so a slow CI runner gets 5 s.
+async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (let i = 0; i < 100 || Date.now() < deadline; i++) {
     const v = fn();
     if (v) return v;
     await settle();

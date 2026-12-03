@@ -58,7 +58,25 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana month week', run: () => (ws.dates = 'calendar') },
     { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },
     { id: 'calendar-settings', title: 'Ajustes do calendário (nota do dia, assinaturas)', group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => { ws.settingsTab = 'calendar'; ws.showSettings = true; } },
+    { id: 'task-statuses-settings', title: 'Marcações de tarefa (status do livro)', group: 'tarefas tasks status marcações checkbox [ ] [x] [/] [-] [!] [?] importante cancelado andamento', run: () => { ws.settingsTab = 'tasks'; ws.showSettings = true; } },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
+    // SPEC-PROJECTS §4: the project sheet (Space P …) and the create flows (Space n …).
+    { id: 'project-home', title: 'Projeto', keys: '␣Pp :projeto', leader: 'Pp', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar', run: () => ws.openProject('home') },
+    { id: 'project-backlog', title: 'Projeto: Backlog', keys: '␣Pb :backlog', leader: 'Pb', group: 'projeto backlog scrum cartões cards', run: () => ws.openProject('backlog') },
+    { id: 'project-plan', title: 'Projeto: Planejar sprint', keys: '␣Pl', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => ws.openProject('backlog', { plan: true }) },
+    { id: 'project-sprint', title: 'Projeto: Sprint atual', keys: '␣Ps :sprint', leader: 'Ps', group: 'projeto sprint atual burndown capacidade fechar scrum', run: () => ws.openProject('sprint') },
+    { id: 'project-roadmap', title: 'Projeto: Roadmap', keys: '␣Pr :roadmap', leader: 'Pr', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt', run: () => ws.openProject('roadmap') },
+    { id: 'project-issues', title: 'Projeto: Issues', keys: '␣Pi :issues', leader: 'Pi', group: 'projeto issues tabela table tarefas filtro agrupar', run: () => ws.openProject('issues') },
+    { id: 'project-reports', title: 'Projeto: Relatórios', keys: '␣Pg :relatorios', leader: 'Pg', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', run: () => ws.openProject('reports') },
+    ...(ws.readOnlyBook
+      ? []
+      : [
+          { id: 'new-project', title: 'Novo projeto…', keys: '␣np', leader: 'np', group: 'projeto project criar create scrum novo', run: () => ws.openProject('home', { create: 'project' }) },
+          { id: 'new-sprint', title: 'Novo sprint…', keys: '␣ns', leader: 'ns', group: 'projeto sprint criar create novo scrum', run: () => ws.openProject('sprint', { create: 'sprint' }) },
+          { id: 'new-milestone', title: 'Novo marco…', keys: '␣nm', leader: 'nm', group: 'projeto marco milestone criar create novo', run: () => ws.openProject('home', { create: 'milestone' }) },
+          { id: 'new-epic', title: 'Novo épico…', keys: '␣ne', leader: 'ne', group: 'projeto épico epic criar create novo', run: () => ws.openProject('home', { create: 'epic' }) },
+          { id: 'new-issue', title: 'Nova issue…', keys: '␣ni', leader: 'ni', group: 'projeto issue tarefa criar create nova', run: () => ws.openProject('issues', { create: 'issue' }) },
+        ]),
     ...(ws.readOnlyBook
       ? []
       : [{ id: 'new-from-template', title: 'Nova nota a partir de modelo…', keys: '␣nt', leader: 'nt', group: 'modelo template criar create nova nota new obsidian templates', run: () => ws.templates.beginNew() }]),
@@ -82,6 +100,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
                 { id: 'insert-template', title: 'Inserir modelo…', keys: '␣it', leader: 'it', group: 'modelo template inserir insert cursor obsidian templates', run: ws.templates.beginInsert },
                 { id: 'task-promote', title: 'Transformar tarefa em nota', keys: '␣tn', leader: 'tn', group: 'tarefa task nota note promover promote lembrete reminder transformar', run: () => void ws.templates.promoteAtCursor() },
                 { id: 'task-toggle', title: 'Marcar / desmarcar tarefa', keys: '␣tt', leader: 'tt', group: 'tarefa task toggle concluir check done', run: () => void ws.templates.toggleAtCursor() },
+                { id: 'task-status', title: 'Status da tarefa…', keys: '␣ts gs', leader: 'ts', group: 'tarefa task status marcação andamento cancelado importante dúvida picker', run: () => void ed.editorRef?.run('ex:taskstatus') },
               ]),
           { id: 'copy-heading-link', title: 'Copiar link para este título', keys: 'Space y h', group: 'link heading section copy wikilink transclusion', run: () => void ed.editorRef?.run('copylink:heading') },
           { id: 'copy-block-link', title: 'Copiar link para este bloco', keys: 'Space y b', group: 'link block id copy wikilink transclusion ^', run: () => void ed.editorRef?.run('copylink:block') },

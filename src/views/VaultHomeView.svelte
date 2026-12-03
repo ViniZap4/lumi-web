@@ -20,6 +20,7 @@
   import { serverLabel } from '../lib/serverurl.ts';
   import { installPaneClickFocus } from '../lib/pane-click.ts';
   import { registerStructuredViews } from '../lib/structured-views.ts';
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { Workspace } from './vault/workspace.svelte.ts';
   import { provideWorkspace } from './vault/context.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
@@ -46,6 +47,13 @@
   const HoverCard = lazyComponent(loadHoverCard);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const DatesSheet = lazyComponent(() => import('../components/dates/DatesSheet.svelte'));
+  const ProjectSheet = lazyComponent(() => import('../components/projects/ProjectSheet.svelte'));
+
+  // The book's task statuses (SPEC-PROJECTS §2.1) drive the renderer.
+  $effect(() => {
+    const vid = vaults.selectedID ?? null;
+    untrack(() => taskStatuses.activate(vid));
+  });
   const TemplateDialog = lazyComponent(() => import('../components/TemplateDialog.svelte'));
 
   const ws = provideWorkspace(new Workspace());
@@ -228,6 +236,22 @@
       onview={(v) => (ws.dates = v)}
       onopen={(id, split) => { ws.dates = null; if (split) ws.openIn(id, 'vsplit'); else ws.openNote(id); }}
       onclose={() => (ws.dates = null)}
+      onflash={(t, tone) => ws.flash(t, tone)}
+    />
+  {/if}
+
+  {#if ws.project && vaults.selectedID && ProjectSheet.current}
+    <ProjectSheet.current
+      vaultID={vaults.selectedID}
+      view={ws.project.view}
+      path={ws.project.path}
+      plan={ws.project.plan ?? false}
+      create={ws.project.create ?? null}
+      readOnly={ws.readOnlyBook}
+      onview={(v) => ws.project && (ws.project = { ...ws.project, view: v, plan: false, create: undefined })}
+      onpath={(p) => ws.project && (ws.project = { ...ws.project, path: p })}
+      onopen={(id, split) => { ws.project = null; if (split) ws.openIn(id, 'vsplit'); else ws.openNote(id); }}
+      onclose={() => (ws.project = null)}
       onflash={(t, tone) => ws.flash(t, tone)}
     />
   {/if}

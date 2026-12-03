@@ -1,0 +1,300 @@
+<script lang="ts">
+  // Projeto (SPEC-PROJECTS §4.1): header, the active sprint (goal, days
+  // left, burndown sparkline, progress, health), milestones and epics
+  // with progress and computed state, recent issues and quick actions,
+  // plus the Scrum helpers (Daily, Revisão/Retro, default templates).
+  // j/k move through rows; Enter opens; v (or Ctrl/⌘-click) in a split.
+  import { untrack } from 'svelte';
+  import type { ProjectStore } from '../../lib/projects/store.svelte.ts';
+  import type { ProjectCreate, ProjectView } from '../../views/vault/workspace.svelte.ts';
+  import type { Issue } from '../../lib/projects/api.ts';
+  import { fmtEst, healthLabel, shortDate, stateLabel } from '../../lib/projects/charts.ts';
+  import { loadSprint, sprintName, type SprintData } from '../../lib/projects/sprint-data.ts';
+  import { createDefaultTemplates, openDaily, openReview } from '../../lib/projects/ceremony-actions.ts';
+  import { noteIDOf } from '../../lib/projects/store.svelte.ts';
+  import { notes } from '../../lib/notes.svelte.ts';
+  import { todayLocal } from '../../lib/dates/when.ts';
+  import { rowNav } from '../../lib/projects/rownav.ts';
+  import BurndownChart from './BurndownChart.svelte';
+  import Meter from './Meter.svelte';
+
+  interface Props {
+    store: ProjectStore;
+    readOnly?: boolean;
+    plan?: boolean;
+    oncreate?: (c: ProjectCreate) => void;
+    onview?: (v: ProjectView) => void;
+    open: (path: string | null | undefined, split?: boolean) => void;
+    onflash: (text: string, tone?: 'info' | 'warn' | 'error') => void;
+  }
+  const { store, readOnly = false, oncreate, onview, open, onflash }: Props = $props();
+
+  const st = $derived(store.status);
+  const today = todayLocal();
+  const projectMeta = $derived(store.current);
+  let sprint = $state<SprintData | null>(null);
+  let busy = $state<string | null>(null);
+
+  $effect(() => {
+    const cur = st?.current;
+    void store.rev;
+    if (!cur) {
+      sprint = null;
+      return;
+    }
+    const ctl = new AbortController();
+    untrack(() => {
+      void loadSprint(store.vaultID, cur, [], ctl.signal).then(
+        (d) => (sprint = d),
+        () => {},
+      );
+    });
+    return () => ctl.abort();
+  });
+
+  const curRow = $derived(st?.sprints.find((s) => s.path === st.current) ?? null);
+  const sprintPct = $derived(curRow && curRow.total_est > 0 ? Math.floor((100 * curRow.done_est) / curRow.total_est) : 0);
+  const health = $derived(st?.health);
+
+  function epicColor(c: string | undefined): string | undefined {
+    if (!c) return undefined;
+    if (/^[1-6]$/.test(c)) return `var(--canvas-${c})`;
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+    return `var(--color-${c}, var(--color-primary))`;
+  }
+
+  function clickOpen(e: MouseEvent, path: string | undefined): void {
+    open(path, e.metaKey || e.ctrlKey);
+  }
+  function keyOpen(e: KeyboardEvent, path: string | undefined): void {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      open(path, false);
+    } else if (e.key === 'v') {
+      e.preventDefault();
+      open(path, true);
+    }
+  }
+
+  async function run(name: string, fn: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = name;
+    try {
+      await fn();
+    } catch (e) {
+      onflash((e as Error).message || 'Não foi possível concluir.', 'warn');
+    } finally {
+      busy = null;
+    }
+  }
+
+  const daily = () =>
+    run('daily', async () => {
+      const r = await openDaily(store);
+      if ('error' in r) return onflash(r.error, 'warn');
+      if (r.created) onflash('Daily criada.');
+      open(pathOfID(r.id));
+    });
+  const review = () =>
+    run('review', async () => {
+      const sp = st?.current ?? [...(st?.sprints ?? [])].reverse().find((s) => s.status === 'closed')?.path;
+      if (!sp) return onflash('Nenhum sprint para revisar.', 'warn');
+      const r = await openReview(store, sp);
+      if ('error' in r) return onflash(r.error, 'warn');
+      if (r.created) onflash('Revisão criada.');
+      open(pathOfID(r.id));
+    });
+  const templates = () =>
+    run('templates', async () => {
+      const n = await createDefaultTemplates(store.vaultID);
+      onflash(n ? `${n} modelo${n > 1 ? 's' : ''} criado${n > 1 ? 's' : ''} em Modelos/Projeto.` : 'Os modelos de projeto já existem.');
+    });
+  const hasTemplates = $derived(!!noteIDOf('Modelos/Projeto/Daily.md'));
+
+  /** open() takes a path; the sheet resolves it back to the id. */
+  function pathOfID(id: string): string | undefined {
+    return notes.list.find((n) => n.id === id)?.path;
+  }
+
+  function issueLine(i: Issue): string {
+    return [i.status, i.assignee ? '@' + i.assignee : '', i.est ? fmtEst(i.est) + ' pt' : '', i.due ? 'prazo ' + shortDate(i.due) : ''].filter(Boolean).join(' · ');
+  }
+</script>
+
+<section class="ph" use:rowNav data-testid="project-home">
+  {#if !st}
+    <p class="ph-loading">Carregando projeto…</p>
+  {:else}
+    <header class="ph-head">
+      <div class="ph-title">
+        <h2>{st.title ?? projectMeta?.title ?? store.dir}</h2>
+        {#if st.key}<span class="ph-key">{st.key}</span>{/if}
+        {#if st.status}<span class="ph-chip">{st.status === 'active' ? 'ativo' : st.status}</span>{/if}
+      </div>
+      <p class="ph-meta">
+        {#if projectMeta?.cadence}<span>Cadência {projectMeta.cadence.replace('w', ' sem')}</span>{/if}
+        <span>{st.issues.open} abertas · {st.issues.closed} fechadas</span>
+        {#if st.backlog_cards !== undefined}<span>{st.backlog_cards} no backlog</span>{/if}
+        {#if st.velocity.sprints.length}<span>Velocidade média {fmtEst(st.velocity.average)}</span>{/if}
+      </p>
+      <button type="button" class="ui-btn ghost sm" data-row onclick={(e) => clickOpen(e, st.project)} onkeydown={(e) => keyOpen(e, st.project)}>Abrir project.md</button>
+    </header>
+
+    {#if !readOnly}
+      <div class="ph-actions" role="toolbar" aria-label="Ações rápidas">
+        <button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('issue')} data-testid="qa-issue">Nova issue</button>
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Novo sprint</button>
+        <button type="button" class="ui-btn sm" onclick={() => { store.intent = 'plan'; onview?.('backlog'); }}>Planejar sprint</button>
+        {#if st.current}<button type="button" class="ui-btn sm" onclick={() => { store.intent = 'close'; onview?.('sprint'); }}>Fechar sprint</button>{/if}
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('milestone')}>Novo marco</button>
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('epic')}>Novo épico</button>
+        <span class="ph-sep" aria-hidden="true"></span>
+        <button type="button" class="ui-btn ghost sm" onclick={daily} disabled={!!busy} title="Cria ou abre a daily de hoje do projeto">Daily</button>
+        <button type="button" class="ui-btn ghost sm" onclick={review} disabled={!!busy} title="Nota de revisão e retro do sprint">Revisão/Retro</button>
+        {#if !hasTemplates}<button type="button" class="ui-btn ghost sm" onclick={templates} disabled={!!busy}>Criar modelos de projeto</button>{/if}
+      </div>
+    {/if}
+
+    <div class="ph-grid">
+      <article class="ph-card ph-sprint" data-testid="project-sprint-card">
+        <h3>Sprint atual</h3>
+        {#if curRow}
+          <button type="button" class="ph-row ph-sprint-head" data-row onclick={() => onview?.('sprint')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), onview?.('sprint'))}>
+            <strong>{curRow.name ?? sprintName(curRow.path)}</strong>
+            {#if curRow.goal ?? sprint?.goal}<span class="ph-goal">{curRow.goal ?? sprint?.goal}</span>{/if}
+          </button>
+          <p class="ph-dates">
+            {shortDate(curRow.start)} – {shortDate(curRow.end)}
+            {#if sprint?.status.days_left !== undefined}· {sprint.status.days_left === 1 ? 'último dia' : `${sprint.status.days_left} dias restantes`}{/if}
+            {#if health}<span class="ph-health" data-state={health.state}><i aria-hidden="true"></i>{healthLabel(health.state)}</span>{/if}
+          </p>
+          {#if sprint?.status.burndown?.length}
+            <BurndownChart points={sprint.status.burndown} {today} spark height={48} label="Burndown" />
+          {/if}
+          <Meter percent={sprintPct} label={`${fmtEst(curRow.done_est)} de ${fmtEst(curRow.total_est)} pontos concluídos`} />
+          {#if health && health.scope_added > 0}<p class="ph-note">+{fmtEst(health.scope_added)} pontos adicionados após o início</p>{/if}
+        {:else}
+          <p class="ph-empty">Nenhum sprint em andamento.</p>
+          {#if !readOnly}<button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Começar um sprint</button>{/if}
+        {/if}
+      </article>
+
+      <article class="ph-card" data-testid="project-milestones">
+        <h3>Marcos</h3>
+        {#if !st.milestones.length}<p class="ph-empty">Nenhum marco.</p>{/if}
+        <ul class="ph-list">
+          {#each st.milestones as m (m.path)}
+            <li>
+              <button type="button" class="ph-row" data-row onclick={(e) => clickOpen(e, m.path)} onkeydown={(e) => keyOpen(e, m.path)}>
+                <span class="ph-row-top">
+                  <span class="ph-dia" data-state={m.state} aria-hidden="true">◆</span>
+                  <span class="ph-name">{m.title}</span>
+                  <span class="ph-state" data-state={m.state}>{stateLabel(m.state)}</span>
+                  {#if m.due}<span class="ph-due">{shortDate(m.due)}</span>{/if}
+                </span>
+                <Meter percent={m.percent} color={m.state === 'atrasado' ? 'var(--color-error)' : m.state === 'concluído' ? 'var(--ok)' : undefined} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </article>
+
+      <article class="ph-card" data-testid="project-epics">
+        <h3>Épicos</h3>
+        {#if !st.epics.length}<p class="ph-empty">Nenhum épico.</p>{/if}
+        <ul class="ph-list">
+          {#each st.epics as ep (ep.path)}
+            <li>
+              <button type="button" class="ph-row" data-row onclick={(e) => clickOpen(e, ep.path)} onkeydown={(e) => keyOpen(e, ep.path)}>
+                <span class="ph-row-top">
+                  <span class="ph-swatch" style:background={epicColor(ep.color)} aria-hidden="true"></span>
+                  <span class="ph-name">{ep.title}</span>
+                  <span class="ph-state" data-state={ep.state}>{stateLabel(ep.state)}</span>
+                  <span class="ph-due">{ep.done}/{ep.issues}</span>
+                </span>
+                <Meter percent={ep.percent} color={epicColor(ep.color)} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </article>
+
+      <article class="ph-card ph-recent" data-testid="project-recent">
+        <h3>Issues recentes</h3>
+        {#if !st.recent_issues.length}<p class="ph-empty">Nenhuma issue ainda.</p>{/if}
+        <ul class="ph-list">
+          {#each st.recent_issues as i (i.path)}
+            <li>
+              <button type="button" class="ph-row ph-issue" class:done={i.done} data-row onclick={(e) => clickOpen(e, i.path)} onkeydown={(e) => keyOpen(e, i.path)} title="Enter abre · v ao lado">
+                <span class="ph-ikey">{i.key ?? ''}</span>
+                <span class="ph-name">{i.title}</span>
+                <span class="ph-imeta">{issueLine(i)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </article>
+    </div>
+  {/if}
+</section>
+
+<style>
+  /* Epic colours 1–6: the JSON Canvas presets (CanvasView). */
+  .ph {
+    --canvas-1: var(--color-error);
+    --canvas-2: color-mix(in oklch, var(--color-error) 50%, var(--color-warning));
+    --canvas-3: var(--color-warning);
+    --canvas-4: color-mix(in oklch, var(--color-info) 50%, var(--color-warning));
+    --canvas-5: var(--color-info);
+    --canvas-6: var(--color-secondary);
+  }
+  .ph { padding: var(--sp-3) var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+  .ph-loading { color: var(--ink-3); font-size: var(--text-sm); }
+  .ph-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+  .ph-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+  .ph-title h2 { margin: 0; font-size: var(--text-lg, 1.25rem); color: var(--ink-1); }
+  .ph-key { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--ink-2); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 0 6px; }
+  .ph-chip { font-size: var(--text-xs); color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
+  .ph-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .ph-meta { flex: 1 1 100%; order: 3; margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--text-xs); color: var(--ink-3); }
+  .ph-head > .ui-btn { margin-left: auto; }
+  .ph-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
+  .ph-sep { width: 1px; height: 18px; background: var(--hairline); margin: 0 var(--sp-1); }
+  .ph-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-3); }
+  .ph-card { background: var(--surface-1, transparent); border: 1px solid var(--hairline-soft); border-radius: var(--radius-md, 10px); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+  .ph-card h3 { margin: 0; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 600; }
+  .ph-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ph-row { all: unset; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; min-width: 0; }
+  .ph-row:hover { background: var(--tint-hover); }
+  .ph-row:focus-visible { box-shadow: var(--focus-ring); }
+  .ph-row-top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--text-sm); }
+  .ph-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-1); }
+  .ph-due { font-size: var(--text-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .ph-state { font-size: var(--text-xs); color: var(--ink-3); }
+  .ph-state[data-state='atrasado'] { color: var(--color-error); }
+  .ph-state[data-state='concluído'] { color: var(--ink-2); }
+  .ph-dia { font-size: 11px; color: var(--color-primary); }
+  .ph-dia[data-state='atrasado'] { color: var(--color-error); }
+  .ph-dia[data-state='concluído'] { color: var(--ok); }
+  .ph-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--color-primary); flex: none; }
+  .ph-sprint-head { flex-direction: row; align-items: baseline; gap: var(--sp-2); padding: 4px 0; }
+  .ph-sprint-head strong { color: var(--ink-1); }
+  .ph-goal { color: var(--ink-2); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-dates { margin: 0; font-size: var(--text-xs); color: var(--ink-3); display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+  .ph-health { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); font-weight: 600; }
+  .ph-health i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .ph-health[data-state='at_risk'] i { background: var(--color-warning); }
+  .ph-health[data-state='behind'] i { background: var(--color-error); }
+  .ph-note { margin: 0; font-size: var(--text-xs); color: var(--ink-3); }
+  .ph-empty { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+  .ph-issue { flex-direction: row; align-items: baseline; gap: var(--sp-2); }
+  .ph-issue.done .ph-name { color: var(--ink-3); text-decoration: line-through; }
+  .ph-ikey { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--ink-3); min-width: 6ch; }
+  .ph-imeta { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+  .ph-recent { grid-column: 1 / -1; }
+  @media (max-width: 720px) {
+    .ph { padding: var(--sp-2) var(--sp-3) var(--sp-4); }
+    .ph-grid { grid-template-columns: 1fr; }
+    .ph-imeta { display: none; }
+  }
+</style>

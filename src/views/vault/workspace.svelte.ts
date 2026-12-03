@@ -60,6 +60,11 @@ export type OpenOpts = {
   closeFx?: boolean;
 };
 
+/** The views of the project sheet (SPEC-PROJECTS §4). */
+export type ProjectView = 'home' | 'backlog' | 'sprint' | 'roadmap' | 'issues' | 'reports';
+/** A create flow the sheet opens with. */
+export type ProjectCreate = 'project' | 'sprint' | 'milestone' | 'epic' | 'issue';
+
 export class Workspace {
   /** 'home' = the book's calm empty home; 'note' = a note (reader,
    *  editor or a split layout) fills the stage. */
@@ -76,6 +81,10 @@ export class Workspace {
   settingsTab = $state<string | null>(null);
   /** The dates sheet (SPEC-DATES): Agenda or Calendário over the stage. */
   dates = $state<'agenda' | 'calendar' | null>(null);
+  /** The project sheet (SPEC-PROJECTS §4): one of its views over the
+   *  stage, for the project at `path` (its project.md; null = pick the
+   *  project of the open note, else the last used, else the first). */
+  project = $state<{ view: ProjectView; path: string | null; plan?: boolean; create?: ProjectCreate } | null>(null);
   readonly noteHistory = new NoteHistory();
 
   readonly edit: EditingController;
@@ -147,6 +156,12 @@ export class Workspace {
 
   /** Today's daily note (`Space d h`, `Space n d`, :hoje): daily.open
    *  through the executor, created from the book template on demand. */
+  /** Opens the project sheet on a view (palette, keys, ex commands). */
+  openProject(view: ProjectView, o: { path?: string | null; plan?: boolean; create?: ProjectCreate } = {}): void {
+    this.dates = null;
+    this.project = { view, path: o.path ?? this.project?.path ?? null, plan: o.plan, create: o.create };
+  }
+
   async openToday(date?: string): Promise<void> {
     const vid = vaults.selectedID;
     if (!vid) return;
@@ -156,6 +171,7 @@ export class Workspace {
     const r = await openDaily(vid, date ?? todayLocal());
     if ('error' in r) return this.flash(r.error, 'warn');
     this.dates = null;
+    this.project = null;
     if (r.created) this.flash('Nota do dia criada.');
     this.openNote(r.id);
   }

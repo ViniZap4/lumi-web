@@ -560,6 +560,13 @@ export class CommandController {
       this.ws.dates = 'calendar';
       return true;
     }
+    // SPEC-PROJECTS §4: :projeto, :backlog, :sprint, :roadmap, :issues, :relatorios
+    const pv = /^\s*(projeto|project|backlog|sprint|roadmap|issues|relat[oó]rios|reports)\s*$/.exec(line);
+    if (pv) {
+      const w = pv[1];
+      this.ws.openProject(w.startsWith('proj') ? 'home' : w.startsWith('relat') || w === 'reports' ? 'reports' : (w as 'backlog' | 'sprint' | 'roadmap' | 'issues'));
+      return true;
+    }
     if (/^\s*(hoje|today|daily)\s*$/.test(line)) {
       void this.ws.openToday();
       return true;

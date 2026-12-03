@@ -4,6 +4,8 @@
   // edits through `issue.set` (optimistic, reverted on error). Keys:
   // j/k rows, h/l cells, e edits the focused cell, Enter opens, Esc
   // cancels an edit, n new issue. At phone width rows become cards.
+  import { ChangeFlash } from '../../lib/change-flash.ts';
+  import { motionAllowed } from '../../lib/motion.ts';
   import { tick } from 'svelte';
   import { listIssues, setIssue, ProjectOpError, type Issue, type IssueField } from '../../lib/projects/api.ts';
   import type { ProjectStore } from '../../lib/projects/store.svelte.ts';
@@ -67,6 +69,18 @@
     return () => ctl.abort();
   });
 
+  // Rows changed by a re-read (a collaborator, another pane) pulse once.
+  const changes = new ChangeFlash();
+  let flashing = $state<Set<string>>(new Set());
+  $effect(() => {
+    const l = all;
+    if (!loaded) return;
+    const ch = changes.next(l, (i) => i.path, (i) => JSON.stringify(i));
+    if (!ch.size || !motionAllowed()) return;
+    flashing = ch;
+    const t = setTimeout(() => (flashing = new Set()), 1100);
+    return () => clearTimeout(t);
+  });
   const shown = $derived(sortIssues(filterIssues(all, q), sortCol, sortDir));
   const groups = $derived(groupIssues(shown, group));
   const flat = $derived(groups.flatMap((g) => g.issues));
@@ -321,7 +335,7 @@
             {/if}
             {#each g.issues as i (i.path)}
               {@const r = rowIndex(i)}
-              <tr class:sel={r === row} class:done={i.done} data-r={r} data-testid="issue-row">
+              <tr class:sel={r === row} class:flash={flashing.has(i.path)} class:done={i.done} data-r={r} data-item="issue" data-path={i.path} data-done={i.done} data-label={i.key ?? i.title} data-cur={r === row} data-testid="issue-row">
                 {#each ISSUE_COLUMNS as c, ci (c.id)}
                   <td
                     class="c-{c.id}"
@@ -366,6 +380,8 @@
 </section>
 
 <style>
+  tr.flash td { animation: iv-flash 1000ms var(--ease) both; }
+  @keyframes iv-flash { 0%, 30% { background: color-mix(in oklch, var(--accent) 18%, transparent); } }
   .iv { display: flex; flex-direction: column; min-height: 0; flex: 1; outline: none; }
   .iv-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); flex-wrap: wrap; border-bottom: 1px solid var(--hairline-soft); }
   .iv-bar select, .iv-search { font: inherit; font-size: var(--text-xs); background: var(--surface-1); color: var(--ink-1); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 3px var(--sp-2); }

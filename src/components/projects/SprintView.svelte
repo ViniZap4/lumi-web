@@ -3,6 +3,7 @@
   // with its goal, dates, days left, burndown, capacity, scope added and
   // lanes; "Abrir quadro" opens the board; "Fechar sprint" carries the
   // unfinished cards to the backlog or the next sprint (sprint.close).
+  import CountUp from '../CountUp.svelte';
   import { untrack } from 'svelte';
   import type { ProjectStore } from '../../lib/projects/store.svelte.ts';
   import type { ProjectCreate, ProjectView } from '../../views/vault/workspace.svelte.ts';
@@ -140,7 +141,7 @@
       <div class="sv-stats">
         <div class="sv-stat"><span class="sv-k">Datas</span><span class="sv-v">{shortDate(data.status.start)} – {shortDate(data.status.end)}</span></div>
         <div class="sv-stat"><span class="sv-k">Restam</span><span class="sv-v">{isClosed ? 'fechado' : data.status.days_left !== undefined ? `${data.status.days_left} dias` : '–'}</span></div>
-        <div class="sv-stat"><span class="sv-k">Concluído</span><span class="sv-v">{fmtEst(doneEst)} / {fmtEst(totalEst)}</span></div>
+        <div class="sv-stat"><span class="sv-k">Concluído</span><span class="sv-v"><CountUp value={doneEst} format={(n) => fmtEst(Math.round(n * 10) / 10)} /> / {fmtEst(totalEst)}</span></div>
         {#if health}
           <div class="sv-stat"><span class="sv-k">Ritmo</span><span class="sv-v sv-health" data-state={health.state}><i aria-hidden="true"></i>{healthLabel(health.state)}</span></div>
           {#if health.scope_added > 0}<div class="sv-stat"><span class="sv-k">Escopo adicionado</span><span class="sv-v">+{fmtEst(health.scope_added)}</span></div>{/if}
@@ -168,7 +169,7 @@
         <ul>
           {#each data.cards as c (c.key)}
             <li>
-              <button type="button" class="sv-card" class:done={c.done} data-row onclick={(e) => c.issue ? open(c.issue.path, e.metaKey || e.ctrlKey) : open(chosen, e.metaKey || e.ctrlKey)} onkeydown={(e) => { if ((e.key === 'v' || e.key === 'o') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); open(c.issue?.path ?? chosen, true); } }}>
+              <button type="button" class="sv-card" class:done={c.done} data-row data-item={c.issue ? 'issue' : 'card'} data-path={c.issue?.path} data-board={chosen} data-addr={JSON.stringify(c.addr)} data-done={c.done} data-label={c.issue?.key ?? c.title} onclick={(e) => c.issue ? open(c.issue.path, e.metaKey || e.ctrlKey) : open(chosen, e.metaKey || e.ctrlKey)} onkeydown={(e) => { if ((e.key === 'v' || e.key === 'o') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); open(c.issue?.path ?? chosen, true); } }}>
                 <span class="sv-card-lane">{c.lane}</span>
                 <span class="sv-card-t">{c.title}</span>
                 {#if c.issue?.assignee}<span class="sv-who">@{c.issue.assignee}</span>{/if}

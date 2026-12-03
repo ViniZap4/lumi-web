@@ -46,7 +46,7 @@
     /** Pane controls rendered at the end of the view's header bar. */
     paneControls?: Snippet;
     /** Open a book note by id here or beside (project boards: issues). */
-    onopennote?: (noteID: string, split: boolean) => void;
+    onopennote?: (noteID: string, split: boolean, from?: HTMLElement | null) => void;
   }
   let { vaultID, noteID, kind, body, title = '', readonly = false, onsource, onopenfile, onlink, acquireSession, releaseSession, paneControls, onopennote }: Props = $props();
 
@@ -88,10 +88,10 @@
     if (projTimer) clearTimeout(projTimer);
     projTimer = setTimeout(() => void pm.load(), 500);
   });
-  function openIssue(path: string, split: boolean): void {
+  function openIssue(path: string, split: boolean, from?: HTMLElement | null): void {
     const id = notes.list.find((x) => x.path === path)?.id;
     if (!id) return;
-    if (onopennote) onopennote(id, split);
+    if (onopennote) onopennote(id, split, from);
     else onopenfile?.(path, { split });
   }
   function openProject(): void {

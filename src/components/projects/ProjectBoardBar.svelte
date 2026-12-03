@@ -2,6 +2,7 @@
   // The thin project header over a backlog / sprint board (projects v2
   // §1): project › board, the sprint goal, days left, the burndown
   // sparkline (it draws in) and "abrir projeto" (`g p`).
+  import CountUp from '../CountUp.svelte';
   import type { ProjectBoardModel } from '../../lib/projects/board-project.svelte.ts';
   import { todayLocal } from '../../lib/dates/when.ts';
   import BurndownChart from './BurndownChart.svelte';
@@ -23,7 +24,7 @@
   <span class="pbb-spacer"></span>
   {#if sp}
     {#if sp.days_left != null}<span class="pbb-days" class:late={sp.days_left < 0}>{sp.days_left < 0 ? `encerrado há ${-sp.days_left} d` : sp.days_left === 0 ? 'último dia' : `${sp.days_left} ${sp.days_left === 1 ? 'dia' : 'dias'}`}</span>{/if}
-    {#if done != null}<span class="pbb-pct" title="{sp.done_est} de {sp.total_est} pontos">{done}%</span>{/if}
+    {#if done != null}<span class="pbb-pct" title="{sp.done_est} de {sp.total_est} pontos"><CountUp value={done} />%</span>{/if}
     {#if sp.burndown?.length}<span class="pbb-spark"><BurndownChart points={sp.burndown} {today} spark height={22} label="Burndown" /></span>{/if}
   {:else if st}
     <span class="pbb-days">{st.issues.open} abertas · {st.issues.closed} fechadas</span>

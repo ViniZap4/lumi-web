@@ -79,7 +79,7 @@
         onlink={ws.onMdLink}
         tab={ws.primaryTab}
         ontab={(t) => pn.setLeafTab(pn.primaryLeaf, t)}
-        opennote={(id, split) => ws.openIn(id, split ? 'vsplit' : 'current', pn.primaryLeaf)}
+        opennote={(id, split, from) => ws.openIn(id, split ? 'vsplit' : 'current', pn.primaryLeaf, { from })}
       />
     </div>
   {:else if ed.mode && ed.session && ed.NoteEditor}

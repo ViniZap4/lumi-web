@@ -186,7 +186,7 @@
       onstate={(st) => (pn.info = { ...pn.info, [l.id]: st })}
       onview={(v) => pn.setLeafView(l.id, v)}
       ontab={(t) => pn.setLeafTab(l.id, t)}
-      onopennote={(id, split) => ws.openIn(id, split ? 'vsplit' : 'current', l.id)}
+      onopennote={(id, split, from) => ws.openIn(id, split ? 'vsplit' : 'current', l.id, { from })}
     />
   {/if}
 {/snippet}

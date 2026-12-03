@@ -319,6 +319,11 @@
               class:sel={sel === i}
               style:height="{ROW}px"
               data-row={i}
+              data-item={it.kind}
+              data-path={it.path}
+              data-done={it.state === 'concluído'}
+              data-label={it.title}
+              data-cur={sel === i}
               onclick={() => { sel = i; open(it.path); }}
               title={it.title}
             >

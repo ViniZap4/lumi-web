@@ -62,7 +62,7 @@
      *  from the issue, adds are issue.create, lane moves issue.move. */
     project?: ProjectBoardModel | null;
     /** Open an issue note (Enter / `o` on an issue card). */
-    onissue?: (path: string, split: boolean) => void;
+    onissue?: (path: string, split: boolean, from?: HTMLElement | null) => void;
     /** `g p`: the project of this board. */
     onproject?: () => void;
   }
@@ -405,6 +405,20 @@
         return;
       }
     }
+  }
+
+  // ---- project boards: the issue detail panel (lazy) ------------------------------
+  let IssueDetail = $state<Component<any> | null>(null);
+  let issueDetail = $state<{ issue: Issue; lane: string; key: string } | null>(null);
+  function openIssueDetail(vm: CardVM): void {
+    if (!vm.issue) return;
+    focusKey = vm.key;
+    issueDetail = { issue: vm.issue, lane: board.lanes[vm.card.lane]?.title ?? '', key: vm.key };
+    if (!IssueDetail) void import('../projects/IssueCardDetail.svelte').then((m) => (IssueDetail = m.default as Component<any>));
+  }
+  function closeIssueDetail(): void {
+    issueDetail = null;
+    void tick().then(() => root?.focus({ preventScroll: true }));
   }
 
   // ---- card detail panel (lazy) -----------------------------------------------
@@ -801,9 +815,16 @@
         onproject?.();
         return;
       }
-      if (!keys.pending && (e.key === 'Enter' || (reading && e.key === 'o')) && !e.metaKey && !e.ctrlKey && fv?.issue && onissue) {
+      if (!keys.pending && reading && e.key === 'o' && !e.metaKey && !e.ctrlKey && fv?.issue && onissue) {
         e.preventDefault();
-        onissue(fv.issue.path, e.key === 'o' || e.shiftKey);
+        onissue(fv.issue.path, true);
+        return;
+      }
+      if (!keys.pending && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && fv?.issue) {
+        e.preventDefault();
+        // ⇧⏎ opens the note (the card morphs into its header); ⏎ its details.
+        if (e.shiftKey && onissue) onissue(fv.issue.path, false, root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(fv.key)}"] .kb-card-body`) ?? null);
+        else openIssueDetail(fv);
         return;
       }
     } else if (reading && e.key === 'o' && !keys.pending && !e.metaKey && !e.ctrlKey) {
@@ -845,7 +866,8 @@
         else if (vm) startEdit(vm);
         break;
       case 'meta':
-        if (vm) openDetail(vm, 'due');
+        if (vm?.issue && project) openIssueDetail(vm);
+        else if (vm) openDetail(vm, 'due');
         break;
       case 'status': {
         const el = vm ? root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(vm.key)}"]`) : null;
@@ -1313,7 +1335,8 @@
     const p = press;
     stopListening();
     press = null;
-    if (p.kind === 'card' && p.vm && !reading && !isInteractive(e.target)) openDetail(p.vm);
+    if (p.kind === 'card' && p.vm && project && p.vm.issue && !isInteractive(e.target)) openIssueDetail(p.vm);
+    else if (p.kind === 'card' && p.vm && !reading && !isInteractive(e.target)) openDetail(p.vm);
   }
   function onPointerCancel(e: PointerEvent): void {
     if (!press || e.pointerId !== press.pointerId) return;
@@ -1720,7 +1743,7 @@
                       ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
                       <div class="kb-card-main">
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                        <div class="kb-card-body lumi-prose compact md-body" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
+                        <div class="kb-card-body lumi-prose compact md-body" data-morph="1" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
                         {#if vm.view.chips.length || vm.issue}
                           <div class="kb-chips" data-testid="kanban-chips">
                             {#if vm.issue}
@@ -1773,6 +1796,19 @@
     </div>
   </div>
 
+  {#if IssueDetail && issueDetail && project}
+    {#key issueDetail.issue.path}
+      <IssueDetail
+        vaultID={project.vaultID}
+        issue={issueDetail.issue}
+        lane={issueDetail.lane}
+        readOnly={!movable}
+        onopen={(split: boolean, from: HTMLElement | null) => { const d = issueDetail; issueDetail = null; if (d) onissue?.(d.issue.path, split, from); }}
+        onclose={closeIssueDetail}
+        {onlink}
+      />
+    {/key}
+  {/if}
   {#if Detail && detail && detailCard}
     {#key detail.seq}
       <Detail

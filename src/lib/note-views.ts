@@ -73,7 +73,7 @@ export interface NoteViewProps {
   ontab?: (tab: string) => void;
   /** Open a book note by id in this pane or a split (issue cards, the
    *  project's rows). */
-  opennote?: (noteID: string, split: boolean) => void;
+  opennote?: (noteID: string, split: boolean, from?: HTMLElement | null) => void;
 }
 
 export interface NoteViewSpec {

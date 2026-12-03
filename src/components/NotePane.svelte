@@ -61,7 +61,7 @@
     /** The note view's tab changed (a project's Roadmap, …). */
     ontab?: (tab: string) => void;
     /** Open a book note here or in a split (project rows, issue cards). */
-    onopennote?: (noteID: string, split: boolean) => void;
+    onopennote?: (noteID: string, split: boolean, from?: HTMLElement | null) => void;
     onsplit?: (dir: SplitDir) => void;
     /** This pane fills the note area (tmux zoom). */
     zoomed?: boolean;

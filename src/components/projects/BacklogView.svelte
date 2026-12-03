@@ -107,7 +107,7 @@
   // a a new issue.
   function onrow(e: KeyboardEvent, c: PlanCard): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (planning && (e.key === 'x' || e.key === ' ')) {
+    if (planning && e.key === 'x') {
       e.preventDefault();
       toggle(c);
     } else if (e.key === 'V' && !readOnly) {
@@ -194,7 +194,7 @@
         <p class="bl-hint">Nenhum sprint aberto.</p>
         <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Novo sprint</button>
       {/if}
-      <span class="bl-keys">x ou espaço marca · j/k move</span>
+      <span class="bl-keys">x marca · p planeja · j/k move</span>
     </div>
   {/if}
 
@@ -217,6 +217,12 @@
                 class:sel={selected.has(c.key)}
                 class:done={c.done}
                 data-row
+                data-item={c.issue ? 'issue' : 'card'}
+                data-path={c.issue?.path}
+                data-board={backlogPath}
+                data-addr={JSON.stringify(c.addr)}
+                data-done={c.done}
+                data-label={c.issue?.key ?? c.title}
                 role={planning ? 'checkbox' : undefined}
                 aria-checked={planning ? selected.has(c.key) : undefined}
                 onclick={(e) => onclick(e, c)}

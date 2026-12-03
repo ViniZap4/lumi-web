@@ -18,6 +18,7 @@
   import { PROJECT_TABS, tabIndex, tabKeys, parseProjectEx, type ProjectTab } from '../../lib/projects/tabs.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
+  import { ProjectActions, itemOf, type ProjectItem } from '../../lib/projects/actions.ts';
   import type { ProjectCreate } from '../../views/vault/workspace.svelte.ts';
   import ProjectHome from './ProjectHome.svelte';
   import BacklogView from './BacklogView.svelte';
@@ -64,6 +65,13 @@
     if (p.active) void tick().then(focusTab);
     return () => window.removeEventListener('lumi-project-plan', onplan);
   });
+  // The tab renders once the project is read: hand it the keyboard.
+  $effect(() => {
+    if (!store.path) return;
+    untrack(() => {
+      if (document.activeElement === root) void tick().then(focusTab);
+    });
+  });
   // Feed changes (any note of the book): re-read the project, debounced.
   let t: ReturnType<typeof setTimeout> | null = null;
   let seen = false;
@@ -105,8 +113,57 @@
     else p.openLink('/' + path!, split ? 'vsplit' : 'current');
   }
 
+  // ---- vim verbs and counts (keymap `project`, E12) --------------------------
+  const actions = new ProjectActions(untrack(() => p.vaultID), untrack(() => p.notePath), () => void store.changed());
+  /** `dd` asked: the item waiting for y / n. */
+  let confirm = $state<ProjectItem | null>(null);
+  let dPending = false;
+  let count = '';
+  const MOTION = new Set(['j', 'k', 'h', 'l', 'J', 'K', 'H', 'L', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']);
+
+  /** Counts (capture phase, before the tab's own keys): 1–6 are tabs, so
+   *  a count starts with 7–9 and then takes any digit (71j). A counted
+   *  motion repeats on its target. */
+  function oncapture(e: KeyboardEvent): void {
+    if (e.metaKey || e.ctrlKey || e.altKey || !e.isTrusted) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea, [contenteditable="true"]')) return;
+    if (/^[0-9]$/.test(e.key) && (count !== '' || /^[7-9]$/.test(e.key))) {
+      count += e.key;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const n = Math.min(500, Number(count || '1'));
+    count = '';
+    if (n > 1 && MOTION.has(e.key)) {
+      const t = e.target as HTMLElement;
+      const { key, shiftKey } = e;
+      queueMicrotask(() => {
+        for (let i = 1; i < n; i++) (document.activeElement ?? t).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+      });
+    }
+  }
+
+  /** The item under the cursor: the focused row, else the tab's cursor row. */
+  function current(): ProjectItem | null {
+    return itemOf(document.activeElement) ?? itemOf(root?.querySelector('[data-item][data-cur="true"]'));
+  }
+  async function verb(v: 'toggle' | 'archive' | 'repeat', it: ProjectItem | null): Promise<void> {
+    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (!it) return flash('Nenhum item sob o cursor.', 'warn');
+    const err = v === 'repeat' ? await actions.repeat(it) : await actions.run(v, it);
+    if (err) flash(err, 'warn');
+  }
+
   let pendingBracket: string | null = null;
   function onkey(e: KeyboardEvent): void {
+    if (confirm && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const it = confirm;
+      confirm = null;
+      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') void verb('archive', it);
+      return;
+    }
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const tg = e.target as HTMLElement;
     if (tg.closest('input, select, textarea, [contenteditable="true"], [role="dialog"]')) return;
@@ -129,6 +186,29 @@
       e.preventDefault();
       setTab(PROJECT_TABS[Number(e.key) - 1].id);
       return;
+    }
+    const d = dPending;
+    dPending = false;
+    switch (e.key) {
+      case 'x':
+        e.preventDefault();
+        void verb('toggle', current());
+        return;
+      case 'd':
+        e.preventDefault();
+        if (!d) dPending = true;
+        else if (readOnly) flash('Somente leitura.', 'warn');
+        else confirm = current();
+        if (d && !confirm && !readOnly) flash('Nenhum item sob o cursor.', 'warn');
+        return;
+      case 'u':
+        e.preventDefault();
+        void actions.undo().then((err) => err && flash(err, 'warn'));
+        return;
+      case '.':
+        e.preventDefault();
+        void verb('repeat', current());
+        return;
     }
     if (e.key === '?') {
       e.preventDefault();
@@ -178,7 +258,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="pv" bind:this={root} tabindex="-1" onkeydown={onkey} onfocus={(e) => { if (e.target === root) focusTab(); }} use:legendWhileFocused={legend} aria-label="Projeto {name}" data-testid="project-view">
+<section class="pv" data-space-leader onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }} bind:this={root} tabindex="-1" onkeydown={onkey} onkeydowncapture={oncapture} onfocus={(e) => { if (e.target === root) focusTab(); }} use:legendWhileFocused={legend} aria-label="Projeto {name}" data-testid="project-view">
   <header class="pv-bar">
     <span class="pv-name" title={p.notePath}>{name}</span>
     <div class="ui-seg pv-tabs" role="tablist" aria-label="Visões do projeto">
@@ -214,6 +294,11 @@
           {/if}
         </div>
       {/key}
+    {/if}
+    {#if confirm}
+      <div class="pv-confirm" role="alertdialog" aria-label="Arquivar?" data-testid="project-confirm">
+        Arquivar <strong>{confirm.label}</strong>? <kbd>y</kbd> / <kbd>n</kbd>
+      </div>
     {/if}
     {#if help}
       <div class="pv-help" role="note" data-testid="project-help">
@@ -269,6 +354,14 @@
   .pv-err { color: var(--color-warning); font-size: var(--text-sm); margin: var(--sp-2) var(--sp-4) 0; }
   .pv-skel { display: flex; flex-direction: column; gap: 12px; padding: var(--sp-5); }
   .pv-skel .skeleton { height: 14px; border-radius: 6px; }
+  .pv-confirm {
+    position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); z-index: 6;
+    padding: 8px 14px; border-radius: var(--radius-lg); font-size: var(--text-sm);
+    background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: 1px solid color-mix(in oklch, var(--color-warning) 50%, transparent); box-shadow: var(--elev-3);
+    animation: settle-in var(--spring-snappy-ms) var(--spring-snappy) both;
+  }
+  .pv-confirm kbd { font-family: var(--font-mono); font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--hairline); }
   .pv-help {
     position: absolute; right: var(--sp-3); top: var(--sp-3); z-index: 5;
     width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;

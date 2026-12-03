@@ -720,7 +720,9 @@ export class Workspace {
       this.pane = 'note';
       await tick();
     };
-    const run = o.from && seed ? sharedTransition('note-title', o.from, update) : withViewTransition(update);
+    // A project card morphs into the issue note's header (data-morph):
+    // the title element exists at once (the issue view or the skeleton).
+    const run = o.from && (seed || o.from.dataset.morph) ? sharedTransition('note-title', o.from, update) : withViewTransition(update);
     // A canvas / board that already took focus on mount keeps it.
     void run.then(() => this.focusReader());
   }

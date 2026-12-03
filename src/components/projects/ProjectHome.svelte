@@ -4,6 +4,7 @@
   // with progress and computed state, recent issues and quick actions,
   // plus the Scrum helpers (Daily, Revisão/Retro, default templates).
   // j/k move through rows; Enter opens; v (or Ctrl/⌘-click) in a split.
+  import CountUp from '../CountUp.svelte';
   import { untrack } from 'svelte';
   import type { ProjectStore } from '../../lib/projects/store.svelte.ts';
   import type { ProjectCreate, ProjectView } from '../../views/vault/workspace.svelte.ts';
@@ -133,7 +134,7 @@
       </div>
       <p class="ph-meta">
         {#if projectMeta?.cadence}<span>Cadência {projectMeta.cadence.replace('w', ' sem')}</span>{/if}
-        <span>{st.issues.open} abertas · {st.issues.closed} fechadas</span>
+        <span><CountUp value={st.issues.open} /> abertas · <CountUp value={st.issues.closed} /> fechadas</span>
         {#if st.backlog_cards !== undefined}<span>{st.backlog_cards} no backlog</span>{/if}
         {#if st.velocity.sprints.length}<span>Velocidade média {fmtEst(st.velocity.average)}</span>{/if}
       </p>
@@ -185,7 +186,7 @@
         <ul class="ph-list">
           {#each st.milestones as m (m.path)}
             <li>
-              <button type="button" class="ph-row" data-row onclick={(e) => clickOpen(e, m.path)} onkeydown={(e) => keyOpen(e, m.path)}>
+              <button type="button" class="ph-row" data-row data-item="milestone" data-path={m.path} data-done={m.state === 'concluído'} data-label={m.title} onclick={(e) => clickOpen(e, m.path)} onkeydown={(e) => keyOpen(e, m.path)}>
                 <span class="ph-row-top">
                   <span class="ph-dia" data-state={m.state} aria-hidden="true">◆</span>
                   <span class="ph-name">{m.title}</span>
@@ -205,7 +206,7 @@
         <ul class="ph-list">
           {#each st.epics as ep (ep.path)}
             <li>
-              <button type="button" class="ph-row" data-row onclick={(e) => clickOpen(e, ep.path)} onkeydown={(e) => keyOpen(e, ep.path)}>
+              <button type="button" class="ph-row" data-row data-item="epic" data-path={ep.path} data-done={ep.state === 'concluído'} data-label={ep.title} onclick={(e) => clickOpen(e, ep.path)} onkeydown={(e) => keyOpen(e, ep.path)}>
                 <span class="ph-row-top">
                   <span class="ph-swatch" style:background={epicColor(ep.color)} aria-hidden="true"></span>
                   <span class="ph-name">{ep.title}</span>
@@ -225,7 +226,7 @@
         <ul class="ph-list">
           {#each st.recent_issues as i (i.path)}
             <li>
-              <button type="button" class="ph-row ph-issue" class:done={i.done} data-row onclick={(e) => clickOpen(e, i.path)} onkeydown={(e) => keyOpen(e, i.path)} title="Enter abre · v ao lado">
+              <button type="button" class="ph-row ph-issue" class:done={i.done} data-row data-item="issue" data-path={i.path} data-done={i.done} data-label={i.key ?? i.title} onclick={(e) => clickOpen(e, i.path)} onkeydown={(e) => keyOpen(e, i.path)} title="Enter abre · v ao lado">
                 <span class="ph-ikey">{i.key ?? ''}</span>
                 <span class="ph-name">{i.title}</span>
                 <span class="ph-imeta">{issueLine(i)}</span>

@@ -21,7 +21,12 @@ export function tabIndex(t: string | null | undefined): number {
 }
 
 const COMMON: LegendItem[] = [
+  { keys: 'x', label: 'concluir' },
+  { keys: 'dd', label: 'arquivar' },
+  { keys: 'u', label: 'desfazer' },
+  { keys: '.', label: 'repetir' },
   { keys: '1–6', label: 'aba' },
+  { keys: '7–9…', label: 'contagem' },
   { keys: ']v [v', label: 'próx/ant aba' },
 ];
 

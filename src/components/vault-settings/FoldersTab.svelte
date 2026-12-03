@@ -211,19 +211,19 @@
           {@const err = ruleErr(i)}
           <li class="rule" class:bad={!!err} data-testid="folder-rule">
             <fieldset disabled={!canEdit || saving}>
-              <label><span>Pasta</span><input class="ui-input" bind:value={r.folder} list="lumi-folders" placeholder="(livro todo)" aria-label="Pasta da regra {i + 1}" /></label>
-              <label><span>Modelo</span>
+              <label class="a-folder"><span>Pasta</span><input class="ui-input" bind:value={r.folder} list="lumi-folders" placeholder="(livro todo)" aria-label="Pasta da regra {i + 1}" /></label>
+              <label class="a-tpl"><span>Modelo</span>
                 <select class="ui-input" bind:value={r.template} aria-label="Modelo da regra {i + 1}">
                   <option value="">(nenhum)</option>
                   {#each templates as t (t.path)}<option value={t.path}>{t.name}{t.kind !== 'markdown' ? ` (${t.kind === 'board' ? 'quadro' : 'canvas'})` : ''}</option>{/each}
                   {#if r.template && !templates.some((t) => t.path === r.template)}<option value={r.template}>{r.template}</option>{/if}
                 </select>
               </label>
-              <label class="wide"><span>Nome do arquivo</span>
+              <label class="a-name"><span>Nome do arquivo</span>
                 <input class="ui-input mono" bind:value={r.name} placeholder={'{{title}}'} aria-label="Padrão de nome da regra {i + 1}" />
                 {#if r.name.trim()}<small class="example">ex.: <code>{exampleName(r.name)}</code></small>{/if}
               </label>
-              <label><span>Tipo</span>
+              <label class="a-kind"><span>Tipo</span>
                 <select class="ui-input" bind:value={r.kind} aria-label="Tipo da regra {i + 1}">
                   <option value="">(do modelo)</option>
                   <option value="note">nota</option>
@@ -231,8 +231,8 @@
                   <option value="canvas">canvas</option>
                 </select>
               </label>
-              <label class="chk" title="Destino padrão de “Transformar em nota”"><input type="checkbox" checked={r.promote} onchange={() => setPromote(i)} /> tarefas viram nota aqui</label>
-              <button class="ui-btn ghost sm icon" type="button" onclick={() => remove(i)} aria-label="Remover regra {i + 1}" title="Remover">×</button>
+              <label class="chk a-promote" title="Destino padrão de “Transformar em nota”"><input type="checkbox" checked={r.promote} onchange={() => setPromote(i)} /> tarefas viram nota aqui</label>
+              <button class="ui-btn ghost sm icon a-del" type="button" onclick={() => remove(i)} aria-label="Remover regra {i + 1}" title="Remover">×</button>
             </fieldset>
             {#if err}<p class="error" role="alert">{err}</p>{/if}
           </li>
@@ -267,13 +267,25 @@
   .rules { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .rule { border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 8px 10px; }
   .rule.bad { border-color: var(--color-error); }
-  .rule fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(120px, 1.2fr) minmax(160px, 1.6fr) minmax(90px, 0.8fr) auto auto; gap: 8px; align-items: end; }
-  .rule .chk { flex-direction: row; align-items: center; gap: 4px; font-size: var(--text-xs); white-space: nowrap; padding-bottom: 6px; }
+  .rule fieldset {
+    border: 0; padding: 0; margin: 0; display: grid; gap: 6px 8px; align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+    grid-template-areas: 'folder tpl kind del' 'name name promote promote';
+  }
+  .a-folder { grid-area: folder; }
+  .a-tpl { grid-area: tpl; }
+  .a-kind { grid-area: kind; }
+  .a-del { grid-area: del; align-self: end; }
+  .a-name { grid-area: name; }
+  .a-promote { grid-area: promote; align-self: start; padding-top: 22px; }
+  .rule .ui-input { width: 100%; min-width: 0; }
+  .rule .chk { flex-direction: row; align-items: center; gap: 4px; font-size: var(--text-xs); white-space: nowrap; }
   .example { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
   .mono { font-family: var(--font-mono); }
   .row-actions { display: flex; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
   code { font-family: var(--font-mono); font-size: 0.9em; }
   @media (max-width: 720px) {
-    .rule fieldset { grid-template-columns: 1fr 1fr; }
+    .rule fieldset { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'folder tpl del' 'kind kind kind' 'name name name' 'promote promote promote'; }
+    .a-promote { padding-top: 0; }
   }
 </style>

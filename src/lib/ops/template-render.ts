@@ -305,11 +305,10 @@ export function validBookFolder(p: string): boolean {
 
 /** A refused templates folder or rule (rule -1 = the folder or the list). */
 export class TemplateSettingsError extends Error {
-  constructor(
-    readonly rule: number,
-    message: string,
-  ) {
+  readonly rule: number;
+  constructor(rule: number, message: string) {
     super(message);
+    this.rule = rule;
   }
 }
 

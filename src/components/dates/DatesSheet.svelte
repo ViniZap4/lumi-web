@@ -114,7 +114,7 @@
         <button type="button" role="tab" aria-selected={view === 'agenda'} class:active={view === 'agenda'} onclick={() => onview('agenda')} title="Agenda (Space d a)">Agenda</button>
         <button type="button" role="tab" aria-selected={view === 'calendar'} class:active={view === 'calendar'} onclick={() => onview('calendar')} title="Calendário (Space d c)">Calendário</button>
       </div>
-      <span class="ds-hint">{view === 'agenda' ? 'j/k · x conclui · r reagenda · ⏎ abre · v ao lado' : 'h/j/k/l · [ ] · t hoje · m/w · ⏎ nota do dia'}</span>
+      <span class="ds-hint">{view === 'agenda' ? 'j/k · x conclui · r reagenda · ⏎ abre · v ao lado · m menu' : 'h/j/k/l · [ ] · t hoje · m/w · ⏎ nota do dia'}</span>
       <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>
       <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
     </header>

@@ -324,18 +324,13 @@ html { scroll-behavior: smooth; }
 /* Remotely edited ranges in the editor (lib/remote-flash.ts). */
 @keyframes remote-flash-del { to { opacity: 0; } }
 @keyframes remote-flash { from { background-color: color-mix(in oklch, var(--color-primary) 26%, transparent); } to { background-color: transparent; } }
-/* Remote cursors (y-codemirror): the name shows while the peer moves,
-   then fades; an idle caret dims. Each move re-creates the caret DOM,
-   which restarts both animations. */
-@keyframes peer-label { 0%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(2px); } }
-@keyframes peer-label-in { from { opacity: 0; transform: translateY(6px) scale(0.55); } }
+/* Remote cursors (lib/remote-presence.ts): a caret that appears grows
+   in; the name tag and the idle dim are classes driven by timers. */
 @keyframes peer-caret-in { from { opacity: 0.2; transform: scaleY(0.3); } }
-@keyframes peer-caret-idle { 0%, 80% { opacity: 1; } 100% { opacity: 0.45; } }
 /* Smooth caret: the cursor glides between positions (≤ 100 ms, typing
    path) and its blink breathes instead of blinking hard. */
 .cm-editor .cm-cursorLayer .cm-cursor { transition: left 80ms var(--ease), top 80ms var(--ease); }
-/* Remote carets GLIDE to their new position (y-codemirror re-creates
-   the caret on each move; the name tag pops on the bouncy spring). */
+/* Remote carets GLIDE to their new position (lib/remote-caret-glide.ts). */
 .cm-editor.cm-focused .cm-cursorLayer { animation-timing-function: var(--ease-breath) !important; }
 /* Ambient home light (lib/ambient.ts pauses it while the tab is hidden). */
 @keyframes ambient-drift-a { from { transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1); } to { transform: translate3d(5%, 3%, 0) rotate(24deg) scale(1.12); } }

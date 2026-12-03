@@ -82,23 +82,22 @@ export const EDITOR_THEME = {
     from: { backgroundColor: 'color-mix(in srgb, var(--color-accent) 45%, transparent)' },
     to: { backgroundColor: 'color-mix(in srgb, var(--color-accent) 0%, transparent)' },
   },
-  // Collaborators (y-codemirror): a 2px caret in their colour with a
-  // glowing head; the name tag shows while they move/type and fades
-  // after ~2.5 s idle, the caret dims when idle (app.css keyframes —
-  // every move re-creates the widget, restarting both). Hover any
-  // caret to see the name again.
+  // Collaborators (lib/remote-presence.ts): the caret keeps the peer's
+  // editing mode — a block over the character in vim NORMAL / VISUAL,
+  // an underline in REPLACE, a 2px line in INSERT or without vim — in
+  // their colour. The name tag pops while they move or type and hides
+  // LABEL_HOLD_MS (1.5 s) after (a class toggled by a timer, so it also
+  // hides under Reduce Motion); hovering the caret shows it again. A
+  // caret still for 12 s dims.
   '.cm-ySelection': { borderRadius: '2px', mixBlendMode: 'normal' },
   '.cm-ySelectionCaret': {
-    borderLeftWidth: '2px',
-    borderRightWidth: '0',
-    marginRight: '0',
-    animation: 'peer-caret-in var(--spring-glide-ms) var(--spring-glide) both, peer-caret-idle 12s linear forwards',
-    // A box, so the glide (a transform, lib/remote-caret-glide.ts) applies.
-    display: 'inline-block',
+    // The arrival grow only: the DOM is reused across moves, which
+    // glide (lib/remote-caret-glide.ts, a transform).
+    animation: 'peer-caret-in var(--spring-glide-ms) var(--spring-glide) both',
+    transition: 'opacity 2.4s linear',
   },
-  // Gliding from its previous spot: no re-grow on arrival (that is for
-  // a caret that appears); the name tag still pops.
-  '.cm-ySelectionCaret.cm-ySelectionCaret-glide': { animation: 'peer-caret-idle 12s linear forwards' },
+  '.cm-ySelectionCaret.cm-peer-idle': { opacity: '0.45' },
+  '.cm-ySelectionCaret.cm-ySelectionCaret-glide': { animation: 'none' },
   '.cm-ySelectionCaretDot': {
     width: '6px',
     height: '6px',
@@ -106,10 +105,13 @@ export const EDITOR_THEME = {
     left: '-4px',
     boxShadow: '0 0 0 2px var(--color-background)',
   },
+  '.cm-peer-cell': { borderRadius: '1px' },
+  '.cm-peer-block > .cm-peer-cell': { backgroundColor: 'color-mix(in srgb, var(--peer) 82%, transparent)' },
   '.cm-ySelectionInfo': {
     fontFamily: 'var(--font-sans)',
     fontSize: '10.5px',
     fontWeight: '650',
+    fontStyle: 'normal',
     letterSpacing: '0.01em',
     lineHeight: '1.5',
     padding: '1px 6px',
@@ -120,11 +122,13 @@ export const EDITOR_THEME = {
     // in light and dark themes alike.
     color: 'rgb(14 16 26)',
     boxShadow: '0 2px 8px -2px rgb(0 0 0 / 0.35)',
-    opacity: '1',
     transformOrigin: 'bottom left',
-    animation: 'peer-label-in var(--spring-bouncy-ms) var(--spring-bouncy) both, peer-label 3.2s linear 0.4s forwards',
+    transform: 'translateY(3px) scale(0.6)',
+    transition: 'opacity 160ms var(--ease), transform var(--spring-bouncy-ms) var(--spring-bouncy)',
   },
-  '.cm-ySelectionCaret:hover > .cm-ySelectionInfo': { opacity: '1', animation: 'none' },
+  '.cm-peer-label-on > .cm-ySelectionInfo, .cm-ySelectionCaret:hover > .cm-ySelectionInfo': { transform: 'none' },
+  // First visible line: the tag hangs below the caret instead.
+  '.cm-peer-label-below > .cm-ySelectionInfo': { top: 'calc(100% + 3px)', borderRadius: '1px 5px 5px 5px', transformOrigin: 'top left' },
   '.cm-panels': {
     background: 'color-mix(in srgb, var(--color-overlay-bg) 70%, var(--color-background))',
     color: 'var(--color-text)',

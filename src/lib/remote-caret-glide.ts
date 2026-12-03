@@ -1,7 +1,7 @@
 // Remote collaborator carets GLIDE to their new position instead of
 // jumping (docs/DESIGN-LANGUAGE.md §6.6 / §6.10 #11).
 //
-// y-codemirror.next redraws a peer's caret as a fresh widget on every
+// remote-presence.ts moves a peer's caret widget on every
 // awareness move. After the redraw we measure each caret (CodeMirror's
 // measure phase: reads, then writes), and a caret whose peer moved is
 // pushed back to where it was drawn before and springs home on the
@@ -199,7 +199,7 @@ class CaretGlidePlugin {
   }
 }
 
-/** Gliding remote carets; add AFTER yCollab (its widgets must exist). */
+/** Gliding remote carets; add AFTER remotePresence (its widgets must exist). */
 export function remoteCaretGlide(awareness: AwarenessLike | null): Extension {
   if (!awareness) return [];
   return ViewPlugin.define((view) => new CaretGlidePlugin(view, awareness));

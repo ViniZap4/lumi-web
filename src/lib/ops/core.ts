@@ -100,6 +100,33 @@ export interface Ctx {
   link_style?: string;
   /** The book's daily-note setting (daily.open, agenda.read; SPEC-DATES §5). */
   daily?: { folder?: string; format?: string; template?: string } | null;
+  /** SPEC-TEMPLATES: the wall clock in the book's zone, `YYYY-MM-DDTHH:MM[:SS]`. */
+  now?: string;
+  /** The book's name ({{book}}). */
+  book?: string;
+  /** The book setting `templates` (absent = folder "Modelos"). */
+  templates?: { folder?: string } | null;
+  /** The book's folder rules (SPEC-TEMPLATES §3). */
+  rules?: CtxRule[] | null;
+  /** The template a single-note op names (template.insert), read by the runner. */
+  template?: CtxTemplate | null;
+}
+
+/** A folder rule as ctx carries it (template-render.ts FolderRule). */
+export interface CtxRule {
+  folder: string;
+  template?: string;
+  name?: string;
+  kind?: string;
+  promote_target?: boolean;
+}
+
+/** ctx.template: the note template.insert names. */
+export interface CtxTemplate {
+  path: string;
+  text: string;
+  kind?: string;
+  meta?: Record<string, unknown> | null;
 }
 
 /** Ctx plus the id counter of one plan (Go's unexported `idn`). */
@@ -113,6 +140,11 @@ export class PlanCtx {
   path: string;
   linkStyle: string;
   dailyArg: { folder?: string; format?: string; template?: string } | null;
+  now: string;
+  book: string;
+  templatesArg: { folder?: string } | null;
+  rules: CtxRule[];
+  template: CtxTemplate | null;
   idn = 0;
 
   constructor(c: Ctx = {}) {
@@ -125,6 +157,17 @@ export class PlanCtx {
     this.path = c.path ?? '';
     this.linkStyle = c.link_style ?? '';
     this.dailyArg = c.daily ?? null;
+    this.now = c.now ?? '';
+    this.book = c.book ?? '';
+    this.templatesArg = c.templates ?? null;
+    this.rules = c.rules ?? [];
+    this.template = c.template ?? null;
+  }
+
+  /** The templates folder (default Modelos). */
+  templatesFolder(): string {
+    const f = trimSpace(this.templatesArg?.folder ?? '').replace(/^\/+|\/+$/g, '');
+    return f !== '' ? f : 'Modelos';
   }
 
   /** The daily-note setting with defaults (Go ctx.daily()). */
@@ -152,6 +195,8 @@ export class PlanCtx {
 
   today(): string {
     if (this.todayArg) return this.todayArg;
+    const m = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}/.exec(this.now);
+    if (m && isoDate(m[1])) return m[1];
     const d = new Date();
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }

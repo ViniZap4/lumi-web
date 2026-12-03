@@ -228,6 +228,10 @@ if (process.env.MOCK_DATES) {
   addNote('diario-hoje', `Diário/${day(0)}.md`, `# ${day(0)}\n\n- [ ] Revisar a agenda do dia\n`);
   addNote('diario-ontem', `Diário/${day(-1)}.md`, `# ${day(-1)}\n\nDia calmo.\n`);
   addNote('modelo', 'Modelos/Diário.md', '# {{date:DD/MM/YYYY}}\n\n## Tarefas\n\n- [ ] \n');
+  // SPEC-TEMPLATES screenshots: two more templates (the folder rules are
+  // in bookSettings below).
+  addNote('modelo-reuniao', 'Modelos/Reunião.md', '# {{title}}\n\n- Data: {{date:DD/MM/YYYY}} {{time}}\n- Participantes: {{cursor}}\n\n## Pauta\n\n## Decisões\n\n## Próximos passos\n\n- [ ] \n', 'markdown', { tags: ['reunião'] });
+  addNote('modelo-projeto', 'Modelos/Projeto.md', '# {{title}}\n\n> Criado em {{date:dddd, D [de] MMMM}} no livro {{book}}.\n\n## Objetivo\n\n{{cursor}}\n\n## Tarefas\n\n- [ ] \n', 'markdown', { status: 'ativo', tags: ['projeto'] });
 }
 // Favicons for the MOCK_DATES link fixtures: a rounded tile in the
 // site's colour with a lighter centre (no external fetches, ever).
@@ -309,7 +313,15 @@ const b64 = (u8) => Buffer.from(u8).toString('base64');
 // (editor-session uses ydoc.getText('content') — verified by the driver: canvas renders.)
 
 // ---- MOCK_DATES executor: the web's own TS planners (node strips types) ------------------------
-const bookSettings = { timezone: 'America/Sao_Paulo', daily: { folder: 'Diário', format: 'YYYY-MM-DD', template: 'Modelos/Diário.md' } };
+const bookSettings = {
+  timezone: 'America/Sao_Paulo',
+  daily: { folder: 'Diário', format: 'YYYY-MM-DD', template: 'Modelos/Diário.md' },
+  templates: { folder: 'Modelos' },
+  rules: [
+    { folder: 'Projetos', template: 'Modelos/Projeto.md', name: '{{date:YYYY-MM-DD}} {{title}}' },
+    { folder: 'Reuniões', template: 'Modelos/Reunião.md', name: '{{date:YYYY-MM-DD}} {{title}}', promote_target: true },
+  ],
+};
 let calendars = [{ id: 'c0', name: 'Trabalho', prefix: 'lpc_Wq81Zr', books: [VAULT], created_at: NOW, last_used_at: NOW }];
 let planners = null;
 const kindOf = (n) => (n.kind === 'canvas' ? 'canvas' : n.frontmatter?.['kanban-plugin'] ? 'board' : 'markdown');
@@ -331,10 +343,12 @@ function applyEdits(id, edits) {
 }
 async function datesOps(inp) {
   planners ??= await import('../../src/lib/ops/run.ts');
-  const ctx = { frontmatter: 'external', today: localToday(), daily: bookSettings.daily };
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+  const ctx = { frontmatter: 'external', today: localToday(), now: `${localToday()}T${hhmm}`, book: 'Perf Book', daily: bookSettings.daily, templates: bookSettings.templates, rules: bookSettings.rules, link_style: inp.link_style || undefined };
   const results = [];
   for (const o of inp.ops || []) {
-    if (o.op === 'agenda.read' || o.op === 'daily.open') {
+    if (planners.isMulti(o.op)) {
       const all = {};
       const byPath = new Map();
       for (const n of notes.values()) {
@@ -349,10 +363,13 @@ async function datesOps(inp) {
       const steps = [];
       for (const st of r.out.steps) {
         if (st.create) {
-          const id = st.note.replace(/\.md$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+          const id = st.note.replace(/\.(md|canvas)$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
           const body = st.edits.map((e) => e.insert).join('');
-          addNote(id, st.note, body, 'markdown', st.meta?.set ?? {});
+          addNote(id, st.note, body, st.kind === 'canvas' ? 'canvas' : 'markdown', st.meta?.set ?? {});
           steps.push({ note: st.note, id, create: true });
+        } else if (byPath.has(st.note)) {
+          if (st.edits.length) applyEdits(byPath.get(st.note), st.edits);
+          steps.push({ note: st.note, id: byPath.get(st.note) });
         }
       }
       const result = r.out.result;

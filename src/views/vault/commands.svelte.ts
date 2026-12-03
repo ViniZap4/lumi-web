@@ -2,7 +2,7 @@
 // of the book shell. One `runAction` table serves the keymap, the
 // legend, the palette, the context menu and the explorer's app keys.
 
-import { setCmdlineOpener } from '../../lib/cmdline.ts';
+import { setCmdlineOpener, setCommandRunner } from '../../lib/cmdline.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
@@ -133,6 +133,15 @@ export class CommandController {
       setCmdlineOpener((o) => {
         this.paletteQuery = o.mode === 'leader' ? o.keys : '';
         this.paletteMode = o.mode === 'leader' ? 'all' : 'command';
+      }),
+    );
+    // `:lumirun <id>` (the vim leader maps `<leader>nt|it|tn`).
+    $effect(() =>
+      setCommandRunner((id) => {
+        const c = this.paletteCommands.find((x) => x.id === id);
+        if (!c) return false;
+        c.run();
+        return true;
       }),
     );
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).

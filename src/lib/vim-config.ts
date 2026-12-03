@@ -78,6 +78,12 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     // Copy a link to the caret's heading / block (SPEC-KEYMAP `Space y`).
     { lhs: `${LEADER_TOKEN}yh`, rhs: ':copylink heading<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}yh` },
     { lhs: `${LEADER_TOKEN}yb`, rhs: ':copylink block<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}yb` },
+    // Templates and tasks (SPEC-TEMPLATES §6.2; SPEC-KEYMAP `Space n t`,
+    // `Space i t`, `Space t n`, `Space t t`): the shell's palette commands.
+    { lhs: `${LEADER_TOKEN}nt`, rhs: ':lumirun new-from-template<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}nt` },
+    { lhs: `${LEADER_TOKEN}it`, rhs: ':lumirun insert-template<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}it` },
+    { lhs: `${LEADER_TOKEN}tn`, rhs: ':lumirun task-promote<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tn` },
+    { lhs: `${LEADER_TOKEN}tt`, rhs: ':lumirun task-toggle<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tt` },
   ];
 }
 

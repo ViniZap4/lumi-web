@@ -16,6 +16,7 @@
 //	@{YYYY-MM-DD} / @@{HH:MM}      Obsidian Kanban due / time
 //	(@YYYY-MM-DD[ HH:MM])          obsidian-reminder
 
+import { renderTemplate } from './template-render.ts';
 import { DAY_MS, fields, formatISODate, pad2, parseISODate, trimRight } from './core.ts';
 import { apply, mergeTouching, type Edit } from './edits.ts';
 import { maskCode, parseTokens, reTokID, tokenRemoval } from './tokens.ts';
@@ -593,12 +594,11 @@ export function dailyDate(p: string, cfg: DailyConfig): string | null {
   return s;
 }
 
-const reTplDate = /\{\{date(?::([^}]*))?\}\}/g;
-
-/** Substitutes {{date}}, {{date:FORMAT}} and {{title}}. */
+/** Substitutes {{date}} (in the daily format), {{date:FORMAT}} and
+ *  {{title}} through the shared renderer (no clock: {{time}} is left as
+ *  written; {{cursor}} is removed). */
 export function renderDailyTemplate(s: string, date: string, format: string, title: string): string {
-  s = s.replace(reTplDate, (_m, f: string | undefined) => formatDaily(date, f || format));
-  return s.split('{{title}}').join(title);
+  return renderTemplate(s, { title, date, date_format: format }).text;
 }
 
 /** A canvas text node's merged dates (every line, first wins). */

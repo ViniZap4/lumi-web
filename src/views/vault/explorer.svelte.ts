@@ -218,6 +218,10 @@ export class ExplorerController {
 
   /** POST (always at the book root), then PATCH the path into `folder`. */
   private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: NewNoteKind, format?: KanbanFormat, fresh = false): Promise<void> {
+    // A folder with a rule (SPEC-TEMPLATES §3): `note.create` on the
+    // executor, which names, fills and shapes the note. Copies (paste)
+    // keep their bytes: never through a rule.
+    if (fresh && (await this.createByRule(n, title, folder, kind))) return;
     // A new (empty) canvas opens in Edit: Reading would show nothing to do.
     const created = await notes.create(noteCreateInput(title, body, kind, format), fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
     if (!created) return;
@@ -228,6 +232,31 @@ export class ExplorerController {
       n.removeFolder(folder); // real now
     }
     n.reveal(final.id);
+  }
+
+  /** true when `folder` has a rule and note.create made the note. */
+  private async createByRule(n: MillerNav, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
+    const vid = vaults.selectedID;
+    if (!vid) return false;
+    const L = await import('../../lib/templates/templates.ts');
+    const cfg = await L.templateConfig(vid);
+    if (!L.folderHasRule(cfg, folder)) return false;
+    const path = (folder ? folder + '/' : '') + title + (kind === 'canvas' ? '.canvas' : '');
+    let c: Awaited<ReturnType<typeof L.createNote>>;
+    try {
+      c = await L.createNote(vid, { path, ...(kind === 'canvas' ? { kind: 'canvas' as const } : kind === 'kanban' ? { kind: 'board' as const } : {}) });
+    } catch (e) {
+      throw new Error(L.opMessage(e, 'Não foi possível criar a nota.'));
+    }
+    await notes.refresh();
+    const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id ?? null;
+    if (folder) n.removeFolder(folder);
+    if (c.rule != null) this.ws.flash(`${c.path} (regra da pasta ${c.rule || 'raiz'})`);
+    if (!id) return true;
+    if (c.kind === 'canvas') freshStructured.mark(vid, id);
+    await notes.select(id);
+    n.reveal(id);
+    return true;
   }
 
   private async moveFolder(from: string, to: string, ex: MillerNav): Promise<void> {

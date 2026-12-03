@@ -7,7 +7,8 @@
   // a split. Filters: tipo, tag, pessoa. Every write is an op.
   //
   // Keys: j/k move, x conclui, r reagenda, Enter abre, v abre ao lado,
-  // gg/G, z dobra a seção.
+  // gg/G, z dobra a seção, m (or right click, or ⋯) abre o menu do item
+  // (… Transformar em nota: task.promote / card.promote, SPEC-TEMPLATES).
   import { onDestroy, tick, untrack } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
   import { AgendaStore, defaultWindow, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
@@ -16,6 +17,7 @@
   import DateIcon from '../DateIcon.svelte';
   import { motionAllowed } from '../../lib/motion.ts';
   import DatePicker from './DatePicker.svelte';
+  import ItemMenu, { type ItemAction } from './ItemMenu.svelte';
 
   interface Props {
     vaultID: string;
@@ -79,6 +81,33 @@
   let dragItem = $state<AgendaItem | null>(null);
   let dropOn = $state<SectionId | null>(null);
   let pendingG = false;
+  let menu = $state<{ item: AgendaItem; x: number; y: number } | null>(null);
+
+  const canPromote = (it: AgendaItem) => (it.kind === 'task' || it.kind === 'card') && !!it.addr && !readOnly;
+
+  async function promote(it: AgendaItem): Promise<void> {
+    if (readOnly) return onflash('Somente leitura.', 'warn');
+    const { promoteItemWithToast } = await import('../../lib/templates/templates.ts');
+    await promoteItemWithToast(vaultID, it, (id) => onopen(id, false), () => void store.load());
+  }
+
+  function menuActions(it: AgendaItem): ItemAction[] {
+    return [
+      { id: 'open', label: 'Abrir', keys: '⏎', run: () => open(it) },
+      { id: 'split', label: 'Abrir ao lado', keys: 'v', run: () => open(it, true) },
+      { id: 'reschedule', label: 'Reagendar…', keys: 'r', disabled: readOnly || it.kind === 'daily', run: () => openPicker(it, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null) },
+      { id: 'promote', label: 'Transformar em nota', disabled: !canPromote(it), run: () => void promote(it) },
+    ];
+  }
+
+  function openMenu(it: AgendaItem, x: number, y: number): void {
+    menu = { item: it, x, y };
+  }
+  function menuAtCursor(): void {
+    if (!cur) return;
+    const r = root?.querySelector<HTMLElement>('[aria-current="true"]')?.getBoundingClientRect();
+    openMenu(cur, (r?.left ?? 40) + 48, (r?.bottom ?? 80) - 4);
+  }
 
   function toggleKind(k: Kind): void {
     const n = new Set(kinds);
@@ -126,7 +155,7 @@
   }
 
   function onkey(e: KeyboardEvent): void {
-    if (picker || e.metaKey || e.altKey) return;
+    if (picker || menu || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
     const g = pendingG;
@@ -150,6 +179,7 @@
     else if (k === 'Enter' && cur) open(cur);
     else if (k === 'v' && cur) open(cur, true);
     else if (k === 'z' && cur) toggleSection(sectionOf(cur, store.today));
+    else if (k === 'm' && cur) menuAtCursor();
     else done = false;
     if (done) e.preventDefault();
   }
@@ -248,6 +278,7 @@
                 draggable={!readOnly}
                 ondragstart={(e) => onDragStart(e, it)}
                 ondragend={() => { dragItem = null; dropOn = null; }}
+                oncontextmenu={(e) => { e.preventDefault(); cursor = i; openMenu(it, e.clientX, e.clientY); }}
                 data-testid="agenda-item"
               >
                 {#if it.kind === 'task' || it.kind === 'card' || it.kind === 'note'}
@@ -284,6 +315,7 @@
                   </div>
                 </div>
                 <button type="button" class="ui-btn ghost sm icon ag-split" onclick={() => open(it, true)} aria-label="Abrir ao lado" title="Abrir ao lado (v)">⇥</button>
+                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={(e) => { cursor = i; const r = e.currentTarget.getBoundingClientRect(); openMenu(it, r.left - 180, r.bottom + 4); }} aria-label="Mais ações" title="Mais ações (m)" data-testid="agenda-item-menu">⋯</button>
               </li>
             {/each}
           </ul>
@@ -292,6 +324,10 @@
     {/if}
   {/each}
   {#if store.truncated}<p class="ag-empty">Mostrando os primeiros 2000 itens.</p>{/if}
+
+  {#if menu}
+    <ItemMenu x={menu.x} y={menu.y} actions={menuActions(menu.item)} onclose={() => { menu = null; root?.focus({ preventScroll: true }); }} />
+  {/if}
 
   {#if picker}
     <div class="ag-picker" style="top: {picker.top}px; left: {picker.left}px">

@@ -47,6 +47,8 @@
   import BookFocus from '../components/books/BookFocus.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
+  // The Hoje item menu (right click: … Transformar em nota) loads on use.
+  const ItemMenu = lazyComponent(() => import('../components/dates/ItemMenu.svelte'));
 
   const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
@@ -250,6 +252,12 @@
       return;
     }
     books.setActive(b.id);
+  }
+
+  let itemMenu = $state<{ row: TodayRow; x: number; y: number } | null>(null);
+  async function promoteRow(r: TodayRow): Promise<void> {
+    const { promoteItemWithToast } = await import('../lib/templates/templates.ts');
+    await promoteItemWithToast(r.vault, r.item, (id) => openNote(r.vault, id), () => void agg.load(todayBooks, today, { only: r.vault }));
   }
 
   function openNote(vault: string, note: string | undefined, split = false): void {
@@ -544,7 +552,7 @@
                     tabindex="-1"
                     onchange={() => void toggle(r)}
                   />
-                  <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => setCursor(i)}>
+                  <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => setCursor(i)} oncontextmenu={(e) => { e.preventDefault(); setCursor(i); itemMenu = { row: r, x: e.clientX, y: e.clientY }; }}>
                     <span class="row-title">{@html inlineTitle(it.title || '(sem título)')}</span>
                     <span class="row-meta">
                       <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
@@ -555,6 +563,19 @@
                 </li>
               {/each}
             </ul>
+            {#if itemMenu && ItemMenu.current}
+              {@const mr = itemMenu.row}
+              <ItemMenu.current
+                x={itemMenu.x}
+                y={itemMenu.y}
+                actions={[
+                  { id: 'open', label: 'Abrir', keys: '⏎', run: () => openNote(mr.vault, mr.item.note_id) },
+                  { id: 'split', label: 'Abrir ao lado', keys: 'o', run: () => openNote(mr.vault, mr.item.note_id, true) },
+                  { id: 'promote', label: 'Transformar em nota', disabled: books.isReadOnly(mr.vault) || !((mr.item.kind === 'task' || mr.item.kind === 'card') && mr.item.addr), run: () => void promoteRow(mr) },
+                ]}
+                onclose={() => (itemMenu = null)}
+              />
+            {/if}
             {#if hojeMore > 0 && !query}<p class="more">+{hojeMore} na agenda</p>{/if}
           {:else if query && hoje.length > 0}
             <p class="calm">Nada em Hoje com “{query}”.</p>

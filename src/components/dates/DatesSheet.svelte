@@ -10,6 +10,7 @@
   import { addDays, monthGrid, todayLocal, weekStart } from '../../lib/dates/when.ts';
   import AgendaView from './AgendaView.svelte';
   import CalendarView from './CalendarView.svelte';
+  import ItemMenu from './ItemMenu.svelte';
 
   interface Props {
     vaultID: string;
@@ -85,6 +86,13 @@
     onopen(r.id, false);
   }
 
+  let menu = $state<{ item: AgendaItem; x: number; y: number } | null>(null);
+  async function promote(it: AgendaItem): Promise<void> {
+    if (readOnly) return onflash('Somente leitura.', 'warn');
+    const { promoteItemWithToast } = await import('../../lib/templates/templates.ts');
+    await promoteItemWithToast(vaultID, it, (id) => onopen(id, false), () => void cal.load());
+  }
+
   async function move(it: AgendaItem, date: string, time?: string): Promise<void> {
     if (readOnly) return onflash('Somente leitura.', 'warn');
     cal.patch(it, { date, due: it.due ? date : it.due, ...(time ? { time } : {}) });
@@ -106,7 +114,7 @@
         <button type="button" role="tab" aria-selected={view === 'agenda'} class:active={view === 'agenda'} onclick={() => onview('agenda')} title="Agenda (Space d a)">Agenda</button>
         <button type="button" role="tab" aria-selected={view === 'calendar'} class:active={view === 'calendar'} onclick={() => onview('calendar')} title="Calendário (Space d c)">Calendário</button>
       </div>
-      <span class="ds-hint">{view === 'agenda' ? 'j/k · x conclui · r reagenda · ⏎ abre · v ao lado' : 'h/j/k/l · [ ] · t hoje · m/w · ⏎ nota do dia'}</span>
+      <span class="ds-hint">{view === 'agenda' ? 'j/k · x conclui · r reagenda · ⏎ abre · v ao lado · m menu' : 'h/j/k/l · [ ] · t hoje · m/w · ⏎ nota do dia'}</span>
       <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>
       <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
     </header>
@@ -126,7 +134,21 @@
           onday={(d) => void day(d)}
           onmove={(it, d, tm) => void move(it, d, tm)}
           onopen={(it, split) => it.note_id && onopen(it.note_id, split)}
+          onmenu={(it, x, y) => (menu = { item: it, x, y })}
         />
+        {#if menu}
+          {@const it = menu.item}
+          <ItemMenu
+            x={menu.x}
+            y={menu.y}
+            actions={[
+              { id: 'open', label: 'Abrir', keys: '⏎', disabled: !it.note_id, run: () => it.note_id && onopen(it.note_id, false) },
+              { id: 'split', label: 'Abrir ao lado', keys: '⌘⏎', disabled: !it.note_id, run: () => it.note_id && onopen(it.note_id, true) },
+              { id: 'promote', label: 'Transformar em nota', disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
+            ]}
+            onclose={() => (menu = null)}
+          />
+        {/if}
       {/if}
     </div>
   </div>

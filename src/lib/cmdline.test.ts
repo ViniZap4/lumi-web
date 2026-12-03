@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { openCmdline, openLeader, setCmdlineOpener, spaceChordStep, type ShellOpen } from './cmdline.ts';
+import { openCmdline, openLeader, runShellCommand, setCmdlineOpener, setCommandRunner, spaceChordStep, type ShellOpen } from './cmdline.ts';
 import { leaderCommand, type PaletteCommand } from './palette.ts';
 
 describe('cmdline', () => {
@@ -46,5 +46,21 @@ describe('cmdline', () => {
     expect(leaderCommand(cmds, 'n')).toBeNull();
     expect(leaderCommand(cmds, 'nkx')).toBeNull();
     expect(leaderCommand(cmds, 'kanban')).toBeNull();
+  });
+
+  it('Space i / Space t hand the leader to the palette (`Space i t`, `Space t n`, SPEC-TEMPLATES)', () => {
+    expect(spaceChordStep(true, 'i')).toBe('leader');
+    expect(spaceChordStep(true, 't')).toBe('leader');
+  });
+
+  it('runs palette commands by id through the registered shell (`:lumirun`)', () => {
+    expect(runShellCommand('insert-template')).toBe(false);
+    const ran: string[] = [];
+    const off = setCommandRunner((id) => (id === 'insert-template' ? (ran.push(id), true) : false));
+    expect(runShellCommand('insert-template')).toBe(true);
+    expect(runShellCommand('nope')).toBe(false);
+    off();
+    expect(runShellCommand('insert-template')).toBe(false);
+    expect(ran).toEqual(['insert-template']);
   });
 });

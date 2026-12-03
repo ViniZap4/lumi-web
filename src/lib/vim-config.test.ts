@@ -7,7 +7,15 @@ import { TABLE_CHORDS, tableExOf } from './table-commands.ts';
 // The table group (SPEC-KEYMAP §4.2): `<leader>|` + a key, after the others.
 const TABLE = Object.entries(TABLE_CHORDS).map(([k, c]) => ({ lhs: `<F35>|${k === '<' ? '<lt>' : k}`, rhs: `:table ${tableExOf(c)}<CR>`, key: k }));
 // Then the link-copy group (SPEC-KEYMAP `Space y`, SPEC-PARTE2 §14).
-const COPY = [{ lhs: '<F35>yh', rhs: ':copylink heading<CR>', key: 'yh' }, { lhs: '<F35>yb', rhs: ':copylink block<CR>', key: 'yb' }];
+// Then templates and tasks (SPEC-TEMPLATES §6.2): `nt`, `it`, `tn`, `tt`.
+const COPY = [
+  { lhs: '<F35>yh', rhs: ':copylink heading<CR>', key: 'yh' },
+  { lhs: '<F35>yb', rhs: ':copylink block<CR>', key: 'yb' },
+  { lhs: '<F35>nt', rhs: ':lumirun new-from-template<CR>', key: 'nt' },
+  { lhs: '<F35>it', rhs: ':lumirun insert-template<CR>', key: 'it' },
+  { lhs: '<F35>tn', rhs: ':lumirun task-promote<CR>', key: 'tn' },
+  { lhs: '<F35>tt', rhs: ':lumirun task-toggle<CR>', key: 'tt' },
+];
 const TABLE_MAPS = [...TABLE, ...COPY].map((t) => `map normal ${t.lhs} ${t.rhs}`);
 const TABLE_UNMAPS = [...TABLE, ...COPY].map((t) => `unmap normal ${t.lhs}`);
 const TABLE_PLANNED = [

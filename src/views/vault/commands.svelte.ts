@@ -530,6 +530,11 @@ export class CommandController {
       zen.toggle();
       return true;
     }
+    // Início (HOME.md): :inicio, :início, :home
+    if (/^\s*(in[ií]cio|home)\s*$/.test(line)) {
+      books.openHome();
+      return true;
+    }
     // SPEC-DATES: :agenda, :calendario, :hoje
     if (/^\s*agenda\s*$/.test(line)) {
       this.ws.dates = 'agenda';

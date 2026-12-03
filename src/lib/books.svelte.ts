@@ -79,8 +79,11 @@ export class BooksStore {
   revoked = $state<Record<string, string>>({});
   banners = $state<Banner[]>([]);
   activeID = $state<string | null>(null);
-  /** Full-screen books selector ("← Livros"). */
+  /** Full-screen books selector ("← Livros" / "Gerenciar livros"). */
   pickerOpen = $state(false);
+  /** Início (HOME.md): the launch view and `Space g h`. The active book
+   *  stays remembered underneath; opening any book leaves Início. */
+  homeOpen = $state(false);
   loading = $state(false);
   lastError = $state<string | null>(null);
   ready = $state(false);
@@ -312,6 +315,7 @@ export class BooksStore {
     if (!b) return;
     this.activeID = id;
     this.pickerOpen = false;
+    this.homeOpen = false;
     const at = this.now().toISOString();
     this.list = this.list.map((x) => (x.id === id ? { ...x, last_opened_at: at } : x));
     try {
@@ -344,8 +348,15 @@ export class BooksStore {
     this.syncVaults();
   }
 
+  /** Início (`Space g h`, palette "Início", `:inicio`). */
+  openHome(): void {
+    this.homeOpen = true;
+    this.pickerOpen = false;
+    this.syncVaults();
+  }
+
   closePicker(): void {
-    if (!this.active) return;
+    if (!this.active && !this.homeOpen) return;
     this.pickerOpen = false;
     this.syncVaults();
   }
@@ -427,6 +438,8 @@ export class BooksStore {
   /** Account removed from this device: its books go too (§LGPD). */
   removeAccount(key: string): void {
     this.sources.delete(key);
+    // LGPD: the account's recents (Início) leave the device with it.
+    void import('./home/recents.ts').then((m) => m.clearRecents(key));
     const gone = this.list.filter((b) => this.accountKeyOf(b) === key);
     for (const b of gone) void this.durable.delete('books', b.id).catch(() => {});
     this.list = this.list.filter((b) => this.accountKeyOf(b) !== key);
@@ -539,7 +552,7 @@ export class BooksStore {
           owner_user_id: '',
         },
     );
-    vaults.selectedID = this.pickerOpen ? null : (this.active?.vault_id ?? null);
+    vaults.selectedID = this.pickerOpen || this.homeOpen ? null : (this.active?.vault_id ?? null);
   }
 }
 

@@ -53,6 +53,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'new', title: 'New note…', keys: 'a ␣nn', leader: 'nn', group: 'create file nova nota', run: ex.beginCreate },
     { id: 'new-canvas', title: 'New canvas…', keys: 'a name.canvas ␣nc', leader: 'nc', group: 'create canvas json novo', run: ex.beginCreateCanvas },
     { id: 'new-board', title: 'Novo quadro (kanban)…', keys: '␣nk', leader: 'nk', group: 'create new board kanban obsidian lanes cards novo', run: ex.beginCreateBoard },
+    { id: 'home', title: 'Início', keys: '␣gh :inicio', leader: 'gh', group: 'inicio início home começo hoje recentes livros books start', run: () => books.openHome() },
     { id: 'agenda', title: 'Agenda', keys: '␣da :agenda', leader: 'da', group: 'datas dates agenda tarefas prazos due vencendo atrasadas hoje semana', run: () => (ws.dates = 'agenda') },
     { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana month week', run: () => (ws.dates = 'calendar') },
     { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },

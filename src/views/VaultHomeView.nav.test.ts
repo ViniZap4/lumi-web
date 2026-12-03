@@ -31,7 +31,9 @@ import { accounts } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 import { toasts } from '../lib/toasts.svelte.ts';
-import { LAST_NOTE_KEY } from '../lib/book-home.ts';
+import { LAST_NOTE_KEY, rememberScroll } from '../lib/book-home.ts';
+import { editorSettings } from '../lib/editor-settings.svelte.ts';
+import { readRecents, RECENTS_KEY } from '../lib/home/recents.ts';
 import type { NoteSummary } from '../lib/types.ts';
 
 // jsdom has no Web Animations: svelte's transitions need a stand-in.
@@ -147,7 +149,10 @@ afterEach(async () => {
   vaults.clear();
   toasts.clear();
   uiState.pendingNote = null;
+  uiState.pendingDates = null;
+  uiState.launchRestore = false;
   uiState.helpOpen = false;
+  editorSettings.update({ onBookOpen: 'root' });
 });
 
 describe('opening a book', () => {
@@ -168,7 +173,8 @@ describe('opening a book', () => {
     expect(fx()!.contains(document.activeElement)).toBe(true);
   });
 
-  it('opening a note remembers it; the book reopens on it (per book, per device)', async () => {
+  it('opening a note remembers it; "Última nota, no mesmo estado" reopens on it (per book, per device)', async () => {
+    editorSettings.update({ onBookOpen: 'last_note' });
     await mountView();
     await openThroughExplorer('alpha', 'Inner');
     expect(openTitle()).toBe('Inner');
@@ -179,6 +185,74 @@ describe('opening a book', () => {
     await mountView();
     await waitFor(() => notes.selectedID === 'inner' && openTitle() === 'Inner', 'restored note');
     expect(home()).toBeNull();
+    expect(fx()).toBeNull();
+  });
+
+  it('"Navegação na raiz do livro" (default): home + explorer at the book root, even with a last note', async () => {
+    localStorage.setItem(LAST_NOTE_KEY + 'v1', 'inner');
+    await mountView();
+    expect(home()).not.toBeNull();
+    await waitFor(fx, 'explorer');
+    expect(fxRows()).toEqual(['alpha', 'beta', 'One', 'Two']);
+    expect(notes.selectedID).toBeNull();
+  });
+
+  it('"Navegação na pasta da última nota": explorer in the last note\'s folder, its row selected', async () => {
+    editorSettings.update({ onBookOpen: 'last_folder' });
+    localStorage.setItem(LAST_NOTE_KEY + 'v1', 'inner');
+    await mountView();
+    expect(home()).not.toBeNull();
+    await waitFor(() => fx() && fxCursor() === 'Inner', 'explorer at alpha/Inner');
+    expect(fxRows()).toContain('Inner');
+    expect(fxRows()).not.toContain('beta');
+  });
+
+  it('"Navegação na pasta da última nota" without a last note: the root', async () => {
+    editorSettings.update({ onBookOpen: 'last_folder' });
+    await mountView();
+    await waitFor(fx, 'explorer');
+    expect(fxRows()).toEqual(['alpha', 'beta', 'One', 'Two']);
+  });
+
+  it('a launch with "Última nota aberta" restores the book fully whatever the book setting', async () => {
+    localStorage.setItem(LAST_NOTE_KEY + 'v1', 'inner');
+    uiState.launchRestore = true;
+    await mountView();
+    await waitFor(() => notes.selectedID === 'inner' && openTitle() === 'Inner', 'restored note');
+    expect(uiState.launchRestore).toBe(false);
+    expect(fx()).toBeNull();
+  });
+
+  it('same state: the reader scroll of the last note is restored', async () => {
+    editorSettings.update({ onBookOpen: 'last_note' });
+    localStorage.setItem(LAST_NOTE_KEY + 'v1', 'inner');
+    rememberScroll('v1', 'inner', 240);
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => setTimeout(() => cb(0), 0)) as typeof requestAnimationFrame;
+    try {
+      // jsdom has no layout: give the reader a tall page.
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return 2000; } });
+      await mountView();
+      await waitFor(() => notes.selectedID === 'inner' && openTitle() === 'Inner', 'restored note');
+      await waitFor(() => [...target.querySelectorAll<HTMLElement>('*')].some((e) => e.scrollTop === 240), 'scroll restored');
+    } finally {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+      globalThis.requestAnimationFrame = raf;
+    }
+  });
+
+  it('opening a note records it in Início → Recentes (per account, tab-only account in sessionStorage)', async () => {
+    await mountView();
+    await openThroughExplorer('alpha', 'Inner');
+    await waitFor(() => readRecents('https://lumi.work.com#ana', sessionStorage).length > 0, 'recent recorded');
+    expect(readRecents('https://lumi.work.com#ana', sessionStorage)[0]).toMatchObject({ vault: 'v1', note: 'inner', title: 'Inner', kind: 'markdown' });
+    expect(localStorage.getItem(RECENTS_KEY + 'https://lumi.work.com#ana')).toBeNull();
+  });
+
+  it('Início asked for the agenda: the book opens with the dates sheet, no explorer', async () => {
+    uiState.pendingDates = { vault: 'v1', what: 'agenda' };
+    await mountView();
+    await waitFor(() => uiState.pendingDates === null, 'consumed');
     expect(fx()).toBeNull();
   });
 

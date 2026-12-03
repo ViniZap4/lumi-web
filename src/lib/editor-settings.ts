@@ -10,6 +10,7 @@
 // shape-limited.
 
 import { sanitizeVimrc } from './vimrc.ts';
+import { BOOK_OPEN_MODES, type BookOpenMode } from './book-home.ts';
 
 export type EditMode = 'live' | 'source';
 export type OpenIn = 'reading' | 'editing';
@@ -100,7 +101,18 @@ export interface EditorSettings {
   /** "Lembretes" (SPEC-DATES, web): while a tab is open, due reminders
    *  show a toast (and a system notification once allowed). */
   reminders: boolean;
+  /** "Ao abrir o lumi" (Configurações → Geral; HOME.md, owner
+   *  2026-12-03): `home` = Início (default), `last` = the last opened
+   *  note (the book's saved layout / last note). Deep links always win. */
+  onLaunch: OnLaunch;
+  /** "Ao abrir um livro" (Configurações → Geral; owner 2026-12-03):
+   *  `root` (default) explorer at the book root, `last_folder` explorer
+   *  in the last note's folder, `last_note` full restore. */
+  onBookOpen: BookOpenMode;
 }
+
+export type OnLaunch = 'home' | 'last';
+export const ON_LAUNCH_OPTIONS: readonly OnLaunch[] = ['home', 'last'];
 
 export type LinkFormat = 'markdown' | 'wiki';
 export const LINK_FORMATS: readonly LinkFormat[] = ['markdown', 'wiki'];
@@ -161,6 +173,8 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   hrStyle: 'line',
   linkFormat: 'markdown',
   reminders: true,
+  onLaunch: 'home',
+  onBookOpen: 'root',
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -272,6 +286,8 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     previewCursorSync: bool(o.previewCursorSync, d.previewCursorSync),
     hoverPreview: bool(o.hoverPreview, d.hoverPreview),
     reminders: bool(o.reminders, d.reminders),
+    onBookOpen: (BOOK_OPEN_MODES as readonly unknown[]).includes(o.onBookOpen) ? (o.onBookOpen as BookOpenMode) : d.onBookOpen,
+    onLaunch: (ON_LAUNCH_OPTIONS as readonly unknown[]).includes(o.onLaunch) ? (o.onLaunch as OnLaunch) : d.onLaunch,
     readingWidth: (READING_WIDTHS as readonly unknown[]).includes(o.readingWidth) ? (o.readingWidth as ReadingWidth) : d.readingWidth,
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,
     suggestSource: bool(o.suggestSource, d.suggestSource),

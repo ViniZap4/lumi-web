@@ -8,7 +8,7 @@ export interface AccountModalState {
   username: string | null;
 }
 
-export type SettingsSection = 'editor' | 'vim' | 'appearance' | 'keys' | 'storage' | 'account' | 'ai';
+export type SettingsSection = 'general' | 'editor' | 'vim' | 'appearance' | 'keys' | 'storage' | 'account' | 'ai';
 
 class UIState {
   themePickerOpen = $state(false);
@@ -28,6 +28,13 @@ class UIState {
   /** A deep link (`#/b/<vault>/n/<note>`) waiting for its book's notes
    *  to load; VaultHomeView opens the note and clears it. */
   pendingNote = $state<{ vault: string; note?: string; path?: string } | null>(null);
+  /** Início asked a book for its Agenda, Calendário or today's daily
+   *  note (HOME.md); the book shell runs it once its notes are in. */
+  pendingDates = $state<{ vault: string; what: 'agenda' | 'calendar' | 'today' | 'new' } | null>(null);
+  /** Launch with "Ao abrir o lumi: Última nota aberta": the first book
+   *  opened restores its last note in the same state, whatever "Ao abrir
+   *  um livro" says. Consumed by the book shell. */
+  launchRestore = $state(false);
   /** Short app-level notice (e.g. a deep link to an unknown book). */
   notice = $state<string | null>(null);
 

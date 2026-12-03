@@ -1,0 +1,51 @@
+<script lang="ts">
+  // Settings → Geral: what the app opens on launch (HOME.md, owner
+  // 2026-12-03) and what a book opens on (SPEC-PARTE2 §2). Per device.
+  import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+  import type { OnLaunch } from '../../lib/editor-settings.ts';
+  import type { BookOpenMode } from '../../lib/book-home.ts';
+  import type { ShowRow } from './form.ts';
+
+  const { show }: { show: ShowRow } = $props();
+  const s = $derived(editorSettings.value);
+
+  const LAUNCH: [OnLaunch, string][] = [
+    ['home', 'Início'],
+    ['last', 'Última nota aberta'],
+  ];
+  const BOOK: [BookOpenMode, string][] = [
+    ['root', 'Navegação na raiz do livro'],
+    ['last_folder', 'Navegação na pasta da última nota'],
+    ['last_note', 'Última nota, no mesmo estado'],
+  ];
+</script>
+
+<section class="group" aria-labelledby="sec-general">
+  <h2 id="sec-general">Geral</h2>
+  {#if show('onLaunch')}
+    <div class="row">
+      <div class="row-text">
+        <span class="row-title">Ao abrir o lumi</span>
+        <span class="row-desc">Início mostra hoje, as notas recentes e os livros de todas as contas. Um link para uma nota sempre abre a nota. <kbd>Space g h</kbd> volta ao Início.</span>
+      </div>
+      <div class="ui-seg" data-testid="on-launch">
+        {#each LAUNCH as [v, label] (v)}
+          <button type="button" aria-pressed={s.onLaunch === v} onclick={() => editorSettings.update({ onLaunch: v })}>{label}</button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+  {#if show('onBookOpen')}
+    <div class="row">
+      <div class="row-text">
+        <span class="row-title">Ao abrir um livro</span>
+        <span class="row-desc">Vale para abrir pelo Início, por <kbd>gb</kbd>, <kbd>[</kbd> <kbd>]</kbd> e pela paleta. “No mesmo estado” restaura divisões, modos de visualização e a rolagem.</span>
+      </div>
+      <div class="ui-seg" data-testid="on-book-open">
+        {#each BOOK as [v, label] (v)}
+          <button type="button" aria-pressed={s.onBookOpen === v} onclick={() => editorSettings.update({ onBookOpen: v })}>{label}</button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</section>

@@ -25,7 +25,7 @@ import type { NoteSummary } from '../../lib/types.ts';
 export const OFFLINE_HINT = 'Indisponível offline: criar, renomear e apagar notas precisam do servidor.';
 
 export type FxState = { startNote: string | null; startDir: string; level: FxLevel; initial: FxInitial; key: number };
-export type FxOpen = { level?: FxLevel; initial?: FxInitial; root?: boolean; dir?: string; auto?: boolean };
+export type FxOpen = { level?: FxLevel; initial?: FxInitial; root?: boolean; dir?: string; auto?: boolean; /** Start in this note's folder with its row selected. */ note?: string };
 
 export function errText(e: unknown): string {
   return e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
@@ -66,9 +66,10 @@ export class ExplorerController {
     this.leaf = ws.panes.activeLeafId;
     const t = ws.panes.state;
     const l = t ? findLeaf(t.root, ws.panes.activeLeafId) : null;
-    const note = o.root || o.dir != null || ws.pane !== 'note' ? null : (l?.note ?? notes.selectedID);
+    const at = o.note ? notes.list.find((n) => n.id === o.note) : null;
+    const note = at ? at.id : o.root || o.dir != null || ws.pane !== 'note' ? null : (l?.note ?? notes.selectedID);
     this.level = o.level ?? 'files';
-    this.fx = { startNote: note, startDir: o.root ? '' : (o.dir ?? this.dir), level: this.level, initial: o.initial ?? null, key: ++this.key };
+    this.fx = { startNote: note, startDir: at ? dirOf(at.path) : o.root ? '' : (o.dir ?? this.dir), level: this.level, initial: o.initial ?? null, key: ++this.key };
   };
 
   /** `gb`, the book button, palette "Switch book": books level. */

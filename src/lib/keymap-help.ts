@@ -144,6 +144,7 @@ export const KEYMAP: readonly KeymapSection[] = [
       ['space n n  n c  n k', 'new note / canvas / board (kanban)'],
       [',', 'settings'],
       ['?', 'this help'],
+      ['Space g h  :inicio', 'Início: hoje, recentes e livros de todas as contas'],
       ['Space d a  :agenda', 'Agenda: atrasadas, hoje, amanhã, próximos 7 dias'],
       ['Space d c  :calendario', 'Calendário: mês / semana, arrastar reagenda'],
       ['Space d h  Space n d  :hoje', 'a nota de hoje (criada pelo modelo do livro)'],

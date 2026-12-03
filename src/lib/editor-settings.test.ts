@@ -170,3 +170,15 @@ describe('editor suggestions settings (SPEC-PARTE2 §13)', () => {
     expect(suggestProviders(s)).toEqual({ words: false, snippets: true, closers: false });
   });
 });
+
+describe('Geral: launch and book-open settings (owner 2026-12-03)', () => {
+  it('default to Início and root navigation', () => {
+    expect(defaultSettings().onLaunch).toBe('home');
+    expect(defaultSettings().onBookOpen).toBe('root');
+  });
+  it('keep valid values and drop anything else', () => {
+    expect(sanitizeSettings({ onLaunch: 'last', onBookOpen: 'last_folder' })).toMatchObject({ onLaunch: 'last', onBookOpen: 'last_folder' });
+    expect(sanitizeSettings({ onBookOpen: 'last_note' }).onBookOpen).toBe('last_note');
+    expect(sanitizeSettings({ onLaunch: 'evil', onBookOpen: 3 })).toMatchObject({ onLaunch: 'home', onBookOpen: 'root' });
+  });
+});

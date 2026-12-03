@@ -144,7 +144,7 @@
     } else if (e.key === ',' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       uiState.openSettings('appearance');
-    } else if (e.key === 'Escape' && books.active) {
+    } else if (e.key === 'Escape' && (books.active || books.homeOpen)) {
       e.preventDefault();
       books.closePicker();
     }
@@ -155,7 +155,9 @@
   <header class="topbar">
     <span class="ui-wordmark"><span class="mark"></span>lumi</span>
     <div class="top-actions">
-      {#if books.active}
+      {#if books.homeOpen}
+        <button class="ui-btn ghost sm" onclick={() => books.closePicker()} type="button" data-testid="picker-back-home">← Início</button>
+      {:else if books.active}
         <button class="ui-btn ghost sm" onclick={() => books.closePicker()} type="button">← {books.active.name}</button>
       {/if}
       <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title="Theme" aria-label="Theme">

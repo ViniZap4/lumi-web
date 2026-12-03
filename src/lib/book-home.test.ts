@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory, LAST_NOTE_KEY } from './book-home.ts';
+import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory, LAST_NOTE_KEY, rememberScroll, scrollOf } from './book-home.ts';
 
 beforeEach(() => localStorage.clear());
 
@@ -34,6 +34,41 @@ describe('planBookOpen', () => {
     expect(planBookOpen({ notes })).toEqual({ kind: 'home', explore: true });
     expect(planBookOpen({ notes, last: 'gone', layoutNote: 'gone-too' })).toEqual({ kind: 'home', explore: true });
     expect(planBookOpen({ notes: [], last: 'a' })).toEqual({ kind: 'home', explore: true });
+  });
+});
+
+describe('planBookOpen: "Ao abrir um livro" (owner 2026-12-03)', () => {
+  const notes = [{ id: 'a' }, { id: 'b' }];
+  it('root (default setting): the explorer at the book root, even with a last note and a layout', () => {
+    expect(planBookOpen({ notes, last: 'b', layoutNote: 'a', mode: 'root' })).toEqual({ kind: 'home', explore: true });
+  });
+  it('last_folder: the explorer in the last note\'s folder with its row selected; root without one', () => {
+    expect(planBookOpen({ notes, last: 'b', layoutNote: 'a', mode: 'last_folder' })).toEqual({ kind: 'home', explore: true, at: 'b' });
+    expect(planBookOpen({ notes, last: 'gone', mode: 'last_folder' })).toEqual({ kind: 'home', explore: true });
+    expect(planBookOpen({ notes, mode: 'last_folder' })).toEqual({ kind: 'home', explore: true });
+  });
+  it('last_note: the saved layout, else the last note, else root navigation', () => {
+    expect(planBookOpen({ notes, last: 'b', layoutNote: 'a', mode: 'last_note' })).toEqual({ kind: 'note', note: 'a', source: 'layout' });
+    expect(planBookOpen({ notes, last: 'b', mode: 'last_note' })).toEqual({ kind: 'note', note: 'b', source: 'last' });
+    expect(planBookOpen({ notes, mode: 'last_note' })).toEqual({ kind: 'home', explore: true });
+  });
+});
+
+describe('reader scroll memory (same-state restore)', () => {
+  it('per note, per book; 0 clears; capped', () => {
+    rememberScroll('v1', 'a', 420.4);
+    rememberScroll('v2', 'a', 99);
+    expect(scrollOf('v1', 'a')).toBe(420);
+    expect(scrollOf('v2', 'a')).toBe(99);
+    rememberScroll('v1', 'a', 0);
+    expect(scrollOf('v1', 'a')).toBe(0);
+    for (let i = 0; i < 60; i++) rememberScroll('v1', 'n' + i, 10 + i);
+    expect(scrollOf('v1', 'n59')).toBe(69);
+    expect(scrollOf('v1', 'n0')).toBe(0);
+  });
+  it('a corrupt entry reads as top', () => {
+    localStorage.setItem('lumi.scroll.v1:v1', '{');
+    expect(scrollOf('v1', 'a')).toBe(0);
   });
 });
 

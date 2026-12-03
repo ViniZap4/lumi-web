@@ -278,6 +278,8 @@ describe('kanban keys', () => {
   it('gt toggles and md opens the due field (SPEC-KEYMAP board keys)', () => {
     expect(k.feed({ key: 'g' }, at(0, 0), shape)).toBeNull();
     expect(k.feed({ key: 't' }, at(0, 0), shape)).toEqual({ kind: 'toggle' });
+    expect(k.feed({ key: 'g' }, at(0, 0), shape)).toBeNull();
+    expect(k.feed({ key: 'S' }, at(0, 0), shape)).toEqual({ kind: 'status' });
     expect(k.feed({ key: 'm' }, at(0, 1), shape)).toBeNull();
     expect(k.pending).toBe('m');
     expect(k.feed({ key: 'd' }, at(0, 1), shape)).toEqual({ kind: 'meta', field: 'due' });

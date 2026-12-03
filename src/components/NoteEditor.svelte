@@ -524,7 +524,7 @@
 
   const exHandlers: ExHandlers = {
     taskStatus: () => {
-      // `gs` on a task line (SPEC-PROJECTS §2.3): the status picker at the marker.
+      // `gS` on a task line (SPEC-PROJECTS §2.3): the status picker at the marker.
       if (!view || session.readOnly) return false;
       const pos = taskMarkerOnLine(view.state.doc, view.state.selection.main.head);
       if (pos == null) return false;

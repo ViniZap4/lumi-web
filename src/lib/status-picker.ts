@@ -1,7 +1,7 @@
 // The task status picker (SPEC-PROJECTS §2.3; lazy chunk): a small
 // popover with the book's statuses (icon, name, `[symbol]`) and the
 // three modifiers. Opened by right-click / long-press on a marker and by
-// `gs` on a task line in the editor (normal mode). Keyboard: j/k or ↓/↑
+// `gS` on a task line in the editor (normal mode). Keyboard: j/k or ↓/↑
 // move, Enter picks, Esc / q closes, a status symbol picks that status,
 // `!` `?` `*` toggle the modifier, `0` clears it. Plain DOM so the
 // reader, the editor, boards and canvases share it.

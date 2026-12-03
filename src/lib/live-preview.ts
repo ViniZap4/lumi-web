@@ -564,7 +564,7 @@ export function taskMarkerOnLine(doc: Text, pos: number): number | null {
 }
 
 /** The status picker for the marker at `pos` (right-click, long-press,
- *  `gs` in normal mode). */
+ *  `gS` in normal mode). */
 export async function pickStatusAt(view: EditorView, pos: number, x: number, y: number): Promise<void> {
   const cb = parseCheckbox(view.state.doc.sliceString(pos, Math.min(view.state.doc.length, pos + 8)), 0);
   if (!cb || view.state.readOnly) return;

@@ -67,7 +67,7 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     { lhs: 'gf', rhs: ':follow<CR>', ctx: 'normal', noremap: false, source: 'default' },
     { lhs: 'K', rhs: ':hover<CR>', ctx: 'normal', noremap: false, source: 'default' },
     // Task status picker on a task line (SPEC-PROJECTS §2.3).
-    { lhs: 'gs', rhs: ':taskstatus<CR>', ctx: 'normal', noremap: false, source: 'default' },
+    { lhs: 'gS', rhs: ':taskstatus<CR>', ctx: 'normal', noremap: false, source: 'default' },
     // Tables (SPEC-KEYMAP §4.2): `<leader>|` + a key; nothing outside a table.
     ...Object.entries(TABLE_CHORDS).map(([k, cmd]): PlannedMap => ({
       lhs: `${LEADER_TOKEN}|${k === '<' ? '<lt>' : k}`,

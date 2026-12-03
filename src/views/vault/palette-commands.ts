@@ -100,7 +100,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
                 { id: 'insert-template', title: 'Inserir modelo…', keys: '␣it', leader: 'it', group: 'modelo template inserir insert cursor obsidian templates', run: ws.templates.beginInsert },
                 { id: 'task-promote', title: 'Transformar tarefa em nota', keys: '␣tn', leader: 'tn', group: 'tarefa task nota note promover promote lembrete reminder transformar', run: () => void ws.templates.promoteAtCursor() },
                 { id: 'task-toggle', title: 'Marcar / desmarcar tarefa', keys: '␣tt', leader: 'tt', group: 'tarefa task toggle concluir check done', run: () => void ws.templates.toggleAtCursor() },
-                { id: 'task-status', title: 'Status da tarefa…', keys: '␣ts gs', leader: 'ts', group: 'tarefa task status marcação andamento cancelado importante dúvida picker', run: () => void ed.editorRef?.run('ex:taskstatus') },
+                { id: 'task-status', title: 'Status da tarefa…', keys: 'gS', group: 'tarefa task status marcação andamento cancelado importante dúvida picker', run: () => void ed.editorRef?.run('ex:taskstatus') },
               ]),
           { id: 'copy-heading-link', title: 'Copiar link para este título', keys: 'Space y h', group: 'link heading section copy wikilink transclusion', run: () => void ed.editorRef?.run('copylink:heading') },
           { id: 'copy-block-link', title: 'Copiar link para este bloco', keys: 'Space y b', group: 'link block id copy wikilink transclusion ^', run: () => void ed.editorRef?.run('copylink:block') },

@@ -314,13 +314,19 @@
     return delegateLongPress(el, 'input[data-task], span.md-task[data-task]', (box, x, y) => void pickStatus(box, x, y));
   });
 
+  let gAt = -Infinity;
   function onkeydown(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
     if ((e.key === 'Enter' && t?.matches?.('input[data-task]')) || ((e.key === 'Enter' || e.key === ' ') && t?.matches?.('span.md-task[data-task]'))) {
       e.preventDefault();
       t!.click();
     }
-    if (e.key === 's' && !e.metaKey && !e.ctrlKey && t?.matches?.('input[data-task], span.md-task[data-task]')) {
+    // gS on a focused marker opens the status picker (SPEC-KEYMAP §4.3;
+    // `g s` stays sync.details).
+    const onMarker = !!t?.matches?.('input[data-task], span.md-task[data-task]');
+    if (e.key === 'g' && onMarker && !e.metaKey && !e.ctrlKey) gAt = e.timeStamp;
+    else if (t && e.key === 'S' && onMarker && !e.metaKey && !e.ctrlKey && e.timeStamp - gAt < 800) {
+      gAt = -Infinity;
       e.preventDefault();
       e.stopPropagation();
       const r = t.getBoundingClientRect();

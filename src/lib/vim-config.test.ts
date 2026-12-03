@@ -39,8 +39,8 @@ class FakeVim implements VimApiLike {
 beforeEach(() => _resetVimConfigForTests());
 
 // lumi's pane defaults (SPEC-PARTE2): <leader>e, -, gf, K.
-const MORE_MAPS = ['map normal <F35>e :explore<CR>', 'map normal <F35>z :zen<CR>', 'map normal <F35>; :lumi<CR>', 'map normal - :explore<CR>', 'map normal gf :follow<CR>', 'map normal K :hover<CR>', 'map normal gs :taskstatus<CR>', ...TABLE_MAPS];
-const MORE_UNMAPS = ['unmap normal <F35>e', 'unmap normal <F35>z', 'unmap normal <F35>;', 'unmap normal -', 'unmap normal gf', 'unmap normal K', 'unmap normal gs', ...TABLE_UNMAPS];
+const MORE_MAPS = ['map normal <F35>e :explore<CR>', 'map normal <F35>z :zen<CR>', 'map normal <F35>; :lumi<CR>', 'map normal - :explore<CR>', 'map normal gf :follow<CR>', 'map normal K :hover<CR>', 'map normal gS :taskstatus<CR>', ...TABLE_MAPS];
+const MORE_UNMAPS = ['unmap normal <F35>e', 'unmap normal <F35>z', 'unmap normal <F35>;', 'unmap normal -', 'unmap normal gf', 'unmap normal K', 'unmap normal gS', ...TABLE_UNMAPS];
 
 describe('planVimMappings', () => {
   it('escape sequences become insert-mode maps to <Esc>', () => {
@@ -55,7 +55,7 @@ describe('planVimMappings', () => {
       { lhs: '-', rhs: ':explore<CR>', ctx: 'normal', noremap: false, source: 'default' },
       { lhs: 'gf', rhs: ':follow<CR>', ctx: 'normal', noremap: false, source: 'default' },
       { lhs: 'K', rhs: ':hover<CR>', ctx: 'normal', noremap: false, source: 'default' },
-      { lhs: 'gs', rhs: ':taskstatus<CR>', ctx: 'normal', noremap: false, source: 'default' },
+      { lhs: 'gS', rhs: ':taskstatus<CR>', ctx: 'normal', noremap: false, source: 'default' },
       ...TABLE_PLANNED,
     ]);
   });
@@ -67,7 +67,7 @@ describe('planVimMappings', () => {
         { mode: 'normal', lhs: 'H', rhs: '^', noremap: true },
       ],
     });
-    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', 'normal:gs->:taskstatus<CR>', ...[...TABLE, ...COPY].map((t) => `normal:${t.lhs}->${t.rhs}`)]);
+    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', 'normal:gS->:taskstatus<CR>', ...[...TABLE, ...COPY].map((t) => `normal:${t.lhs}->${t.rhs}`)]);
   });
 });
 
@@ -85,7 +85,7 @@ describe('applyVimConfig', () => {
     const v = new FakeVim();
     v.throwOn.add('jk');
     const applied = applyVimConfig(v, { ...defaultSettings(), escapeSequences: ['jk', 'jj'] });
-    expect(applied.map((a) => a.lhs)).toEqual(['jj', '<F35>l', '<F35>p', '<F35>e', '<F35>z', '<F35>;', '-', 'gf', 'K', 'gs', ...[...TABLE, ...COPY].map((t) => t.lhs)]);
+    expect(applied.map((a) => a.lhs)).toEqual(['jj', '<F35>l', '<F35>p', '<F35>e', '<F35>z', '<F35>;', '-', 'gf', 'K', 'gS', ...[...TABLE, ...COPY].map((t) => t.lhs)]);
   });
 
   it('applies vimrc maps (all-mode maps without a context) and the vimrc leader', () => {

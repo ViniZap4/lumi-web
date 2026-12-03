@@ -161,7 +161,7 @@ describe('Live Preview marker', () => {
     v.destroy();
   });
 
-  it('gs finds the marker of the caret line', () => {
+  it('gS finds the marker of the caret line', () => {
     const v = mount('text\n- [?] ask\n');
     expect(taskMarkerOnLine(v.state.doc, 7)).toBe(7);
     expect(taskMarkerOnLine(v.state.doc, 1)).toBeNull();

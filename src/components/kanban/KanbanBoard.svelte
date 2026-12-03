@@ -732,6 +732,12 @@
       case 'meta':
         if (vm) openDetail(vm, 'due');
         break;
+      case 'status': {
+        const el = vm ? root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(vm.key)}"]`) : null;
+        const r = el?.getBoundingClientRect();
+        if (vm) void pickCardStatus(vm, r ? r.left + 12 : 40, r ? r.top + 28 : 40, el ?? null);
+        break;
+      }
       case 'toggle':
         if (vm && movable) toggle(vm);
         else if (!movable) flash(lockedMsg);

@@ -12,7 +12,7 @@
 //   dd        delete card (confirm)     /        filter
 //   r         rename column             < / >    move column left/right
 //   u / C-r   undo / redo               Esc      clear pending / filter
-//   gt        toggle done (as x)        md       card metadata: due date
+//   gt        toggle done (as x)        gS       status picker        md       card metadata: due date
 
 export interface KanbanCursor {
   lane: number;
@@ -27,6 +27,8 @@ export type KanbanKeyAction =
   | { kind: 'newLane' }
   | { kind: 'edit' }
   | { kind: 'toggle' }
+  /** `gS`: the status picker on the focused card (SPEC-PROJECTS §2.3). */
+  | { kind: 'status' }
   /** `m*` (SPEC-KEYMAP `board.card.meta`): open the card's details at a field. */
   | { kind: 'meta'; field: 'due' }
   | { kind: 'delete' }
@@ -80,6 +82,7 @@ export class KanbanKeys {
     if (p === 'd') return k === 'd' && cur.card >= 0 ? { kind: 'delete' } : null;
     if (p === 'g') {
       if (k === 'g') return n ? { kind: 'cursor', cursor: { lane: cur.lane, card: 0 } } : null;
+      if (k === 'S' && cur.card >= 0) return { kind: 'status' };
       return k === 't' && cur.card >= 0 ? { kind: 'toggle' } : null;
     }
     if (p === 'm') return k === 'd' && cur.card >= 0 ? { kind: 'meta', field: 'due' } : null;

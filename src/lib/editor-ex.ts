@@ -33,7 +33,7 @@ export interface ExHandlers {
   copyLink?(kind: 'heading' | 'block'): void;
   /** `:links convert [book]` (links contract §3). */
   links?(arg: string): void;
-  /** `gs` / `:taskstatus`: the status picker on a task line
+  /** `gS` / `:taskstatus`: the status picker on a task line
    *  (SPEC-PROJECTS §2.3); false when the caret is not on one. */
   taskStatus?(): boolean;
 }
@@ -81,7 +81,7 @@ export function registerVimEx(): void {
   Vim.defineEx('links', 'links', (cm: unknown, p: ExParams) => target(cm)?.links?.(argOf(p)));
   // Modo zen (<leader>z): a per-device shell state, not per editor.
   Vim.defineEx('zen', 'zen', () => zen.toggle());
-  // Task status picker (`gs` on a task line, SPEC-PROJECTS §2.3).
+  // Task status picker (`gS` on a task line, SPEC-PROJECTS §2.3).
   Vim.defineEx('taskstatus', 'tasks', (cm: unknown) => { target(cm)?.taskStatus?.(); });
   // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.
   Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });

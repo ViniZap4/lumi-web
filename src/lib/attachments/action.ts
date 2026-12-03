@@ -4,10 +4,12 @@
 // changes; the hydrate chunk loads only when something is parked.
 
 import { hydrateAttachments } from './ref.ts';
+import { hydrateFavicons } from '../favicons.ts';
 
 function run(node: HTMLElement): void {
   queueMicrotask(() => {
     if (node.isConnected && node.querySelector('[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])')) hydrateAttachments(node);
+    if (node.isConnected) hydrateFavicons(node);
   });
 }
 

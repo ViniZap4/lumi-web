@@ -21,7 +21,8 @@
   import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
-  import { cardView, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
+  import { cardView, chipIcon, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
+  import DateIcon from '../DateIcon.svelte';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed, motionLevel, SPRING, springEase } from '../../lib/motion.ts';
   import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP } from '../../lib/kanban/drag.ts';
@@ -1475,7 +1476,7 @@
                   {#if 'draft' in it}
                     {#if editing?.kind === 'new'}
                       <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} placeholder="Título do cartão… @{'{'}data{'}'} #tag @pessoa" aria-label="Novo cartão" data-testid="kanban-quick-add"></textarea>
-                      {#if draftChips.length}<div class="kb-chips">{#each draftChips as c, i (i)}<span class={chipClass(c)}>{c.kind === 'tag' ? '#' : ''}{c.label}</span>{/each}</div>{/if}
+                      {#if draftChips.length}<div class="kb-chips">{#each draftChips as c, i (i)}{@const ic = chipIcon(c)}<span class={chipClass(c)}>{#if ic}<DateIcon kind={ic} size={11} />{/if}{c.kind === 'tag' ? '#' : ''}{c.label}</span>{/each}</div>{/if}
                       <div class="kb-edit-hint">Enter adiciona · Shift-Enter quebra linha · Esc fecha</div>
                     {/if}
                   {:else if vm}
@@ -1499,8 +1500,9 @@
                         {#if vm.view.chips.length}
                           <div class="kb-chips" data-testid="kanban-chips">
                             {#each vm.view.chips as c, i (i)}
+                              {@const ic = chipIcon(c)}
                               <span class={chipClass(c)} title={c.title}>
-                                {#if c.kind === 'due'}<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>{c.label}
+                                {#if ic}<DateIcon kind={ic} size={11} />{c.label}
                                 {:else if c.kind === 'priority'}<span class="flag" aria-hidden="true"></span>{c.label}
                                 {:else if c.kind === 'tag'}#{c.label}
                                 {:else}{c.label}{/if}

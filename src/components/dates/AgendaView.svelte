@@ -13,6 +13,7 @@
   import { AgendaStore, defaultWindow, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
   import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
   import { inlineTitle } from '../../lib/dates/inline.ts';
+  import DateIcon from '../DateIcon.svelte';
   import { motionAllowed } from '../../lib/motion.ts';
   import DatePicker from './DatePicker.svelte';
 
@@ -268,13 +269,13 @@
                   <div class="ag-meta">
                     {#if it.date}
                       <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">
-                        {dayLabel(store.today, it.date) + (it.end && it.end !== it.date ? ' – ' + dayLabel(store.today, it.end) : '') + (it.time ? ' · ' + it.time : '')}
+                        <DateIcon kind={it.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} />{dayLabel(store.today, it.date) + (it.end && it.end !== it.date ? ' – ' + dayLabel(store.today, it.end) : '') + (it.time ? ' · ' + it.time : '')}
                       </button>
                     {:else}
                       <button type="button" class="ag-chip ag-when ghost" onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Dar uma data (r)">+ data</button>
                     {/if}
-                    {#if it.remind}<span class="ag-chip" title="Lembrete {it.remind}">🔔 {it.remind.length >= 16 ? it.remind.slice(11) : '09:00'}</span>{/if}
-                    {#if it.recurrence}<span class="ag-chip" title="Repete: {it.recurrence}">🔁</span>{/if}
+                    {#if it.remind}<span class="ag-chip" title="Lembrete {it.remind}"><DateIcon kind="bell" />{it.remind.length >= 16 ? it.remind.slice(11) : '09:00'}</span>{/if}
+                    {#if it.recurrence}<span class="ag-chip ag-icon" title="Repete: {it.recurrence}" aria-label="Repete: {it.recurrence}"><DateIcon kind="repeat" /></span>{/if}
                     {#if it.priority}<span class="ag-chip prio prio-{it.priority}">{prioLabel(it.priority)}</span>{/if}
                     {#each it.tags ?? [] as t (t)}<span class="ag-chip tag">#{t}</span>{/each}
                     {#each it.assignees ?? [] as p (p)}<span class="ag-chip person">@{p}</span>{/each}
@@ -347,6 +348,7 @@
     display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px;
     border-radius: 999px; background: var(--tint-hover); color: var(--ink-2); border: 0; font: inherit; font-size: var(--text-xs);
   }
+  .ag-chip.ag-icon { padding: 0 5px; }
   button.ag-chip { cursor: pointer; }
   button.ag-chip:hover { background: var(--tint-active); color: var(--color-text); }
   .ag-chip.ghost { background: transparent; border: 1px dashed var(--hairline-strong); }

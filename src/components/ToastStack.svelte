@@ -5,6 +5,7 @@
   // live region; nothing takes focus.
   import { flip as flipAnim } from 'svelte/animate';
   import { toasts } from '../lib/toasts.svelte.ts';
+  import DateIcon from './DateIcon.svelte';
   import { motionAllowed, SPRING, springEase as ease } from '../lib/motion.ts';
 
   interface Props {
@@ -40,7 +41,7 @@
     <div class="toast-item" animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }} in:springUp out:dropOut>
       {#if t.actions}
         {@const acts = t.actions}
-        <div class="toast {t.tone} with-action multi" data-testid="toast" role="group" aria-label={t.text}><span class="tone-dot" aria-hidden="true"></span><span class="toast-text">{t.text}</span><span class="toast-actions">{#each acts as a (a.label)}<button
+        <div class="toast {t.tone} with-action multi" data-testid="toast" role="group" aria-label={t.text}>{#if t.icon}<span class="tone-ic"><DateIcon kind={t.icon} size={13} /></span>{:else}<span class="tone-dot" aria-hidden="true"></span>{/if}<span class="toast-text">{t.text}</span><span class="toast-actions">{#each acts as a (a.label)}<button
               type="button"
               class="toast-action"
               data-testid="toast-action"
@@ -111,6 +112,7 @@
   .toast:hover { transform: translateY(-1px); }
   .toast:active { transform: scale(0.97); }
   /* Tone: a small dot, never a whole coloured slab; an error shakes once. */
+  .tone-ic { flex: none; display: inline-flex; color: var(--accent-ink, var(--accent)); }
   .tone-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); animation: pop-in var(--spring-bouncy-ms) var(--spring-bouncy) 80ms both; }
   .toast.warn { border-color: color-mix(in oklch, var(--color-warning) 40%, transparent); }
   .toast.warn .tone-dot { background: var(--color-warning); box-shadow: 0 0 8px color-mix(in oklch, var(--color-warning) 60%, transparent); }

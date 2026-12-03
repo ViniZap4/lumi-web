@@ -17,6 +17,7 @@
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
 import { isLocalFileRef } from './attachments/ref.ts';
+import { faviconHost } from './favicons.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';
@@ -102,6 +103,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
   const tag = el.tagName.toLowerCase();
   if (tag === 'iframe') return;
+  if (tag === 'a') markExternalLink(el);
   if (tag === 'img') {
     const src = el.getAttribute('src') ?? '';
     const srcset = el.getAttribute('srcset') ?? '';
@@ -125,6 +127,20 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const set = el.getAttribute('srcset');
   if (set && SRCSET_REMOTE.test(set)) el.removeAttribute('srcset');
 });
+
+// Site icons (favicons.ts): an external http(s) link with text gets
+// `data-fav="<host>"`, which CSS draws as a 14 px globe before the text
+// until the lazy pass swaps in the site's icon from the account's own
+// server. Never on embed cards, inside code, or around images only;
+// whatever the note wrote in these attributes is dropped first.
+function markExternalLink(el: Element): void {
+  el.removeAttribute('data-fav');
+  el.removeAttribute('data-fav-state');
+  if (el.classList.contains('md-embed-link') || el.classList.contains('md-embed-file') || el.closest('code, pre, .md-code')) return;
+  const host = faviconHost(el.getAttribute('href'));
+  if (!host || !(el.textContent ?? '').trim()) return;
+  el.setAttribute('data-fav', host);
+}
 
 function parkLocalSrc(el: Element, attr: 'src' | 'href'): void {
   const v = el.getAttribute(attr);

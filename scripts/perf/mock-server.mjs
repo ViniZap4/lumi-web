@@ -14,6 +14,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as Y from 'yjs';
@@ -207,7 +208,7 @@ if (process.env.MOCK_DATES) {
     `- [ ] Revisar PR do login @{${day(0)}} @@{10:00} #p1`,
     `- [ ] Planejar a sprint @{${day(2)}} (@${day(2)} 09:00)`,
     `- [ ] Backup semanal @{${day(4)}} @@{22:00} 🔁 every week`,
-    '- [ ] Escrever o changelog', '',
+    '- [ ] Escrever o changelog — ver [releases](https://github.com/ViniZap4/lumi/releases)', '',
     '## Fazendo', '',
     `- [ ] Página de preços @{${day(-1)}} #site`,
     `- [ ] Pesquisa com usuários @{${day(6)}} @ana`, '',
@@ -219,13 +220,52 @@ if (process.env.MOCK_DATES) {
     { id: 'k1', type: 'text', text: `Kickoff 📅 ${day(1)}`, x: 0, y: 0, width: 220, height: 70 },
     { id: 'k2', type: 'text', text: `Beta fechado 📅 ${day(5)} (@${day(5)} 14:00)`, x: 260, y: 160, width: 220, height: 70, color: '4' },
     { id: 'k3', type: 'text', text: `Lançamento 📅 ${day(9)}`, x: 520, y: 40, width: 220, height: 70, color: '6' },
-    { id: 'k4', type: 'text', text: 'Ideias soltas', x: 80, y: 260, width: 220, height: 70 },
+    { id: 'k4', type: 'text', text: 'Ideias soltas — [Svelte](https://svelte.dev)', x: 80, y: 260, width: 220, height: 70 },
+    { id: 'k6', type: 'link', url: 'https://obsidian.md', x: 520, y: 260, width: 240, height: 110 },
     { id: 'k5', type: 'file', file: `Diário/${day(0)}.md`, x: 800, y: 0, width: 260, height: 160 },
   ], edges: [{ id: 'e1', fromNode: 'k1', fromSide: 'right', toNode: 'k2', toSide: 'left' }, { id: 'e2', fromNode: 'k2', fromSide: 'right', toNode: 'k3', toSide: 'left' }] }, null, '\t'));
   addNote('viagem', 'Viagem a Lisboa.md', '# Viagem a Lisboa\n\nRoteiro e reservas.\n', 'markdown', { start: day(8), end: day(11), title: 'Viagem a Lisboa' });
   addNote('diario-hoje', `Diário/${day(0)}.md`, `# ${day(0)}\n\n- [ ] Revisar a agenda do dia\n`);
   addNote('diario-ontem', `Diário/${day(-1)}.md`, `# ${day(-1)}\n\nDia calmo.\n`);
   addNote('modelo', 'Modelos/Diário.md', '# {{date:DD/MM/YYYY}}\n\n## Tarefas\n\n- [ ] \n');
+}
+// Favicons for the MOCK_DATES link fixtures: a rounded tile in the
+// site's colour with a lighter centre (no external fetches, ever).
+const FAV_COLORS = { 'github.com': [36, 41, 47], 'svelte.dev': [255, 62, 0], 'developer.mozilla.org': [0, 0, 0], 'pt.wikipedia.org': [120, 120, 120], 'obsidian.md': [124, 58, 237] };
+function faviconPNG(host) {
+  const c = FAV_COLORS[host];
+  if (!c) return null;
+  const N = 32;
+  const rows = [];
+  for (let y = 0; y < N; y++) {
+    const row = [0];
+    for (let x = 0; x < N; x++) {
+      const dx = Math.max(0, Math.abs(x - 15.5) - 10), dy = Math.max(0, Math.abs(y - 15.5) - 10);
+      const inside = dx * dx + dy * dy <= 36;
+      const centre = Math.hypot(x - 15.5, y - 15.5) < 7;
+      const [r, g, b] = centre ? c.map((v) => Math.min(255, v + 150)) : c;
+      row.push(r, g, b, inside ? 255 : 0);
+    }
+    rows.push(...row);
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(N, 0); ihdr.writeUInt32BE(N, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
+if (process.env.MOCK_DATES) {
+  addNote('links', 'Links úteis.md', [
+    '# Links úteis', '',
+    'O código está no [GitHub](https://github.com/ViniZap4/lumi) e a UI usa [Svelte](https://svelte.dev/docs/svelte).',
+    'Referência: [MDN — Web APIs](https://developer.mozilla.org/pt-BR/docs/Web/API), <https://pt.wikipedia.org/wiki/Markdown> e um site sem ícone: [exemplo](https://sem-icone.example.org/x).', '',
+    '- Notas compatíveis com [Obsidian](https://obsidian.md)',
+    '- Uma nota interna: [[Semana]]',
+    '- Em código não: `https://github.com`', '',
+  ].join('\n'));
 }
 addNote('invalid', 'invalid.canvas','{"nodes":[{"id":"x","type":"text","text":"broken",');
 // Extra notes for a check script: MOCK_EXTRA_NOTES=<file.json> holding
@@ -443,6 +483,14 @@ const server = http.createServer((req, res) => {
       ];
       return json(res, 200, { results: [{ ok: true, result: { from: d(0), to: d(0), today: d(0), items } }] });
     }
+  }
+  // Site icons (GET /api/favicons/:host, MOCK_DATES): a flat 32 px tile
+  // per known host, 404 for the rest (the client shows the globe).
+  if (process.env.MOCK_DATES && p.startsWith('/api/favicons/')) {
+    const png = faviconPNG(decodeURIComponent(p.slice('/api/favicons/'.length)));
+    if (!png) return json(res, 404, { error: 'favicon_not_found' });
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', ETag: '"mock"' });
+    return res.end(png);
   }
   if (p === '/api/vaults') return json(res, 200, { vaults: [vault] });
   if (p === `/api/vaults/${VAULT}`) return json(res, 200, vault);

@@ -101,6 +101,11 @@ export interface EditorSettings {
   /** "Lembretes" (SPEC-DATES, web): while a tab is open, due reminders
    *  show a toast (and a system notification once allowed). */
   reminders: boolean;
+  /** "Mostrar ícones de sites nos links": external links show the
+   *  site's icon, fetched by the account's own server
+   *  (`GET /api/favicons/:host`; the browser never contacts the site).
+   *  Off: a generic globe. */
+  linkFavicons: boolean;
   /** "Ao abrir o lumi" (Configurações → Geral; HOME.md, owner
    *  2026-12-03): `home` = Início (default), `last` = the last opened
    *  note (the book's saved layout / last note). Deep links always win. */
@@ -173,6 +178,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   hrStyle: 'line',
   linkFormat: 'markdown',
   reminders: true,
+  linkFavicons: true,
   onLaunch: 'home',
   onBookOpen: 'root',
 });
@@ -286,6 +292,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     previewCursorSync: bool(o.previewCursorSync, d.previewCursorSync),
     hoverPreview: bool(o.hoverPreview, d.hoverPreview),
     reminders: bool(o.reminders, d.reminders),
+    linkFavicons: bool(o.linkFavicons, d.linkFavicons),
     onBookOpen: (BOOK_OPEN_MODES as readonly unknown[]).includes(o.onBookOpen) ? (o.onBookOpen as BookOpenMode) : d.onBookOpen,
     onLaunch: (ON_LAUNCH_OPTIONS as readonly unknown[]).includes(o.onLaunch) ? (o.onLaunch as OnLaunch) : d.onLaunch,
     readingWidth: (READING_WIDTHS as readonly unknown[]).includes(o.readingWidth) ? (o.readingWidth as ReadingWidth) : d.readingWidth,

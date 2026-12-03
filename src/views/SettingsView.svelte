@@ -43,6 +43,7 @@
     previewSplit: ['editor', 'preview beside source split side by side rendered result pane'],
     linkFormat: ['editor', 'formato dos links link format markdown wikilink obsidian caminho explícito'],
     reminders: ['editor', 'lembretes reminders notificações notifications alarme alarm agenda calendário'],
+    linkFavicons: ['editor', 'ícones sites favicon favicons links externos globo icons'],
     openIn: ['editor', 'opening a note shows reading view editor open'],
     readable: ['editor', 'readable line length width column'],
     wrap: ['editor', 'wrap long lines wrapping'],

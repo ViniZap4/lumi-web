@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cardView, dueLabel, dueTone, initials, withTitle, withRest, subtasks, toggleSubtask, addSubtask } from './card-view.ts';
+import { cardView, chipIcon, dueLabel, dueTone, initials, withTitle, withRest, subtasks, toggleSubtask, addSubtask } from './card-view.ts';
 import { runOp } from '../ops/run.ts';
 import { liveCardAddr } from '../ops/board.ts';
 import { kanbanOpCall } from './kanban-edits.ts';
@@ -101,9 +101,11 @@ describe('card view: SPEC-DATES tokens', () => {
     expect(v.title).toBe('Backup');
     const kinds = v.chips.map((c) => c.kind);
     expect(kinds).toEqual(['due', 'scheduled', 'remind', 'recur', 'priority']);
-    expect(v.chips.find((c) => c.kind === 'remind')!.label).toBe('🔔 08:30');
-    expect(v.chips.find((c) => c.kind === 'recur')!.label).toBe('🔁 toda semana');
+    expect(v.chips.find((c) => c.kind === 'remind')!.label).toBe('08:30');
+    expect(v.chips.find((c) => c.kind === 'recur')!.label).toBe('toda semana');
     expect(v.dates.recurrence).toBe('every week');
+    expect(v.chips.map((c) => chipIcon(c))).toEqual(['calendar', 'scheduled', 'bell', 'repeat', null]);
+    expect(v.chips.every((c) => !/\p{Extended_Pictographic}/u.test(c.label))).toBe(true);
     // a title edit keeps every token
     expect(withTitle(v, 'Backup do NAS')).toBe('Backup do NAS @{2026-12-04} (@2026-12-04 08:30) 🔁 every week ⏳ 2026-12-03 🔼');
   });

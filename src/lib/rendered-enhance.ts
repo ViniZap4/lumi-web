@@ -11,6 +11,7 @@ export interface EnhanceOptions {
 
 import { enhanceMermaid } from './mermaid.ts';
 import { hydrateAttachments } from './attachments/ref.ts';
+import { hydrateFavicons } from './favicons.ts';
 
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
@@ -103,6 +104,9 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
   // Missing chips retry too (the store caches lists and failures, so a
   // re-render costs no request).
   if (root.querySelector('[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])')) hydrateAttachments(root);
+
+  // Site icons before external links (lazy chunk; globe until then).
+  hydrateFavicons(root);
 }
 
 

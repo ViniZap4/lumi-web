@@ -3,6 +3,8 @@
 // the bottom, at most MAX_TOASTS (the oldest leaves first). Each one
 // dismisses itself; a repeat of the visible newest text just renews it.
 
+import type { DateIconKind } from './date-icons.ts';
+
 export type ToastTone = 'info' | 'warn' | 'error';
 
 /** A button on the toast (e.g. "Desfazer" after a headless write). */
@@ -18,6 +20,8 @@ export interface Toast {
   action?: ToastAction;
   /** More buttons (a reminder: Concluir / Adiar 10 min / 1 h / Amanhã). */
   actions?: ToastAction[];
+  /** A dates icon in place of the tone dot (a reminder: `bell`). */
+  icon?: DateIconKind;
 }
 
 export const MAX_TOASTS = 3;
@@ -30,7 +34,7 @@ class Toasts {
   private timers = new Map<number, ReturnType<typeof setTimeout>>();
   private seq = 1;
 
-  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone], action?: ToastAction | ToastAction[]): number {
+  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone], action?: ToastAction | ToastAction[], icon?: DateIconKind): number {
     const last = this.list[this.list.length - 1];
     if (!action && last && !last.action && !last.actions && last.text === text && last.tone === tone) {
       this.arm(last.id, ms);
@@ -41,6 +45,7 @@ class Toasts {
       : action
         ? { id: this.seq++, text, tone, action }
         : { id: this.seq++, text, tone };
+    if (icon) t.icon = icon;
     let next = [...this.list, t];
     while (next.length > MAX_TOASTS) {
       this.clearTimer(next[0].id);

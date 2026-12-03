@@ -1,0 +1,104 @@
+// Site icons (lazy chunk, see favicons.ts): `GET /api/favicons/:host`
+// on the open book's server with the session header, the image kept as
+// a blob: URL in a small in-memory LRU. 404 (no icon, or a host the
+// server refuses) is remembered for the session; 429 and network
+// errors pause every lookup for a while instead of retrying in a storm.
+// Nothing is persisted (no disk cache to wipe on sign-out).
+
+import { vaultClient } from './api.ts';
+import { FAV_PENDING, linkFaviconsEnabled } from './favicons.ts';
+
+export const FAVICON_LRU = 256;
+const MAX_INFLIGHT = 4;
+const PAUSE_MS = 60_000;
+const IMAGE_TYPES = /^image\/(png|x-icon|vnd\.microsoft\.icon|gif|webp|jpeg)$/i;
+
+export type FaviconFetch = (vaultID: string, host: string) => Promise<Response>;
+
+const defaultFetch: FaviconFetch = async (vaultID, host) => (await vaultClient(vaultID)).raw(`/api/favicons/${encodeURIComponent(host)}`);
+
+// key = vault + host → blob: URL (null = none). Map order = recency.
+const cache = new Map<string, Promise<string | null>>();
+let pausedUntil = 0;
+let inflight = 0;
+const waiting: (() => void)[] = [];
+
+async function slot<T>(run: () => Promise<T>): Promise<T> {
+  if (inflight >= MAX_INFLIGHT) await new Promise<void>((r) => waiting.push(r));
+  inflight++;
+  try {
+    return await run();
+  } finally {
+    inflight--;
+    waiting.shift()?.();
+  }
+}
+
+function remember(key: string, p: Promise<string | null>): void {
+  cache.set(key, p);
+  while (cache.size > FAVICON_LRU) {
+    const [old, v] = cache.entries().next().value as [string, Promise<string | null>];
+    cache.delete(old);
+    void v.then((u) => { if (u) URL.revokeObjectURL(u); });
+  }
+}
+
+/** The icon of `host` as a blob: URL, or null (globe). */
+export function faviconURL(vaultID: string, host: string, fetchIcon: FaviconFetch = defaultFetch): Promise<string | null> {
+  const key = vaultID + '\u0000' + host;
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  if (Date.now() < pausedUntil) return Promise.resolve(null);
+  let failed = false;
+  const p = slot(async () => {
+    if (Date.now() < pausedUntil) throw new Error('paused');
+    const res = await fetchIcon(vaultID, host);
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const after = Number(res.headers.get('Retry-After'));
+      pausedUntil = Date.now() + (res.status === 429 && after > 0 ? Math.min(after, 600) * 1000 : PAUSE_MS);
+      throw new Error(String(res.status));
+    }
+    const blob = await res.blob();
+    const type = (res.headers.get('Content-Type') ?? blob.type).split(';')[0].trim();
+    if (!IMAGE_TYPES.test(type) || blob.size === 0) return null;
+    return URL.createObjectURL(blob.type ? blob : new Blob([blob], { type }));
+  }).catch(() => {
+    failed = true;
+    if (Date.now() >= pausedUntil) pausedUntil = Date.now() + PAUSE_MS;
+    return null;
+  });
+  remember(key, p);
+  // Transient failures are not remembered: a later render asks again.
+  void p.then(() => { if (failed && cache.get(key) === p) cache.delete(key); });
+  return p;
+}
+
+/** Fill every pending `[data-fav]` under `root` (and `root`). */
+export async function fillFavicons(root: ParentNode, vaultID: string, fetchIcon?: FaviconFetch): Promise<void> {
+  const els = Array.from(root.querySelectorAll<HTMLElement>(FAV_PENDING));
+  if (root instanceof HTMLElement && root.matches(FAV_PENDING)) els.unshift(root);
+  await Promise.all(els.map(async (el) => {
+    const host = el.dataset.fav ?? '';
+    if (!host) return;
+    el.dataset.favState = 'loading';
+    const url = linkFaviconsEnabled() ? await faviconURL(vaultID, host, fetchIcon) : null;
+    if (!url) {
+      el.dataset.favState = 'none';
+      return;
+    }
+    el.style.setProperty('--fav', `url("${url}")`);
+    el.dataset.favState = 'ok';
+  }));
+}
+
+/** Revoke every blob: URL (sign-out, book closed) and forget failures. */
+export function clearFaviconCache(): void {
+  for (const p of cache.values()) void p.then((u) => { if (u) URL.revokeObjectURL(u); });
+  cache.clear();
+  pausedUntil = 0;
+}

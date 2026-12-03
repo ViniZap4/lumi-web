@@ -233,6 +233,45 @@ if (process.env.MOCK_DATES) {
   addNote('modelo-reuniao', 'Modelos/Reunião.md', '# {{title}}\n\n- Data: {{date:DD/MM/YYYY}} {{time}}\n- Participantes: {{cursor}}\n\n## Pauta\n\n## Decisões\n\n## Próximos passos\n\n- [ ] \n', 'markdown', { tags: ['reunião'] });
   addNote('modelo-projeto', 'Modelos/Projeto.md', '# {{title}}\n\n> Criado em {{date:dddd, D [de] MMMM}} no livro {{book}}.\n\n## Objetivo\n\n{{cursor}}\n\n## Tarefas\n\n- [ ] \n', 'markdown', { status: 'ativo', tags: ['projeto'] });
 }
+
+// MOCK_PM=1 (project management + task statuses, SPEC-PROJECTS): a demo
+// project "Lumi App" (key APP) with a closed and a current sprint, two
+// milestones, two epics, issues, and a note showing every task status.
+// Dates are relative to today so the current sprint is always current.
+if (process.env.MOCK_PM) {
+  const t0 = new Date();
+  const d = (n) => { const x = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const P = 'Projetos/Lumi App';
+  const add = (p, body, fm, kind = 'markdown') => addNote(p.replace(/\.md$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase(), p, body, kind, fm);
+  add(`${P}/project.md`, '# Lumi App\n\nO aplicativo de notas em markdown, com sincronização ao vivo.\n', { lumi: 'project', key: 'APP', title: 'Lumi App', status: 'active', owner: 'ana', cadence: '2w', start: d(-28), target: d(45) });
+  add(`${P}/backlog.md`, ['## Ideias', '', '- [ ] [APP-9 Exportar PDF](<notas/APP-9 Exportar PDF.md>) ^b9', '- [ ] [APP-10 Atalhos globais](<notas/APP-10 Atalhos globais.md>) ^b10', '- [ ] Tema de alto contraste [est:: 2]', '', '## Pronto', '', '- [ ] [APP-7 Busca por tags](<notas/APP-7 Busca por tags.md>) ^b7', '- [ ] [APP-8 Lixeira](<notas/APP-8 Lixeira.md>) ^b8', '', '## Refinar', '', '- [?] Sincronizar anexos grandes [est:: 8]', ''].join('\n'), { 'kanban-plugin': 'board' });
+  // Two older closed sprints, so Relatórios has a velocity history.
+  add(`${P}/sprints/S0.md`, ['## A fazer', '', '', '## Feito', '', '**Complete**', `- [x] Protótipo do editor [est:: 5] ✅ ${d(-31)}`, `- [x] Pesquisa com usuários [est:: 3] ✅ ${d(-30)}`, `- [x] Design do app [est:: 4] ✅ ${d(-29)}`, ''].join('\n'), { lumi: 'sprint', 'kanban-plugin': 'board', start: d(-42), end: d(-29), status: 'closed', goal: 'Protótipo', capacity: 12 });
+  add(`${P}/sprints/S-1.md`, ['## A fazer', '', '', '## Feito', '', '**Complete**', `- [x] Escolher a stack [est:: 2] ✅ ${d(-45)}`, `- [x] Repositório e CI [est:: 3] ✅ ${d(-44)}`, ''].join('\n'), { lumi: 'sprint', 'kanban-plugin': 'board', start: d(-56), end: d(-43), status: 'closed', goal: 'Fundação', capacity: 8 });
+  add(`${P}/sprints/S1.md`, ['## A fazer', '', '', '## Fazendo', '', '', '## Feito', '', '**Complete**', `- [x] [APP-1 Login](<../notas/APP-1 Login.md>) ^s1 ✅ ${d(-17)}`, `- [x] [APP-2 Logout](<../notas/APP-2 Logout.md>) ^s2 ✅ ${d(-16)}`, `- [x] Ajustes de layout [est:: 2] ✅ ${d(-15)}`, ''].join('\n'), { lumi: 'sprint', 'kanban-plugin': 'board', start: d(-28), end: d(-15), status: 'closed', goal: 'Autenticação', capacity: 10 });
+  add(`${P}/sprints/S2.md`, ['## A fazer', '', '- [ ] [APP-5 Notificações](<../notas/APP-5 Notificações.md>) ^s5', `- [!] Corrigir crash no iPad [est:: 2] ➕ ${d(-3)}`, '', '## Fazendo', '', '- [/] [APP-3 Perfil](<../notas/APP-3 Perfil.md>) ^s3', '- [/!] [APP-6 Modo offline](<../notas/APP-6 Modo offline.md>) ^s6', '', '## Revisão', '', '- [ ] [APP-4 Avatar](<../notas/APP-4 Avatar.md>) ^s4', '', '## Feito', '', '**Complete**', `- [x] Revisar textos [est:: 1] ✅ ${d(-6)}`, `- [-] Spike de push nativo [est:: 2] ❌ ${d(-4)}`, ''].join('\n'), { lumi: 'sprint', 'kanban-plugin': 'board', start: d(-14), end: d(-1 + 7), status: 'active', goal: 'Perfil e modo offline', capacity: 18 });
+  add(`${P}/milestones/Beta.md`, '# Beta\n\nPrimeira versão pública para testadores.\n\n- [x] Escopo fechado\n- [ ] Lançar no TestFlight\n', { lumi: 'milestone', title: 'Beta', status: 'aberto', due: d(10), goal: 'Testadores usando o app' });
+  add(`${P}/milestones/1.0.md`, '# 1.0\n\nLançamento nas lojas.\n', { lumi: 'milestone', title: '1.0', status: 'aberto', due: d(40) });
+  add(`${P}/milestones/Alpha.md`, '# Alpha\n', { lumi: 'milestone', title: 'Alpha', status: 'concluído', due: d(-20) });
+  add(`${P}/epicos/Autenticação.md`, '# Autenticação\n', { lumi: 'epic', title: 'Autenticação', status: 'aberto', milestone: '[Beta](../milestones/Beta.md)', owner: 'ana', color: '4', start: d(-28), target: d(5) });
+  add(`${P}/epicos/Offline.md`, '# Offline\n', { lumi: 'epic', title: 'Offline', status: 'aberto', milestone: '[1.0](../milestones/1.0.md)', owner: 'bruno', color: '5', start: d(-10), target: d(30) });
+  const issue = (n, title, fm) => add(`${P}/notas/APP-${n} ${title}.md`, `# ${title}\n\n## Critérios\n\n- [ ] Pronto para revisão\n`, { lumi: 'issue', title, ...fm });
+  issue(1, 'Login', { status: 'Feito', est: 3, assignee: 'ana', epic: '[Autenticação](../epicos/Autenticação.md)', priority: 'p1', labels: ['auth'] });
+  issue(2, 'Logout', { status: 'Feito', est: 2, assignee: 'ana', epic: '[Autenticação](../epicos/Autenticação.md)', labels: ['auth'] });
+  issue(3, 'Perfil', { status: 'Fazendo', est: 5, assignee: 'bruno', epic: '[Autenticação](../epicos/Autenticação.md)', due: d(4), priority: 'p2' });
+  issue(4, 'Avatar', { status: 'Revisão', est: 2, assignee: 'carla', epic: '[Autenticação](../epicos/Autenticação.md)', labels: ['ui'] });
+  issue(5, 'Notificações', { status: 'A fazer', est: 3, assignee: 'bruno', milestone: '[Beta](../milestones/Beta.md)', due: d(6) });
+  issue(6, 'Modo offline', { status: 'Fazendo', est: 8, assignee: 'ana', epic: '[Offline](../epicos/Offline.md)', priority: 'p1', labels: ['sync'] });
+  issue(7, 'Busca por tags', { status: 'Pronto', est: 3, epic: '[Offline](../epicos/Offline.md)' });
+  issue(8, 'Lixeira', { status: 'Pronto', est: 2, milestone: '[1.0](../milestones/1.0.md)' });
+  issue(9, 'Exportar PDF', { status: 'Ideias', est: 5, labels: ['export'] });
+  issue(10, 'Atalhos globais', { status: 'Ideias' });
+  add('Marcações.md', ['# Marcações', '', 'Cada marcação é um status do livro; clique para avançar, botão direito para escolher.', '',
+    '- [ ] A fazer', '- [x] Feito', '- [/] Em andamento', '- [-] Cancelado', '- [>] Adiado', '- [<] Agendado', '- [!] Importante', '- [?] Dúvida',
+    '- [x!] Feito e importante', '- [/?] Em andamento, com dúvida', '- [ *] A fazer, em destaque', '',
+    '- [*] Destaque', '- ["] Citação', '- [i] Info', '- [b] Marcador', '- [I] Ideia', '- [p] Prós', '- [c] Contras', '- [l] Local', ''].join('\n'), {});
+  add('Tabela de issues.md', '# Tabela de issues\n\nUma visão de tabela sobre a pasta de issues.\n', { 'lumi-view': 'table', folder: `${P}/notas`, columns: ['title', 'status', 'assignee', 'est', 'due'] });
+}
 // Favicons for the MOCK_DATES link fixtures: a rounded tile in the
 // site's colour with a lighter centre (no external fetches, ever).
 const FAV_COLORS = { 'github.com': [36, 41, 47], 'svelte.dev': [255, 62, 0], 'developer.mozilla.org': [0, 0, 0], 'pt.wikipedia.org': [120, 120, 120], 'obsidian.md': [124, 58, 237] };
@@ -398,6 +437,74 @@ async function datesOps(inp) {
   return { changeset_id: 'cs_' + Date.now(), results };
 }
 
+
+// MOCK_PM: a generic executor over the TS planners (multi-note ops get
+// every note of the book; single-note ops their note by id). Creates,
+// edits and meta patches are applied to the in-memory notes.
+async function pmOps(inp) {
+  planners ??= await import('../../src/lib/ops/run.ts');
+  const ctx = { frontmatter: 'external', today: localToday(), daily: bookSettings.daily, task_statuses: bookSettings.task_statuses, link_style: inp.link_style || undefined };
+  const results = [];
+  const byPathId = () => new Map([...notes.values()].map((n) => [n.path, n]));
+  for (const o of inp.ops || []) {
+    if (planners.isMulti(o.op)) {
+      const all = {};
+      for (const n of notes.values()) all[n.path] = { text: n.body, kind: kindOf(n), meta: n.frontmatter ?? {} };
+      const r = planners.runMulti(o.op, { notes: all, paths: Object.keys(all) }, o.args, ctx);
+      if (!r.ok) {
+        results.push({ ok: false, op: o.op, error: { code: r.error.code, message_pt: r.error.message_pt } });
+        continue;
+      }
+      const steps = [];
+      if (!inp.dry_run) {
+        for (const st of r.out.steps) {
+          const ix = byPathId();
+          if (st.create) {
+            const id = st.note.replace(/\.(md|canvas)$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+            const body = st.edits.map((e) => e.insert).join('');
+            addNote(id, st.note, body, st.kind === 'canvas' ? 'canvas' : 'markdown', st.meta?.set ?? {});
+            steps.push({ note: st.note, id, create: true });
+            continue;
+          }
+          const n = ix.get(st.note);
+          if (!n) continue;
+          if (st.edits.length) applyEdits(n.id, st.edits);
+          if (st.meta) {
+            const fm = { ...(n.frontmatter ?? {}), ...(st.meta.set ?? {}) };
+            for (const k of st.meta.unset ?? []) delete fm[k];
+            n.frontmatter = fm;
+          }
+          if (st.move_to) n.path = st.move_to;
+          steps.push({ note: st.note, id: n.id });
+        }
+      }
+      const result = r.out.result;
+      if (o.op === 'agenda.read') for (const it of result.items) it.note_id = byPathId().get(it.note)?.id;
+      results.push({ ok: true, op: o.op, result, steps });
+      continue;
+    }
+    const n = notes.get(o.note);
+    if (!n) {
+      results.push({ ok: false, op: o.op, error: { code: 'not_found', message_pt: 'Nota não encontrada.' } });
+      continue;
+    }
+    const r = planners.runOp(o.op, n.body, o.args, { ...ctx, kind: kindOf(n), meta: n.frontmatter ?? {}, path: n.path });
+    if (!r.ok) {
+      results.push({ ok: false, op: o.op, error: { code: r.error.code, message_pt: r.error.message_pt } });
+      continue;
+    }
+    if (!inp.dry_run) {
+      if (r.out.edits.length) applyEdits(n.id, r.out.edits);
+      if (r.out.meta) {
+        const fm = { ...(n.frontmatter ?? {}), ...(r.out.meta.set ?? {}) };
+        for (const k of r.out.meta.unset ?? []) delete fm[k];
+        n.frontmatter = fm;
+      }
+    }
+    results.push({ ok: true, op: o.op, note: n.id, result: r.out.result });
+  }
+  return { changeset_id: 'cs_' + Date.now(), results };
+}
 // ---- HTTP ----------------------------------------------------------------------------------
 const stats = {};
 const user = { id: 'u1', username: 'admin', display_name: 'Admin' };
@@ -548,6 +655,32 @@ const server = http.createServer((req, res) => {
       res.writeHead(204, { 'access-control-allow-origin': '*' });
       return res.end();
     }
+  }
+  // MOCK_PM: the book settings modal's other tabs read empty lists.
+  if (process.env.MOCK_PM && req.method === 'GET') {
+    const empty = { invites: { invites: [] }, federations: { federations: [] }, 'federation-invites': { invites: [] }, 'federated-members': { members: [] }, 'ai-policy': { policy: 'off', effective: 'off', shared: false } };
+    const k = p.slice(`/api/vaults/${VAULT}/`.length);
+    if (p.startsWith(`/api/vaults/${VAULT}/`) && k in empty) return json(res, 200, empty[k]);
+  }
+  if (process.env.MOCK_PM && p === `/api/vaults/${VAULT}/settings`) {
+    if (req.method === 'PATCH') {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const patch = JSON.parse(raw || '{}');
+        if (Array.isArray(patch.task_statuses) && !patch.task_statuses.length) delete bookSettings.task_statuses;
+        Object.assign(bookSettings, patch.task_statuses?.length === 0 ? { ...patch, task_statuses: undefined } : patch);
+        json(res, 200, { ...bookSettings, task_statuses_custom: !!bookSettings.task_statuses });
+      });
+      return;
+    }
+    return json(res, 200, { ...bookSettings, task_statuses_custom: !!bookSettings.task_statuses });
+  }
+  if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST' && process.env.MOCK_PM) {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => void pmOps(JSON.parse(raw || '{}')).then((out) => json(res, 200, out), (e) => json(res, 500, { error: 'internal', message: String(e) })));
+    return;
   }
   if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST' && process.env.MOCK_DATES) {
     let raw = '';

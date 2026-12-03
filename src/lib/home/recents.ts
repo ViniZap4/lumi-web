@@ -11,6 +11,7 @@
 // it when a note opens, sign-out when an account leaves), never eager.
 
 import type { NoteViewKind } from '../note-kind.ts';
+import { forgetCursor } from './home-cursor.ts';
 
 /** Storage key prefix; the account key (`<server_url>#<username>`) follows. */
 export const RECENTS_KEY = 'lumi.recents.v1:';
@@ -140,6 +141,8 @@ export function recordRecent(account: string, e: Omit<RecentEntry, 'at'> & { at?
 
 /** Sign-out (LGPD): the account's recents leave both storages. */
 export function clearRecents(account: string, stores: ReadonlyArray<Storage | null> = [storage('localStorage'), storage('sessionStorage')]): void {
+  // Início's remembered cursor names a note: it goes too.
+  forgetCursor();
   for (const s of stores) {
     try {
       s?.removeItem(RECENTS_KEY + account);

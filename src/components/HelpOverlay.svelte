@@ -5,13 +5,19 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { captureFocus } from '../lib/list-keys.ts';
   import { keymapFor } from '../lib/keymap-help.ts';
-  const KEYMAP = keymapFor();
-
   interface Props {
     onclose: () => void;
     leader?: string;
+    /** The section of the surface that opened it, shown first (Início
+     *  opens on its own keys). */
+    first?: string;
   }
-  const { onclose, leader = '\\' }: Props = $props();
+  const { onclose, leader = '\\', first }: Props = $props();
+  const KEYMAP = $derived.by(() => {
+    const all = keymapFor();
+    const i = first ? all.findIndex((s) => s.title === first) : -1;
+    return i > 0 ? [all[i], ...all.slice(0, i), ...all.slice(i + 1)] : all;
+  });
 
   let gridEl = $state<HTMLElement | null>(null);
   let sheetEl = $state<HTMLElement | null>(null);

@@ -32,6 +32,7 @@ function toKey(k: string): KeyLike {
   const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Tab>': 'Tab', '<BS>': 'Backspace', '<Space>': ' ', '<Down>': 'ArrowDown', '<Up>': 'ArrowUp' };
   if (named[k]) return { ...base, key: named[k] };
   if (k === '<S-Tab>') return { ...base, key: 'Tab', shiftKey: true };
+  if (k === '<S-F10>') return { ...base, key: 'F10', shiftKey: true };
   const m = /^<C-(.)>$/.exec(k);
   if (m) return { ...base, key: m[1], ctrlKey: true };
   return { ...base, key: k };
@@ -64,6 +65,11 @@ function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
     case 'toggle': return { command: 'task.toggle' };
     case 'split': return { command: 'explorer.open.split', args: { dir: 'vertical' } };
     case 'recentsBook': return { command: 'home.recents.book' };
+    case 'hints': return { command: 'hints.start' };
+    case 'menu': return { command: 'menu.open' };
+    case 'statusPick': return { command: 'task.status.pick' };
+    case 'prevBook': return { command: 'books.prev' };
+    case 'nextBook': return { command: 'books.next' };
     default: return { command: `web:${a.kind}` };
   }
 }

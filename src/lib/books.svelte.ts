@@ -355,6 +355,15 @@ export class BooksStore {
     this.syncVaults();
   }
 
+  /** Esc on Início with nothing left to clear: back to the open book
+   *  (Apple parity). False when no book is open (Início stays). */
+  closeHome(): boolean {
+    if (!this.homeOpen || !this.active) return false;
+    this.homeOpen = false;
+    this.syncVaults();
+    return true;
+  }
+
   closePicker(): void {
     if (!this.active && !this.homeOpen) return;
     this.pickerOpen = false;

@@ -54,7 +54,8 @@ export async function signIn(page: Page): Promise<void> {
   await page.fill('#lumi-username', 'admin');
   await page.fill('#lumi-password', 'pw');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('[data-testid=floating-explorer]', { timeout: 15_000 });
+  // Início on launch (batch 12-02): the app may land on the home, not the explorer.
+  await page.waitForSelector('[data-testid=floating-explorer], [data-testid=home-view]', { timeout: 15_000 });
 }
 
 /** Waits until fonts are ready and two frames have painted. */

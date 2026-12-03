@@ -62,6 +62,12 @@
       </div>
     </div>
   {/if}
+  {#if show('reminders')}
+    <label class="row">
+      <div class="row-text"><span class="row-title">Lembretes</span><span class="row-desc">Com o lumi aberto numa aba, lembretes <kbd>(@data hora)</kbd> do livro aparecem como aviso (e notificação do sistema, se você permitir ao criar o primeiro lembrete). Desligado, nada é agendado.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.reminders} onchange={(e) => editorSettings.update({ reminders: checked(e) })} data-testid="reminders-toggle" />
+    </label>
+  {/if}
   {#if show('openIn')}
     <div class="row">
       <div class="row-text"><span class="row-title">Opening a note shows</span><span class="row-desc">What <kbd>⏎</kbd> on a note opens.</span></div>

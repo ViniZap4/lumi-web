@@ -43,6 +43,7 @@
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
+  const DatesSheet = lazyComponent(() => import('../components/dates/DatesSheet.svelte'));
 
   const ws = provideWorkspace(new Workspace());
   ws.install();
@@ -184,6 +185,18 @@
 
   {#if ws.links.dialog && LinksDialog.current}
     <LinksDialog.current dialog={ws.links.dialog} onclose={ws.links.close} />
+  {/if}
+
+  {#if ws.dates && vaults.selectedID && DatesSheet.current}
+    <DatesSheet.current
+      vaultID={vaults.selectedID}
+      view={ws.dates}
+      readOnly={ws.readOnlyBook}
+      onview={(v) => (ws.dates = v)}
+      onopen={(id, split) => { ws.dates = null; if (split) ws.openIn(id, 'vsplit'); else ws.openNote(id); }}
+      onclose={() => (ws.dates = null)}
+      onflash={(t, tone) => ws.flash(t, tone)}
+    />
   {/if}
 
   {#if cmd.hintsOpen}

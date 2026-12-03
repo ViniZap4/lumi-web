@@ -1,0 +1,364 @@
+<script lang="ts">
+  // Agenda (SPEC-DATES §3, CONTRACT §3): the book's dated tasks, cards,
+  // canvas nodes and notes from `agenda.read`, in sections Atrasadas /
+  // Hoje / Amanhã / Próximos 7 dias / Mais tarde / Sem data (collapsed).
+  // Each row: checkbox, title, chips, source breadcrumb; toggle,
+  // reschedule (picker, quick dates, drag onto a section), open, open in
+  // a split. Filters: tipo, tag, pessoa. Every write is an op.
+  //
+  // Keys: j/k move, x conclui, r reagenda, Enter abre, v abre ao lado,
+  // gg/G, z dobra a seção.
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { notes } from '../../lib/notes.svelte.ts';
+  import { AgendaStore, defaultWindow, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
+  import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
+  import { inlineTitle } from '../../lib/dates/inline.ts';
+  import { motionAllowed } from '../../lib/motion.ts';
+  import DatePicker from './DatePicker.svelte';
+
+  interface Props {
+    vaultID: string;
+    readOnly?: boolean;
+    onopen: (noteID: string, split: boolean) => void;
+    onflash: (text: string, tone?: 'info' | 'warn' | 'error') => void;
+  }
+  const { vaultID, readOnly = false, onopen, onflash }: Props = $props();
+
+  type Kind = 'tasks' | 'cards' | 'canvas' | 'notes';
+  const KINDS: { id: Kind; label: string }[] = [
+    { id: 'tasks', label: 'Tarefas' },
+    { id: 'cards', label: 'Cartões' },
+    { id: 'canvas', label: 'Canvas' },
+    { id: 'notes', label: 'Notas' },
+  ];
+  let kinds = $state<Set<Kind>>(new Set(['tasks', 'cards', 'canvas', 'notes']));
+  let tag = $state('');
+  let person = $state('');
+  let showDone = $state(false);
+
+  const store = new AgendaStore(untrack(() => vaultID), () => ({ ...defaultWindow(), include: [...kinds, 'daily'].filter((k) => k !== 'daily'), done: showDone }));
+  void store.load();
+  onDestroy(() => store.destroy());
+
+  // The feed changed a note (or the list): reload, debounced.
+  let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+  let first = true;
+  $effect(() => {
+    void notes.list.map((n) => n.updated_at).join('|');
+    if (untrack(() => first)) {
+      first = false;
+      return;
+    }
+    if (reloadTimer) clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => void store.load(), 400);
+  });
+  onDestroy(() => reloadTimer && clearTimeout(reloadTimer));
+
+  const kindKey: Record<string, Kind> = { task: 'tasks', card: 'cards', canvas: 'canvas', note: 'notes' };
+  const allTags = $derived([...new Set(store.items.flatMap((i) => i.tags ?? []))].sort());
+  const allPeople = $derived([...new Set(store.items.flatMap((i) => i.assignees ?? []))].sort());
+  const visible = $derived(
+    store.items.filter(
+      (i) => i.kind !== 'daily' && kinds.has(kindKey[i.kind]) && (!tag || i.tags?.includes(tag)) && (!person || i.assignees?.includes(person)),
+    ),
+  );
+  const groups = $derived.by(() => {
+    const m = new Map<SectionId, AgendaItem[]>(SECTIONS.map((s) => [s.id, []]));
+    for (const it of visible) m.get(sectionOf(it, store.today))!.push(it);
+    return SECTIONS.map((s) => ({ ...s, items: m.get(s.id)! }));
+  });
+  let collapsed = $state<Set<SectionId>>(new Set(['undated']));
+  /** Rows in display order (collapsed sections hide theirs). */
+  const rows = $derived(groups.flatMap((g) => (collapsed.has(g.id) ? [] : g.items)));
+  let cursor = $state(0);
+  const cur = $derived(rows[Math.min(cursor, rows.length - 1)] ?? null);
+
+  let root = $state<HTMLDivElement | null>(null);
+  let picker = $state<{ item: AgendaItem; top: number; left: number } | null>(null);
+  let dragItem = $state<AgendaItem | null>(null);
+  let dropOn = $state<SectionId | null>(null);
+  let pendingG = false;
+
+  function toggleKind(k: Kind): void {
+    const n = new Set(kinds);
+    if (n.has(k) && n.size > 1) n.delete(k);
+    else n.add(k);
+    kinds = n;
+    void store.load();
+  }
+
+  async function toggle(it: AgendaItem): Promise<void> {
+    if (readOnly) return onflash('Somente leitura.', 'warn');
+    store.patch(it, { done: !it.done });
+    const r = await toggleItem(vaultID, it, () => void store.load());
+    if (!r.ok) onflash(r.error, 'warn');
+    void store.load();
+  }
+
+  async function reschedule(it: AgendaItem, date: string | null): Promise<void> {
+    picker = null;
+    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (date === (it.due ?? it.date ?? null)) return;
+    store.patch(it, { date: date ?? undefined, due: it.due || !it.date ? (date ?? undefined) : it.due, overdue: false });
+    const r = await rescheduleItem(vaultID, it, date, () => void store.load());
+    if (!r.ok) onflash(r.error, 'warn');
+    void store.load();
+    void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+
+  function openPicker(it: AgendaItem, anchor: HTMLElement | null): void {
+    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (it.kind === 'daily') return;
+    const box = root?.getBoundingClientRect();
+    const r = anchor?.getBoundingClientRect();
+    picker = { item: it, top: r && box ? r.bottom - box.top + (root?.scrollTop ?? 0) + 4 : 40, left: r && box ? Math.max(8, Math.min(r.left - box.left, box.width - 270)) : 16 };
+  }
+
+  function open(it: AgendaItem, split = false): void {
+    if (it.note_id) onopen(it.note_id, split);
+  }
+
+  function moveCursor(n: number): void {
+    if (!rows.length) return;
+    cursor = Math.max(0, Math.min(rows.length - 1, cursor + n));
+    void tick().then(() => root?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'auto' }));
+  }
+
+  function onkey(e: KeyboardEvent): void {
+    if (picker || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
+    const g = pendingG;
+    pendingG = false;
+    const k = e.key;
+    if (e.ctrlKey) {
+      if (k === 'v' && cur) {
+        e.preventDefault();
+        open(cur, true);
+      }
+      return;
+    }
+    let done = true;
+    if (k === 'j' || k === 'ArrowDown') moveCursor(1);
+    else if (k === 'k' || k === 'ArrowUp') moveCursor(-1);
+    else if (k === 'G') moveCursor(rows.length);
+    else if (k === 'g' && g) moveCursor(-rows.length);
+    else if (k === 'g') pendingG = true;
+    else if ((k === 'x' || k === ' ') && cur) void toggle(cur);
+    else if (k === 'r' && cur) openPicker(cur, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null);
+    else if (k === 'Enter' && cur) open(cur);
+    else if (k === 'v' && cur) open(cur, true);
+    else if (k === 'z' && cur) toggleSection(sectionOf(cur, store.today));
+    else done = false;
+    if (done) e.preventDefault();
+  }
+
+  function toggleSection(id: SectionId): void {
+    const n = new Set(collapsed);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    collapsed = n;
+  }
+
+  // ---- drag onto a section ----------------------------------------------------------
+  function onDragStart(e: DragEvent, it: AgendaItem): void {
+    if (readOnly || it.kind === 'daily') return e.preventDefault();
+    dragItem = it;
+    e.dataTransfer?.setData('text/plain', it.title);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }
+  function onDragOver(e: DragEvent, id: SectionId): void {
+    if (!dragItem) return;
+    const d = id === 'undated' ? null : sectionDate(id, store.today);
+    if (id === 'overdue' || (d == null && id !== 'undated')) return;
+    e.preventDefault();
+    dropOn = id;
+  }
+  function onDrop(e: DragEvent, id: SectionId): void {
+    e.preventDefault();
+    const it = dragItem;
+    dragItem = null;
+    dropOn = null;
+    if (!it || sectionOf(it, store.today) === id) return;
+    void reschedule(it, id === 'undated' ? null : sectionDate(id, store.today));
+  }
+
+  const crumb = (it: AgendaItem) => it.note.replace(/\.(md|canvas)$/, '').split('/').join(' › ');
+  const prioLabel = (p: string) => 'P' + p.slice(1);
+  const rowIndex = (it: AgendaItem) => rows.indexOf(it);
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="ag" bind:this={root} tabindex="0" onkeydown={onkey} role="region" aria-label="Agenda" data-testid="agenda-view">
+  <div class="ag-filters" role="toolbar" aria-label="Filtros">
+    <div class="ui-seg" role="group" aria-label="Tipo">
+      {#each KINDS as k (k.id)}
+        <button type="button" aria-pressed={kinds.has(k.id)} onclick={() => toggleKind(k.id)}>{k.label}</button>
+      {/each}
+    </div>
+    {#if allTags.length}
+      <select class="ui-input sm" bind:value={tag} aria-label="Tag">
+        <option value="">Todas as tags</option>
+        {#each allTags as t (t)}<option value={t}>#{t}</option>{/each}
+      </select>
+    {/if}
+    {#if allPeople.length}
+      <select class="ui-input sm" bind:value={person} aria-label="Pessoa">
+        <option value="">Todas as pessoas</option>
+        {#each allPeople as p (p)}<option value={p}>@{p}</option>{/each}
+      </select>
+    {/if}
+    <label class="ag-done"><input type="checkbox" class="ui-switch" bind:checked={showDone} onchange={() => void store.load()} /> Concluídas</label>
+  </div>
+
+  {#if store.error}
+    <div class="ag-empty warn" role="alert">{store.error}</div>
+  {:else if !store.items.length && store.loading}
+    <div class="ag-empty">Carregando a agenda…</div>
+  {:else if !visible.length}
+    <div class="ag-empty">Nada com data por aqui. Use <code>📅 2026-12-10</code> numa tarefa, <code>@&#123;2026-12-10&#125;</code> num cartão ou <code>due:</code> no cabeçalho de uma nota.</div>
+  {/if}
+
+  {#each groups as g (g.id)}
+    {#if g.items.length || (dragItem && g.id !== 'overdue')}
+      <section
+        class="ag-sec"
+        class:drop={dropOn === g.id}
+        data-section={g.id}
+        aria-label={g.label}
+        ondragover={(e) => onDragOver(e, g.id)}
+        ondragleave={() => dropOn === g.id && (dropOn = null)}
+        ondrop={(e) => onDrop(e, g.id)}
+      >
+        <button type="button" class="ag-sec-head" class:overdue={g.id === 'overdue'} aria-expanded={!collapsed.has(g.id)} onclick={() => toggleSection(g.id)}>
+          <span class="chev" aria-hidden="true">{collapsed.has(g.id) ? '▸' : '▾'}</span>
+          <span class="name">{g.label}</span>
+          <span class="count">{g.items.length}</span>
+        </button>
+        {#if !collapsed.has(g.id)}
+          <ul class="ag-list">
+            {#each g.items as it (it.note + '|' + it.order + '|' + it.kind)}
+              {@const i = rowIndex(it)}
+              <li
+                class="ag-item"
+                class:done={it.done}
+                class:dragging={dragItem === it}
+                aria-current={i === cursor ? 'true' : undefined}
+                draggable={!readOnly}
+                ondragstart={(e) => onDragStart(e, it)}
+                ondragend={() => { dragItem = null; dropOn = null; }}
+                data-testid="agenda-item"
+              >
+                {#if it.kind === 'task' || it.kind === 'card' || it.kind === 'note'}
+                  <button
+                    type="button"
+                    class="ag-check"
+                    class:on={it.done}
+                    role="checkbox"
+                    aria-checked={it.done}
+                    aria-label={it.done ? 'Reabrir' : 'Concluir'}
+                    disabled={readOnly}
+                    onclick={() => { cursor = i; void toggle(it); }}
+                  ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+                {:else}
+                  <span class="ag-kind" title="Nó do canvas" aria-hidden="true">◇</span>
+                {/if}
+                <div class="ag-main">
+                  <button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button>
+                  <div class="ag-meta">
+                    {#if it.date}
+                      <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">
+                        {dayLabel(store.today, it.date)}{#if it.end && it.end !== it.date} – {dayLabel(store.today, it.end)}{/if}{#if it.time} · {it.time}{/if}
+                      </button>
+                    {:else}
+                      <button type="button" class="ag-chip ag-when ghost" onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Dar uma data (r)">+ data</button>
+                    {/if}
+                    {#if it.remind}<span class="ag-chip" title="Lembrete {it.remind}">🔔 {it.remind.length >= 16 ? it.remind.slice(11) : '09:00'}</span>{/if}
+                    {#if it.recurrence}<span class="ag-chip" title="Repete: {it.recurrence}">🔁</span>{/if}
+                    {#if it.priority}<span class="ag-chip prio prio-{it.priority}">{prioLabel(it.priority)}</span>{/if}
+                    {#each it.tags ?? [] as t (t)}<span class="ag-chip tag">#{t}</span>{/each}
+                    {#each it.assignees ?? [] as p (p)}<span class="ag-chip person">@{p}</span>{/each}
+                    {#if it.board}<span class="ag-chip lane">{it.board}{#if it.lane} › {it.lane}{/if}</span>{/if}
+                    <span class="ag-crumb" title={it.note}>{crumb(it)}</span>
+                  </div>
+                </div>
+                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={() => open(it, true)} aria-label="Abrir ao lado" title="Abrir ao lado (v)">⇥</button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {/if}
+  {/each}
+  {#if store.truncated}<p class="ag-empty">Mostrando os primeiros 2000 itens.</p>{/if}
+
+  {#if picker}
+    <div class="ag-picker" style="top: {picker.top}px; left: {picker.left}px">
+      <DatePicker value={picker.item.date ?? null} today={store.today} onpick={(d) => picker && void reschedule(picker.item, d)} onclose={() => { picker = null; root?.focus({ preventScroll: true }); }} />
+    </div>
+  {/if}
+</div>
+
+<style>
+  .ag { position: relative; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-6); outline: none; min-height: 0; }
+  .ag-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+  .ag-filters select { height: 28px; padding: 0 8px; font-size: var(--text-sm); width: auto; }
+  .ag-done { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-sm); color: var(--ink-2); }
+  .ag-empty { color: var(--ink-3); font-size: var(--text-sm); padding: var(--sp-4) 0; }
+  .ag-empty.warn { color: var(--color-warning); }
+  .ag-sec { border-radius: var(--radius); transition: background var(--dur-2) var(--ease); }
+  .ag-sec.drop { background: var(--accent-wash); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+  .ag-sec-head {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    background: none; border: 0; padding: 4px 2px; cursor: pointer;
+    color: var(--ink-2); font: inherit; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); font-weight: 600;
+  }
+  .ag-sec-head.overdue { color: var(--color-error); }
+  .ag-sec-head .count { color: var(--ink-3); font-weight: 500; }
+  .ag-sec-head .chev { width: 10px; color: var(--ink-3); }
+  .ag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .ag-item {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 7px 8px; border-radius: var(--radius-sm);
+    transition: background var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
+  }
+  .ag-item:hover { background: var(--tint-hover); }
+  .ag-item[aria-current='true'] { background: var(--tint-active); box-shadow: inset 2px 0 0 var(--accent); }
+  .ag-item.dragging { opacity: 0.45; }
+  .ag-item.done .ag-title { color: var(--ink-3); text-decoration: line-through; }
+  .ag-check {
+    flex: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%;
+    border: 1.5px solid var(--hairline-strong); background: transparent; color: transparent;
+    display: grid; place-items: center; cursor: pointer; padding: 0;
+    transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-tap) var(--ease);
+  }
+  .ag-check:hover:not(:disabled) { border-color: var(--accent); }
+  .ag-check:active:not(:disabled) { transform: scale(0.85); }
+  .ag-check.on { background: var(--color-success); border-color: var(--color-success); color: var(--surface-0); }
+  .ag-kind { flex: none; width: 16px; text-align: center; color: var(--ink-3); margin-top: 1px; }
+  .ag-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .ag-title { all: unset; cursor: pointer; color: var(--color-text); font-size: var(--text-md); line-height: 1.35; overflow-wrap: anywhere; }
+  .ag-title:hover { color: var(--accent-ink); }
+  .ag-title:focus-visible { box-shadow: var(--focus-ring); border-radius: 3px; }
+  .ag-title :global(code) { font-family: var(--font-mono); font-size: 0.9em; }
+  .ag-title :global(.dl) { color: var(--accent-ink); }
+  .ag-meta { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: var(--text-xs); color: var(--ink-3); }
+  .ag-chip {
+    display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px;
+    border-radius: 999px; background: var(--tint-hover); color: var(--ink-2); border: 0; font: inherit; font-size: var(--text-xs);
+  }
+  button.ag-chip { cursor: pointer; }
+  button.ag-chip:hover { background: var(--tint-active); color: var(--color-text); }
+  .ag-chip.ghost { background: transparent; border: 1px dashed var(--hairline-strong); }
+  .ag-chip.overdue { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); font-weight: 600; }
+  .ag-chip.tag { color: var(--md-tag, var(--color-primary)); background: color-mix(in srgb, var(--md-tag, var(--color-primary)) 12%, transparent); }
+  .ag-chip.prio { background: transparent; font-weight: 700; }
+  .ag-chip.prio-p1 { color: var(--color-error); }
+  .ag-chip.prio-p2 { color: var(--color-warning); }
+  .ag-chip.prio-p3 { color: var(--color-info); }
+  .ag-crumb { margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
+  .ag-split { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+  .ag-item:hover .ag-split, .ag-item[aria-current='true'] .ag-split, .ag-split:focus-visible { opacity: 1; }
+  .ag-picker { position: absolute; z-index: 30; }
+  .ag-picker :global(.dp) { position: static; }
+</style>

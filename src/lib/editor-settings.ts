@@ -97,6 +97,9 @@ export interface EditorSettings {
    *  (links contract §2). `markdown` (default) = `[Título](<caminho.md#x>)`
    *  relative to the linking note; `wiki` = `[[shortest/unambiguous]]`. */
   linkFormat: LinkFormat;
+  /** "Lembretes" (SPEC-DATES, web): while a tab is open, due reminders
+   *  show a toast (and a system notification once allowed). */
+  reminders: boolean;
 }
 
 export type LinkFormat = 'markdown' | 'wiki';
@@ -157,6 +160,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   suggestClosers: true,
   hrStyle: 'line',
   linkFormat: 'markdown',
+  reminders: true,
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -267,6 +271,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     paneNav: bool(o.paneNav, d.paneNav),
     previewCursorSync: bool(o.previewCursorSync, d.previewCursorSync),
     hoverPreview: bool(o.hoverPreview, d.hoverPreview),
+    reminders: bool(o.reminders, d.reminders),
     readingWidth: (READING_WIDTHS as readonly unknown[]).includes(o.readingWidth) ? (o.readingWidth as ReadingWidth) : d.readingWidth,
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,
     suggestSource: bool(o.suggestSource, d.suggestSource),

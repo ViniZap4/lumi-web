@@ -158,7 +158,7 @@ export class CommandController {
     const ws = this.ws;
     return !!(
       uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
-      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog
+      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog || ws.dates
     );
   }
 
@@ -528,6 +528,19 @@ export class CommandController {
   runExLine = (line: string): boolean => {
     if (/^\s*zen\s*$/.test(line)) {
       zen.toggle();
+      return true;
+    }
+    // SPEC-DATES: :agenda, :calendario, :hoje
+    if (/^\s*agenda\s*$/.test(line)) {
+      this.ws.dates = 'agenda';
+      return true;
+    }
+    if (/^\s*calend[aá]rio\s*$/.test(line)) {
+      this.ws.dates = 'calendar';
+      return true;
+    }
+    if (/^\s*(hoje|today|daily)\s*$/.test(line)) {
+      void this.ws.openToday();
       return true;
     }
     const lk = /^\s*links?\b\s*(.*)$/.exec(line);

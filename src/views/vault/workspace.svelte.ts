@@ -70,6 +70,8 @@ export class Workspace {
   showSettings = $state(false);
   /** Tab the book settings open on (e.g. 'ai' from the AI banner). */
   settingsTab = $state<string | null>(null);
+  /** The dates sheet (SPEC-DATES): Agenda or Calendário over the stage. */
+  dates = $state<'agenda' | 'calendar' | null>(null);
   homeIndex = $state(-1);
   readonly noteHistory = new NoteHistory();
 
@@ -137,6 +139,21 @@ export class Workspace {
     this.links = new LinksController(this);
     this.explorer = new ExplorerController(this);
     this.cmd = new CommandController(this);
+  }
+
+  /** Today's daily note (`Space d h`, `Space n d`, :hoje): daily.open
+   *  through the executor, created from the book template on demand. */
+  async openToday(date?: string): Promise<void> {
+    const vid = vaults.selectedID;
+    if (!vid) return;
+    if (this.readOnlyBook) return this.flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    const { openDaily } = await import('../../lib/dates/agenda.svelte.ts');
+    const { todayLocal } = await import('../../lib/dates/when.ts');
+    const r = await openDaily(vid, date ?? todayLocal());
+    if ('error' in r) return this.flash(r.error, 'warn');
+    this.dates = null;
+    if (r.created) this.flash('Nota do dia criada.');
+    this.openNote(r.id);
   }
 
   /** Short notices slide in as stacked toasts (lib/toasts). */

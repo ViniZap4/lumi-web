@@ -24,13 +24,15 @@
   const AITab = lazyComponent(() => import('./vault-settings/AITab.svelte'));
   // Calendário (SPEC-DATES §5, §6) loads when opened.
   const CalendarTab = lazyComponent(() => import('./vault-settings/CalendarTab.svelte'));
+  // Pastas (SPEC-TEMPLATES §3: templates folder, folder rules) loads when opened.
+  const FoldersTab = lazyComponent(() => import('./vault-settings/FoldersTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
 
-  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar';
+  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar'];
+  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders'];
   let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'members')));
 
   const s = new VaultSettingsController();
@@ -45,6 +47,7 @@
       case 'federation': return `Federation (${federation.federations.length})`;
       case 'ai': return 'IA';
       case 'calendar': return 'Calendário';
+      case 'folders': return 'Pastas';
     }
   };
 
@@ -64,7 +67,7 @@
 
   // ---- keyboard ---------------------------------------------------------
   // Esc / q (outside text fields) closes the topmost layer (a confirm,
-  // an inline form, then the modal). ←/→ or [ ] or 1–7 switch tabs;
+  // an inline form, then the modal). ←/→ or [ ] or 1–8 switch tabs;
   // j/k/gg/G walk the rows of the current tab, Enter/l enters a row
   // (focuses its first control); Tab cycles inside the dialog.
   let panelEl = $state<HTMLElement | null>(null);
@@ -101,7 +104,7 @@
       void selectTab(TABS[(i - 1 + TABS.length) % TABS.length]);
       return;
     }
-    if (/^[1-7]$/.test(e.key)) {
+    if (/^[1-8]$/.test(e.key)) {
       e.preventDefault();
       void selectTab(TABS[Number(e.key) - 1]);
       return;
@@ -183,6 +186,8 @@
       <AITab.current {s} />
     {:else if tab === 'calendar' && CalendarTab.current}
       <CalendarTab.current {s} />
+    {:else if tab === 'folders' && FoldersTab.current}
+      <FoldersTab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

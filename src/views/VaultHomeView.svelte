@@ -46,6 +46,7 @@
   const HoverCard = lazyComponent(loadHoverCard);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const DatesSheet = lazyComponent(() => import('../components/dates/DatesSheet.svelte'));
+  const TemplateDialog = lazyComponent(() => import('../components/TemplateDialog.svelte'));
 
   const ws = provideWorkspace(new Workspace());
   ws.install();
@@ -211,6 +212,12 @@
 
   {#if ws.links.dialog && LinksDialog.current}
     <LinksDialog.current dialog={ws.links.dialog} onclose={ws.links.close} />
+  {/if}
+
+  {#if ws.templates.dialog && TemplateDialog.current}
+    {#key ws.templates.dialog}
+      <TemplateDialog.current state={ws.templates.dialog} onpick={ws.templates.pick} onclose={ws.templates.close} />
+    {/key}
   {/if}
 
   {#if ws.dates && vaults.selectedID && DatesSheet.current}

@@ -59,6 +59,9 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },
     { id: 'calendar-settings', title: 'Ajustes do calendário (nota do dia, assinaturas)', group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => { ws.settingsTab = 'calendar'; ws.showSettings = true; } },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
+    ...(ws.readOnlyBook
+      ? []
+      : [{ id: 'new-from-template', title: 'Nova nota a partir de modelo…', keys: '␣nt', leader: 'nt', group: 'modelo template criar create nova nota new obsidian templates', run: () => ws.templates.beginNew() }]),
     { id: 'new-folder', title: 'New folder…', keys: 'a dir/', group: 'create directory', run: ex.beginNewFolder },
     ...(ws.pane === 'note'
       ? [
@@ -73,6 +76,13 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'live', title: s.editMode === 'live' ? 'Switch to Source mode' : 'Switch to Live Preview', keys: '⌘⇧E', group: 'editor', run: () => editorSettings.toggleEditMode() },
     ...(ed.mode
       ? [
+          ...(ws.readOnlyBook
+            ? []
+            : [
+                { id: 'insert-template', title: 'Inserir modelo…', keys: '␣it', leader: 'it', group: 'modelo template inserir insert cursor obsidian templates', run: ws.templates.beginInsert },
+                { id: 'task-promote', title: 'Transformar tarefa em nota', keys: '␣tn', leader: 'tn', group: 'tarefa task nota note promover promote lembrete reminder transformar', run: () => void ws.templates.promoteAtCursor() },
+                { id: 'task-toggle', title: 'Marcar / desmarcar tarefa', keys: '␣tt', leader: 'tt', group: 'tarefa task toggle concluir check done', run: () => void ws.templates.toggleAtCursor() },
+              ]),
           { id: 'copy-heading-link', title: 'Copiar link para este título', keys: 'Space y h', group: 'link heading section copy wikilink transclusion', run: () => void ed.editorRef?.run('copylink:heading') },
           { id: 'copy-block-link', title: 'Copiar link para este bloco', keys: 'Space y b', group: 'link block id copy wikilink transclusion ^', run: () => void ed.editorRef?.run('copylink:block') },
         ]
@@ -107,6 +117,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'legend', title: s.legend ? 'Hide command legend' : 'Show command legend', group: 'view keys hints', run: () => editorSettings.update({ legend: !editorSettings.value.legend }) },
     { id: 'keys', title: 'Keyboard shortcuts', keys: '?', group: 'help', run: () => (uiState.helpOpen = true) },
     { id: 'book-settings', title: 'Book settings (members, roles)', group: 'vault admin', run: () => (ws.showSettings = true) },
+    { id: 'folder-settings', title: 'Pastas e modelos (regras de pasta)', group: 'pastas folders regras rules modelos templates configurações livro', run: () => { ws.settingsTab = 'folders'; ws.showSettings = true; } },
     { id: 'new-book', title: 'New book…', group: 'create vault', run: () => (uiState.createBookOpen = true) },
   ];
 }

@@ -6,7 +6,7 @@ import { installYankFlash } from './yank-flash.ts';
 import { installVimUndo } from './editor-undo.ts';
 import { motionAllowed } from './motion.ts';
 import { zen } from './zen.svelte.ts';
-import { openCmdline } from './cmdline.ts';
+import { openCmdline, runShellCommand } from './cmdline.ts';
 import { runTableCommandLazy } from './table-keys.ts';
 import { parseTableEx } from './table-commands.ts';
 import type { EditorView } from '@codemirror/view';
@@ -80,6 +80,10 @@ export function registerVimEx(): void {
   Vim.defineEx('zen', 'zen', () => zen.toggle());
   // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.
   Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });
+  // :lumirun <palette id> (the `<leader>nt` / `it` / `tn` / `tt` maps).
+  Vim.defineEx('lumirun', 'lumirun', (cm: unknown, p: ExParams) => {
+    if (!runShellCommand(argOf(p))) notify(cm, 'comando indisponível aqui');
+  });
   // :table <command> [arg] (and the `<leader>|…` maps, SPEC-KEYMAP
   // §4.2): rows, columns, alignment, sort and format of the table under
   // the cursor; nothing outside a table.

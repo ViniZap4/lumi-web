@@ -44,6 +44,7 @@ import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
 import { HoverController } from './hover.svelte.ts';
 import { LinksController } from './links.svelte.ts';
+import { TemplatesController } from './templates.svelte.ts';
 import { ExplorerController } from './explorer.svelte.ts';
 import { CommandController } from './commands.svelte.ts';
 
@@ -80,6 +81,7 @@ export class Workspace {
   readonly panes: PanesController;
   readonly hover: HoverController;
   readonly links: LinksController;
+  readonly templates: TemplatesController;
   readonly explorer: ExplorerController;
   readonly cmd: CommandController;
 
@@ -137,6 +139,7 @@ export class Workspace {
     this.panes = new PanesController(this);
     this.hover = new HoverController(this);
     this.links = new LinksController(this);
+    this.templates = new TemplatesController(this);
     this.explorer = new ExplorerController(this);
     this.cmd = new CommandController(this);
   }
@@ -196,6 +199,7 @@ export class Workspace {
     this.edit.install();
     this.panes.install();
     this.cmd.install();
+    this.templates.install();
   }
 
   /** The shell unmounts (e.g. logout while an editor is open). */
@@ -621,10 +625,44 @@ export class Workspace {
         if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
         return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
-      case 'missing': this.flash(`nenhuma nota em ${t.path}`, 'warn'); return;
+      case 'missing': this.offerCreate(t.path, fromPath, wiki, where, leaf); return;
       case 'unsafe': this.flash('link não seguido (esquema não suportado)', 'warn'); return;
       case 'anchor': return;
     }
+  }
+
+  /** A link to a missing note: the toast offers "Criar nota" — note.create
+   *  on the executor, so the folder's rule names and fills it
+   *  (SPEC-TEMPLATES §3). A bare wikilink name lands beside the note it
+   *  was written in. */
+  private offerCreate(target: string, fromPath: string, wiki: boolean, where: OpenWhere, leaf: string): void {
+    const vid = vaults.selectedID;
+    let p = target.split('|')[0].split('#')[0].trim().replace(/^\/+/, '').replace(/\.md$/i, '');
+    if (!vid || !p || this.readOnlyBook || /(^|\/)\.\.?(\/|$)/.test(p)) {
+      this.flash(`nenhuma nota em ${target}`, 'warn');
+      return;
+    }
+    if (wiki && !p.includes('/')) {
+      const dir = dirOf(normalizePath(fromPath));
+      if (dir) p = dir + '/' + p;
+    }
+    const path = p;
+    toasts.push(`nenhuma nota em ${path}`, 'warn', 6000, {
+      label: 'Criar nota',
+      run: () =>
+        void (async () => {
+          const L = await import('../../lib/templates/templates.ts');
+          try {
+            const c = await L.createNote(vid, { path });
+            await notes.refresh();
+            const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id;
+            if (id && vaults.selectedID === vid) this.openIn(id, where, leaf);
+            this.flash(c.rule != null ? `Nota criada em ${c.path} (regra da pasta ${c.rule || 'raiz'}).` : `Nota criada: ${c.path}`);
+          } catch (e) {
+            this.flash(L.opMessage(e, 'Não foi possível criar a nota.'), 'warn');
+          }
+        })(),
+    });
   }
 
   /** Link clicks in rendered markdown: plain click = this pane,

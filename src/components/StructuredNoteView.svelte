@@ -237,8 +237,12 @@
     const path = notes.list.find((x) => x.id === noteID)?.path;
     if (!addr || !path) return 'O cartão mudou: tente de novo.';
     const { at: _at, ...wire } = addr;
+    // Template choice (SPEC-TEMPLATES §4.6): "Padrão da pasta" = the rule.
+    const { chooseTemplate } = await import('../lib/templates/chooser.ts');
+    const tpl = await chooseTemplate('Promover cartão a nota');
+    if (tpl === undefined) return null;
     try {
-      const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire } }], { linkStyle: editorSettings.value.linkFormat });
+      const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire, ...(tpl ? { template: tpl.path } : {}) } }], { linkStyle: editorSettings.value.linkFormat });
       const res = r.results[0];
       return res && !res.ok ? (res.error?.message_pt ?? 'Não foi possível promover o cartão.') : null;
     } catch (e) {

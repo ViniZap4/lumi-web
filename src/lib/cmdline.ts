@@ -33,9 +33,26 @@ export function openLeader(keys: string): boolean {
 }
 
 /** First keys of the leader tree the editor's Space chord hands to the
- *  palette (SPEC-KEYMAP §3.1: `Space n n|c|k` new note / canvas / board,
- *  `Space g h` Início). */
-export const LEADER_FIRST_KEYS: ReadonlySet<string> = new Set(['n', 'g']);
+ *  palette (SPEC-KEYMAP §3.1: `Space n n|c|k|t` new note / canvas /
+ *  board / from a template, `Space g h` Início, `Space i t` insert a
+ *  template, `Space t n|t` task → note / toggle). */
+export const LEADER_FIRST_KEYS: ReadonlySet<string> = new Set(['n', 'g', 'i', 't']);
+
+let runner: ((id: string) => boolean) | null = null;
+
+/** The shell registers how a palette command runs by id (`:lumirun`). */
+export function setCommandRunner(fn: (id: string) => boolean): () => void {
+  runner = fn;
+  return () => {
+    if (runner === fn) runner = null;
+  };
+}
+
+/** Runs the shell's palette command `id` (vim leader maps); false when
+ *  no shell is mounted or the command is not available here. */
+export function runShellCommand(id: string): boolean {
+  return runner ? runner(id) : false;
+}
 
 /**
  * The editor's `Space ;` chord while the vim leader is not Space (the

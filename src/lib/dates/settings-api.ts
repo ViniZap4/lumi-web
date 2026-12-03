@@ -1,5 +1,5 @@
 // Book date settings and calendar feed tokens (SPEC-DATES §5, §6.1):
-//   GET/PATCH /api/vaults/:vault/settings   {timezone, daily:{folder, format, template}}
+//   GET/PATCH /api/vaults/:vault/settings   {timezone, daily:{folder, format, template}, templates:{folder}, rules}
 //   GET/POST  /api/calendars, DELETE /api/calendars/:id   (lpc_ tokens, sessions only)
 // The secret of a new token comes back once; it is never stored here.
 
@@ -11,9 +11,21 @@ export interface DailySettings {
   template?: string;
 }
 
+/** A folder rule (SPEC-TEMPLATES §3). */
+export interface FolderRuleSetting {
+  folder: string;
+  template?: string;
+  name?: string;
+  kind?: 'note' | 'board' | 'canvas' | '';
+  promote_target?: boolean;
+}
+
 export interface BookSettings {
   timezone: string;
   daily: DailySettings;
+  /** SPEC-TEMPLATES §3 (lumi-ops 1.4.0; absent on older servers). */
+  templates?: { folder: string };
+  rules?: FolderRuleSetting[];
 }
 
 export interface CalendarToken {

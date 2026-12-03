@@ -29,8 +29,16 @@
     onday?: (date: string) => void;
     onmove?: (item: AgendaItem, date: string, time?: string) => void;
     onopen?: (item: AgendaItem, split: boolean) => void;
+    /** Right click on an item: the item menu (… Transformar em nota). */
+    onmenu?: (item: AgendaItem, x: number, y: number) => void;
   }
-  const { items, today, anchor, mode, readOnly = false, dailyDays, daily = true, onanchor, onmode, onday, onmove, onopen }: Props = $props();
+  const { items, today, anchor, mode, readOnly = false, dailyDays, daily = true, onanchor, onmode, onday, onmove, onopen, onmenu }: Props = $props();
+  function ctx(e: MouseEvent, it: AgendaItem): void {
+    if (!onmenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onmenu(it, e.clientX, e.clientY);
+  }
 
   const days = $derived(mode === 'month' ? monthGrid(anchor) : Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i)));
   const first = $derived(days[0]);
@@ -199,7 +207,7 @@
                   ondragend={() => { drag = null; over = null; }}
                   onclick={(e) => { e.stopPropagation(); onopen?.(it, e.metaKey || e.ctrlKey); }}
                   title="{it.title}{it.time ? ' · ' + it.time : ''}{it.lane ? ' · ' + it.lane : ''}"
-                  data-testid="calendar-item"
+                  oncontextmenu={(e) => ctx(e, it)} data-testid="calendar-item"
                 >
                   <span class="g" aria-hidden="true">{glyph(it)}</span>
                   {#if it.time}<span class="t">{it.time}</span>{/if}
@@ -232,7 +240,7 @@
         {#each days as d (d)}
           <div class="wk-cell" class:over={over === d} ondragover={(e) => dragOver(e, d)} ondrop={(e) => drop(e, d)} role="list" data-day={d}>
             {#each alldayOf(d) as it (it.note + it.order + it.kind)}
-              <button type="button" class="cal-it kind-{it.kind}" class:done={it.done} class:overdue={it.overdue} style="--tint: {tint(it)}" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title={it.title} data-testid="calendar-item">
+              <button type="button" class="cal-it kind-{it.kind}" class:done={it.done} class:overdue={it.overdue} style="--tint: {tint(it)}" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title={it.title} oncontextmenu={(e) => ctx(e, it)} data-testid="calendar-item">
                 <span class="g" aria-hidden="true">{glyph(it)}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell">🔔</span>{/if}
               </button>
             {/each}
@@ -248,7 +256,7 @@
                 <div class="wk-slot" class:over={over === d + h} ondragover={(e) => dragOver(e, d + h)} ondrop={(e) => drop(e, d, hh(h))} role="presentation"></div>
               {/each}
               {#each timedOf(d) as it (it.note + it.order + it.kind)}
-                <button type="button" class="wk-ev cal-it kind-{it.kind}" class:done={it.done} style="--tint: {tint(it)}; top: {top(it.time!)}px" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title="{it.time} · {it.title}" data-testid="calendar-item">
+                <button type="button" class="wk-ev cal-it kind-{it.kind}" class:done={it.done} style="--tint: {tint(it)}; top: {top(it.time!)}px" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title="{it.time} · {it.title}" oncontextmenu={(e) => ctx(e, it)} data-testid="calendar-item">
                   <span class="t">{it.time}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell">🔔</span>{/if}
                 </button>
               {/each}

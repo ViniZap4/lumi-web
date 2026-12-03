@@ -7,14 +7,14 @@
   //   Hoje        today + overdue across all books (agenda.read per book,
   //               bounded concurrency, cached; sections fill in)
   //   Recentes    the last notes opened on this device (local only);
-  //               `f` narrows them to one book
+  //               `b` narrows them to one book
   //   Livros      the focused book large on the left (state, notes,
   //               account, its recents), a dense list on the right;
   //               open → the book's own opening rule (SPEC-PARTE2 §2)
   // Keys: the explorer's motions (lib/shell-keymap 'list' context +
   // lib/list-motion): j/k with counts, gg/G, ⌃d/⌃u, / filter with n/N,
   // h back (clears a filter), l/Enter open, o open in a split, Tab /
-  // Shift-Tab sections, x concludes a Hoje item, f cycles the Recentes
+  // Shift-Tab sections, x concludes a Hoje item, b cycles the Recentes
   // book, gb Livros, g1–g9 open a book, r refreshes, Space the palette.
   // Own lazy chunk (App.svelte).
   import { onDestroy, onMount, tick, untrack } from 'svelte';
@@ -111,7 +111,7 @@
   const hoje = $derived(agg.rows.slice(0, TODAY_SHOWN));
   const hojeMore = $derived(Math.max(0, agg.rows.length - TODAY_SHOWN));
 
-  // ---- Recentes (every account; `f` narrows them to one book) -------------------
+  // ---- Recentes (every account; `b` narrows them to one book) -------------------
   let allRecents = $state.raw<RecentRow[]>(loadRecentRows());
   $effect(() => {
     void books.list.length;
@@ -121,7 +121,7 @@
   const bookName = (vault: string) => books.bookForVault(vault)?.name ?? '';
   const isOf = (r: RecentRow, b: Book) => r.vault === b.vault_id && r.account === books.accountKeyOf(b);
   const recentsOf = (b: Book, n = RECENTS_SHOWN) => recentsOfBook(allRecents, b.vault_id, books.accountKeyOf(b), n);
-  /** Books `f` cycles through: the ones with something to show. */
+  /** Books `b` cycles through: the ones with something to show. */
   const recentBookIDs = $derived(order.filter((b) => allRecents.some((r) => isOf(r, b))).map((b) => b.id));
   let recentsBookID = $state<string | null>(null);
   const recentsBook = $derived(recentsBookID ? (books.list.find((b) => b.id === recentsBookID) ?? null) : null);
@@ -318,7 +318,7 @@
     { id: 'new', title: 'Nova nota…', keys: '␣nn', leader: 'nn', group: 'create nova nota', run: () => inBook('new') },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário hoje', run: () => inBook('today') },
     ...order.map((b, i) => ({ id: 'book:' + b.id, title: `Abrir livro: ${b.name}`, keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
-    { id: 'recents-filter', title: 'Recentes: próximo livro', keys: 'f', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
+    { id: 'recents-filter', title: 'Recentes: próximo livro', keys: 'b', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
     { id: 'manage', title: 'Gerenciar livros e contas', group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
     { id: 'new-book', title: 'Novo livro…', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
     { id: 'add-server', title: 'Adicionar servidor…', group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
@@ -427,7 +427,7 @@
     { keys: 'Tab', label: 'seção' },
     { keys: '/', label: 'filtrar' },
     { keys: 'x', label: 'concluir' },
-    { keys: 'f', label: 'recentes por livro' },
+    { keys: 'b', label: 'recentes por livro' },
     { keys: 'o', label: 'abrir em divisão' },
     { keys: 'gb', label: 'livros' },
     { keys: '␣', label: 'comandos' },
@@ -573,8 +573,8 @@
           <div class="sec-head">
             <h2 id="h-rec">Recentes</h2>
             {#if recentBookIDs.length > 0 || recentsBookID}
-              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title="f: próximo livro" data-testid="home-recents-filter">
-                {recentsBook ? recentsBook.name : 'Todos os livros'} <kbd>f</kbd>
+              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title="b: próximo livro" data-testid="home-recents-filter">
+                {recentsBook ? recentsBook.name : 'Todos os livros'} <kbd>b</kbd>
               </button>
             {/if}
           </div>

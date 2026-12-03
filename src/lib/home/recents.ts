@@ -90,7 +90,7 @@ export function recentsOfBook(rows: readonly RecentRow[], vault: string, account
   return out;
 }
 
-/** The Recentes filter's next value (`f`): "Todos os livros" (null) →
+/** The Recentes filter's next value (`b`): "Todos os livros" (null) →
  *  each book id in `ids` → back to null. `dir` -1 walks backwards. An id
  *  no longer in `ids` restarts the cycle. */
 export function cycleFilter(ids: readonly string[], cur: string | null, dir: 1 | -1 = 1): string | null {

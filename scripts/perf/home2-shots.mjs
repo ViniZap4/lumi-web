@@ -1,5 +1,5 @@
 // Screenshots of HOME2 (owner 2026-12-03): Início with the Livros shelf
-// (focused book large, dense list), Recentes per book (`f`), the `/`
+// (focused book large, dense list), Recentes per book (`b`), the `/`
 // filter, the empty book's quiet backdrop under the explorer, Esc back to
 // Início, and the restyled books level (`gb`, `/`). Wide and 390 px,
 // dark and light.
@@ -54,11 +54,11 @@ for (const scheme of ['dark', 'light']) {
 
   // Recentes narrowed to one book (f), then the / filter.
   await page.keyboard.type('gg');
-  await page.keyboard.press('f');
+  await page.keyboard.press('b');
   await page.waitForTimeout(200);
   await page.evaluate(() => document.querySelector('main')?.scrollTo(0, 0));
   await page.waitForTimeout(200);
-  await shot(page, `inicio-recentes-f-${scheme}`);
+  await shot(page, `inicio-recentes-b-${scheme}`);
   await page.keyboard.press('Escape');
   await page.keyboard.press('/');
   await page.keyboard.type('mapa');

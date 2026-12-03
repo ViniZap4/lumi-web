@@ -81,7 +81,7 @@ describe('Recentes per book (HOME2)', () => {
     expect(recentsOfBook(rows, 'v9', A)).toEqual([]);
   });
 
-  it('f cycles Todos os livros → each book → Todos', () => {
+  it('b cycles Todos os livros → each book → Todos', () => {
     expect(cycleFilter(['a', 'b'], null)).toBe('a');
     expect(cycleFilter(['a', 'b'], 'a')).toBe('b');
     expect(cycleFilter(['a', 'b'], 'b')).toBeNull();

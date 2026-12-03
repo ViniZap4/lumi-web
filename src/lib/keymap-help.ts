@@ -64,7 +64,7 @@ export const KEYMAP: readonly KeymapSection[] = [
       ['o', 'abrir a nota em divisão, ao lado da nota do livro'],
       ['/  n N  Esc  h', 'filtrar as três seções, resultados, limpar'],
       ['x', 'concluir o item de Hoje'],
-      ['f', 'Recentes: todos os livros → um livro → …'],
+      ['b', 'Recentes: todos os livros → um livro → …'],
       ['gb  g1–9', 'seção Livros, abrir o livro n'],
       ['r', 'atualizar'],
     ],

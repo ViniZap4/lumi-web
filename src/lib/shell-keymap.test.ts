@@ -135,6 +135,6 @@ describe('ShellKeymap leader (Modo zen)', () => {
     expect(feed('q', 'list')).toEqual({ kind: 'clearOrBack' });
     expect(seq('gb', 'list').at(-1)).toEqual({ kind: 'picker' });
     expect(seq('g2', 'list').at(-1)).toEqual({ kind: 'book', n: 2 });
-    for (const k of ['x', 'o', 'f', 'r', 'a', 'd', 'u']) expect(feed(k, 'list')).toBeNull();
+    for (const k of ['x', 'o', 'b', 'r', 'a', 'd', 'u']) expect(feed(k, 'list')).toBeNull();
   });
 });

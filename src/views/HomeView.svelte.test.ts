@@ -178,20 +178,20 @@ describe('Início', () => {
     expect(cursorText()).toContain('Pagar conta');
   });
 
-  it('f narrows Recentes to one book and back; Livros shows the focused book large with its recents', async () => {
+  it('b narrows Recentes to one book and back; Livros shows the focused book large with its recents', async () => {
     const recentTitles = () => [...target.querySelectorAll('[data-testid=home-recent]')].map((e) => e.querySelector('.row-title')?.textContent);
     expect(recentTitles()).toEqual(['Mapa', 'Ideias']);
-    key('f');
+    key('b');
     await settle();
     expect(target.querySelector('[data-testid=home-recents-filter]')?.textContent).toContain('A');
     expect(recentTitles()).toEqual(['Ideias']);
-    key('f');
+    key('b');
     await settle();
     expect(recentTitles()).toEqual(['Mapa']);
-    key('f');
+    key('b');
     await settle();
     expect(recentTitles()).toEqual(['Mapa', 'Ideias']);
-    key('f');
+    key('b');
     await settle();
     key('Escape');
     await settle();

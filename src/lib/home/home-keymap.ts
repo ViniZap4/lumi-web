@@ -13,7 +13,7 @@ export type HomeAction =
   | { kind: 'toggle' }
   /** `o`: open the note in a split. */
   | { kind: 'split' }
-  /** `f`: Recentes → the next book (or all). */
+  /** `b`: Recentes → the next book (or all). */
   | { kind: 'recentsBook' };
 
 export class HomeKeymap {
@@ -42,7 +42,7 @@ export class HomeKeymap {
     switch (e.key) {
       case 'x': return { kind: 'toggle' };
       case 'o': return { kind: 'split' };
-      case 'f': return { kind: 'recentsBook' };
+      case 'b': return { kind: 'recentsBook' };
       case 'r': return { kind: 'refresh' };
       default: return null;
     }

@@ -15,15 +15,16 @@
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
-  import { flip } from 'svelte/animate';
   import { tick, type Component, type Snippet } from 'svelte';
+  import type { AnimationConfig } from 'svelte/animate';
   import type { LiveText } from '../../lib/live-text.ts';
   import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
-  import { motionAllowed, animate, SPRING, springEase } from '../../lib/motion.ts';
+  import { motionAllowed, motionLevel, SPRING, springEase } from '../../lib/motion.ts';
+  import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP } from '../../lib/kanban/drag.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
 
   interface Props {
@@ -721,32 +722,42 @@
     }
   }
 
-  // ---- drag and drop (pointer events; animated with FLIP) ------------------
+  // ---- drag and drop (pointer events; ghost off the render path) -----------
   //
   // #21 (owner, 2026-12-02: "ele trava"): a drag must always end. The
-  // old code listened on window without pointer capture and let the
-  // browser start its own text-selection / native drag from the press,
-  // so a release the page never saw (native drag, release outside the
-  // window, a lost capture, a missed pointerup on a trackpad) left the
-  // ghost glued to the screen with the board frozen under it. Now:
-  //   - the press is default-prevented (no selection, no native drag;
-  //     `dragstart` is cancelled too) and the root captures the pointer
-  //     once the drag starts;
-  //   - pointerup, pointercancel, lostpointercapture, window blur, a
-  //     hidden tab and Esc all end it; a move with no button down ends
-  //     it as a drop (the release we missed);
-  //   - every listener hangs off one AbortController, so nothing leaks;
-  //   - the drop slot is measured from layout offsets (not transformed
-  //     rects), so FLIP animations in flight cannot make the slot flicker
-  //     between two places, and it is computed once per frame.
+  // press is default-prevented (no selection, no native drag; `dragstart`
+  // is cancelled too) and the root captures the pointer once the drag
+  // starts; pointerup, pointercancel, lostpointercapture, window blur, a
+  // hidden tab and Esc all end it; a move with no button down ends it as
+  // a drop (the release we missed); every listener hangs off one
+  // AbortController.
+  //
+  // Batch 12-03 (owner: "o drag e drop do web não está muito bom, o
+  // efeito, a responsividade"):
+  //   - the ghost is a plain element (a clone of the card, chips and
+  //     all), never Svelte state: pointermove only stores the point and
+  //     one rAF writes `translate3d` on it, reads before writes, so a
+  //     move re-renders nothing and forces no layout. Its lift (scale
+  //     1.03, lean ≤ 2° by velocity, --elev-3) lives on an inner layer
+  //     whose origin is the grab point, so it tracks the pointer 1:1
+  //     (the old ghost scaled/rotated its own translation and drifted
+  //     tens of px away from the pointer);
+  //   - Svelte re-renders only when the slot changes, and only the lanes
+  //     whose list changed; the slot moves once the ghost's centre passes
+  //     a sibling's resting midpoint by HYSTERESIS px (lib/kanban/drag.ts),
+  //     and siblings make room in ≤ 180 ms;
+  //   - the drop commits at once (one card.move, unchanged), then the
+  //     ghost lands on the real card's box in ≤ 200 ms and hands over
+  //     to it in one frame (the card is hidden until then: no flash);
+  //     a cancel flies back the same way;
+  //   - 4 px start threshold (mouse, pen), a 200 ms long press on touch
+  //     (cards keep touch scrolling); edge auto-scroll in px/s, deeper is
+  //     faster, both axes.
   interface Drag {
     kind: 'card' | 'lane';
     key: string;
-    html: string;
     w: number;
     h: number;
-    ox: number;
-    oy: number;
   }
   interface Press {
     kind: 'card' | 'lane';
@@ -756,23 +767,40 @@
     x0: number;
     y0: number;
     el: HTMLElement;
-    html: string;
     pointerId: number;
-    /** Dragging allowed (Edit, editable, no filter); else a click. */
+    touch: boolean;
+    /** Dragging allowed (movable, no filter); else a click. */
     canDrag: boolean;
     vm: CardVM | null;
+    timer: ReturnType<typeof setTimeout> | null;
   }
+  /** Set once at lift (the card leaves its list, the placeholder shows). */
   let drag = $state<Drag | null>(null);
-  /** Where the ghost is (viewport px) and its lean (deg). */
-  let ghost = $state({ x: 0, y: 0, tilt: 0 });
   /** The drop slot (lane, index in the lane without the dragged item). */
   let dropAt = $state({ lane: 0, index: 0 });
   let press: Press | null = null;
   let dragAbort: AbortController | null = null;
-  let lastPt: { x: number; y: number } | null = null;
   let frameRaf = 0;
-  let tiltTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastFrame = 0;
+  /** Latest pointer (viewport px); the ghost follows it once per frame. */
+  const pt = { x: 0, y: 0 };
+  let leanX = 0;
+  let lean = 0;
+  /** Lean only in "completo" motion (soft and reduced keep it upright). */
+  let leanOn = false;
+  const scrollAcc = { x: 0, y: 0 };
+  /** The ghost: an outer layer that only translates, an inner one that lifts. */
+  let gWrap: HTMLElement | null = null;
+  let gCard: HTMLElement | null = null;
+  /** Grab offset inside the card, and the ghost's containing-block origin. */
+  let gox = 0;
+  let goy = 0;
+  let gOrigin = { x: 0, y: 0 };
+  let landing: (() => void) | null = null;
   const PH = '\u0000placeholder';
+  /** Siblings make room on snappy, compressed to 180 ms while dragging. */
+  const DRAG_FLIP_MS = 180;
+  const LAND_MS = 200;
 
   function isInteractive(t: EventTarget | null): boolean {
     return !!(t as HTMLElement | null)?.closest?.('input, textarea, button, a, select, label, [contenteditable="true"], .md-embed-head');
@@ -780,7 +808,10 @@
 
   function listen(p: Press): void {
     stopListening();
+    settleLanding();
     press = p;
+    pt.x = p.x0;
+    pt.y = p.y0;
     const ac = new AbortController();
     dragAbort = ac;
     const o = { signal: ac.signal };
@@ -791,18 +822,33 @@
     window.addEventListener('keydown', onDragKey, { signal: ac.signal, capture: true });
     document.addEventListener('visibilitychange', cancelDrag, o);
     root?.addEventListener('lostpointercapture', onLostCapture, o);
+    root?.addEventListener('scroll', invalidateGeo, { signal: ac.signal, capture: true, passive: true });
+    window.addEventListener('resize', invalidateGeo, o);
+    if (p.touch && p.canDrag) p.timer = setTimeout(() => press === p && !drag && lift(p), LONG_PRESS_MS);
   }
   function stopListening(): void {
     dragAbort?.abort();
     dragAbort = null;
+    if (press?.timer) clearTimeout(press.timer);
     if (frameRaf) cancelAnimationFrame(frameRaf);
     frameRaf = 0;
-    if (tiltTimer) clearTimeout(tiltTimer);
-    tiltTimer = null;
   }
   $effect(() => () => {
     stopListening();
     press = null;
+    settleLanding();
+    removeGhost();
+  });
+  // A touch drag owns the finger: no page scroll under it (the card's
+  // touch-action keeps panning possible until the long press fires).
+  $effect(() => {
+    const el = root;
+    if (!el) return;
+    const stop = (e: TouchEvent) => {
+      if (drag && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => el.removeEventListener('touchmove', stop);
   });
 
   function onCardPointerDown(e: PointerEvent, vm: CardVM, lane: number, index: number): void {
@@ -811,7 +857,7 @@
     e.preventDefault();
     root?.focus({ preventScroll: true });
     setCursor({ lane, card: index });
-    listen({ kind: 'card', key: vm.key, lane, index, x0: e.clientX, y0: e.clientY, el: e.currentTarget as HTMLElement, html: vm.html, pointerId: e.pointerId, canDrag: movable && !filtering, vm });
+    listen({ kind: 'card', key: vm.key, lane, index, x0: e.clientX, y0: e.clientY, el: e.currentTarget as HTMLElement, pointerId: e.pointerId, touch: e.pointerType === 'touch', canDrag: movable && !filtering, vm, timer: null });
   }
   function onLanePointerDown(e: PointerEvent, l: LaneVM, lane: number): void {
     if (e.button !== 0 || editing || isInteractive(e.target)) return;
@@ -820,41 +866,229 @@
     setCursor({ lane, card: cur.lane === lane ? cur.card : 0 });
     if (!editable || filtering) return;
     const el = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-lane-index]')!;
-    listen({ kind: 'lane', key: l.key, lane, index: lane, x0: e.clientX, y0: e.clientY, el, html: '', pointerId: e.pointerId, canDrag: true, vm: null });
+    listen({ kind: 'lane', key: l.key, lane, index: lane, x0: e.clientX, y0: e.clientY, el, pointerId: e.pointerId, touch: e.pointerType === 'touch', canDrag: true, vm: null, timer: null });
   }
 
-  /** Lane index under x (by layout box, the dragged lane excluded). */
-  function dropTarget(x: number, y: number, d: Drag): { lane: number; index: number } {
-    if (!root) return dropAt;
-    const lanes = [...root.querySelectorAll<HTMLElement>('[data-lane-index]')];
+  /** The press becomes a drag: build the ghost, lift the item out. */
+  function lift(p: Press): void {
+    if (!root) return;
+    if (p.timer) clearTimeout(p.timer);
+    p.timer = null;
+    // Layout size (a pressed card is scaled by :active); position from
+    // the box centre, so the scale does not shift the grab point.
+    const r = p.el.getBoundingClientRect();
+    const w = p.el.offsetWidth || r.width;
+    const h = p.el.offsetHeight || r.height;
+    const left = r.left + (r.width - w) / 2;
+    const top = r.top + (r.height - h) / 2;
+    gox = p.x0 - left;
+    goy = p.y0 - top;
+    makeGhost(p.el, p.kind, w, h);
+    drag = { kind: p.kind, key: p.key, w, h };
+    dropAt = { lane: p.lane, index: p.index };
+    geo = null;
+    leanX = pt.x;
+    lean = 0;
+    leanOn = motionLevel() === 'full';
+    scrollAcc.x = scrollAcc.y = 0;
+    lastFrame = 0;
+    try {
+      root.setPointerCapture(p.pointerId);
+    } catch {
+      /* the pointer is gone: the next event ends the drag */
+    }
+    if (p.touch) navigator.vibrate?.(8);
+    schedule();
+  }
+
+  function makeGhost(src: HTMLElement, kind: 'card' | 'lane', w: number, h: number): void {
+    removeGhost();
+    const wrap = document.createElement('div');
+    wrap.className = 'kb-ghost';
+    wrap.dataset.testid = 'kanban-ghost';
+    wrap.setAttribute('aria-hidden', 'true');
+    const card = src.cloneNode(true) as HTMLElement;
+    for (const a of ['data-card-key', 'data-card-index', 'data-lane-index', 'data-lane-key', 'aria-current', 'aria-label', 'id']) card.removeAttribute(a);
+    for (const n of card.querySelectorAll('[data-testid], [id]')) {
+      n.removeAttribute('data-testid');
+      n.removeAttribute('id');
+    }
+    card.classList.remove('open', 'confirm', 'drop-target');
+    card.classList.add('kb-ghost-card');
+    if (kind === 'lane') card.classList.add('kb-ghost-lane');
+    card.style.width = `${w}px`;
+    if (kind === 'lane') card.style.maxHeight = `${Math.min(h, 360)}px`;
+    card.style.transformOrigin = `${gox}px ${goy}px`;
+    wrap.append(card);
+    root!.append(wrap);
+    // A transformed ancestor (a split pane, a zoom) would make it the
+    // fixed box's containing block: measure where (0, 0) really is.
+    const o = wrap.getBoundingClientRect();
+    gOrigin = { x: o.left, y: o.top };
+    gWrap = wrap;
+    gCard = card;
+    placeGhost();
+  }
+  function placeGhost(): void {
+    if (gWrap) gWrap.style.transform = `translate3d(${pt.x - gox - gOrigin.x}px, ${pt.y - goy - gOrigin.y}px, 0)`;
+  }
+  function removeGhost(): void {
+    gWrap?.remove();
+    gWrap = null;
+    gCard = null;
+  }
+
+  function schedule(): void {
+    if (!frameRaf) frameRaf = requestAnimationFrame(frame);
+  }
+
+  /** Once per frame: reads (slot, scroll edges) first, then writes
+   *  (ghost transform, lean, scroll), so nothing forces a layout. */
+  function frame(now: number): void {
+    frameRaf = 0;
+    const d = drag;
+    if (!d || !gWrap || !gCard) return;
+    const dt = lastFrame ? Math.min(50, Math.max(1, now - lastFrame)) : 16;
+    lastFrame = now;
+    const t = dropTarget(pt.x, pt.y, d);
+    const v = scrollVelocity(pt.x, pt.y, d, t.lane);
+    // Can it still scroll that way? (read before any write)
+    const el = v.el;
+    const room =
+      !!el &&
+      ((v.x < 0 && el.scrollLeft > 0) || (v.x > 0 && el.scrollLeft < el.scrollWidth - el.clientWidth - 1) || (v.y < 0 && el.scrollTop > 0) || (v.y > 0 && el.scrollTop < el.scrollHeight - el.clientHeight - 1));
+    placeGhost();
+    let again = false;
+    if (leanOn) {
+      const target = tiltFor((pt.x - leanX) / dt);
+      lean += (target - lean) * Math.min(1, dt / 70);
+      if (Math.abs(lean) < 0.02 && target === 0) lean = 0;
+      gCard.style.rotate = `${lean.toFixed(2)}deg`;
+      again = lean !== 0;
+    }
+    leanX = pt.x;
+    if (el && room) {
+      // Whole pixels per frame, the remainder carried: slow speeds still
+      // creep (scroll offsets may round), fast ones stay frame-rate free.
+      scrollAcc.x += (v.x * dt) / 1000;
+      scrollAcc.y += (v.y * dt) / 1000;
+      const sx = Math.trunc(scrollAcc.x);
+      const sy = Math.trunc(scrollAcc.y);
+      scrollAcc.x -= sx;
+      scrollAcc.y -= sy;
+      if (sx) el.scrollLeft += sx;
+      if (sy) el.scrollTop += sy;
+      again = true;
+    } else {
+      scrollAcc.x = scrollAcc.y = 0;
+    }
+    if (t.lane !== dropAt.lane || t.index !== dropAt.index) {
+      dropAt = t;
+      geo = null;
+    }
+    if (again) schedule();
+  }
+
+  /** Drop geometry, measured once and reused every frame until a slot
+   *  change, a scroll, a resize or a board change invalidates it: a
+   *  frame with no slot change reads no layout at all. Positions are
+   *  RESTING ones (layout offsets, the placeholder taken out), so a slot
+   *  change cannot feed back into the next one and FLIPs in flight do
+   *  not count. */
+  interface GeoLane {
+    lane: number;
+    left: number;
+    right: number;
+    /** Siblings' resting midpoints (viewport y). */
+    mids: number[];
+    /** The list's box when it scrolls on its own (edge auto-scroll). */
+    list: { el: HTMLElement; top: number; bottom: number } | null;
+  }
+  interface Geo {
+    lanes: GeoLane[];
+    /** Lane drag: the other lanes' resting centres (viewport x). */
+    centres: number[];
+    scroller: { left: number; right: number; top: number; bottom: number } | null;
+  }
+  let geo: Geo | null = null;
+  const invalidateGeo = () => (geo = null);
+
+  function measure(d: Drag): Geo {
+    const g: Geo = { lanes: [], centres: [], scroller: null };
+    if (!root) return g;
+    if (scroller) {
+      const r = scroller.getBoundingClientRect();
+      g.scroller = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }
+    const lanes = root.querySelectorAll<HTMLElement>('[data-lane-index]');
     if (d.kind === 'lane') {
-      let index = 0;
+      const row = root.querySelector<HTMLElement>('.kb-lanes');
+      const ph = root.querySelector<HTMLElement>('.kb-lane-ph');
+      if (!row) return g;
+      const base = row.getBoundingClientRect().left + row.clientLeft;
+      const shift = ph ? ph.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0) : 0;
       for (const el of lanes) {
         if (el.dataset.laneKey === d.key) continue;
-        const r = el.getBoundingClientRect();
-        if (r.left + r.width / 2 < x) index++;
+        const after = ph && el.offsetLeft > ph.offsetLeft ? shift : 0;
+        g.centres.push(base + el.offsetLeft - after + el.offsetWidth / 2);
       }
-      return { lane: index, index };
+      return g;
     }
-    let best = -1;
-    let bestDist = Infinity;
     for (const el of lanes) {
       const r = el.getBoundingClientRect();
-      const dist = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
-      if (dist < bestDist) [best, bestDist] = [Number(el.dataset.laneIndex), dist];
+      const lane: GeoLane = { lane: Number(el.dataset.laneIndex), left: r.left, right: r.right, mids: [], list: null };
+      g.lanes.push(lane);
+      const list = el.querySelector<HTMLElement>('.kb-cards');
+      if (!list) continue;
+      const lr = list.getBoundingClientRect();
+      const top = lr.top + list.clientTop - list.scrollTop;
+      if (list.scrollHeight > list.clientHeight + 1) lane.list = { el: list, top: lr.top, bottom: lr.bottom };
+      const items = list.querySelectorAll<HTMLElement>(':scope > [data-card-key]');
+      let phTop = Infinity;
+      let phShift = 0;
+      for (const c of items)
+        if (c.dataset.cardKey === PH) {
+          phTop = c.offsetTop;
+          phShift = c.offsetHeight + (parseFloat(getComputedStyle(list).rowGap) || 0);
+        }
+      for (const c of items) {
+        const k = c.dataset.cardKey;
+        if (k === d.key || k === PH || k === NEW) continue;
+        lane.mids.push(top + c.offsetTop - (c.offsetTop > phTop ? phShift : 0) + c.offsetHeight / 2);
+      }
     }
-    if (best < 0) return dropAt;
-    const list = root.querySelector<HTMLElement>(`[data-lane-index="${best}"] .kb-cards`);
-    if (!list) return { lane: best, index: 0 };
-    // Layout offsets (relative to the positioned list), not transformed
-    // rects: a card mid-FLIP still counts where it will rest.
-    const top = list.getBoundingClientRect().top - list.scrollTop;
-    let index = 0;
-    for (const c of list.querySelectorAll<HTMLElement>(':scope > [data-card-key]')) {
-      if (c.dataset.cardKey === d.key || c.dataset.cardKey === PH || c.dataset.cardKey === NEW) continue;
-      if (top + c.offsetTop + c.offsetHeight / 2 < y) index++;
+    return g;
+  }
+
+  /** The drop slot for a pointer at (x, y): the lane under x, then the
+   *  slot by the ghost's centre against the siblings' midpoints, with
+   *  hysteresis (lib/kanban/drag.ts). */
+  function dropTarget(x: number, y: number, d: Drag): { lane: number; index: number } {
+    const g = (geo ??= measure(d));
+    if (d.kind === 'lane') {
+      const index = pickLaneSlot(g.centres, x - gox + d.w / 2, dropAt.index);
+      return { lane: index, index };
     }
-    return { lane: best, index };
+    const curEl = g.lanes.findIndex((l) => l.lane === dropAt.lane);
+    const li = pickLane(g.lanes, x, curEl >= 0 ? curEl : null);
+    if (li < 0) return dropAt;
+    const l = g.lanes[li];
+    return { lane: l.lane, index: pickSlot(l.mids, y - goy + d.h / 2, l.lane === dropAt.lane ? dropAt.index : null) };
+  }
+
+  let scroller = $state<HTMLElement | null>(null);
+  /** Edge auto-scroll (px/s): the target lane's list vertically when it
+   *  scrolls, else the board, on both axes. */
+  function scrollVelocity(x: number, y: number, d: Drag, lane: number): { el: HTMLElement | null; x: number; y: number } {
+    const g = (geo ??= measure(d));
+    const list = d.kind === 'card' ? g.lanes.find((l) => l.lane === lane)?.list : null;
+    if (list) {
+      const vy = edgeVelocity(y, list.top, list.bottom);
+      if (vy) return { el: list.el, x: 0, y: vy };
+    }
+    const s = g.scroller;
+    if (!s || !scroller) return { el: null, x: 0, y: 0 };
+    return { el: scroller, x: edgeVelocity(x, s.left, s.right), y: d.kind === 'card' ? edgeVelocity(y, s.top, s.bottom) : 0 };
   }
 
   function onPointerMove(e: PointerEvent): void {
@@ -862,93 +1096,41 @@
     if (!p || e.pointerId !== p.pointerId) return;
     // A move with no button down: the release never reached us.
     if (e.pointerType === 'mouse' && e.buttons === 0) {
-      lastPt = { x: e.clientX, y: e.clientY };
+      pt.x = e.clientX;
+      pt.y = e.clientY;
       finishDrag(true);
       return;
     }
+    pt.x = e.clientX;
+    pt.y = e.clientY;
     if (!drag) {
-      if (!p.canDrag || Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 5) return;
-      const r = p.el.getBoundingClientRect();
-      drag = { kind: p.kind, key: p.key, html: p.html, w: r.width, h: r.height, ox: p.x0 - r.left, oy: p.y0 - r.top };
-      ghost = { x: e.clientX, y: e.clientY, tilt: 0 };
-      dropAt = { lane: p.lane, index: p.index };
-      if (p.kind === 'lane') ghostTitle = lanesVM[p.lane]?.lane.title ?? '';
-      try {
-        root?.setPointerCapture(p.pointerId);
-      } catch {
-        /* the pointer is gone: the next event ends the drag */
+      const moved = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
+      if (p.touch) {
+        // Moving before the long press is a scroll: let the browser have it.
+        if (moved > LONG_PRESS_SLOP) {
+          stopListening();
+          press = null;
+        }
+        return;
       }
+      if (!p.canDrag || moved < DRAG_THRESHOLD) return;
+      lift(p);
     }
     e.preventDefault();
-    const vx = e.clientX - ghost.x;
-    const tilt = Math.max(-9, Math.min(9, ghost.tilt * 0.6 + vx * 0.4));
-    ghost = { x: e.clientX, y: e.clientY, tilt };
-    lastPt = { x: e.clientX, y: e.clientY };
-    if (tiltTimer) clearTimeout(tiltTimer);
-    tiltTimer = setTimeout(() => {
-      if (drag) ghost = { ...ghost, tilt: 0 };
-    }, 90);
-    if (!frameRaf) frameRaf = requestAnimationFrame(frame);
-  }
-
-  /** Once per frame: the drop slot, plus edge auto-scroll (keeps
-   *  scrolling while the pointer rests near an edge). */
-  function frame(): void {
-    frameRaf = 0;
-    const d = drag;
-    const pt = lastPt;
-    if (!d || !pt) return;
-    const scrolled = autoScroll(pt.x, pt.y, d);
-    const t = dropTarget(pt.x, pt.y, d);
-    if (t.lane !== dropAt.lane || t.index !== dropAt.index) dropAt = t;
-    if (scrolled) frameRaf = requestAnimationFrame(frame);
-  }
-  let ghostTitle = $state('');
-  let scroller = $state<HTMLElement | null>(null);
-  function edgeSpeed(p: number, lo: number, hi: number): number {
-    const zone = 48;
-    if (p < lo + zone) return -Math.ceil(((lo + zone - p) / zone) * 16);
-    if (p > hi - zone) return Math.ceil(((p - (hi - zone)) / zone) * 16);
-    return 0;
-  }
-  function autoScroll(x: number, y: number, d: Drag): boolean {
-    let moved = false;
-    if (scroller) {
-      const r = scroller.getBoundingClientRect();
-      const dx = edgeSpeed(x, r.left, r.right);
-      if (dx) {
-        const before = scroller.scrollLeft;
-        scroller.scrollLeft += dx;
-        moved ||= scroller.scrollLeft !== before;
-      }
-    }
-    if (d.kind === 'card' && root) {
-      const list = root.querySelector<HTMLElement>(`[data-lane-index="${dropAt.lane}"] .kb-cards`);
-      if (list && list.scrollHeight > list.clientHeight) {
-        const r = list.getBoundingClientRect();
-        if (x >= r.left && x <= r.right) {
-          const dy = edgeSpeed(y, r.top, r.bottom);
-          if (dy) {
-            const before = list.scrollTop;
-            list.scrollTop += dy;
-            moved ||= list.scrollTop !== before;
-          }
-        }
-      }
-    }
-    return moved;
+    schedule();
   }
 
   function onPointerUp(e: PointerEvent): void {
     if (!press || e.pointerId !== press.pointerId) return;
     if (drag) {
-      lastPt = { x: e.clientX, y: e.clientY };
+      pt.x = e.clientX;
+      pt.y = e.clientY;
       return finishDrag(true);
     }
     // A press that never became a drag is a click: open the details.
     const p = press;
-    press = null;
     stopListening();
+    press = null;
     if (p.kind === 'card' && p.vm && !reading && !isInteractive(e.target)) openDetail(p.vm);
   }
   function onPointerCancel(e: PointerEvent): void {
@@ -973,12 +1155,10 @@
     const p = press;
     const d = drag;
     // The slot under the last pointer position (not the last frame's).
-    const at = drop && d && lastPt ? dropTarget(lastPt.x, lastPt.y, d) : dropAt;
-    const g = ghost;
+    const at = drop && d ? dropTarget(pt.x, pt.y, d) : dropAt;
+    stopListening();
     press = null;
     drag = null;
-    lastPt = null;
-    stopListening();
     if (p) {
       try {
         if (root?.hasPointerCapture(p.pointerId)) root.releasePointerCapture(p.pointerId);
@@ -986,53 +1166,101 @@
         /* already released */
       }
     }
-    if (!drop || !p || !d) return;
-    const from = { x: g.x - d.ox, y: g.y - d.oy };
-    if (d.kind === 'card') {
+    if (!p || !d) return removeGhost();
+    let home = d.kind === 'card' ? { lane: p.lane, index: p.index } : { lane: p.lane, index: p.lane };
+    if (drop && d.kind === 'card') {
       if (!(at.lane === p.lane && at.index === p.index)) {
-        exec((b) => {
+        const moved = exec((b) => {
           const c = findByKey(b, d.key);
           return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane: at.lane, toIndex: at.index } : null;
         }, true);
+        if (moved) home = at;
       }
       focusKey = d.key;
-      cursor = { lane: at.lane, card: at.index };
-    } else {
-      if (at.index !== p.lane) exec(() => ({ type: 'moveLane', lane: p.lane, toIndex: at.index }));
-      cursor = { lane: at.index, card: 0 };
+      cursor = { lane: home.lane, card: home.index };
+    } else if (drop) {
+      if (at.index !== p.lane && exec(() => ({ type: 'moveLane', lane: p.lane, toIndex: at.index }))) home = at;
+      cursor = { lane: home.index, card: 0 };
       focusKey = null;
     }
-    // Settle animation: from where the ghost was to the final slot.
+    // The ghost lands where the item now rests (or flies home on a cancel).
     void tick().then(() => {
+      if (!root || !gWrap) return;
       const el =
         d.kind === 'card'
-          ? (root?.querySelector<HTMLElement>(`[data-lane-index="${at.lane}"] [data-card-index="${at.index}"]`) ?? null)
-          : (root?.querySelector<HTMLElement>(`[data-lane-index="${at.index}"]`) ?? null);
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const lean = motionAllowed() ? g.tilt : 0;
-      // Drop BOUNCE: the card has weight — it lands on the bouncy
-      // spring (overshoots into the slot, settles).
-      animate(el, [{ transform: `translate(${from.x - r.left}px, ${from.y - r.top}px) rotate(${lean}deg) scale(1.06)` }, { transform: 'none' }], SPRING.bouncy.ms, SPRING.bouncy.easing);
+          ? (root.querySelector<HTMLElement>(`[data-lane-index="${home.lane}"] [data-card-index="${home.index}"]`) ?? root.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(d.key)}"]`))
+          : root.querySelector<HTMLElement>(`[data-lane-index="${home.index}"]`);
+      land(el);
     });
   }
 
-  // Display lists with the dragged item lifted out and a placeholder at the target.
+  /** Fly the ghost onto `el` (≤ 200 ms), then hand over in one frame. */
+  function land(el: HTMLElement | null): void {
+    const wrap = gWrap;
+    const card = gCard;
+    if (!wrap || !card || !el || !motionAllowed() || typeof wrap.animate !== 'function') return removeGhost();
+    el.style.opacity = '0';
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      el.style.opacity = '';
+      if (gWrap === wrap) removeGhost();
+      else wrap.remove();
+      if (landing === finish) landing = null;
+    };
+    landing = finish;
+    const guard = setTimeout(finish, LAND_MS + 250);
+    // Measure in the next frame: the cursor's scroll-into-view has run.
+    requestAnimationFrame(() => {
+      if (done) return;
+      const r = el.getBoundingClientRect();
+      const opts = { duration: LAND_MS, easing: SPRING.snappy.easing, fill: 'forwards' as const };
+      const a = wrap.animate([{ transform: wrap.style.transform }, { transform: `translate3d(${r.left - gOrigin.x}px, ${r.top - gOrigin.y}px, 0)` }], opts);
+      card.classList.add('landing');
+      card.animate(
+        [
+          { scale: getComputedStyle(card).scale, rotate: card.style.rotate || '0deg', width: card.style.width },
+          { scale: '1', rotate: '0deg', width: `${el.offsetWidth}px` },
+        ],
+        opts,
+      );
+      a.finished.then(finish, finish);
+    });
+  }
+  function settleLanding(): void {
+    landing?.();
+  }
+
+  // Display lists with the dragged item lifted out and a placeholder at
+  // the target. A lane whose list did not change keeps its object, so a
+  // slot change re-renders (and FLIP-measures) only the lanes it touches.
   type Item = CardVM | { key: string; placeholder: true } | { key: string; draft: true };
+  type LaneDisplay = LaneVM & { items: Item[]; placeholder?: boolean };
   const NEW = '\u0000new';
+  let laneMemo = new Map<string, LaneDisplay>();
+  const sameItems = (a: Item[], b: Item[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const PH_ITEM: Item = { key: PH, placeholder: true };
+  const NEW_ITEM: Item = { key: NEW, draft: true };
   const displayLanes = $derived.by(() => {
     const d = drag;
     const at = dropAt;
     const ed = editing;
-    let lanes: (LaneVM & { items: Item[]; placeholder?: boolean })[] = lanesVM.map((l, li) => {
+    const memo = new Map<string, LaneDisplay>();
+    let lanes: LaneDisplay[] = lanesVM.map((l, li) => {
       let items: Item[] = l.cards;
       if (d?.kind === 'card') {
         items = l.cards.filter((c) => c.key !== d.key);
-        if (at.lane === li) items = [...items.slice(0, at.index), { key: PH, placeholder: true }, ...items.slice(at.index)];
+        if (at.lane === li) items = [...items.slice(0, at.index), PH_ITEM, ...items.slice(at.index)];
       }
-      if (ed?.kind === 'new' && ed.lane === li) items = [...items.slice(0, ed.index), { key: NEW, draft: true }, ...items.slice(ed.index)];
-      return { ...l, items };
+      if (ed?.kind === 'new' && ed.lane === li) items = [...items.slice(0, ed.index), NEW_ITEM, ...items.slice(ed.index)];
+      const prev = laneMemo.get(l.key);
+      const out = prev && prev.lane === l.lane && prev.cards === l.cards && prev.total === l.total && sameItems(prev.items, items) ? prev : { ...l, items };
+      memo.set(l.key, out);
+      return out;
     });
+    laneMemo = memo;
     if (d?.kind === 'lane') {
       const rest = lanes.filter((l) => l.key !== d.key);
       const ph = { key: PH, lane: lanes[0].lane, cards: [], total: 0, items: [], placeholder: true };
@@ -1040,9 +1268,27 @@
     }
     return lanes;
   });
-  // Neighbours make room with a spring (glide: they overshoot a hair).
-  const flipMs = () => (motionAllowed() ? SPRING.glide.ms : 0);
+  // Any re-render (a slot change, a remote edit) moves the drop geometry.
+  $effect(() => {
+    void displayLanes;
+    geo = null;
+  });
+  // Neighbours make room with a spring: glide normally; snappy squeezed
+  // into 180 ms while a drag is live (DESIGN-LANGUAGE §7: never lag the hand).
   const glideEase = (t: number) => springEase(SPRING.glide.points, t);
+  const snappyEase = (t: number) => springEase(SPRING.snappy.points, t);
+  /** FLIP by translation only: svelte/animate's flip also scales by the
+   *  size change, which squashed whole lanes whenever a slot entered or
+   *  left them. */
+  function slide(node: Element, { from, to }: { from: DOMRect; to: DOMRect }, p: { duration: number; easing?: (t: number) => number }): AnimationConfig {
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (!p.duration || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) return { duration: 0 };
+    const base = getComputedStyle(node).transform;
+    const t0 = base === 'none' ? '' : base;
+    return { duration: p.duration, easing: p.easing, css: (_t, u) => `transform: ${t0} translate(${u * dx}px, ${u * dy}px)` };
+  }
+  const flipOpts = () => (!motionAllowed() ? { duration: 0 } : drag ? { duration: DRAG_FLIP_MS, easing: snappyEase } : { duration: SPRING.glide.ms, easing: glideEase });
 
   function onBodyClick(e: MouseEvent): void {
     const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
@@ -1155,7 +1401,7 @@
           data-lane-key={l.key}
           aria-hidden={l.placeholder ? 'true' : undefined}
           aria-label={l.placeholder ? undefined : l.lane.title || 'Coluna sem título'}
-          animate:flip={{ duration: flipMs(), easing: glideEase }}
+          animate:slide={flipOpts()}
         >
           {#if !l.placeholder}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1204,7 +1450,7 @@
                 </div>
               {/if}
             </header>
-            <ol class="kb-cards">
+            <ol class="kb-cards" class:kb-drop-empty={drag?.kind === 'card' && l.items.length === 0}>
               {#each l.items as it, ci (it.key)}
                 {@const isCard = !('placeholder' in it) && !('draft' in it)}
                 {@const vm = isCard ? (it as CardVM) : null}
@@ -1223,7 +1469,7 @@
                   data-card-index={vm ? ci : undefined}
                   aria-current={focused ? 'true' : undefined}
                   aria-hidden={'placeholder' in it ? 'true' : undefined}
-                  animate:flip={{ duration: flipMs(), easing: glideEase }}
+                  animate:slide={flipOpts()}
                   onpointerdown={(e) => vm && onCardPointerDown(e, vm, laneIdx, ci)}
                 >
                   {#if 'draft' in it}
@@ -1295,23 +1541,6 @@
       {/if}
     </div>
   </div>
-
-  {#if drag}
-    <div
-      class="kb-ghost"
-      class:lane={drag.kind === 'lane'}
-      class:moving={motionAllowed()}
-      style="width: {drag.w}px; {drag.kind === 'lane' ? `height: ${Math.min(drag.h, 160)}px;` : ''} transform: translate({ghost.x - drag.ox}px, {ghost.y - drag.oy}px); --tilt: {ghost.tilt}deg; transform-origin: {drag.ox}px {drag.oy}px"
-      aria-hidden="true"
-      data-testid="kanban-ghost"
-    >
-      {#if drag.kind === 'card'}
-        <div class="kb-card-body lumi-prose compact md-body">{@html drag.html}</div>
-      {:else}
-        <h3 class="kb-lane-title">{ghostTitle}</h3>
-      {/if}
-    </div>
-  {/if}
 
   {#if Detail && detail && detailCard}
     {#key detail.seq}
@@ -1411,8 +1640,8 @@
   /* The column under a dragged card glows: it is where the card lands. */
   .kb-lane.drop-target {
     border-color: var(--accent-line);
-    background: linear-gradient(to bottom, var(--accent-wash), transparent 70%), var(--kb-surface);
-    box-shadow: 0 0 0 1px var(--accent-soft), 0 0 32px -8px var(--accent-glow), var(--edge-light);
+    background: linear-gradient(to bottom, var(--accent-wash), transparent 60%), var(--kb-surface);
+    box-shadow: 0 0 0 1px var(--accent-soft), var(--edge-light);
   }
   .kb-lane-ph {
     min-height: 120px;
@@ -1563,7 +1792,7 @@
     cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
-    touch-action: none;
+    touch-action: pan-x pan-y; /* touch: a long press lifts, a swipe scrolls */
     transition: border-color var(--dur-fade) var(--ease), box-shadow var(--dur-fade) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
   .kb-card:hover { border-color: var(--hairline-strong); box-shadow: var(--elev-2), var(--edge-light); transform: translateY(-1px); }
@@ -1577,10 +1806,14 @@
   .kb-card-ph {
     background: var(--accent-wash);
     border: 1.5px dashed var(--accent-line);
-    box-shadow: inset 0 0 18px -6px var(--accent-glow);
-    animation: slot-in var(--spring-glide-ms) var(--spring-glide) both;
+    box-shadow: none;
+    cursor: inherit;
+    animation: slot-in 180ms var(--spring-snappy) both;
   }
-  @keyframes slot-in { from { opacity: 0; transform: scaleY(0.6); } }
+  .kb-card-ph:hover { transform: none; box-shadow: none; border-color: var(--accent-line); }
+  @keyframes slot-in { from { opacity: 0; } }
+  /* An empty lane is an easy target while a card is in the air. */
+  .kb-cards.kb-drop-empty { min-height: 44px; border: 1.5px dashed var(--hairline-strong); border-radius: var(--radius); }
   .kb-card-new { cursor: text; padding: 4px; flex-direction: column; gap: 4px; align-items: stretch; }
   /* The done state (Obsidian `- [ ]`): quiet — hidden until the card is
      hovered or focused, always shown once checked (owner #20). */
@@ -1688,28 +1921,36 @@
   .kb-add { margin-top: 6px; justify-content: flex-start; width: 100%; color: var(--ink-3); }
   .kb-empty { color: var(--ink-3); padding: 24px; display: flex; gap: 10px; align-items: center; }
 
-  .kb-ghost {
+  /* The ghost (built in script: a clone of the card). The outer layer
+     only translates (one compositor write per frame); the inner one
+     lifts around the grab point: scale 1.03, a lean ≤ 2° set per frame,
+     --elev-3 and an accent rim (DESIGN-LANGUAGE §7, drag lift). */
+  .kb :global(.kb-ghost) {
     position: fixed;
     left: 0;
     top: 0;
     z-index: 50;
     pointer-events: none;
-    padding: 8px 10px;
-    border-radius: var(--radius);
-    /* One step lighter than its siblings: it is closer to you. */
-    background: var(--surface-2);
-    border: 1px solid var(--accent-line);
-    /* Lifted: bigger, deeper shadow, an accent rim. */
-    box-shadow: 0 2px 4px rgb(var(--shadow-rgb) / 0.25), 0 26px 50px -14px rgb(var(--shadow-rgb) / calc(var(--shadow-a) * 1.3)), 0 0 0 4px var(--accent-wash), 0 14px 40px -12px var(--accent-glow), var(--edge-light);
-    box-sizing: border-box;
     will-change: transform;
-    scale: 1.06;
-    animation: ghost-lift var(--spring-bouncy-ms) var(--spring-bouncy) both;
+    contain: layout style;
   }
-  @keyframes ghost-lift { from { scale: 1; box-shadow: var(--elev-1); } }
-  .kb-ghost.lane { border-radius: var(--radius-lg); background: var(--kb-surface); padding: 12px; overflow: hidden; }
-  /* Swings with the pointer's velocity, settles upright when still. */
-  .kb-ghost.moving { rotate: var(--tilt, 0deg); transition: rotate var(--spring-glide-ms) var(--spring-glide); }
+  .kb :global(.kb-ghost-card) {
+    margin: 0;
+    box-sizing: border-box;
+    background: var(--surface-2);
+    border-color: var(--accent-line);
+    box-shadow: var(--elev-3), 0 0 0 3px var(--accent-wash), var(--edge-light);
+    scale: 1.03;
+    transform: none;
+    transition: box-shadow var(--dur-fade) var(--ease), background var(--dur-fade) var(--ease);
+    animation: kb-lift var(--spring-snappy-ms) var(--spring-snappy) both;
+    will-change: transform;
+  }
+  .kb :global(.kb-ghost-card.kb-ghost-lane) { overflow: hidden; background: var(--kb-surface); }
+  /* Landing: the shadow settles back to a card at rest as it lands. */
+  .kb :global(.kb-ghost-card.landing) { box-shadow: var(--elev-1), var(--edge-light); background: var(--kb-card); }
+  .kb :global(.kb-ghost-card.kb-ghost-lane.landing) { background: var(--kb-surface); }
+  @keyframes -global-kb-lift { from { scale: 1; } }
 
   @media (max-width: 640px) {
     .kb { --kb-lane-w: min(86vw, 300px); --kb-lane-max: var(--kb-lane-w); }

@@ -189,6 +189,80 @@ test('a card drag always ends: missed release, blur, Esc, native drag (#21)', as
   await expect(page.getByTestId('kanban-card-detail')).toBeVisible();
 });
 
+// Batch 12-03 (owner: "o drag e drop do web não está muito bom, o efeito,
+// a responsividade"): the ghost is the card itself (chips and all) and
+// sits under the pointer at the grab point, 1:1, wherever it goes; a
+// wiggle on a card boundary does not make the slot flicker; the drop
+// lands and hands over to the real card, which is visible again.
+test('a card drag tracks the pointer 1:1, holds its slot on a wiggle and lands (batch 12-03)', async ({ page }) => {
+  await seed(page, { motion: 'full' });
+  const id = await freshBoard(page);
+  await page.goto('/');
+  await signIn(page);
+  await page.goto(`/#/b/v1/n/${id}`);
+  await expect(page.locator('.kb-lane')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('e');
+  await expect(page.locator('.kb-add').first()).toBeEnabled();
+  const ghost = page.getByTestId('kanban-ghost');
+  const card = page.locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' }).first();
+  const a = (await card.boundingBox())!;
+  const gx = 50;
+  const gy = 14;
+  await page.mouse.move(a.x + gx, a.y + gy);
+  await page.mouse.down();
+  // Below the 4 px threshold nothing lifts.
+  await page.mouse.move(a.x + gx + 2, a.y + gy + 1);
+  await expect(ghost).toHaveCount(0);
+  // Far away (the old ghost drifted by its own scale: tens of px here).
+  const tx = 1100;
+  const ty = 520;
+  for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + gx + ((tx - a.x - gx) * i) / 12, a.y + gy + ((ty - a.y - gy) * i) / 12);
+  await expect(ghost).toBeVisible();
+  await expect(ghost.locator('.kb-chip-priority')).toHaveText('P1');
+  const grab = () =>
+    page.evaluate(({ gx, gy }) => {
+      const c = document.querySelector<HTMLElement>('[data-testid=kanban-ghost] .kb-ghost-card')!;
+      let i = c.querySelector<HTMLElement>(':scope > i.__grab');
+      if (!i) {
+        i = document.createElement('i');
+        i.className = '__grab';
+        const cs = getComputedStyle(c);
+        i.style.cssText = `position:absolute;width:0;height:0;left:${gx - parseFloat(cs.borderLeftWidth)}px;top:${gy - parseFloat(cs.borderTopWidth)}px`;
+        c.append(i);
+      }
+      const r = i.getBoundingClientRect();
+      return { x: r.left, y: r.top };
+    }, { gx, gy });
+  await expect.poll(async () => { const g = await grab(); return Math.hypot(g.x - tx, g.y - ty); }).toBeLessThan(1.5);
+
+  // Wiggle across the boundary between the two cards of "Revisão":
+  // the slot does not flip back and forth.
+  const lane2 = page.locator('.kb-lane').nth(2);
+  const cards = lane2.locator('.kb-card:not(.kb-card-ph)');
+  const c0 = (await cards.nth(0).boundingBox())!;
+  const x2 = c0.x + c0.width / 2;
+  const yb = c0.y + c0.height;
+  for (let i = 0; i < 4; i++) await page.mouse.move(x2, yb - 10 + i * 3);
+  await expect(lane2.locator('.kb-card-ph')).toHaveCount(1);
+  const slotOf = () => lane2.locator('.kb-cards > li').evaluateAll((ls) => ls.findIndex((l) => l.classList.contains('kb-card-ph')));
+  const before = await slotOf();
+  let flips = 0;
+  for (let i = 0; i < 16; i++) {
+    await page.mouse.move(x2, yb - 10 + ((i % 2) ? 2 : -2));
+    if ((await slotOf()) !== before) flips++;
+  }
+  expect(flips).toBe(0);
+
+  // Drop: the card lands in "Revisão" and is visible (the hand-over unhid it).
+  await page.mouse.up();
+  await expect(ghost).toHaveCount(0);
+  const landed = lane2.locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' });
+  await expect(landed).toHaveCount(1);
+  await expect(landed).toHaveCSS('opacity', '1');
+  await expect.poll(() => noteBody(page, id)).toMatch(/## Revisão\n\n(.|\n)*Desenhar a tela de login(.|\n)*## Feito/);
+});
+
 test('chips, quick add and the card detail panel write card ops (batch 12-02)', async ({ page }) => {
   await seed(page, { motion: 'reduced' });
   const id = await freshBoard(page);

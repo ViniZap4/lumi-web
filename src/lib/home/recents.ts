@@ -79,6 +79,27 @@ export function mergeRecents(lists: ReadonlyArray<{ account: string; entries: re
   return rows.slice(0, Math.max(0, n));
 }
 
+/** Recentes filtered to one book (`vault` of the account `account`). */
+export function recentsOfBook(rows: readonly RecentRow[], vault: string, account: string, n = RECENTS_SHOWN): RecentRow[] {
+  const out: RecentRow[] = [];
+  for (const r of rows) {
+    if (r.vault !== vault || r.account !== account) continue;
+    out.push(r);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/** The Recentes filter's next value (`f`): "Todos os livros" (null) →
+ *  each book id in `ids` → back to null. `dir` -1 walks backwards. An id
+ *  no longer in `ids` restarts the cycle. */
+export function cycleFilter(ids: readonly string[], cur: string | null, dir: 1 | -1 = 1): string | null {
+  if (ids.length === 0) return null;
+  const all = [null, ...ids];
+  const i = Math.max(0, all.indexOf(cur));
+  return all[(i + dir + all.length) % all.length];
+}
+
 // ---- storage ----------------------------------------------------------------------
 
 function storage(name: 'localStorage' | 'sessionStorage'): Storage | null {

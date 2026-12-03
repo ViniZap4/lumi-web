@@ -15,6 +15,8 @@
   // (canvas-commit.ts). Selection is by node/edge id, so remote edits
   // never drop it.
   import { filesIn } from '../../lib/attachments/action.ts';
+  import { faviconHost } from '../../lib/favicons.ts';
+  import DateIcon from '../DateIcon.svelte';
   import { fileHost } from '../../lib/attachments/host.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
@@ -176,9 +178,11 @@
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
-  const dateMemo = new Map<string, { label: string; title: string; tone: string } | null>();
-  /** The node's date chip (text: its tokens; file: a daily note's day). */
-  function dateChip(n: CanvasNode): { label: string; title: string; tone: string } | null {
+  type DateChip = { label: string; title: string; tone: string; remind?: boolean; recur?: boolean };
+  const dateMemo = new Map<string, DateChip | null>();
+  /** The node's date chip (text: its tokens; file: a daily note's day).
+   *  Icons (lib/date-icons.ts) lead and trail the label; no emoji. */
+  function dateChip(n: CanvasNode): DateChip | null {
     const key = n.type === 'text' ? 't' + (n as TextNode).text : n.type === 'file' ? 'f' + (n as FileNode).file : '';
     if (!key) return null;
     let v = dateMemo.get(key);
@@ -190,7 +194,7 @@
       if (p) {
         const done = !!(d.done || d.cancelled);
         const tone = done ? 'done' : d.due && d.due < todayStr ? 'overdue' : '';
-        v = { label: `${d.remind ? '🔔 ' : ''}${dueLabel(todayStr, p)}${d.time ? ' · ' + d.time : ''}${d.recurrence ? ' 🔁' : ''}`, title: `Data: ${p}${d.time ? ' ' + d.time : ''}`, tone };
+        v = { label: `${dueLabel(todayStr, p)}${d.time ? ' · ' + d.time : ''}`, title: `Data: ${p}${d.time ? ' ' + d.time : ''}${d.remind ? ' · lembrete' : ''}${d.recurrence ? ' · repete' : ''}`, tone, remind: !!d.remind, recur: !!d.recurrence };
       }
     } else {
       const day = dailyDate((n as FileNode).file, DEFAULT_DAILY);
@@ -1218,7 +1222,7 @@
       >
         {#if n.type === 'text' || n.type === 'file'}
           {@const dc = dateChip(n)}
-          {#if dc}<span class="cv-date tone-{dc.tone || 'none'}" title={dc.title} data-testid="canvas-date-chip">{dc.label}</span>{/if}
+          {#if dc}<span class="cv-date tone-{dc.tone || 'none'}" title={dc.title} data-testid="canvas-date-chip"><DateIcon kind={dc.remind ? 'bell' : dc.tone === 'overdue' ? 'overdue' : dc.tone === 'done' ? 'done' : 'calendar'} size={11} />{dc.label}{#if dc.recur}<DateIcon kind="repeat" size={11} />{/if}</span>{/if}
         {/if}
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
@@ -1253,8 +1257,9 @@
           {/if}
         {:else if n.type === 'link'}
           {@const u = (n as LinkNode).url}
-          <div class="cv-link">
-            <span class="cv-link-host">{hostOf(u)}</span>
+          {@const fh = faviconHost(u)}
+          <div class="cv-link" use:filesIn={u}>
+            <span class="cv-link-host">{#if fh}{#key fh}<span class="fav-ic" data-fav={fh} aria-hidden="true"></span>{/key}{/if}{hostOf(u)}</span>
             <span class="cv-link-url">{u}</span>
             <button class="ui-btn sm cv-link-open" type="button" onclick={() => openNode(n)} disabled={!safeURL(u)}>Abrir ↗</button>
           </div>
@@ -1519,7 +1524,7 @@
   .cv-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cv-sub { color: var(--color-text-dim); font-weight: 400; }
   .cv-link { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; height: 100%; box-sizing: border-box; }
-  .cv-link-host { font-weight: 600; font-size: var(--text-md); }
+  .cv-link-host { font-weight: 600; font-size: var(--text-md); display: flex; align-items: center; min-width: 0; }
   .cv-link-url { color: var(--md-link, var(--color-primary)); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cv-link-open { align-self: flex-start; margin-top: auto; }
 
@@ -1654,6 +1659,7 @@
     padding: 0 7px;
     display: inline-flex;
     align-items: center;
+    gap: 4px;
     border-radius: 999px;
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;

@@ -9,6 +9,7 @@
 
 import { parseTokens, metaOf, type CardMeta, type Token } from '../ops/tokens.ts';
 import { datesOf, parseDateTokens, parseRecurrence } from '../ops/dates.ts';
+import type { DateIconKind } from '../date-icons.ts';
 
 export type ChipKind = 'due' | 'priority' | 'tag' | 'assignee' | 'est' | 'remind' | 'recur' | 'scheduled' | 'start';
 export type ChipTone = 'overdue' | 'soon' | 'done' | null;
@@ -22,6 +23,19 @@ export interface Chip {
   tone: ChipTone;
   /** Accessible description. */
   title: string;
+}
+
+/** The dates icon a chip leads with (lib/date-icons.ts), or null.
+ *  The label never carries an emoji: the icon is presentation. */
+export function chipIcon(c: Pick<Chip, 'kind' | 'tone'>): DateIconKind | null {
+  switch (c.kind) {
+    case 'due': return c.tone === 'overdue' ? 'overdue' : 'calendar';
+    case 'scheduled': return 'scheduled';
+    case 'start': return 'start';
+    case 'remind': return 'bell';
+    case 'recur': return 'repeat';
+    default: return null;
+  }
 }
 
 /** card.setMeta args from the detail panel (null unsets). */
@@ -147,14 +161,14 @@ export function cardView(text: string, checked: boolean, today: string): CardVie
     const when = dueLabel(today, meta.due) + (meta.time ? ` · ${meta.time}` : '');
     chips.push({ kind: 'due', label: when, value: meta.due, tone: dueTone(today, meta.due, checked), title: `Prazo: ${meta.due}${meta.time ? ' ' + meta.time : ''}` });
   }
-  if (dates.scheduled) chips.push({ kind: 'scheduled', label: '⏳ ' + dueLabel(today, dates.scheduled), value: dates.scheduled, tone: null, title: `Agendado: ${dates.scheduled}` });
-  if (dates.start) chips.push({ kind: 'start', label: '🛫 ' + dueLabel(today, dates.start), value: dates.start, tone: null, title: `Início: ${dates.start}` });
+  if (dates.scheduled) chips.push({ kind: 'scheduled', label: dueLabel(today, dates.scheduled), value: dates.scheduled, tone: null, title: `Agendado: ${dates.scheduled}` });
+  if (dates.start) chips.push({ kind: 'start', label: dueLabel(today, dates.start), value: dates.start, tone: null, title: `Início: ${dates.start}` });
   if (dates.remind) {
     const t = dates.remind.length >= 16 ? dates.remind.slice(11) : '09:00';
     const d = dates.remind.slice(0, 10);
-    chips.push({ kind: 'remind', label: `🔔 ${d === meta.due ? t : dueLabel(today, d) + ' ' + t}`, value: dates.remind, tone: null, title: `Lembrete: ${dates.remind}` });
+    chips.push({ kind: 'remind', label: d === meta.due ? t : `${dueLabel(today, d)} ${t}`, value: dates.remind, tone: null, title: `Lembrete: ${dates.remind}` });
   }
-  if (dates.recurrence) chips.push({ kind: 'recur', label: '🔁 ' + recurLabel(dates.recurrence), value: dates.recurrence, tone: null, title: `Repete: ${dates.recurrence}` });
+  if (dates.recurrence) chips.push({ kind: 'recur', label: recurLabel(dates.recurrence), value: dates.recurrence, tone: null, title: `Repete: ${dates.recurrence}` });
   if (meta.priority) {
     const n = meta.priority.slice(1);
     chips.push({ kind: 'priority', label: `P${n}`, value: meta.priority, tone: null, title: `Prioridade ${n}` });

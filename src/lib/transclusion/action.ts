@@ -5,6 +5,7 @@
 
 import type { TranscludeHost, TNote } from './transclude.ts';
 import { hydrateAttachments } from '../attachments/ref.ts';
+import { hydrateFavicons } from '../favicons.ts';
 
 export interface TranscludeArg {
   host: TranscludeHost | undefined;
@@ -19,6 +20,7 @@ function run(node: HTMLElement, a: TranscludeArg): void {
   // Book attachments in the same {@html} (cards, nodes): blob URLs.
   queueMicrotask(() => {
     if (node.isConnected && node.querySelector('[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])')) hydrateAttachments(node);
+    if (node.isConnected) hydrateFavicons(node);
   });
   if (!host) return;
   queueMicrotask(() => {

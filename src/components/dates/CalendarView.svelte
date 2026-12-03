@@ -13,6 +13,7 @@
   import type { AgendaItem } from '../../lib/ops/dates-ops.ts';
   import { WEEK_HEADER, addDays, addMonths, monthGrid, monthTitle, weekStart, MONTHS_SHORT, diffDays } from '../../lib/dates/when.ts';
   import { inlineTitle } from '../../lib/dates/inline.ts';
+  import DateIcon from '../DateIcon.svelte';
 
   interface Props {
     items: AgendaItem[];
@@ -204,7 +205,8 @@
                   <span class="g" aria-hidden="true">{glyph(it)}</span>
                   {#if it.time}<span class="t">{it.time}</span>{/if}
                   <span class="x">{@html inlineTitle(it.title)}</span>
-                  {#if it.remind}<span class="bell" aria-label="lembrete">🔔</span>{/if}
+                  {#if it.recurrence}<span class="ic" aria-label="repete"><DateIcon kind="repeat" size={11} /></span>{/if}
+                  {#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
                 </button>
               </li>
             {/each}
@@ -233,7 +235,7 @@
           <div class="wk-cell" class:over={over === d} ondragover={(e) => dragOver(e, d)} ondrop={(e) => drop(e, d)} role="list" data-day={d}>
             {#each alldayOf(d) as it (it.note + it.order + it.kind)}
               <button type="button" class="cal-it kind-{it.kind}" class:done={it.done} class:overdue={it.overdue} style="--tint: {tint(it)}" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title={it.title} data-testid="calendar-item">
-                <span class="g" aria-hidden="true">{glyph(it)}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell">🔔</span>{/if}
+                <span class="g" aria-hidden="true">{glyph(it)}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
               </button>
             {/each}
           </div>
@@ -249,7 +251,7 @@
               {/each}
               {#each timedOf(d) as it (it.note + it.order + it.kind)}
                 <button type="button" class="wk-ev cal-it kind-{it.kind}" class:done={it.done} style="--tint: {tint(it)}; top: {top(it.time!)}px" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title="{it.time} · {it.title}" data-testid="calendar-item">
-                  <span class="t">{it.time}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell">🔔</span>{/if}
+                  <span class="t">{it.time}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
                 </button>
               {/each}
               {#if d === today}
@@ -303,7 +305,7 @@
   .cal-it .g { color: var(--tint); flex: none; font-size: 0.95em; }
   .cal-it .t { color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
   .cal-it .x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-  .cal-it .bell { flex: none; font-size: 0.85em; }
+  .cal-it .ic { flex: none; display: inline-flex; color: var(--ink-3); }
   .wk { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--hairline-soft); border-radius: var(--radius); overflow: hidden; }
   .wk-head, .wk-allday, .wk-body { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); }
   .wk-head { border-bottom: 1px solid var(--hairline-soft); }
@@ -321,7 +323,7 @@
   .wk-slot { height: 40px; border-top: 1px solid var(--hairline-soft); box-sizing: border-box; }
   .wk-ev { position: absolute; left: 3px; right: 3px; height: 36px; align-items: flex-start; flex-direction: column; gap: 0; padding: 3px 18px 3px 5px; overflow: hidden; }
   .wk-ev .x { flex: none; width: 100%; }
-  .wk-ev .bell { position: absolute; top: 3px; right: 4px; }
+  .wk-ev .bell { position: absolute; top: 4px; right: 4px; }
   .now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--color-error); pointer-events: none; }
   @media (max-width: 720px) {
     .cal-it .x { display: none; }

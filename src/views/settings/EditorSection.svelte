@@ -68,6 +68,12 @@
       <input type="checkbox" class="ui-switch" checked={s.reminders} onchange={(e) => editorSettings.update({ reminders: checked(e) })} data-testid="reminders-toggle" />
     </label>
   {/if}
+  {#if show('linkFavicons')}
+    <label class="row">
+      <div class="row-text"><span class="row-title">Mostrar ícones de sites nos links</span><span class="row-desc">Links externos mostram o ícone do site, buscado pelo seu servidor lumi (o navegador nunca acessa o site). Desligado, um globo.</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.linkFavicons} onchange={(e) => editorSettings.update({ linkFavicons: checked(e) })} data-testid="link-favicons-toggle" />
+    </label>
+  {/if}
   {#if show('openIn')}
     <div class="row">
       <div class="row-text"><span class="row-title">Opening a note shows</span><span class="row-desc">What <kbd>⏎</kbd> on a note opens.</span></div>

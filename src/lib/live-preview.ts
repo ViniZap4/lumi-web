@@ -38,6 +38,7 @@ import { modName } from './platform.ts';
 import { liveGrids, tableGridUndo as gridUndo } from './table-hooks.ts';
 import { undoUnit } from './undo-unit.ts';
 import { isRemoteURL, remoteImageElement, loadRemoteImage } from './remote-images.ts';
+import { faviconHost, hydrateFavicons } from './favicons.ts';
 import {
   dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
   type EmbedKind, type EmbedParams,
@@ -163,6 +164,8 @@ export type LPSpec =
   | { type: 'hide'; from: number; to: number }
   | { type: 'mark'; from: number; to: number; cls: string; href?: string | null; note?: string | null; wiki?: string; ambiguous?: number }
   | { type: 'line'; pos: number; cls: string }
+  /** A site icon before an external link (favicons.ts): a point widget. */
+  | { type: 'fav'; pos: number; host: string }
   | { type: 'widget'; from: number; to: number; widget: LPWidget; block?: boolean };
 
 const HEADING_RE = /^ATXHeading([1-6])$/;
@@ -247,6 +250,11 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
     const end = to < doc.length && doc.sliceString(to, to + 1) === ' ' ? to + 1 : to;
     specs.push({ type: 'hide', from, to: end });
   };
+  /** A site icon before an external link's text (off the cursor line). */
+  const favAt = (pos: number, href: string | null | undefined) => {
+    const host = faviconHost(href);
+    if (host) specs.push({ type: 'fav', pos, host });
+  };
   const hideChildren = (node: SyntaxNode, name: string) => {
     for (let c = node.firstChild; c; c = c.nextSibling) {
       if (c.name === name) specs.push({ type: 'hide', from: c.from, to: c.to });
@@ -328,6 +336,7 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
             if (textTo > textFrom) specs.push({ type: 'mark', from: textFrom, to: textTo, cls: note ? 'cm-lp-link cm-lp-note-link' : 'cm-lp-link', href, note });
             if (!revealed(from, to) && url && textTo > textFrom) {
               specs.push({ type: 'hide', from, to: textFrom });
+              favAt(textFrom, href);
               specs.push({ type: 'hide', from: textTo, to });
             }
           }
@@ -336,15 +345,21 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
         case 'Autolink': {
           const url = node.getChild('URL');
           if (url) {
-            specs.push({ type: 'mark', from: url.from, to: url.to, cls: 'cm-lp-link', href: safeHref(doc.sliceString(url.from, url.to)) });
-            if (!revealed(from, to)) hideChildren(node, 'LinkMark');
+            const href = safeHref(doc.sliceString(url.from, url.to));
+            specs.push({ type: 'mark', from: url.from, to: url.to, cls: 'cm-lp-link', href });
+            if (!revealed(from, to)) {
+              hideChildren(node, 'LinkMark');
+              favAt(url.from, href);
+            }
           }
           return false;
         }
         case 'URL': {
           // Bare GFM URL (URLs inside Link/Autolink/Image are handled
           // by their parents, which don't descend into them).
-          specs.push({ type: 'mark', from, to, cls: 'cm-lp-link', href: safeHref(doc.sliceString(from, to)) });
+          const href = safeHref(doc.sliceString(from, to));
+          specs.push({ type: 'mark', from, to, cls: 'cm-lp-link', href });
+          if (!revealed(from, to)) favAt(from, href);
           return false;
         }
         case 'Image': {
@@ -453,7 +468,7 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
   });
   if (!ranged) return specs;
   // Nodes that overlap the range can start or end outside it.
-  return specs.filter((sp) => (sp.type === 'line' ? sp.pos >= rFrom && sp.pos <= rTo : sp.to >= rFrom && sp.from <= rTo));
+  return specs.filter((sp) => (sp.type === 'line' || sp.type === 'fav' ? sp.pos >= rFrom && sp.pos <= rTo : sp.to >= rFrom && sp.from <= rTo));
 }
 
 /** Container nodes the block scan descends into (tables and fences
@@ -528,6 +543,22 @@ class CheckboxWidget extends WidgetType {
     return box;
   }
   ignoreEvent() { return true; }
+}
+
+/** The site icon before an external link off the cursor line
+ *  (favicons.ts): a globe until the account's server hands back the
+ *  site's icon. Zero-width in the source, 14 px on screen. */
+class FavWidget extends WidgetType {
+  constructor(readonly host: string) { super(); }
+  eq(o: FavWidget) { return o.host === this.host; }
+  toDOM(): HTMLElement {
+    const s = document.createElement('span');
+    s.className = 'fav-ic cm-lp-fav';
+    s.dataset.fav = this.host;
+    s.setAttribute('aria-hidden', 'true');
+    queueMicrotask(() => { if (s.isConnected) hydrateFavicons(s); });
+    return s;
+  }
 }
 
 class BulletWidget extends WidgetType {
@@ -863,6 +894,9 @@ function specsToRanges(specs: LPSpec[], doc?: Text): Range<Decoration>[] {
       }
       case 'line':
         ranges.push(Decoration.line({ class: s.cls }).range(s.pos));
+        break;
+      case 'fav':
+        ranges.push(Decoration.widget({ widget: new FavWidget(s.host), side: 1 }).range(s.pos));
         break;
       case 'widget':
         if (doc && !s.block && doc.lineAt(s.from).to < s.to) break;

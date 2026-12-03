@@ -14,6 +14,7 @@
 // installed by `install()`, which the shell calls during its own init.
 
 import { onFilesChanged, setFileHost } from '../../lib/attachments/host.ts';
+import { clearFavicons, setLinkFavicons } from '../../lib/favicons.ts';
 import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
@@ -194,6 +195,8 @@ export class Workspace {
       // other loaded files keep their blob URLs.
       if (v === vaults.selectedID && document.querySelector('.md-file-missing, [data-lumi-src]:not([data-lumi-state])')) this.tx.bump();
     });
+    // Site icons before external links (favicons.ts): follow the setting.
+    $effect(() => setLinkFavicons(editorSettings.value.linkFavicons));
     this.installBookEffects();
     this.edit.install();
     this.panes.install();
@@ -204,6 +207,7 @@ export class Workspace {
   destroy(): void {
     this.offFiles?.();
     setFileHost(null);
+    clearFavicons();
     // Revoke the blob: URLs of book files (sign-out, book closed).
     void import('../../lib/attachments/store.ts').then((m) => m.fileStore().clear());
     this.explorer.destroy();

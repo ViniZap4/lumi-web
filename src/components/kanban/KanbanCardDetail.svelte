@@ -11,6 +11,7 @@
   import { askNotifyOnFirstReminder } from '../../lib/dates/notify.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed } from '../../lib/motion.ts';
+  import DateIcon from '../DateIcon.svelte';
 
   interface Props {
     view: CardView;
@@ -258,14 +259,14 @@
 
   <div class="kbd-fields">
     <label class="kbd-f">
-      <span>Prazo</span>
+      <span class="kbd-lab"><DateIcon kind="calendar" />Prazo</span>
       <span class="kbd-inline">
         <input type="date" bind:this={dueEl} value={meta.due ?? ''} disabled={!editable} onchange={(e) => setField('due', e.currentTarget.value)} aria-label="Prazo" data-testid="kanban-detail-due" />
         <input type="time" value={meta.time ?? ''} disabled={!editable} onchange={(e) => setField('time', e.currentTarget.value)} aria-label="Hora" />
       </span>
     </label>
     <label class="kbd-f">
-      <span>Repetir</span>
+      <span class="kbd-lab"><DateIcon kind="repeat" />Repetir</span>
       <span class="kbd-inline">
         <select value={view.dates.recurrence ?? ''} disabled={!editable} onchange={(e) => setRecur(e.currentTarget.value)} aria-label="Repetir" data-testid="kanban-detail-recur">
           <option value="">Não repete</option>
@@ -275,7 +276,7 @@
       </span>
     </label>
     <div class="kbd-f">
-      <span>Lembrete</span>
+      <span class="kbd-lab"><DateIcon kind="bell" />Lembrete</span>
       <span class="kbd-inline">
         <input type="date" value={remindDate} disabled={!editable} onchange={(e) => setRemind(e.currentTarget.value, remindTime || (meta.time ?? ''))} aria-label="Data do lembrete" data-testid="kanban-detail-remind" />
         <input type="time" value={remindTime} disabled={!editable || !remindDate} onchange={(e) => setRemind(remindDate, e.currentTarget.value)} aria-label="Hora do lembrete" />
@@ -438,6 +439,7 @@
   .kbd-fields { display: grid; gap: 10px; }
   .kbd-f { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; font-size: var(--text-sm); }
   .kbd-f > span:first-child { color: var(--ink-3); font-size: var(--text-xs); }
+  .kbd-lab { display: inline-flex; align-items: center; gap: 5px; }
   .kbd-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .kbd-inline small { color: var(--ink-3); }
   .kbd input:not([type='checkbox']), .kbd select {

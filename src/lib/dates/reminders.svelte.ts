@@ -130,7 +130,7 @@ export class Reminders {
     saveFired(this.fired);
     const it = d.item;
     const when = it.remind && it.remind.length >= 16 ? it.remind.slice(11) : '';
-    const text = `🔔 ${it.title || 'Lembrete'}${when ? ' · ' + when : ''}`;
+    const text = `${it.title || 'Lembrete'}${when ? ' · ' + when : ''}`;
     const snooze = (ms: number) => () => void this.snooze(vid, it, localStamp(Date.now() + ms));
     const actions = [
       ...(it.kind === 'task' || it.kind === 'card' ? [{ label: 'Concluir', run: () => void this.done(vid, it) }] : []),
@@ -138,7 +138,7 @@ export class Reminders {
       { label: 'Adiar 1 h', run: snooze(3600_000) },
       { label: 'Amanhã', run: () => void this.snooze(vid, it, `${addDays(todayLocal(), 1)} ${when || '09:00'}`) },
     ];
-    toasts.push(text, 'info', 0, actions);
+    toasts.push(text, 'info', 0, actions, 'bell');
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
         const n = new Notification(it.title || 'Lembrete', { body: `${when ? when + ' · ' : ''}${it.note.replace(/\.(md|canvas)$/, '')}`, tag: d.key, silent: false });

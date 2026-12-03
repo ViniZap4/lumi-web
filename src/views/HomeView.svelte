@@ -25,6 +25,7 @@
   import { readAgenda, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
   import { todayLocal, dayLabel } from '../lib/dates/when.ts';
   import { inlineTitle } from '../lib/dates/inline.ts';
+  import DateIcon from '../components/DateIcon.svelte';
   import { mergeRecents, readRecents, recentsStore, type RecentRow } from '../lib/home/recents.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
   import { TODAY_SHOWN, accountState, greeting, longDate, relTime, type TodayRow } from '../lib/home/today.ts';
@@ -447,7 +448,7 @@
                   <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; runNav(i); }} onfocus={() => (cursor = i)}>
                     <span class="row-title">{@html inlineTitle(it.title || '(sem título)')}</span>
                     <span class="row-meta">
-                      <span class="chip" class:late={r.overdue}>{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}</span>
+                      <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
                       {#if it.board}<span class="mono">{it.board}{it.lane ? ` › ${it.lane}` : ''}</span>{/if}
                       <span class="book-tag">{r.book}</span>
                     </span>
@@ -637,7 +638,7 @@
   .row-title.with-icon { display: inline-flex; align-items: center; gap: 6px; }
   .row-title :global(.note-icon) { flex: none; color: var(--ink-3, var(--color-text-dim)); }
   .row-meta { display: inline-flex; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
-  .chip { padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
+  .chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
   .chip.late { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
   .book-tag { color: var(--ink-2, var(--color-text-dim)); }
   .mono { font-family: var(--font-mono); }

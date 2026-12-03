@@ -52,14 +52,27 @@ export interface StructuredTarget {
 
 /** The structured view that has the keyboard (`current`, legend) and
  *  the one that had it last and is still mounted (`last`, palette: the
- *  palette input takes focus before its command runs). */
+ *  palette input takes focus before its command runs).
+ *
+ *  `blur` and `release` apply on the next microtask. Both run while the
+ *  view is being torn down: Chrome fires `focusout` synchronously when
+ *  the focused view's DOM is removed, and the release is the view's
+ *  effect teardown. With no outro to wait for (Reduce Motion) that is
+ *  inside Svelte's commit of the batch that unmounted the view, after
+ *  the shell's blocks were reconciled for it: a $state write there
+ *  changes the legend's items under its keyed `{#each}`, whose commit
+ *  then looks up items it never created ("Cannot read properties of
+ *  undefined (reading 'e')"). Deferred, the write lands in a batch of
+ *  its own. A claim in between wins (`seq`). */
 class StructuredFocus {
   current = $state<StructuredTarget | null>(null);
   last = $state<StructuredTarget | null>(null);
   private owner: object | null = null;
   private lastOwner: object | null = null;
+  private seq = 0;
 
   claim(owner: object, v: StructuredTarget): void {
+    this.seq++;
     this.owner = owner;
     this.lastOwner = owner;
     this.current = v;
@@ -68,17 +81,30 @@ class StructuredFocus {
 
   /** Focus left the view (it stays the palette's target). */
   blur(owner: object): void {
+    this.later(() => this.drop(owner));
+  }
+
+  /** The view unmounted. */
+  release(owner: object): void {
+    this.later(() => {
+      this.drop(owner);
+      if (this.lastOwner !== owner) return;
+      this.lastOwner = null;
+      this.last = null;
+    });
+  }
+
+  private drop(owner: object): void {
     if (this.owner !== owner) return;
     this.owner = null;
     this.current = null;
   }
 
-  /** The view unmounted. */
-  release(owner: object): void {
-    this.blur(owner);
-    if (this.lastOwner !== owner) return;
-    this.lastOwner = null;
-    this.last = null;
+  private later(fn: () => void): void {
+    const at = this.seq;
+    queueMicrotask(() => {
+      if (this.seq === at) fn();
+    });
   }
 }
 

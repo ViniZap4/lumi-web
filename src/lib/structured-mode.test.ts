@@ -51,17 +51,45 @@ describe('structured note modes (SPEC-PARTE2 §5a)', () => {
     expect(k.feed({ key: 'f' }, true, true)).toEqual({ kind: 'openFile', split: false });
   });
 
-  it('the focused view drives the legend; the last one stays the palette target', () => {
+  it('the focused view drives the legend; the last one stays the palette target', async () => {
     const a = {};
     const set = () => {};
+    const micro = () => Promise.resolve();
     structuredFocus.claim(a, { kind: 'canvas', mode: 'read', set });
     expect(structuredFocus.current?.kind).toBe('canvas');
     structuredFocus.blur(a);
+    // Blur and release land on the next microtask (they run during the
+    // view's teardown; see StructuredFocus).
+    expect(structuredFocus.current?.kind).toBe('canvas');
+    await micro();
     expect(structuredFocus.current).toBeNull();
     expect(structuredFocus.last?.kind).toBe('canvas');
     structuredFocus.release({}); // someone else: no-op
+    await micro();
     expect(structuredFocus.last).not.toBeNull();
     structuredFocus.release(a);
+    expect(structuredFocus.last).not.toBeNull();
+    await micro();
+    expect(structuredFocus.last).toBeNull();
+  });
+
+  it('a claim before a deferred blur/release lands wins', async () => {
+    const a = {};
+    const b = {};
+    const set = () => {};
+    structuredFocus.claim(a, { kind: 'canvas', mode: 'read', set });
+    structuredFocus.blur(a);
+    structuredFocus.claim(a, { kind: 'canvas', mode: 'edit', set }); // focus came back
+    await Promise.resolve();
+    expect(structuredFocus.current?.mode).toBe('edit');
+    structuredFocus.release(a);
+    structuredFocus.claim(b, { kind: 'kanban', mode: 'read', set }); // the next view
+    await Promise.resolve();
+    expect(structuredFocus.current?.kind).toBe('kanban');
+    expect(structuredFocus.last?.kind).toBe('kanban');
+    structuredFocus.release(b);
+    await Promise.resolve();
+    expect(structuredFocus.current).toBeNull();
     expect(structuredFocus.last).toBeNull();
   });
 

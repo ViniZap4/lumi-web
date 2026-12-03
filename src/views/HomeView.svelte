@@ -261,6 +261,19 @@
     await promoteItemWithToast(r.vault, r.item, (id) => openNote(r.vault, id), () => void agg.load(todayBooks, today, { only: r.vault }));
   }
 
+  /** The promoted note a task or card stands for (agenda linked_note):
+   *  by id from the server, else by path. */
+  function openLinked(r: TodayRow, split = false): void {
+    const it = r.item;
+    if (!it.linked_note) return;
+    const b = books.bookForVault(r.vault);
+    if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
+    const p: { vault: string; note?: string; path?: string; split?: boolean } = it.linked_note_id ? { vault: r.vault, note: it.linked_note_id } : { vault: r.vault, path: it.linked_note };
+    if (split) p.split = true;
+    uiState.pendingNote = p;
+    openBook(b);
+  }
+
   function openNote(vault: string, note: string | undefined, split = false): void {
     const b = books.bookForVault(vault);
     if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
@@ -561,6 +574,7 @@
                       <span class="book-tag">{r.book}</span>
                     </span>
                   </button>
+                  {#if it.linked_note}<button type="button" class="linked" tabindex="-1" onclick={(e) => { setCursor(i); openLinked(r, e.metaKey || e.ctrlKey); }} title="Abrir a nota {it.linked_note}" data-testid="home-today-linked">↗ abrir nota</button>{/if}
                 </li>
               {/each}
             </ul>
@@ -572,6 +586,7 @@
                 actions={[
                   { id: 'open', label: 'Abrir', keys: '⏎', run: () => openNote(mr.vault, mr.item.note_id) },
                   { id: 'split', label: 'Abrir ao lado', keys: 'o', run: () => openNote(mr.vault, mr.item.note_id, true) },
+                  ...(mr.item.linked_note ? [{ id: 'linked', label: 'Abrir nota', run: () => openLinked(mr) }] : []),
                   { id: 'promote', label: 'Transformar em nota', disabled: books.isReadOnly(mr.vault) || !((mr.item.kind === 'task' || mr.item.kind === 'card') && mr.item.addr), run: () => void promoteRow(mr) },
                 ]}
                 onclose={() => (itemMenu = null)}
@@ -771,6 +786,8 @@
   .row-meta { display: inline-flex; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
   .chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
   .chip.late { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
+  .linked { flex: none; margin-right: var(--sp-3); padding: 1px 8px; border: 0; border-radius: 999px; background: var(--accent-wash); color: var(--accent-ink); font: inherit; font-size: var(--text-xs); cursor: pointer; white-space: nowrap; }
+  .linked:hover { background: var(--tint-active); }
   .book-tag { color: var(--ink-2, var(--color-text-dim)); }
   .mono { font-family: var(--font-mono); }
   /* Recentes: one dense line per note (title · book · when). */

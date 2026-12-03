@@ -213,6 +213,7 @@
                   <span class="g" aria-hidden="true">{glyph(it)}</span>
                   {#if it.time}<span class="t">{it.time}</span>{/if}
                   <span class="x">{@html inlineTitle(it.title)}</span>
+                  {#if it.linked_note}<span class="ic lk" aria-label="tem nota" title="Nota: {it.linked_note} (menu → Abrir nota)">↗</span>{/if}
                   {#if it.recurrence}<span class="ic" aria-label="repete"><DateIcon kind="repeat" size={11} /></span>{/if}
                   {#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
                 </button>
@@ -243,7 +244,7 @@
           <div class="wk-cell" class:over={over === d} ondragover={(e) => dragOver(e, d)} ondrop={(e) => drop(e, d)} role="list" data-day={d}>
             {#each alldayOf(d) as it (it.note + it.order + it.kind)}
               <button type="button" class="cal-it kind-{it.kind}" class:done={it.done} class:overdue={it.overdue} style="--tint: {tint(it)}" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title={it.title} oncontextmenu={(e) => ctx(e, it)} data-testid="calendar-item">
-                <span class="g" aria-hidden="true">{glyph(it)}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
+                <span class="g" aria-hidden="true">{glyph(it)}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.linked_note}<span class="ic lk" aria-label="tem nota">↗</span>{/if}{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
               </button>
             {/each}
           </div>
@@ -259,7 +260,7 @@
               {/each}
               {#each timedOf(d) as it (it.note + it.order + it.kind)}
                 <button type="button" class="wk-ev cal-it kind-{it.kind}" class:done={it.done} style="--tint: {tint(it)}; top: {top(it.time!)}px" draggable={!readOnly && !!onmove} ondragstart={(e) => dragStart(e, it)} onclick={(e) => onopen?.(it, e.metaKey || e.ctrlKey)} title="{it.time} · {it.title}" oncontextmenu={(e) => ctx(e, it)} data-testid="calendar-item">
-                  <span class="t">{it.time}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
+                  <span class="t">{it.time}</span><span class="x">{@html inlineTitle(it.title)}</span>{#if it.linked_note}<span class="ic lk" aria-label="tem nota">↗</span>{/if}{#if it.remind}<span class="bell ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
                 </button>
               {/each}
               {#if d === today}

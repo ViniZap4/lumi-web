@@ -20,7 +20,7 @@ vi.mock('../lib/dates/agenda.svelte.ts', () => ({
     return {
       from: t, to: t, today: t,
       items: vault === 'v-a'
-        ? [{ kind: 'task', note: 'plano.md', note_id: 'plano', order: 1, title: 'Revisar plano', date: t, done: false, addr: { h: 'x', n: 0 } }]
+        ? [{ kind: 'task', note: 'plano.md', note_id: 'plano', order: 1, title: 'Revisar plano', date: t, done: false, addr: { h: 'x', n: 0 }, linked_note: 'Projetos/Revisar plano.md', linked_note_id: 'plano-nota' }]
         : [{ kind: 'card', note: 'quadro.md', note_id: 'quadro', order: 1, title: 'Pagar conta', date: '2020-01-01', overdue: true, done: false, addr: { card: 'c' } }],
     };
   },
@@ -213,6 +213,15 @@ describe('Início', () => {
     key('o');
     expect(uiState.pendingNote).toEqual({ vault: 'v-b', note: 'mapa', split: true });
     expect(books.activeID).toBe('b');
+  });
+
+  it('a task standing for a promoted note offers "abrir nota" (linked_note)', () => {
+    const links = [...target.querySelectorAll<HTMLButtonElement>('[data-testid=home-today-linked]')];
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toContain('abrir nota');
+    links[0].click();
+    flushSync();
+    expect(uiState.pendingNote).toEqual({ vault: 'v-a', note: 'plano-nota' });
   });
 
   it('pt-BR throughout: relative times, legend, section names', () => {

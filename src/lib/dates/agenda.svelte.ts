@@ -33,6 +33,14 @@ export async function readAgenda(vaultID: string, args: AgendaArgs, signal?: Abo
   return res.result as AgendaResult;
 }
 
+/** The note a task or card stands for (a promoted item, SPEC-DATES §3.2):
+ *  the server's linked_note_id, else linked_note looked up by path in
+ *  `list` (the open book's notes). null when the item links no note. */
+export function linkedNoteID(it: AgendaItem, list?: readonly { id: string; path: string }[]): string | null {
+  if (!it.linked_note) return null;
+  return it.linked_note_id || list?.find((n) => n.path === it.linked_note)?.id || null;
+}
+
 /** A user-facing message for a failed read. */
 export function agendaError(e: unknown): string {
   if (isNetworkError(e)) return 'Sem conexão: a agenda precisa do servidor.';

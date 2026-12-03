@@ -12,7 +12,7 @@
   import TaskStatusMark from '../TaskStatusMark.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
-  import { AgendaStore, defaultWindow, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
+  import { AgendaStore, defaultWindow, linkedNoteID, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
   import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
   import { inlineTitle } from '../../lib/dates/inline.ts';
   import DateIcon from '../DateIcon.svelte';
@@ -96,6 +96,7 @@
     return [
       { id: 'open', label: 'Abrir', keys: '⏎', run: () => open(it) },
       { id: 'split', label: 'Abrir ao lado', keys: 'v', run: () => open(it, true) },
+      ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, notes.list), run: () => openLinked(it) }] : []),
       { id: 'reschedule', label: 'Reagendar…', keys: 'r', disabled: readOnly || it.kind === 'daily', run: () => openPicker(it, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null) },
       { id: 'promote', label: 'Transformar em nota', disabled: !canPromote(it), run: () => void promote(it) },
     ];
@@ -147,6 +148,13 @@
 
   function open(it: AgendaItem, split = false): void {
     if (it.note_id) onopen(it.note_id, split);
+  }
+
+  /** The promoted note a task or card stands for (linked_note). */
+  function openLinked(it: AgendaItem, split = false): void {
+    const id = linkedNoteID(it, notes.list);
+    if (id) onopen(id, split);
+    else onflash('Nota não encontrada.', 'warn');
   }
 
   function moveCursor(n: number): void {
@@ -311,6 +319,7 @@
                     {#if it.priority}<span class="ag-chip prio prio-{it.priority}">{prioLabel(it.priority)}</span>{/if}
                     {#each it.tags ?? [] as t (t)}<span class="ag-chip tag">#{t}</span>{/each}
                     {#each it.assignees ?? [] as p (p)}<span class="ag-chip person">@{p}</span>{/each}
+                    {#if it.linked_note}<button type="button" class="ag-chip ag-linked" onclick={(e) => { cursor = i; openLinked(it, e.metaKey || e.ctrlKey); }} title="Abrir a nota {it.linked_note}" data-testid="agenda-linked-note">↗ abrir nota</button>{/if}
                     {#if it.board}<span class="ag-chip lane">{it.board + (it.lane ? ' › ' + it.lane : '')}</span>{/if}
                     <span class="ag-crumb" title={it.note}>{crumb(it)}</span>
                   </div>
@@ -389,6 +398,7 @@
   .ag-chip.ag-icon { padding: 0 5px; }
   button.ag-chip { cursor: pointer; }
   button.ag-chip:hover { background: var(--tint-active); color: var(--color-text); }
+  .ag-chip.ag-linked { color: var(--accent-ink); background: var(--accent-wash); }
   .ag-chip.ghost { background: transparent; border: 1px dashed var(--hairline-strong); }
   .ag-chip.overdue { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); font-weight: 600; }
   .ag-chip.tag { color: var(--md-tag, var(--color-primary)); background: color-mix(in srgb, var(--md-tag, var(--color-primary)) 12%, transparent); }

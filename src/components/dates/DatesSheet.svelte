@@ -6,7 +6,7 @@
   // shows its note (here or in a split).
   import { onDestroy, onMount, untrack } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
-  import { AgendaStore, openDaily, rescheduleItem, setTime, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
+  import { AgendaStore, linkedNoteID, openDaily, rescheduleItem, setTime, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
   import { addDays, monthGrid, todayLocal, weekStart } from '../../lib/dates/when.ts';
   import AgendaView from './AgendaView.svelte';
   import CalendarView from './CalendarView.svelte';
@@ -144,6 +144,7 @@
             actions={[
               { id: 'open', label: 'Abrir', keys: '⏎', disabled: !it.note_id, run: () => it.note_id && onopen(it.note_id, false) },
               { id: 'split', label: 'Abrir ao lado', keys: '⌘⏎', disabled: !it.note_id, run: () => it.note_id && onopen(it.note_id, true) },
+              ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, notes.list), run: () => { const id = linkedNoteID(it, notes.list); if (id) onopen(id, false); } }] : []),
               { id: 'promote', label: 'Transformar em nota', disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
             ]}
             onclose={() => (menu = null)}

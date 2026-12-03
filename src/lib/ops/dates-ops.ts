@@ -26,6 +26,7 @@ import {
 import { apply, diffRange, normalize, type Edit } from './edits.ts';
 import { parseKanban, type Board, type Card } from './kanban.ts';
 import { addrOf, needBoard, resolveCard, type CardAddr } from './board.ts';
+import { LinkIndex, linkFiles, scanLinks } from './links.ts';
 import { isTask, lineAddrOf, needMarkdown, resolveLine, scanMarkdown } from './markdown-ops.ts';
 import { commitCanvas, dataCopy, isStr, jclone, jget, jset, jstr, needCanvas, nodeOf, parseCanvasText, staleCanvas, strOr, type JObj } from './canvas.ts';
 import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
@@ -349,8 +350,36 @@ export interface AgendaItem {
   color?: string;
   /** The task/card marker when it is not plain GFM (SPEC-PROJECTS §2). */
   status?: StatusView;
+  /** The note this task or card links to when that note is an agenda
+   *  item of its own with the same due or remind (a promoted item): the
+   *  note's item is folded into this one (SPEC-DATES §3.2). */
+  linked_note?: string;
   /** Server only. */
   note_id?: string;
+  /** Server only: the id of linked_note. */
+  linked_note_id?: string;
+}
+
+interface AgendaLink {
+  wiki: boolean;
+  target: string;
+}
+
+/** The unresolved links of the task/card items agendaNote built (not on the wire). */
+const itemLinkMap = new WeakMap<AgendaItem, AgendaLink[]>();
+
+function itemLinks(text: string): AgendaLink[] {
+  const out: AgendaLink[] = [];
+  for (const l of scanLinks(text, 0)) {
+    if (l.embed) continue;
+    out.push(l.wiki ? { wiki: true, target: l.target } : { wiki: false, target: l.dest });
+  }
+  return out;
+}
+
+function setLinks(it: AgendaItem, text: string): void {
+  const ls = itemLinks(text);
+  if (ls.length) itemLinkMap.set(it, ls);
 }
 
 function setDates(it: AgendaItem, d: Dates): void {
@@ -461,6 +490,7 @@ export function agendaNote(p: string, n: NoteIn, ctx: PlanCtx): AgendaItem[] {
           if (sv) it.status = sv;
         }
         setDates(it, d);
+        setLinks(it, text.slice(c.textStart, c.textEnd));
         add(it);
       }
     }
@@ -512,6 +542,7 @@ export function agendaNote(p: string, n: NoteIn, ctx: PlanCtx): AgendaItem[] {
       const sv = statusView(nc.statuses(), l.status, l.mod);
       if (sv) it.status = sv;
       setDates(it, d);
+      setLinks(it, text.slice(l.contentStart, l.cEnd));
       add(it);
     });
   }
@@ -564,7 +595,35 @@ export interface AgendaResult {
   truncated?: boolean;
 }
 
-/** Selects and sorts items for a query (SPEC-DATES §3.2). */
+/** Sets linked_note on every task and card (built by agendaNote) whose
+ *  text links, through the shared resolver relative to its note, to a
+ *  "note" item with the same due or the same remind (SPEC-DATES §3.2).
+ *  paths are the book's files. filterAgenda then drops those notes' items. */
+export function linkAgenda(items: AgendaItem[], paths: readonly string[]): void {
+  const notes = new Map<string, AgendaItem>();
+  for (const it of items) if (it.kind === 'note') notes.set(it.note, it);
+  if (!notes.size) return;
+  let ix: LinkIndex | null = null;
+  for (const it of items) {
+    delete it.linked_note;
+    const ls = itemLinkMap.get(it);
+    if ((it.kind !== 'task' && it.kind !== 'card') || !ls) continue;
+    ix ??= new LinkIndex(paths);
+    for (const l of ls) {
+      const p = l.wiki ? (ix.resolve(it.note, l.target)?.path ?? null) : ix.resolveMarkdown(it.note, l.target);
+      if (!p || p === it.note) continue;
+      const n = notes.get(p);
+      if (!n) continue;
+      if ((it.due && it.due === n.due) || (it.remind && it.remind === n.remind)) {
+        it.linked_note = p;
+        break;
+      }
+    }
+  }
+}
+
+/** Selects and sorts items for a query (SPEC-DATES §3.2). A "note" item
+ *  is dropped when a selected task or card stands for it (linked_note). */
 export function filterAgenda(items: readonly AgendaItem[], q: AgendaQuery, today: string): AgendaResult {
   const inc = new Set(q.include ?? []);
   const overdue = q.overdue == null || q.overdue;
@@ -595,6 +654,11 @@ export function filterAgenda(items: readonly AgendaItem[], q: AgendaQuery, today
     if (!ok && !dated && q.undated && (it.kind === 'task' || it.kind === 'card')) ok = true;
     if (ok) out.push(it);
   }
+  const linked = new Set<string>();
+  for (const it of out) if (it.linked_note) linked.add(it.linked_note);
+  if (linked.size) {
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'note' && linked.has(out[i].note)) out.splice(i, 1);
+  }
   out.sort((a, b) => {
     const ad = a.date ?? '';
     const bd = b.date ?? '';
@@ -618,6 +682,7 @@ export const planAgendaRead: MultiPlanner = (inp, raw, ctx) => {
   const q = parseAgendaQuery(raw);
   const all: AgendaItem[] = [];
   for (const k of goSort(Object.keys(inp.notes))) all.push(...agendaNote(k, inp.notes[k], ctx));
+  linkAgenda(all, linkFiles(inp));
   return { steps: [], result: filterAgenda(all, q, ctx.today()) };
 };
 

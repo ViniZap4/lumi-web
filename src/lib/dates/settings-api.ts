@@ -1,0 +1,69 @@
+// Book date settings and calendar feed tokens (SPEC-DATES §5, §6.1):
+//   GET/PATCH /api/vaults/:vault/settings   {timezone, daily:{folder, format, template}}
+//   GET/POST  /api/calendars, DELETE /api/calendars/:id   (lpc_ tokens, sessions only)
+// The secret of a new token comes back once; it is never stored here.
+
+import type { ApiClient } from '../api.ts';
+
+export interface DailySettings {
+  folder: string;
+  format?: string;
+  template?: string;
+}
+
+export interface BookSettings {
+  timezone: string;
+  daily: DailySettings;
+}
+
+export interface CalendarToken {
+  id: string;
+  name: string;
+  prefix: string;
+  books: string[];
+  created_at: string;
+  last_used_at?: string;
+  revoked_at?: string;
+}
+
+export interface CreatedCalendar {
+  token: string;
+  path: string;
+  calendar: CalendarToken;
+}
+
+export function getBookSettings(c: ApiClient, vaultID: string): Promise<BookSettings> {
+  return c.request<BookSettings>(`/api/vaults/${encodeURIComponent(vaultID)}/settings`);
+}
+
+export function patchBookSettings(c: ApiClient, vaultID: string, patch: Partial<BookSettings>): Promise<BookSettings> {
+  return c.request<BookSettings>(`/api/vaults/${encodeURIComponent(vaultID)}/settings`, { method: 'PATCH', body: patch });
+}
+
+export async function listCalendars(c: ApiClient): Promise<CalendarToken[]> {
+  const r = await c.request<{ calendars: CalendarToken[] }>('/api/calendars');
+  return r?.calendars ?? [];
+}
+
+export function createCalendar(c: ApiClient, name: string, books: string[]): Promise<CreatedCalendar> {
+  return c.request<CreatedCalendar>('/api/calendars', { method: 'POST', body: { name, books } });
+}
+
+export function revokeCalendar(c: ApiClient, id: string): Promise<unknown> {
+  return c.request(`/api/calendars/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** The https feed URL and its webcal:// form (Apple / Outlook subscribe). */
+export function feedURLs(serverURL: string, path: string): { https: string; webcal: string } {
+  const https = serverURL.replace(/\/+$/, '') + path;
+  return { https, webcal: https.replace(/^https?:\/\//, 'webcal://') };
+}
+
+/** A daily format must hold year, month and day (SPEC-DATES §5). */
+export function validDailyFormat(f: string): boolean {
+  const bare = f.replace(/\[[^\]]*\]/g, '');
+  return /Y{2,4}/.test(bare) && /M/.test(bare) && /D/.test(bare);
+}
+
+/** A few IANA zones to suggest (the field accepts any). */
+export const ZONES = ['America/Sao_Paulo', 'America/Manaus', 'America/Recife', 'America/Noronha', 'America/Rio_Branco', 'Europe/Lisbon', 'UTC'];

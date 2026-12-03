@@ -22,13 +22,15 @@
   import { lazyComponent } from '../views/vault/lazy.svelte.ts';
   // The IA tab loads when opened (SPEC-AI §11).
   const AITab = lazyComponent(() => import('./vault-settings/AITab.svelte'));
+  // Calendário (SPEC-DATES §5, §6) loads when opened.
+  const CalendarTab = lazyComponent(() => import('./vault-settings/CalendarTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
 
-  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai';
+  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai'];
+  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar'];
   let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'members')));
 
   const s = new VaultSettingsController();
@@ -42,6 +44,7 @@
       case 'sharing': return 'Sharing';
       case 'federation': return `Federation (${federation.federations.length})`;
       case 'ai': return 'IA';
+      case 'calendar': return 'Calendário';
     }
   };
 
@@ -61,7 +64,7 @@
 
   // ---- keyboard ---------------------------------------------------------
   // Esc / q (outside text fields) closes the topmost layer (a confirm,
-  // an inline form, then the modal). ←/→ or [ ] or 1–6 switch tabs;
+  // an inline form, then the modal). ←/→ or [ ] or 1–7 switch tabs;
   // j/k/gg/G walk the rows of the current tab, Enter/l enters a row
   // (focuses its first control); Tab cycles inside the dialog.
   let panelEl = $state<HTMLElement | null>(null);
@@ -98,7 +101,7 @@
       void selectTab(TABS[(i - 1 + TABS.length) % TABS.length]);
       return;
     }
-    if (/^[1-6]$/.test(e.key)) {
+    if (/^[1-7]$/.test(e.key)) {
       e.preventDefault();
       void selectTab(TABS[Number(e.key) - 1]);
       return;
@@ -178,6 +181,8 @@
       <FederationTab {s} />
     {:else if tab === 'ai' && AITab.current}
       <AITab.current {s} />
+    {:else if tab === 'calendar' && CalendarTab.current}
+      <CalendarTab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

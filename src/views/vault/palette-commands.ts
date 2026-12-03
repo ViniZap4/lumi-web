@@ -56,6 +56,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'agenda', title: 'Agenda', keys: '␣da :agenda', leader: 'da', group: 'datas dates agenda tarefas prazos due vencendo atrasadas hoje semana', run: () => (ws.dates = 'agenda') },
     { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana month week', run: () => (ws.dates = 'calendar') },
     { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },
+    { id: 'calendar-settings', title: 'Ajustes do calendário (nota do dia, assinaturas)', group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => { ws.settingsTab = 'calendar'; ws.showSettings = true; } },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
     { id: 'new-folder', title: 'New folder…', keys: 'a dir/', group: 'create directory', run: ex.beginNewFolder },
     ...(ws.pane === 'note'

@@ -18,6 +18,7 @@ import { insertLink, linkHelper, pasteLinkHandler } from './link-helper.ts';
 import { taskToggleChange } from './live-preview.ts';
 import { yLiveText } from './live-text-y.ts';
 import { fakeServer, fakeProviderFactory } from '../test/fake-provider.ts';
+import { pairSafeEdits } from './pair-safe-edits.ts';
 
 // jsdom has no layout; CodeMirror measures through these.
 (Range.prototype as any).getClientRects = () => [];
@@ -41,7 +42,7 @@ async function join(user = USER): Promise<EditorSession> {
   return s;
 }
 
-/** The NoteEditor's undo-relevant stack. */
+/** The NoteEditor's undo-relevant stack (with its pair-safe filter). */
 function mount(s: EditorSession, o: { vim?: boolean; links?: boolean } = {}): EditorView {
   const useVim = o.vim ?? true;
   installVimUndo();
@@ -53,6 +54,7 @@ function mount(s: EditorSession, o: { vim?: boolean; links?: boolean } = {}): Ed
         keymap.of([...yUndoKeymap(useVim), ...editorKeymap(defaultKeymap, useVim)]),
         yUndoExtension(s.undoManager),
         yCollab(s.ytext, s.provider.awareness, { undoManager: false }),
+        pairSafeEdits(),
         o.links ? linkHelper({ notes: () => [], fromPath: () => 'n.md', selfID: () => 'n1' }) : pasteLinkHandler(),
       ],
     }),

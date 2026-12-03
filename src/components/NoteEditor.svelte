@@ -26,6 +26,7 @@
   import { TABLE_CHORDS } from '../lib/table-commands.ts';
   import { Vim, vim, getCM } from '@replit/codemirror-vim';
   import { ySync, ySyncFacet, YSyncConfig } from 'y-codemirror.next';
+  import { pairSafeEdits } from '../lib/pair-safe-edits.ts';
   import { readOnlyYSync } from '../lib/read-only-sync.ts';
   import { remoteCaretGlide } from '../lib/remote-caret-glide.ts';
   import { remotePresence, publishPresenceMode, type PresenceAwareness } from '../lib/remote-presence.ts';
@@ -405,6 +406,9 @@
             // yUndoExtension above.
             ySyncFacet.of(new YSyncConfig(session.ytext, null)),
             ySync,
+            // Edits reach the Y.Text as whole surrogate pairs and grapheme
+            // clusters, never a lone half (CRDT protocol §15.3).
+            pairSafeEdits(),
             remotePresence(session.ytext, presenceAwareness()),
           ]),
       // After remotePresence: peers' carets glide between positions (motion v2).

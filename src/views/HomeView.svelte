@@ -24,6 +24,7 @@
   import { GChord, isEditableTarget } from '../lib/shortcuts.ts';
   import { readAgenda, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
   import { todayLocal, dayLabel } from '../lib/dates/when.ts';
+  import { inlineTitle } from '../lib/dates/inline.ts';
   import { mergeRecents, readRecents, recentsStore, type RecentRow } from '../lib/home/recents.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
   import { TODAY_SHOWN, accountState, greeting, longDate, relTime, type TodayRow } from '../lib/home/today.ts';
@@ -431,7 +432,7 @@
           </div>
           {#if hoje.length > 0}
             <ul class="rows">
-              {#each hoje as r, i (nav[i]?.key ?? i)}
+              {#each hoje as r, i (r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.line + ':' + r.item.title)}
                 {@const it = r.item}
                 <li class="row" class:cursor={cursor === i} style="--j: {i}">
                   <input
@@ -444,7 +445,7 @@
                     onchange={() => void toggle(r)}
                   />
                   <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; runNav(i); }} onfocus={() => (cursor = i)}>
-                    <span class="row-title">{it.title}</span>
+                    <span class="row-title">{@html inlineTitle(it.title || '(sem título)')}</span>
                     <span class="row-meta">
                       <span class="chip" class:late={r.overdue}>{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}</span>
                       {#if it.board}<span class="mono">{it.board}{it.lane ? ` › ${it.lane}` : ''}</span>{/if}
@@ -475,7 +476,7 @@
                 {@const i = hoje.length + k}
                 <li class="row" class:cursor={cursor === i} style="--j: {k}">
                   <button type="button" class="row-main" data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; runNav(i); }} onfocus={() => (cursor = i)}>
-                    <span class="row-title"><NoteIcon kind={r.kind} /> {r.title}</span>
+                    <span class="row-title with-icon"><NoteIcon kind={r.kind} /> {r.title}</span>
                     <span class="row-meta"><span class="book-tag">{bookName(r.vault)}</span><span>{relTime(r.at, now.getTime())}</span></span>
                   </button>
                 </li>
@@ -631,9 +632,9 @@
     flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
     padding: 9px var(--sp-3) 9px var(--sp-1); background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; outline: none;
   }
-  .row:first-child .row-main { padding-left: 0; }
   .row-main:focus-visible { box-shadow: inset 0 0 0 2px var(--tint-primary); }
-  .row-title { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
+  .row-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
+  .row-title.with-icon { display: inline-flex; align-items: center; gap: 6px; }
   .row-title :global(.note-icon) { flex: none; color: var(--ink-3, var(--color-text-dim)); }
   .row-meta { display: inline-flex; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
   .chip { padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }

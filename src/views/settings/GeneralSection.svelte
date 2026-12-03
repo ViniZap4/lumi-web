@@ -9,14 +9,15 @@
   const { show }: { show: ShowRow } = $props();
   const s = $derived(editorSettings.value);
 
-  const LAUNCH: [OnLaunch, string][] = [
-    ['home', 'Início'],
-    ['last', 'Última nota aberta'],
+  // [value, short segment label, full name (title)]
+  const LAUNCH: [OnLaunch, string, string][] = [
+    ['home', 'Início', 'Início'],
+    ['last', 'Última nota', 'Última nota aberta'],
   ];
-  const BOOK: [BookOpenMode, string][] = [
-    ['root', 'Navegação na raiz do livro'],
-    ['last_folder', 'Navegação na pasta da última nota'],
-    ['last_note', 'Última nota, no mesmo estado'],
+  const BOOK: [BookOpenMode, string, string][] = [
+    ['root', 'Raiz', 'Navegação na raiz do livro'],
+    ['last_folder', 'Pasta da última nota', 'Navegação na pasta da última nota'],
+    ['last_note', 'Última nota', 'Última nota, no mesmo estado'],
   ];
 </script>
 
@@ -29,8 +30,8 @@
         <span class="row-desc">Início mostra hoje, as notas recentes e os livros de todas as contas. Um link para uma nota sempre abre a nota. <kbd>Space g h</kbd> volta ao Início.</span>
       </div>
       <div class="ui-seg" data-testid="on-launch">
-        {#each LAUNCH as [v, label] (v)}
-          <button type="button" aria-pressed={s.onLaunch === v} onclick={() => editorSettings.update({ onLaunch: v })}>{label}</button>
+        {#each LAUNCH as [v, label, full] (v)}
+          <button type="button" title={full} aria-pressed={s.onLaunch === v} onclick={() => editorSettings.update({ onLaunch: v })}>{label}</button>
         {/each}
       </div>
     </div>
@@ -39,13 +40,19 @@
     <div class="row">
       <div class="row-text">
         <span class="row-title">Ao abrir um livro</span>
-        <span class="row-desc">Vale para abrir pelo Início, por <kbd>gb</kbd>, <kbd>[</kbd> <kbd>]</kbd> e pela paleta. “No mesmo estado” restaura divisões, modos de visualização e a rolagem.</span>
+        <span class="row-desc">Raiz: o explorador abre na raiz do livro. Pasta da última nota: abre na pasta dela, com a nota selecionada. Última nota: no mesmo estado (divisões, modos de visualização e rolagem). Vale para abrir pelo Início, por <kbd>gb</kbd>, <kbd>[</kbd> <kbd>]</kbd> e pela paleta.</span>
       </div>
       <div class="ui-seg" data-testid="on-book-open">
-        {#each BOOK as [v, label] (v)}
-          <button type="button" aria-pressed={s.onBookOpen === v} onclick={() => editorSettings.update({ onBookOpen: v })}>{label}</button>
+        {#each BOOK as [v, label, full] (v)}
+          <button type="button" title={full} aria-pressed={s.onBookOpen === v} onclick={() => editorSettings.update({ onBookOpen: v })}>{label}</button>
         {/each}
       </div>
     </div>
   {/if}
 </section>
+
+<style>
+  /* Segments keep one line each; the row wraps under the text instead. */
+  .ui-seg { flex: none; flex-wrap: wrap; max-width: 100%; }
+  .ui-seg button { white-space: nowrap; }
+</style>

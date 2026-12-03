@@ -17,7 +17,8 @@ export const CAL_KEYS: LegendItem[] = [
   { keys: 'x', label: 'concluir' },
   { keys: '> <', label: '±1 dia' },
   { keys: '+ -', label: '±15 min' },
-  { keys: '/', label: 'filtros' },
+  { keys: '/', label: 'filtros (tipo, tag, pessoa, livro)' },
+  { keys: 'b', label: 'todos os livros' },
   { keys: 'z', label: '24 h' },
   { keys: 'q', label: 'fechar' },
   { keys: '?', label: 'teclas' },
@@ -39,11 +40,15 @@ export interface CalFilter {
   kinds: Set<string>;
   tag: string;
   person: string;
+  /** A book's vault ('' = every book shown). */
+  book?: string;
 }
 
 /** Items the calendar shows under a filter (daily notes always pass: they draw the dots). */
-export function calendarFilter(items: readonly AgendaItem[], f: CalFilter): AgendaItem[] {
+export function calendarFilter<T extends AgendaItem & { vault?: string }>(items: readonly T[], f: CalFilter): T[] {
   return items.filter(
-    (i) => i.kind === 'daily' || (f.kinds.has(i.kind) && (!f.tag || !!i.tags?.includes(f.tag)) && (!f.person || !!i.assignees?.includes(f.person))),
+    (i) =>
+      (!f.book || i.vault === f.book) &&
+      (i.kind === 'daily' || (f.kinds.has(i.kind) && (!f.tag || !!i.tags?.includes(f.tag)) && (!f.person || !!i.assignees?.includes(f.person)))),
   );
 }

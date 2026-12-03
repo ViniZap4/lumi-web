@@ -995,8 +995,10 @@
   function onkeydown(e: KeyboardEvent): void {
     if (e.target !== root || editing || picker) return;
     if (e.key === ' ') {
+      // Held Space pans (with a drag); the key itself still reaches the
+      // shell as the leader (Space g h, Space Space …), like every pane.
       spaceDown = true;
-      e.preventDefault();
+      if (e.repeat) e.preventDefault();
       return;
     }
     if (onmode) {

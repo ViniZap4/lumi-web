@@ -12,12 +12,15 @@
   import { books } from '../lib/books.svelte.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import { loadNote } from '../lib/note-content.ts';
-  import { AgendaStore, linkedNoteID, openDaily, quickAdd, rescheduleItem, setTime, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
+  import { AgendaStore, readAgenda, runItemOp, linkedNoteID, openDaily, quickAdd, rescheduleItem, setTime, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
   import { addDays, monthGrid, todayLocal, weekStart } from '../lib/dates/when.ts';
   import { legendWhileFocused } from '../lib/view-legend.svelte.ts';
   import { CAL_KEYS, AGENDA_KEYS, calendarFilter, type CalFilter } from '../lib/dates/calendar-keys.ts';
   import type { PaneApp } from '../lib/pane-tree.ts';
   import { useWorkspace } from '../views/vault/context.ts';
+  import { sync } from '../lib/sync.svelte.ts';
+  import { uiState } from '../lib/uistate.svelte.ts';
+  import { readBooks, tagItems, bookHue, type BookRef, type CalItem } from '../lib/dates/all-books.ts';
   import AgendaView from './dates/AgendaView.svelte';
   import CalendarView from './dates/CalendarView.svelte';
   import type { CalMode } from '../lib/dates/calendar-layout.ts';
@@ -123,10 +126,86 @@
     cal.destroy();
   });
 
-  const shown = $derived(calendarFilter(cal.items, filter));
-  const allTags = $derived([...new Set(cal.items.flatMap((i) => i.tags ?? []))].sort());
-  const allPeople = $derived([...new Set(cal.items.flatMap((i) => i.assignees ?? []))].sort());
-  const filtering = $derived(filter.kinds.size < 4 || !!filter.tag || !!filter.person);
+  // ---- "todos os livros": every book of this device, like Início's Hoje ----
+  const ALL_KEY = 'lumi.calendar.allBooks';
+  let allBooks = $state(((): boolean => {
+    try {
+      return localStorage.getItem(ALL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })());
+  $effect(() => {
+    const on = allBooks;
+    try {
+      localStorage.setItem(ALL_KEY, on ? '1' : '0');
+    } catch {
+      /* storage unavailable */
+    }
+  });
+  let others = $state.raw<CalItem[]>([]);
+  let othersFailed = $state<string[]>([]);
+  const otherBooks = $derived<BookRef[]>(
+    books.list
+      .filter((b) => b.vault_id !== vaultID)
+      .map((b) => ({ vault: b.vault_id, name: b.name, readable: !books.revoked[b.id] && sync.statusOf(b).state !== 'needs_login' && !sync.isOffline(b) })),
+  );
+  $effect(() => {
+    if (app !== 'calendar' || !allBooks) {
+      others = [];
+      return;
+    }
+    const args = { from, to, done: true, overdue: false };
+    const list = otherBooks;
+    const ctl = new AbortController();
+    void readBooks(list, args, (v, a, sig) => readAgenda(v, a, sig), ctl.signal).then((r) => {
+      if (ctl.signal.aborted) return;
+      others = r.items;
+      othersFailed = r.failed;
+    });
+    return () => ctl.abort();
+  });
+  const thisBook = $derived(books.list.find((b) => b.vault_id === vaultID)?.name ?? 'Este livro');
+  // Timed notes: their end time from the frontmatter (`end: …THH:MM` on
+  // the same day; agenda.read carries `end` as a date). Read once per note.
+  let ends = $state<Record<string, string>>({});
+  const endAsked = new Set<string>();
+  $effect(() => {
+    if (app !== 'calendar') return;
+    for (const it of cal.items) {
+      if (it.kind !== 'note' || !it.time || !it.date) continue;
+      const id = it.note_id ?? notes.list.find((n) => n.path === it.note)?.id;
+      if (!id || endAsked.has(id + it.date)) continue;
+      endAsked.add(id + it.date);
+      const day = it.date;
+      void loadNote(vaultID, id).then((r) => {
+        const e = (r.content.frontmatter as Record<string, unknown> | null)?.end;
+        const m = typeof e === 'string' ? /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/.exec(e.trim()) : null;
+        if (m && m[1] === day) ends = { ...ends, [it.note]: m[2].padStart(5, '0') };
+      }, () => {});
+    }
+  });
+  const withEnds = $derived(cal.items.map((it) => (it.kind === 'note' && ends[it.note] ? { ...it, endTime: ends[it.note] } : it)));
+  async function resize(it: CalItem, end: string): Promise<void> {
+    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (!it.date) return;
+    ends = { ...ends, [it.note]: end };
+    const r = await runItemOp(vaultOf(it), it, 'date.set', { target: { note: true }, field: 'end', value: `${it.date}T${end}` }, `Termina às ${end}.`, () => {
+      endAsked.clear();
+      void cal.load();
+    });
+    if (!r.ok) flash(r.error, 'warn');
+    void cal.load();
+  }
+  const merged = $derived<CalItem[]>(allBooks ? [...tagItems(withEnds, { vault: vaultID, name: thisBook }), ...others] : withEnds);
+  const shown = $derived(calendarFilter(merged, filter));
+  const allTags = $derived([...new Set(merged.flatMap((i) => i.tags ?? []))].sort());
+  const allPeople = $derived([...new Set(merged.flatMap((i) => i.assignees ?? []))].sort());
+  const bookOptions = $derived(allBooks ? [{ vault: vaultID, name: thisBook }, ...otherBooks.map((b) => ({ vault: b.vault, name: b.name }))] : []);
+  const filtering = $derived(filter.kinds.size < 4 || !!filter.tag || !!filter.person || !!filter.book);
+  /** Items of other books: their book's hue on the 3 px bar. */
+  const bookTint = (it: CalItem): string | null => (allBooks && it.vault && it.vault !== vaultID ? `oklch(0.7 0.13 ${bookHue(it.vault)})` : null);
+  const vaultOf = (it: CalItem): string => it.vault ?? vaultID;
 
   // Day view: the daily note's text for its preview.
   let dailyBody = $state<string | null>(null);
@@ -156,18 +235,18 @@
     if (readOnly) return flash('Somente leitura.', 'warn');
     cal.patch(it, { date, due: it.due ? date : it.due, ...(time ? { time } : {}) });
     if (date !== it.date) {
-      const r = await rescheduleItem(vaultID, it, date, () => void cal.load());
+      const r = await rescheduleItem(vaultOf(it), it, date, () => void cal.load());
       if (!r.ok) flash(r.error, 'warn');
     }
     if (time && time !== it.time && it.kind !== 'note') {
-      const r2 = await setTime(vaultID, { ...it, date, due: it.due ? date : it.due }, time);
+      const r2 = await setTime(vaultOf(it), { ...it, date, due: it.due ? date : it.due }, time);
       if (!r2.ok) flash(r2.error, 'warn');
     }
     void cal.load();
   }
   async function toggle(it: AgendaItem): Promise<void> {
     cal.patch(it, { done: !it.done });
-    const r = await toggleItem(vaultID, it, () => void cal.load());
+    const r = await toggleItem(vaultOf(it), it, () => void cal.load());
     if (!r.ok) flash(r.error, 'warn');
     void cal.load();
   }
@@ -177,7 +256,16 @@
     void cal.load();
     return null;
   }
-  function openItem(it: AgendaItem, split: boolean): void {
+  function openItem(it: CalItem, split: boolean): void {
+    const v = vaultOf(it);
+    if (v !== vaultID) {
+      // Another book: it opens there (like Início's Hoje).
+      const b = books.bookForVault(v);
+      if (!b || !it.note_id) return flash('Esse livro não está mais neste aparelho.', 'warn');
+      uiState.pendingNote = split ? { vault: v, note: it.note_id, split: true } : { vault: v, note: it.note_id };
+      books.setActive(b.id);
+      return;
+    }
     const id = it.note_id ?? notes.list.find((n) => n.path === it.note)?.id;
     if (id) open(id, split);
   }
@@ -203,6 +291,10 @@
     if (e.key === '?') {
       e.preventDefault();
       help = !help;
+    } else if (e.key === 'b' && app === 'calendar') {
+      e.preventDefault();
+      allBooks = !allBooks;
+      toasts.push(allBooks ? 'Todos os livros.' : `Só ${thisBook}.`);
     }
   }
   const keys = $derived(app === 'calendar' ? CAL_KEYS : AGENDA_KEYS);
@@ -220,6 +312,8 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
+  data-space-leader
+  onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }}
   class="app-pane"
   class:framed
   class:active
@@ -244,6 +338,9 @@
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3.5h11l-4.25 5v4l-2.5 1v-5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg>
         Filtros{#if filtering}<span class="ap-badge"></span>{/if}
       </button>
+    {/if}
+    {#if app === 'calendar'}
+      <button type="button" class="ui-btn ghost sm ap-all" class:on={allBooks} aria-pressed={allBooks} onclick={() => (allBooks = !allBooks)} title="Agenda de todos os livros deste aparelho (b)" data-testid="calendar-all-books">todos os livros</button>
     {/if}
     <span class="ap-spacer"></span>
     {#if cal.loading && app === 'calendar'}<span class="ap-sync" aria-label="carregando"></span>{/if}
@@ -273,7 +370,14 @@
           {#each allPeople as pp (pp)}<option value={pp}>@{pp}</option>{/each}
         </select>
       {/if}
-      {#if filtering}<button type="button" class="chip clear" onclick={() => (filter = { kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '' })}>limpar</button>{/if}
+      {#if bookOptions.length}
+        <select class="chip-sel" aria-label="Livro" value={filter.book ?? ''} onchange={(e) => (filter = { ...filter, book: (e.currentTarget as HTMLSelectElement).value })} data-testid="calendar-book-filter">
+          <option value="">todos os livros</option>
+          {#each bookOptions as b (b.vault)}<option value={b.vault}>{b.name}</option>{/each}
+        </select>
+      {/if}
+      {#if othersFailed.length}<span class="ap-fail">sem resposta: {othersFailed.join(', ')}</span>{/if}
+      {#if filtering}<button type="button" class="chip clear" onclick={() => (filter = { kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '', book: '' })}>limpar</button>{/if}
     </div>
   {/if}
   <div class="ap-body">
@@ -283,6 +387,8 @@
       {#if cal.error}<p class="ap-err" role="alert">{cal.error}</p>{/if}
       <CalendarView
         items={shown}
+        {bookTint}
+        onresize={(it, end) => void resize(it, end)}
         today={cal.today}
         {anchor}
         {mode}
@@ -333,6 +439,8 @@
   .ap-spacer { flex: 1; }
   .ap-filter { display: inline-flex; align-items: center; gap: 5px; position: relative; }
   .ap-filter.on { color: var(--accent-ink, var(--accent)); }
+  .ap-all.on { color: var(--accent-ink, var(--accent)); background: var(--accent-wash); }
+  .ap-fail { font-size: var(--text-xs); color: var(--color-warning); }
   .ap-badge { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
   .ap-sync { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--hairline); border-top-color: var(--accent); animation: ap-spin 0.8s linear infinite; }
   @keyframes ap-spin { to { transform: rotate(360deg); } }

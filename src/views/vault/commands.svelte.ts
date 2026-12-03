@@ -279,7 +279,9 @@ export class CommandController {
 
     // Enter / Space on a focused button or link keep their meaning.
     const t = e.target as HTMLElement | null;
-    if ((e.key === 'Enter' || e.key === ' ') && t?.matches?.('button, a[href], [role="button"]')) return;
+    // Inside app-like pane views (project tabs, calendar, agenda, issue)
+    // Space stays the leader on their row buttons too.
+    if ((e.key === 'Enter' || (e.key === ' ' && !t?.closest?.('[data-space-leader]'))) && t?.matches?.('button, a[href], [role="button"]')) return;
 
     const action = this.keymap.feed(e, 'reader');
     this.syncPending();

@@ -30,6 +30,7 @@
     minutesOf, hhmm, snap, SNAP_MINUTES,
   } from '../../lib/dates/calendar-layout.ts';
   import DateIcon from '../DateIcon.svelte';
+  import { ChangeFlash } from '../../lib/change-flash.ts';
   import type { CalMode } from '../../lib/dates/calendar-layout.ts';
 
   interface Props {
@@ -58,10 +59,14 @@
     ontoggle?: (item: AgendaItem) => void;
     /** `/` in the calendar: the host's filter. */
     onfilter?: () => void;
+    /** Drag a timed note's bottom edge: its new end (HH:MM, same day). */
+    onresize?: (item: AgendaItem, end: string) => void;
+    /** A tint for an item (another book's hue), else the kind's. */
+    bookTint?: (it: AgendaItem) => string | null;
   }
   const {
     items, today, anchor, mode, readOnly = false, dailyDays, daily = true, weekNumbers = false, dailyBody = null,
-    onanchor, onmode, onday, onmove, onopen, onmenu, onadd, ontoggle, onfilter,
+    onanchor, onmode, onday, onmove, onopen, onmenu, onadd, ontoggle, onfilter, bookTint, onresize,
   }: Props = $props();
 
   // ---- what is on screen -------------------------------------------------------
@@ -73,6 +78,17 @@
   const last = $derived(days[days.length - 1]);
   const dots = $derived(dailyDays ?? new Set(items.filter((i) => i.kind === 'daily').map((i) => i.date!)));
   const visible = $derived(items.filter((it) => it.kind !== 'daily'));
+  // Items that changed on a re-read (a collaborator, another pane) pulse once.
+  const changes = new ChangeFlash();
+  let flashing = $state<Set<string>>(new Set());
+  $effect(() => {
+    const v = visible;
+    const ch = changes.next(v, itemKey, (it) => `${it.date}|${it.time ?? ''}|${it.title}|${it.done}`);
+    if (!ch.size || !motionAllowed()) return;
+    flashing = ch;
+    const t = setTimeout(() => (flashing = new Set()), 1100);
+    return () => clearTimeout(t);
+  });
 
   let width = $state(1000);
   const narrow = $derived(width < 560);
@@ -94,6 +110,8 @@
   const CANVAS_COLORS: Record<string, string> = { '1': 'var(--color-error)', '2': 'var(--color-warning)', '3': 'var(--color-warning)', '4': 'var(--color-success)', '5': 'var(--color-info)', '6': 'var(--color-primary)' };
   function tint(it: AgendaItem): string {
     if (it.overdue && !it.done) return 'var(--color-error)';
+    const bt = bookTint?.(it);
+    if (bt) return bt;
     if (it.kind === 'card') return `oklch(0.68 0.12 ${laneHue(it.lane)})`;
     if (it.kind === 'canvas' && it.color) return CANVAS_COLORS[it.color] ?? it.color;
     if (it.kind === 'note') return 'var(--color-secondary)';
@@ -327,6 +345,34 @@
     hour = Math.floor(m / 60);
     startAdd(d, hhmm(m));
   }
+  // ---- resize a block's end (timed notes with a known end) ---------------------
+  let resizing = $state<{ key: string; start: number; end: number; item: AgendaItem; col: HTMLElement } | null>(null);
+  const resizable = (it: AgendaItem) => !readOnly && !!onresize && it.kind === 'note';
+  function resizeDown(e: PointerEvent, b: { item: AgendaItem; start: number; end: number }): void {
+    if (!resizable(b.item)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const col = (e.currentTarget as HTMLElement).closest<HTMLElement>('.hg-col');
+    if (!col) return;
+    resizing = { key: itemKey(b.item), start: b.start, end: b.end, item: b.item, col };
+    const move = (ev: PointerEvent) => {
+      const r = resizing;
+      if (!r) return;
+      const rect = r.col.getBoundingClientRect();
+      const m = snap(range[0] * 60 + ((ev.clientY - rect.top) / PX_H) * 60);
+      resizing = { ...r, end: Math.max(r.start + SNAP_MINUTES, Math.min(24 * 60 - 1, m)) };
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      const r = resizing;
+      resizing = null;
+      if (r && r.end !== b.end) onresize?.(r.item, hhmm(r.end));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
   let nowMin = $state(0);
   $effect(() => {
     const tickNow = () => {
@@ -358,7 +404,8 @@
   }
   function itemTitle(it: AgendaItem): string {
     const sp = itemSpan(it);
-    return `${it.title}${it.time ? ' · ' + it.time : ''}${sp ? ` · ${sp.s.slice(8)}/${sp.s.slice(5, 7)}–${sp.e.slice(8)}/${sp.e.slice(5, 7)}` : ''}${it.lane ? ' · ' + it.lane : ''} (${kindLabel(it)})`;
+    const bk = (it as AgendaItem & { book?: string }).book;
+    return `${bk ? bk + ' · ' : ''}${it.title}${it.time ? ' · ' + it.time : ''}${sp ? ` · ${sp.s.slice(8)}/${sp.s.slice(5, 7)}–${sp.e.slice(8)}/${sp.e.slice(5, 7)}` : ''}${it.lane ? ' · ' + it.lane : ''} (${kindLabel(it)})`;
   }
   const stagger = (i: number) => (motionAllowed() ? Math.min(i, 12) * 18 : 0);
 </script>
@@ -375,6 +422,7 @@
     class:overdue={it.overdue && !it.done}
     class:sel={sel === itemKey(it)}
     class:lifted={drag === it}
+    class:flash={flashing.has(itemKey(it))}
     style="--tint: {tint(it)}; --d: {stagger(i)}ms"
     data-key={itemKey(it)}
     draggable={!readOnly && !!onmove}
@@ -477,7 +525,9 @@
                 class:overdue={b.item.overdue && !b.item.done}
                 class:sel={sel === itemKey(b.item)}
                 class:lifted={drag === b.item}
-                style="--tint: {tint(b.item)}; top: {yOf(b.start)}px; height: {Math.max(20, ((b.end - b.start) / 60) * PX_H - 2)}px; left: calc({b.col} / {b.cols} * 100% + 2px); width: calc(100% / {b.cols} - 4px); --d: {stagger(i)}ms"
+                class:flash={flashing.has(itemKey(b.item))}
+                class:resizing={resizing?.key === itemKey(b.item)}
+                style="--tint: {tint(b.item)}; top: {yOf(b.start)}px; height: {Math.max(20, (((resizing?.key === itemKey(b.item) ? resizing.end : b.end) - b.start) / 60) * PX_H - 2)}px; left: calc({b.col} / {b.cols} * 100% + 2px); width: calc(100% / {b.cols} - 4px); --d: {stagger(i)}ms"
                 data-key={itemKey(b.item)}
                 draggable={!readOnly && !!onmove}
                 ondragstart={(e) => dragStart(e, b.item)}
@@ -487,7 +537,8 @@
                 title={itemTitle(b.item)}
                 data-testid="calendar-item"
               >
-                <span class="bt"><span class="st">{@render icon(b.item)}</span><span class="t">{b.item.time}</span></span> <span class="x">{@html inlineTitle(b.item.title)}</span>
+                <span class="bt"><span class="st">{@render icon(b.item)}</span><span class="t">{b.item.time}{#if resizing?.key === itemKey(b.item)}–{hhmm(resizing.end)}{/if}</span></span> <span class="x">{@html inlineTitle(b.item.title)}</span>
+                {#if resizable(b.item)}<span class="blk-rs" role="presentation" title="Arraste para mudar o fim" onpointerdown={(e) => resizeDown(e, b)} data-testid="calendar-resize"></span>{/if}
               </button>
             {/each}
             {#if d === today && nowMin >= range[0] * 60 && nowMin <= range[1] * 60}
@@ -720,6 +771,8 @@
   .ev .x, .bar .x, .blk .x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
   .ev .ic { flex: none; display: inline-flex; color: var(--ink-3); }
   .x :global(code) { font-size: 0.92em; }
+  .ev.flash, .blk.flash { animation: ev-flash 1000ms var(--ease) both; }
+  @keyframes ev-flash { 0%, 30% { background: color-mix(in oklch, var(--accent) 26%, transparent); } }
   @keyframes ev-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 
   /* multi-day bars: continuous, rounded ends, square where clipped */
@@ -786,6 +839,10 @@
   .blk.lifted { opacity: 0.35; }
   .blk.done { opacity: 0.55; }
   .blk.done .x { text-decoration: line-through; }
+  .blk-rs { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+  .blk-rs::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; height: 2px; margin-left: -9px; border-radius: 2px; background: color-mix(in oklch, var(--tint) 60%, transparent); opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+  .blk:hover .blk-rs::after, .blk.resizing .blk-rs::after { opacity: 1; }
+  .blk.resizing { box-shadow: 0 0 0 1.5px var(--tint), var(--elev-2); z-index: 4; }
   .bt { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 10.5px; vertical-align: top; }
   .blk .x { display: inline; white-space: normal; }
   .blk { overflow-wrap: anywhere; }

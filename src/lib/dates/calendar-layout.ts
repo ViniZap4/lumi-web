@@ -15,7 +15,12 @@ export const MAX_SPAN_DAYS = 62;
 export const DEFAULT_MINUTES = 30;
 export const SNAP_MINUTES = 15;
 
-export const itemKey = (it: AgendaItem): string => `${it.note}\u0001${it.kind}\u0001${it.order}`;
+export const itemKey = (it: AgendaItem): string => `${(it as { vault?: string }).vault ?? ''}\u0001${it.note}\u0001${it.kind}\u0001${it.order}`;
+
+/** The end time of a timed item, when known on the client: a note's
+ *  frontmatter `end: YYYY-MM-DDTHH:MM` on the same day (agenda.read
+ *  carries `end` as a date only; Tasks items have no end). */
+export type Timed = AgendaItem & { endTime?: string };
 
 /** The days an item covers when it spans several (start–end, or a
  *  start with a later due); null for a one-day item. */
@@ -119,7 +124,8 @@ export function timedBlocks(items: readonly AgendaItem[]): TimedBlock[] {
     .filter(isTimed)
     .map((item) => {
       const start = minutesOf(item.time)!;
-      return { item, start, end: Math.min(24 * 60, start + DEFAULT_MINUTES), col: 0, cols: 1 };
+      const e = minutesOf((item as Timed).endTime);
+      return { item, start, end: e != null && e > start ? e : Math.min(24 * 60, start + DEFAULT_MINUTES), col: 0, cols: 1 };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
   const out: TimedBlock[] = [];

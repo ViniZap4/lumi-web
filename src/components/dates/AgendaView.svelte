@@ -183,7 +183,7 @@
     else if (k === 'G') moveCursor(rows.length);
     else if (k === 'g' && g) moveCursor(-rows.length);
     else if (k === 'g') pendingG = true;
-    else if ((k === 'x' || k === ' ') && cur) void toggle(cur);
+    else if (k === 'x' && cur) void toggle(cur);
     else if (k === 'r' && cur) openPicker(cur, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null);
     else if (k === 'Enter' && cur) open(cur);
     else if (k === 'v' && cur) open(cur, true);

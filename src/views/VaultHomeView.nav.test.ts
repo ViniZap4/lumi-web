@@ -11,6 +11,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
+// Book settings (folder rules) never reach the network in tests.
+vi.mock('../lib/dates/settings-api.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/dates/settings-api.ts')>()),
+  getBookSettings: vi.fn(async () => ({})),
+}));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   return {

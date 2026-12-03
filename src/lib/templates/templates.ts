@@ -32,6 +32,7 @@ export interface TemplateConfig {
 }
 
 const CACHE_MS = 30_000;
+const SETTINGS_TIMEOUT_MS = 1_500;
 const cache = new Map<string, { at: number; cfg: TemplateConfig }>();
 
 /** The book's `templates.folder` and `rules` (cached 30 s; an older
@@ -44,7 +45,12 @@ export async function templateConfig(vaultID: string, fresh = false): Promise<Te
   let cfg: TemplateConfig = { folder: DEFAULT_TEMPLATES_FOLDER, rules: [] };
   if (client) {
     try {
-      const s = await getBookSettings(client, vaultID);
+      // Never let a slow or unreachable server hold up a create: the
+      // executor applies the real rules anyway, so give it 1.5 s.
+      const s = await Promise.race([
+        getBookSettings(client, vaultID),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('settings timeout')), SETTINGS_TIMEOUT_MS)),
+      ]);
       cfg = { folder: templatesFolderOf(s.templates?.folder), rules: (s.rules ?? []) as FolderRule[] };
     } catch {
       // keep the defaults: the executor applies the real rules anyway

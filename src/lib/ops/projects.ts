@@ -33,14 +33,16 @@ import {
   DAY_MS,
   type PlanCtx,
 } from './core.ts';
-import { apply, type Edit } from './edits.ts';
-import { cardLines, itemMatch, parseKanban, type Board, type Card, type Lane } from './kanban.ts';
-import { addrOf, firstLine, planCardMove, resolveLane, type CardAddr } from './board.ts';
+import { apply, deltaOf, normalize, type Edit } from './edits.ts';
+import { cardBody, cardInsertion, cardLines, itemMatch, parseKanban, type Board, type Card, type Lane } from './kanban.ts';
+import { addrOf, cardID, checkEdits, decodeCardAddr, decodeLaneRef, firstLine, laneIndexAfter, planCardMove, resolveCard, resolveLane, type CardAddr } from './board.ts';
 import { jsNumber, withMeta, type MetaPatch } from './meta.ts';
 import { metaOf, rePriority, reUserValue } from './tokens.ts';
 import { isTask, scanMarkdown, sectionInsert } from './markdown-ops.ts';
 import { LinkIndex, LinkStyleWiki, linkFiles, linkStem, markdownLink, relinkBody, scanLinks } from './links.ts';
 import {
+  appendIDFirstLine,
+  boardOf,
   cardEst,
   cleanPath,
   createStep,
@@ -788,6 +790,25 @@ function issueField(inp: Inp, ctx: PlanCtx, p: PmProject, from: string, field: s
 
 const issueSetFields = new Set(['title', 'status', 'assignee', 'est', 'due', 'start', 'target', 'priority', 'labels', 'tags', 'epic', 'milestone', 'sprint']);
 
+/** One of the project's boards: the backlog (its path, "backlog" or
+ *  "backlog.md") or a sprint (findSprint). */
+function findBoard(p: PmProject, inp: Inp, ctx: PlanCtx, v: string): string {
+  v = trimSpace(v);
+  if (p.backlog !== '' && (v === p.backlog || v === p.backlog.replace(/\.md$/, '') || v === 'backlog' || v === 'backlog.md')) return p.backlog;
+  const s = findSprint(p, inp, ctx, v);
+  if (s !== '') return s;
+  // a sprint name a client completed into a path ("S1" → "S1.md")
+  const t = v.replace(/\.md$/, '');
+  if (t !== v && !t.includes('/')) return findSprint(p, inp, ctx, t);
+  return '';
+}
+
+/** Plans inserting one card body at index of lane. */
+function insertCardAt(b: Board, lane: Lane, index: number, body: string): Edit {
+  const ins = cardInsertion(b, lane, index, null);
+  return { from: ins.at, to: ins.at, insert: ins.before + body + ins.after };
+}
+
 function findSprint(p: PmProject, inp: Inp, ctx: PlanCtx, v: string): string {
   v = trimSpace(v);
   for (const s of p.sprints) if (s === v || s.replace(/\.md$/, '') === v || sprintName(s) === v) return s;
@@ -795,11 +816,13 @@ function findSprint(p: PmProject, inp: Inp, ctx: PlanCtx, v: string): string {
 }
 
 const planIssueCreate: MultiPlanner = (inp, raw, ctx) => {
-  const a = argsObj(raw, ['project', 'title', 'status', 'assignee', 'est', 'due', 'start', 'target', 'priority', 'labels', 'epic', 'milestone', 'sprint', 'lane', 'body', 'card', 'template', 'folder']);
+  const a = argsObj(raw, ['project', 'title', 'status', 'assignee', 'est', 'due', 'start', 'target', 'priority', 'labels', 'epic', 'milestone', 'sprint', 'board', 'lane', 'index', 'body', 'card', 'template', 'folder']);
   const titleArg = argStr(a, 'title');
   const statusArg = argStr(a, 'status');
   const sprintArg = argStr(a, 'sprint');
+  const boardArg = argStr(a, 'board');
   const laneArg = argStr(a, 'lane');
+  const indexArg = argIntPtr(a, 'index');
   const bodyArg = argStr(a, 'body');
   const cardArg = argBoolPtr(a, 'card');
   const templateArg = argStr(a, 'template');
@@ -816,9 +839,15 @@ const planIssueCreate: MultiPlanner = (inp, raw, ctx) => {
   if (exists(inp, np)) throw errf(ErrConflict, `${np} exists`);
   const withCard = cardArg === undefined || cardArg;
   let board = p.backlog;
+  if (sprintArg !== '' && boardArg !== '') throw errf(ErrInvalidArgs, 'pass sprint or board, not both');
+  if (indexArg !== undefined && indexArg < 0) throw errf(ErrInvalidArgs, 'index must be ≥ 0');
   if (sprintArg !== '') {
     board = findSprint(p, inp, ctx, sprintArg);
     if (board === '') throw errf(ErrNotFound, `sprint ${JSON.stringify(sprintArg)} not found in ${p.file}`);
+  }
+  if (boardArg !== '') {
+    board = findBoard(p, inp, ctx, boardArg);
+    if (board === '') throw errf(ErrNotFound, `board ${JSON.stringify(boardArg)} is not the backlog or a sprint of ${p.file}`);
   }
   let b: Board | null = null;
   let lane: Lane | null = null;
@@ -874,10 +903,12 @@ const planIssueCreate: MultiPlanner = (inp, raw, ctx) => {
     const id = bctx.nextBlockID();
     ctx.idn = bctx.idn;
     const line = promoteLink(inp, ctx, board, np, key + ' ' + title) + ' ^' + id;
-    const ins = insertCards(b, lane, [cardLines(line, false, b.marker, b.indent, b.eol)]);
+    let at = lane.cards.length;
+    if (indexArg !== undefined) at = Math.min(indexArg, at);
+    const ins = insertCardAt(b, lane, at, cardLines(line, false, b.marker, b.indent, b.eol));
     steps.push({ note: board, text: bn.text, edits: [ins] });
     const after = parseKanban(apply(bn.text, [ins]));
-    for (const l of after.lanes) if (l.index === lane.index && l.cards.length) res.card = addrOf(after, l.cards[l.cards.length - 1]);
+    for (const l of after.lanes) if (l.index === lane.index && at < l.cards.length) res.card = addrOf(after, l.cards[at]);
     res.board = board;
   }
   return { steps, result: res };
@@ -1008,6 +1039,153 @@ function stripStatusForLane(body: string): string {
   return '';
 }
 
+// ---- issue.move -------------------------------------------------------------------------
+
+// issue.move (SPEC-PROJECTS §3.1, registry 1.6.0; port of go/ops
+// issuemove.go): a card move on a project board that also sets the issue
+// note's `status` to the destination lane's title, in one plan (one
+// changeset, one undo). Within a board it is card.move; across boards
+// (backlog ↔ sprint) it is sprint.plan's insert-before-delete with
+// relinked card links. A card that links no issue moves like a plain card.
+const planIssueMove: MultiPlanner = (inp, raw, ctx) => {
+  const a = argsObj(raw, ['issue', 'card', 'from', 'board', 'to_lane', 'to_index']);
+  const issue = trimSpace(argStr(a, 'issue'));
+  const cardArg = a.card == null ? null : decodeCardAddr(a.card);
+  const from = trimSpace(argStr(a, 'from'));
+  const boardArg = trimSpace(argStr(a, 'board'));
+  const toLane = a.to_lane == null ? null : decodeLaneRef(a.to_lane, 'to_lane');
+  const toIndex = argIntPtr(a, 'to_index');
+  if ((issue === '') === (cardArg === null)) throw errf(ErrInvalidArgs, 'pass issue or card (with from)');
+  if (cardArg && from === '') throw errf(ErrInvalidArgs, 'card needs from (the board holding it)');
+  if (toIndex !== undefined && toIndex < 0) throw errf(ErrInvalidArgs, 'to_index must be ≥ 0');
+
+  // the source: the issue's card, or the addressed card
+  let ip = '';
+  let anchor = from;
+  if (issue !== '') {
+    ip = issue;
+    if (!ip.endsWith('.md')) ip += '.md';
+    noteOf(inp, ip);
+    anchor = ip;
+  }
+  let p: PmProject | null = null;
+  let m: PmModel | null = null;
+  const root = projectRoot(inp, anchor);
+  if (root !== '') {
+    p = loadProject(inp, root, ctx);
+    if (ip !== '' && !p.issues.includes(ip)) p.issues.push(ip);
+    m = buildModel(inp, p, ctx);
+  } else if (ip !== '') throw errf(ErrInvalidArgs, `${ip} is not inside a project`);
+  let is: PmIssue | null = null;
+  let src = '';
+  let sb: Board | null = null;
+  let sc: Card | null = null;
+  if (ip !== '') {
+    is = m!.byPath.get(ip)!;
+    if (is.card) {
+      src = is.card.board;
+      sb = is.card.b;
+      sc = is.card.card;
+    }
+  } else {
+    const { b, c: bctx } = boardOf(inp, from, ctx);
+    const c = resolveCard(b, bctx, cardArg!);
+    src = from;
+    sb = b;
+    sc = c;
+    if (m) is = issueOfCard(m, from, b, c);
+  }
+
+  // the destination board and lane
+  let dest = src;
+  if (boardArg !== '') {
+    dest = boardArg;
+    if (!has(inp.notes, dest)) {
+      if (has(inp.notes, dest + '.md')) dest += '.md';
+      else if (p) dest = findBoard(p, inp, ctx, boardArg);
+    }
+    if (dest === '') throw errf(ErrNotFound, `board ${JSON.stringify(boardArg)} not found`);
+  }
+  if (dest === '') {
+    dest = p!.backlog;
+    if (dest === '') throw errf(ErrNotFound, `${ip} has no card and ${p!.file} has no backlog.md; pass board`);
+  }
+  const { b: db, n: dn, c: dctx } = boardOf(inp, dest, ctx);
+  if (!db.lanes.length) throw errf(ErrInvalidArgs, `${dest} has no lanes`);
+  let lane: Lane;
+  if (toLane) lane = resolveLane(db, dctx, toLane);
+  else if (sc && dest === src) lane = db.lanes[sc.lane];
+  else lane = db.lanes[0];
+
+  const res: Meta = { board: dest };
+  const before: RawStep[] = [];
+  const after: RawStep[] = [];
+  if (sc && sb && dest === src) {
+    // within the board: card.move
+    const mv: Meta = { card: addrOf(sb, sc), to_lane: { title: lane.title, i: lane.index } };
+    if (toIndex !== undefined) mv.to_index = toIndex;
+    const plan = planCardMove(dn.text, mv, dctx);
+    if (plan.edits.length) before.push({ note: dest, text: dn.text, edits: plan.edits });
+    const r = plan.result as Meta | undefined;
+    if (r && typeof r === 'object') res.card = r.card;
+  } else {
+    // across boards (sprint.plan's insert before delete), or a new card
+    // for an issue that has none
+    const at = laneIndexAfter(lane, toIndex ?? 1 << 30, null);
+    let body: string;
+    if (sc && sb) {
+      body = cardBodyAcross(sb, sc, lane.complete, noteCtx(ctx, src, inp.notes[src]), ctx);
+      body = relinkBody(new LinkIndex(linkFiles(inp)), body, src, dest);
+      res.from = src;
+    } else {
+      body = cardLines(promoteLink(inp, ctx, dest, ip, linkLabel(is!)) + ' ^' + ctx.nextBlockID(), lane.complete, db.marker, db.indent, db.eol);
+    }
+    const ins = insertCardAt(db, lane, at, body);
+    before.push({ note: dest, text: dn.text, edits: [ins] });
+    if (sc && sb) after.push({ note: src, text: inp.notes[src].text, edits: deleteCards(sb, [sc]) });
+    const na = parseKanban(apply(dn.text, [ins]));
+    const l = na.lanes[lane.index];
+    if (l && at < l.cards.length) res.card = addrOf(na, l.cards[at]);
+  }
+
+  const steps: RawStep[] = [...before];
+  if (is) {
+    res.issue = is.path;
+    res.status = lane.title;
+    const n = inp.notes[is.path];
+    const ictx = noteCtx(ctx, is.path, n);
+    const cur = noteMeta(n, ictx);
+    if (!sameMetaValue(cur.status, lane.title)) {
+      const plan: { edits: Edit[]; meta?: MetaPatch } = { edits: [] };
+      withMeta(n.text, ictx, plan, { set: { status: lane.title } });
+      steps.push({ note: is.path, text: n.text, edits: plan.edits, meta: plan.meta, cur });
+    }
+  }
+  steps.push(...after);
+  return { steps, result: res };
+};
+
+/** A card's body moving to a lane of another board: the checkbox follows
+ *  a change of Complete-ness (card.move's rule) and the first line gains
+ *  a ^id when it has none. */
+function cardBodyAcross(b: Board, c: Card, toComplete: boolean, bctx: PlanCtx, ctx: PlanCtx): string {
+  let body = cardBody(b, c);
+  if (b.lanes[c.lane].complete !== toComplete) {
+    const es = checkEdits(b, c, toComplete, bctx);
+    if (es.length) {
+      const n = normalize(b.text, es);
+      body = apply(b.text, n).slice(c.start, c.textEnd + deltaOf(n));
+    }
+  }
+  if (cardID(b, c) === '') body = appendIDFirstLine(body, ctx.nextBlockID());
+  return body;
+}
+
+/** A frontmatter value equals a new one (JSON shapes). */
+function sameMetaValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
 // ---- issue.list -------------------------------------------------------------------------
 
 const planIssueList: MultiPlanner = (inp, raw, ctx) => {
@@ -1057,13 +1235,14 @@ const planIssueList: MultiPlanner = (inp, raw, ctx) => {
   return { steps: [], result: { project: p.file, issues: out } };
 };
 
-/** The project planners (registry 1.5.0), by name. */
+/** The project planners (registry 1.6.0), by name. */
 export const projectPlanners: Record<string, MultiPlanner> = {
   'project.status': planProjectStatus,
   'milestone.create': planMilestoneCreate,
   'epic.create': planEpicCreate,
   'issue.create': planIssueCreate,
   'issue.set': planIssueSet,
+  'issue.move': planIssueMove,
   'issue.list': planIssueList,
   'roadmap.read': planRoadmapRead,
 };

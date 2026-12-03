@@ -11,7 +11,8 @@ import * as Y from 'yjs';
 import { runMulti, runOp, plannerNames, isMulti } from './run.ts';
 import { apply, normalize, type Edit } from './edits.ts';
 import type { Ctx } from './core.ts';
-import type { NoteIn } from './plan.ts';
+import type { NoteIn, Output } from './plan.ts';
+import type { RunResult } from './run-core.ts';
 
 interface VecFile {
   family: string;
@@ -25,6 +26,8 @@ interface Vector {
   ctx?: Ctx | null;
   tags?: string[];
   input?: string;
+  /** concurrency pair over a multi op: the path of the note `input` is. */
+  note?: string;
   notes?: Record<string, NoteIn>;
   paths?: string[];
   a?: { op: string; args: unknown };
@@ -141,10 +144,28 @@ function runMultiVector(v: Vector): void {
   expect(firstDelete, 'insert before delete').toBeGreaterThanOrEqual(lastInsert);
 }
 
+/** Go's ops.RunOnNote: a single-note op runs on text; a multi-note op
+ *  runs over notes and yields the edits of its step on note. */
+function runOnNote(name: string, text: string, args: unknown, ctx: Ctx, notes: Record<string, NoteIn> | undefined, note: string | undefined): RunResult<Output> {
+  if (!isMulti(name)) return runOp(name, text, args, ctx);
+  const n = note !== undefined ? notes?.[note] : undefined;
+  if (!n || n.text !== text) throw new Error(`concurrency pair: notes[${JSON.stringify(note)}] must hold the input`);
+  const r = runMulti(name, { notes }, args, ctx);
+  if (!r.ok) return r;
+  const out: Output = { edits: [], inverse: [], result: r.out.result };
+  for (const s of r.out.steps) {
+    if (s.note === note && !s.create) {
+      out.edits = s.edits;
+      out.inverse = s.inverse;
+    }
+  }
+  return { ok: true, out };
+}
+
 function runConcurrent(v: Vector): void {
   const ctx = v.ctx ?? {};
-  const oa = runOp(v.a!.op, v.input!, v.a!.args, ctx);
-  const ob = runOp(v.b!.op, v.input!, v.b!.args, ctx);
+  const oa = runOnNote(v.a!.op, v.input!, v.a!.args, ctx, v.notes, v.note);
+  const ob = runOnNote(v.b!.op, v.input!, v.b!.args, ctx, v.notes, v.note);
   if (!oa.ok) throw new Error(`a: ${oa.error.message}`);
   if (!ob.ok) throw new Error(`b: ${ob.error.message}`);
   expect(json(oa.out.edits), 'a_edits').toEqual(v.expect.a_edits);

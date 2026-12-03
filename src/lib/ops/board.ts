@@ -248,7 +248,7 @@ export function newCardAddr(lane: string, body: string, index: number): CardAddr
   return { ...(m ? { id: m[1] } : {}), ...(lane ? { lane } : {}), h: hash(body), i: index };
 }
 
-function laneIndexAfter(lane: Lane, index: number, skip: Card | null): number {
+export function laneIndexAfter(lane: Lane, index: number, skip: Card | null): number {
   const n = lane.cards.filter((c) => c !== skip).length;
   return Math.max(0, Math.min(index, n));
 }
@@ -296,7 +296,7 @@ export function planCardEdit(text: string, raw: unknown, ctx: PlanCtx): Plan {
 }
 
 /** Sets a card's checkbox (toggle and moves), plus stamps. */
-function checkEdits(b: Board, c: Card, checked: boolean, ctx: PlanCtx): Edit[] {
+export function checkEdits(b: Board, c: Card, checked: boolean, ctx: PlanCtx): Edit[] {
   const out: Edit[] = [];
   const set = ctx.statuses();
   if (c.hasCheckbox) {

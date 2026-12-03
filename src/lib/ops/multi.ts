@@ -288,7 +288,7 @@ const planSprintCreate: MultiPlanner = (inp, raw, ctx) => {
   return { steps: [createStep(p, 'board', body, meta, ctx)], result: { path: p, name, start, end } };
 };
 
-function appendIDFirstLine(body: string, id: string): string {
+export function appendIDFirstLine(body: string, id: string): string {
   const nl = body.indexOf('\n');
   let first = nl < 0 ? body : body.slice(0, nl);
   const cr = first.endsWith('\r');

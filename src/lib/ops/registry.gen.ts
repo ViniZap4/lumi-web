@@ -3,7 +3,7 @@
 
 import type { OpsRegistry } from './registry.ts';
 
-/** Every op of lumi-ops/1 1.5.0. */
+/** Every op of lumi-ops/1 1.6.0. */
 export type OpName =
   | 'agenda.read'
   | 'board.create'
@@ -32,6 +32,7 @@ export type OpName =
   | 'epic.create'
   | 'issue.create'
   | 'issue.list'
+  | 'issue.move'
   | 'issue.set'
   | 'lane.add'
   | 'lane.delete'
@@ -72,7 +73,7 @@ export type OpName =
 export const OPS_REGISTRY: OpsRegistry = {
   "$schema": "./registry.schema.json",
   "contract": "lumi-ops/1",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "spec": "docs/SPEC-OPS.md",
   "$defs": {
     "date": {
@@ -3145,7 +3146,7 @@ export const OPS_REGISTRY: OpsRegistry = {
     {
       "name": "issue.create",
       "version": 1,
-      "summary": "Create an issue `<project>/notas/<KEY>-<n> <title>.md` (lumi: issue and its fields) and, unless card is false, a card linking to it at the end of the backlog's (or the sprint's) first lane or `lane`. With a template, `body` goes at the template's {{cursor}}, else at the end of its \"Descrição\" section, else after it.",
+      "summary": "Create an issue `<project>/notas/<KEY>-<n> <title>.md` (lumi: issue and its fields) and, unless card is false, a card linking to it at `index` (default the end) of `lane` (default the first lane) of `board` / `sprint` (default the backlog). With a template, `body` goes at the template's {{cursor}}, else at the end of its \"Descrição\" section, else after it.",
       "summary_pt": "Nova issue",
       "caps": [
         "note.create",
@@ -3219,9 +3220,18 @@ export const OPS_REGISTRY: OpsRegistry = {
             "type": "string",
             "minLength": 1
           },
+          "board": {
+            "$ref": "#/$defs/path",
+            "description": "the project board the card goes to: the backlog or a sprint (path or sprint name); not with sprint"
+          },
           "lane": {
             "type": "string",
             "minLength": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "the card's index in the lane (default: the end)"
           },
           "body": {
             "type": "string",
@@ -3296,6 +3306,53 @@ export const OPS_REGISTRY: OpsRegistry = {
           "field",
           "value"
         ]
+      }
+    },
+    {
+      "name": "issue.move",
+      "version": 1,
+      "summary": "Move an issue's card (`issue`, or `card` on board `from`) to `to_lane`/`to_index`, on its board or on another project board (`board`: backlog ↔ sprint, insert before delete, links rewritten), and set the issue's `status` to the destination lane's title in the same plan. A card that links no issue moves like card.move; an issue without a card gains one.",
+      "summary_pt": "Mover issue",
+      "caps": [
+        "note.edit"
+      ],
+      "read": false,
+      "destructive": false,
+      "idempotent": true,
+      "kinds": [],
+      "scope": "multi",
+      "executor": "planner",
+      "aliases": {
+        "mcp": "lumi_issue_move",
+        "cli": "issue move",
+        "ex": "issue move"
+      },
+      "args": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "$ref": "#/$defs/path"
+          },
+          "card": {
+            "$ref": "#/$defs/cardAddr"
+          },
+          "from": {
+            "$ref": "#/$defs/path",
+            "description": "the board holding card"
+          },
+          "board": {
+            "$ref": "#/$defs/path",
+            "description": "the destination board (default: the card's); a path or, in a project, a sprint name or \"backlog\""
+          },
+          "to_lane": {
+            "$ref": "#/$defs/laneRef"
+          },
+          "to_index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       }
     },
     {

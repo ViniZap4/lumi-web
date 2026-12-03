@@ -268,7 +268,7 @@
                   <div class="ag-meta">
                     {#if it.date}
                       <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">
-                        {dayLabel(store.today, it.date)}{#if it.end && it.end !== it.date} – {dayLabel(store.today, it.end)}{/if}{#if it.time} · {it.time}{/if}
+                        {dayLabel(store.today, it.date) + (it.end && it.end !== it.date ? ' – ' + dayLabel(store.today, it.end) : '') + (it.time ? ' · ' + it.time : '')}
                       </button>
                     {:else}
                       <button type="button" class="ag-chip ag-when ghost" onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Dar uma data (r)">+ data</button>
@@ -278,7 +278,7 @@
                     {#if it.priority}<span class="ag-chip prio prio-{it.priority}">{prioLabel(it.priority)}</span>{/if}
                     {#each it.tags ?? [] as t (t)}<span class="ag-chip tag">#{t}</span>{/each}
                     {#each it.assignees ?? [] as p (p)}<span class="ag-chip person">@{p}</span>{/each}
-                    {#if it.board}<span class="ag-chip lane">{it.board}{#if it.lane} › {it.lane}{/if}</span>{/if}
+                    {#if it.board}<span class="ag-chip lane">{it.board + (it.lane ? ' › ' + it.lane : '')}</span>{/if}
                     <span class="ag-crumb" title={it.note}>{crumb(it)}</span>
                   </div>
                 </div>

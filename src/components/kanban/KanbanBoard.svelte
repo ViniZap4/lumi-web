@@ -1275,10 +1275,10 @@
   {#if Detail && detail && detailCard}
     {#key detail.seq}
       <Detail
-        view={detailCard.view}
-        text={detailCard.card.text}
-        checked={detailCard.card.checked}
-        lane={detailCard.lane.title}
+        view={detailCard?.view}
+        text={detailCard?.card.text ?? ''}
+        checked={detailCard?.card.checked ?? false}
+        lane={detailCard?.lane.title ?? ''}
         {editable}
         {today}
         focus={detail.focus}

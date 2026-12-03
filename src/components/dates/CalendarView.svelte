@@ -141,7 +141,7 @@
 
   let weekScroll = $state<HTMLDivElement | null>(null);
   $effect(() => {
-    if (mode === 'week' && weekScroll) weekScroll.scrollTop = 7 * 40;
+    if (mode === 'week' && weekScroll) weekScroll.scrollTop = 7 * 40 - 10;
   });
 </script>
 
@@ -272,7 +272,7 @@
   .cal-head span { padding: 0 6px; }
   .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--hairline-soft); border: 1px solid var(--hairline-soft); border-radius: var(--radius); overflow: hidden; flex: 1; }
   .cal-day { background: var(--surface-0); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: default; transition: background var(--dur-1) var(--ease); }
-  .cal-day.out { background: var(--surface-sunk, var(--surface-1)); }
+  .cal-day.out { background: color-mix(in srgb, var(--surface-0) 55%, transparent); }
   .cal-day.out .dnum { color: var(--ink-4); }
   .cal-day.sel { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
   .cal-day.over, .wk-cell.over, .wk-slot.over { background: var(--accent-wash); }
@@ -280,8 +280,7 @@
   .dnum { all: unset; cursor: pointer; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 999px; }
   button.dnum:hover { background: var(--tint-hover); color: var(--color-text); }
   button.dnum:focus-visible { box-shadow: var(--focus-ring); }
-  .today .dnum, .cal-day.today .dnum { background: var(--accent); color: var(--accent-ink, white); font-weight: 700; }
-  .cal-day.today .dnum { color: var(--surface-0); }
+  .today .dnum { background: var(--accent); color: var(--surface-0); font-weight: 700; }
   .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: 0.8; }
   .cal-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cal-items .more { font-size: var(--text-2xs, 10px); color: var(--ink-3); padding-left: 4px; }
@@ -320,8 +319,9 @@
   .wk-day { position: relative; border-left: 1px solid var(--hairline-soft); }
   .wk-day.today { background: color-mix(in srgb, var(--accent) 4%, transparent); }
   .wk-slot { height: 40px; border-top: 1px solid var(--hairline-soft); box-sizing: border-box; }
-  .wk-ev { position: absolute; left: 3px; right: 3px; height: 36px; align-items: flex-start; flex-direction: column; gap: 0; padding: 3px 5px; }
-  .wk-ev .x { white-space: normal; }
+  .wk-ev { position: absolute; left: 3px; right: 3px; height: 36px; align-items: flex-start; flex-direction: column; gap: 0; padding: 3px 18px 3px 5px; overflow: hidden; }
+  .wk-ev .x { flex: none; width: 100%; }
+  .wk-ev .bell { position: absolute; top: 3px; right: 4px; }
   .now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--color-error); pointer-events: none; }
   @media (max-width: 720px) {
     .cal-it .x { display: none; }

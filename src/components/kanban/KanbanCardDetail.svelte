@@ -17,6 +17,9 @@
     /** KanbanCard.text (dedented, tokens included). */
     text: string;
     checked: boolean;
+    /** The board shows card checkboxes (`show-checkboxes`); otherwise
+     *  the done state lives only in the header's Concluir/Reabrir. */
+    showCheck?: boolean;
     lane: string;
     editable: boolean;
     today: string;
@@ -31,7 +34,7 @@
     onclose: () => void;
     onlink?: (href: string, e: MouseEvent) => void;
   }
-  let { view, text, checked, lane, editable, today, focus = 'title', onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink }: Props = $props();
+  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink }: Props = $props();
 
   // ---- title -------------------------------------------------------------
   let titleEl = $state<HTMLTextAreaElement | null>(null);
@@ -223,11 +226,14 @@
 >
   <header class="kbd-head">
     <span class="kbd-lane">{lane || 'Sem título'}</span>
-    <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
+    <span class="kbd-head-actions">
+      <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? 'Reabrir o cartão' : 'Concluir o cartão'} data-testid="kanban-detail-done">{checked ? 'Reabrir' : 'Concluir'}</button>
+      <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
+    </span>
   </header>
 
   <div class="kbd-title-row">
-    <button
+    {#if showCheck}<button
       class="kbd-check"
       class:on={checked}
       type="button"
@@ -236,7 +242,7 @@
       aria-label={checked ? 'Reabrir cartão' : 'Concluir cartão'}
       disabled={!editable}
       onclick={ontoggle}
-    ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
     <textarea
       class="kbd-title"
       class:done={checked}
@@ -398,6 +404,8 @@
   .kbd.moving { animation: kbd-in var(--spring-gentle-ms) var(--spring-gentle) both; }
   @keyframes kbd-in { from { transform: translateX(24px); opacity: 0; } }
   .kbd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kbd-head-actions { display: inline-flex; align-items: center; gap: 4px; }
+  .kbd-done.on { color: var(--color-primary); }
   .kbd-lane { font-size: var(--text-xs); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; }
   .kbd-title-row { display: flex; align-items: flex-start; gap: 10px; }
   .kbd-title {

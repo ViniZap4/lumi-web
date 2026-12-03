@@ -18,7 +18,7 @@
   import { flip } from 'svelte/animate';
   import { tick, type Component, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
-  import { parseKanban, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
+  import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
@@ -63,6 +63,10 @@
     });
   });
   const board = $derived(parseKanban(text));
+  /** The card checkbox is hidden unless the board's own settings turn it
+   *  on (`"show-checkboxes": true`, owner 2026-12-03): done is the
+   *  `**Complete**` lane. `x`/`gt` and the detail panel still toggle. */
+  const showChecks = $derived(showCheckboxes(board));
 
   interface CardVM {
     key: string;
@@ -574,6 +578,32 @@
     return () => window.removeEventListener('pointerdown', close, true);
   });
 
+  // ---- board menu (⋯ in the toolbar) ---------------------------------------------
+  let boardMenu = $state(false);
+  /** "Mostrar caixa de concluir": `board.settings.set show-checkboxes`, one
+   *  op and one undo step (an explicit gesture, so Reading allows it). */
+  function setShowChecks(on: boolean): void {
+    boardMenu = false;
+    exec(() => ({ type: 'setSetting', key: 'show-checkboxes', value: on }), true);
+    root?.focus({ preventScroll: true });
+  }
+  function onBoardMenuKey(e: KeyboardEvent): void {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      boardMenu = false;
+      root?.focus({ preventScroll: true });
+    }
+  }
+  $effect(() => {
+    if (!boardMenu) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.('.kb-board-menu, .kb-board-more')) boardMenu = false;
+    };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  });
+
   // ---- keyboard -----------------------------------------------------------------
   const keys = new KanbanKeys();
   let pending = $state<string | null>(null);
@@ -1072,6 +1102,17 @@
         <button type="button" aria-pressed={dueFilter === 'overdue'} onclick={() => (dueFilter = dueFilter === 'overdue' ? 'all' : 'overdue')} title="Prazo vencido e não concluído">Atrasados</button>
       </div>
       <button class="ui-btn ghost sm" type="button" aria-pressed={calendarOn} onclick={toggleCalendar} title="Os cartões deste quadro num calendário" data-testid="kanban-calendar-toggle">Calendário</button>
+      <span class="kb-board-wrap">
+        <button class="ui-btn ghost sm icon kb-board-more" type="button" aria-haspopup="menu" aria-expanded={boardMenu} aria-label="Opções do quadro" title="Opções do quadro" onclick={() => (boardMenu = !boardMenu)} data-testid="kanban-board-more">⋯</button>
+        {#if boardMenu}
+          <!-- svelte-ignore a11y_interactive_supports_focus -->
+          <div class="kb-menu kb-board-menu" role="menu" tabindex="-1" onkeydown={onBoardMenuKey} data-testid="kanban-board-menu">
+            <button role="menuitemcheckbox" type="button" aria-checked={showChecks} disabled={!movable} onclick={() => setShowChecks(!showChecks)} title="Guardado no próprio quadro (configuração do Obsidian Kanban)" data-testid="kanban-show-checks">
+              <span class="kb-menu-tick" aria-hidden="true">{showChecks ? '✓' : ''}</span>Mostrar caixa de concluir
+            </button>
+          </div>
+        {/if}
+      </span>
       {#if onmode}
         <div class="ui-seg" role="group" aria-label="Mode" data-testid="board-mode">
           <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title="Leitura: navegar e seguir links, sem alterar (Esc)">Reading</button>
@@ -1195,7 +1236,7 @@
                     {#if editing?.kind === 'card' && editing.key === vm.key}
                       <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} aria-label="Texto do cartão"></textarea>
                     {:else}
-                      <button
+                      {#if showChecks}<button
                         class="kb-check"
                         class:on={vm.card.checked}
                         type="button"
@@ -1205,7 +1246,7 @@
                         aria-label={vm.card.checked ? 'Reabrir cartão' : 'Concluir cartão'}
                         title={vm.card.checked ? 'Reabrir (x)' : 'Concluir (x)'}
                         onclick={() => toggle(vm)}
-                      ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                      ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
                       <div class="kb-card-main">
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                         <div class="kb-card-body lumi-prose compact md-body" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
@@ -1278,6 +1319,7 @@
         view={detailCard?.view}
         text={detailCard?.card.text ?? ''}
         checked={detailCard?.card.checked ?? false}
+        showCheck={showChecks}
         lane={detailCard?.lane.title ?? ''}
         {editable}
         {today}
@@ -1462,6 +1504,10 @@
   .kb-menu .kb-danger-item { color: var(--color-error); }
   .kb-menu-note { margin: 4px 6px 6px; font-size: var(--text-xs); color: var(--ink-2, var(--color-text)); }
   .kb-menu-row { display: flex; gap: 6px; padding: 0 4px 4px; }
+  .kb-board-wrap { position: relative; display: inline-flex; }
+  .kb-board-menu { top: calc(100% + 4px); right: 0; left: auto; min-width: 230px; }
+  .kb-board-menu > button { justify-content: flex-start; gap: 4px; }
+  .kb-menu-tick { display: inline-block; width: 1.2em; color: var(--color-primary); }
   .kb-wip-input { width: 80px; height: 26px; padding: 0 6px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-background); color: var(--color-text); font: inherit; }
   .kb-danger { background: var(--color-error); color: var(--color-background); border-color: transparent; }
   .kb-add-lane {

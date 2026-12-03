@@ -47,6 +47,7 @@ import {
 } from './canvas.ts';
 import { multiPlanners as baseMulti, planSprintStatus, type MultiPlanner } from './multi.ts';
 import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
+import { planBoardSettingsSet } from './board-settings.ts';
 import type { MultiIn, MultiOutput, Output, Step } from './plan.ts';
 export type { RunResult } from './run-core.ts';
 
@@ -75,6 +76,7 @@ const planners: Record<string, Planner> = {
   'lane.move': planLaneMove,
   'lane.delete': planLaneDelete,
   'lane.setWip': planLaneSetWip,
+  'board.settings.set': planBoardSettingsSet,
   'sprint.status': planSprintStatus,
   'canvas.read': planCanvasRead,
   'canvas.node.add': planCanvasNodeAdd,

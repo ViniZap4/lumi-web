@@ -23,7 +23,8 @@
 //   ***                         archive divider: footer starts here
 //   ## Archive
 //
-//   %% kanban:settings          plugin settings: footer (never touched)
+//   %% kanban:settings          plugin settings: footer (only board.settings.set
+//                               edits it, one allow-listed key at a time)
 //   ```
 //   {"kanban-plugin":"board"}
 //   ```
@@ -341,6 +342,14 @@ export function parseKanban(text: string): KanbanBoard {
     indent: indent || '\t',
     segments,
   };
+}
+
+/** Whether the board shows the card checkbox: the plugin's own
+ *  `"show-checkboxes": true` setting. Hidden by default (owner
+ *  2026-12-03): "done" is the `**Complete**` lane. */
+export function showCheckboxes(board: KanbanBoard): boolean {
+  const j = board.settings?.json;
+  return !!j && typeof j === 'object' && (j as Record<string, unknown>)['show-checkboxes'] === true;
 }
 
 /** Lossless serializer: concatenates the parsed segments. */

@@ -36,7 +36,9 @@ export type KanbanOp =
   | { type: 'renameLane'; lane: number; title: string }
   | { type: 'deleteLane'; lane: number }
   /** `toIndex` counts positions with the lane removed. */
-  | { type: 'moveLane'; lane: number; toIndex: number };
+  | { type: 'moveLane'; lane: number; toIndex: number }
+  /** `board.settings.set`: one allow-listed key of the `%% kanban:settings` block. */
+  | { type: 'setSetting'; key: 'show-checkboxes'; value: boolean };
 
 /** A registry op call. */
 export interface KanbanOpCall {
@@ -109,6 +111,8 @@ export function kanbanOpCall(text: string, op: KanbanOp): KanbanOpCall | null {
       const lane = laneRef(op.lane);
       return lane ? { op: 'lane.move', args: { lane, to_index: op.toIndex } } : null;
     }
+    case 'setSetting':
+      return { op: 'board.settings.set', args: { key: op.key, value: op.value } };
   }
 }
 

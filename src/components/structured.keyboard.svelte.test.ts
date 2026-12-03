@@ -305,10 +305,63 @@ describe('Reading | Edit modes', () => {
     await settle();
     expect(calls.length).toBe(2);
     expect(doc.read()).not.toBe(moved);
+    // The checkbox is hidden by default (owner 2026-12-03): x still toggles.
+    expect(root.querySelector('.kb-check')).toBeNull();
+    expect(modes).toEqual([]);
+  });
+
+  it('board: the card checkbox shows only with show-checkboxes; its click is a gesture', async () => {
+    const on = BOARD.replace('{"kanban-plugin":"board"}', '{"kanban-plugin":"board","show-checkboxes":true}');
+    const { doc, calls, root, modes } = await mountIn(KanbanBoard, on, 'kanban-board');
+    expect(root.querySelectorAll('.kb-check')).toHaveLength(3);
     root.querySelector<HTMLElement>('.kb-check')!.click();
     await settle();
-    expect(calls.length).toBe(3);
+    expect(calls.length).toBe(1);
+    expect(doc.read()).toContain('- [x] alpha');
     expect(modes).toEqual([]);
+  });
+
+  it('board ⋯ → "Mostrar caixa de concluir" is one board.settings.set edit each way', async () => {
+    const { doc, calls, root } = await mountIn(KanbanBoard, BOARD, 'kanban-board');
+    const open = () => {
+      root.querySelector<HTMLElement>('[data-testid="kanban-board-more"]')!.click();
+      flushSync();
+      return root.querySelector<HTMLElement>('[data-testid="kanban-show-checks"]')!;
+    };
+    let item = open();
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    item.click();
+    await settle();
+    expect(calls).toEqual([[{ from: BOARD.indexOf('"}') + 1, to: BOARD.indexOf('"}') + 1, insert: ',"show-checkboxes":true' }]]);
+    expect(doc.read()).toBe(BOARD.replace('{"kanban-plugin":"board"}', '{"kanban-plugin":"board","show-checkboxes":true}'));
+    expect(root.querySelectorAll('.kb-check')).toHaveLength(3);
+    item = open();
+    expect(item.getAttribute('aria-checked')).toBe('true');
+    item.click();
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(doc.read()).toBe(BOARD.replace('{"kanban-plugin":"board"}', '{"kanban-plugin":"board","show-checkboxes":false}'));
+    expect(root.querySelector('.kb-check')).toBeNull();
+  });
+
+  it('board detail panel: Concluir / Reabrir toggles the card (checkbox hidden)', async () => {
+    const { doc, root } = await mountIn(KanbanBoard, BOARD, 'kanban-board');
+    key(root, 'e');
+    await settle();
+    key(root, 'Enter');
+    let btn: HTMLElement | null = null;
+    // The panel is a lazy chunk: a cold transform can take a while.
+    for (let i = 0; i < 200 && !btn; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      await settle();
+      btn = target.querySelector<HTMLElement>('[data-testid="kanban-detail-done"]');
+    }
+    expect(btn?.textContent).toBe('Concluir');
+    expect(target.querySelector('.kbd-check')).toBeNull();
+    btn!.click();
+    await settle();
+    expect(doc.read()).toContain('- [x] alpha');
+    expect(target.querySelector('[data-testid="kanban-detail-done"]')?.textContent).toBe('Reabrir');
   });
 
   it('board: e enters Edit (writes), Esc/q return to Reading', async () => {

@@ -3,11 +3,12 @@
 
 import type { OpsRegistry } from './registry.ts';
 
-/** Every op of lumi-ops/1 1.2.0. */
+/** Every op of lumi-ops/1 1.3.0. */
 export type OpName =
   | 'agenda.read'
   | 'board.create'
   | 'board.read'
+  | 'board.settings.set'
   | 'canvas.create'
   | 'canvas.edge.add'
   | 'canvas.edge.remove'
@@ -60,7 +61,7 @@ export type OpName =
 export const OPS_REGISTRY: OpsRegistry = {
   "$schema": "./registry.schema.json",
   "contract": "lumi-ops/1",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "spec": "docs/SPEC-OPS.md",
   "$defs": {
     "date": {
@@ -2682,6 +2683,59 @@ export const OPS_REGISTRY: OpsRegistry = {
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "board.settings.set",
+      "version": 1,
+      "summary": "Set one allow-listed key of the board's Obsidian Kanban settings block (`%% kanban:settings`), e.g. `show-checkboxes`. Only that key's bytes change; other keys, their order and the JSON style are kept; the block is created when absent. Setting an absent key to its default is a no-op.",
+      "summary_pt": "Configurar quadro",
+      "caps": [
+        "note.edit"
+      ],
+      "read": false,
+      "destructive": false,
+      "idempotent": true,
+      "kinds": [
+        "board"
+      ],
+      "scope": "note",
+      "executor": "planner",
+      "aliases": {
+        "mcp": "lumi_board_settings_set",
+        "cli": "board settings set",
+        "ex": "board settings set"
+      },
+      "args": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "enum": [
+              "show-checkboxes"
+            ],
+            "description": "allow-listed Obsidian Kanban settings key"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "typed per key: show-checkboxes is boolean (absent = false: card checkboxes hidden)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value"
+        ]
+      },
+      "notes": "Allow-list (planner): show-checkboxes (boolean, default false). The block's other keys are never touched; a new key is appended after the last member in the file's own style; a new block goes at the end of the file with kanban-plugin = the board's format."
     }
   ]
 };

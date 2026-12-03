@@ -38,7 +38,18 @@
 <div class="toast-stack" style="bottom: {bottom}px" role="status" aria-live="polite" data-testid="toast-stack">
   {#each toasts.list as t (t.id)}
     <div class="toast-item" animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }} in:springUp out:dropOut>
-      {#if t.action}
+      {#if t.actions}
+        {@const acts = t.actions}
+        <div class="toast {t.tone} with-action multi" data-testid="toast" role="group" aria-label={t.text}><span class="tone-dot" aria-hidden="true"></span><span class="toast-text">{t.text}</span><span class="toast-actions">{#each acts as a (a.label)}<button
+              type="button"
+              class="toast-action"
+              data-testid="toast-action"
+              onclick={() => {
+                toasts.dismiss(t.id);
+                a.run();
+              }}
+            >{a.label}</button>{/each}<button type="button" class="toast-action ghost" onclick={() => toasts.dismiss(t.id)} aria-label="Dispensar">×</button></span></div>
+      {:else if t.action}
         {@const action = t.action}
         <!-- A toast with an action ("Desfazer") is not itself a button. -->
         <div class="toast {t.tone} with-action" data-testid="toast"><span class="tone-dot" aria-hidden="true"></span><span>{t.text}</span><button
@@ -121,4 +132,7 @@
   }
   .toast-action:hover { background: color-mix(in oklch, var(--accent) 12%, transparent); }
   .toast-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .toast.multi { flex-wrap: wrap; row-gap: 6px; }
+  .toast-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .toast-action.ghost { color: var(--ink-3); border-color: transparent; }
 </style>

@@ -15,6 +15,7 @@
   import { notes } from '../lib/notes.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
+  import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { installPaneClickFocus } from '../lib/pane-click.ts';
   import { registerStructuredViews } from '../lib/structured-views.ts';
@@ -55,6 +56,30 @@
     untrack(() => ws.tx.bump());
   });
   onDestroy(() => ws.tx.dispose());
+
+  // Reminders (SPEC-DATES, web): the open book's next 24 h, while this
+  // tab is open; lazy and idle-started, re-planned on feed changes.
+  let remindersMod: typeof import('../lib/dates/reminders.svelte.ts') | null = null;
+  $effect(() => {
+    const vid = vaults.selectedID;
+    const on = editorSettings.value.reminders && !!vid && !books.isReadOnly(vid);
+    if (!on) {
+      remindersMod?.reminders.attach(null);
+      return;
+    }
+    const cancel = whenIdle(() => {
+      void import('../lib/dates/reminders.svelte.ts').then((m) => {
+        remindersMod = m;
+        m.reminders.attach(vaults.selectedID && editorSettings.value.reminders ? vaults.selectedID : null);
+      });
+    });
+    return cancel;
+  });
+  $effect(() => {
+    void notes.list.map((n) => n.updated_at).join('|');
+    untrack(() => remindersMod?.reminders.changed());
+  });
+  onDestroy(() => remindersMod?.reminders.attach(null));
   const { cmd, explorer: ex, hover: hv, panes: pn, edit: ed } = ws;
 
   onMount(() => {

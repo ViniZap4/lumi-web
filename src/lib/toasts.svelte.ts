@@ -16,6 +16,8 @@ export interface Toast {
   text: string;
   tone: ToastTone;
   action?: ToastAction;
+  /** More buttons (a reminder: Concluir / Adiar 10 min / 1 h / Amanhã). */
+  actions?: ToastAction[];
 }
 
 export const MAX_TOASTS = 3;
@@ -28,13 +30,17 @@ class Toasts {
   private timers = new Map<number, ReturnType<typeof setTimeout>>();
   private seq = 1;
 
-  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone], action?: ToastAction): number {
+  push(text: string, tone: ToastTone = 'info', ms: number = TOAST_MS[tone], action?: ToastAction | ToastAction[]): number {
     const last = this.list[this.list.length - 1];
-    if (!action && last && !last.action && last.text === text && last.tone === tone) {
+    if (!action && last && !last.action && !last.actions && last.text === text && last.tone === tone) {
       this.arm(last.id, ms);
       return last.id;
     }
-    const t: Toast = action ? { id: this.seq++, text, tone, action } : { id: this.seq++, text, tone };
+    const t: Toast = Array.isArray(action)
+      ? { id: this.seq++, text, tone, actions: action }
+      : action
+        ? { id: this.seq++, text, tone, action }
+        : { id: this.seq++, text, tone };
     let next = [...this.list, t];
     while (next.length > MAX_TOASTS) {
       this.clearTimer(next[0].id);

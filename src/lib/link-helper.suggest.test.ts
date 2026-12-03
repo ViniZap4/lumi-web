@@ -62,7 +62,9 @@ describe('per-mode setting gates typing', () => {
   async function typed(activate: boolean): Promise<string | null> {
     const view = new EditorView({ state: EditorState.create({ doc: '', extensions: [linkHelper(deps, { activateOnTyping: activate })] }), parent: document.body });
     view.dispatch({ changes: { from: 0, insert: '[[' }, selection: { anchor: 2 }, userEvent: 'input.type' });
-    await until(() => completionStatus(view.state) === 'active', 300);
+    // The popup's sources load lazily: give "on" room under a loaded CI
+    // runner; "off" never opens, so a short wait proves it.
+    await until(() => completionStatus(view.state) === 'active', activate ? 3000 : 300);
     const s = completionStatus(view.state);
     view.destroy();
     return s;

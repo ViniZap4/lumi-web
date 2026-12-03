@@ -150,3 +150,13 @@ export function localStamp(ms: number): string {
   const d = new Date(ms);
   return `${todayLocal(d)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
+
+/** ISO 8601 week number of a date (weeks start on Monday). */
+export function isoWeek(d: string): number {
+  const t = dayNum(d);
+  const wd = (weekday(d) + 6) % 7; // 0 = Monday
+  const thursday = t + (3 - wd) * DAY_MS;
+  const y = new Date(thursday).getUTCFullYear();
+  const jan1 = Date.UTC(y, 0, 1);
+  return 1 + Math.floor((thursday - jan1) / DAY_MS / 7);
+}

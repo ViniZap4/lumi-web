@@ -1,0 +1,361 @@
+<script lang="ts">
+  // An app view in a pane (calendar redesign 2026-12-03): the Calendário
+  // or the Agenda opens in the active pane like any note (`Space d c`,
+  // `Space d a`, :calendario, :agenda; uppercase / :v… beside it in a
+  // split). No modal: splits, zoom and pane keys work as for notes. `q`
+  // gives the pane its note back (or the book's home). Lazy chunk.
+  //
+  // The calendar's filters (tipo, tag, pessoa) are chips under the bar;
+  // the view mode (mês / semana / dia) is remembered per device.
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { notes } from '../lib/notes.svelte.ts';
+  import { books } from '../lib/books.svelte.ts';
+  import { toasts } from '../lib/toasts.svelte.ts';
+  import { loadNote } from '../lib/note-content.ts';
+  import { AgendaStore, linkedNoteID, openDaily, quickAdd, rescheduleItem, setTime, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
+  import { addDays, monthGrid, todayLocal, weekStart } from '../lib/dates/when.ts';
+  import { legendWhileFocused } from '../lib/view-legend.svelte.ts';
+  import { CAL_KEYS, AGENDA_KEYS, calendarFilter, type CalFilter } from '../lib/dates/calendar-keys.ts';
+  import type { PaneApp } from '../lib/pane-tree.ts';
+  import { useWorkspace } from '../views/vault/context.ts';
+  import AgendaView from './dates/AgendaView.svelte';
+  import CalendarView from './dates/CalendarView.svelte';
+  import type { CalMode } from '../lib/dates/calendar-layout.ts';
+  import ItemMenu from './dates/ItemMenu.svelte';
+
+  interface Props {
+    app: PaneApp;
+    vaultID: string;
+    leaf: string;
+    active: boolean;
+    /** A secondary pane: draw the pane header (close, zoom). */
+    framed?: boolean;
+    onfocus?: () => void;
+    zoomed?: boolean;
+    onzoom?: () => void;
+    onclosepane?: () => void;
+  }
+  const { app, vaultID, leaf, active, framed = false, onfocus, zoomed = false, onzoom, onclosepane }: Props = $props();
+  const ws = useWorkspace();
+  const readOnly = $derived(books.isReadOnly(vaultID));
+
+  let root = $state<HTMLElement | null>(null);
+
+  // ---- NotePaneHandle (the shell drives secondary panes through it) ----
+  export function focus(): void {
+    (root?.querySelector<HTMLElement>('[data-testid=calendar-view], [data-testid=agenda-view]') ?? root)?.focus({ preventScroll: true });
+  }
+  export function scroll(): void {}
+  export async function enterEdit(): Promise<void> {}
+  export function exitEdit(): void {}
+  export function isEditing(): boolean {
+    return false;
+  }
+  export function element(): HTMLElement | null {
+    return root;
+  }
+  export function notePath(): string {
+    return '';
+  }
+
+  function flash(text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
+    toasts.push(text, tone);
+  }
+  function open(id: string, split: boolean): void {
+    ws.openIn(id, split ? 'vsplit' : 'current', leaf);
+  }
+  function switchApp(a: PaneApp): void {
+    ws.panes.setLeafApp(leaf, a);
+    void tick().then(focus);
+  }
+
+  // ---- calendar state ----------------------------------------------------------
+  const MODE_KEY = 'lumi.calendar.mode';
+  function readMode(): CalMode {
+    try {
+      const m = localStorage.getItem(MODE_KEY);
+      return m === 'week' || m === 'day' ? m : 'month';
+    } catch {
+      return 'month';
+    }
+  }
+  let mode = $state<CalMode>(readMode());
+  $effect(() => {
+    const m = mode;
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* storage unavailable */
+    }
+  });
+  let anchor = $state(todayLocal());
+  const range = $derived(mode === 'month' ? monthGrid(anchor) : mode === 'week' ? [weekStart(anchor), addDays(weekStart(anchor), 6)] : [anchor, anchor]);
+  const from = $derived(range[0]);
+  const to = $derived(range[range.length - 1]);
+  let filter = $state<CalFilter>({ kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '' });
+  let filtersOpen = $state(false);
+
+  const cal = new AgendaStore(untrack(() => vaultID), () => ({ from, to, done: true, overdue: false }));
+  let loadedKey = '';
+  $effect(() => {
+    if (app !== 'calendar') return;
+    const key = from + to;
+    if (key === loadedKey) return;
+    loadedKey = key;
+    void cal.load();
+  });
+  // Feed changes (a collaborator, another pane): reload, debounced; the
+  // items that changed flash gently.
+  let t: ReturnType<typeof setTimeout> | null = null;
+  let seen = false;
+  $effect(() => {
+    void notes.list.map((n) => n.updated_at).join('|');
+    if (!untrack(() => seen)) {
+      seen = true;
+      return;
+    }
+    if (untrack(() => app) !== 'calendar') return;
+    if (t) clearTimeout(t);
+    t = setTimeout(() => void cal.load(), 400);
+  });
+  onDestroy(() => {
+    if (t) clearTimeout(t);
+    cal.destroy();
+  });
+
+  const shown = $derived(calendarFilter(cal.items, filter));
+  const allTags = $derived([...new Set(cal.items.flatMap((i) => i.tags ?? []))].sort());
+  const allPeople = $derived([...new Set(cal.items.flatMap((i) => i.assignees ?? []))].sort());
+  const filtering = $derived(filter.kinds.size < 4 || !!filter.tag || !!filter.person);
+
+  // Day view: the daily note's text for its preview.
+  let dailyBody = $state<string | null>(null);
+  $effect(() => {
+    if (app !== 'calendar' || mode !== 'day') return;
+    const d = anchor;
+    const it = cal.items.find((i) => i.kind === 'daily' && i.date === d);
+    const id = it?.note_id ?? (it ? notes.list.find((n) => n.path === it.note)?.id : null);
+    dailyBody = null;
+    if (!id) return;
+    let live = true;
+    void loadNote(vaultID, id).then(
+      (r) => { if (live) dailyBody = (r.content.body ?? '').replace(/^#[^\n]*\n+/, ''); },
+      () => {},
+    );
+    return () => { live = false; };
+  });
+
+  async function day(date: string, split = false): Promise<void> {
+    if (readOnly) return flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    const r = await openDaily(vaultID, date);
+    if ('error' in r) return flash(r.error, 'warn');
+    if (r.created) flash('Nota do dia criada.');
+    open(r.id, split);
+  }
+  async function move(it: AgendaItem, date: string, time?: string): Promise<void> {
+    if (readOnly) return flash('Somente leitura.', 'warn');
+    cal.patch(it, { date, due: it.due ? date : it.due, ...(time ? { time } : {}) });
+    if (date !== it.date) {
+      const r = await rescheduleItem(vaultID, it, date, () => void cal.load());
+      if (!r.ok) flash(r.error, 'warn');
+    }
+    if (time && time !== it.time && it.kind !== 'note') {
+      const r2 = await setTime(vaultID, { ...it, date, due: it.due ? date : it.due }, time);
+      if (!r2.ok) flash(r2.error, 'warn');
+    }
+    void cal.load();
+  }
+  async function toggle(it: AgendaItem): Promise<void> {
+    cal.patch(it, { done: !it.done });
+    const r = await toggleItem(vaultID, it, () => void cal.load());
+    if (!r.ok) flash(r.error, 'warn');
+    void cal.load();
+  }
+  async function add(date: string, title: string, time?: string): Promise<string | null> {
+    const r = await quickAdd(vaultID, date, title, time, () => void cal.load());
+    if (!r.ok) return r.error;
+    void cal.load();
+    return null;
+  }
+  function openItem(it: AgendaItem, split: boolean): void {
+    const id = it.note_id ?? notes.list.find((n) => n.path === it.note)?.id;
+    if (id) open(id, split);
+  }
+
+  let menu = $state<{ item: AgendaItem; x: number; y: number } | null>(null);
+  async function promote(it: AgendaItem): Promise<void> {
+    if (readOnly) return flash('Somente leitura.', 'warn');
+    const { promoteItemWithToast } = await import('../lib/templates/templates.ts');
+    await promoteItemWithToast(vaultID, it, (id) => open(id, false), () => void cal.load());
+  }
+
+  let help = $state(false);
+  function onkey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    if (e.key === 'q' || (e.key === 'Escape' && (help || filtersOpen))) {
+      e.preventDefault();
+      if (help) help = false;
+      else if (filtersOpen && e.key === 'Escape') filtersOpen = false;
+      else ws.closeApp(leaf);
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      help = !help;
+    }
+  }
+  const keys = $derived(app === 'calendar' ? CAL_KEYS : AGENDA_KEYS);
+  const legend = $derived({ mode: app === 'calendar' ? 'calendário' : 'agenda', items: keys });
+
+  onMount(() => {
+    if (active) void tick().then(focus);
+  });
+  $effect(() => {
+    // Switching app in this pane: focus the new view.
+    void app;
+    if (untrack(() => active)) void tick().then(focus);
+  });
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section
+  class="app-pane"
+  class:framed
+  class:active
+  bind:this={root}
+  data-leaf={framed ? leaf : undefined}
+  data-app={app}
+  data-testid="app-pane"
+  onkeydown={onkey}
+  onfocusin={onfocus}
+  onpointerdown={onfocus}
+  use:legendWhileFocused={legend}
+  aria-label={app === 'calendar' ? 'Calendário' : 'Agenda'}
+>
+  <header class="ap-bar">
+    <svg class="ap-ic" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.75 4.75a1.5 1.5 0 0 1 1.5-1.5h7.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7.5a1.5 1.5 0 0 1-1.5-1.5z M5.5 1.75v2.5 M10.5 1.75v2.5 M2.75 6.5h10.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    <div class="ui-seg" role="tablist" aria-label="Datas">
+      <button type="button" role="tab" aria-selected={app === 'agenda'} class:active={app === 'agenda'} onclick={() => switchApp('agenda')} title="Agenda (Space d a)">Agenda</button>
+      <button type="button" role="tab" aria-selected={app === 'calendar'} class:active={app === 'calendar'} onclick={() => switchApp('calendar')} title="Calendário (Space d c)">Calendário</button>
+    </div>
+    {#if app === 'calendar'}
+      <button type="button" class="ui-btn ghost sm ap-filter" class:on={filtering || filtersOpen} onclick={() => (filtersOpen = !filtersOpen)} aria-expanded={filtersOpen} title="Filtros (/)">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3.5h11l-4.25 5v4l-2.5 1v-5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg>
+        Filtros{#if filtering}<span class="ap-badge"></span>{/if}
+      </button>
+    {/if}
+    <span class="ap-spacer"></span>
+    {#if cal.loading && app === 'calendar'}<span class="ap-sync" aria-label="carregando"></span>{/if}
+    <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>
+    {#if framed}
+      {#if zoomed}<span class="zoom-badge">zoomed</span>{/if}
+      {#if onzoom}<button class="ui-btn ghost sm icon" type="button" onclick={onzoom} aria-pressed={zoomed} aria-label={zoomed ? 'Unzoom pane' : 'Zoom pane'} title="Zoom (⌃w z)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
+      {#if onclosepane}<button class="ui-btn ghost sm icon" type="button" onclick={onclosepane} aria-label="Close pane" title="Close pane (⌃w q)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>{/if}
+    {:else}
+      <button type="button" class="ui-btn ghost sm icon" onclick={() => ws.closeApp(leaf)} aria-label="Fechar" title="Fechar (q)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    {/if}
+  </header>
+  {#if app === 'calendar' && filtersOpen}
+    <div class="ap-chips" role="group" aria-label="Filtros do calendário" data-testid="calendar-filters">
+      {#each [['task', 'Tarefas'], ['card', 'Cartões'], ['canvas', 'Canvas'], ['note', 'Notas']] as [k, label] (k)}
+        <button type="button" class="chip" class:on={filter.kinds.has(k)} aria-pressed={filter.kinds.has(k)} onclick={() => { const s = new Set(filter.kinds); if (s.has(k)) s.delete(k); else s.add(k); filter = { ...filter, kinds: s }; }}>{label}</button>
+      {/each}
+      {#if allTags.length}
+        <select class="chip-sel" aria-label="Tag" value={filter.tag} onchange={(e) => (filter = { ...filter, tag: (e.currentTarget as HTMLSelectElement).value })}>
+          <option value="">#tag</option>
+          {#each allTags as tg (tg)}<option value={tg}>#{tg}</option>{/each}
+        </select>
+      {/if}
+      {#if allPeople.length}
+        <select class="chip-sel" aria-label="Pessoa" value={filter.person} onchange={(e) => (filter = { ...filter, person: (e.currentTarget as HTMLSelectElement).value })}>
+          <option value="">@pessoa</option>
+          {#each allPeople as pp (pp)}<option value={pp}>@{pp}</option>{/each}
+        </select>
+      {/if}
+      {#if filtering}<button type="button" class="chip clear" onclick={() => (filter = { kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '' })}>limpar</button>{/if}
+    </div>
+  {/if}
+  <div class="ap-body">
+    {#if app === 'agenda'}
+      <AgendaView {vaultID} {readOnly} onopen={open} onflash={flash} />
+    {:else}
+      {#if cal.error}<p class="ap-err" role="alert">{cal.error}</p>{/if}
+      <CalendarView
+        items={shown}
+        today={cal.today}
+        {anchor}
+        {mode}
+        {readOnly}
+        {dailyBody}
+        onanchor={(d) => (anchor = d)}
+        onmode={(m) => (mode = m)}
+        onday={(d, split) => void day(d, split)}
+        onmove={(it, d, tm) => void move(it, d, tm)}
+        onopen={openItem}
+        onmenu={(it, x, y) => (menu = { item: it, x, y })}
+        onadd={add}
+        ontoggle={(it) => void toggle(it)}
+        onfilter={() => (filtersOpen = !filtersOpen)}
+      />
+      {#if menu}
+        {@const it = menu.item}
+        <ItemMenu
+          x={menu.x}
+          y={menu.y}
+          actions={[
+            { id: 'open', label: 'Abrir', keys: '⏎', disabled: !it.note_id, run: () => openItem(it, false) },
+            { id: 'split', label: 'Abrir ao lado', keys: 'o', disabled: !it.note_id, run: () => openItem(it, true) },
+            ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, notes.list), run: () => { const id = linkedNoteID(it, notes.list); if (id) open(id, false); } }] : []),
+            { id: 'tomorrow', label: 'Remarcar para amanhã', keys: '>', disabled: readOnly || it.kind === 'daily', run: () => void move(it, addDays(it.date ?? cal.today, 1), it.time) },
+            { id: 'done', label: it.done ? 'Reabrir' : 'Concluir', keys: 'x', disabled: readOnly || !(it.kind === 'task' || it.kind === 'card' || it.kind === 'note'), run: () => void toggle(it) },
+            { id: 'promote', label: 'Transformar em nota', disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
+          ]}
+          onclose={() => (menu = null)}
+        />
+      {/if}
+    {/if}
+    {#if help}
+      <div class="ap-help" role="note" data-testid="calendar-help">
+        <h4>{app === 'calendar' ? 'Calendário' : 'Agenda'} — teclas</h4>
+        <dl>{#each keys as k (k.keys)}<dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd>{/each}</dl>
+        <p class="ap-help-foot">? fecha · q fecha a vista</p>
+      </div>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .app-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--surface-0); position: relative; outline: none; }
+  .app-pane.framed { border-radius: 0; }
+  .ap-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 3px 8px 3px 12px; box-sizing: border-box; border-bottom: 1px solid var(--hairline); }
+  .ap-ic { color: var(--accent); flex: none; }
+  .ap-spacer { flex: 1; }
+  .ap-filter { display: inline-flex; align-items: center; gap: 5px; position: relative; }
+  .ap-filter.on { color: var(--accent-ink, var(--accent)); }
+  .ap-badge { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .ap-sync { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--hairline); border-top-color: var(--accent); animation: ap-spin 0.8s linear infinite; }
+  @keyframes ap-spin { to { transform: rotate(360deg); } }
+  .ap-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--hairline-soft); animation: settle-in var(--spring-snappy-ms) var(--spring-snappy) both; }
+  .chip { all: unset; cursor: pointer; font-size: var(--text-xs); padding: 2px 10px; border-radius: 999px; border: 1px solid var(--hairline); color: var(--ink-2); transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+  .chip.on { background: var(--accent-wash); border-color: var(--accent-line); color: var(--accent-ink, var(--accent)); }
+  .chip:focus-visible { box-shadow: var(--focus-ring); }
+  .chip.clear { border-style: dashed; }
+  .chip-sel { font: inherit; font-size: var(--text-xs); color: var(--ink-2); background: transparent; border: 1px solid var(--hairline); border-radius: 999px; padding: 2px 8px; }
+  .ap-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; position: relative; }
+  .ap-err { color: var(--color-warning); font-size: var(--text-sm); margin: var(--sp-2) var(--sp-4) 0; }
+  .zoom-badge { font-size: 10px; color: var(--accent-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.06em; }
+  .ap-help {
+    position: absolute; right: var(--sp-3); top: var(--sp-3); z-index: 30;
+    width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--hairline); border-radius: var(--radius-lg); box-shadow: var(--elev-3);
+    animation: settle-in var(--spring-snappy-ms) var(--spring-snappy) both;
+  }
+  .ap-help h4 { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
+  .ap-help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--text-xs); }
+  .ap-help dd { margin: 0; color: var(--ink-2); }
+  .ap-help kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--hairline); }
+  .ap-help-foot { margin: var(--sp-2) 0 0; color: var(--ink-3); font-size: var(--text-xs); }
+</style>

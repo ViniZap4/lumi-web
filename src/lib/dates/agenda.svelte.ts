@@ -217,3 +217,29 @@ export async function openDaily(vaultID: string, date: string): Promise<{ id: st
 export function defaultWindow(today = todayLocal()): AgendaArgs {
   return { from: today, to: addDays(today, 60), overdue: true, undated: true };
 }
+
+/** The task line quick add writes (pure): `title 📅 date`, plus the
+ *  reminder form for a time (`(@date HH:MM)`, SPEC-DATES §2). */
+export function quickTaskText(title: string, date: string, time?: string | null): string {
+  const t = title.trim().replace(/\s+/g, ' ');
+  return `${t} 📅 ${date}${time ? ` (@${date} ${time})` : ''}`;
+}
+
+/** Calendar quick add: a task in the day's daily note (created on
+ *  demand), dated (and timed) — one `task.add` through the executor. */
+export async function quickAdd(vaultID: string, date: string, title: string, time?: string | null, onUndone?: () => void): Promise<WriteResult> {
+  if (books.isReadOnly(vaultID)) return { ok: false, error: 'Somente leitura: você não pode alterar este livro.' };
+  if (!title.trim()) return { ok: false, error: 'Escreva um título.' };
+  const d = await openDaily(vaultID, date);
+  if ('error' in d) return { ok: false, error: d.error };
+  try {
+    const r = await opsCall(vaultID, [{ op: 'task.add', note: d.id, args: { text: quickTaskText(title, date, time) } }]);
+    const res = r.results[0];
+    if (!res?.ok) return { ok: false, error: res?.error?.message_pt ?? 'Não foi possível criar a tarefa.' };
+    offerUndo(vaultID, r.changeset_id, 'Tarefa criada.', onUndone);
+    return { ok: true };
+  } catch (e) {
+    if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
+    return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'Não foi possível criar a tarefa.' };
+  }
+}

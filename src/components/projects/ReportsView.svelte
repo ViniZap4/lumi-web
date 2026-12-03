@@ -83,7 +83,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section class="rv" data-testid="project-reports" tabindex="0" bind:this={root} onkeydown={onkey}>
+<section class="rv" role="region" aria-label="Relatórios" data-testid="project-reports" tabindex="0" bind:this={root} onkeydown={onkey}>
   {#if !st}
     <p class="rv-hint">Carregando…</p>
   {:else}

@@ -180,6 +180,7 @@ if (process.env.MOCK_EXEMPLOS) {
   addNote('mapa', 'Projetos/Mapa.canvas', ex('Mapa.canvas'));
   addNote('blocos', 'Componentes/Blocos reutilizáveis.md', ex('Blocos reutilizáveis.md'));
   addNote('texto-citacoes', 'Formatação/Texto e citações.md', ex('Texto e citações.md'));
+  addNote('agenda-datas', 'Formatação/Agenda e datas.md', ex('Agenda e datas.md'));
 }
 // MOCK_DATES=1 (SPEC-DATES screenshots): dated tasks, a board with dated
 // cards, a canvas with dated nodes, a trip note with a span and today's

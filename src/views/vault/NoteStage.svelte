@@ -17,6 +17,7 @@
   import { useWorkspace } from './context.ts';
 
   const PrimaryNote = lazyComponent(loadPrimaryNote);
+  const AppPane = lazyComponent(() => import('../../components/AppPane.svelte'));
   const NotePane = lazyComponent(loadNotePane);
 
   const ws = useWorkspace();
@@ -82,7 +83,7 @@
       <div class="pane-tabs" role="tablist" aria-label="Panes">
         {#each pn.leafList as l (l.id)}
           <button type="button" role="tab" class="pane-tab" class:active={l.id === pn.activeLeafId} aria-selected={l.id === pn.activeLeafId}
-            onclick={() => pn.focusLeaf(l.id)}>{notes.list.find((n) => n.id === l.note)?.title ?? l.note}</button>
+            onclick={() => pn.focusLeaf(l.id)}>{l.app === 'calendar' ? 'Calendário' : l.app === 'agenda' ? 'Agenda' : (notes.list.find((n) => n.id === l.note)?.title ?? l.note)}</button>
         {/each}
       </div>
       <div class="pane-stack">
@@ -104,7 +105,7 @@
     {/if}
   {:else}
     {@render primaryContent()}
-    {#if !ed.mode && notes.content && ws.primaryView === MARKDOWN_VIEW}
+    {#if !ed.mode && notes.content && ws.primaryView === MARKDOWN_VIEW && !ws.primaryApp}
       <!-- Wide screens: the empty gutter holds the note's outline. -->
       <TocRail scrollEl={ws.previewEl ?? null} />
     {/if}
@@ -150,6 +151,19 @@
     >
       {@render primaryContent()}
     </div>
+  {:else if l.app && vaults.selectedID && AppPane.current}
+    <AppPane.current
+      bind:this={pn.refs[l.id]}
+      app={l.app}
+      vaultID={vaults.selectedID}
+      leaf={l.id}
+      active={pn.activeLeafId === l.id}
+      framed
+      onfocus={() => { pn.markActive(l.id); pn.focusedPane = 'leaf'; }}
+      zoomed={pn.zoomed === l.id}
+      onzoom={() => pn.toggleZoom(l.id)}
+      onclosepane={() => pn.closeLeaf(l.id)}
+    />
   {:else if vaults.selectedID && NotePane.current}
     <NotePane.current
       bind:this={pn.refs[l.id]}
@@ -171,6 +185,8 @@
       onvimstate={(st) => (ed.vimState = st)}
       onstate={(st) => (pn.info = { ...pn.info, [l.id]: st })}
       onview={(v) => pn.setLeafView(l.id, v)}
+      ontab={(t) => pn.setLeafTab(l.id, t)}
+      onopennote={(id, split) => ws.openIn(id, split ? 'vsplit' : 'current', l.id)}
     />
   {/if}
 {/snippet}

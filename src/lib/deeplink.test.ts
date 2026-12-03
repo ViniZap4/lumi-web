@@ -39,3 +39,13 @@ describe('deep links', () => {
     expect(resolveBook({ vault: 'unknown' }, books)).toBeNull();
   });
 });
+
+describe('deep links: the note view tab (projects v2)', () => {
+  it('round-trips ?view= and rejects bad tabs', () => {
+    expect(parseDeepLink('#/b/v1/n/proj?view=roadmap')).toEqual({ vault: 'v1', note: 'proj', view: 'roadmap' });
+    expect(parseDeepLink('#/b/v1/n/proj?view=../x')).toEqual({ vault: 'v1', note: 'proj' });
+    expect(parseDeepLink('#/b/v1?view=roadmap')).toEqual({ vault: 'v1' });
+    expect(formatDeepLink({ vault: 'v1', note: 'proj', view: 'issues' })).toBe('#/b/v1/n/proj?view=issues');
+    expect(formatDeepLink({ vault: 'v1', note: 'proj', view: 'Bad View' })).toBe('#/b/v1/n/proj');
+  });
+});

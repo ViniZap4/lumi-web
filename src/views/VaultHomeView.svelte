@@ -46,8 +46,8 @@
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
-  const DatesSheet = lazyComponent(() => import('../components/dates/DatesSheet.svelte'));
-  const ProjectSheet = lazyComponent(() => import('../components/projects/ProjectSheet.svelte'));
+  const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
+  const ProjectPicker = lazyComponent(() => import('../components/projects/ProjectPicker.svelte'));
 
   // The book's task statuses (SPEC-PROJECTS §2.1) drive the renderer.
   $effect(() => {
@@ -228,31 +228,29 @@
     {/key}
   {/if}
 
-  {#if ws.dates && vaults.selectedID && DatesSheet.current}
-    <DatesSheet.current
-      vaultID={vaults.selectedID}
-      view={ws.dates}
-      readOnly={ws.readOnlyBook}
-      onview={(v) => (ws.dates = v)}
-      onopen={(id, split) => { ws.dates = null; if (split) ws.openIn(id, 'vsplit'); else ws.openNote(id); }}
-      onclose={() => (ws.dates = null)}
-      onflash={(t, tone) => ws.flash(t, tone)}
-    />
+  {#if ws.creating && vaults.selectedID && ProjectCreateHost.current}
+    {#key ws.creating}
+      <ProjectCreateHost.current
+        vaultID={vaults.selectedID}
+        kind={ws.creating.kind}
+        path={ws.creating.path}
+        onclose={() => { ws.creating = null; ws.focusReader(); }}
+        oncreated={(id, label) => {
+          const kind = ws.creating?.kind;
+          ws.creating = null;
+          if (label) ws.flash('Criado: ' + label);
+          if (id) ws.openIn(id, 'current', pn.activeLeafId, { tab: kind === 'project' ? 'home' : null });
+        }}
+        onflash={(t, tone) => ws.flash(t, tone)}
+      />
+    {/key}
   {/if}
 
-  {#if ws.project && vaults.selectedID && ProjectSheet.current}
-    <ProjectSheet.current
-      vaultID={vaults.selectedID}
-      view={ws.project.view}
-      path={ws.project.path}
-      plan={ws.project.plan ?? false}
-      create={ws.project.create ?? null}
-      readOnly={ws.readOnlyBook}
-      onview={(v) => ws.project && (ws.project = { ...ws.project, view: v, plan: false, create: undefined })}
-      onpath={(p) => ws.project && (ws.project = { ...ws.project, path: p })}
-      onopen={(id, split) => { ws.project = null; if (split) ws.openIn(id, 'vsplit'); else ws.openNote(id); }}
-      onclose={() => (ws.project = null)}
-      onflash={(t, tone) => ws.flash(t, tone)}
+  {#if ws.projectPick && ProjectPicker.current}
+    <ProjectPicker.current
+      projects={ws.projectPick.projects}
+      onpick={(path) => { const then = ws.projectPick?.then; ws.projectPick = null; then?.(path); }}
+      onclose={() => { ws.projectPick = null; ws.focusReader(); }}
     />
   {/if}
 

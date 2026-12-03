@@ -27,5 +27,6 @@
     onlink={p.onlink}
     acquireSession={p.acquireSession}
     releaseSession={p.releaseSession}
+    onopennote={p.opennote}
   />
 {/key}

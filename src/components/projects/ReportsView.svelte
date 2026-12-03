@@ -57,6 +57,23 @@
   const stamps = $derived((data?.cards ?? []).map((c) => ({ est: c.card.meta?.est ?? 1, created: c.created })));
   const lanes = $derived(data?.status.lanes ?? []);
   const laneTotal = $derived(lanes.reduce((a, l) => a + l.est, 0));
+  // Projects v2 keymap (Relatórios): h/l previous / next chart, t its table.
+  let root = $state<HTMLElement | null>(null);
+  let chart = $state(-1);
+  function onkey(e: KeyboardEvent): void {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('select, input')) return;
+    const cards = [...(root?.querySelectorAll<HTMLElement>('.rv-card') ?? [])];
+    if (!cards.length) return;
+    if (e.key === 'h' || e.key === 'l') {
+      chart = Math.max(0, Math.min(cards.length - 1, chart + (e.key === 'l' ? 1 : -1)));
+      cards[chart].focus({ preventScroll: true });
+      cards[chart].scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    } else if (e.key === 't') {
+      cards[Math.max(0, chart)].querySelector<HTMLButtonElement>('button[aria-pressed]')?.click();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
   function laneColor(i: number, complete: boolean): string {
     if (complete) return 'var(--ok)';
     const open = lanes.filter((l) => !l.complete).length;
@@ -65,11 +82,12 @@
   }
 </script>
 
-<section class="rv" data-testid="project-reports">
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<section class="rv" data-testid="project-reports" tabindex="0" bind:this={root} onkeydown={onkey}>
   {#if !st}
     <p class="rv-hint">Carregando…</p>
   {:else}
-    <article class="rv-card">
+    <article tabindex="-1" class="rv-card">
       <VelocityChart sprints={st.velocity.sprints} average={st.velocity.average} />
     </article>
 
@@ -85,10 +103,10 @@
       </div>
       {#if data}
         <div class="rv-grid">
-          <article class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} label={`Burndown · ${data.name}`} /></article>
-          <article class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} mode="up" cards={stamps} label={`Burn-up · ${data.name}`} /></article>
+          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} label={`Burndown · ${data.name}`} /></article>
+          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} mode="up" cards={stamps} label={`Burn-up · ${data.name}`} /></article>
         </div>
-        <article class="rv-card" data-testid="chart-lanes">
+        <article tabindex="-1" class="rv-card" data-testid="chart-lanes">
           <div class="rv-cap"><span class="rv-title">Trabalho por coluna (agora)</span><span class="rv-sub">{fmtEst(laneTotal)} pontos</span></div>
           {#if laneTotal > 0}
             <div class="rv-stack" role="img" aria-label={lanes.map((l) => `${l.title} ${fmtEst(l.est)}`).join(', ')}>
@@ -112,6 +130,7 @@
 
 <style>
   .rv { padding: var(--sp-3) var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+  .rv-card:focus { outline: none; box-shadow: 0 0 0 1.5px var(--accent-line), var(--elev-1); }
   .rv-card { background: var(--surface-1, transparent); border: 1px solid var(--hairline-soft); border-radius: var(--radius-md, 10px); padding: var(--sp-3); min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .rv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-3); }
   .rv-bar { display: flex; align-items: center; gap: var(--sp-3); }

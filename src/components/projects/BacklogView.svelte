@@ -101,14 +101,42 @@
     selected = s;
   }
 
+  // Projects v2 keymap (Backlog tab): ⏎ opens the issue, o beside,
+  // V selects (plan mode, visual), x / space toggles the selection,
+  // p plans the selection into the active sprint, P into the next one,
+  // a a new issue.
   function onrow(e: KeyboardEvent, c: PlanCard): void {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (planning && (e.key === 'x' || e.key === ' ')) {
       e.preventDefault();
       toggle(c);
+    } else if (e.key === 'V' && !readOnly) {
+      e.preventDefault();
+      if (!planning) {
+        planning = true;
+        selected = new Set();
+      }
+      toggle(c);
+    } else if ((e.key === 'p' || e.key === 'P') && planning && !readOnly) {
+      e.preventDefault();
+      if (!picked.length) toggle(c);
+      const next = e.key === 'P' ? sprints.find((s) => s.path !== store.status?.current) ?? sprints[1] : sprints.find((s) => s.path === store.status?.current) ?? sprints[0];
+      if (next) {
+        target = next.path;
+        void doPlan();
+      } else onflash('Nenhum sprint aberto para planejar.', 'warn');
+    } else if (e.key === 'a' && !readOnly) {
+      e.preventDefault();
+      oncreate?.('issue');
+    } else if (e.key === 'Escape' && planning) {
+      e.preventDefault();
+      e.stopPropagation();
+      planning = false;
+      selected = new Set();
     } else if (e.key === 'Enter' && c.issue) {
       e.preventDefault();
       open(c.issue.path, false);
-    } else if (e.key === 'v' && c.issue) {
+    } else if ((e.key === 'o' || e.key === 'v') && c.issue) {
       e.preventDefault();
       open(c.issue.path, true);
     }

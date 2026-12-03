@@ -167,23 +167,24 @@
 
   // ---- keys -----------------------------------------------------------------------------
 
-  let nudge: { it: RoadItem; days: number; t: ReturnType<typeof setTimeout> } | null = null;
-  function shiftSel(days: number): void {
+  let nudge: { it: RoadItem; days: number; mode: 'move' | 'end'; t: ReturnType<typeof setTimeout> } | null = null;
+  function shiftSel(days: number, mode: 'move' | 'end' = 'move'): void {
     const it = rows[sel];
     if (!it || readOnly || it.start === null) return;
-    if (nudge && nudge.it.path !== it.path) flushNudge();
-    if (!nudge) nudge = { it, days: 0, t: setTimeout(flushNudge, 600) };
+    if (it.kind === 'milestone') mode = 'move';
+    if (nudge && (nudge.it.path !== it.path || nudge.mode !== mode)) flushNudge();
+    if (!nudge) nudge = { it, days: 0, mode, t: setTimeout(flushNudge, 600) };
     nudge.days += days;
     clearTimeout(nudge.t);
     nudge.t = setTimeout(flushNudge, 600);
-    overrides = { ...overrides, [it.path]: withChange(nudge.it, dragChange(nudge.it, 'move', nudge.days)) };
+    overrides = { ...overrides, [it.path]: withChange(nudge.it, dragChange(nudge.it, nudge.mode, nudge.days)) };
   }
   function flushNudge(): void {
     const n = nudge;
     nudge = null;
     if (!n) return;
     clearTimeout(n.t);
-    const ch = dragChange(n.it, 'move', n.days);
+    const ch = dragChange(n.it, n.mode, n.days);
     if (Object.keys(ch).length) void commit(n.it, ch);
     else {
       const { [n.it.path]: _drop, ...rest } = overrides;
@@ -191,26 +192,58 @@
     }
   }
   $effect(() => () => flushNudge());
+  // `:roadmap months|weeks` (the project view's command line).
+  $effect(() => {
+    try {
+      const z = sessionStorage.getItem('lumi.roadmap.zoom');
+      if (z === 'weeks' || z === 'months') zoom = z;
+      sessionStorage.removeItem('lumi.roadmap.zoom');
+    } catch {
+      /* storage unavailable */
+    }
+    const on = (e: Event) => {
+      const z = (e as CustomEvent<string>).detail;
+      if (z === 'weeks' || z === 'months') zoom = z;
+    };
+    window.addEventListener('lumi-roadmap-zoom', on);
+    return () => window.removeEventListener('lumi-roadmap-zoom', on);
+  });
 
   function onkey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const n = rows.length;
     switch (e.key) {
+      // Projects v2 keymap: J/K (and j/k) rows, h/l move the dates by a
+      // day (a week in the weeks zoom… of months), H/L move the end,
+      // +/- zoom, t today.
       case 'j':
+      case 'J':
       case 'ArrowDown':
         sel = Math.min(n - 1, sel + 1);
         break;
       case 'k':
+      case 'K':
       case 'ArrowUp':
         sel = Math.max(0, sel - 1);
         break;
       case 'h':
-      case 'H':
-        shiftSel(e.shiftKey ? -7 : -1);
+        shiftSel(zoom === 'months' ? -7 : -1);
         break;
       case 'l':
+        shiftSel(zoom === 'months' ? 7 : 1);
+        break;
+      case 'H':
+        shiftSel(zoom === 'months' ? -7 : -1, 'end');
+        break;
       case 'L':
-        shiftSel(e.shiftKey ? 7 : 1);
+        shiftSel(zoom === 'months' ? 7 : 1, 'end');
+        break;
+      case '+':
+      case '=':
+        zoom = 'weeks';
+        break;
+      case '-':
+        zoom = 'months';
         break;
       case 'Enter':
         if (rows[sel]) open(rows[sel].path);

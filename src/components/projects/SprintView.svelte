@@ -168,7 +168,7 @@
         <ul>
           {#each data.cards as c (c.key)}
             <li>
-              <button type="button" class="sv-card" class:done={c.done} data-row onclick={(e) => c.issue ? open(c.issue.path, e.metaKey || e.ctrlKey) : open(chosen, e.metaKey || e.ctrlKey)} onkeydown={(e) => { if (e.key === 'v') { e.preventDefault(); open(c.issue?.path ?? chosen, true); } }}>
+              <button type="button" class="sv-card" class:done={c.done} data-row onclick={(e) => c.issue ? open(c.issue.path, e.metaKey || e.ctrlKey) : open(chosen, e.metaKey || e.ctrlKey)} onkeydown={(e) => { if ((e.key === 'v' || e.key === 'o') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); open(c.issue?.path ?? chosen, true); } }}>
                 <span class="sv-card-lane">{c.lane}</span>
                 <span class="sv-card-t">{c.title}</span>
                 {#if c.issue?.assignee}<span class="sv-who">@{c.issue.assignee}</span>{/if}

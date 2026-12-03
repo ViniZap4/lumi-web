@@ -40,7 +40,7 @@ import { MAC } from '../../lib/platform.ts';
 import { focusPane } from '../../lib/view-focus.ts';
 import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, animate } from '../../lib/motion.ts';
 import { armRise } from '../../lib/motion-actions.ts';
-import { findLeaf } from '../../lib/pane-tree.ts';
+import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
 import { HoverController } from './hover.svelte.ts';
@@ -58,6 +58,8 @@ export type OpenOpts = {
   history?: boolean;
   /** Close the floating explorer as part of the transition. */
   closeFx?: boolean;
+  /** The note view's tab to show (a project's `roadmap`, …). */
+  tab?: string | null;
 };
 
 /** The views of the project sheet (SPEC-PROJECTS §4). */
@@ -79,12 +81,17 @@ export class Workspace {
   showSettings = $state(false);
   /** Tab the book settings open on (e.g. 'ai' from the AI banner). */
   settingsTab = $state<string | null>(null);
-  /** The dates sheet (SPEC-DATES): Agenda or Calendário over the stage. */
-  dates = $state<'agenda' | 'calendar' | null>(null);
-  /** The project sheet (SPEC-PROJECTS §4): one of its views over the
-   *  stage, for the project at `path` (its project.md; null = pick the
-   *  project of the open note, else the last used, else the first). */
-  project = $state<{ view: ProjectView; path: string | null; plan?: boolean; create?: ProjectCreate } | null>(null);
+  /** The app view (calendar, agenda) of the primary pane while there is
+   *  one pane; with splits it lives on the leaf (PaneLeaf.app). */
+  soloApp = $state<PaneApp | null>(null);
+  /** The primary note view's tab while there is one pane (PaneLeaf.tab). */
+  soloTab = $state<string | null>(null);
+  /** A project create flow (Space n p/s/m/e/i): a small dialog over the
+   *  stage for the project at `path` (null = the current / only one). */
+  creating = $state<{ kind: ProjectCreate; path: string | null } | null>(null);
+  /** Several projects and no current one: the quick picker, then `then`. */
+  projectPick = $state<{ projects: { path: string; title: string; key?: string }[]; then: (path: string) => void } | null>(null);
+
   readonly noteHistory = new NoteHistory();
 
   readonly edit: EditingController;
@@ -116,6 +123,10 @@ export class Workspace {
     body: notes.content?.body ?? '',
   });
   readonly primaryViews = $derived(viewsFor(this.primaryMatch));
+  readonly primaryLeafState = $derived.by(() => (this.panes.state ? findLeaf(this.panes.state.root, this.panes.primaryLeaf) : null));
+  /** The app (calendar / agenda) the primary pane shows, if any. */
+  readonly primaryApp = $derived.by(() => (this.panes.state ? (this.primaryLeafState?.app ?? null) : this.soloApp));
+  readonly primaryTab = $derived.by(() => (this.panes.state ? (this.primaryLeafState?.tab ?? null) : this.soloTab));
   readonly primaryView = $derived.by(() =>
     resolveView(this.primaryMatch, this.panes.state ? (findLeaf(this.panes.state.root, this.panes.primaryLeaf)?.view ?? null) : null),
   );
@@ -156,10 +167,87 @@ export class Workspace {
 
   /** Today's daily note (`Space d h`, `Space n d`, :hoje): daily.open
    *  through the executor, created from the book template on demand. */
-  /** Opens the project sheet on a view (palette, keys, ex commands). */
-  openProject(view: ProjectView, o: { path?: string | null; plan?: boolean; create?: ProjectCreate } = {}): void {
-    this.dates = null;
-    this.project = { view, path: o.path ?? this.project?.path ?? null, plan: o.plan, create: o.create };
+  /** Opens the book's project note at `view` (Space P …, the palette, the
+   *  ex commands): the project of the note in the active pane, else the
+   *  only one, else a quick picker. `split` opens it beside the pane. */
+  async openProject(view: ProjectView, o: { path?: string | null; plan?: boolean; split?: boolean } = {}): Promise<void> {
+    const vid = vaults.selectedID;
+    if (!vid) return;
+    const { pickProject } = await import('../../lib/projects/open.ts');
+    const r = await pickProject(vid, o.path ?? null, this.leafPath(), notes.list);
+    if ('error' in r) return this.flash(r.error, 'warn');
+    const go = (path: string) => {
+      const n = notes.list.find((x) => x.path === path);
+      if (!n) return this.flash('Projeto não encontrado neste livro.', 'warn');
+      try {
+        localStorage.setItem('lumi.project.last:' + vid, path);
+      } catch {
+        /* storage unavailable */
+      }
+      // Planejar (Space P l): the project view switches its Backlog to plan mode.
+      if (o.plan) {
+        try {
+          sessionStorage.setItem('lumi.project.plan', path);
+        } catch {
+          /* storage unavailable */
+        }
+        window.dispatchEvent(new CustomEvent('lumi-project-plan', { detail: path }));
+      }
+      if (o.split) {
+        void this.panes.splitWith('row', n.id).then(() => this.panes.setLeafTab(this.panes.activeLeafId, view));
+        return;
+      }
+      this.openIn(n.id, 'current', this.panes.activeLeafId, { tab: view });
+    };
+    if ('path' in r) go(r.path);
+    else this.projectPick = { projects: r.choices, then: go };
+  }
+
+  /** A project create flow (Space n p/s/m/e/i): a small dialog. */
+  async createInProject(kind: ProjectCreate): Promise<void> {
+    const vid = vaults.selectedID;
+    if (!vid) return;
+    if (this.readOnlyBook) return this.flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    if (kind === 'project') {
+      this.creating = { kind, path: null };
+      return;
+    }
+    const { pickProject } = await import('../../lib/projects/open.ts');
+    const r = await pickProject(vid, null, this.leafPath(), notes.list);
+    if ('error' in r) {
+      this.creating = { kind: 'project', path: null };
+      return this.flash('Crie um projeto primeiro.', 'info');
+    }
+    if ('path' in r) this.creating = { kind, path: r.path };
+    else this.projectPick = { projects: r.choices, then: (path) => (this.creating = { kind, path }) };
+  }
+
+  /** Shows the calendar or the agenda in the active pane (Space d c /
+   *  Space d a, :calendario, :agenda), or beside it (`split`). */
+  openApp(app: PaneApp, o: { split?: boolean } = {}): void {
+    const pn = this.panes;
+    if (o.split && this.pane === 'note' && notes.selectedID) {
+      void pn.splitWith('row', null).then(() => pn.setLeafApp(pn.activeLeafId, app));
+      return;
+    }
+    if (this.edit.mode && (!pn.multi || pn.activeLeafId === pn.primaryLeaf)) this.edit.exit();
+    pn.setLeafApp(pn.multi ? pn.activeLeafId : pn.primaryLeaf, app);
+    if (this.pane !== 'note') {
+      void withViewTransition(async () => {
+        this.pane = 'note';
+        this.explorer.fx = null;
+        await tick();
+      });
+    }
+    void tick().then(() => pn.focusLeaf(pn.multi ? pn.activeLeafId : pn.primaryLeaf));
+  }
+
+  /** `q` in an app pane: its note comes back (or the book's home). */
+  closeApp(leaf: string = this.panes.activeLeafId): void {
+    const pn = this.panes;
+    pn.setLeafApp(leaf, null);
+    if (!pn.multi && !notes.selectedID) this.closeNote();
+    else void tick().then(() => pn.focusLeaf(leaf));
   }
 
   async openToday(date?: string): Promise<void> {
@@ -170,8 +258,6 @@ export class Workspace {
     const { todayLocal } = await import('../../lib/dates/when.ts');
     const r = await openDaily(vid, date ?? todayLocal());
     if ('error' in r) return this.flash(r.error, 'warn');
-    this.dates = null;
-    this.project = null;
     if (r.created) this.flash('Nota do dia criada.');
     this.openNote(r.id);
   }
@@ -307,7 +393,7 @@ export class Workspace {
     // A note that no longer exists (deleted here or elsewhere) returns to
     // the book's home.
     $effect(() => {
-      if (this.pane === 'note' && !notes.selectedID) untrack(() => (this.pane = 'home'));
+      if (this.pane === 'note' && !notes.selectedID && !this.soloApp && !this.panes.state) untrack(() => (this.pane = 'home'));
     });
     // A note selected from elsewhere (just created, a store-level select)
     // opens: the home never sits on top of a selected note.
@@ -378,7 +464,7 @@ export class Workspace {
         uiState.pendingDates = null;
         if (want.what === 'today') void this.openToday();
         else if (want.what === 'new') this.explorer.beginCreate();
-        else this.dates = want.what;
+        else this.openApp(want.what);
       });
     });
 
@@ -468,7 +554,7 @@ export class Workspace {
           return;
         }
         this.panes.state = null;
-        this.openNote(n.id);
+        this.openNote(n.id, { tab: want.view ?? null });
       });
     });
 
@@ -478,7 +564,8 @@ export class Workspace {
       const vid = vaults.selectedID;
       const id = this.pane === 'note' ? notes.selectedID : null;
       if (!vid || uiState.pendingNote) return;
-      const want = formatDeepLink({ vault: vid, note: id ?? undefined });
+      const tab = id ? this.primaryTab : null;
+      const want = formatDeepLink({ vault: vid, note: id ?? undefined, view: tab ?? undefined });
       try {
         if (window.location.hash !== want) window.history.replaceState(window.history.state, '', want);
       } catch {
@@ -568,6 +655,8 @@ export class Workspace {
   /** Close the open note: back to the book's home. */
   closeNote(): void {
     if (this.edit.mode) this.edit.exit();
+    this.soloApp = null;
+    this.soloTab = null;
     const vid = vaults.selectedID;
     if (vid) rememberLastNote(vid, null);
     void withViewTransition(async () => {
@@ -606,8 +695,12 @@ export class Workspace {
     if (this.panes.multi && leaf !== this.panes.primaryLeaf && this.panes.state) {
       if (o.closeFx) this.explorer.fx = null;
       this.panes.setLeafNote(leaf, id);
+      if (o.tab) this.panes.setLeafTab(leaf, o.tab);
       return;
     }
+    // The primary pane: an app view (calendar) gives way to the note,
+    // and the note view opens on the asked tab (else its default).
+    this.panes.showNoteInPrimary(id, o.tab ?? null);
     if (this.edit.mode || this.edit.loading) this.edit.exit();
     if (o.history !== false) this.noteHistory.visit(id);
     if (editorSettings.value.openIn === 'editing') {

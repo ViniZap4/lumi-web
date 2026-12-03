@@ -37,4 +37,26 @@ export function registerStructuredViews(): void {
     match: (n) => /\.md$/i.test(n.path) && String(n.frontmatter?.['lumi-view'] ?? '').trim().toLowerCase() === 'table',
     load: () => import('../components/projects/TableViewPane.svelte').then((m) => m.default),
   });
+  // Projects v2 (owner 2026-12-03): a project note opens like a file —
+  // the project view with its six tabs (Projeto ⇄ Nota switch).
+  registerNoteView({
+    id: 'project',
+    label: 'Projeto',
+    priority: 20,
+    match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'project',
+    load: () => import('../components/projects/ProjectPaneView.svelte').then((m) => m.default),
+  });
+  // Every issue is a note: its fields as an editable properties header
+  // above the body (Issue ⇄ Nota switch).
+  registerNoteView({
+    id: 'issue',
+    label: 'Issue',
+    priority: 15,
+    match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'issue',
+    load: () => import('../components/projects/IssuePaneView.svelte').then((m) => m.default),
+  });
+}
+
+function lumiKind(fm: Record<string, unknown> | null | undefined): string {
+  return String(fm?.lumi ?? '').trim().toLowerCase();
 }

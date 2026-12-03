@@ -166,3 +166,20 @@ describe('pane tree — drop before / zoom membership', () => {
     expect(containsLeaf(right, 'B')).toBe(true);
   });
 });
+
+describe('pane tabs and app views (projects v2, calendar redesign)', () => {
+  it('a leaf keeps its tab and app across persistence; a new note clears them', async () => {
+    const m = await import('./pane-tree.ts');
+    let s = m.splitPane(m.single('n1', 'A'), 'A', 'row', 'n2', 'B')!;
+    s = m.setTab(s, 'A', 'roadmap');
+    s = m.setApp(s, 'B', 'calendar');
+    const back = m.parsePaneState(JSON.parse(JSON.stringify(s)))!;
+    expect(m.findLeaf(back.root, 'A')).toMatchObject({ tab: 'roadmap' });
+    expect(m.findLeaf(back.root, 'B')).toMatchObject({ app: 'calendar' });
+    const bad = JSON.parse(JSON.stringify(s));
+    bad.root.children[1].app = 'evil';
+    expect(m.findLeaf(m.parsePaneState(bad)!.root, 'B')?.app).toBeUndefined();
+    const moved = m.setNote(back, 'A', 'n3');
+    expect(m.findLeaf(moved.root, 'A')).toEqual({ kind: 'leaf', id: 'A', note: 'n3', view: null });
+  });
+});

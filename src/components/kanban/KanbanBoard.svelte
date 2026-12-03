@@ -30,6 +30,9 @@
   import { motionAllowed, motionLevel, SPRING, springEase } from '../../lib/motion.ts';
   import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP } from '../../lib/kanban/drag.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
+  import { withIssueTokens, issueKey, nonIssueCards } from '../../lib/projects/board-issues.ts';
+  import type { Issue } from '../../lib/projects/api.ts';
+  import type { ProjectBoardModel } from '../../lib/projects/board-project.svelte.ts';
 
   interface Props {
     doc: LiveText;
@@ -55,8 +58,15 @@
     onpromote?: (card: { lane: number; index: number; text: string }) => Promise<string | null> | string | null | void;
     /** Today (YYYY-MM-DD) for due chips; tests pin it. */
     today?: string;
+    /** A project board (projects v2 §2): cards are issue notes. Chips come
+     *  from the issue, adds are issue.create, lane moves issue.move. */
+    project?: ProjectBoardModel | null;
+    /** Open an issue note (Enter / `o` on an issue card). */
+    onissue?: (path: string, split: boolean) => void;
+    /** `g p`: the project of this board. */
+    onproject?: () => void;
   }
-  let { doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO() }: Props = $props();
+  let { doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject }: Props = $props();
 
   // ---- text → board ---------------------------------------------------------
   let text = $state('');
@@ -78,6 +88,8 @@
     card: KanbanCard;
     view: CardView;
     html: string;
+    /** The issue note this card stands for (project boards). */
+    issue: Issue | null;
   }
   interface LaneVM {
     key: string;
@@ -138,9 +150,10 @@
       total: lane.cards.length,
       cards: lane.cards.flatMap((card, ci) => {
         if (needle && !card.text.toLowerCase().includes(needle)) return [];
-        const view = cardView(card.text, card.checked, today);
+        const issue = project ? project.issueOf(card.text) : null;
+        const view = cardView(issue ? withIssueTokens(card.text, issue) : card.text, card.checked, today);
         if (!dueMatch(view, card.checked)) return [];
-        return [{ key: keys.cards[li][ci], card, view, html: html(shown(view)) }];
+        return [{ key: keys.cards[li][ci], card, view, html: html(shown(view)), issue }];
       }),
     }));
     cardHTML = next;
@@ -239,6 +252,12 @@
     const vm = lanesVM[cur.lane]?.cards[cur.card];
     if (!vm || !needsNoFilter()) return;
     const key = vm.key;
+    if (project && vm.issue && toLane !== vm.card.lane) {
+      void projectMove(vm, toLane, toIndex);
+      focusKey = key;
+      cursor = { lane: toLane, card: toIndex };
+      return;
+    }
     exec((b) => {
       const c = findByKey(b, key);
       return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane, toIndex } : null;
@@ -246,6 +265,38 @@
     focusKey = key;
     cursor = { lane: toLane, card: toIndex };
   }
+
+  // ---- project boards: issue.move / issue.create through the executor ----------
+  /** The key a dropped issue card waits for (the executor's move reaches
+   *  this board through the CRDT; the ghost lands on it then). */
+  let awaitLand: { key: string; t: ReturnType<typeof setTimeout> } | null = null;
+  async function projectMove(vm: CardVM, toLane: number, toIndex: number): Promise<boolean> {
+    if (!movable) {
+      flash(lockedMsg);
+      return false;
+    }
+    const lane = board.lanes[toLane];
+    if (!project || !lane) return false;
+    const { liveCardAddr } = await import('../../lib/ops/board.ts');
+    const addr = liveCardAddr(doc.read(), vm.card.lane, vm.card.index);
+    if (!addr) return false;
+    const { at: _at, ...wire } = addr;
+    const err = await project.move(wire, lane.title, toLane, toIndex);
+    if (err) flash(err);
+    return !err;
+  }
+  $effect(() => {
+    void text;
+    const a = awaitLand;
+    if (!a) return;
+    void tick().then(() => {
+      const el = root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(a.key)}"]`);
+      if (!el || awaitLand !== a) return;
+      clearTimeout(a.t);
+      awaitLand = null;
+      land(el);
+    });
+  });
 
   function toggle(vm: CardVM): void {
     exec((b) => {
@@ -328,7 +379,7 @@
   let calMod = $state.raw<typeof import('../../lib/kanban/board-calendar.ts') | null>(null);
   // svelte-ignore state_referenced_locally
   let calAnchor = $state(today);
-  let calMode = $state<'month' | 'week'>('month');
+  let calMode = $state<'month' | 'week' | 'day'>('month');
   function toggleCalendar(): void {
     calendarOn = !calendarOn;
     if (calendarOn && !Cal)
@@ -485,6 +536,27 @@
         return { type: 'editCard', lane: c.lane, card: c.index, text: draft };
       });
       if (lane >= 0) focusAfter(lane, index);
+    } else if (e.kind === 'new' && project) {
+      // A project board: the card IS a new issue note (issue.create puts
+      // the card exactly where it was typed).
+      if (!draft.trim()) return;
+      const l = laneByAnchor(parseKanban(doc.read()), e.laneAnchor, e.lane);
+      if (!l) return;
+      const at = Math.min(e.index, l.cards.length);
+      flash('Criando issue…');
+      void project.add(l.title, at, draft.trim()).then((err) => {
+        if (err) flash(err);
+        else flash('Issue criada');
+      });
+      if (keepOpen) {
+        refocusing = true;
+        editing = { kind: 'new', lane: l.index, laneAnchor: doc.anchor(l.start), index: at + 1, draft: '' };
+        void tick().then(() => {
+          root?.querySelector<HTMLTextAreaElement>('.kb-card-new .kb-edit')?.focus();
+          refocusing = false;
+        });
+        return;
+      }
     } else if (e.kind === 'new') {
       if (!draft.trim()) return;
       let li = -1;
@@ -649,6 +721,25 @@
     exec(() => ({ type: 'setSetting', key: 'show-checkboxes', value: on }), true);
     root?.focus({ preventScroll: true });
   }
+  const epicName = (e: string) => e.replace(/^\[([^\]]+)\]\(.*\)$/, '$1').replace(/^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/, (_m, a, b) => b ?? a).split('/').pop()!.replace(/\.md$/, '');
+  /** Project board cards that are not issues yet. */
+  const legacyCards = $derived(project ? nonIssueCards(board.lanes.flatMap((l) => l.cards), project.boardPath, project.issues) : []);
+  async function convertCards(): Promise<void> {
+    boardMenu = false;
+    if (!project || !legacyCards.length) return;
+    const { liveCardAddr } = await import('../../lib/ops/board.ts');
+    const t = doc.read();
+    const addrs = legacyCards.flatMap((c) => {
+      const a = liveCardAddr(t, c.lane, c.index);
+      if (!a) return [];
+      const { at: _at, ...wire } = a;
+      return [wire as Record<string, unknown>];
+    });
+    flash(`Convertendo ${addrs.length} cartões…`);
+    const err = await project.promote(addrs);
+    flash(err ?? `${addrs.length} cartões viraram issues`);
+    root?.focus({ preventScroll: true });
+  }
   function onBoardMenuKey(e: KeyboardEvent): void {
     e.stopPropagation();
     if (e.key === 'Escape') {
@@ -698,6 +789,30 @@
         a.click();
       }
       return;
+    }
+    // Project boards: `g p` opens the project; `o` (Reading) opens the
+    // focused issue (else its first link) beside; Enter opens the issue.
+    if (project) {
+      const fv = lanesVM[cur.lane]?.cards[cur.card];
+      if (keys.pending === 'g' && e.key === 'p' && !e.ctrlKey && !e.metaKey) {
+        keys.reset();
+        pending = null;
+        e.preventDefault();
+        onproject?.();
+        return;
+      }
+      if (!keys.pending && (e.key === 'Enter' || (reading && e.key === 'o')) && !e.metaKey && !e.ctrlKey && fv?.issue && onissue) {
+        e.preventDefault();
+        onissue(fv.issue.path, e.key === 'o' || e.shiftKey);
+        return;
+      }
+    } else if (reading && e.key === 'o' && !keys.pending && !e.metaKey && !e.ctrlKey) {
+      const a = root?.querySelector<HTMLAnchorElement>('[aria-current="true"] .kb-card-body a[href]');
+      if (a && onlink) {
+        e.preventDefault();
+        onlink(a.getAttribute('href') ?? '', new MouseEvent('click', { metaKey: true, ctrlKey: true }));
+        return;
+      }
     }
     const had = keys.pending;
     const a = keys.feed(e, cur, shape);
@@ -1235,6 +1350,26 @@
     }
     if (!p || !d) return removeGhost();
     let home = d.kind === 'card' ? { lane: p.lane, index: p.index } : { lane: p.lane, index: p.lane };
+    const dvm = d.kind === 'card' ? lanesVM.flatMap((l) => l.cards).find((c) => c.key === d.key) : null;
+    if (drop && d.kind === 'card' && project && dvm?.issue && at.lane !== p.lane) {
+      // A project issue changes lanes: issue.move (card + status, one
+      // changeset). The ghost waits over the slot, then lands on the card
+      // when the move arrives through the CRDT.
+      focusKey = d.key;
+      cursor = { lane: at.lane, card: at.index };
+      if (awaitLand) clearTimeout(awaitLand.t);
+      const wait = { key: d.key, t: setTimeout(() => { if (awaitLand === wait) { awaitLand = null; removeGhost(); } }, 2500) };
+      awaitLand = wait;
+      void projectMove(dvm, at.lane, at.index).then((ok) => {
+        if (!ok && awaitLand === wait) {
+          clearTimeout(wait.t);
+          awaitLand = null;
+          const el = root?.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(d.key)}"]`);
+          land(el ?? null);
+        }
+      });
+      return;
+    }
     if (drop && d.kind === 'card') {
       if (!(at.lane === p.lane && at.index === p.index)) {
         const moved = exec((b) => {
@@ -1423,6 +1558,11 @@
             <button role="menuitemcheckbox" type="button" aria-checked={showChecks} disabled={!movable} onclick={() => setShowChecks(!showChecks)} title="Guardado no próprio quadro (configuração do Obsidian Kanban)" data-testid="kanban-show-checks">
               <span class="kb-menu-tick" aria-hidden="true">{showChecks ? '✓' : ''}</span>Mostrar caixa de concluir
             </button>
+            {#if project}
+              <button role="menuitem" type="button" disabled={!movable || !legacyCards.length} onclick={() => void convertCards()} data-testid="kanban-convert-issues">
+                <span class="kb-menu-tick" aria-hidden="true"></span>Converter cartões em issues{legacyCards.length ? ` (${legacyCards.length})` : ''}
+              </button>
+            {/if}
           </div>
         {/if}
       </span>
@@ -1445,7 +1585,7 @@
   {#if calendarOn}
     <div class="kb-cal" data-testid="kanban-calendar">
       {#if Cal}
-        <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week') => (calMode = m)} onmove={calMove} onopen={calOpen} />
+        <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week' | 'day') => (calMode = m)} onmove={calMove} onopen={calOpen} />
       {:else}
         <p class="kb-empty">Carregando o calendário…</p>
       {/if}
@@ -1581,8 +1721,13 @@
                       <div class="kb-card-main">
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                         <div class="kb-card-body lumi-prose compact md-body" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
-                        {#if vm.view.chips.length}
+                        {#if vm.view.chips.length || vm.issue}
                           <div class="kb-chips" data-testid="kanban-chips">
+                            {#if vm.issue}
+                              {@const k = issueKey(vm.issue)}
+                              {#if k && !vm.view.title.includes(k)}<span class="kb-issue-key" title="Issue {k} — ⏎ abre a nota">{k}</span>{/if}
+                              {#if vm.issue.epic}<span class="kb-issue-epic" title="Épico">{epicName(vm.issue.epic)}</span>{/if}
+                            {/if}
                             {#each vm.view.chips as c, i (i)}
                               {@const ic = chipIcon(c)}
                               <span class={chipClass(c)} title={c.title}>
@@ -1944,6 +2089,8 @@
   .kb-card.kb-cancelled .kb-card-body { text-decoration: line-through; }
   .kb-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .kb-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .kb-issue-key { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent-ink, var(--accent)); background: var(--accent-wash); border-radius: 4px; padding: 0 5px; line-height: 16px; letter-spacing: 0.01em; }
+  .kb-issue-epic { font-size: 10.5px; color: var(--color-secondary); border: 1px solid color-mix(in oklch, var(--color-secondary) 35%, transparent); border-radius: 999px; padding: 0 6px; line-height: 15px; }
   .kb-chip {
     display: inline-flex;
     align-items: center;

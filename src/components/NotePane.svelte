@@ -58,6 +58,10 @@
     /** Reader / editor state for the legend and status bar. */
     onstate: (s: { editing: boolean; title: string }) => void;
     onview: (view: string | null) => void;
+    /** The note view's tab changed (a project's Roadmap, …). */
+    ontab?: (tab: string) => void;
+    /** Open a book note here or in a split (project rows, issue cards). */
+    onopennote?: (noteID: string, split: boolean) => void;
     onsplit?: (dir: SplitDir) => void;
     /** This pane fills the note area (tmux zoom). */
     zoomed?: boolean;
@@ -422,6 +426,9 @@
         onsource={(o) => openSource(o?.line)}
         onlink={(href, e) => p.onlink(href, e, path)}
         {paneControls}
+        tab={p.leaf.tab ?? null}
+        ontab={p.ontab}
+        opennote={p.onopennote}
       />
     </div>
   {:else if editing && session && NoteEditor && session.editable && !(session.emptyAtSync && body !== '')}

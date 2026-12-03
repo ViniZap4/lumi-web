@@ -13,6 +13,9 @@
   import NoteReader from './NoteReader.svelte';
   import { exportConflict, copyConflict } from './conflicts.ts';
   import { useWorkspace } from './context.ts';
+  import { lazyComponent } from './lazy.svelte.ts';
+
+  const AppPane = lazyComponent(() => import('../../components/AppPane.svelte'));
 
   const ws = useWorkspace();
   const { panes: pn, edit: ed } = ws;
@@ -26,7 +29,13 @@
   }
 </script>
 
-{#if !notes.selectedID}
+{#if ws.primaryApp && vaults.selectedID && AppPane.current}
+  <div class="view-frame">
+    <AppPane.current app={ws.primaryApp} vaultID={vaults.selectedID} leaf={pn.primaryLeaf} active={pn.activeLeafId === pn.primaryLeaf} />
+  </div>
+{:else if ws.primaryApp}
+  <div class="reader-skel editor-skel" aria-busy="true">{#each [60, 90, 80] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}</div>
+{:else if !notes.selectedID}
   <div class="placeholder">No note open</div>
 {:else if notes.loadingContent && !notes.content}
   <!-- Skeleton shimmer while the body loads. -->
@@ -68,6 +77,9 @@
         title={notes.selected?.title ?? ''}
         onsource={openSource}
         onlink={ws.onMdLink}
+        tab={ws.primaryTab}
+        ontab={(t) => pn.setLeafTab(pn.primaryLeaf, t)}
+        opennote={(id, split) => ws.openIn(id, split ? 'vsplit' : 'current', pn.primaryLeaf)}
       />
     </div>
   {:else if ed.mode && ed.session && ed.NoteEditor}

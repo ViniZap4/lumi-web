@@ -2,6 +2,7 @@
 // of the book shell. One `runAction` table serves the keymap, the
 // legend, the palette, the context menu and the explorer's app keys.
 
+import { viewLegend } from '../../lib/view-legend.svelte.ts';
 import { setCmdlineOpener, setCommandRunner } from '../../lib/cmdline.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
@@ -97,7 +98,7 @@ export class CommandController {
   });
 
   readonly legendItems = $derived.by(() =>
-    legendFor(this.legendCtx, this.legendPending, {
+    viewLegend.current && !this.paletteMode && !this.ws.explorer.fx ? viewLegend.current.items : legendFor(this.legendCtx, this.legendPending, {
       leader: this.eff.leader,
       escapeSequences: this.eff.escapeSequences,
       source: this.ws.edit.mode && editorSettings.value.editMode === 'source',
@@ -114,6 +115,7 @@ export class CommandController {
 
   readonly legendMode = $derived.by(() => {
     const ctx = this.legendCtx;
+    if (viewLegend.current && !this.paletteMode && !this.ws.explorer.fx) return viewLegend.current.mode;
     if (ctx === 'float') return 'explorer';
     if (ctx === 'books') return 'livros';
     if (ctx === 'hover') return 'preview';
@@ -169,7 +171,7 @@ export class CommandController {
     const ws = this.ws;
     return !!(
       uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
-      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog || ws.dates
+      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog || ws.creating || ws.projectPick
     );
   }
 
@@ -542,6 +544,8 @@ export class CommandController {
   /** `:` lines typed in the palette (reader / home): the pane ex
    *  commands. true = handled. */
   runExLine = (line: string): boolean => {
+    // A project tab / the calendar that had the keyboard runs its own first.
+    if (viewLegend.runEx(line)) return true;
     if (/^\s*zen\s*$/.test(line)) {
       zen.toggle();
       return true;
@@ -552,19 +556,17 @@ export class CommandController {
       return true;
     }
     // SPEC-DATES: :agenda, :calendario, :hoje
-    if (/^\s*agenda\s*$/.test(line)) {
-      this.ws.dates = 'agenda';
-      return true;
-    }
-    if (/^\s*calend[aá]rio\s*$/.test(line)) {
-      this.ws.dates = 'calendar';
+    const app = /^\s*(v)?(agenda|calend[aá]rio)\s*$/.exec(line);
+    if (app) {
+      this.ws.openApp(app[2] === 'agenda' ? 'agenda' : 'calendar', { split: !!app[1] });
       return true;
     }
     // SPEC-PROJECTS §4: :projeto, :backlog, :sprint, :roadmap, :issues, :relatorios
-    const pv = /^\s*(projeto|project|backlog|sprint|roadmap|issues|relat[oó]rios|reports)\s*$/.exec(line);
+    const pv = /^\s*(v)?(projeto|project|backlog|sprint|roadmap|issues|relat[oó]rios|reports|plan)\s*$/.exec(line);
     if (pv) {
-      const w = pv[1];
-      this.ws.openProject(w.startsWith('proj') ? 'home' : w.startsWith('relat') || w === 'reports' ? 'reports' : (w as 'backlog' | 'sprint' | 'roadmap' | 'issues'));
+      const w = pv[2];
+      const view = w.startsWith('proj') ? 'home' : w.startsWith('relat') || w === 'reports' ? 'reports' : w === 'plan' ? 'backlog' : (w as 'backlog' | 'sprint' | 'roadmap' | 'issues');
+      void this.ws.openProject(view, { split: !!pv[1], plan: w === 'plan' });
       return true;
     }
     if (/^\s*(hoje|today|daily)\s*$/.test(line)) {

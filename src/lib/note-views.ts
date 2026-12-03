@@ -66,6 +66,14 @@ export interface NoteViewProps {
   /** Pane controls (zoom, close, badges) for the view's own header bar:
    *  in a split the view's bar IS the pane header (one row). */
   paneControls?: Snippet;
+  /** The view's sub-view in this pane (a project's tab), remembered per
+   *  pane (saved with the split layout) and in the URL on the primary. */
+  tab?: string | null;
+  /** The view changed its sub-view (tab keys, a click). */
+  ontab?: (tab: string) => void;
+  /** Open a book note by id in this pane or a split (issue cards, the
+   *  project's rows). */
+  opennote?: (noteID: string, split: boolean) => void;
 }
 
 export interface NoteViewSpec {

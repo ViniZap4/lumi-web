@@ -21,7 +21,17 @@ export interface PaneLeaf {
   /** Note view override (`markdown`, `kanban`, …); null = the default
    *  for the note's kind (lib/note-views.ts). */
   view?: string | null;
+  /** The view's own sub-view (a project's tab: `roadmap`, `issues`, …);
+   *  null = the view's default. Saved with the layout. */
+  tab?: string | null;
+  /** An app view shown in this pane instead of its note (the calendar,
+   *  the agenda); the note stays underneath and `q` reveals it. */
+  app?: PaneApp | null;
 }
+
+/** App views a pane can show (SPEC-DATES calendar redesign 2026-12-03). */
+export type PaneApp = 'calendar' | 'agenda';
+export const PANE_APPS: readonly PaneApp[] = ['calendar', 'agenda'];
 
 export interface PaneSplit {
   kind: 'split';
@@ -261,11 +271,21 @@ export function equalize(s: PaneState): PaneState {
 }
 
 export function setNote(s: PaneState, id: string, note: string): PaneState {
-  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { ...n, note, view: null } : n)) };
+  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { kind: 'leaf', id: n.id, note, view: null } : n)) };
 }
 
 export function setView(s: PaneState, id: string, view: string | null): PaneState {
-  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { ...n, view } : n)) };
+  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { ...n, view, tab: null, app: null } : n)) };
+}
+
+/** The sub-view (tab) of leaf `id`'s note view. */
+export function setTab(s: PaneState, id: string, tab: string | null): PaneState {
+  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { ...n, tab } : n)) };
+}
+
+/** Show an app view (calendar, agenda) in leaf `id`; null shows its note again. */
+export function setApp(s: PaneState, id: string, app: PaneApp | null): PaneState {
+  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { ...n, app } : n)) };
 }
 
 export function focus(s: PaneState, id: string): PaneState {
@@ -341,7 +361,13 @@ function parseNode(v: unknown, depth: number, ids: Set<string>): PaneNode | null
   if (o.kind === 'leaf') {
     if (typeof o.note !== 'string' || !NOTE_RE.test(o.note)) return null;
     const view = typeof o.view === 'string' && ID_RE.test(o.view) ? o.view : null;
-    return view ? { kind: 'leaf', id: o.id, note: o.note, view } : { kind: 'leaf', id: o.id, note: o.note };
+    const tab = typeof o.tab === 'string' && ID_RE.test(o.tab) ? o.tab : null;
+    const app = (PANE_APPS as readonly unknown[]).includes(o.app) ? (o.app as PaneApp) : null;
+    const leaf: PaneLeaf = { kind: 'leaf', id: o.id, note: o.note };
+    if (view) leaf.view = view;
+    if (tab) leaf.tab = tab;
+    if (app) leaf.app = app;
+    return leaf;
   }
   if (o.kind !== 'split' || (o.dir !== 'row' && o.dir !== 'col') || !Array.isArray(o.children) || o.children.length < 2) return null;
   const children: PaneNode[] = [];

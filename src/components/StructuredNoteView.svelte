@@ -24,6 +24,7 @@
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { noteLink } from '../lib/link-format.ts';
   import { openingStructuredMode, structuredFocus, type StructuredMode } from '../lib/structured-mode.svelte.ts';
+  import { projectOfBoard } from '../lib/projects/issue-fields.ts';
 
   interface Props {
     vaultID: string;
@@ -44,8 +45,61 @@
     releaseSession?: (s: EditorSession) => void;
     /** Pane controls rendered at the end of the view's header bar. */
     paneControls?: Snippet;
+    /** Open a book note by id here or beside (project boards: issues). */
+    onopennote?: (noteID: string, split: boolean) => void;
   }
-  let { vaultID, noteID, kind, body, title = '', readonly = false, onsource, onopenfile, onlink, acquireSession, releaseSession, paneControls }: Props = $props();
+  let { vaultID, noteID, kind, body, title = '', readonly = false, onsource, onopenfile, onlink, acquireSession, releaseSession, paneControls, onopennote }: Props = $props();
+
+  // ---- project boards (projects v2 §2) -------------------------------------
+  const boardPath = $derived(notes.list.find((x) => x.id === noteID)?.path ?? '');
+  const projKey = $derived.by(() => {
+    if (kind !== 'kanban' || !boardPath) return '';
+    const pi = projectOfBoard(boardPath, notes.list);
+    return pi ? `${pi.kind}\u0001${pi.project}\u0001${boardPath}` : '';
+  });
+  let project = $state<import('../lib/projects/board-project.svelte.ts').ProjectBoardModel | null>(null);
+  let Bar = $state<Component<any> | null>(null);
+  $effect(() => {
+    const k = projKey;
+    project = null;
+    if (!k) return;
+    const [pk, pp, bp] = k.split('\u0001');
+    let alive = true;
+    let m: { destroy(): void } | null = null;
+    void Promise.all([import('../lib/projects/board-project.svelte.ts'), import('./projects/ProjectBoardBar.svelte')]).then(([mod, bar]) => {
+      if (!alive) return;
+      const model = new mod.ProjectBoardModel(untrack(() => vaultID), bp, pp, pk as 'backlog' | 'sprint');
+      m = model;
+      Bar = bar.default as Component<any>;
+      project = model;
+      void model.load();
+    });
+    return () => {
+      alive = false;
+      m?.destroy();
+    };
+  });
+  // Any note of the book changed (an issue's frontmatter, a collaborator): re-read.
+  let projTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => {
+    void notes.list.map((n) => n.updated_at).join('|');
+    const pm = untrack(() => project);
+    if (!pm) return;
+    if (projTimer) clearTimeout(projTimer);
+    projTimer = setTimeout(() => void pm.load(), 500);
+  });
+  function openIssue(path: string, split: boolean): void {
+    const id = notes.list.find((x) => x.path === path)?.id;
+    if (!id) return;
+    if (onopennote) onopennote(id, split);
+    else onopenfile?.(path, { split });
+  }
+  function openProject(): void {
+    const p = project?.projectPath;
+    const id = p ? notes.list.find((x) => x.path === p)?.id : null;
+    if (id && onopennote) onopennote(id, false);
+    else if (p) onopenfile?.(p, { split: false });
+  }
 
   // svelte-ignore state_referenced_locally
   const preview = memoryLiveText(body, false);
@@ -276,7 +330,8 @@
   {/if}
   {#if View}
     {#if kind === 'kanban'}
-      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
+      {#if project && Bar}<Bar {project} boardName={title || boardPath.split('/').pop()?.replace(/\.md$/, '')} onopen={openProject} />{/if}
+      <View {project} onissue={openIssue} onproject={openProject} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
     {:else}
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
     {/if}

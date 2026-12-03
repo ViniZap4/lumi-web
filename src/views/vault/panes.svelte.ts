@@ -17,9 +17,9 @@ import { withViewTransition, animate, SPRING, motionAllowed, springIn, exitGhost
 import { dropSide, noteIdOfKey, NOTE_DRAG_TYPE, type DropTarget } from '../../lib/pane-drop.ts';
 import { paneLayout, paneTarget, panesOf, type PaneId, type PaneDir, type WinCmd } from '../../lib/pane-nav.ts';
 import {
-  single, splitPane, closePane, equalize, setNote, setView, focus as focusLeafState, resizeSplit, nudgePane,
+  single, splitPane, closePane, equalize, setNote, setView, setTab, setApp, focus as focusLeafState, resizeSplit, nudgePane,
   neighbor, cycle, leaves, findLeaf, paneCount, parsePaneState, pruneNotes, newPaneId,
-  type PaneState, type SplitDir,
+  type PaneState, type SplitDir, type PaneApp,
 } from '../../lib/pane-tree.ts';
 import type { LinkAt } from '../../lib/link-open.ts';
 import type { Workspace, ScrollBy } from './workspace.svelte.ts';
@@ -195,6 +195,49 @@ export class PanesController {
     if (this.state) this.state = setView(this.state, leaf, view);
   }
 
+  /** The note view's tab of leaf `leaf` (the primary keeps it in the
+   *  workspace while there is one pane). */
+  setLeafTab(leaf: string, tab: string | null): void {
+    if (this.state && findLeaf(this.state.root, leaf)) this.state = setTab(this.state, leaf, tab);
+    if (leaf === this.primaryLeaf) this.ws.soloTab = tab;
+  }
+
+  leafTab(leaf: string): string | null {
+    if (leaf === this.primaryLeaf && !this.state) return this.ws.soloTab;
+    return (this.state ? findLeaf(this.state.root, leaf)?.tab : null) ?? null;
+  }
+
+  /** Show an app view (calendar, agenda) in leaf `leaf`; null = its note. */
+  setLeafApp(leaf: string, app: PaneApp | null): void {
+    if (this.state && findLeaf(this.state.root, leaf)) this.state = setApp(this.state, leaf, app);
+    if (leaf === this.primaryLeaf) this.ws.soloApp = app;
+  }
+
+  leafApp(leaf: string): PaneApp | null {
+    if (leaf === this.primaryLeaf && !this.state) return this.ws.soloApp;
+    return (this.state ? findLeaf(this.state.root, leaf)?.app : null) ?? null;
+  }
+
+  /** The primary pane is about to show note `id` (openIn): its app view
+   *  goes, and its note view opens on `tab`. */
+  showNoteInPrimary(id: string, tab: string | null): void {
+    this.ws.soloApp = null;
+    this.ws.soloTab = tab;
+    if (!this.state) return;
+    const l = findLeaf(this.state.root, this.primaryLeaf);
+    if (!l) return;
+    let next = l.note === id ? setApp(this.state, this.primaryLeaf, null) : setNote(this.state, this.primaryLeaf, id);
+    next = setTab(next, this.primaryLeaf, tab);
+    this.state = next;
+  }
+
+  /** Back to one pane: the primary leaf's app / tab move to the workspace. */
+  private collapsed(leafId: string, from: PaneState): void {
+    const l = findLeaf(from.root, leafId);
+    this.ws.soloApp = l?.app ?? null;
+    this.ws.soloTab = l?.tab ?? null;
+  }
+
   resize(id: string, i: number, at: number): void {
     if (this.state) this.state = resizeSplit(this.state, id, i, at);
   }
@@ -283,7 +326,10 @@ export class PanesController {
     if (this.state) return this.state;
     const id = notes.selectedID;
     if (!id) return null;
-    this.state = single(id, this.primaryLeaf);
+    let s = single(id, this.primaryLeaf);
+    if (this.ws.soloTab) s = setTab(s, this.primaryLeaf, this.ws.soloTab);
+    if (this.ws.soloApp) s = setApp(s, this.primaryLeaf, this.ws.soloApp);
+    this.state = s;
     return this.state;
   }
 
@@ -386,6 +432,13 @@ export class PanesController {
     requestAnimationFrame(() => {
       if (this.state?.active === next.active) this.refs[next.active]?.focus();
     });
+    // The other panes re-mount inside the split (a board / canvas takes
+    // focus when it mounts, after its lazy chunk): the new pane keeps it.
+    setTimeout(() => {
+      const el = this.leafElement(next.active);
+      if (this.state?.active !== next.active && this.state && findLeaf(this.state.root, next.active)) this.state = focusLeafState(this.state, next.active);
+      if (el && !el.contains(document.activeElement)) this.refs[next.active]?.focus();
+    }, 450);
   }
 
   /** Make leaf `id` the primary one (it shows notes.selected). */
@@ -414,7 +467,10 @@ export class PanesController {
     void withViewTransition(async () => {
       if (id === this.primaryLeaf) this.promote(next.active === id ? leaves(next.root)[0].id : next.active);
       this.state = paneCount(next) > 1 ? next : null;
-      if (!this.state) this.primaryLeaf = leaves(next.root)[0].id;
+      if (!this.state) {
+        this.primaryLeaf = leaves(next.root)[0].id;
+        this.collapsed(this.primaryLeaf, next);
+      }
       delete this.refs[id];
       await tick();
       // Focus once the new tree is on screen. A view transition runs this
@@ -428,7 +484,9 @@ export class PanesController {
   onlyLeaf(id: string = this.activeLeafId): void {
     if (!this.state) return;
     if (id !== this.primaryLeaf) this.promote(id);
+    const from = this.state;
     void withViewTransition(async () => {
+      this.collapsed(id, from);
       this.state = null;
       await tick();
       this.focusLeaf(this.primaryLeaf);

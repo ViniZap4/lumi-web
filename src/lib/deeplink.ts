@@ -3,6 +3,8 @@
 //   #/b/<vault>                 open the book
 //   #/b/<vault>/n/<note-id>     open a note by id
 //   #/b/<vault>/p/<note/path.md> open a note by its book-relative path
+//   …?view=<tab>                the note view's tab (a project's
+//                               `roadmap`, `issues`, …; projects v2)
 //
 // `<vault>` is the vault UUID (what `lumi open` and `lumi://` carry);
 // a book's slug is accepted too. Every segment is URI-decoded and
@@ -14,7 +16,11 @@ export interface DeepLink {
   vault: string;
   note?: string;
   path?: string;
+  /** The note view's tab (`[a-z0-9-]{1,32}`). */
+  view?: string;
 }
+
+const VIEW_RE = /^[a-z0-9-]{1,32}$/;
 
 const SEG_MAX = 256;
 const PATH_MAX = 1024;
@@ -31,7 +37,16 @@ function dec(s: string): string | null {
 
 /** Parse `location.hash`; null when it is not a deep link (or invalid). */
 export function parseDeepLink(hash: string): DeepLink | null {
-  const h = (hash ?? '').replace(/^#/, '');
+  const raw = (hash ?? '').replace(/^#/, '');
+  const q = raw.indexOf('?');
+  const h = q < 0 ? raw : raw.slice(0, q);
+  const view = q < 0 ? null : new URLSearchParams(raw.slice(q + 1)).get('view');
+  const l = parseLink(h);
+  if (l && (l.note || l.path) && view && VIEW_RE.test(view)) l.view = view;
+  return l;
+}
+
+function parseLink(h: string): DeepLink | null {
   if (!h.startsWith('/b/') || h.length > PATH_MAX * 2) return null;
   const parts = h.slice(3).split('/');
   const vault = dec(parts[0] ?? '');
@@ -58,8 +73,9 @@ export function parseDeepLink(hash: string): DeepLink | null {
 
 export function formatDeepLink(l: DeepLink): string {
   const v = encodeURIComponent(l.vault);
-  if (l.note) return `#/b/${v}/n/${encodeURIComponent(l.note)}`;
-  if (l.path) return `#/b/${v}/p/${l.path.split('/').map(encodeURIComponent).join('/')}`;
+  const q = l.view && VIEW_RE.test(l.view) ? `?view=${l.view}` : '';
+  if (l.note) return `#/b/${v}/n/${encodeURIComponent(l.note)}${q}`;
+  if (l.path) return `#/b/${v}/p/${l.path.split('/').map(encodeURIComponent).join('/')}${q}`;
   return `#/b/${v}`;
 }
 

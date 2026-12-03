@@ -14,7 +14,6 @@
     COMMON_STATUSES,
     cellText,
     sortIssues,
-    nextSort,
     filterIssues,
     groupIssues,
     facets,
@@ -141,11 +140,23 @@
     } else e.stopPropagation();
   }
 
+  // Projects v2 keymap (Issues tab): h/j/k/l cell, gg/G, ⏎/e edit the
+  // cell (⏎ commits = one issue.set, Esc cancels), o opens the issue
+  // beside, s/S sort the column asc/desc, gr group by the column, / filter,
+  // a new issue, yy copy the link.
+  let gPending = false;
+  let yPending = false;
+  const GROUPABLE: Partial<Record<IssueCol, GroupBy>> = { status: 'status', sprint: 'sprint', epic: 'epic', milestone: 'milestone', assignee: 'assignee' };
   function onkey(e: KeyboardEvent): void {
     if (editing || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
     const n = flat.length;
+    const g = gPending;
+    const y = yPending;
+    gPending = false;
+    yPending = false;
+    const c = ISSUE_COLUMNS[col].id;
     switch (e.key) {
       case 'j':
       case 'ArrowDown':
@@ -164,24 +175,42 @@
         col = Math.min(ISSUE_COLUMNS.length - 1, col + 1);
         break;
       case 'g':
-        row = 0;
+        if (g) row = 0;
+        else gPending = true;
+        break;
+      case 'r':
+        if (!g) return;
+        group = group === GROUPABLE[c] ? 'none' : (GROUPABLE[c] ?? 'none');
         break;
       case 'G':
         row = Math.max(0, n - 1);
         break;
       case 'Enter':
-        if (flat[row]) open(flat[row].path);
-        break;
       case 'e':
-        if (flat[row]) void beginEdit(flat[row], ISSUE_COLUMNS[col].id);
+        if (flat[row] && editable(c)) void beginEdit(flat[row], c);
+        else if (flat[row] && e.key === 'Enter') open(flat[row].path);
+        break;
+      case 'o':
+        if (flat[row]) open(flat[row].path, true);
         break;
       case 's':
-        sortCol = nextSort(sortCol);
+        sortCol = c;
         sortDir = 1;
         break;
       case 'S':
-        sortDir = sortDir === 1 ? -1 : 1;
+        sortCol = c;
+        sortDir = -1;
         break;
+      case '/':
+        root?.querySelector<HTMLInputElement>('.iv-search')?.focus();
+        break;
+      case 'y':
+        if (y && flat[row]) {
+          const p = flat[row].path;
+          void navigator.clipboard?.writeText(`[${flat[row].key ? flat[row].key + ' ' : ''}${flat[row].title}](<${p}>)`).then(() => onflash('Link copiado.'), () => {});
+        } else yPending = true;
+        break;
+      case 'a':
       case 'n':
         if (!readOnly) oncreate?.('issue');
         break;

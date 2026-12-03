@@ -81,7 +81,7 @@
       setTimeout(() => (uiState.notice = null), 6000);
       return;
     }
-    if (link.note || link.path) uiState.pendingNote = { vault: book.vault_id, note: link.note, path: link.path };
+    if (link.note || link.path) uiState.pendingNote = { vault: book.vault_id, note: link.note, path: link.path, view: link.view };
     books.setActive(book.id);
   }
 

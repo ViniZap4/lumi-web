@@ -1,0 +1,291 @@
+<script lang="ts">
+  // The project note view (projects v2, owner 2026-12-03: "os projetos é
+  // para abrir como um arquivo normal"). A `lumi: project` note opens in
+  // any pane like a board or a canvas: Projeto · Backlog · Sprint ·
+  // Roadmap · Issues · Relatórios are TABS of this view; the tab is
+  // remembered per pane (PaneLeaf.tab, saved with the split layout) and
+  // in the URL (`?view=roadmap`). The Nota switch shows the markdown.
+  //
+  // Keys (the tab's own keys come from each tab): 1–6 a tab, ]v / [v
+  // next / previous tab, ? the tab's keys, :sprint close, :issue new …,
+  // :plan, :roadmap months|weeks. Space and the pane keys reach the shell.
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import type { NoteViewProps } from '../../lib/note-views.ts';
+  import { notes } from '../../lib/notes.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
+  import { toasts } from '../../lib/toasts.svelte.ts';
+  import { ProjectStore } from '../../lib/projects/store.svelte.ts';
+  import { PROJECT_TABS, tabIndex, tabKeys, parseProjectEx, type ProjectTab } from '../../lib/projects/tabs.ts';
+  import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
+  import { motionAllowed } from '../../lib/motion.ts';
+  import type { ProjectCreate } from '../../views/vault/workspace.svelte.ts';
+  import ProjectHome from './ProjectHome.svelte';
+  import BacklogView from './BacklogView.svelte';
+  import SprintView from './SprintView.svelte';
+  import RoadmapView from './RoadmapView.svelte';
+  import IssuesView from './IssuesView.svelte';
+  import ReportsView from './ReportsView.svelte';
+  import CreateDialog from './CreateDialog.svelte';
+
+  const p: NoteViewProps = $props();
+  const readOnly = $derived(books.isReadOnly(p.vaultID));
+  const tab = $derived<ProjectTab>(PROJECT_TABS.some((t) => t.id === p.tab) ? (p.tab as ProjectTab) : 'home');
+
+  const store = new ProjectStore(untrack(() => p.vaultID));
+  let root = $state<HTMLElement | null>(null);
+  let creating = $state<ProjectCreate | null>(null);
+  let help = $state(false);
+  /** Slide direction of the last tab switch (shared axis). */
+  let dir = $state(0);
+  let planOnce = $state(false);
+
+  onMount(() => {
+    void store.init(p.notePath);
+    // Space P l (planejar): the Backlog in plan mode, once.
+    const onplan = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== p.notePath) return;
+      planOnce = true;
+      try {
+        sessionStorage.removeItem('lumi.project.plan');
+      } catch {
+        /* ignore */
+      }
+      setTab('backlog');
+    };
+    try {
+      if (sessionStorage.getItem('lumi.project.plan') === p.notePath) {
+        sessionStorage.removeItem('lumi.project.plan');
+        planOnce = true;
+      }
+    } catch {
+      /* ignore */
+    }
+    window.addEventListener('lumi-project-plan', onplan);
+    if (p.active) void tick().then(focusTab);
+    return () => window.removeEventListener('lumi-project-plan', onplan);
+  });
+  // Feed changes (any note of the book): re-read the project, debounced.
+  let t: ReturnType<typeof setTimeout> | null = null;
+  let seen = false;
+  $effect(() => {
+    void notes.list.map((n) => n.updated_at).join('|');
+    if (!untrack(() => seen)) {
+      seen = true;
+      return;
+    }
+    if (t) clearTimeout(t);
+    t = setTimeout(() => void store.changed(), 500);
+  });
+  onDestroy(() => {
+    if (t) clearTimeout(t);
+    store.destroy();
+  });
+
+  function flash(text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
+    toasts.push(text, tone);
+  }
+
+  function setTab(next: ProjectTab): void {
+    if (next === tab) return;
+    dir = tabIndex(next) > tabIndex(tab) ? 1 : -1;
+    p.ontab?.(next);
+    void tick().then(focusTab);
+  }
+
+  /** Focus the tab's keyboard root (its section), so its keys work. */
+  function focusTab(): void {
+    const el = root?.querySelector<HTMLElement>('.pv-body [tabindex="0"], .pv-body [data-row], .pv-body button');
+    (el ?? root)?.focus({ preventScroll: true });
+  }
+
+  function openPath(path: string | null | undefined, split = false): void {
+    const id = path ? notes.list.find((n) => n.path === path)?.id : null;
+    if (!id) return flash('Nota não encontrada neste livro.', 'warn');
+    if (p.opennote) p.opennote(id, split);
+    else p.openLink('/' + path!, split ? 'vsplit' : 'current');
+  }
+
+  let pendingBracket: string | null = null;
+  function onkey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tg = e.target as HTMLElement;
+    if (tg.closest('input, select, textarea, [contenteditable="true"], [role="dialog"]')) return;
+    if (pendingBracket) {
+      const b = pendingBracket;
+      pendingBracket = null;
+      if (e.key === 'v') {
+        e.preventDefault();
+        const i = tabIndex(tab) + (b === ']' ? 1 : -1);
+        setTab(PROJECT_TABS[(i + PROJECT_TABS.length) % PROJECT_TABS.length].id);
+        return;
+      }
+    }
+    if (e.key === ']' || e.key === '[') {
+      pendingBracket = e.key;
+      e.preventDefault();
+      return;
+    }
+    if (/^[1-6]$/.test(e.key)) {
+      e.preventDefault();
+      setTab(PROJECT_TABS[Number(e.key) - 1].id);
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      help = !help;
+      return;
+    }
+    if (e.key === 'Escape' && help) {
+      e.preventDefault();
+      help = false;
+    }
+  }
+
+  /** `:` commands while this view had the keyboard. */
+  function ex(line: string): boolean {
+    const c = parseProjectEx(line);
+    if (!c) return false;
+    switch (c.kind) {
+      case 'tab':
+        setTab(c.tab);
+        if (c.plan) planOnce = true;
+        return true;
+      case 'issue':
+        if (readOnly) return flash('Somente leitura.', 'warn'), true;
+        creating = 'issue';
+        return true;
+      case 'sprint-new':
+        creating = 'sprint';
+        return true;
+      case 'sprint-close':
+        store.intent = 'close';
+        setTab('sprint');
+        return true;
+      case 'roadmap-zoom':
+        try {
+          sessionStorage.setItem('lumi.roadmap.zoom', c.zoom);
+        } catch {
+          /* ignore */
+        }
+        window.dispatchEvent(new CustomEvent('lumi-roadmap-zoom', { detail: c.zoom }));
+        setTab('roadmap');
+        return true;
+    }
+  }
+
+  const legend = $derived({ mode: 'projeto', items: tabKeys(tab), ex });
+  const name = $derived(store.current ? `${store.current.key ? store.current.key + ' · ' : ''}${store.current.title ?? store.dir}` : (p.title ?? 'Projeto'));
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section class="pv" bind:this={root} tabindex="-1" onkeydown={onkey} onfocus={(e) => { if (e.target === root) focusTab(); }} use:legendWhileFocused={legend} aria-label="Projeto {name}" data-testid="project-view">
+  <header class="pv-bar">
+    <span class="pv-name" title={p.notePath}>{name}</span>
+    <div class="ui-seg pv-tabs" role="tablist" aria-label="Visões do projeto">
+      {#each PROJECT_TABS as v, i (v.id)}
+        <button type="button" role="tab" aria-selected={tab === v.id} class:active={tab === v.id} onclick={() => setTab(v.id)} title={`${v.label} (${i + 1} · Space P ${v.key})`} data-testid={`project-tab-${v.id}`}>
+          <span class="pv-n" aria-hidden="true">{i + 1}</span>{v.label}
+        </button>
+      {/each}
+    </div>
+    <span class="pv-spacer"></span>
+    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title="A nota em markdown (Nota)">Nota</button>{/if}
+    {#if p.paneControls}{@render p.paneControls()}{/if}
+  </header>
+  <div class="pv-body">
+    {#if store.error}<p class="pv-err" role="alert">{store.error}</p>{/if}
+    {#if store.loading && !store.path}
+      <div class="pv-skel" aria-busy="true">{#each [62, 88, 74, 91] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}</div>
+    {:else if store.path}
+      {#key tab}
+        <div class="pv-tab" style="--dir: {dir}" class:anim={dir !== 0 && motionAllowed()} data-tab={tab}>
+          {#if tab === 'home'}
+            <ProjectHome {store} {readOnly} oncreate={(c) => (creating = c)} onview={(v) => setTab(v)} open={openPath} onflash={flash} />
+          {:else if tab === 'backlog'}
+            <BacklogView {store} {readOnly} plan={planOnce} oncreate={(c) => (creating = c)} open={openPath} onflash={flash} />
+          {:else if tab === 'sprint'}
+            <SprintView {store} {readOnly} oncreate={(c) => (creating = c)} open={openPath} onflash={flash} />
+          {:else if tab === 'roadmap'}
+            <RoadmapView {store} {readOnly} open={openPath} onflash={flash} />
+          {:else if tab === 'issues'}
+            <IssuesView {store} {readOnly} oncreate={(c) => (creating = c)} open={openPath} onflash={flash} />
+          {:else}
+            <ReportsView {store} open={openPath} onflash={flash} />
+          {/if}
+        </div>
+      {/key}
+    {/if}
+    {#if help}
+      <div class="pv-help" role="note" data-testid="project-help">
+        <h4>{PROJECT_TABS[tabIndex(tab)].label} — teclas</h4>
+        <dl>
+          {#each tabKeys(tab) as k (k.keys)}<dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd>{/each}
+        </dl>
+        <p class="pv-help-foot">? fecha · Esc</p>
+      </div>
+    {/if}
+  </div>
+  {#if creating}
+    <CreateDialog
+      {store}
+      kind={creating}
+      onclose={() => {
+        creating = null;
+        void tick().then(focusTab);
+      }}
+      oncreated={(path) => {
+        creating = null;
+        void store.changed();
+        if (path) flash('Criado: ' + path);
+        void tick().then(focusTab);
+      }}
+      onflash={flash}
+    />
+  {/if}
+</section>
+
+<style>
+  .pv { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--surface-0); position: relative; }
+  .pv-bar {
+    display: flex; align-items: center; gap: var(--sp-2);
+    min-height: 36px; padding: 3px 8px 3px 14px; box-sizing: border-box;
+    border-bottom: 1px solid var(--hairline); min-width: 0;
+  }
+  .pv-name { font-weight: 600; font-size: var(--text-md); color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
+  .pv-tabs { overflow-x: auto; scrollbar-width: none; flex: none; max-width: 100%; }
+  .pv-tabs button { display: inline-flex; align-items: center; gap: 5px; }
+  .pv-n { font-size: 10px; font-variant-numeric: tabular-nums; color: var(--ink-4, var(--ink-3)); opacity: 0.75; }
+  .pv-tabs button.active .pv-n { color: var(--accent-ink, var(--accent)); opacity: 1; }
+  .pv-spacer { flex: 1; }
+  .pv-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; position: relative; }
+  .pv-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* Shared-axis slide on the snappy spring (≤ 220 ms), transform +
+     opacity only; off under Reduce Motion (motionAllowed). */
+  .pv-tab.anim { animation: pv-in var(--spring-snappy-ms, 200ms) var(--spring-snappy, cubic-bezier(0.2, 0.9, 0.3, 1)) both; }
+  @keyframes pv-in {
+    from { opacity: 0; transform: translateX(calc(var(--dir) * 28px)); }
+    to { opacity: 1; transform: none; }
+  }
+  .pv-err { color: var(--color-warning); font-size: var(--text-sm); margin: var(--sp-2) var(--sp-4) 0; }
+  .pv-skel { display: flex; flex-direction: column; gap: 12px; padding: var(--sp-5); }
+  .pv-skel .skeleton { height: 14px; border-radius: 6px; }
+  .pv-help {
+    position: absolute; right: var(--sp-3); top: var(--sp-3); z-index: 5;
+    width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--hairline); border-radius: var(--radius-lg); box-shadow: var(--elev-3);
+    animation: settle-in var(--spring-snappy-ms) var(--spring-snappy) both;
+  }
+  .pv-help h4 { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
+  .pv-help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--text-xs); }
+  .pv-help dt { white-space: nowrap; }
+  .pv-help dd { margin: 0; color: var(--ink-2); }
+  .pv-help kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--hairline); }
+  .pv-help-foot { margin: var(--sp-2) 0 0; color: var(--ink-3); font-size: var(--text-xs); }
+  @media (max-width: 720px) {
+    .pv-bar { flex-wrap: wrap; padding-left: var(--sp-3); }
+    .pv-tabs { order: 3; width: 100%; }
+    .pv-n { display: none; }
+  }
+</style>

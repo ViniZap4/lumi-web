@@ -54,28 +54,39 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'new-canvas', title: 'New canvas…', keys: 'a name.canvas ␣nc', leader: 'nc', group: 'create canvas json novo', run: ex.beginCreateCanvas },
     { id: 'new-board', title: 'Novo quadro (kanban)…', keys: '␣nk', leader: 'nk', group: 'create new board kanban obsidian lanes cards novo', run: ex.beginCreateBoard },
     { id: 'home', title: 'Início', keys: '␣gh :inicio', leader: 'gh', group: 'inicio início home começo hoje recentes livros books start', run: () => books.openHome() },
-    { id: 'agenda', title: 'Agenda', keys: '␣da :agenda', leader: 'da', group: 'datas dates agenda tarefas prazos due vencendo atrasadas hoje semana', run: () => (ws.dates = 'agenda') },
-    { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana month week', run: () => (ws.dates = 'calendar') },
+    // Calendar / agenda redesign (2026-12-03): app views in the active
+    // pane (:v… = beside it, in a split).
+    { id: 'agenda', title: 'Agenda', keys: '␣da :agenda', leader: 'da', group: 'datas dates agenda tarefas prazos due vencendo atrasadas hoje semana', run: () => ws.openApp('agenda') },
+    { id: 'agenda-split', title: 'Agenda ao lado', keys: ':vagenda', group: 'datas dates agenda split dividir lado', run: () => ws.openApp('agenda', { split: true }) },
+    { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana dia month week day', run: () => ws.openApp('calendar') },
+    { id: 'calendar-split', title: 'Calendário ao lado', keys: ':vcalendario', group: 'datas dates calendar calendário split dividir lado', run: () => ws.openApp('calendar', { split: true }) },
     { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },
     { id: 'calendar-settings', title: 'Ajustes do calendário (nota do dia, assinaturas)', group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => { ws.settingsTab = 'calendar'; ws.showSettings = true; } },
     { id: 'task-statuses-settings', title: 'Marcações de tarefa (status do livro)', group: 'tarefas tasks status marcações checkbox [ ] [x] [/] [-] [!] [?] importante cancelado andamento', run: () => { ws.settingsTab = 'tasks'; ws.showSettings = true; } },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
-    // SPEC-PROJECTS §4: the project sheet (Space P …) and the create flows (Space n …).
-    { id: 'project-home', title: 'Projeto', keys: '␣Pp :projeto', leader: 'Pp', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar', run: () => ws.openProject('home') },
-    { id: 'project-backlog', title: 'Projeto: Backlog', keys: '␣Pb :backlog', leader: 'Pb', group: 'projeto backlog scrum cartões cards', run: () => ws.openProject('backlog') },
-    { id: 'project-plan', title: 'Projeto: Planejar sprint', keys: '␣Pl', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => ws.openProject('backlog', { plan: true }) },
-    { id: 'project-sprint', title: 'Projeto: Sprint atual', keys: '␣Ps :sprint', leader: 'Ps', group: 'projeto sprint atual burndown capacidade fechar scrum', run: () => ws.openProject('sprint') },
-    { id: 'project-roadmap', title: 'Projeto: Roadmap', keys: '␣Pr :roadmap', leader: 'Pr', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt', run: () => ws.openProject('roadmap') },
-    { id: 'project-issues', title: 'Projeto: Issues', keys: '␣Pi :issues', leader: 'Pi', group: 'projeto issues tabela table tarefas filtro agrupar', run: () => ws.openProject('issues') },
-    { id: 'project-reports', title: 'Projeto: Relatórios', keys: '␣Pg :relatorios', leader: 'Pg', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', run: () => ws.openProject('reports') },
+    // SPEC-PROJECTS v2: Space P … opens the project NOTE at a tab in the
+    // active pane; Space P o … opens it beside (a split).
+    { id: 'project-home', title: 'Projeto', keys: '␣Pp :projeto', leader: 'Pp', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar', run: () => void ws.openProject('home') },
+    { id: 'project-home-split', title: 'Projeto (ao lado)', keys: '␣Pop', leader: 'Pop', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar split lado', run: () => void ws.openProject('home', { split: true }) },
+    { id: 'project-backlog', title: 'Projeto: Backlog', keys: '␣Pb :backlog', leader: 'Pb', group: 'projeto backlog scrum cartões cards', run: () => void ws.openProject('backlog') },
+    { id: 'project-backlog-split', title: 'Projeto: Backlog (ao lado)', keys: '␣Pob', leader: 'Pob', group: 'projeto backlog scrum cartões cards split lado', run: () => void ws.openProject('backlog', { split: true }) },
+    { id: 'project-sprint', title: 'Projeto: Sprint atual', keys: '␣Ps :sprint', leader: 'Ps', group: 'projeto sprint atual burndown capacidade fechar scrum', run: () => void ws.openProject('sprint') },
+    { id: 'project-sprint-split', title: 'Projeto: Sprint atual (ao lado)', keys: '␣Pos', leader: 'Pos', group: 'projeto sprint atual burndown capacidade fechar scrum split lado', run: () => void ws.openProject('sprint', { split: true }) },
+    { id: 'project-roadmap', title: 'Projeto: Roadmap', keys: '␣Pr :roadmap', leader: 'Pr', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt', run: () => void ws.openProject('roadmap') },
+    { id: 'project-roadmap-split', title: 'Projeto: Roadmap (ao lado)', keys: '␣Por', leader: 'Por', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt split lado', run: () => void ws.openProject('roadmap', { split: true }) },
+    { id: 'project-issues', title: 'Projeto: Issues', keys: '␣Pi :issues', leader: 'Pi', group: 'projeto issues tabela table tarefas filtro agrupar', run: () => void ws.openProject('issues') },
+    { id: 'project-issues-split', title: 'Projeto: Issues (ao lado)', keys: '␣Poi', leader: 'Poi', group: 'projeto issues tabela table tarefas filtro agrupar split lado', run: () => void ws.openProject('issues', { split: true }) },
+    { id: 'project-reports', title: 'Projeto: Relatórios', keys: '␣Pg :relatorios', leader: 'Pg', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', run: () => void ws.openProject('reports') },
+    { id: 'project-reports-split', title: 'Projeto: Relatórios (ao lado)', keys: '␣Pog', leader: 'Pog', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts split lado', run: () => void ws.openProject('reports', { split: true }) },
+    { id: 'project-plan', title: 'Projeto: Planejar sprint', keys: '␣Pl :plan', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => void ws.openProject('backlog', { plan: true }) },
     ...(ws.readOnlyBook
       ? []
       : [
-          { id: 'new-project', title: 'Novo projeto…', keys: '␣np', leader: 'np', group: 'projeto project criar create scrum novo', run: () => ws.openProject('home', { create: 'project' }) },
-          { id: 'new-sprint', title: 'Novo sprint…', keys: '␣ns', leader: 'ns', group: 'projeto sprint criar create novo scrum', run: () => ws.openProject('sprint', { create: 'sprint' }) },
-          { id: 'new-milestone', title: 'Novo marco…', keys: '␣nm', leader: 'nm', group: 'projeto marco milestone criar create novo', run: () => ws.openProject('home', { create: 'milestone' }) },
-          { id: 'new-epic', title: 'Novo épico…', keys: '␣ne', leader: 'ne', group: 'projeto épico epic criar create novo', run: () => ws.openProject('home', { create: 'epic' }) },
-          { id: 'new-issue', title: 'Nova issue…', keys: '␣ni', leader: 'ni', group: 'projeto issue tarefa criar create nova', run: () => ws.openProject('issues', { create: 'issue' }) },
+          { id: 'new-project', title: 'Novo projeto…', keys: '␣np', leader: 'np', group: 'projeto project criar create scrum novo', run: () => void ws.createInProject('project') },
+          { id: 'new-sprint', title: 'Novo sprint…', keys: '␣ns', leader: 'ns', group: 'projeto sprint criar create novo scrum', run: () => void ws.createInProject('sprint') },
+          { id: 'new-milestone', title: 'Novo marco…', keys: '␣nm', leader: 'nm', group: 'projeto marco milestone criar create novo', run: () => void ws.createInProject('milestone') },
+          { id: 'new-epic', title: 'Novo épico…', keys: '␣ne', leader: 'ne', group: 'projeto épico epic criar create novo', run: () => void ws.createInProject('epic') },
+          { id: 'new-issue', title: 'Nova issue…', keys: '␣ni', leader: 'ni', group: 'projeto issue tarefa criar create nova', run: () => void ws.createInProject('issue') },
         ]),
     ...(ws.readOnlyBook
       ? []

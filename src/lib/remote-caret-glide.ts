@@ -1,18 +1,25 @@
 // Remote collaborator carets GLIDE to their new position instead of
 // jumping (docs/DESIGN-LANGUAGE.md §6.6 / §6.10 #11).
 //
-// remote-presence.ts moves a peer's caret widget on every
-// awareness move. After the redraw we measure each caret (CodeMirror's
-// measure phase: reads, then writes), and a caret whose peer moved is
-// pushed back to where it was drawn before and springs home on the
-// `glide` spring (lib/motion.ts). The name tag is a child of the caret,
-// so it travels with it.
+// remote-presence.ts moves a peer's caret widget on every awareness
+// move. After the redraw we measure each caret (CodeMirror's measure
+// phase: reads, then writes), and a caret whose peer moved is pushed
+// back to where it was drawn before and springs home on the `glide`
+// spring (lib/motion.ts). The name tag is a child of the caret, so it
+// travels with it.
+//
+// Where a caret "was" is its LAST LAYOUT position (where the previous
+// glide landed, not where it started) plus whatever offset is still in
+// flight. That spot is kept as a document position (mapped through
+// every edit, local or remote) and resolved with coordsAtPos at the
+// next move, so a pure move right after typing — or after a resize,
+// a reflow, a line inserted above — still glides from the right place.
 //
 // Rules:
-//  - Only awareness moves glide. Document changes (local typing, remote
-//    edits) never animate and never measure synchronously: the typing
-//    path stays untouched; positions are re-baselined once the doc is
-//    idle for a moment.
+//  - Only awareness moves glide, never document changes: a caret that
+//    lands inside / next to a range edited since the last measure (the
+//    peer typing, a remote edit) just moves. Edits only map positions;
+//    nothing is measured on the typing path.
 //  - ≤ 220 ms: the glide lands on its first pass through the target
 //    (after ≥ 100 ms of rise) or at 220 ms, whichever comes first.
 //  - Interruptible: a move mid-glide starts from the caret's current
@@ -21,14 +28,13 @@
 //    animated.
 
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import type { Extension } from '@codemirror/state';
+import type { ChangeDesc, Extension } from '@codemirror/state';
 import { engine, motionAllowed, springTo, stopSpring, valueOf, velocityOf } from './motion.ts';
 
 /** Max glide time; the spring's tail past it snaps (it is < 1 px). */
 export const CARET_GLIDE_MS = 220;
 /** Longer jumps (another screen, a far line) just appear. */
 export const CARET_GLIDE_MAX_PX = 900;
-const REBASELINE_MS = 160;
 
 export interface CaretPos {
   key: string;
@@ -74,7 +80,27 @@ export function planGlides(
   return out;
 }
 
-/** Peer identity of a y-codemirror caret widget: name + colour. */
+/** Ranges edited since the last measure, kept in current-doc coordinates. */
+export type Edits = [from: number, to: number][];
+
+/** Map `edits` through a change and add the ranges it touched. */
+export function mapEdits(edits: Edits, changes: ChangeDesc): Edits {
+  const out: Edits = edits.map(([a, b]) => [changes.mapPos(a, -1), changes.mapPos(b, 1)]);
+  changes.iterChangedRanges((_fa, _ta, fb, tb) => void out.push([fb, tb]));
+  return out;
+}
+
+/** A caret at `pos` follows an edit (typing, a remote change) when it
+ *  sits inside or right at the edge of one: that move never glides. */
+export function touchesEdit(pos: number, edits: Edits): boolean {
+  return edits.some(([a, b]) => pos >= a && pos <= b);
+}
+
+function inFlight(el: HTMLElement): { x: number; y: number; vx: number; vy: number } {
+  return { x: valueOf(el, 'x'), y: valueOf(el, 'y'), vx: velocityOf(el, 'x'), vy: velocityOf(el, 'y') };
+}
+
+/** Peer identity of a caret widget: name + colour. */
 function caretKey(el: HTMLElement): string {
   const name = el.querySelector('.cm-ySelectionInfo')?.textContent ?? '';
   return `${name}\u0000${el.style.borderColor || el.style.backgroundColor}`;
@@ -86,16 +112,35 @@ interface AwarenessLike {
   off(ev: 'change', fn: (ch: { added: number[]; updated: number[]; removed: number[] }) => void): void;
 }
 
+/** Where a peer's caret was drawn at the last measure. */
+interface Baseline {
+  el: HTMLElement;
+  /** Document position of the widget, mapped through every edit since. */
+  pos: number;
+  /** Caret layout centre − coordsAtPos(pos) centre (shape, margins). */
+  ox: number;
+  oy: number;
+}
+
+interface MeasuredCaret extends CaretPos {
+  pos: number;
+  /** coordsAtPos(pos) centre, content-relative (null: not rendered). */
+  at: { x: number; y: number } | null;
+}
+
 interface Measured {
-  carets: CaretPos[];
+  carets: MeasuredCaret[];
+  /** Previous LAYOUT position per key, resolved against today's layout. */
+  prev: Map<string, { x: number; y: number }>;
 }
 
 class CaretGlidePlugin {
-  /** Last visual position per peer key. */
-  private positions = new Map<string, { x: number; y: number; vx: number; vy: number }>();
-  /** The doc changed since the last measure: positions are stale. */
-  private stale = true;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private base = new Map<string, Baseline>();
+  private edits: Edits = [];
+  /** In-flight offsets captured at the move: the redraw may have
+   *  detached a gliding caret, and the spring engine drops a detached
+   *  node's track on its next frame — before our measure runs. */
+  private flight = new Map<HTMLElement, { x: number; y: number; vx: number; vy: number }>();
   private readonly onChange: (ch: { added: number[]; updated: number[]; removed: number[] }) => void;
 
   constructor(
@@ -104,31 +149,28 @@ class CaretGlidePlugin {
   ) {
     this.onChange = ({ added, updated, removed }) => {
       const me = this.awareness?.doc.clientID;
-      if ([...added, ...updated, ...removed].some((id) => id !== me)) this.schedule(true);
+      if (![...added, ...updated, ...removed].some((id) => id !== me)) return;
+      for (const b of this.base.values()) if (!this.flight.has(b.el) && engine.tracks.has(b.el)) this.flight.set(b.el, inFlight(b.el));
+      this.schedule(true);
     };
     this.awareness?.on('change', this.onChange);
-    this.rebaselineSoon();
+    // First baseline, off any input path.
+    this.schedule(false);
   }
 
   update(u: ViewUpdate): void {
-    // Typing (and remote edits) shift carets with the text: no glide,
-    // no layout read now — re-baseline once the doc is idle.
-    if (u.docChanged || u.geometryChanged) this.rebaselineSoon();
-  }
-
-  private rebaselineSoon(): void {
-    this.stale = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      this.schedule(false);
-    }, REBASELINE_MS);
+    // Typing (local or remote): map the remembered positions, no layout
+    // read. Geometry changes need nothing: positions resolve at the move.
+    if (!u.docChanged || !this.base.size) return;
+    for (const b of this.base.values()) b.pos = u.changes.mapPos(b.pos, 1);
+    this.edits = mapEdits(this.edits, u.changes);
   }
 
   private schedule(glide: boolean): void {
     if (!motionAllowed()) {
-      this.positions.clear();
-      this.stale = true;
+      this.base.clear();
+      this.edits = [];
+      this.flight.clear();
       return;
     }
     this.view.requestMeasure<Measured>({
@@ -139,63 +181,98 @@ class CaretGlidePlugin {
   }
 
   private read(): Measured {
-    const content = this.view.contentDOM;
+    const view = this.view;
+    const content = view.contentDOM;
     const els = content.querySelectorAll<HTMLElement>('.cm-ySelectionCaret');
-    if (!els.length) return { carets: [] };
+    const prev = new Map<string, { x: number; y: number }>();
+    if (!els.length) return { carets: [], prev };
     const base = content.getBoundingClientRect();
-    const carets: CaretPos[] = [];
+    const len = view.state.doc.length;
+    const centre = (pos: number) => {
+      const r = view.coordsAtPos(Math.min(pos, len), 1);
+      return r ? { x: r.left - base.left, y: (r.top + r.bottom) / 2 - base.top } : null;
+    };
+    const carets: MeasuredCaret[] = [];
     for (const el of els) {
       const r = el.getBoundingClientRect();
+      let pos = -1;
+      try {
+        pos = view.posAtDOM(el);
+      } catch {
+        // not in the doc view (being torn down)
+      }
       carets.push({
         key: caretKey(el),
         x: r.left - base.left - valueOf(el, 'x'),
         // Vertical centre: the arrival grow (scaleY) keeps it fixed.
         y: r.top + r.height / 2 - base.top - valueOf(el, 'y'),
         el,
+        pos,
+        at: pos < 0 ? null : centre(pos),
       });
     }
-    return { carets };
+    for (const [key, b] of this.base) {
+      const at = centre(b.pos);
+      if (at) prev.set(key, { x: at.x + b.ox, y: at.y + b.oy });
+    }
+    return { carets, prev };
   }
 
   private write(m: Measured, glide: boolean): void {
-    if (glide && !this.stale && motionAllowed()) {
-      for (const g of planGlides(this.positions, m.carets)) {
-        g.el.classList.add('cm-ySelectionCaret-glide');
-        const t0 = engine.now();
-        let done = false;
-        springTo(g.el, { x: 0, y: 0 }, {
-          spring: 'glide',
-          from: { x: g.dx, y: g.dy },
-          absolute: true,
-          jump: true,
-          velocity: { x: g.vx, y: g.vy },
-          // Lands on its first pass through the target (after the rise)
-          // or at the 220 ms cap, whichever comes first: never a visible
-          // snap, never longer than the budget.
-          render: (node, v) => {
-            if (!done) {
-              const t = engine.now() - t0;
-              done = t >= CARET_GLIDE_MS || (t >= 100 && v.x * g.dx + v.y * g.dy <= 0);
-              if (done) queueMicrotask(() => stopSpring(node));
-            }
-            if (done) node.style.removeProperty('transform');
-            else node.style.transform = `translate3d(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px, 0)`;
-          },
-        });
+    if (glide && motionAllowed() && m.prev.size) {
+      // Previous VISUAL position = previous layout + offset in flight.
+      const from = new Map<string, { x: number; y: number; vx: number; vy: number }>();
+      for (const [key, p] of m.prev) {
+        const el = this.base.get(key)!.el;
+        const f = engine.tracks.has(el) ? inFlight(el) : (this.flight.get(el) ?? { x: 0, y: 0, vx: 0, vy: 0 });
+        from.set(key, { x: p.x + f.x, y: p.y + f.y, vx: f.vx, vy: f.vy });
       }
+      // A caret that followed an edit (the peer typing) just moves.
+      const movers = m.carets.filter((c) => !touchesEdit(c.pos, this.edits));
+      const glides = planGlides(from, movers);
+      // A caret DOM that was replaced keeps no orphan spring running.
+      const live = new Set(m.carets.map((c) => c.el));
+      for (const b of this.base.values()) if (!live.has(b.el)) stopSpring(b.el);
+      for (const g of glides) this.glide(g);
     }
-    const next = new Map<string, { x: number; y: number; vx: number; vy: number }>();
+    const next = new Map<string, Baseline>();
     for (const c of m.carets) {
-      // Visual position = layout + the offset still in flight.
-      next.set(c.key, { x: c.x + valueOf(c.el, 'x'), y: c.y + valueOf(c.el, 'y'), vx: velocityOf(c.el, 'x'), vy: velocityOf(c.el, 'y') });
+      if (c.pos < 0 || !c.at) continue;
+      next.set(c.key, { el: c.el, pos: c.pos, ox: c.x - c.at.x, oy: c.y - c.at.y });
     }
-    this.positions = next;
-    this.stale = false;
+    this.base = next;
+    this.edits = [];
+    this.flight.clear();
+  }
+
+  private glide(g: CaretGlide): void {
+    g.el.classList.add('cm-ySelectionCaret-glide');
+    const t0 = engine.now();
+    let done = false;
+    springTo(g.el, { x: 0, y: 0 }, {
+      spring: 'glide',
+      from: { x: g.dx, y: g.dy },
+      absolute: true,
+      jump: true,
+      velocity: { x: g.vx, y: g.vy },
+      // Lands on its first pass through the target (after the rise) or
+      // at the 220 ms cap, whichever comes first: never a visible snap,
+      // never longer than the budget.
+      render: (node, v) => {
+        if (!done) {
+          const t = engine.now() - t0;
+          done = t >= CARET_GLIDE_MS || (t >= 100 && v.x * g.dx + v.y * g.dy <= 0);
+          if (done) queueMicrotask(() => stopSpring(node));
+        }
+        if (done) node.style.removeProperty('transform');
+        else node.style.transform = `translate3d(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px, 0)`;
+      },
+    });
   }
 
   destroy(): void {
     this.awareness?.off('change', this.onChange);
-    if (this.timer) clearTimeout(this.timer);
+    for (const b of this.base.values()) stopSpring(b.el);
   }
 }
 

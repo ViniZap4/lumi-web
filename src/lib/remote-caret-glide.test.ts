@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, afterAll } from 'vitest';
 import { EditorView, ViewPlugin, Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
-import { EditorState, StateEffect } from '@codemirror/state';
-import { planGlides, remoteCaretGlide, type CaretPos } from './remote-caret-glide.ts';
+import { ChangeSet, EditorState, StateEffect } from '@codemirror/state';
+import { mapEdits, planGlides, remoteCaretGlide, touchesEdit, type CaretPos } from './remote-caret-glide.ts';
 import { engine, setMotionLevel } from './motion.ts';
 
 const el = () => document.createElement('span');
@@ -24,6 +24,20 @@ describe('planGlides', () => {
       { key: 'dee', x: 5, y: 5, el: el() }, // new
     ];
     expect(planGlides(prev, next)).toEqual([]);
+  });
+});
+
+describe('edits since the last measure', () => {
+  it('a caret at or inside an edited range followed the edit; elsewhere it moved', () => {
+    // The peer typed "ab" at 10, then a third party deleted 0..2.
+    let e = mapEdits([], ChangeSet.of({ from: 10, insert: 'ab' }, 40));
+    expect(e).toEqual([[10, 12]]);
+    e = mapEdits(e, ChangeSet.of({ from: 0, to: 2 }, 42));
+    expect(e).toEqual([[8, 10], [0, 0]]);
+    expect(touchesEdit(10, e)).toBe(true); // right after what they typed
+    expect(touchesEdit(8, e)).toBe(true);
+    expect(touchesEdit(20, e)).toBe(false); // a pure move elsewhere
+    expect(touchesEdit(-1, e)).toBe(false);
   });
 });
 
@@ -67,15 +81,25 @@ function setup() {
   const parent = document.createElement('div');
   document.body.appendChild(parent);
   const view = new EditorView({ state: EditorState.create({ doc: 'abcdefghijklmnopqrstuvwxyz', extensions: [carets, remoteCaretGlide(awareness)] }), parent });
+  // jsdom has no layout: a document position sits at x = 10 px / char.
+  view.coordsAtPos = (pos: number) => ({ left: pos * 10, right: pos * 10, top: 0, bottom: 20 });
   const caret = () => view.contentDOM.querySelector<HTMLElement>('.cm-ySelectionCaret')!;
-  /** The peer moved: redraw (like y-remote-selections) then notify. */
-  const move = (to: number) => {
+  const measure = () => (view as unknown as { measure(): void }).measure();
+  /** The peer moved: redraw (like remote-presence) then notify. */
+  const move = (to: number, beforeMeasure?: () => void) => {
     peerPos = to;
     view.dispatch({ effects: redraw.of(to) });
     for (const fn of listeners) fn({ added: [], updated: [2], removed: [] });
-    (view as unknown as { measure(): void }).measure();
+    beforeMeasure?.();
+    measure();
   };
-  return { view, caret, move, parent };
+  /** A document change with no awareness event (peer or local typing). */
+  const edit = (from: number, insert: string) => {
+    if (peerPos >= from) peerPos += insert.length; // the caret follows the text
+    view.dispatch({ changes: { from, insert } });
+    measure();
+  };
+  return { view, caret, move, edit, parent };
 }
 
 const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
@@ -114,12 +138,64 @@ describe('remoteCaretGlide', () => {
     expect(c.style.transform).toMatch(/^translate3d\(-60(\.00)?px, 0(\.00)?px, 0\)/);
   });
 
-  it('typing never glides (a doc change makes the positions stale)', () => {
+  const tx = () => {
+    const m = /^translate3d\((-?[\d.]+)px/.exec(ctx!.caret().style.transform);
+    return m ? Math.round(Number(m[1])) : null;
+  };
+
+  it('the next move glides from where the last glide LANDED (regression: it restarted from the old origin)', () => {
     ctx = setup();
     ctx.move(2);
-    ctx.view.dispatch({ changes: { from: 0, insert: 'x' } });
+    ctx.move(8); // 20 → 80
+    expect(tx()).toBe(-60);
+    engine.tracks.clear(); // the glide landed
+    ctx.caret().style.removeProperty('transform');
+    ctx.move(4); // 80 → 40: starts at +40, not at 20 (-20)
+    expect(tx()).toBe(40);
+    ctx.move(6); // interrupted at once: still at 80 visually → 80 - 60
+    expect(tx()).toBe(20);
+  });
+
+  it('a re-created caret interrupted mid-glide starts from its in-flight spot, even once the engine dropped the detached node', () => {
+    ctx = setup();
+    ctx.move(2);
     ctx.move(8);
+    const old = ctx.caret();
+    // The spring engine forgets detached nodes on its next frame, which
+    // can run between the redraw and our measure.
+    ctx.move(4, () => engine.tracks.delete(old));
+    expect(ctx.caret()).not.toBe(old);
+    expect(tx()).toBe(-20); // visually at 20 (80 - 60) → new spot 40
+  });
+
+  it('typing never glides: the caret lands right at the edit', () => {
+    ctx = setup();
+    ctx.move(2);
+    ctx.edit(2, 'x'); // the peer types at its caret...
+    ctx.move(3); // ...and its cursor update follows
     expect(ctx.caret().style.transform).toBe('');
+    expect(ctx.caret().classList.contains('cm-ySelectionCaret-glide')).toBe(false);
+  });
+
+  it('a pure move right after typing still glides, from the spot the text carried the caret to', () => {
+    ctx = setup();
+    ctx.move(2);
+    ctx.edit(0, 'xy'); // text inserted before it: the caret now sits at 4 (x = 40)
+    ctx.move(9); // no wait: 40 → 90
+    expect(tx()).toBe(-50);
+  });
+
+  it('a doc change alone never measures (the typing path stays free of layout reads)', () => {
+    ctx = setup();
+    ctx.move(2);
+    let reads = 0;
+    const orig = ctx.view.requestMeasure.bind(ctx.view);
+    ctx.view.requestMeasure = ((r?: Parameters<typeof orig>[0]) => {
+      if (r && r.key !== undefined) reads++;
+      orig(r);
+    }) as typeof orig;
+    for (let i = 0; i < 5; i++) ctx.edit(i, 'a');
+    expect(reads).toBe(0);
   });
 
   it('Reduce Motion: no glide', () => {

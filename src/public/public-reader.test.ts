@@ -4,7 +4,7 @@
 // no token, no cookies, no Referer) even with a signed-in account on
 // this device; sanitised rendering; pt-BR refusals.
 
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import PublicReader from './PublicReader.svelte';
 import { parsePublicPath, publicNotePath, publicServer, getPublicBook, PublicError } from './public-api.ts';
@@ -57,6 +57,9 @@ describe('public reader', () => {
   it('fetches anonymously and renders the note through the sanitiser', async () => {
     cmp = mount(PublicReader, { target, props: { slug: 'blog', noteID: 'hello', server: S, fetchImpl: fakeFetch } });
     await settle();
+    // The reader waits for the lazy link-resolve chunk before it renders;
+    // a cold CI run can take longer than settle().
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="public-note"]')).not.toBeNull(), { timeout: 5000 });
     const art = target.querySelector('[data-testid="public-note"]')!;
     expect(art.textContent).toContain('Public text');
     expect(art.querySelector('strong')?.textContent).toBe('text');

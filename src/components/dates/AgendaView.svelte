@@ -188,7 +188,7 @@
   const rowIndex = (it: AgendaItem) => rows.indexOf(it);
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="ag" bind:this={root} tabindex="0" onkeydown={onkey} role="region" aria-label="Agenda" data-testid="agenda-view">
   <div class="ag-filters" role="toolbar" aria-label="Filtros">
     <div class="ui-seg" role="group" aria-label="Tipo">

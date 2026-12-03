@@ -42,7 +42,11 @@ export interface KeyLike {
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
+  shiftKey?: boolean;
 }
+
+/** Shift+arrows move the focused card like H/J/K/L (Reading and Edit). */
+const SHIFT_MOVE: Record<string, string> = { ArrowLeft: 'H', ArrowRight: 'L', ArrowDown: 'J', ArrowUp: 'K' };
 
 export function clampCursor(c: KanbanCursor, shape: readonly number[]): KanbanCursor {
   if (!shape.length) return { lane: 0, card: -1 };
@@ -64,7 +68,7 @@ export class KanbanKeys {
     const cur = clampCursor(cursor, shape);
     const lanes = shape.length;
     const n = lanes ? shape[cur.lane] : 0;
-    const k = e.key;
+    const k = e.shiftKey && SHIFT_MOVE[e.key] ? SHIFT_MOVE[e.key] : e.key;
 
     if (e.ctrlKey) {
       this.pending = null;

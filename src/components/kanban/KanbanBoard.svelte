@@ -21,7 +21,7 @@
   import { parseKanban, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
-  import { cardView, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
+  import { cardView, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed, animate, SPRING, springEase } from '../../lib/motion.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
@@ -94,6 +94,17 @@
   let filter = $state('');
   let filterOpen = $state(false);
   const needle = $derived(filter.trim().toLowerCase());
+  /** Toolbar "Vencendo" (due today … +7 days) / "Atrasados" (past due). */
+  let dueFilter = $state<'all' | 'soon' | 'overdue'>('all');
+  /** The board's cards on a calendar (lazy CalendarView). */
+  let calendarOn = $state(false);
+  function dueMatch(v: CardView, checked: boolean): boolean {
+    if (dueFilter === 'all') return true;
+    const d = v.meta.due;
+    if (!d || checked) return false;
+    const n = dayDiff(today, d);
+    return dueFilter === 'overdue' ? n < 0 : n >= 0 && n <= 7;
+  }
 
   /** The markdown a card shows: its text without the metadata tokens. */
   const shown = (v: CardView) => (v.rest ? `${v.title}\n${v.rest}` : v.title);
@@ -119,6 +130,7 @@
       cards: lane.cards.flatMap((card, ci) => {
         if (needle && !card.text.toLowerCase().includes(needle)) return [];
         const view = cardView(card.text, card.checked, today);
+        if (!dueMatch(view, card.checked)) return [];
         return [{ key: keys.cards[li][ci], card, view, html: html(shown(view)) }];
       }),
     }));
@@ -162,6 +174,10 @@
   // ---- operations -----------------------------------------------------------
   const reading = $derived(mode === 'read');
   const editable = $derived(doc.editable && !reading);
+  /** Card moves and checkbox toggles are explicit, undoable gestures:
+   *  allowed in Reading too (owner 2026-12-02; SPEC-PARTE2 §5). Text
+   *  edits, adds and deletes stay in Edit. */
+  const movable = $derived(doc.editable);
   const lockedMsg = $derived(reading ? 'Leitura — aperte e para editar' : 'Somente leitura');
   let notice = $state<string | null>(null);
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,8 +188,8 @@
   }
 
   /** Plan against the CURRENT text and apply in one transaction. */
-  function exec(build: (b: KanbanBoard) => KanbanOp | null): KanbanBoard | null {
-    if (!editable) {
+  function exec(build: (b: KanbanBoard) => KanbanOp | null, gesture = false): KanbanBoard | null {
+    if (!(gesture ? movable : editable)) {
       flash(lockedMsg);
       return null;
     }
@@ -204,7 +220,7 @@
     focusKey = k;
   }
 
-  const filtering = $derived(needle !== '');
+  const filtering = $derived(needle !== '' || dueFilter !== 'all');
   function needsNoFilter(): boolean {
     if (filtering) flash('Limpe o filtro (Esc) para reordenar ou adicionar');
     return !filtering;
@@ -217,7 +233,7 @@
     exec((b) => {
       const c = findByKey(b, key);
       return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane, toIndex } : null;
-    });
+    }, true);
     focusKey = key;
     cursor = { lane: toLane, card: toIndex };
   }
@@ -226,7 +242,7 @@
     exec((b) => {
       const c = findByKey(b, vm.key);
       return c ? { type: 'toggleCard', lane: c.lane, card: c.index } : null;
-    });
+    }, true);
     // The raw (and so the key) changed: refocus by position.
     focusAfter(vm.card.lane, vm.card.index);
   }
@@ -239,6 +255,39 @@
     });
     focusKey = null;
     cursor = pos;
+  }
+
+  // ---- "Calendário": the board's cards on a calendar (lazy) ----------------------
+  let Cal = $state<Component<any> | null>(null);
+  let calMod = $state.raw<typeof import('../../lib/kanban/board-calendar.ts') | null>(null);
+  // svelte-ignore state_referenced_locally
+  let calAnchor = $state(today);
+  let calMode = $state<'month' | 'week'>('month');
+  function toggleCalendar(): void {
+    calendarOn = !calendarOn;
+    if (calendarOn && !Cal)
+      void Promise.all([import('../dates/CalendarView.svelte'), import('../../lib/kanban/board-calendar.ts')]).then(([c, m]) => {
+        calMod = m;
+        Cal = c.default as Component<any>;
+      });
+  }
+  const calItems = $derived(Cal && calMod && calendarOn ? calMod.boardItems(text, title) : []);
+  /** Drag on the calendar = date.set on the card (a move gesture). */
+  function calMove(it: { addr?: Record<string, unknown>; time?: string }, date: string, time?: string): void {
+    if (!movable) return flash(lockedMsg);
+    const edits = calMod?.planReschedule(doc.read(), it.addr ?? {}, date, time) ?? [];
+    if (edits.length) doc.apply(edits);
+  }
+  function calOpen(it: { line?: number }): void {
+    calendarOn = false;
+    const b = board;
+    for (const l of b.lanes) {
+      const c = l.cards.find((x) => b.text.slice(0, x.start).split('\n').length === it.line);
+      if (c) {
+        void tick().then(() => setCursor({ lane: l.index, card: lanesVM[l.index].cards.findIndex((v) => v.card.start === c.start) }));
+        return;
+      }
+    }
   }
 
   // ---- card detail panel (lazy) -----------------------------------------------
@@ -287,7 +336,11 @@
   }
   const detailHandlers = {
     onedit: (t: string) => detailOp((c) => ({ type: 'editCard', lane: c.lane, card: c.index, text: t })),
-    onmeta: (m: MetaArgs) => detailOp((c) => ({ type: 'setMeta', lane: c.lane, card: c.index, ...m })),
+    onmeta: (m: MetaArgs) => {
+      const { dates, ...rest } = m;
+      if (rest.set || rest.tags || rest.assignees) detailOp((c) => ({ type: 'setMeta', lane: c.lane, card: c.index, ...rest }));
+      for (const [field, value] of Object.entries(dates ?? {})) detailOp((c) => ({ type: 'setDate', lane: c.lane, card: c.index, field, value: value ?? null }));
+    },
     ontoggle: () => detailOp((c) => ({ type: 'toggleCard', lane: c.lane, card: c.index })),
     onarchive: () => {
       detailOp((c) => ({ type: 'archiveCard', lane: c.lane, card: c.index }));
@@ -561,8 +614,10 @@
       if (keys.pending || had) e.preventDefault();
       return;
     }
-    // Reading owns navigation only; K, x, H/L… reach the shell (hover card, hints).
-    if (reading && a.kind !== 'cursor' && a.kind !== 'filter' && a.kind !== 'escape') return;
+    // Reading: navigation, card moves (H/L/J, Shift+arrows) and x / gt
+    // toggles; K stays the hover card there, the rest reaches the shell.
+    if (reading && e.key === 'K') return;
+    if (reading && a.kind !== 'cursor' && a.kind !== 'filter' && a.kind !== 'escape' && a.kind !== 'moveCard' && a.kind !== 'toggle') return;
     const vm = lanesVM[cur.lane]?.cards[cur.card];
     switch (a.kind) {
       case 'cursor':
@@ -586,8 +641,8 @@
         if (vm) openDetail(vm, 'due');
         break;
       case 'toggle':
-        if (vm && editable) toggle(vm);
-        else if (!editable) flash(lockedMsg);
+        if (vm && movable) toggle(vm);
+        else if (!movable) flash(lockedMsg);
         break;
       case 'delete':
         if (vm && editable) confirmKey = vm.key;
@@ -726,8 +781,7 @@
     e.preventDefault();
     root?.focus({ preventScroll: true });
     setCursor({ lane, card: index });
-    if (reading) return;
-    listen({ kind: 'card', key: vm.key, lane, index, x0: e.clientX, y0: e.clientY, el: e.currentTarget as HTMLElement, html: vm.html, pointerId: e.pointerId, canDrag: editable && !filtering, vm });
+    listen({ kind: 'card', key: vm.key, lane, index, x0: e.clientX, y0: e.clientY, el: e.currentTarget as HTMLElement, html: vm.html, pointerId: e.pointerId, canDrag: movable && !filtering, vm });
   }
   function onLanePointerDown(e: PointerEvent, l: LaneVM, lane: number): void {
     if (e.button !== 0 || editing || isInteractive(e.target)) return;
@@ -909,7 +963,7 @@
         exec((b) => {
           const c = findByKey(b, d.key);
           return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane: at.lane, toIndex: at.index } : null;
-        });
+        }, true);
       }
       focusKey = d.key;
       cursor = { lane: at.lane, card: at.index };
@@ -1013,6 +1067,11 @@
       {:else}
         <button class="ui-btn ghost sm" type="button" onclick={() => { filterOpen = true; void tick().then(() => filterInput?.focus()); }} title="Filtrar (/)">Filtrar</button>
       {/if}
+      <div class="ui-seg kb-due" role="group" aria-label="Prazo" data-testid="kanban-due-filter">
+        <button type="button" aria-pressed={dueFilter === 'soon'} onclick={() => (dueFilter = dueFilter === 'soon' ? 'all' : 'soon')} title="Prazo hoje ou nos próximos 7 dias">Vencendo</button>
+        <button type="button" aria-pressed={dueFilter === 'overdue'} onclick={() => (dueFilter = dueFilter === 'overdue' ? 'all' : 'overdue')} title="Prazo vencido e não concluído">Atrasados</button>
+      </div>
+      <button class="ui-btn ghost sm" type="button" aria-pressed={calendarOn} onclick={toggleCalendar} title="Os cartões deste quadro num calendário" data-testid="kanban-calendar-toggle">Calendário</button>
       {#if onmode}
         <div class="ui-seg" role="group" aria-label="Mode" data-testid="board-mode">
           <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title="Leitura: navegar e seguir links, sem alterar (Esc)">Reading</button>
@@ -1029,7 +1088,16 @@
     </div>
   </header>
 
-  <div class="kb-scroll" bind:this={scroller}>
+  {#if calendarOn}
+    <div class="kb-cal" data-testid="kanban-calendar">
+      {#if Cal}
+        <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week') => (calMode = m)} onmove={calMove} onopen={calOpen} />
+      {:else}
+        <p class="kb-empty">Carregando o calendário…</p>
+      {/if}
+    </div>
+  {/if}
+  <div class="kb-scroll" bind:this={scroller} hidden={calendarOn}>
     <div class="kb-lanes">
       {#each displayLanes as l (l.key)}
         {@const laneIdx = l.lane.index}
@@ -1133,7 +1201,7 @@
                         type="button"
                         role="checkbox"
                         aria-checked={vm.card.checked}
-                        disabled={!editable}
+                        disabled={!movable}
                         aria-label={vm.card.checked ? 'Reabrir cartão' : 'Concluir cartão'}
                         title={vm.card.checked ? 'Reabrir (x)' : 'Concluir (x)'}
                         onclick={() => toggle(vm)}
@@ -1240,6 +1308,8 @@
     background: var(--color-background);
     position: relative;
   }
+  .kb-cal { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  .kb-due button { font-size: var(--text-xs); }
   .kb.dragging, .kb.dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
   .kb:focus-visible .kb-card.focused { box-shadow: 0 0 0 2px var(--ring); }
   .kb-bar {

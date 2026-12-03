@@ -145,7 +145,7 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="cal" bind:this={root} tabindex="0" onkeydown={onkey} role="region" aria-label="Calendário" data-testid="calendar-view" data-mode={mode}>
   <div class="cal-bar">
     <button type="button" class="ui-btn ghost sm icon" onclick={() => shift(-1, mode === 'month' ? 'month' : 'week')} aria-label="Anterior" title="Anterior ([)">‹</button>

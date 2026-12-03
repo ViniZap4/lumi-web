@@ -103,8 +103,8 @@
   <div class="ds" bind:this={panel} role="dialog" aria-modal="true" aria-label={view === 'agenda' ? 'Agenda' : 'Calendário'} tabindex="-1" onkeydown={onkey} data-testid="dates-sheet">
     <header class="ds-head">
       <div class="ui-seg" role="tablist" aria-label="Datas">
-        <button type="button" role="tab" aria-selected={view === 'agenda'} aria-pressed={view === 'agenda'} onclick={() => onview('agenda')} title="Agenda (Space d a)">Agenda</button>
-        <button type="button" role="tab" aria-selected={view === 'calendar'} aria-pressed={view === 'calendar'} onclick={() => onview('calendar')} title="Calendário (Space d c)">Calendário</button>
+        <button type="button" role="tab" aria-selected={view === 'agenda'} class:active={view === 'agenda'} onclick={() => onview('agenda')} title="Agenda (Space d a)">Agenda</button>
+        <button type="button" role="tab" aria-selected={view === 'calendar'} class:active={view === 'calendar'} onclick={() => onview('calendar')} title="Calendário (Space d c)">Calendário</button>
       </div>
       <span class="ds-hint">{view === 'agenda' ? 'j/k · x conclui · r reagenda · ⏎ abre · v ao lado' : 'h/j/k/l · [ ] · t hoje · m/w · ⏎ nota do dia'}</span>
       <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>

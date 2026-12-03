@@ -7,7 +7,8 @@
   // Lazy chunk: loaded the first time a card opens.
   import { tick } from 'svelte';
   import type { CardView, MetaArgs } from '../../lib/kanban/card-view.ts';
-  import { subtasks, toggleSubtask, addSubtask, withTitle, withRest, dueLabel } from '../../lib/kanban/card-view.ts';
+  import { subtasks, toggleSubtask, addSubtask, withTitle, withRest, dueLabel, recurLabel } from '../../lib/kanban/card-view.ts';
+  import { askNotifyOnFirstReminder } from '../../lib/dates/notify.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed } from '../../lib/motion.ts';
 
@@ -101,6 +102,22 @@
     }
     if ((val || null) !== (meta[k] ?? null)) onmeta({ set: { [k]: val || null } });
   }
+  // ---- dates (SPEC-DATES): recurrence and reminder ------------------------------
+  const RECUR = ['every day', 'every weekday', 'every week', 'every 2 weeks', 'every month', 'every year'];
+  const recurChoices = $derived(view.dates.recurrence && !RECUR.includes(view.dates.recurrence) ? [view.dates.recurrence, ...RECUR] : RECUR);
+  function setRecur(v: string): void {
+    const val = v || null;
+    if (val !== (view.dates.recurrence ?? null)) onmeta({ dates: { recurrence: val } });
+  }
+  const remindDate = $derived(view.dates.remind?.slice(0, 10) ?? '');
+  const remindTime = $derived(view.dates.remind && view.dates.remind.length >= 16 ? view.dates.remind.slice(11) : '');
+  function setRemind(date: string, time: string): void {
+    const val = date ? (time ? `${date} ${time}` : date) : null;
+    if (val === (view.dates.remind ?? null)) return;
+    if (val && !view.dates.remind) void askNotifyOnFirstReminder();
+    onmeta({ dates: { remind: val } });
+  }
+
   function setPriority(p: string | null): void {
     if (p !== (meta.priority ?? null)) onmeta({ set: { priority: p } });
   }
@@ -247,6 +264,24 @@
         <input type="time" value={meta.time ?? ''} disabled={!editable} onchange={(e) => setField('time', e.currentTarget.value)} aria-label="Hora" />
       </span>
     </label>
+    <label class="kbd-f">
+      <span>Repetir</span>
+      <span class="kbd-inline">
+        <select value={view.dates.recurrence ?? ''} disabled={!editable} onchange={(e) => setRecur(e.currentTarget.value)} aria-label="Repetir" data-testid="kanban-detail-recur">
+          <option value="">Não repete</option>
+          {#each recurChoices as r (r)}<option value={r}>{recurLabel(r)}</option>{/each}
+        </select>
+        {#if view.dates.recurrence && !meta.due}<small>precisa de um prazo</small>{/if}
+      </span>
+    </label>
+    <div class="kbd-f">
+      <span>Lembrete</span>
+      <span class="kbd-inline">
+        <input type="date" value={remindDate} disabled={!editable} onchange={(e) => setRemind(e.currentTarget.value, remindTime || (meta.time ?? ''))} aria-label="Data do lembrete" data-testid="kanban-detail-remind" />
+        <input type="time" value={remindTime} disabled={!editable || !remindDate} onchange={(e) => setRemind(remindDate, e.currentTarget.value)} aria-label="Hora do lembrete" />
+        {#if view.dates.remind && editable}<button type="button" class="ui-btn ghost sm icon" onclick={() => setRemind('', '')} aria-label="Remover lembrete" title="Remover lembrete">×</button>{/if}
+      </span>
+    </div>
     <div class="kbd-f">
       <span>Prioridade</span>
       <div class="ui-seg kbd-prio" role="group" aria-label="Prioridade">
@@ -405,7 +440,7 @@
   .kbd-f > span:first-child { color: var(--ink-3); font-size: var(--text-xs); }
   .kbd-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .kbd-inline small { color: var(--ink-3); }
-  .kbd input:not([type='checkbox']) {
+  .kbd input:not([type='checkbox']), .kbd select {
     height: 28px;
     padding: 0 8px;
     border-radius: var(--radius-sm);
@@ -417,7 +452,7 @@
     color-scheme: inherit;
     min-width: 0;
   }
-  .kbd input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
+  .kbd input:focus, .kbd select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
   .kbd-est { width: 80px; }
   .kbd-prio button { display: inline-flex; align-items: center; gap: 4px; }
   .flag { width: 7px; height: 9px; clip-path: polygon(0 0, 100% 25%, 0 55%); background: currentColor; }

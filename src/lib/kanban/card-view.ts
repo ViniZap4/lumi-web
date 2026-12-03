@@ -8,8 +8,9 @@
 // `chips` as small elements; the detail panel edits through card ops.
 
 import { parseTokens, metaOf, type CardMeta, type Token } from '../ops/tokens.ts';
+import { datesOf, parseDateTokens, parseRecurrence } from '../ops/dates.ts';
 
-export type ChipKind = 'due' | 'priority' | 'tag' | 'assignee' | 'est';
+export type ChipKind = 'due' | 'priority' | 'tag' | 'assignee' | 'est' | 'remind' | 'recur' | 'scheduled' | 'start';
 export type ChipTone = 'overdue' | 'soon' | 'done' | null;
 
 export interface Chip {
@@ -26,6 +27,8 @@ export interface Chip {
 /** card.setMeta args from the detail panel (null unsets). */
 export interface MetaArgs {
   set?: Partial<Record<'due' | 'time' | 'priority' | 'est', string | number | null>>;
+  /** `date.set` fields (SPEC-DATES): reminder and recurrence. */
+  dates?: Partial<Record<'remind' | 'recurrence' | 'scheduled' | 'start', string | null>>;
   tags?: { add?: string[]; remove?: string[] };
   assignees?: { add?: string[]; remove?: string[] };
 }
@@ -37,6 +40,8 @@ export interface CardView {
   rest: string;
   chips: Chip[];
   meta: CardMeta;
+  /** SPEC-DATES fields of the first line (reminder, recurrence, …). */
+  dates: { remind?: string; recurrence?: string; scheduled?: string; start?: string };
   /** The first line's token substrings in order (title edits keep them). */
   tokens: string[];
 }
@@ -85,12 +90,28 @@ function pts(n: number): string {
   return n === 1 ? `${s} pt` : `${s} pts`;
 }
 
+/** A recurrence rule in pt-BR ("toda semana", "a cada 2 dias", "seg, sex"). */
+export function recurLabel(rule: string): string {
+  const r = parseRecurrence(rule);
+  if (!r) return rule;
+  const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  let s: string;
+  if (r.weekdays.length) s = r.weekdays.length === 5 && !r.weekdays.includes(0) && !r.weekdays.includes(6) ? 'dias úteis' : r.weekdays.map((w) => WD[w]).join(', ');
+  else {
+    const one: Record<string, string> = { day: 'todo dia', week: 'toda semana', month: 'todo mês', year: 'todo ano' };
+    const many: Record<string, string> = { day: 'dias', week: 'semanas', month: 'meses', year: 'anos' };
+    s = r.every === 1 ? one[r.unit] : `a cada ${r.every} ${many[r.unit]}`;
+  }
+  return r.whenDone ? `${s}, ao concluir` : s;
+}
+
 /** Removes token ranges from a line, collapsing the blanks they leave. */
-function strip(line: string, toks: readonly Token[]): string {
+function strip(line: string, toks: readonly { start: number; end: number }[]): string {
   let out = '';
   let i = 0;
   for (const t of toks) {
-    out += line.slice(i, t.start);
+    if (t.end <= i) continue;
+    out += line.slice(i, Math.max(i, t.start));
     i = t.end;
   }
   out += line.slice(i);
@@ -108,13 +129,32 @@ export function cardView(text: string, checked: boolean, today: string): CardVie
   const nl = text.indexOf('\n');
   const first = nl < 0 ? text : text.slice(0, nl);
   const rest = nl < 0 ? '' : text.slice(nl + 1);
-  const toks = parseTokens(first).filter((t) => HIDDEN.has(t.field));
+  const metaToks: { start: number; end: number; field: string }[] = parseTokens(first).filter((t) => HIDDEN.has(t.field));
+  // SPEC-DATES tokens (reminder, recurrence, ⏳/🛫, priority emoji…) leave the title too.
+  const dateToks = parseDateTokens(first);
+  const toks = [...metaToks, ...dateToks.filter((d) => !metaToks.some((t) => t.start < d.end && d.start < t.end))].sort((a, b) => a.start - b.start);
   const meta = metaOf(first);
+  const dl = datesOf(first);
+  if (!meta.due && dl.due) meta.due = dl.due;
+  if (!meta.priority && dl.priority) meta.priority = dl.priority;
+  const dates: CardView['dates'] = {};
+  if (dl.remind) dates.remind = dl.remind;
+  if (dl.recurrence) dates.recurrence = dl.recurrence;
+  if (dl.scheduled) dates.scheduled = dl.scheduled;
+  if (dl.start) dates.start = dl.start;
   const chips: Chip[] = [];
   if (meta.due) {
     const when = dueLabel(today, meta.due) + (meta.time ? ` · ${meta.time}` : '');
     chips.push({ kind: 'due', label: when, value: meta.due, tone: dueTone(today, meta.due, checked), title: `Prazo: ${meta.due}${meta.time ? ' ' + meta.time : ''}` });
   }
+  if (dates.scheduled) chips.push({ kind: 'scheduled', label: '⏳ ' + dueLabel(today, dates.scheduled), value: dates.scheduled, tone: null, title: `Agendado: ${dates.scheduled}` });
+  if (dates.start) chips.push({ kind: 'start', label: '🛫 ' + dueLabel(today, dates.start), value: dates.start, tone: null, title: `Início: ${dates.start}` });
+  if (dates.remind) {
+    const t = dates.remind.length >= 16 ? dates.remind.slice(11) : '09:00';
+    const d = dates.remind.slice(0, 10);
+    chips.push({ kind: 'remind', label: `🔔 ${d === meta.due ? t : dueLabel(today, d) + ' ' + t}`, value: dates.remind, tone: null, title: `Lembrete: ${dates.remind}` });
+  }
+  if (dates.recurrence) chips.push({ kind: 'recur', label: '🔁 ' + recurLabel(dates.recurrence), value: dates.recurrence, tone: null, title: `Repete: ${dates.recurrence}` });
   if (meta.priority) {
     const n = meta.priority.slice(1);
     chips.push({ kind: 'priority', label: `P${n}`, value: meta.priority, tone: null, title: `Prioridade ${n}` });
@@ -127,6 +167,7 @@ export function cardView(text: string, checked: boolean, today: string): CardVie
     rest,
     chips,
     meta,
+    dates,
     tokens: toks.filter((t) => t.field !== 'id').map((t) => first.slice(t.start, t.end)),
   };
 }

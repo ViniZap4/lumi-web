@@ -28,6 +28,8 @@ export type KanbanOp =
   /** `card.setMeta` (SPEC-OPS §5.4): null unsets a field. */
   | { type: 'setMeta'; lane: number; card: number; set?: Partial<Record<'due' | 'time' | 'priority' | 'est', string | number | null>>; tags?: { add?: string[]; remove?: string[] }; assignees?: { add?: string[]; remove?: string[] } }
   | { type: 'archiveCard'; lane: number; card: number }
+  /** `date.set` (SPEC-DATES §3.1): due, time, remind, recurrence…; null clears. */
+  | { type: 'setDate'; lane: number; card: number; field: string; value: string | null }
   /** `toIndex` counts positions in the target lane with the card removed. */
   | { type: 'moveCard'; lane: number; card: number; toLane: number; toIndex: number }
   | { type: 'addLane'; index: number; title: string }
@@ -79,6 +81,10 @@ export function kanbanOpCall(text: string, op: KanbanOp): KanbanOpCall | null {
       if (op.tags) args.tags = op.tags;
       if (op.assignees) args.assignees = op.assignees;
       return { op: 'card.setMeta', args };
+    }
+    case 'setDate': {
+      const card = cardRef(op.lane, op.card);
+      return card ? { op: 'date.set', args: { target: card, field: op.field, value: op.value } } : null;
     }
     case 'archiveCard': {
       const card = cardRef(op.lane, op.card);

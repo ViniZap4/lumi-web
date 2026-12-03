@@ -276,20 +276,38 @@ describe('Reading | Edit modes', () => {
     expect(source).toBe(1);
   });
 
-  it('board Reading: j/k move the cursor, nothing writes (no toggles, moves, deletes)', async () => {
+  it('board Reading: j/k move the cursor; text edits, adds and deletes never write', async () => {
     const { doc, calls, root, modes, undos } = await mountIn(KanbanBoard, BOARD, 'kanban-board');
     key(root, 'j');
     await settle();
     expect(root.querySelector('.kb-card.focused')?.textContent).toContain('beta');
-    for (const k of ['J', 'K', 'H', 'L', 'x', 'a', 'o', 'O', 'A', 'd', 'd', 'y', 'r', '<', '>', 'u', 'Enter']) key(root, k);
+    for (const k of ['a', 'o', 'O', 'A', 'd', 'd', 'y', 'r', '<', '>', 'u', 'Enter']) key(root, k);
     key(root, 'r', { ctrlKey: true });
-    root.querySelector<HTMLInputElement>('.kb-check')!.click();
     dbl(root.querySelector('.kb-card')!);
     await settle();
     expect(calls).toHaveLength(0);
     expect(undos()).toBe(0);
     expect(doc.read()).toBe(BOARD);
     expect(root.querySelector('textarea')).toBeNull();
+    expect(modes).toEqual([]);
+    // K stays the hover card in Reading (reaches the shell).
+    expect(key(root, 'K').defaultPrevented).toBe(false);
+  });
+
+  it('board Reading: card moves and the checkbox are explicit gestures (owner 2026-12-02)', async () => {
+    const { doc, calls, root, modes } = await mountIn(KanbanBoard, BOARD, 'kanban-board');
+    key(root, 'J');
+    await settle();
+    expect(calls.length).toBe(1);
+    expect(doc.read()).not.toBe(BOARD);
+    const moved = doc.read();
+    key(root, 'x');
+    await settle();
+    expect(calls.length).toBe(2);
+    expect(doc.read()).not.toBe(moved);
+    root.querySelector<HTMLElement>('.kb-check')!.click();
+    await settle();
+    expect(calls.length).toBe(3);
     expect(modes).toEqual([]);
   });
 

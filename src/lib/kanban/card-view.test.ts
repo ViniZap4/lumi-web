@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { cardView, dueLabel, dueTone, initials, withTitle, withRest, subtasks, toggleSubtask, addSubtask } from './card-view.ts';
 import { runOp } from '../ops/run.ts';
 import { liveCardAddr } from '../ops/board.ts';
+import { kanbanOpCall } from './kanban-edits.ts';
 
 const TODAY = '2026-12-02';
 
@@ -91,5 +92,26 @@ describe('detail panel ops (kanban-edits adapter)', () => {
     expect(applyTextEdits(text, e2)).toBe('## A\n\n- [ ] Tarefa\n- [ ] Outra\n\n## B\n\n');
     const e3 = planKanban(b, { type: 'archiveCard', lane: 0, card: 1 });
     expect(applyTextEdits(text, e3)).toContain('## Archive\n\n- [ ] Outra\n');
+  });
+});
+
+describe('card view: SPEC-DATES tokens', () => {
+  it('lifts reminders, recurrence and scheduled dates into chips', () => {
+    const v = cardView('Backup @{2026-12-04} (@2026-12-04 08:30) 🔁 every week ⏳ 2026-12-03 🔼', false, '2026-12-02');
+    expect(v.title).toBe('Backup');
+    const kinds = v.chips.map((c) => c.kind);
+    expect(kinds).toEqual(['due', 'scheduled', 'remind', 'recur', 'priority']);
+    expect(v.chips.find((c) => c.kind === 'remind')!.label).toBe('🔔 08:30');
+    expect(v.chips.find((c) => c.kind === 'recur')!.label).toBe('🔁 toda semana');
+    expect(v.dates.recurrence).toBe('every week');
+    // a title edit keeps every token
+    expect(withTitle(v, 'Backup do NAS')).toBe('Backup do NAS @{2026-12-04} (@2026-12-04 08:30) 🔁 every week ⏳ 2026-12-03 🔼');
+  });
+  it('plans date.set through the board adapter', () => {
+    const text = '## A\n\n- [ ] x @{2026-12-04}\n';
+    const call = kanbanOpCall(text, { type: 'setDate', lane: 0, card: 0, field: 'recurrence', value: 'every day' });
+    expect(call?.op).toBe('date.set');
+    const r = runOp('date.set', text, call!.args, { kind: 'board' });
+    expect(r.ok && r.out.edits[0].insert).toBe(' 🔁 every day');
   });
 });

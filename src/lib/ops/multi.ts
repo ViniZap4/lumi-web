@@ -30,6 +30,7 @@ import { findFrontmatter, planMetaInline, readFrontmatter, validateMetaPatch, wi
 import { metaOf, parseTokens, type CardMeta } from './tokens.ts';
 import { autoSides, buildCanvasText, buildNode, canvasSides, decodeNodeSpec, roundJS, validateNodeSpec, CANVAS_GAP, type CNode, type JVal } from './canvas.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
+import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, planNoteMove } from './links.ts';
 
 export type MultiPlanner = (inp: Required<MultiIn>, raw: unknown, ctx: PlanCtx) => { steps: RawStep[]; result: unknown };
 
@@ -133,6 +134,7 @@ const planNoteCreate: MultiPlanner = (inp, raw, ctx) => {
   const text = argStr(a, 'text');
   const meta = a.meta == null ? null : (a.meta as Record<string, unknown>);
   if (meta != null && (typeof meta !== 'object' || Array.isArray(meta))) throw errf(ErrInvalidArgs, 'args: meta must be an object');
+  if (trimSpace(path).toLowerCase().endsWith('.canvas')) throw errf(ErrInvalidArgs, `note.create makes markdown notes; use canvas.create for "${path}"`);
   const p = cleanPath(path, '.md');
   if (exists(inp, p)) throw errf(ErrConflict, `${p} exists`);
   if (meta && Object.keys(meta).length) validateMetaPatch({ set: meta });
@@ -531,6 +533,15 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** The card's link to the promoted note in ctx.link_style. */
+function promoteLink(inp: Required<MultiIn>, ctx: PlanCtx, board: string, np: string, title: string): string {
+  if (ctx.linkStyle === LinkStyleWiki) {
+    const t = new LinkIndex([...linkFiles(inp), np]).shortestWikiTarget(board, np);
+    if (t != null) return '[[' + t + ']]';
+  }
+  return markdownLink(board, np, title, '', false);
+}
+
 const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   const a = argsObj(raw, ['board', 'card', 'title', 'folder', 'key']);
   const board = argStr(a, 'board');
@@ -602,7 +613,8 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
     id = B.c.nextBlockID();
     ctx.idn = B.c.idn;
   }
-  let repl = '[[' + name + ']]';
+  const link = promoteLink(inp, ctx, board, np, title);
+  let repl = link;
   if (kept.length) repl += ' ' + kept.join(' ');
   repl += ' ^' + id;
   const es: Edit[] = [];
@@ -612,7 +624,7 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   const lane = b.lanes[c.lane].title;
   return {
     steps,
-    result: { note: np, link: '[[' + name + ']]', card: { id, ...(lane ? { lane } : {}), h: hash(b.text.slice(c.start, c.textStart) + repl), i: c.index } },
+    result: { note: np, link, card: { id, ...(lane ? { lane } : {}), h: hash(b.text.slice(c.start, c.textStart) + repl), i: c.index } },
   };
 };
 
@@ -621,6 +633,8 @@ export const multiPlanners: Record<string, MultiPlanner> = {
   'board.create': planBoardCreate,
   'canvas.create': planCanvasCreate,
   'card.promote': planCardPromote,
+  'note.move': (inp, raw, ctx) => planNoteMove(inp, raw, ctx, kindOfPath),
+  'links.convert': planLinksConvert,
   'sprint.create': planSprintCreate,
   'sprint.plan': planSprintPlan,
   'sprint.close': planSprintClose,

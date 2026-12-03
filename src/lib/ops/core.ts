@@ -96,6 +96,8 @@ export interface Ctx {
   seed?: string;
   stamp?: boolean | null;
   path?: string;
+  /** How planners write links (card.promote): markdown (default) | wiki. */
+  link_style?: string;
 }
 
 /** Ctx plus the id counter of one plan (Go's unexported `idn`). */
@@ -107,6 +109,7 @@ export class PlanCtx {
   seed: string;
   stampArg: boolean | null;
   path: string;
+  linkStyle: string;
   idn = 0;
 
   constructor(c: Ctx = {}) {
@@ -117,6 +120,7 @@ export class PlanCtx {
     this.seed = c.seed ?? '';
     this.stampArg = c.stamp ?? null;
     this.path = c.path ?? '';
+    this.linkStyle = c.link_style ?? '';
   }
 
   /** A value copy (Go `c := *ctx`), the id counter included. */

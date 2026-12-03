@@ -37,6 +37,8 @@ export interface MultiIn {
 export interface Step {
   note: string;
   create?: boolean;
+  /** note.move: the file is renamed to this path; the edits apply to its text. */
+  move_to?: string;
   kind?: string;
   edits: Edit[];
   inverse: Edit[];
@@ -53,6 +55,7 @@ export interface MultiOutput {
 export interface RawStep {
   note: string;
   create?: boolean;
+  moveTo?: string;
   kind?: string;
   /** The text the edits apply to ("" for a create). */
   text: string;

@@ -118,7 +118,10 @@ export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromP
  * are cut before decoding.
  */
 export function resolveMarkdownHref<T extends PathItem>(items: readonly T[], fromPath: string, href: string, opts: ResolveOpts = {}): T | null {
-  const h = (href ?? '').trim().replace(/^<|>$/g, '').replace(/[?#].*$/, '');
+  let h = (href ?? '').trim();
+  if (h.startsWith('<') && h.endsWith('>')) h = h.slice(1, -1);
+  // CommonMark backslash escapes (`<a\>b.md>`), then the fragment / query.
+  h = h.replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/[?#].*$/, '');
   if (!h) return null;
   const dec = decodeTarget(h);
   const exact = { ...opts, exact: true };

@@ -51,18 +51,19 @@ export function relativePath(from: string, to: string): string {
   return [...Array<string>(fromDir.length - i).fill('..'), ...toParts.slice(i)].join('/');
 }
 
-/** A markdown destination: `#`/`?` in the path and `<`/`>` anywhere are
- *  percent-encoded; `<…>` when it holds whitespace or a paren. */
+/** A markdown destination (vectors/links README "Generation"): nothing
+ *  percent-encoded; `<…>` when it holds a space, a paren, `<`, `>` or a
+ *  tab (then `\ < >` are backslash-escaped), else bare (`\` doubled). */
 export function markdownDestination(path: string, fragment?: string): string {
-  let d = path.replace(/[#?<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-  const f = (fragment ?? '').trim();
-  if (f) d += '#' + f.replace(/[<>\n]/g, (c) => (c === '\n' ? ' ' : '%' + c.charCodeAt(0).toString(16).toUpperCase()));
-  return /[\s()]/.test(d) ? `<${d}>` : d;
+  const f = (fragment ?? '').trim().replace(/[\r\n]+/g, ' ');
+  const d = path + (f ? '#' + f : '');
+  if (/[ ()<>\t]/.test(d) || d === '') return '<' + d.replace(/[\\<>]/g, (c) => '\\' + c) + '>';
+  return d.replaceAll('\\', '\\\\');
 }
 
 /** Escape link text so `]`/`[`/`\` cannot end the label early. */
 export function escapeLabel(s: string): string {
-  return s.replace(/[\\[\]]/g, '\\$&').replace(/\n/g, ' ');
+  return s.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]/g, ' ');
 }
 
 /** Heading text of a fragment (the last level of `A#B`); '' for `^id`. */

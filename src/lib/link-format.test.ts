@@ -34,8 +34,10 @@ describe('markdown link form (links contract §2)', () => {
     expect(markdownNoteLink('Projetos/x.md', BOOK[5], { fragment: 'A#B', alias: 'veja' })).toBe('[veja](plano.md#A#B)');
     expect(linkLabel(BOOK[3])).toBe('Blocos reutilizáveis');
   });
-  it('escapes # ? < > in the path and ] in the label', () => {
-    expect(markdownDestination('a/C# notes?.md')).toBe('<a/C%23 notes%3F.md>');
+  it('nothing percent-encoded; <…> escapes \\ < >; ] escaped in the label', () => {
+    expect(markdownDestination('a/a<b>.md')).toBe('<a/a\\<b\\>.md>');
+    expect(markdownDestination('a/x.md', 'Título')).toBe('a/x.md#Título');
+    expect(findNoteByHref([n('a/a<b>.md')], '', '<a/a\\<b\\>.md>')?.path).toBe('a/a<b>.md');
     expect(markdownNoteLink('', n('x.md', 'a [b]'))).toBe('[a \\[b\\]](x.md)');
   });
   it('round-trips through the markdown resolver and fragment router', () => {
@@ -91,5 +93,21 @@ describe('ambiguous wikilinks (links contract §1)', () => {
     // An explicit path is never ambiguous; neither is a unique name.
     expect(classifyLink(BOOK, 'Comece aqui.md', 'Projetos/plano', true)).not.toHaveProperty('ambiguous');
     expect(classifyLink(BOOK, 'Comece aqui.md', 'Texto e citações', true)).not.toHaveProperty('ambiguous');
+  });
+});
+
+describe('the editor and the planners write the same link', () => {
+  it('link-format.ts ≡ ops/links.ts (markdownLink, shortest wiki)', async () => {
+    const ops = await import('./ops/links.ts');
+    const ix = new ops.LinkIndex(BOOK.map((x) => x.path));
+    for (const from of ['Comece aqui.md', 'Formatação/Alinhamento e mídia.md', 'Projetos/x.md']) {
+      for (const to of BOOK) {
+        for (const frag of ['', 'Título com espaço', '^id', 'A(b)']) {
+          const label = linkLabel(to, { fragment: frag });
+          expect(markdownNoteLink(from, to, { fragment: frag })).toBe(ops.markdownLink(from, to.path, label, frag, frag !== ''));
+        }
+        expect(shortestWikiName(BOOK, from, to.path)).toBe(ix.shortestWikiTarget(from, to.path));
+      }
+    }
   });
 });

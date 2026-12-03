@@ -125,8 +125,14 @@ function runMultiVector(v: Vector): void {
     const cur = s.create ? '' : (texts[s.note] ?? '');
     const next = applyWire(cur, s.edits);
     expect(applyWire(next, s.inverse), `step ${i} inverse`).toBe(cur);
-    texts[s.note] = next;
-    expect(next, `step ${i} (${s.note}) output`).toBe(outs[s.note]);
+    // note.move: the file is renamed; its text continues at the new path.
+    let key = s.note;
+    if (s.move_to) {
+      delete texts[s.note];
+      key = s.move_to;
+    }
+    texts[key] = next;
+    expect(next, `step ${i} (${key}) output`).toBe(outs[key]);
     const ins = s.edits.some((e) => e.insert !== '');
     const del = s.edits.some((e) => e.to > e.from && e.insert === '');
     if (ins) lastInsert = i;

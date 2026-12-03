@@ -2,7 +2,7 @@
 // runMulti a multi-note op. Both normalise the edits, compute the
 // inverse and the meta inverse, and turn failures into OpError.
 
-import { ErrUnknownOp, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
+import { ErrInvalidArgs, ErrUnknownOp, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
 import { apply, inverse, normalize } from './edits.ts';
 import { metaEmpty, metaInverse } from './meta.ts';
 import { asOpError, runPlanner, type Planner, type RunResult } from './run-core.ts';
@@ -116,6 +116,7 @@ export function runOp(name: string, text: string, args: unknown, ctx: Ctx | Plan
 /** runOp that throws its OpError. */
 export function runOpOrThrow(name: string, text: string, args: unknown, ctx: Ctx | PlanCtx = {}): Output {
   if (!has(planners, name)) throw errf(ErrUnknownOp, `unknown op "${name}"`);
+  checkLinkStyle(ctx instanceof PlanCtx ? ctx : new PlanCtx(ctx));
   return runPlanner(planners[name], text, args, ctx);
 }
 
@@ -125,6 +126,7 @@ export function runMulti(name: string, input: MultiIn, args: unknown, ctx: Ctx |
     if (!has(multiPlanners, name)) throw errf(ErrUnknownOp, `unknown op "${name}"`);
     const c = ctx instanceof PlanCtx ? ctx.copy() : new PlanCtx(ctx);
     if (c.frontmatter === '') c.frontmatter = FrontmatterExternal;
+    checkLinkStyle(c);
     const inp = { notes: input.notes ?? {}, paths: input.paths ?? [] };
     const { steps, result } = multiPlanners[name](inp, args, c);
     const out: MultiOutput = { steps: [] };
@@ -138,6 +140,7 @@ export function runMulti(name: string, input: MultiIn, args: unknown, ctx: Ctx |
       }
       const st: Step = { note: s.note, edits: es, inverse: inverse(s.text, es) };
       if (s.create) st.create = true;
+      if (s.moveTo) st.move_to = s.moveTo;
       if (s.kind) st.kind = s.kind;
       if (s.meta && !metaEmpty(s.meta)) {
         st.meta = s.meta;
@@ -154,4 +157,8 @@ export function runMulti(name: string, input: MultiIn, args: unknown, ctx: Ctx |
 /** Applies an op's planned edits to text (tests, previews). */
 export function applyOutput(text: string, out: Output): string {
   return apply(text, out.edits);
+}
+
+function checkLinkStyle(c: PlanCtx): void {
+  if (c.linkStyle !== '' && c.linkStyle !== 'markdown' && c.linkStyle !== 'wiki') throw errf(ErrInvalidArgs, 'ctx.link_style must be markdown or wiki');
 }

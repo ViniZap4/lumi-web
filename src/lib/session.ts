@@ -22,6 +22,9 @@ export function boot(): Promise<void> {
         // drops data of accounts that are no longer on this device.
         notes.offlineHooks = offline;
         void offline.sweep();
+        // Início recents of accounts no longer on this device (LGPD).
+        const keep = new Set(accounts.list.map((a) => a.key));
+        void import('./home/recents.ts').then((m) => m.sweepRecents(keep));
         sync.start();
         // Validate sessions + discover books without blocking first
         // paint: a 401 here marks only that account "Precisa entrar".

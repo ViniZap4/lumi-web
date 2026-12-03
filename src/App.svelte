@@ -12,6 +12,9 @@
   // settings and the theme picker load when first shown.
   const LoginView = lazyComponent(() => import('./views/LoginView.svelte'));
   const VaultsView = lazyComponent(() => import('./views/VaultsView.svelte'));
+  // Início (HOME.md): the launch view; its own chunk (agenda reads,
+  // recents, books grid) so the book shell's boot chunk stays lean.
+  const HomeView = lazyComponent(() => import('./views/HomeView.svelte'));
   const SettingsView = lazyComponent(() => import('./views/SettingsView.svelte'));
   const ThemePickerModal = lazyComponent(() => import('./components/ThemePickerModal.svelte'));
   // AI confirmations (SPEC-AI §6.3): loaded only once the AI layer wakes
@@ -24,6 +27,7 @@
   import { setMotionLevel } from './lib/motion.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
+  import { appRoute, launchesHome } from './lib/home/route.ts';
   import { vaults } from './lib/vaults.svelte.ts';
 
   // Settings → Reduce motion (on top of prefers-reduced-motion).
@@ -43,7 +47,14 @@
   onMount(async () => {
     theme.init();
     offAmbient = installAmbient();
+    // Launch rule (SPEC-PARTE2 §2.1): Início unless the setting says
+    // "Última nota aberta" or the URL is a deep link (it wins either way).
+    const launchLink = parseDeepLink(window.location.hash);
+    if (launchesHome(editorSettings.value.onLaunch, window.location.hash)) books.homeOpen = true;
     await boot();
+    // "Última nota aberta": the active book restores fully (saved layout,
+    // last note, scroll), whatever "Ao abrir um livro" says.
+    if (!books.homeOpen && !launchLink && books.active) uiState.launchRestore = true;
     aiShell.boot(accounts.list.filter((a) => a.status === 'ok').map((a) => a.key));
     followDeepLink();
     window.addEventListener('hashchange', followDeepLink);
@@ -79,21 +90,37 @@
   //   - selector open, or no active book → books selector (VaultsView)
   //   - otherwise → the active book (VaultHomeView); the active book is
   //     remembered per device and reopened on boot.
-  let route = $derived<'login' | 'vaults' | 'vault'>(
-    !auth.authenticated ? 'login' : books.pickerOpen || books.active == null ? 'vaults' : 'vault',
+  //   - Início (HOME.md) when asked for (launch, `Space g h`) or when no
+  //     book is active; the books manager ("Gerenciar livros") on demand.
+  let route = $derived(
+    appRoute({ authenticated: auth.authenticated, pickerOpen: books.pickerOpen, homeOpen: books.homeOpen, hasActive: books.active != null }),
   );
+
+  // Início has no URL of its own: drop the book/note hash so a reload
+  // stays on Início (a deep link typed later still fires hashchange).
+  $effect(() => {
+    if (route !== 'home' || !books.homeOpen) return;
+    lastHash = '';
+    try {
+      if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    } catch {
+      /* sandboxed */
+    }
+  });
 
   function onAccountModalKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') uiState.closeAccountModal();
   }
 </script>
 
-{#if auth.initialising || (route === 'login' && !LoginView.current) || (route === 'vaults' && !VaultsView.current)}
+{#if auth.initialising || (route === 'login' && !LoginView.current) || (route === 'vaults' && !VaultsView.current) || (route === 'home' && !HomeView.current)}
   <div class="boot"><span class="ui-wordmark"><span class="mark"></span>lumi</span></div>
 {:else if route === 'login' && LoginView.current}
   <LoginView.current />
 {:else if route === 'vaults' && VaultsView.current}
   <VaultsView.current />
+{:else if route === 'home' && HomeView.current}
+  <HomeView.current />
 {:else}
   <VaultHomeView />
 {/if}

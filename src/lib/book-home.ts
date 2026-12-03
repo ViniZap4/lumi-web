@@ -1,9 +1,12 @@
-// What a book shows when it opens (SPEC-PARTE2 §2, owner decision
-// 2026-11-24): the floating explorer is the only navigation, so the
-// book itself has no browse screen. It opens on the note last opened
-// in it on this device; with none (or it is gone) a calm empty home
-// shows — book name, recent notes, sync state — with the floating
-// explorer opened on top.
+// What a book shows when it opens (SPEC-PARTE2 §2, owner decisions
+// 2026-11-24 and 2026-12-03): the floating explorer is the only
+// navigation, so the book itself has no browse screen. The setting
+// "Ao abrir um livro" picks one of three openings:
+//   root        (default) the calm home with the explorer open at the
+//               book root;
+//   last_folder the same, the explorer in the last note's folder with
+//               that note's row selected (root when there is none);
+//   last_note   the saved split layout, else the last note, else root.
 //
 // Pure + storage helpers; the view decides when to call them.
 
@@ -32,6 +35,38 @@ export function lastNote(vaultID: string, store: Storage | null = safeStorage())
   }
 }
 
+// ---- scroll memory ("Última nota, no mesmo estado") ---------------------------
+
+/** localStorage key prefix: reader scroll per note, per book, per device. */
+export const SCROLL_KEY = 'lumi.scroll.v1:';
+const SCROLL_CAP = 40;
+
+/** Remember where the reader of `noteID` was scrolled (px from the top). */
+export function rememberScroll(vaultID: string, noteID: string, top: number, store: Storage | null = safeStorage()): void {
+  if (!store || !vaultID || !noteID || !Number.isFinite(top)) return;
+  try {
+    const m = readScrolls(vaultID, store).filter(([id]) => id !== noteID);
+    if (top > 0) m.unshift([noteID, Math.round(top)]);
+    store.setItem(SCROLL_KEY + vaultID, JSON.stringify(m.slice(0, SCROLL_CAP)));
+  } catch {
+    /* quota / private mode */
+  }
+}
+
+export function scrollOf(vaultID: string, noteID: string, store: Storage | null = safeStorage()): number {
+  return readScrolls(vaultID, store).find(([id]) => id === noteID)?.[1] ?? 0;
+}
+
+function readScrolls(vaultID: string, store: Storage | null): [string, number][] {
+  if (!store || !vaultID) return [];
+  try {
+    const a = JSON.parse(store.getItem(SCROLL_KEY + vaultID) ?? '[]');
+    return Array.isArray(a) ? a.filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' && x[1] >= 0) : [];
+  } catch {
+    return [];
+  }
+}
+
 function safeStorage(): Storage | null {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -43,8 +78,13 @@ function safeStorage(): Storage | null {
 export type BookOpening =
   /** Open this note (the last one, or the saved split layout's). */
   | { kind: 'note'; note: string; source: 'layout' | 'last' }
-  /** The empty home; `explore` = open the floating explorer on top. */
-  | { kind: 'home'; explore: boolean };
+  /** The empty home; `explore` = open the floating explorer on top,
+   *  at the book root, or with note `at` selected in its folder. */
+  | { kind: 'home'; explore: boolean; at?: string };
+
+/** Setting "Ao abrir um livro" (Configurações → Geral). */
+export type BookOpenMode = 'root' | 'last_folder' | 'last_note';
+export const BOOK_OPEN_MODES: readonly BookOpenMode[] = ['root', 'last_folder', 'last_note'];
 
 export interface BookOpenInput {
   /** Notes of the book (the loaded list). */
@@ -53,6 +93,8 @@ export interface BookOpenInput {
   layoutNote?: string | null;
   /** The last note opened in this book on this device. */
   last?: string | null;
+  /** "Ao abrir um livro"; absent = `last_note` (full restore). */
+  mode?: BookOpenMode;
 }
 
 /** Decide what a freshly opened book shows. A saved split layout wins
@@ -60,6 +102,9 @@ export interface BookOpenInput {
  *  longer exists falls back to the home with the explorer open. */
 export function planBookOpen(x: BookOpenInput): BookOpening {
   const has = (id: string | null | undefined): id is string => !!id && x.notes.some((n) => n.id === id);
+  const mode = x.mode ?? 'last_note';
+  if (mode === 'root') return { kind: 'home', explore: true };
+  if (mode === 'last_folder') return has(x.last) ? { kind: 'home', explore: true, at: x.last } : { kind: 'home', explore: true };
   if (has(x.layoutNote)) return { kind: 'note', note: x.layoutNote, source: 'layout' };
   if (has(x.last)) return { kind: 'note', note: x.last, source: 'last' };
   return { kind: 'home', explore: true };

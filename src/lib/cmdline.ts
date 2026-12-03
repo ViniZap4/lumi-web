@@ -33,8 +33,9 @@ export function openLeader(keys: string): boolean {
 }
 
 /** First keys of the leader tree the editor's Space chord hands to the
- *  palette (SPEC-KEYMAP §3.1: `Space n n|c|k` new note / canvas / board). */
-export const LEADER_FIRST_KEYS: ReadonlySet<string> = new Set(['n']);
+ *  palette (SPEC-KEYMAP §3.1: `Space n n|c|k` new note / canvas / board,
+ *  `Space g h` Início). */
+export const LEADER_FIRST_KEYS: ReadonlySet<string> = new Set(['n', 'g']);
 
 /**
  * The editor's `Space ;` chord while the vim leader is not Space (the

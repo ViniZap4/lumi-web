@@ -25,7 +25,9 @@ import { uiState } from '../../lib/uistate.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
-import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory } from '../../lib/book-home.ts';
+import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory, rememberScroll, scrollOf } from '../../lib/book-home.ts';
+import { accounts } from '../../lib/accounts.svelte.ts';
+import { noteViewKind } from '../../lib/note-kind.ts';
 import { peekNote, loadNote } from '../../lib/note-content.ts';
 import { BookTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
 import { revealInRendered, subpathLine } from '../../lib/transclusion/reveal.ts';
@@ -156,6 +158,25 @@ export class Workspace {
     this.openNote(r.id);
   }
 
+  /** Bring the reader back to where it was (content lands async: retry
+   *  a few frames until the page is tall enough, then stop). */
+  private restoreScroll(vid: string, id: string): void {
+    const top = scrollOf(vid, id);
+    if (top <= 0 || typeof requestAnimationFrame !== 'function') return;
+    let tries = 0;
+    const step = () => {
+      const el = this.readerEl();
+      if (vaults.selectedID !== vid || notes.selectedID !== id) return;
+      if (el && el.scrollHeight - el.clientHeight >= top) {
+        el.scrollTop = top;
+        return;
+      }
+      if (++tries < 90) requestAnimationFrame(step);
+      else if (el) el.scrollTop = top;
+    };
+    requestAnimationFrame(step);
+  }
+
   /** Short notices slide in as stacked toasts (lib/toasts). */
   flash(text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
     toasts.push(text, tone);
@@ -272,12 +293,71 @@ export class Workspace {
       if (this.pane === 'home' && notes.selectedID) untrack(() => (this.pane = 'note'));
     });
 
+    // Reader scroll per note ("Última nota, no mesmo estado"): the
+    // primary reader's scroll, saved a beat after it settles.
+    $effect(() => {
+      if (typeof document === 'undefined') return;
+      let t: ReturnType<typeof setTimeout> | null = null;
+      const onScroll = (e: Event) => {
+        if (e.target !== this.readerEl() || this.pane !== 'note' || this.panes.multi) return;
+        const vid = vaults.selectedID;
+        const id = notes.selectedID;
+        const el = e.target as HTMLElement;
+        if (t) clearTimeout(t);
+        t = setTimeout(() => {
+          if (vid && id && vaults.selectedID === vid && notes.selectedID === id) rememberScroll(vid, id, el.scrollTop);
+        }, 300);
+      };
+      document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      return () => {
+        if (t) clearTimeout(t);
+        document.removeEventListener('scroll', onScroll, { capture: true });
+      };
+    });
+
     // The last opened note, per book, per device.
     $effect(() => {
       const vid = vaults.selectedID;
       const id = this.pane === 'note' ? notes.selectedID : null;
       if (!vid || !id || this.plannedFor !== vid) return;
       untrack(() => rememberLastNote(vid, id));
+    });
+
+    // Início → Recentes (HOME.md): every note opened here, per device and
+    // per account; the kind follows the content once it is in (a board is
+    // known from its frontmatter). Written only when something changed.
+    let lastRecent = '';
+    $effect(() => {
+      const vid = vaults.selectedID;
+      const n = this.pane === 'note' ? notes.selected : null;
+      if (!vid || !n || this.plannedFor !== vid) return;
+      const c = notes.content?.id === n.id ? notes.content : null;
+      const kind = noteViewKind({ path: n.path, kind: c?.kind ?? n.kind ?? null, frontmatter: c?.frontmatter ?? null });
+      const sig = `${vid}\u0000${n.id}\u0000${n.title}\u0000${kind}`;
+      if (sig === lastRecent) return;
+      lastRecent = sig;
+      untrack(() => {
+        const b = books.bookForVault(vid);
+        if (!b) return;
+        const key = books.accountKeyOf(b);
+        const remember = accounts.get(key)?.remember ?? false;
+        void import('../../lib/home/recents.ts').then((m) => m.recordRecent(key, { vault: vid, note: n.id, title: n.title, kind }, m.recentsStore(remember)));
+      });
+    });
+
+    // Início asked this book for its Agenda / Calendário / today's note /
+    // a new note (uiState.pendingDates): run it once the book has opened.
+    $effect(() => {
+      const want = uiState.pendingDates;
+      const vid = vaults.selectedID;
+      const ready = !!vid && notes.vaultID === vid && !notes.loadingList && this.plannedFor === vid;
+      if (!want || !vid || want.vault !== vid || !ready) return;
+      untrack(() => {
+        uiState.pendingDates = null;
+        if (want.what === 'today') void this.openToday();
+        else if (want.what === 'new') this.explorer.beginCreate();
+        else this.dates = want.what;
+      });
     });
 
     // A book OPENS like a cover (motion v2): switching books swings the
@@ -307,10 +387,15 @@ export class Workspace {
       untrack(() => {
         if (uiState.pendingNote?.vault === vid) return; // the deep link decides
         const saved = this.panes.savedLayout(vid!);
+        // "Ao abrir um livro" (owner 2026-12-03); a launch with "Ao abrir
+        // o lumi: Última nota aberta" restores this first book fully.
+        const mode = uiState.launchRestore ? 'last_note' : editorSettings.value.onBookOpen;
+        uiState.launchRestore = false;
         const plan = planBookOpen({
           notes: notes.list,
           layoutNote: saved ? findLeaf(saved.state.root, saved.primary)!.note : null,
           last: lastNote(vid!),
+          mode,
         });
         this.plannedFor = vid;
         if (plan.kind === 'note') {
@@ -322,9 +407,11 @@ export class Workspace {
           this.pane = 'note';
           void notes.select(plan.note);
           void tick().then(() => this.focusReader());
+          this.restoreScroll(vid!, plan.note);
         } else {
           this.pane = 'home';
-          if (plan.explore && !this.explorer.fx && !this.cmd.overlayOpen()) this.explorer.open({ auto: true });
+          const asked = uiState.pendingDates?.vault === vid;
+          if (plan.explore && !asked && !this.explorer.fx && !this.cmd.overlayOpen()) this.explorer.open(plan.at ? { auto: true, note: plan.at } : { auto: true, root: true });
         }
       });
     });

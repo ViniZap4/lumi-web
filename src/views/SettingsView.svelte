@@ -12,6 +12,7 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { uiState, type SettingsSection } from '../lib/uistate.svelte.ts';
   import { isEditableTarget } from '../lib/shortcuts.ts';
+  import GeneralSection from './settings/GeneralSection.svelte';
   import EditorSection from './settings/EditorSection.svelte';
   import VimSection from './settings/VimSection.svelte';
   import AppearanceSection from './settings/AppearanceSection.svelte';
@@ -31,10 +32,13 @@
     { id: 'storage', label: 'Offline & storage', hint: 'Local copies, conflicts' },
     { id: 'account', label: 'Account', hint: 'Servers and sign-in' },
     { id: 'ai', label: 'IA e agentes', hint: 'Tokens, consentimentos' },
+    { id: 'general', label: 'Geral', hint: 'Ao abrir o lumi, ao abrir um livro' },
   ];
 
   /** Searchable rows: id → [section, title + keywords]. */
   const INDEX: Record<string, [SettingsSection, string]> = {
+    onLaunch: ['general', 'ao abrir o lumi inicio início home launch startup start abertura última nota'],
+    onBookOpen: ['general', 'ao abrir um livro book open raiz root pasta folder última nota last note navegação explorer restaurar restore'],
     editMode: ['editor', 'editing mode live preview source markdown'],
     previewSplit: ['editor', 'preview beside source split side by side rendered result pane'],
     linkFormat: ['editor', 'formato dos links link format markdown wikilink obsidian caminho explícito'],
@@ -106,7 +110,7 @@
     if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) {
       e.preventDefault();
       searchEl?.focus();
-    } else if (/^[1-7]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+    } else if (/^[1-8]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
       section = SECTIONS[Number(e.key) - 1].id;
       query = '';
     }
@@ -169,6 +173,10 @@
     <div class="inner">
       {#if noResults}
         <p class="empty">No settings match “{query}”.</p>
+      {/if}
+
+      {#if sectionVisible('general')}
+        <GeneralSection {show} />
       {/if}
 
       <!-- ── Editor ─────────────────────────────────────────────── -->

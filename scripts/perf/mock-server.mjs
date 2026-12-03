@@ -426,6 +426,24 @@ const server = http.createServer((req, res) => {
     if (d && req.method === 'POST') return json(res, 200, { id: d[1], status: d[2] === 'approve' ? 'approved' : 'denied' });
   }
   if (p === '/api/users/me') return json(res, 200, user);
+  // MOCK_HOME=1 (Início screenshots): a second book with a small agenda,
+  // so Hoje and Livros show more than one book.
+  if (process.env.MOCK_HOME) {
+    const v2 = { ...vault, id: 'v2', slug: 'pessoal', name: 'Pessoal', head: 1 };
+    if (p === '/api/vaults') return json(res, 200, { vaults: [vault, v2] });
+    if (p === '/api/vaults/v2') return json(res, 200, v2);
+    if (p === '/api/vaults/v2/changes') return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
+    if (p === '/api/vaults/v2/notes' && req.method === 'GET') return json(res, 200, { notes: [], limit: 50, offset: 0 });
+    if (p === '/api/vaults/v2/ops' && req.method === 'POST') {
+      const t0 = new Date();
+      const d = (n) => { const x = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+      const items = [
+        { kind: 'task', note: 'Casa.md', note_id: 'casa', order: 1, title: 'Renovar o seguro do carro', date: d(-4), due: d(-4), overdue: true, done: false, addr: { h: 'a', n: 0 } },
+        { kind: 'task', note: 'Casa.md', note_id: 'casa', order: 2, title: 'Comprar pão', date: d(0), due: d(0), time: '08:30', done: false, addr: { h: 'b', n: 0 } },
+      ];
+      return json(res, 200, { results: [{ ok: true, result: { from: d(0), to: d(0), today: d(0), items } }] });
+    }
+  }
   if (p === '/api/vaults') return json(res, 200, { vaults: [vault] });
   if (p === `/api/vaults/${VAULT}`) return json(res, 200, vault);
   if (p === `/api/vaults/${VAULT}/members`) return json(res, 200, { members: [{ vault_id: VAULT, user_id: 'u1', role_id: 'r1', username: 'admin', display_name: 'Admin', role_name: 'Admin', capabilities: ADMIN_CAPS, joined_at: NOW }] });

@@ -1,0 +1,31 @@
+{
+  "$schema": "./presence.schema.json",
+  "spec": "docs/CRDT-CLIENT-PROTOCOL.md §4.4",
+  "notes": "Remote caret shape and cell from a peer's awareness `mode` and its resolved selection (UTF-16 offsets). `text` is the note; `anchor`/`head` are already resolved from the relative positions in `cursor`. A block/underline covers the character at `at` (one space wide when `eol`).",
+  "modes": [
+    { "value": "normal", "expect": "normal" },
+    { "value": "insert", "expect": "insert" },
+    { "value": "visual", "expect": "visual" },
+    { "value": "replace", "expect": "replace" },
+    { "value": "none", "expect": "none" },
+    { "value": null, "expect": "none" },
+    { "value": "missing", "missing": true, "expect": "none" },
+    { "value": "NORMAL", "expect": "none" },
+    { "value": "block", "expect": "none" },
+    { "value": 1, "expect": "none" }
+  ],
+  "cells": [
+    { "id": "normal-on-char", "text": "hello\nworld", "mode": "normal", "anchor": 2, "head": 2, "expect": { "shape": "block", "at": 2, "eol": false } },
+    { "id": "normal-at-line-end", "text": "hello\nworld", "mode": "normal", "anchor": 5, "head": 5, "expect": { "shape": "block", "at": 5, "eol": true } },
+    { "id": "normal-at-doc-end", "text": "hello", "mode": "normal", "anchor": 5, "head": 5, "expect": { "shape": "block", "at": 5, "eol": true } },
+    { "id": "normal-empty-doc", "text": "", "mode": "normal", "anchor": 0, "head": 0, "expect": { "shape": "block", "at": 0, "eol": true } },
+    { "id": "insert-line", "text": "hello", "mode": "insert", "anchor": 3, "head": 3, "expect": { "shape": "bar", "at": 3, "eol": false } },
+    { "id": "none-line-keeps-head", "text": "hello", "mode": "none", "anchor": 1, "head": 4, "expect": { "shape": "bar", "at": 4, "eol": false } },
+    { "id": "missing-mode-is-line", "text": "hello", "mode": null, "anchor": 2, "head": 2, "expect": { "shape": "bar", "at": 2, "eol": false } },
+    { "id": "replace-underline", "text": "hello", "mode": "replace", "anchor": 1, "head": 1, "expect": { "shape": "underline", "at": 1, "eol": false } },
+    { "id": "visual-forward-inclusive", "text": "hello world", "mode": "visual", "anchor": 0, "head": 5, "expect": { "shape": "block", "at": 4, "eol": false } },
+    { "id": "visual-backward", "text": "hello world", "mode": "visual", "anchor": 5, "head": 1, "expect": { "shape": "block", "at": 1, "eol": false } },
+    { "id": "visual-linewise-forward", "text": "ab\ncd\nef", "mode": "visual", "anchor": 0, "head": 6, "expect": { "shape": "block", "at": 5, "eol": true } },
+    { "id": "surrogate-pair-not-split", "text": "a😀b", "mode": "normal", "anchor": 2, "head": 2, "expect": { "shape": "block", "at": 1, "eol": false } }
+  ]
+}

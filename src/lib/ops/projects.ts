@@ -22,6 +22,7 @@ import {
   argStr,
   argStrPtr,
   argsObj,
+  eolOf,
   errf,
   fields,
   goCompare,
@@ -37,7 +38,7 @@ import { cardLines, itemMatch, parseKanban, type Board, type Card, type Lane } f
 import { addrOf, firstLine, planCardMove, resolveLane, type CardAddr } from './board.ts';
 import { jsNumber, withMeta, type MetaPatch } from './meta.ts';
 import { metaOf, rePriority, reUserValue } from './tokens.ts';
-import { isTask, scanMarkdown } from './markdown-ops.ts';
+import { isTask, scanMarkdown, sectionInsert } from './markdown-ops.ts';
 import { LinkIndex, LinkStyleWiki, linkFiles, linkStem, markdownLink, relinkBody, scanLinks } from './links.ts';
 import {
   cardEst,
@@ -58,7 +59,7 @@ import {
   withBlockID,
   type MultiPlanner,
 } from './multi.ts';
-import { DEFAULT_STATUS_SET, statusDone, statusIsTask } from './status.ts';
+import { DEFAULT_STATUS_SET, foldStatus, statusCloses, statusDone, statusIsTask } from './status.ts';
 import { cardDone } from './status-ops.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
 
@@ -71,8 +72,6 @@ export const ProjectMilestones = 'milestones';
 export const ProjectEpics = 'epicos';
 export const ProjectIssues = 'notas';
 
-const closedWords = ['done', 'closed', 'feito', 'concluído', 'concluido', 'fechado', 'cancelado', 'cancelled', 'canceled', 'resolvido'];
-
 // ---- templates hook ----------------------------------------------------------------
 
 /** SPEC-TEMPLATES rendering for issue.create (the `template` arg and the
@@ -81,9 +80,41 @@ const closedWords = ['done', 'closed', 'feito', 'concluído', 'concluido', 'fech
 export interface IssueTemplater {
   /** The folder rule's note template for folder, or ''. */
   ruleTemplate(ctx: PlanCtx, folder: string): string;
-  /** Renders the template: body ({{key}}/{{project}} replaced, then the
-   *  SPEC-TEMPLATES variables) and the rendered template frontmatter. */
-  render(inp: Inp, ctx: PlanCtx, arg: string, o: { title: string; folder: string; key: string; project: string }): { path: string; body: string; meta: Meta };
+  /** Renders the template (SPEC-TEMPLATES variables plus {{key}} /
+   *  {{project}}): body, its first {{cursor}} (-1 = none) and the
+   *  rendered template frontmatter. */
+  render(inp: Inp, ctx: PlanCtx, arg: string, o: { title: string; folder: string; key: string; project: string }): { path: string; body: string; cursor: number; meta: Meta };
+}
+
+/** Places issue.create's body in the rendered template (SPEC-PROJECTS §3):
+ *  at its first {{cursor}}; else at the end of the first section headed
+ *  "Descrição" (any level; case and accents ignored); else after it. */
+export function issueBody(tpl: string, cursor: number, body: string): string {
+  const d = normEOLText(body).replace(/^\n+|\n+$/g, '');
+  if (trimSpace(d) === '') return tpl;
+  if (cursor >= 0) return tpl.slice(0, cursor) + d + tpl.slice(cursor);
+  const ls = scanMarkdown(tpl);
+  for (const l of ls) {
+    if (l.heading === 0 || l.inFence || foldStatus(l.headingText) !== 'descricao') continue;
+    let r: { at: number; pre: string };
+    try {
+      r = sectionInsert(tpl, ls, l.headingText, false);
+    } catch {
+      break;
+    }
+    const eol = eolOf(tpl);
+    let ins = r.pre + d + eol;
+    const rest = tpl.slice(r.at);
+    const lead = rest.replace(/^[ \t]+/, '');
+    if (trimSpace(rest) !== '' && !lead.startsWith('\n') && !lead.startsWith('\r\n')) ins += eol;
+    return tpl.slice(0, r.at) + ins + rest;
+  }
+  if (trimSpace(tpl) === '') return d + '\n';
+  return tpl.replace(/\n+$/, '') + '\n\n' + d + '\n';
+}
+
+function normEOLText(s: string): string {
+  return s.replace(/\r\n?/g, '\n');
 }
 
 let templater: IssueTemplater | null = null;
@@ -103,7 +134,7 @@ interface PmProject {
   file: string;
   meta: Meta;
   key: string;
-  closed: Set<string>;
+  workflow: string[]; // the project's workflow lanes (the last one closes)
   backlog: string;
   sprints: string[];
   milestones: string[];
@@ -150,10 +181,8 @@ function loadProject(inp: Inp, arg: string, ctx: PlanCtx): PmProject {
   const lumi = typeof meta.lumi === 'string' ? meta.lumi : '';
   if (lumi !== '' && lumi !== 'project') throw errf(ErrInvalidArgs, `${file} is not a project (lumi: ${lumi})`);
   const key = typeof meta.key === 'string' ? meta.key : '';
-  const closed = new Set(closedWords);
-  const wf = stringList(meta.workflow);
-  if (wf.length) closed.add(wf[wf.length - 1].toLowerCase());
-  const p: PmProject = { dir, file, meta, key, closed, backlog: '', sprints: [], milestones: [], epics: [], issues: [], ix: new LinkIndex(linkFiles(inp)) };
+  const workflow = stringList(meta.workflow);
+  const p: PmProject = { dir, file, meta, key, workflow, backlog: '', sprints: [], milestones: [], epics: [], issues: [], ix: new LinkIndex(linkFiles(inp)) };
   const prefix = dir !== '' ? dir + '/' : '';
   for (const k of Object.keys(inp.notes).sort(goCompare)) {
     if (!k.startsWith(prefix) || !k.endsWith('.md')) continue;
@@ -316,7 +345,7 @@ function buildModel(inp: Inp, p: PmProject, ctx: PlanCtx): PmModel {
       }
     }
   }
-  for (const is of m.issues) is.done = p.closed.has(is.status.toLowerCase()) || (is.card != null && is.card.done);
+  for (const is of m.issues) is.done = statusCloses(is.status, p.workflow) || (is.card != null && is.card.done);
   return m;
 }
 
@@ -356,7 +385,7 @@ function progress(is: PmIssue[]): Record<string, number> {
 }
 
 function stateOf(m: PmModel, status: string, due: string): string {
-  if (m.p.closed.has(status.toLowerCase())) return 'concluído';
+  if (statusCloses(status, m.p.workflow)) return 'concluído';
   if (due !== '' && goCompare(due, m.today) < 0) return 'atrasado';
   return 'aberto';
 }
@@ -828,9 +857,7 @@ const planIssueCreate: MultiPlanner = (inp, raw, ctx) => {
   if (tplArg !== '') {
     if (!templater) throw errf(ErrInvalidArgs, 'templates are not available in this client');
     const r = templater.render(inp, ctx, tplArg, { title: oneLine(titleArg), folder, key, project: pmTitle(p.file, p.meta) });
-    body = r.body;
-    const d = trimSpace(bodyArg);
-    if (d !== '') body = body.replace(/\n+$/, '') + '\n\n' + d + '\n';
+    body = issueBody(r.body, r.cursor, bodyArg);
     for (const [k, v] of Object.entries(r.meta)) if (!has(meta, k)) meta[k] = v;
     tplPath = r.path;
   }

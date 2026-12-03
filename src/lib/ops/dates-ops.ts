@@ -2,7 +2,7 @@
 // Port of lumi-spec go/ops datesops.go; the reader is dates.ts and the
 // canvas timeline layout lives in canvas.ts.
 
-import { statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
+import { statusCloses, statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
 import { cardDone } from './status-ops.ts';
 import {
   DAY_MS,
@@ -26,7 +26,7 @@ import {
 import { apply, diffRange, normalize, type Edit } from './edits.ts';
 import { parseKanban, type Board, type Card } from './kanban.ts';
 import { addrOf, needBoard, resolveCard, type CardAddr } from './board.ts';
-import { LinkIndex, linkFiles, scanLinks } from './links.ts';
+import { LinkIndex, linkFiles, scanLinks, unescapeMD, type LinkRef } from './links.ts';
 import { isTask, lineAddrOf, needMarkdown, resolveLine, scanMarkdown } from './markdown-ops.ts';
 import { commitCanvas, dataCopy, isStr, jclone, jget, jset, jstr, needCanvas, nodeOf, parseCanvasText, staleCanvas, strOr, type JObj } from './canvas.ts';
 import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
@@ -365,6 +365,10 @@ interface AgendaLink {
   target: string;
 }
 
+/** A note item's frontmatter status (not on the wire): closeAgendaByWorkflow
+ *  closes it when it is its project's last workflow lane. */
+const itemStatusMap = new WeakMap<AgendaItem, string>();
+
 /** The unresolved links of the task/card items agendaNote built (not on the wire). */
 const itemLinkMap = new WeakMap<AgendaItem, AgendaLink[]>();
 
@@ -411,7 +415,13 @@ export function agendaTitle(s: string): { title: string; tags: string[]; people:
     else if (t.field === 'assignee') people.push(t.value);
     cut.push({ from: t.start, to: t.end, insert: '' });
   }
-  cut.sort((a, b) => a.from - b.from);
+  // links read as their labels: [label](dest) → label, [[t|alias]] →
+  // alias, [[t]] → t, [[#h]] → h (embeds stay as written)
+  for (const l of scanLinks(s, 0)) {
+    if (l.embed) continue;
+    cut.push({ from: l.start, to: l.end, insert: linkLabelText(l) });
+  }
+  cut.sort((a, b) => a.from - b.from); // stable
   let out = '';
   let last = 0;
   for (const e of cut) {
@@ -420,10 +430,19 @@ export function agendaTitle(s: string): { title: string; tags: string[]; people:
       continue;
     }
     out += s.slice(last, e.from);
+    out += e.insert;
     last = e.to;
   }
   out += s.slice(last);
   return { title: trimSpace(out.replace(/[ \t]+/g, ' ')), tags, people };
+}
+
+/** What a link reads as in plain text. */
+function linkLabelText(l: LinkRef): string {
+  if (!l.wiki) return unescapeMD(l.label);
+  if (l.hasAlias && trimSpace(l.alias) !== '') return trimSpace(l.alias);
+  if (l.target !== '') return l.target;
+  return l.frag;
 }
 
 export function agendaNoteTitle(p: string, meta: Record<string, unknown> | null): string {
@@ -462,7 +481,10 @@ export function agendaNote(p: string, n: NoteIn, ctx: PlanCtx): AgendaItem[] {
       setDates(it, fd);
       if (!it.date && fd.end) it.date = fd.end;
       const s = meta?.status;
-      if (s === 'done' || s === 'closed') it.done = true;
+      if (typeof s === 'string') {
+        itemStatusMap.set(it, s);
+        it.done = statusCloses(s, null);
+      }
       add(it);
     }
   }
@@ -678,10 +700,53 @@ export function filterAgenda(items: readonly AgendaItem[], q: AgendaQuery, today
   return res;
 }
 
+function stringList(v: unknown): string[] {
+  if (Array.isArray(v)) {
+    const out: string[] = [];
+    for (const e of v) if (typeof e === 'string' && trimSpace(e) !== '') out.push(trimSpace(e));
+    return out;
+  }
+  if (typeof v === 'string' && trimSpace(v) !== '') return [trimSpace(v)];
+  return [];
+}
+
+/** The folder and workflow lanes of a project note: p is <dir>/project.md
+ *  (or project.md at the root) with `lumi: project` and a workflow. */
+export function projectWorkflow(p: string, n: NoteIn, ctx: PlanCtx): { dir: string; workflow: string[] } | null {
+  if (p !== 'project.md' && !p.endsWith('/project.md')) return null;
+  const meta = noteMeta(n, noteCtx(ctx, p, n));
+  if (meta?.lumi !== 'project') return null;
+  const wf = stringList(meta.workflow);
+  if (!wf.length) return null;
+  return { dir: dirOfPath(p), workflow: wf };
+}
+
+/** Marks done every "note" item whose frontmatter status is the last lane
+ *  of the workflow of the nearest project enclosing it (SPEC-DATES §3.2).
+ *  Run it over every item of the book before filterAgenda. */
+export function closeAgendaByWorkflow(items: AgendaItem[], workflows: ReadonlyMap<string, string[]>): void {
+  if (!workflows.size) return;
+  for (const it of items) {
+    const st = itemStatusMap.get(it) ?? '';
+    if (it.kind !== 'note' || it.done || st === '') continue;
+    let best: string | null = null;
+    for (const d of workflows.keys()) {
+      if ((d === '' || it.note.startsWith(d + '/')) && (best == null || d.length > best.length)) best = d;
+    }
+    if (best != null && statusCloses(st, workflows.get(best)!)) it.done = true;
+  }
+}
+
 export const planAgendaRead: MultiPlanner = (inp, raw, ctx) => {
   const q = parseAgendaQuery(raw);
   const all: AgendaItem[] = [];
-  for (const k of goSort(Object.keys(inp.notes))) all.push(...agendaNote(k, inp.notes[k], ctx));
+  const wfs = new Map<string, string[]>();
+  for (const k of goSort(Object.keys(inp.notes))) {
+    all.push(...agendaNote(k, inp.notes[k], ctx));
+    const w = projectWorkflow(k, inp.notes[k], ctx);
+    if (w) wfs.set(w.dir, w.workflow);
+  }
+  closeAgendaByWorkflow(all, wfs);
   linkAgenda(all, linkFiles(inp));
   return { steps: [], result: filterAgenda(all, q, ctx.today()) };
 };

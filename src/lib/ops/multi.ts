@@ -26,14 +26,14 @@ import {
 import { apply, diffRange, mergeTouching, type Edit } from './edits.ts';
 import { cardBody, cardDeleteRange, cardInsertion, isKanbanText, parseKanban, buildKanban, type Board, type Card, type Lane } from './kanban.ts';
 import { addrOf, cardID, decodeCardAddr, decodeLaneRef, firstLine, needBoard, resolveCard, resolveLane, type CardAddr } from './board.ts';
-import { findFrontmatter, planMetaInline, readFrontmatter, validateMetaPatch, withMeta } from './meta.ts';
+import { findFrontmatter, jsNumber, planMetaInline, readFrontmatter, validateMetaPatch, withMeta } from './meta.ts';
 import { metaOf, parseTokens, type CardMeta } from './tokens.ts';
 import { autoSides, buildCanvasText, buildNode, canvasSides, decodeNodeSpec, roundJS, validateNodeSpec, CANVAS_GAP, type CNode, type JVal } from './canvas.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
-import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, planNoteMove, relinkBody } from './links.ts';
+import { LinkIndex, LinkStyleWiki, linkFiles, linkStem, markdownLink, planLinksConvert, planNoteMove, relinkBody } from './links.ts';
 import { cardDone } from './status-ops.ts';
 import { buildCreate, ctxRule, promoteTemplate, promoteTitle, sourceLink, templateVars, tplCreate } from './templates.ts';
-import { promoteRule, ruleFileName, ruleFolder } from './template-render.ts';
+import { issueVars, promoteRule, ruleFileName, ruleFolder } from './template-render.ts';
 import { agendaNoteTitle } from './dates-ops.ts';
 
 export type MultiPlanner = (inp: Required<MultiIn>, raw: unknown, ctx: PlanCtx) => { steps: RawStep[]; result: unknown };
@@ -52,6 +52,7 @@ export function noteCtx(ctx: PlanCtx, p: string, n: NoteIn): PlanCtx {
   c.path = p;
   c.kind = n.kind || kindOfPath(p, n.text);
   c.meta = n.meta ?? null;
+  c.text = c.inline() ? n.text : '';
   return c;
 }
 
@@ -530,11 +531,14 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   if (title === '') throw errf(ErrInvalidArgs, 'the card has no title; pass title');
   const root = projectRoot(inp, board);
   let key = keyArg;
-  if (key === '' && root !== '') {
+  let project = '';
+  if (root !== '') {
     const pp = pathJoin(root, 'project.md');
     if (Object.prototype.hasOwnProperty.call(inp.notes, pp)) {
-      const k = noteMeta(inp.notes[pp], ctx).key;
-      key = typeof k === 'string' ? k : '';
+      const pm = noteMeta(inp.notes[pp], ctx);
+      if (key === '') key = typeof pm.key === 'string' ? pm.key : '';
+      const t = typeof pm.title === 'string' ? trimSpace(pm.title) : typeof pm.title === 'number' ? jsNumber(pm.title) : '';
+      project = t !== '' ? t : linkStem(pp);
     }
   }
   // folder: the argument, else the project's notas, else the rule marked
@@ -549,7 +553,7 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   if (folder === '.') folder = '';
   const rule = ctxRule(ctx, folder);
   const tp = promoteTemplate(inp, ctx, tplArg, rule);
-  const vars = templateVars(ctx, title, folder);
+  let vars = templateVars(ctx, title, folder);
   vars.task = fields(plain).join(' ');
   let name = title;
   if (key !== '') {
@@ -563,7 +567,11 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
         if (v > n) n = v;
       }
     }
-    name = key + '-' + (n + 1) + ' ' + title;
+    const ik = key + '-' + (n + 1);
+    name = ik + ' ' + title;
+    // a KEY-n note is an issue (SPEC-PROJECTS §3): the issue template
+    // variables and `lumi: issue`, as issue.create
+    vars = issueVars(vars, ik, project !== '' ? project : key);
   } else if (rule && rule.name) name = ruleFileName(rule.name, vars);
   const np = cleanPath(pathJoin(folder, name), '.md');
   if (exists(inp, np)) throw errf(ErrConflict, `${np} exists`);
@@ -576,6 +584,7 @@ const planCardPromote: MultiPlanner = (inp, raw, ctx) => {
   // new note
   const m = metaOf(content);
   const meta: Record<string, unknown> = { title, status: b.lanes[c.lane].title };
+  if (vars.key) meta.lumi = 'issue';
   if (m.due) meta.due = m.due;
   if (m.assignees?.length) meta.assignee = m.assignees[0];
   let cont = '';

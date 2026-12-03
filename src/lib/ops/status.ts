@@ -184,3 +184,30 @@ export function statusView(set: StatusSet, sym: string, mod: string): StatusView
   if (mod) v.modifier = mod;
   return v;
 }
+
+// ---- closing statuses (SPEC-PROJECTS §1, SPEC-DATES §3.2) ---------------------
+
+/** The frontmatter statuses that close a note (an issue, an epic, a
+ *  milestone, any dated note of the agenda), compared folded. */
+const closedWords = new Set([
+  'done', 'closed', 'feito', 'feita',
+  'concluido', 'concluida', 'fechado', 'fechada',
+  'resolvido', 'resolvida',
+  'cancelado', 'cancelada', 'canceled', 'cancelled',
+  'arquivado', 'arquivada',
+]);
+
+/** A status compared case- and accent-insensitively: NFD without its
+ *  combining marks, lowercased, trimmed (go/ops FoldStatus). */
+export function foldStatus(s: string): string {
+  return s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Whether a note's frontmatter status closes it: a closing word, or the
+ *  last (Complete) lane of its project's workflow (folded alike). */
+export function statusCloses(status: string, workflow: string[] | null): boolean {
+  const f = foldStatus(status);
+  if (f === '') return false;
+  if (closedWords.has(f)) return true;
+  return !!workflow && workflow.length > 0 && foldStatus(workflow[workflow.length - 1]) === f;
+}

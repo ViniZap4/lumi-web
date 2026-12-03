@@ -3,7 +3,7 @@
 // Port of the template block of go/ops/projects.go planIssueCreate.
 import { ErrInvalidArgs, errf } from './core.ts';
 import { META_KEYS } from './meta.ts';
-import { renderTemplate } from './template-render.ts';
+import { issueVars, renderTemplate } from './template-render.ts';
 import { ctxRule, normEOL, renderMeta, resolveTemplateFor, templateParts, templateVars } from './templates.ts';
 import { registerIssueTemplater } from './projects.ts';
 
@@ -16,11 +16,10 @@ registerIssueTemplater({
     const { path, note } = resolveTemplateFor(inp, arg, ctx);
     const { body: tb0, meta: tmeta, kind } = templateParts(path, note, ctx);
     if (kind !== 'markdown') throw errf(ErrInvalidArgs, `the template ${path} is not a markdown note`);
-    const vars = templateVars(ctx, o.title, o.folder);
-    const tb = normEOL(tb0).replaceAll('{{key}}', o.key).replaceAll('{{project}}', o.project);
-    const body = renderTemplate(tb, vars).text;
+    const vars = issueVars(templateVars(ctx, o.title, o.folder), o.key, o.project);
+    const { text: body, cursor } = renderTemplate(normEOL(tb0), vars);
     const meta: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(renderMeta(tmeta, vars))) if (META_KEYS.has(k)) meta[k] = v;
-    return { path, body, meta };
+    return { path, body, cursor, meta };
   },
 });

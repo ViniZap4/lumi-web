@@ -37,6 +37,10 @@ export interface TemplateVars {
   folder?: string;
   source?: string;
   task?: string;
+  /** A new issue's KEY-n and its project's title (issue.create,
+   *  card.promote into a project); absent = {{key}}/{{project}} left as written. */
+  key?: string;
+  project?: string;
   /** Escape values for the inside of a JSON string (.canvas templates). */
   json?: boolean;
 }
@@ -151,6 +155,13 @@ export function localNow(d = new Date()): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
+/** The template variables of a new issue (issue.create and card.promote
+ *  into a project, SPEC-PROJECTS §3): {{key}} the KEY-n, {{project}} the
+ *  project's title. */
+export function issueVars(v: TemplateVars, key: string, project: string): TemplateVars {
+  return { ...v, key, project };
+}
+
 // ---- the renderer -------------------------------------------------------------
 
 const reTplVar = /\{\{([a-z]+)(:[^{}\r\n]*)?\}\}/g;
@@ -177,6 +188,8 @@ export function renderTemplate(tpl: string, v: TemplateVars): { text: string; cu
       case 'folder':
       case 'source':
       case 'task':
+      case 'key':
+      case 'project':
         if (hasFmt) {
           ok = false;
           break;
@@ -184,6 +197,9 @@ export function renderTemplate(tpl: string, v: TemplateVars): { text: string; cu
         if (name === 'title') val = v.title ?? '';
         else if (name === 'book') {
           val = v.book ?? '';
+          ok = val !== '';
+        } else if (name === 'key' || name === 'project') {
+          val = v[name] ?? '';
           ok = val !== '';
         } else if (name === 'folder') val = v.folder ?? '';
         else if (name === 'source') val = v.source ?? '';

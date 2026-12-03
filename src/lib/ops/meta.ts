@@ -13,6 +13,7 @@ import {
   goJSONString,
   isoDate,
   isRecord,
+  registerFrontmatterReader,
   splitLinesK,
   trimRight,
   trimSet,
@@ -315,3 +316,5 @@ export function jsNumber(f: number): string {
   if (f === 0) return '0';
   return String(f);
 }
+
+registerFrontmatterReader(readFrontmatter);

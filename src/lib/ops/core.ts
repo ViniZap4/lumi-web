@@ -133,6 +133,13 @@ export interface CtxTemplate {
   meta?: Record<string, unknown> | null;
 }
 
+/** readFrontmatter (meta.ts registers it: meta.ts imports this module). */
+let frontmatterReader: ((t: string) => Record<string, unknown> | null) | null = null;
+
+export function registerFrontmatterReader(f: (t: string) => Record<string, unknown> | null): void {
+  frontmatterReader = f;
+}
+
 /** Ctx plus the id counter of one plan (Go's unexported `idn`). */
 export class PlanCtx {
   kind: string;
@@ -151,6 +158,9 @@ export class PlanCtx {
   rules: CtxRule[];
   template: CtxTemplate | null;
   idn = 0;
+  /** The note's whole text in inline mode (its frontmatter is what meta
+   *  is in external mode, for stamp). */
+  text = '';
 
   constructor(c: Ctx = {}) {
     this.kind = c.kind ?? '';
@@ -201,7 +211,18 @@ export class PlanCtx {
 
   stamp(): boolean {
     if (this.stampArg != null) return this.stampArg;
-    return this.meta?.lumi === 'sprint';
+    let meta = this.meta;
+    if (meta == null && this.inline() && this.text !== '' && frontmatterReader) meta = frontmatterReader(this.text);
+    return meta?.lumi === 'sprint';
+  }
+
+  /** ctx with stamps on: a recurring item that enters DONE is always
+   *  stamped ✅ (SPEC-DATES §3.4), whatever ctx.stamp says. */
+  stamped(): PlanCtx {
+    if (this.stamp()) return this;
+    const c = this.copy();
+    c.stampArg = true;
+    return c;
   }
 
   today(): string {

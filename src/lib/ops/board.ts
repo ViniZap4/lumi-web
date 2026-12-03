@@ -364,26 +364,23 @@ export function planCardStatusChange(b: Board, c: Card, sym: string, mod: string
   const set = ctx.statuses();
   const first = firstLine(b, c);
   let es: Edit[];
-  let from;
+  const from = c.hasCheckbox ? set.of(c.status) : set.of(' ');
+  const copy = set.of(sym).type === 'DONE' && !statusDone(from) ? nextCardOccurrence(b, c, ctx.today()) : null;
+  const sctx = copy != null ? ctx.stamped() : ctx; // the completed occurrence keeps its ✅
   if (c.hasCheckbox) {
-    from = set.of(c.status);
-    es = statusEdits(first, c.start, c.checkOffset - c.start, c.checkLen, c.status, c.modifier, sym, mod, from, set.of(sym), ctx);
+    es = statusEdits(first, c.start, c.checkOffset - c.start, c.checkLen, c.status, c.modifier, sym, mod, from, set.of(sym), sctx);
   } else {
-    from = set.of(' ');
     const m = mod ?? '';
     es = [{ from: c.textStart, to: c.textStart, insert: '[' + sym + m + '] ' }];
     // stamps on the line as it will read after the insert
-    es.push(...statusEdits(first, c.start, 0, 0, sym, m, sym, undefined, from, set.of(sym), ctx));
+    es.push(...statusEdits(first, c.start, 0, 0, sym, m, sym, undefined, from, set.of(sym), sctx));
   }
   let idx = c.index;
   let recurred = false;
-  if (set.of(sym).type === 'DONE' && !statusDone(from)) {
-    const copy = nextCardOccurrence(b, c, ctx.today());
-    if (copy != null) {
-      es.push({ from: c.start, to: c.start, insert: copy + b.eol });
-      idx = c.index + 1;
-      recurred = true;
-    }
+  if (copy != null) {
+    es.push({ from: c.start, to: c.start, insert: copy + b.eol });
+    idx = c.index + 1;
+    recurred = true;
   }
   const after = apply(b.text, normalize(b.text, es));
   const lane = b.lanes[c.lane].title;

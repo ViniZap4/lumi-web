@@ -28,6 +28,7 @@ export function planCtxOf(ctx: Ctx | PlanCtx): PlanCtx {
 /** Runs one planner and builds its wire output (throws OpError). */
 export function runPlanner(planner: Planner, text: string, args: unknown, ctx: Ctx | PlanCtx): Output {
   const c = planCtxOf(ctx);
+  if (c.inline()) c.text = text;
   const plan = planner(text, args, c);
   let es;
   try {

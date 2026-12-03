@@ -279,18 +279,17 @@ export function planTaskStatusChange(text: string, ls: MdLine[], i: number, sym:
   const set = ctx.statuses();
   const from = set.of(l.status);
   const to = set.of(sym);
-  const es = statusEdits(l.s, l.start, l.box - l.start, l.boxLen, l.status, l.mod, sym, mod, from, to, ctx);
+  const nx = to.type === 'DONE' && !statusDone(from) ? nextOccurrenceLines([l.s], ctx.today()) : null;
+  const sctx = nx ? ctx.stamped() : ctx; // the completed occurrence keeps its ✅
+  const es = statusEdits(l.s, l.start, l.box - l.start, l.boxLen, l.status, l.mod, sym, mod, from, to, sctx);
   let at = i;
   let recurred = false;
-  if (to.type === 'DONE' && !statusDone(from)) {
-    const nx = nextOccurrenceLines([l.s], ctx.today());
-    if (nx) {
-      const rel = l.box - l.start;
-      const c = nx[0].slice(0, rel) + set.todoSymbol() + nx[0].slice(rel + l.boxLen);
-      es.push({ from: l.start, to: l.start, insert: c + eolOf(text) });
-      at = i + 1;
-      recurred = true;
-    }
+  if (nx) {
+    const rel = l.box - l.start;
+    const c = nx[0].slice(0, rel) + set.todoSymbol() + nx[0].slice(rel + l.boxLen);
+    es.push({ from: l.start, to: l.start, insert: c + eolOf(text) });
+    at = i + 1;
+    recurred = true;
   }
   const after = apply(text, normalize(text, es));
   const res = taskResult(after, ctx, at);

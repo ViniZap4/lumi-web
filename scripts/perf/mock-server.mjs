@@ -180,6 +180,53 @@ if (process.env.MOCK_EXEMPLOS) {
   addNote('blocos', 'Componentes/Blocos reutilizáveis.md', ex('Blocos reutilizáveis.md'));
   addNote('texto-citacoes', 'Formatação/Texto e citações.md', ex('Texto e citações.md'));
 }
+// MOCK_DATES=1 (SPEC-DATES screenshots): dated tasks, a board with dated
+// cards, a canvas with dated nodes, a trip note with a span and today's
+// daily note, all relative to the real today so the agenda fills up.
+if (process.env.MOCK_DATES) {
+  const t0 = new Date();
+  const day = (n) => {
+    const d = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  addNote('semana', 'Semana.md', [
+    '# Semana', '',
+    `- [ ] Pagar o aluguel 📅 ${day(-2)} #casa`,
+    `- [ ] Ligar para a **Ana** sobre o contrato 📅 ${day(0)} (@${day(0)} 15:30) @ana`,
+    `- [ ] Regar as plantas 🔁 every week 📅 ${day(0)}`,
+    `- [ ] Revisar o relatório trimestral [due:: ${day(1)}] ⏫`,
+    `- [ ] Consulta no dentista 📅 ${day(3)} (@${day(3)} 09:00)`,
+    // a reminder that came due two minutes ago: the reminder toast fires on load
+    `- [ ] Tomar o remédio 📅 ${day(0)} (@${day(0)} ${(() => { const d = new Date(Date.now() - 120_000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); })()})`,
+    `- [ ] Renovar o passaporte 📅 ${day(12)} #docs`,
+    '- [ ] Ler *Pequeno manual antirracista*',
+    `- [x] Enviar a fatura 📅 ${day(-1)} ✅ ${day(-1)}`, '',
+  ].join('\n'));
+  addNote('quadro-datas', 'Projetos/Lançamento.md', [
+    '## A fazer', '',
+    `- [ ] Revisar PR do login @{${day(0)}} @@{10:00} #p1`,
+    `- [ ] Planejar a sprint @{${day(2)}} (@${day(2)} 09:00)`,
+    `- [ ] Backup semanal @{${day(4)}} @@{22:00} 🔁 every week`,
+    '- [ ] Escrever o changelog', '',
+    '## Fazendo', '',
+    `- [ ] Página de preços @{${day(-1)}} #site`,
+    `- [ ] Pesquisa com usuários @{${day(6)}} @ana`, '',
+    '## Feito', '', '**Complete**',
+    `- [x] Deploy do beta @{${day(-3)}}`, '', '',
+    '%% kanban:settings', '```', '{"kanban-plugin":"board"}', '```', '%%',
+  ].join('\n'), 'markdown', { 'kanban-plugin': 'board' });
+  addNote('mapa-datas', 'Projetos/Roteiro.canvas', JSON.stringify({ nodes: [
+    { id: 'k1', type: 'text', text: `Kickoff 📅 ${day(1)}`, x: 0, y: 0, width: 220, height: 70 },
+    { id: 'k2', type: 'text', text: `Beta fechado 📅 ${day(5)} (@${day(5)} 14:00)`, x: 260, y: 160, width: 220, height: 70, color: '4' },
+    { id: 'k3', type: 'text', text: `Lançamento 📅 ${day(9)}`, x: 520, y: 40, width: 220, height: 70, color: '6' },
+    { id: 'k4', type: 'text', text: 'Ideias soltas', x: 80, y: 260, width: 220, height: 70 },
+    { id: 'k5', type: 'file', file: `Diário/${day(0)}.md`, x: 800, y: 0, width: 260, height: 160 },
+  ], edges: [{ id: 'e1', fromNode: 'k1', fromSide: 'right', toNode: 'k2', toSide: 'left' }, { id: 'e2', fromNode: 'k2', fromSide: 'right', toNode: 'k3', toSide: 'left' }] }, null, '\t'));
+  addNote('viagem', 'Viagem a Lisboa.md', '# Viagem a Lisboa\n\nRoteiro e reservas.\n', 'markdown', { start: day(8), end: day(11), title: 'Viagem a Lisboa' });
+  addNote('diario-hoje', `Diário/${day(0)}.md`, `# ${day(0)}\n\n- [ ] Revisar a agenda do dia\n`);
+  addNote('diario-ontem', `Diário/${day(-1)}.md`, `# ${day(-1)}\n\nDia calmo.\n`);
+  addNote('modelo', 'Modelos/Diário.md', '# {{date:DD/MM/YYYY}}\n\n## Tarefas\n\n- [ ] \n');
+}
 addNote('invalid', 'invalid.canvas','{"nodes":[{"id":"x","type":"text","text":"broken",');
 // Extra notes for a check script: MOCK_EXTRA_NOTES=<file.json> holding
 // [{ "id", "path", "body" }] (scripts/perf/no-remote-requests.mjs).
@@ -220,6 +267,79 @@ function docFor(id) {
 const b64 = (u8) => Buffer.from(u8).toString('base64');
 // The client reads the text type name from the session; find it.
 // (editor-session uses ydoc.getText('content') — verified by the driver: canvas renders.)
+
+// ---- MOCK_DATES executor: the web's own TS planners (node strips types) ------------------------
+const bookSettings = { timezone: 'America/Sao_Paulo', daily: { folder: 'Diário', format: 'YYYY-MM-DD', template: 'Modelos/Diário.md' } };
+let calendars = [{ id: 'c0', name: 'Trabalho', prefix: 'lpc_Wq81Zr', books: [VAULT], created_at: NOW, last_used_at: NOW }];
+let planners = null;
+const kindOf = (n) => (n.kind === 'canvas' ? 'canvas' : n.frontmatter?.['kanban-plugin'] ? 'board' : 'markdown');
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function applyEdits(id, edits) {
+  const n = notes.get(id);
+  const d = docFor(id);
+  const t = d.doc.getText('content');
+  d.doc.transact(() => {
+    for (const e of [...edits].sort((a, b) => b.from - a.from)) {
+      if (e.to > e.from) t.delete(e.from, e.to - e.from);
+      if (e.insert) t.insert(e.from, e.insert);
+    }
+  });
+  n.body = t.toString();
+}
+async function datesOps(inp) {
+  planners ??= await import('../../src/lib/ops/run.ts');
+  const ctx = { frontmatter: 'external', today: localToday(), daily: bookSettings.daily };
+  const results = [];
+  for (const o of inp.ops || []) {
+    if (o.op === 'agenda.read' || o.op === 'daily.open') {
+      const all = {};
+      const byPath = new Map();
+      for (const n of notes.values()) {
+        all[n.path] = { text: n.body, kind: kindOf(n), meta: n.frontmatter ?? {} };
+        byPath.set(n.path, n.id);
+      }
+      const r = planners.runMulti(o.op, { notes: all, paths: [...byPath.keys()] }, o.args, ctx);
+      if (!r.ok) {
+        results.push({ ok: false, op: o.op, error: { code: r.error.code, message_pt: r.error.message_pt } });
+        continue;
+      }
+      const steps = [];
+      for (const st of r.out.steps) {
+        if (st.create) {
+          const id = st.note.replace(/\.md$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+          const body = st.edits.map((e) => e.insert).join('');
+          addNote(id, st.note, body, 'markdown', st.meta?.set ?? {});
+          steps.push({ note: st.note, id, create: true });
+        }
+      }
+      const result = r.out.result;
+      if (o.op === 'agenda.read') for (const it of result.items) it.note_id = byPath.get(it.note);
+      results.push({ ok: true, op: o.op, result, steps });
+      continue;
+    }
+    const n = notes.get(o.note);
+    if (!n) {
+      results.push({ ok: false, op: o.op, error: { code: 'not_found', message_pt: 'Nota não encontrada.' } });
+      continue;
+    }
+    const r = planners.runOp(o.op, n.body, o.args, { ...ctx, kind: kindOf(n), meta: n.frontmatter ?? {} });
+    if (!r.ok) {
+      results.push({ ok: false, op: o.op, error: { code: r.error.code, message_pt: r.error.message_pt } });
+      continue;
+    }
+    if (r.out.edits.length) applyEdits(n.id, r.out.edits);
+    if (r.out.meta) {
+      const fm = { ...(n.frontmatter ?? {}), ...(r.out.meta.set ?? {}) };
+      for (const k of r.out.meta.unset ?? []) delete fm[k];
+      n.frontmatter = fm;
+    }
+    results.push({ ok: true, op: o.op, note: n.id, result: r.out.result });
+  }
+  return { changeset_id: 'cs_' + Date.now(), results };
+}
 
 // ---- HTTP ----------------------------------------------------------------------------------
 const stats = {};
@@ -313,6 +433,45 @@ const server = http.createServer((req, res) => {
   if (p === `/api/vaults/${VAULT}/changes`) return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
   // Executor (SPEC-OPS §10), only what the board needs headless:
   // `lane.setWip` writes the note's frontmatter `lumi-wip`.
+  if (process.env.MOCK_DATES) {
+    if (p === `/api/vaults/${VAULT}/settings`) {
+      if (req.method === 'PATCH') {
+        let raw = '';
+        req.on('data', (c) => (raw += c));
+        req.on('end', () => {
+          Object.assign(bookSettings, JSON.parse(raw || '{}'));
+          json(res, 200, bookSettings);
+        });
+        return;
+      }
+      return json(res, 200, bookSettings);
+    }
+    if (p === '/api/calendars' && req.method === 'GET') return json(res, 200, { calendars });
+    if (p === '/api/calendars' && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const inp = JSON.parse(raw || '{}');
+        const token = 'lpc_' + 'Q3x9'.repeat(10) + 'abc';
+        const cal = { id: 'c' + (calendars.length + 1), name: inp.name || 'lumi', prefix: token.slice(0, 10), books: inp.books || [], created_at: new Date().toISOString() };
+        calendars.unshift(cal);
+        json(res, 201, { token, path: `/api/calendars/${token}.ics`, calendar: cal });
+      });
+      return;
+    }
+    const cd = /^\/api\/calendars\/([^/]+)$/.exec(p);
+    if (cd && req.method === 'DELETE') {
+      calendars = calendars.filter((c) => c.id !== cd[1]);
+      res.writeHead(204, { 'access-control-allow-origin': '*' });
+      return res.end();
+    }
+  }
+  if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST' && process.env.MOCK_DATES) {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => void datesOps(JSON.parse(raw || '{}')).then((out) => json(res, 200, out), (e) => json(res, 500, { error: 'internal', message: String(e) })));
+    return;
+  }
   if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST') {
     let raw = '';
     req.on('data', (c) => (raw += c));

@@ -1237,6 +1237,14 @@ a.md-embed-file:not([href]) { cursor: progress; }
 
 /* ── transclusion (SPEC-LFM 1.2 §3.16, DESIGN-LANGUAGE §2.6: calm) ───── */
 .md-body a.md-wikilink { cursor: pointer; }
+/* Ambiguous wikilink (links contract §1): quiet, never blocking. */
+.md-body a.md-wikilink.md-link-ambiguous,
+.cm-lp-wikilink.cm-lp-ambiguous {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, var(--color-warning, #d9a400) 80%, transparent);
+  text-underline-offset: 3px;
+}
 .md-embed-note.md-embed-tx { display: block; }
 .md-embed-note.md-embed-tx:not([data-w]) { width: 100%; }
 .md-embed-note[data-w].md-embed-tx { width: min(100%, var(--md-embed-w)); }

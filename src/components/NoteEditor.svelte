@@ -41,8 +41,8 @@
   /** `Space y` armed: `h` / `b` copy a heading / block link (SPEC-PARTE2 §14). */
   let yArmed = false;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
-  import { linkAt, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo } from '../lib/live-preview.ts';
+  import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
+  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo, wikiCandidates } from '../lib/live-preview.ts';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { attachmentUploads } from '../lib/attachments/editor.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
@@ -405,11 +405,12 @@
         copyHeading: (title, embed) => {
           const list = notes?.() ?? [];
           const self = list.find((n) => n.id === session.noteID) ?? { id: session.noteID, path: notePath?.() ?? '' };
-          void Promise.all([import('../lib/transclusion/copy-link.ts'), import('../lib/transclusion/host.svelte.ts')]).then(([c, h]) =>
-            c.copyHeadingLink(self.path ? h.linkName(self, list) : null, title, embed),
+          void import('../lib/transclusion/copy-link.ts').then((c) =>
+            c.copyHeadingLink({ format: settings.linkFormat, notes: list, note: self.path ? self : null }, title, embed),
           );
         },
       }),
+      wikiCandidates.of((target) => wikiDetail(notes?.() ?? [], target, notePath?.() ?? '').ambiguous?.length ?? 1),
       noteLinkHandler.of((href, ev, wiki = false) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
         if (onfollow) onfollow({ href, wiki, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');
@@ -515,8 +516,8 @@
       const v = view;
       const list = notes?.() ?? [];
       const self = list.find((n) => n.id === session.noteID) ?? { id: session.noteID, path: notePath?.() ?? '' };
-      void Promise.all([import('../lib/transclusion/copy-link.ts'), import('../lib/transclusion/host.svelte.ts')]).then(([c, h]) =>
-        c.copyLinkFromView(v, kind, self.path ? h.linkName(self, list) : null, session.readOnly),
+      void import('../lib/transclusion/copy-link.ts').then((c) =>
+        c.copyLinkFromView(v, kind, { format: settings.linkFormat, notes: list, note: self.path ? self : null }, session.readOnly),
       );
     },
     exit: () => onexit?.(),
@@ -596,12 +597,15 @@
     notes: () => notes?.() ?? [],
     fromPath: () => notePath?.() ?? '',
     selfID: () => session.noteID,
+    linkFormat: () => settings.linkFormat,
+    vaultID: () => session.vaultID,
     // Book-wide suggestions (SPEC-PARTE2 §13); providers load lazily.
     suggest: {
       vaultID: () => session.vaultID,
       notes: () => notes?.() ?? [],
       selfID: () => session.noteID,
       notePath: () => notePath?.() ?? '',
+      linkFormat: () => settings.linkFormat,
       languages: () => languages,
       providers: () => suggestProviders(eff),
     },

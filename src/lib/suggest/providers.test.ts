@@ -32,20 +32,33 @@ function at(text: string, o: Partial<SuggestInput> = {}): SuggestInput {
 }
 const V1_ONLY = { snippets: false, closers: false, words: false };
 const labels = (t: string, o?: Partial<SuggestInput>) => suggest(at(t, o), IDX)?.items.map((x) => x.label) ?? null;
+const WIKI: IndexView = { ...IDX, linkFormat: () => 'wiki' };
 
-describe('wikilink headings and blocks', () => {
+describe('wikilink headings and blocks (markdown link format, the default)', () => {
+  it('accepting rewrites the whole `[[nota#título` (+ `]]`) to a markdown link', () => {
+    const r = suggest(at('see [[Roadmap#q2|]] x'), IDX)!;
+    expect(r.items[0]).toMatchObject({ label: 'Q2 goals', kind: 'heading', insert: '[Q2 goals](<work/roadmap.md#Q2 goals>)', extend: { before: '[[Roadmap#'.length, after: 2 } });
+    expect(suggest(at('[[Roadmap#^ri'), IDX)!.items[0]).toMatchObject({ insert: '[Roadmap](work/roadmap.md#^risk-2)', extend: { before: '[[Roadmap#^'.length, after: 0 } });
+    // An alias after the cursor keeps the wikilink.
+    expect(suggest(at('[[roadmap#Ri||al]]'), IDX)!.items[0].insert).toBe('Risks');
+    // `![[` embeds stay wikilinks.
+    expect(suggest(at('![[roadmap#Ri'), IDX)!.items[0].insert).toBe('Risks]]');
+  });
+});
+
+describe('wikilink headings and blocks (wiki link format)', () => {
   it('[[note# lists the target headings and closes the link', () => {
-    const r = suggest(at('see [[Roadmap#q2'), IDX)!;
+    const r = suggest(at('see [[Roadmap#q2'), WIKI)!;
     expect(r.items[0]).toMatchObject({ label: 'Q2 goals', kind: 'heading', insert: 'Q2 goals]]' });
     expect(r.from).toBe('see [[Roadmap#'.length);
   });
   it('reuses an existing ]] or |alias', () => {
-    expect(suggest(at('[[work/roadmap#Ri|]] x'), IDX)!.items[0].insert).toBe('Risks');
-    expect(suggest(at('[[roadmap#Ri||al]]'), IDX)!.items[0].insert).toBe('Risks');
+    expect(suggest(at('[[work/roadmap#Ri|]] x'), WIKI)!.items[0].insert).toBe('Risks');
+    expect(suggest(at('[[roadmap#Ri||al]]'), WIKI)!.items[0].insert).toBe('Risks');
   });
   it('[[# is the current note; [[note#^ lists block ids', () => {
     expect(labels('[[#')).toEqual(['Mine']);
-    expect(suggest(at('[[Roadmap#^ri'), IDX)!.items[0]).toMatchObject({ label: '^risk-2', insert: 'risk-2]]', kind: 'block' });
+    expect(suggest(at('[[Roadmap#^ri'), WIKI)!.items[0]).toMatchObject({ label: '^risk-2', insert: 'risk-2]]', kind: 'block' });
   });
   it('an unindexed target asks for its facts; an unknown one is nothing', () => {
     expect(suggest(at('[[Ideas#'), IDX)).toMatchObject({ needs: 'idea', items: [] });
@@ -54,12 +67,12 @@ describe('wikilink headings and blocks', () => {
 });
 
 describe('embeds', () => {
-  it('![[ lists notes (recent first) and media, inserting a wikilink target', () => {
+  it('![[ lists notes (recent first) and media, inserting the full-path target', () => {
     const r = suggest(at('![['), IDX)!;
     expect(r.items.map((x) => x.label).slice(0, 2)).toEqual(['Ideas', 'Roadmap']);
     expect(r.items.map((x) => x.label)).not.toContain('Me');
     expect(r.items.find((x) => x.kind === 'media')).toMatchObject({ label: 'photo.png', insert: 'img/photo.png]]' });
-    expect(suggest(at('![[road|]]'), IDX)!.items[0]).toMatchObject({ label: 'Roadmap', insert: 'roadmap' });
+    expect(suggest(at('![[road|]]'), IDX)!.items[0]).toMatchObject({ label: 'Roadmap', insert: 'work/roadmap' });
   });
   it('wikiName: the file name, or the path when ambiguous', () => {
     expect(wikiName(NOTES[0], NOTES)).toBe('roadmap');

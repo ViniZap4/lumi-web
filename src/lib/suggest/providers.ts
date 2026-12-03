@@ -16,6 +16,7 @@ import { slug } from '../transclusion/fragment.ts';
 import type { Counted } from './book-index.ts';
 import { matchSnippets, expandSnippet, REOPEN } from './snippets.ts';
 import { closerAt } from './closers.ts';
+import { markdownNoteLink, wikiPathName, type LinkFormat } from '../link-format.ts';
 import { wordPrefix, wordItems, type WordTable } from './words.ts';
 
 export type SuggestKind = 'note' | 'heading' | 'block' | 'media' | 'tag' | 'callout' | 'lang' | 'key' | 'snippet' | 'closer' | 'word';
@@ -35,6 +36,9 @@ export interface SuggestItem {
   id?: string;
   /** Reopen the popup after accepting (`/wikilink` hands over to `[[`). */
   reopen?: boolean;
+  /** Also replace this many characters before the result's `from` and
+   *  after its `to` (a `[[nota#título` rewritten to a markdown link). */
+  extend?: { before: number; after: number };
 }
 
 export interface SuggestResult {
@@ -101,6 +105,8 @@ export interface IndexView {
   languages(): readonly LangInfo[];
   /** The book's words (null: none indexed yet). */
   words?(): WordTable | null;
+  /** "Formato dos links" (default markdown, links contract §2). */
+  linkFormat?(): LinkFormat;
 }
 
 export const MAX_ITEMS = 40;
@@ -152,12 +158,19 @@ function wikiHeading(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   if (list == null) return { from, to: inp.pos, items: [], needs: note.id };
   const close = closeWiki(inp.after);
   const uniq = [...new Set(list)];
+  // Markdown mode (links contract §2): a plain `[[nota#título` (not an
+  // embed, no alias after) becomes `[Título](<nota.md#Título>)`.
+  const embed = inp.before.length > m[0].length && inp.before[inp.before.length - m[0].length - 1] === '!';
+  const md = (idx.linkFormat?.() ?? 'markdown') === 'markdown' && !embed && !inp.after.startsWith('|');
+  const extend = md ? { before: m[0].length - q.length, after: inp.after.startsWith(']]') ? 2 : 0 } : undefined;
+  const asLink = (frag: string): SuggestItem['insert'] => markdownNoteLink(self?.path ?? '', { path: note.path || note.id + '.md', title: note.title }, { fragment: frag });
   // Headings also match by slug (`![[plano#titulo-x`, SPEC-PARTE2 §14).
-  const items = rank(uniq, q, (h) => (caret ? [h] : [h, slug(h), fold(slug(h))])).map<SuggestItem>((h) =>
-    caret
-      ? { label: '^' + h, kind: 'block', insert: h + close }
-      : { label: h, kind: 'heading', insert: h.replace(/[[\]|#^]/g, ' ').trim() + close },
-  );
+  const items = rank(uniq, q, (h) => (caret ? [h] : [h, slug(h), fold(slug(h))])).map<SuggestItem>((h) => {
+    const text = caret ? h : h.replace(/[[\]|#^]/g, ' ').trim();
+    const label = caret ? '^' + h : h;
+    const kind = caret ? 'block' : 'heading';
+    return md ? { label, kind, insert: asLink(caret ? '^' + h : text), extend } : { label, kind, insert: text + close };
+  });
   return items.length ? { from, to: inp.pos, items } : null;
 }
 
@@ -188,7 +201,8 @@ function wikiEmbed(inp: SuggestInput, idx: IndexView): SuggestResult | null {
     if (n.id === self || n.kind === 'canvas') continue;
     const path = normalizePath(n.path || n.id + '.md');
     const title = n.title?.trim() || baseName(path).replace(/\.md$/i, '');
-    cands.push({ label: title, detail: dirOf(path) ? dirOf(path) + '/' : '/', kind: 'note', insert: wikiName(n, notes) + close, keys: [title, path] });
+    // Transclusions always name the full path (links contract §2).
+    cands.push({ label: title, detail: dirOf(path) ? dirOf(path) + '/' : '/', kind: 'note', insert: wikiPathName(path) + close, keys: [title, path] });
   }
   for (const p of idx.media()) {
     cands.push({ label: baseName(p), detail: fileKind(p) ?? '', kind: 'media', insert: p + close, keys: [baseName(p), p] });

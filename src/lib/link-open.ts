@@ -11,7 +11,7 @@
 import type { NoteSummary } from './types.ts';
 import { findNoteByHref, resolveNoteHref } from './links.ts';
 import { normalizePath } from './notetree.ts';
-import { displayTarget, linkTargetPath, resolveLinkPath } from './link-resolve.ts';
+import { displayTarget, linkTargetPath, resolveLinkDetail } from './link-resolve.ts';
 
 export type OpenWhere = 'current' | 'vsplit' | 'hsplit';
 
@@ -37,7 +37,9 @@ export function whereFromClick(e: ClickMods, mac: boolean): OpenWhere | null {
 
 export type LinkTarget =
   /** `anchor`: the heading path or `^id` to scroll to (LFM 1.2 §3.16). */
-  | { kind: 'note'; note: NoteSummary; anchor?: string }
+  /** `ambiguous`: a wikilink whose bare name matched several notes at
+   *  the winning tier (links contract §1); `note` is the pick. */
+  | { kind: 'note'; note: NoteSummary; anchor?: string; ambiguous?: NoteSummary[] }
   /** A note link whose target does not exist (yet). */
   | { kind: 'missing'; path: string }
   | { kind: 'external'; url: string }
@@ -52,13 +54,20 @@ const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
  *  (link-resolve.ts: relative, book root, unique suffix; case-sensitive
  *  then -insensitive), then a title match as the last resort. */
 export function findNoteByWiki(notes: readonly NoteSummary[], raw: string, fromPath = ''): NoteSummary | null {
-  const name = linkTargetPath(raw);
-  if (!name) return null;
-  const hit = resolveLinkPath(notes, fromPath, name);
-  if (hit) return hit;
-  const want = displayTarget(name).toLowerCase().replace(/\.md$/i, '');
-  return notes.find((n) => (n.title ?? '').trim().normalize('NFC').toLowerCase() === want) ?? null;
+  return wikiDetail(notes, raw, fromPath).note;
 }
+
+/** findNoteByWiki plus the other candidates when the name is ambiguous. */
+export function wikiDetail(notes: readonly NoteSummary[], raw: string, fromPath = ''): { note: NoteSummary | null; ambiguous?: NoteSummary[] } {
+  const name = linkTargetPath(raw);
+  if (!name) return { note: null };
+  const r = resolveLinkDetail(notes, fromPath, name);
+  if (r.item) return r.candidates.length > 1 ? { note: r.item, ambiguous: r.candidates } : { note: r.item };
+  const want = displayTarget(name).toLowerCase().replace(/\.md$/i, '');
+  return { note: notes.find((n) => (n.title ?? '').trim().normalize('NFC').toLowerCase() === want) ?? null };
+}
+
+export { ambiguousTitle } from './link-ambiguous.ts';
 
 /** The note at `path` (the note a link was found in). */
 export function noteAtPath(notes: readonly NoteSummary[], path: string): NoteSummary | null {
@@ -82,10 +91,12 @@ export function classifyLink(notes: readonly NoteSummary[], fromPath: string, hr
     const anchor = wikiSubpath(h);
     const name = linkTargetPath(h);
     // `[[#Título]]`: the note the link is in (LFM 1.2).
-    const n = name ? findNoteByWiki(notes, h, fromPath) : anchor ? noteAtPath(notes, fromPath) : null;
+    const d = name ? wikiDetail(notes, h, fromPath) : { note: anchor ? noteAtPath(notes, fromPath) : null };
+    const n = d.note;
     if (!n) return { kind: 'missing', path: displayTarget(h) || h.split('|')[0].trim() };
-    return anchor ? { kind: 'note', note: n, anchor } : { kind: 'note', note: n };
+    return { kind: 'note', note: n, ...(anchor ? { anchor } : {}), ...(d.ambiguous ? { ambiguous: d.ambiguous } : {}) };
   }
+  if (h.startsWith('<') && h.endsWith('>')) return classifyLink(notes, fromPath, h.slice(1, -1));
   if (h.startsWith('#')) return { kind: 'anchor', id: h.slice(1) };
   if (h.startsWith('//')) return { kind: 'unsafe' };
   if (SCHEME_RE.test(h)) return /^(https?|mailto):/i.test(h) ? { kind: 'external', url: h } : { kind: 'unsafe' };

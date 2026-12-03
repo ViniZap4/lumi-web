@@ -27,6 +27,8 @@ export interface SuggestDeps {
   languages: () => readonly LangDesc[];
   /** Suggestions v2 sub-toggles (default: all on). */
   providers?: () => ProviderFlags;
+  /** "Formato dos links" (default markdown). */
+  linkFormat?: () => import('../link-format.ts').LinkFormat;
   /** `/content` of a note of the open book (default: the API). */
   fetch?: (vaultID: string, noteID: string) => Promise<FetchedNote>;
 }
@@ -187,6 +189,7 @@ function view(index: BookIndex, deps: SuggestDeps): IndexView {
     blocks: (id) => index.facts(id)?.blocks ?? null,
     languages: () => langInfos(deps.languages()),
     words: () => index.words(),
+    linkFormat: () => deps.linkFormat?.() ?? 'markdown',
   };
 }
 
@@ -194,6 +197,10 @@ function view(index: BookIndex, deps: SuggestDeps): IndexView {
 
 /** Apply an accepted item as one minimal ranged edit. */
 export function applyItem(v: EditorView, item: SuggestItem, from: number, to: number): void {
+  if (item.extend) {
+    from = Math.max(0, from - item.extend.before);
+    to = Math.min(v.state.doc.length, to + item.extend.after);
+  }
   const old = v.state.sliceDoc(from, to);
   const end = from + (item.caret ?? item.insert.length);
   const ch = minimalChange(old, from, item.insert);

@@ -43,8 +43,10 @@
     onleave?: (e: PointerEvent) => void;
     /** The card's element (safe-zone hit tests). */
     element?: HTMLElement | null;
+    /** Convert the hovered wikilink into a markdown link (links contract §3). */
+    onconvert?: () => void;
   }
-  let { target, vaultID, anchor, keyboard = false, onopen, onclose, onlink, onhold, onleave, element = $bindable(null) }: Props = $props();
+  let { target, vaultID, anchor, keyboard = false, onopen, onclose, onlink, onhold, onleave, element = $bindable(null), onconvert }: Props = $props();
 
   const W = 420;
   const H = 360;
@@ -221,6 +223,15 @@
         <button class="hc-act" type="button" onclick={() => onopen('vsplit')} title="Abrir ao lado ({keyLabel('⌘')}-clique, ⌃w f)">abrir ao lado</button>
       </div>
     </header>
+    {#if target.kind === 'note' && target.ambiguous && target.ambiguous.length > 1}
+      <div class="hc-ambig" data-testid="hover-ambiguous" role="note">
+        <span class="hc-ambig-icon" aria-hidden="true">≈</span>
+        <span class="hc-ambig-text">Ambíguo: {target.ambiguous.length} notas com este nome. Abrindo <span class="mono">{note.path}</span>{#if target.ambiguous.length > 1}; também <span class="mono">{target.ambiguous.filter((p) => p !== note.path).join(', ')}</span>{/if}.</span>
+        {#if onconvert && target.convertible}<button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">Converter em link markdown</button>{/if}
+      </div>
+    {:else if onconvert && target.kind === 'note' && target.convertible}
+      <div class="hc-ambig quiet"><span class="hc-ambig-text">Wikilink</span><button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">Converter em link markdown</button></div>
+    {/if}
     <div class="hc-scroll" bind:this={scroller}>
       {#if kind === 'canvas' && content}
         <CanvasMini text={content.body ?? ''} onopen={() => onopen('current')} />
@@ -311,6 +322,11 @@
   .hc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 6px; overscroll-behavior: contain; }
   .hc-prose { --prose-size: 13.5px; }
   .hc-more { color: var(--ink-3); text-align: center; padding-bottom: 6px; letter-spacing: 0.2em; }
+  .hc-ambig { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--color-warning, #d9a400) 10%, transparent); color: var(--ink-2, var(--color-text)); font-size: var(--text-2xs); line-height: 1.4; }
+  .hc-ambig.quiet { background: none; padding: 0 0 6px; color: var(--ink-3); justify-content: space-between; }
+  .hc-ambig-icon { color: var(--color-warning, #d9a400); font-weight: 600; }
+  .hc-ambig-text { flex: 1; min-width: 0; }
+  .hc-ambig .mono { font-family: var(--font-mono); }
   .hc-state { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; color: var(--ink-3); font-size: var(--text-sm); }
   .hc-state.err { color: var(--color-error); }
   .hc-skel { height: 10px; border-radius: 5px; }

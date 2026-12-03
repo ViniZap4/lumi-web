@@ -66,8 +66,11 @@
     /** The user may edit this note (role): Reading offers Edit (the
      *  empty state's button, a double-click on empty space). */
     canEdit?: boolean;
+    /** A link to the note `id` written in this canvas, in the "Formato
+     *  dos links" (a note dropped into a text node being edited). */
+    linkFor?: (noteID: string) => string | null;
   }
-  let { doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls, canEdit = true }: Props = $props();
+  let { doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls, canEdit = true, linkFor }: Props = $props();
 
   // ---- text → canvas ------------------------------------------------------------
   let text = $state('');
@@ -389,6 +392,26 @@
       commit(patchEdge(e.id, { label: e.draft.trim() || undefined }));
     }
     void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+  /** An explorer note dropped into the text node being edited → a link
+   *  to it at the caret (links contract §2). */
+  function onEditDrop(e: DragEvent): void {
+    const key = e.dataTransfer?.getData('text/x-lumi-key') ?? '';
+    if (!key.startsWith('n:') || !linkFor || editing?.kind !== 'text') return;
+    const link = linkFor(key.slice(2));
+    if (!link) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const ta = e.currentTarget as HTMLTextAreaElement;
+    const at = ta.selectionStart ?? editing.draft.length;
+    editing.draft = editing.draft.slice(0, at) + link + editing.draft.slice(ta.selectionEnd ?? at);
+    void tick().then(() => ta.setSelectionRange(at + link.length, at + link.length));
+  }
+  function onEditDragOver(e: DragEvent): void {
+    if (!linkFor || ![...(e.dataTransfer?.types ?? [])].includes('text/x-lumi-key')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'link';
   }
   function onEditKey(e: KeyboardEvent): void {
     e.stopPropagation();
@@ -1154,7 +1177,7 @@
       >
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
-            <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
+            <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} ondragover={onEditDragOver} ondrop={onEditDrop} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:clipFade use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>

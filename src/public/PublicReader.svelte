@@ -145,16 +145,28 @@
       });
       return;
     }
-    // Internal note links resolve inside the published book only.
+    // Internal note links resolve inside the published book only, exact
+    // like in the app (links contract §1): relative to this note's
+    // folder, `/` = book root; `#Título` / `#^id` scroll there.
     const a = (e.target as HTMLElement).closest?.('a');
     const href = a?.getAttribute('href');
-    if (!a || !href || /^[a-z]+:/i.test(href) || href.startsWith('#')) return;
-    const target = decodeURIComponent(href.replace(/^\.?\//, '').split('#')[0]);
-    const ref = book?.notes.find((n) => n.path === target || n.path === `${target}.md` || n.title === target);
-    if (ref) {
-      e.preventDefault();
-      void open(ref.id);
+    if (!a || !href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('//') || !book || !linkResolve) return;
+    const ref = linkResolve.resolveMarkdownHref(book.notes, selfNote?.path ?? '', href);
+    if (!ref) return;
+    e.preventDefault();
+    let sub = href.includes('#') ? href.slice(href.indexOf('#') + 1) : '';
+    try {
+      sub = decodeURIComponent(sub);
+    } catch {
+      // keep as written
     }
+    void (ref.id === currentID ? Promise.resolve() : open(ref.id)).then(async () => {
+      if (!sub.trim()) return;
+      await tick();
+      const root = document.querySelector<HTMLElement>('[data-testid="public-note"] .md-body');
+      const m = await import('../lib/transclusion/reveal.ts');
+      m.revealInRendered(root, sub.trim());
+    });
   }
 </script>
 

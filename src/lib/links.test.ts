@@ -8,7 +8,6 @@ import {
   findNoteByHref,
   pastedUrl,
   linkFromPaste,
-  encodeLinkPath,
 } from './links.ts';
 import type { NoteSummary } from './types.ts';
 
@@ -48,9 +47,8 @@ describe('relative links', () => {
     expect(relativeNotePath('a/b/c.md', 'x/y.md')).toBe('../../x/y.md');
   });
   it('builds the canonical markdown link, escaping label and destination', () => {
-    expect(markdownLink('Reading list', 'ideas.md', 'personal/reading list.md')).toBe('[Reading list](personal/reading%20list.md)');
+    expect(markdownLink('Reading list', 'ideas.md', 'personal/reading list.md')).toBe('[Reading list](<personal/reading list.md>)');
     expect(markdownLink('a [b]', 'x.md', 'y.md')).toBe('[a \\[b\\]](y.md)');
-    expect(encodeLinkPath('ação (1).md')).toBe('ação%20%281%29.md');
   });
   it('resolves hrefs back to notes, round-tripping markdownLink', () => {
     expect(resolveNoteHref('work/q3/roadmap.md', '../meeting-notes.md')).toBe('work/meeting-notes.md');

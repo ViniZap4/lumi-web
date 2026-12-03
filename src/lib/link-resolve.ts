@@ -89,19 +89,51 @@ export function displayTarget(raw: string): string {
  * is external / empty.
  */
 export function resolveLinkPath<T extends PathItem>(items: readonly T[], fromPath: string, target: string, opts: ResolveOpts = {}): T | null {
+  return resolveLinkDetail(items, fromPath, target, opts).item;
+}
+
+export interface ResolveDetail<T> {
+  item: T | null;
+  /** Every file that matched at the winning tier (sorted, the pick
+   *  first). More than one = an ambiguous wikilink (links contract §1). */
+  candidates: T[];
+}
+
+/** resolveLinkPath plus the candidates of the winning tier. */
+export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromPath: string, target: string, opts: ResolveOpts = {}): ResolveDetail<T> {
   const raw = linkTargetPath(target);
   const dec = decodeTarget(raw);
   // Decoded first (markdown destinations are written encoded), then as
   // written (a file really named `50%25.md`).
-  return resolveOne(items, fromPath, dec, opts) ?? (dec !== raw ? resolveOne(items, fromPath, raw, opts) : null);
+  const a = resolveOne(items, fromPath, dec, opts);
+  if (a.item || dec === raw) return a;
+  return resolveOne(items, fromPath, raw, opts);
 }
 
-function resolveOne<T extends PathItem>(items: readonly T[], fromPath: string, t: string, opts: ResolveOpts): T | null {
-  if (!t || t.startsWith('//') || SCHEME_RE.test(t)) return null;
-  if (/[\u0000-\u001f\u007f]/.test(t)) return null;
+/**
+ * A MARKDOWN link destination (links contract §1): exact, no search.
+ * Relative to the linking note's folder; a leading `/` is the book
+ * root. Case-sensitive first, then -insensitive; an extension-less
+ * destination tries `.md` / `.canvas`. `<…>`, `?query` and `#fragment`
+ * are cut before decoding.
+ */
+export function resolveMarkdownHref<T extends PathItem>(items: readonly T[], fromPath: string, href: string, opts: ResolveOpts = {}): T | null {
+  const h = (href ?? '').trim().replace(/^<|>$/g, '').replace(/[?#].*$/, '');
+  if (!h) return null;
+  const dec = decodeTarget(h);
+  const exact = { ...opts, exact: true };
+  return resolveOne(items, fromPath, dec, exact).item ?? (dec !== h ? resolveOne(items, fromPath, h, exact).item : null);
+}
+
+const NONE = { item: null, candidates: [] };
+
+function resolveOne<T extends PathItem>(items: readonly T[], fromPath: string, t: string, opts: ResolveOpts & { exact?: boolean }): ResolveDetail<T> {
+  if (!t || t.startsWith('//') || SCHEME_RE.test(t)) return NONE;
+  if (/[\u0000-\u001f\u007f]/.test(t)) return NONE;
   const rooted = t.startsWith('/');
   // `./x`, `../x`: explicitly relative, never searched elsewhere.
-  const explicit = /^\.\.?(\/|$)/.test(t) || /(^|\/)\.\.(\/|$)/.test(t);
+  // Markdown destinations (`exact`) are always explicit.
+  const explicit = opts.exact || /^\.\.?(\/|$)/.test(t) || /(^|\/)\.\.(\/|$)/.test(t);
   const exts = opts.exts ?? NOTE_EXTS;
   const hasExt = /\.[A-Za-z0-9]{1,8}$/.test(t.slice(t.lastIndexOf('/') + 1));
   // `[[Mapa.canvas]]` / `x.png` as written; `[[nota]]` tries the note
@@ -112,22 +144,22 @@ function resolveOne<T extends PathItem>(items: readonly T[], fromPath: string, t
   const fromDir = dirOfPath(cleanPath(fromPath ?? ''));
   const rel = rooted ? null : nfc(joinPath(fromDir, t));
   const root = nfc(joinPath('', t));
-  if (!root) return null;
+  if (!root) return NONE;
 
   for (const ci of [false, true]) {
     const get = (p: string) => (ci ? index.lower.get(p.toLowerCase()) : index.exact.get(p));
     // 1. relative to the note's folder.
     if (rel) for (const p of names(rel)) {
       const hit = get(p);
-      if (hit) return hit;
+      if (hit) return { item: hit, candidates: [hit] };
     }
-    // 2. from the book root.
-    if (!explicit) for (const p of names(root)) {
+    // 2. from the book root (`/x`; a wikilink's second chance).
+    if (!explicit || rooted) for (const p of names(root)) {
       const hit = get(p);
-      if (hit) return hit;
+      if (hit) return { item: hit, candidates: [hit] };
     }
   }
-  if (rooted || explicit) return null;
+  if (rooted || explicit) return NONE;
   // 3. unique path suffix (shortest-path links), exact case first.
   for (const ci of [false, true]) {
     const want = names(root).map((p) => (ci ? p.toLowerCase() : p));
@@ -136,14 +168,17 @@ function resolveOne<T extends PathItem>(items: readonly T[], fromPath: string, t
       const p = ci ? e.lower : e.path;
       if (want.some((w) => p === w || p.endsWith('/' + w))) found.push({ item: e.item, path: e.path });
     }
-    if (found.length === 1) return found[0].item;
-    if (found.length > 1) return pickAmbiguous(found, fromDir, want, ci);
+    if (found.length === 1) return { item: found[0].item, candidates: [found[0].item] };
+    if (found.length > 1) {
+      const sorted = sortAmbiguous(found, fromDir, want, ci);
+      return { item: sorted[0], candidates: sorted };
+    }
   }
-  return null;
+  return NONE;
 }
 
-/** Deterministic pick among several suffix matches (see the header). */
-function pickAmbiguous<T>(found: Array<{ item: T; path: string }>, fromDir: string, want: string[], ci: boolean): T {
+/** Deterministic order of several suffix matches (see the header). */
+function sortAmbiguous<T>(found: Array<{ item: T; path: string }>, fromDir: string, want: string[], ci: boolean): T[] {
   const extRank = (p: string) => {
     const q = ci ? p.toLowerCase() : p;
     const i = want.findIndex((w) => q === w || q.endsWith('/' + w));
@@ -159,7 +194,7 @@ function pickAmbiguous<T>(found: Array<{ item: T; path: string }>, fromDir: stri
   };
   const segs = (p: string) => p.split('/').length;
   found.sort((a, b) => extRank(a.path) - extRank(b.path) || near(a.path) - near(b.path) || segs(a.path) - segs(b.path) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return found[0].item;
+  return found.map((f) => f.item);
 }
 
 interface PathIndex<T> {

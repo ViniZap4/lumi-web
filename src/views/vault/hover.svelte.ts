@@ -25,7 +25,15 @@ type HoverReq = { href: string; fromPath: string; leaf: string; el: HTMLElement;
 /** The hover card's target for a link, or null for anchors / unsafe. */
 export function hoverTargetFor(list: typeof notes.list, href: string, fromPath: string, wiki: boolean): HoverTarget | null {
   const t = classifyLink(list, fromPath, href, wiki);
-  if (t.kind === 'note') return t.anchor ? { kind: 'note', note: t.note, anchor: t.anchor } : { kind: 'note', note: t.note };
+  if (t.kind === 'note') {
+    return {
+      kind: 'note',
+      note: t.note,
+      ...(t.anchor ? { anchor: t.anchor } : {}),
+      ...(t.ambiguous ? { ambiguous: t.ambiguous.map((n) => n.path) } : {}),
+      ...(wiki ? { convertible: true } : {}),
+    };
+  }
   if (t.kind === 'external') return { kind: 'external', url: t.url };
   if (t.kind === 'missing') return { kind: 'missing', path: t.path };
   return null;

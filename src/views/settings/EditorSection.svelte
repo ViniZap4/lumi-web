@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings → Editor: editing mode, split preview, fonts, widths.
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
-  import { FONT_SIZE_MIN, FONT_SIZE_MAX, TAB_SIZES, type EditorSettings, type ReadingWidth } from '../../lib/editor-settings.ts';
+  import { FONT_SIZE_MIN, FONT_SIZE_MAX, TAB_SIZES, type EditorSettings, type LinkFormat, type ReadingWidth } from '../../lib/editor-settings.ts';
   import { effectiveSettings } from '../../lib/vim-config.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import OverriddenBadge from './OverriddenBadge.svelte';
@@ -51,6 +51,16 @@
       <div class="row-text"><span class="row-title">Fechar marcações</span><span class="row-desc">After <kbd>**</kbd>, <kbd>`</kbd>, <kbd>[</kbd>… offer the closing marker. Only <kbd>Tab</kbd> or <kbd>Ctrl-y</kbd> accept.</span></div>
       <input type="checkbox" class="ui-switch" checked={s.suggestClosers} disabled={!s.suggestSource && !s.suggestLive} onchange={(e) => editorSettings.update({ suggestClosers: checked(e) })} data-testid="suggest-closers-toggle" />
     </label>
+  {/if}
+  {#if show('linkFormat')}
+    <div class="row">
+      <div class="row-text"><span class="row-title">Formato dos links</span><span class="row-desc">How links lumi writes look (the <kbd>[[</kbd> picker, copy link, drag a note in). Both forms are always read.</span></div>
+      <div class="ui-seg" data-testid="link-format">
+        {#each [['markdown', 'Markdown — caminho explícito (recomendado)'], ['wiki', 'Wikilink — estilo Obsidian']] as [v, label] (v)}
+          <button type="button" aria-pressed={s.linkFormat === v} onclick={() => editorSettings.update({ linkFormat: v as LinkFormat })}>{label}</button>
+        {/each}
+      </div>
+    </div>
   {/if}
   {#if show('openIn')}
     <div class="row">

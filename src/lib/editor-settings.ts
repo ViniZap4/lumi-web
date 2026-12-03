@@ -93,7 +93,14 @@ export interface EditorSettings {
    *  `line` (Linha, default) is a calm 1 px hairline; `gradient`
    *  (Gradiente) is the decorative primary→secondary fade. */
   hrStyle: HrStyle;
+  /** "Formato dos links": how every link lumi writes is formatted
+   *  (links contract §2). `markdown` (default) = `[Título](<caminho.md#x>)`
+   *  relative to the linking note; `wiki` = `[[shortest/unambiguous]]`. */
+  linkFormat: LinkFormat;
 }
+
+export type LinkFormat = 'markdown' | 'wiki';
+export const LINK_FORMATS: readonly LinkFormat[] = ['markdown', 'wiki'];
 
 export type MotionSetting = 'full' | 'soft' | 'reduced';
 export const MOTION_SETTINGS: readonly MotionSetting[] = ['full', 'soft', 'reduced'];
@@ -149,6 +156,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   suggestSnippets: true,
   suggestClosers: true,
   hrStyle: 'line',
+  linkFormat: 'markdown',
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -267,6 +275,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     suggestSnippets: bool(o.suggestSnippets, d.suggestSnippets),
     suggestClosers: bool(o.suggestClosers, d.suggestClosers),
     hrStyle: (HR_STYLES as readonly unknown[]).includes(o.hrStyle) ? (o.hrStyle as HrStyle) : d.hrStyle,
+    linkFormat: (LINK_FORMATS as readonly unknown[]).includes(o.linkFormat) ? (o.linkFormat as LinkFormat) : d.linkFormat,
   };
 }
 

@@ -29,11 +29,11 @@ import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory } fr
 import { peekNote, loadNote } from '../../lib/note-content.ts';
 import { BookTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
 import { revealInRendered, subpathLine } from '../../lib/transclusion/reveal.ts';
-import { classifyLink, findNoteByWiki, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
+import { classifyLink, findNoteByWiki, wikiDetail, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { formatDeepLink } from '../../lib/deeplink.ts';
 import { resolveView, viewsFor } from '../../lib/note-views.ts';
 import { dirOf, normalizePath, type NoteEntry } from '../../lib/notetree.ts';
-import { markdownLink } from '../../lib/links.ts';
+import { copyLinkText, noteLink } from '../../lib/link-format.ts';
 import { MAC } from '../../lib/platform.ts';
 import { focusPane } from '../../lib/view-focus.ts';
 import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, animate } from '../../lib/motion.ts';
@@ -109,6 +109,8 @@ export class Workspace {
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
     find: (target, fromPath) => findNoteByWiki(notes.list, target, fromPath ?? ''),
+    copyLink: (note, heading, embed) => copyLinkText(editorSettings.value.linkFormat, notes.list, note, heading, embed),
+    candidates: (target, fromPath) => wikiDetail(notes.list, target, fromPath).ambiguous?.length ?? 1,
     live: (id) => {
       const vid = vaults.selectedID;
       const s = vid ? editorPool.peek(vid, id) : null;
@@ -624,7 +626,7 @@ export class Workspace {
   }
 
   copyLinkTo(e: NoteEntry, fromPath: string): void {
-    const link = markdownLink(e.note.title ?? e.name, fromPath, e.note.path || e.note.id + '.md');
+    const link = noteLink(editorSettings.value.linkFormat, notes.list, fromPath, { path: e.note.path || e.note.id + '.md', title: e.note.title ?? e.name });
     void navigator.clipboard?.writeText(link).then(() => this.flash('copied ' + link), () => this.flash('clipboard unavailable', 'warn'));
   }
 

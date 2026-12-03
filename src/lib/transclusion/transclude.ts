@@ -32,6 +32,10 @@ export interface TranscludeHost {
   readonly version?: number;
   /** Shortest unambiguous `[[name]]` of a note (copy-link affordances). */
   linkName?(note: TNote): string;
+  /** The text a heading's copy-link affordance copies (links contract §2). */
+  copyLink?(note: TNote, heading: string, embed: boolean): string | null;
+  /** Notes a wikilink target matches at the winning tier (>1 = ambiguous). */
+  candidates?(target: string, from: TNote | null): number;
 }
 
 export interface TranscludeOptions {

@@ -12,6 +12,7 @@ import {
   taskToggleChange,
   noteHref,
   noteLinkHandler,
+  wikiCandidates,
   loadTasks,
   type LPSpec,
 } from './live-preview.ts';
@@ -226,6 +227,18 @@ describe('live preview: note links', () => {
     expect(els.map((e) => [e.textContent, e.getAttribute('data-wiki-link')])).toEqual([['Texto e citações', 'Texto e citações'], ['apelido', 'Nota#H']]);
     els[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, metaKey: true, button: 0 }));
     expect(opened).toEqual([['Nota#H', true]]);
+    view.destroy();
+  });
+
+  it('an ambiguous wikilink gets the quiet underline and the pt-BR tooltip (links contract §1)', () => {
+    const doc = 'a [[plano]] b [[Texto]]\n\nend';
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdown({ base: markdownLanguage }), livePreview(), wikiCandidates.of((t) => (t === 'plano' ? 2 : 1))] }),
+      parent: document.body,
+    });
+    const els = Array.from(view.contentDOM.querySelectorAll<HTMLElement>('.cm-lp-wikilink'));
+    expect(els.map((e) => e.classList.contains('cm-lp-ambiguous'))).toEqual([true, false]);
+    expect(els[0].title).toBe('Ambíguo: 2 notas com este nome — converter em link explícito');
     view.destroy();
   });
 });

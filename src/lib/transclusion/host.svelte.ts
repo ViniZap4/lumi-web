@@ -48,6 +48,10 @@ export interface BookHostDeps {
   live(noteID: string): LiveText | null;
   /** Cached / fetched body (throws when unavailable). */
   fetch(noteID: string): Promise<string>;
+  /** Copy-link text of a heading (links contract §2). */
+  copyLink?(note: TNote, heading: string, embed: boolean): string | null;
+  /** How many notes a wikilink target matches at the winning tier. */
+  candidates?(target: string, fromPath: string): number;
 }
 
 const LIVE_SETTLE_MS = 400;
@@ -84,6 +88,15 @@ export class BookTranscludeHost implements TranscludeHost {
 
   linkName(note: TNote): string {
     return linkName(note, this.deps.notes());
+  }
+
+  copyLink(note: TNote, heading: string, embed: boolean): string | null {
+    if (!note.path || !heading) return null;
+    return this.deps.copyLink?.(note, heading, embed) ?? null;
+  }
+
+  candidates(target: string, from: TNote | null): number {
+    return target ? (this.deps.candidates?.(target, from?.path ?? '') ?? 1) : 1;
   }
 
   bump(): void {

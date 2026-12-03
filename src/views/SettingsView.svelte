@@ -37,6 +37,7 @@
   const INDEX: Record<string, [SettingsSection, string]> = {
     editMode: ['editor', 'editing mode live preview source markdown'],
     previewSplit: ['editor', 'preview beside source split side by side rendered result pane'],
+    linkFormat: ['editor', 'formato dos links link format markdown wikilink obsidian caminho explícito'],
     openIn: ['editor', 'opening a note shows reading view editor open'],
     readable: ['editor', 'readable line length width column'],
     wrap: ['editor', 'wrap long lines wrapping'],

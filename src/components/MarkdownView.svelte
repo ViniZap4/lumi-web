@@ -18,6 +18,7 @@
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import type { TNote } from '../lib/transclusion/transclude.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
+  import { ambiguousTitle } from '../lib/link-ambiguous.ts';
 
   interface Props {
     blocks: readonly MdBlock[];
@@ -56,6 +57,25 @@
     return path && tx ? tx.resolve(path, null) : null;
   }
 
+  /** Ambiguous wikilinks (links contract §1): a quiet dotted underline
+   *  and a tooltip; the hover card says which note was picked. */
+  function markAmbiguous(root: HTMLElement): void {
+    if (!tx?.candidates) return;
+    const links = root.querySelectorAll<HTMLElement>('a.md-wikilink[data-wiki]');
+    if (!links.length) return;
+    const from = selfNote();
+    for (const a of links) {
+      const n = tx.candidates(a.dataset.wiki ?? '', from);
+      if (n > 1) {
+        a.classList.add('md-link-ambiguous');
+        a.title = ambiguousTitle(n);
+      } else if (a.classList.contains('md-link-ambiguous')) {
+        a.classList.remove('md-link-ambiguous');
+        a.removeAttribute('title');
+      }
+    }
+  }
+
   function runTransclusion(): void {
     if (!tx || !element || !element.querySelector('.md-embed-note[data-wiki]')) return;
     const root = element;
@@ -64,20 +84,23 @@
       .then(() => untrack(() => onrendered?.()));
   }
 
-  /** `#` beside a heading: copy `[[nota#Título]]` (Alt: `![[…]]`). */
+  /** `#` beside a heading: copy its link in the "Formato dos links"
+   *  (Alt: the full-path `![[…]]`). */
   function copyHeadingLink(h: HTMLElement, embed: boolean): boolean {
     const note = selfNote();
-    const name = note && tx?.linkName ? tx.linkName(note) : null;
-    if (!name) return false;
-    const copy = h.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('.md-anchor').forEach((a) => a.remove());
-    const title = (copy.textContent ?? '').trim().replace(/[[\]|#^]/g, ' ').replace(/\s+/g, ' ').trim();
-    const link = `${embed ? '!' : ''}[[${name}#${title}]]`;
+    const link = note && tx?.copyLink ? tx.copyLink(note, headingTitle(h), embed) : null;
+    if (!link) return false;
     void navigator.clipboard?.writeText(link).then(
       () => toasts.push('Link copiado', 'info'),
       () => toasts.push('Área de transferência indisponível', 'warn'),
     );
     return true;
+  }
+
+  function headingTitle(h: HTMLElement): string {
+    const copy = h.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('.md-anchor').forEach((a) => a.remove());
+    return (copy.textContent ?? '').trim().replace(/[[\]|#^]/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   // ---- table grid (lazy: lib/table-grid.ts + the planner) ----------------
@@ -154,6 +177,7 @@
     void tick().then(() => {
       if (!element) return;
       enhanceRendered(element, { canToggle });
+      markAmbiguous(element);
       runTransclusion();
       const edit = untrack(() => onembededit);
       if (edit) enhanceEmbeds(element, (raw, occ, patch) => edit(raw, occ, patch));

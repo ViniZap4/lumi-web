@@ -30,6 +30,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { renderMarkdown, parseWikiLink, wikiRaw } from './markdown.ts';
+import { ambiguousTitle } from './link-ambiguous.ts';
 import { hydrateAttachments, isLocalFileRef } from './attachments/ref.ts';
 import { isMermaidLang } from './mermaid-detect.ts';
 import { createMermaidBlock, paintMermaid, setMermaidSource } from './mermaid.ts';
@@ -72,6 +73,10 @@ export function noteHref(raw: string): string | null {
   if (/[\u0000-\u001f\u007f]/.test(s)) return null;
   return s;
 }
+
+/** How many notes a wikilink target matches at the winning tier (links
+ *  contract §1: >1 draws the quiet ambiguity underline). */
+export const wikiCandidates = Facet.define<(target: string) => number>();
 
 /** In-app handler for note links (Ctrl/Cmd+click in Live Preview). */
 export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent, wiki?: boolean) => void>();
@@ -156,7 +161,7 @@ export interface LPEmbed {
 
 export type LPSpec =
   | { type: 'hide'; from: number; to: number }
-  | { type: 'mark'; from: number; to: number; cls: string; href?: string | null; note?: string | null; wiki?: string }
+  | { type: 'mark'; from: number; to: number; cls: string; href?: string | null; note?: string | null; wiki?: string; ambiguous?: number }
   | { type: 'line'; pos: number; cls: string }
   | { type: 'widget'; from: number; to: number; widget: LPWidget; block?: boolean };
 
@@ -302,7 +307,8 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
               const bar = inner.indexOf('|');
               const labelFrom = bar >= 0 ? from + 2 + bar : from + 1;
               const labelTo = to - 1;
-              if (labelTo > labelFrom) specs.push({ type: 'mark', from: labelFrom, to: labelTo, cls: 'cm-lp-link cm-lp-note-link cm-lp-wikilink', wiki: wikiRaw(w) });
+              const count = w.target ? (state.facet(wikiCandidates)[0]?.(w.target) ?? 1) : 1;
+              if (labelTo > labelFrom) specs.push({ type: 'mark', from: labelFrom, to: labelTo, cls: 'cm-lp-link cm-lp-note-link cm-lp-wikilink' + (count > 1 ? ' cm-lp-ambiguous' : ''), wiki: wikiRaw(w), ...(count > 1 ? { ambiguous: count } : {}) });
               if (!revealed(from - 1, to + 1) && labelTo > labelFrom) {
                 specs.push({ type: 'hide', from: from - 1, to: labelFrom });
                 specs.push({ type: 'hide', from: labelTo, to: to + 1 });
@@ -850,7 +856,7 @@ function specsToRanges(specs: LPSpec[], doc?: Text): Range<Decoration>[] {
         }
         if (s.wiki) {
           attributes['data-wiki-link'] = s.wiki;
-          attributes.title = `${s.wiki} (${modName()}-click to open the note)`;
+          attributes.title = s.ambiguous ? ambiguousTitle(s.ambiguous) : `${s.wiki} (${modName()}-click to open the note)`;
         }
         ranges.push(Decoration.mark({ class: s.cls, attributes }).range(s.from, s.to));
         break;

@@ -17,7 +17,16 @@ import type { NoteSummary } from './types.ts';
 
 export type HoverTarget =
   /** `anchor`: a heading path / `^id` — the card shows that fragment. */
-  | { kind: 'note'; note: NoteSummary; anchor?: string }
+  | {
+      kind: 'note';
+      note: NoteSummary;
+      anchor?: string;
+      /** Paths of every candidate when the wikilink is ambiguous (links
+       *  contract §1): the card says which one it picked. */
+      ambiguous?: string[];
+      /** A single wikilink the card can convert (Live / reader source). */
+      convertible?: boolean;
+    }
   | { kind: 'missing'; path: string }
   | { kind: 'external'; url: string };
 

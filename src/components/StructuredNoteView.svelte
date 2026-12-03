@@ -22,6 +22,7 @@
   import { normalizePath } from '../lib/notetree.ts';
   import type { CanvasNoteRef } from '../lib/canvas/canvas.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
+  import { noteLink } from '../lib/link-format.ts';
   import { openingStructuredMode, structuredFocus, type StructuredMode } from '../lib/structured-mode.svelte.ts';
 
   interface Props {
@@ -245,6 +246,14 @@
     }
   }
 
+  /** A link to note `id` written in this note (links contract §2). */
+  function linkFor(id: string): string | null {
+    const to = notes.list.find((x) => x.id === id);
+    const self = notes.list.find((x) => x.id === noteID);
+    if (!to || !self) return null;
+    return noteLink(editorSettings.value.linkFormat, notes.list, self.path, { path: to.path || to.id + '.md', title: to.title });
+  }
+
   function openFile(path: string, opts: { split: boolean }): void {
     if (onopenfile) return onopenfile(path, opts);
     const n = findByPath(path.replace(/#.*$/, ''));
@@ -265,7 +274,7 @@
     {#if kind === 'kanban'}
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
     {:else}
-      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} />
+      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
     {/if}
   {:else}
     <div class="placeholder"><span class="spinner" aria-hidden="true"></span>Loading…</div>

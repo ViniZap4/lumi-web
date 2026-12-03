@@ -29,7 +29,17 @@ describe('link resolution — Obsidian shortest path', () => {
     expect(resolveLinkPath(BOOK, 'Comece aqui.md', 'Texto%20e%20cita%C3%A7%C3%B5es.md')).toBe(at('Formatação/Texto e citações.md'));
     expect(resolveLinkPath(BOOK, 'Comece aqui.md', 'Forma%C3%A7%C3%A3o/Texto%20e%20citações.md')).toBeNull();
     expect(resolveLinkPath(BOOK, 'Comece aqui.md', 'Formata%C3%A7%C3%A3o/Texto%20e%20cita%C3%A7%C3%B5es.md')).toBe(at('Formatação/Texto e citações.md'));
-    expect(findNoteByHref(BOOK, 'Comece aqui.md', 'Texto%20e%20citações.md#callouts')?.path).toBe('Formatação/Texto e citações.md');
+    // Markdown links are exact (links contract §1): no shortest-path search.
+    expect(findNoteByHref(BOOK, 'Comece aqui.md', 'Texto%20e%20citações.md#callouts')).toBeNull();
+    expect(findNoteByHref(BOOK, 'Comece aqui.md', 'Formata%C3%A7%C3%A3o/Texto%20e%20citações.md#callouts')?.path).toBe('Formatação/Texto e citações.md');
+  });
+  it('markdown links: relative to the note folder, `/` = book root, `<…>` destinations', () => {
+    expect(findNoteByHref(BOOK, 'Formatação/Alinhamento e mídia.md', '<Texto e citações.md#Citações>')?.path).toBe('Formatação/Texto e citações.md');
+    expect(findNoteByHref(BOOK, 'Formatação/Alinhamento e mídia.md', '<../Componentes/Blocos reutilizáveis.md#^regra>')?.path).toBe('Componentes/Blocos reutilizáveis.md');
+    expect(findNoteByHref(BOOK, 'Formatação/Alinhamento e mídia.md', '</Comece aqui.md>')?.path).toBe('Comece aqui.md');
+    // Not relative to the folder → no root fallback for a `/`-less link.
+    expect(findNoteByHref(BOOK, 'Formatação/Alinhamento e mídia.md', '<Comece aqui.md>')).toBeNull();
+    expect(findNoteByHref(BOOK, 'Formatação/Alinhamento e mídia.md', 'Texto%20e%20cita%C3%A7%C3%B5es')?.path).toBe('Formatação/Texto e citações.md');
   });
   it('NFD file names match NFC text (macOS) and vice versa', () => {
     const nfd = [n('Formatação/Texto e citações.md'.normalize('NFD'))];

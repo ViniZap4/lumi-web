@@ -1,7 +1,7 @@
 // Note-to-note links (markdown link helper).
 //
-// Canonical style: a standard relative markdown link,
-//   [Title](../folder/note.md)
+// Canonical style (links contract §2, link-format.ts): a standard
+// relative markdown link, `[Title](<../folder/note.md>)`
 // It renders as a link in every markdown viewer (GitHub, Obsidian, the
 // TUI, the Apple client), survives the server's markdown mirror as
 // plain text, and needs no renderer extension — so the reading view
@@ -14,7 +14,8 @@
 
 import type { NoteSummary } from './types.ts';
 import { baseName, dirOf, normalizePath } from './notetree.ts';
-import { resolveLinkPath } from './link-resolve.ts';
+import { resolveMarkdownHref } from './link-resolve.ts';
+import { escapeLabel, markdownNoteLink, relativePath } from './link-format.ts';
 
 export interface LinkCandidate {
   id: string;
@@ -79,34 +80,15 @@ export function linkCandidates(
 }
 
 /** Path of `to` relative to the folder holding `from` (both note paths). */
-export function relativeNotePath(from: string, to: string): string {
-  const fromDir = dirOf(normalizePath(from)).split('/').filter(Boolean);
-  const toParts = normalizePath(to).split('/').filter(Boolean);
-  let i = 0;
-  while (i < fromDir.length && i < toParts.length - 1 && fromDir[i] === toParts[i]) i++;
-  const ups = fromDir.length - i;
-  return [...Array<string>(ups).fill('..'), ...toParts.slice(i)].join('/');
-}
-
-/** Escape a link destination: spaces and the few characters that end
- *  or break a CommonMark destination; unicode stays readable. */
-export function encodeLinkPath(p: string): string {
-  return p.replace(/[ ()<>#?%]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
-}
+export const relativeNotePath = relativePath;
 
 /** Escape link text so `]`/`[`/`\` cannot end the label early. */
-export function escapeLinkLabel(s: string): string {
-  return s.replace(/[\\[\]]/g, '\\$&').replace(/\n/g, ' ');
-}
+export const escapeLinkLabel = escapeLabel;
 
-/** `[Title](relative/path.md)` from note `fromPath` to `toPath`. */
+/** `[Title](<relative/path.md>)` from note `fromPath` to `toPath`
+ *  (links contract §2, link-format.ts). */
 export function markdownLink(label: string, fromPath: string, toPath: string): string {
-  return `[${escapeLinkLabel(label)}](${encodeLinkPath(relativeNotePath(fromPath, toPath))})`;
-}
-
-/** Just the destination part (for the `](` trigger). */
-export function linkDestination(fromPath: string, toPath: string): string {
-  return encodeLinkPath(relativeNotePath(fromPath, toPath));
+  return markdownNoteLink(fromPath, { path: toPath }, { alias: label });
 }
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
@@ -140,14 +122,13 @@ export function resolveNoteHref(fromPath: string, href: string): string | null {
   return p;
 }
 
-/** Find the note an href points at: the relative path first, then the
- *  book root and a unique file name (link-resolve.ts), so a markdown
- *  link written Obsidian-style (`[x](Nota%20b.md)`) finds `pasta/Nota b.md`. */
+/** Find the note a markdown href points at (links contract §1): exact,
+ *  relative to the linking note's folder, a leading `/` = book root.
+ *  No shortest-path search: that is what wikilinks are for. */
 export function findNoteByHref(notes: readonly NoteSummary[], fromPath: string, href: string): NoteSummary | null {
   const h = (href ?? '').trim().replace(/^<|>$/g, '');
   if (!h || h.startsWith('#') || h.startsWith('//') || SCHEME_RE.test(h)) return null;
-  // Strip `?query` / `#fragment` before decoding (an encoded `%23` stays in the name).
-  return resolveLinkPath(notes, fromPath, h.replace(/[?#].*$/, ''));
+  return resolveMarkdownHref(notes, fromPath, h);
 }
 
 /** A single pasted absolute URL (http/https/mailto), else null. */

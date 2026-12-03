@@ -1,7 +1,8 @@
 // CodeMirror glue for the markdown link helper (lib/links.ts).
 //
 //   - typing `[[` opens a note picker; picking rewrites `[[query` (and a
-//     closing `]]`, if typed) to `[Title](relative/path.md)`
+//     closing `]]`, if typed) to a link in the "Formato dos links"
+//     (link-format.ts: `[Title](<relative/path.md>)` by default)
 //   - typing `[label](` opens the same picker for the destination
 //   - `insertLink` (⌘/Ctrl-K, vim `:link` / `<leader>l`) starts either
 //     flow: with a selection it becomes `[selection](` + picker
@@ -32,7 +33,10 @@ import {
   type CompletionResult,
 } from '@codemirror/autocomplete';
 import type { NoteSummary } from './types.ts';
-import { linkCandidates, linkDestination, linkFromPaste, markdownLink, type LinkCandidate } from './links.ts';
+import { linkCandidates, linkFromPaste, type LinkCandidate } from './links.ts';
+import { markdownDestination, markdownNoteLink, noteLink, relativePath, relativizePastedLink, type LinkFormat } from './link-format.ts';
+import { parseDeepLink } from './deeplink.ts';
+import { NOTE_DRAG_TYPE, dropSide, noteIdOfKey } from './pane-drop.ts';
 import type { SuggestDeps } from './suggest/source.ts';
 import { suggestHint } from './suggest/hint.ts';
 import { softAnchor, suppressField, suppressSoft } from './suggest/suppress.ts';
@@ -50,6 +54,10 @@ export interface LinkHelperDeps {
   /** False while typed keys are not text (vim NORMAL/VISUAL): nothing
    *  opens by itself then. */
   typing?: (view: EditorView) => boolean;
+  /** "Formato dos links" (links contract §2; default markdown). */
+  linkFormat?: () => LinkFormat;
+  /** The open book (a pasted deep link to one of its notes becomes a link). */
+  vaultID?: () => string | null;
 }
 
 export interface LinkHelperOptions {
@@ -84,9 +92,11 @@ export function wikiTriggerChange(
   to: number,
   c: Pick<LinkCandidate, 'title' | 'path'>,
   fromPath: string,
+  format: LinkFormat = 'markdown',
+  notes: readonly { path: string }[] = [],
 ): { from: number; to: number; insert: string } {
   const end = doc.sliceString(to, to + 2) === ']]' ? to + 2 : to;
-  return { from: triggerFrom, to: end, insert: markdownLink(c.title, fromPath, c.path) };
+  return { from: triggerFrom, to: end, insert: noteLink(format, notes, fromPath, c) };
 }
 
 /** Change for a `[label](query` trigger. An empty label takes the
@@ -101,8 +111,8 @@ export function destTriggerChange(
   fromPath: string,
 ): { from: number; to: number; insert: string } {
   const end = doc.sliceString(to, to + 1) === ')' ? to + 1 : to;
-  if (!label) return { from: linkFrom, to: end, insert: markdownLink(c.title, fromPath, c.path) };
-  return { from: queryFrom, to: end, insert: linkDestination(fromPath, c.path) + ')' };
+  if (!label) return { from: linkFrom, to: end, insert: markdownNoteLink(fromPath, c) };
+  return { from: queryFrom, to: end, insert: markdownDestination(relativePath(fromPath, c.path)) + ')' };
 }
 
 export function linkCompletionSource(deps: LinkHelperDeps) {
@@ -118,7 +128,7 @@ export function linkCompletionSource(deps: LinkHelperDeps) {
         filter: false,
         options: cands.map((c) =>
           option(c, (view, _completion, _from, to) => {
-            const ch = wikiTriggerChange(view.state.doc, wiki.from, to, c, deps.fromPath());
+            const ch = wikiTriggerChange(view.state.doc, wiki.from, to, c, deps.fromPath(), deps.linkFormat?.() ?? 'markdown', deps.notes());
             view.dispatch({ changes: ch, selection: { anchor: ch.from + ch.insert.length }, userEvent: 'input.complete' });
           }),
         ),
@@ -204,13 +214,32 @@ export function insertLink(view: EditorView, deps: Pick<LinkHelperDeps, 'ensureI
   return true;
 }
 
-/** Paste a URL over a selection → `[selection](url)`. */
-export function pasteLinkHandler(): Extension {
+/** A pasted deep link (`…#/b/<vault>/n/<id>` or `/p/<path>`) to a note
+ *  of the open book → a link in the chosen format; else null. */
+export function linkFromDeepLink(text: string, deps: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'vaultID'>): string | null {
+  const s = (text ?? '').trim();
+  const at = s.indexOf('#/b/');
+  if (at < 0 || /\s/.test(s) || !(s.startsWith('#/') || /^(https?|lumi):/i.test(s))) return null;
+  const l = parseDeepLink(s.slice(at));
+  const vid = deps.vaultID?.();
+  if (!l || !vid || l.vault !== vid) return null;
+  const notes = deps.notes();
+  const n = l.note ? notes.find((x) => x.id === l.note) : l.path ? notes.find((x) => x.path === l.path) : null;
+  if (!n) return null;
+  return noteLink(deps.linkFormat?.() ?? 'markdown', notes, deps.fromPath(), { path: n.path || n.id + '.md', title: n.title });
+}
+
+/** Paste: a URL over a selection → `[selection](url)`; a copied lumi
+ *  link (root-anchored, from `Space y h` / `y b`) → relative to this
+ *  note; a deep link to a note of this book → a link to it. */
+export function pasteLinkHandler(deps?: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'vaultID'>): Extension {
   return EditorView.domEventHandlers({
     paste(e, view) {
       const sel = view.state.selection.main;
-      if (sel.empty || view.state.selection.ranges.length > 1) return false;
-      const link = linkFromPaste(view.state.sliceDoc(sel.from, sel.to), e.clipboardData?.getData('text/plain') ?? '');
+      if (view.state.selection.ranges.length > 1) return false;
+      const clip = e.clipboardData?.getData('text/plain') ?? '';
+      let link = sel.empty ? null : linkFromPaste(view.state.sliceDoc(sel.from, sel.to), clip);
+      if (!link && deps) link = relativizePastedLink(clip, deps.fromPath(), deps.notes()) ?? linkFromDeepLink(clip, deps);
       if (!link) return false;
       e.preventDefault();
       view.dispatch({
@@ -218,6 +247,39 @@ export function pasteLinkHandler(): Extension {
         selection: { anchor: sel.from + link.length },
         userEvent: 'input.paste',
       });
+      return true;
+    },
+  });
+}
+
+/** Drop a note from the explorer into the text (not on a pane edge,
+ *  which splits) → a link to it at the drop point. */
+export function noteDropHandler(deps: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'selfID'>): Extension {
+  const atEdge = (e: DragEvent, view: EditorView): boolean => {
+    const host = (view.dom.closest('[data-leaf]') as HTMLElement | null) ?? view.dom;
+    const r = host.getBoundingClientRect();
+    return !!dropSide(r, e.clientX, e.clientY);
+  };
+  const isNote = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes(NOTE_DRAG_TYPE);
+  return EditorView.domEventHandlers({
+    dragover(e, view) {
+      if (!isNote(e) || atEdge(e, view)) return false;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'link';
+      return true;
+    },
+    drop(e, view) {
+      if (!isNote(e) || atEdge(e, view)) return false;
+      const id = noteIdOfKey(e.dataTransfer?.getData(NOTE_DRAG_TYPE) ?? '');
+      const notes = deps.notes();
+      const n = id ? notes.find((x) => x.id === id) : null;
+      if (!n || view.state.readOnly) return false;
+      e.preventDefault();
+      e.stopPropagation();
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
+      const link = noteLink(deps.linkFormat?.() ?? 'markdown', notes, deps.fromPath(), { path: n.path || n.id + '.md', title: n.title });
+      view.dispatch({ changes: { from: pos, insert: link }, selection: { anchor: pos + link.length }, userEvent: 'input.drop' });
+      view.focus();
       return true;
     },
   });
@@ -298,7 +360,8 @@ export function linkHelper(deps: LinkHelperDeps, opts: LinkHelperOptions = {}): 
       closeOnBlur: true,
       maxRenderedOptions: 40,
     }),
-    pasteLinkHandler(),
+    pasteLinkHandler(deps),
+    noteDropHandler(deps),
     EditorView.theme({
       '.cm-tooltip.cm-tooltip-autocomplete': {
         background: 'var(--color-overlay-bg, var(--color-background))',

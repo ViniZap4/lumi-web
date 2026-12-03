@@ -10,6 +10,11 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 const agenda = vi.hoisted(() => ({
   reads: [] as string[],
   toggles: [] as string[],
+  ops: [] as { vault: string; op: string; args: Record<string, unknown> }[],
+  moves: [] as string[],
+}));
+vi.mock('../lib/status-picker.ts', () => ({
+  openStatusPicker: async () => ({ symbol: '/' }),
 }));
 vi.mock('../lib/dates/agenda.svelte.ts', () => ({
   readAgenda: async (vault: string) => {
@@ -28,6 +33,14 @@ vi.mock('../lib/dates/agenda.svelte.ts', () => ({
     agenda.toggles.push(vault + ':' + it.title);
     return { ok: true };
   },
+  rescheduleItem: async (vault: string, it: { title: string }, date: string) => {
+    agenda.moves.push(`${vault}:${it.title}:${date}`);
+    return { ok: true };
+  },
+  runItemOp: async (vault: string, _it: unknown, op: string, args: Record<string, unknown>) => {
+    agenda.ops.push({ vault, op, args });
+    return { ok: true };
+  },
 }));
 
 import HomeView from './HomeView.svelte';
@@ -36,6 +49,7 @@ import { accounts, type Account } from '../lib/accounts.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 import { recordRecent } from '../lib/home/recents.ts';
 import { clearTodayCache } from '../lib/home/today.svelte.ts';
+import { forgetCursor } from '../lib/home/home-cursor.ts';
 import type { Book } from '../lib/books-model.ts';
 
 const A = 'https://a.example';
@@ -59,13 +73,21 @@ function key(k: string, o: KeyboardEventInit = {}): void {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
   flushSync();
 }
+/** Lazy chunks (the menu, the status picker) land a few ticks later. */
+async function until(f: () => boolean, ms = 2000): Promise<void> {
+  const t0 = Date.now();
+  while (!f() && Date.now() - t0 < ms) await settle();
+}
 const cursorText = () => target.querySelector('.cursor')?.textContent ?? '';
 
 beforeEach(async () => {
   localStorage.clear();
   clearTodayCache();
+  forgetCursor();
   agenda.reads.length = 0;
   agenda.toggles.length = 0;
+  agenda.ops.length = 0;
+  agenda.moves.length = 0;
   accounts.list = [acct(A, 'ana'), acct(B, 'bia')];
   books.list = [book('a', A, 'ana', 10), book('b', B, 'bia', 20)];
   books.homeOpen = true;
@@ -144,13 +166,14 @@ describe('Início', () => {
     key('3');
     key('j');
     expect(cursorText()).toContain('Ideias');
+    // G: the last stop is Ações (Hoje → Recentes → Livros → Ações).
     key('G');
-    expect(cursorText()).toContain('B');
+    expect(cursorText()).toContain('Filtrar');
     key('g');
     key('g');
     expect(cursorText()).toContain('Pagar conta');
     key('d', { ctrlKey: true });
-    expect(cursorText()).toContain('B');
+    expect(cursorText()).not.toContain('Pagar conta');
     key('u', { ctrlKey: true });
     expect(cursorText()).toContain('Pagar conta');
   });
@@ -164,6 +187,7 @@ describe('Início', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     flushSync();
     const titles = () => [...target.querySelectorAll('[data-nav]')].map((e) => e.textContent ?? '');
+    // Ações sit out a filter.
     expect(titles()).toHaveLength(1);
     expect(titles()[0]).toContain('Pagar conta');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -171,7 +195,7 @@ describe('Início', () => {
     key('h');
     await settle();
     expect(target.querySelector('[data-testid=home-filter]')).toBeNull();
-    expect(titles()).toHaveLength(6);
+    expect(titles()).toHaveLength(12);
     // The last query still drives n / N.
     key('G');
     key('n');
@@ -228,5 +252,101 @@ describe('Início', () => {
     const txt = target.textContent ?? '';
     expect(txt).not.toMatch(/\b(ago|just now|Recent|explorer|books|keys)\b/);
     expect(txt).toMatch(/Recentes/);
+  });
+
+  // ---- keyboard pass (owner 2026-12-03) --------------------------------------------
+
+  it('Tab reaches Ações after Livros; Enter runs the action under the cursor', async () => {
+    key('Tab');
+    key('Tab');
+    key('Tab');
+    expect(target.querySelector('[data-testid=home-action].cursor')?.textContent).toContain('Nova nota');
+    expect(target.querySelector('[data-testid=home-actions] h2, [data-testid=home-actions]')?.classList.contains('on')).toBe(true);
+    key('5');
+    key('j');
+    expect(cursorText()).toContain('Filtrar');
+    key('Enter');
+    await settle();
+    expect(target.querySelector('[data-testid=home-filter]')).not.toBeNull();
+  });
+
+  it('m opens the row menu; its letters run the action (a = reschedule to tomorrow)', async () => {
+    key('m');
+    await until(() => !!document.querySelector('[data-testid=item-menu]'));
+    const menu = document.querySelector('[data-testid=item-menu]')!;
+    expect(menu).not.toBeNull();
+    const labels = [...menu.querySelectorAll('[role=menuitem]')].map((b) => b.textContent ?? '');
+    expect(labels.some((l) => l.includes('Reagendar para hoje'))).toBe(true); // overdue
+    expect(labels.some((l) => l.includes('Mudar status'))).toBe(true);
+    expect(labels.some((l) => l.includes('Transformar em nota'))).toBe(true);
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
+    await settle();
+    expect(document.querySelector('[data-testid=item-menu]')).toBeNull();
+    expect(agenda.moves).toHaveLength(1);
+    expect(agenda.moves[0]).toMatch(/^v-b:Pagar conta:\d{4}-\d\d-\d\d$/);
+  });
+
+  it('the menu key and ⇧F10 open the same menu; Esc closes it and the row keeps focus', async () => {
+    key('j');
+    key('ContextMenu');
+    await until(() => !!document.querySelector('[data-testid=item-menu]'));
+    expect(document.querySelector('[data-testid=item-menu]')).not.toBeNull();
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect(document.querySelector('[data-testid=item-menu]')).toBeNull();
+    expect((document.activeElement as HTMLElement)?.dataset.nav).toBe('1');
+    key('F10', { shiftKey: true });
+    await settle();
+    expect(document.querySelector('[data-testid=item-menu]')).not.toBeNull();
+  });
+
+  it('gS sets a Hoje task’s status through the picker (task.setStatus / card.setStatus)', async () => {
+    key('g');
+    key('S');
+    await until(() => agenda.ops.length > 0);
+    expect(agenda.ops).toEqual([{ vault: 'v-b', op: 'card.setStatus', args: { card: { card: 'c' }, symbol: '/' } }]);
+  });
+
+  it('f starts hint mode over Início (rows, actions and links get labels)', async () => {
+    // jsdom has no layout: give every element a box on screen.
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 10, y: 10, left: 10, top: 10, right: 60, bottom: 30, width: 50, height: 20, toJSON: () => ({}) } as DOMRect);
+    try {
+      key('f');
+      await settle();
+      const overlay = target.querySelector('[data-testid=hint-overlay]');
+      expect(overlay).not.toBeNull();
+      expect(overlay!.children.length).toBeGreaterThan(10);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('Esc with nothing to clear goes back to the open book; without one Início stays', async () => {
+    key('Escape');
+    expect(books.homeOpen).toBe(true);
+    books.activeID = 'a';
+    key('Escape');
+    expect(books.homeOpen).toBe(false);
+  });
+
+  it('the cursor is remembered: coming back lands on the same row', async () => {
+    key('Tab');
+    key('j');
+    expect(cursorText()).toContain('Ideias');
+    if (cmp) unmount(cmp);
+    cmp = mount(HomeView, { target });
+    await settle();
+    expect(cursorText()).toContain('Ideias');
+  });
+
+  it('a concluded row leaving Hoje never drops focus to <body>', async () => {
+    key('j');
+    (target.querySelector('[data-nav="1"]') as HTMLElement).focus();
+    key('x');
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    await settle();
+    expect(document.activeElement).not.toBe(document.body);
+    expect((document.activeElement as HTMLElement)?.hasAttribute('data-nav')).toBe(true);
   });
 });

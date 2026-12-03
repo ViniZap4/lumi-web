@@ -2,6 +2,11 @@
 // explorer's motions through lib/shell-keymap's 'list' context (counts,
 // gg/G, ⌃d/⌃u, / n N, h/l, Esc, gb, g1–g9, Space, `,`, `?`) plus the
 // keys only Início has. Pure; HomeView runs the actions.
+//
+// Keyboard pass (owner 2026-12-03, "ainda não está muito bom com vim
+// motion e controle só com o keyboard"): `f`/`F` hint mode, `m` (and the
+// menu key, ⇧F10) the item menu of the cursor row, `gS` the status
+// picker of a Hoje task, `e`/`i` open like ⏎ (the explorer's edit key).
 
 import { ShellKeymap, type KeyLike, type ShellAction } from '../shell-keymap.ts';
 
@@ -14,7 +19,9 @@ export type HomeAction =
   /** `o`: open the note in a split. */
   | { kind: 'split' }
   /** `b`: Recentes → the next book (or all). */
-  | { kind: 'recentsBook' };
+  | { kind: 'recentsBook' }
+  /** `gS`: the status picker of the Hoje task / card. */
+  | { kind: 'statusPick' };
 
 export class HomeKeymap {
   private readonly km: ShellKeymap;
@@ -32,18 +39,27 @@ export class HomeKeymap {
   }
 
   feed(e: KeyLike, mac?: boolean): HomeAction | null {
-    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (e.key === 'Tab' && plain) {
       this.km.reset();
       return { kind: 'section', dir: e.shiftKey ? -1 : 1 };
     }
+    // `gS` (SPEC-KEYMAP task.status.pick): the shell keymap has no `g S`,
+    // so it is read here before the `g` prefix is dropped.
+    if (e.key === 'S' && plain && this.km.chord === 'g') {
+      this.km.reset();
+      return { kind: 'statusPick' };
+    }
     const a = this.km.feed(e, 'list', mac);
-    if (a) return a;
-    if (e.ctrlKey || e.metaKey || e.altKey) return null;
+    if (a) return a.kind === 'edit' ? { kind: 'open' } : a;
+    if (!plain) return null;
     switch (e.key) {
       case 'x': return { kind: 'toggle' };
       case 'o': return { kind: 'split' };
       case 'b': return { kind: 'recentsBook' };
       case 'r': return { kind: 'refresh' };
+      case 'f': return { kind: 'hints' };
+      case 'm': return { kind: 'menu' };
       default: return null;
     }
   }

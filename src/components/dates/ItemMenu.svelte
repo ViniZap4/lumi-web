@@ -57,6 +57,14 @@
       e.preventDefault();
       const a = actions[cursor];
       if (a) run(a);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      step(e.shiftKey ? -1 : 1);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // The letter shown on a row runs it (keyboard pass 2026-12-03).
+      const a = actions.find((x) => x.keys === e.key && !x.disabled);
+      e.preventDefault();
+      if (a) run(a);
     }
   }
   const outside = (e: PointerEvent) => {
@@ -97,7 +105,10 @@
     flex-direction: column;
     font-family: var(--font-ui);
     outline: none;
+    transform-origin: top left;
+    animation: im-in var(--spring-snappy-ms, 160ms) var(--spring-snappy, ease-out);
   }
+  @keyframes im-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
   .im-it {
     display: flex;
     align-items: center;
@@ -113,6 +124,8 @@
     cursor: pointer;
     text-align: left;
   }
+  /* The menu's own cursor stays visible whatever the focus modality. */
+  .im-it[tabindex='0']:not(:disabled) { background: var(--tint-active, color-mix(in srgb, var(--color-primary) 14%, transparent)); box-shadow: inset 2px 0 0 var(--color-primary); }
   .im-it:focus-visible, .im-it:hover { background: var(--tint-hover, color-mix(in srgb, var(--color-text) 7%, transparent)); outline: none; }
   .im-it:disabled { opacity: 0.45; cursor: default; }
   kbd { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3, var(--color-text-dim)); }

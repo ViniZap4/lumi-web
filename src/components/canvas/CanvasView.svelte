@@ -32,6 +32,8 @@
   } from '../../lib/canvas/canvas-view.ts';
   import { CanvasKeys } from '../../lib/canvas/canvas-keys.ts';
   import { planCanvasCommit } from '../../lib/canvas/canvas-commit.ts';
+  import { DEFAULT_DAILY, dailyDate, nodeDates, primaryDate } from '../../lib/ops/dates.ts';
+  import { dueLabel } from '../../lib/kanban/card-view.ts';
   import { splitJsonDocuments, newerDocument, keepDocumentText } from '../../lib/canvas/canvas-recover.ts';
   import { diffRange } from '../../lib/text-diff.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
@@ -167,6 +169,45 @@
       textHTML.set(text, html);
     }
     return html;
+  }
+
+  // ---- dates (SPEC-DATES): a chip on dated text / file nodes -------------------------
+  const todayStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const dateMemo = new Map<string, { label: string; title: string; tone: string } | null>();
+  /** The node's date chip (text: its tokens; file: a daily note's day). */
+  function dateChip(n: CanvasNode): { label: string; title: string; tone: string } | null {
+    const key = n.type === 'text' ? 't' + (n as TextNode).text : n.type === 'file' ? 'f' + (n as FileNode).file : '';
+    if (!key) return null;
+    let v = dateMemo.get(key);
+    if (v !== undefined) return v;
+    v = null;
+    if (n.type === 'text') {
+      const d = nodeDates((n as TextNode).text);
+      const p = primaryDate(d);
+      if (p) {
+        const done = !!(d.done || d.cancelled);
+        const tone = done ? 'done' : d.due && d.due < todayStr ? 'overdue' : '';
+        v = { label: `${d.remind ? '🔔 ' : ''}${dueLabel(todayStr, p)}${d.time ? ' · ' + d.time : ''}${d.recurrence ? ' 🔁' : ''}`, title: `Data: ${p}${d.time ? ' ' + d.time : ''}`, tone };
+      }
+    } else {
+      const day = dailyDate((n as FileNode).file, DEFAULT_DAILY);
+      if (day) v = { label: dueLabel(todayStr, day), title: `Nota do dia ${day}`, tone: '' };
+    }
+    if (dateMemo.size > 4 * nodes.length + 64) dateMemo.clear();
+    dateMemo.set(key, v);
+    return v;
+  }
+
+  /** "Linha do tempo" (SPEC-DATES §3.5): canvas.layout timeline over the
+   *  selection (2+ nodes) or every node; one multi-hunk commit. */
+  function layoutTimeline(): void {
+    const ids = selected.length > 1 ? [...selected] : [];
+    const op = Object.assign((d: never) => d, { calls: () => [{ op: 'canvas.layout', args: { algo: 'timeline', ...(ids.length ? { ids } : {}) } }] });
+    if (commit(op as unknown as CanvasOp)) flash(ids.length ? 'Seleção em linha do tempo' : 'Canvas em linha do tempo');
+    else flash('Nada a mover');
   }
 
   const MAX_BYTES = 4 * 1024 * 1024;
@@ -1175,6 +1216,10 @@
         data-node-id={n.id}
         style="left: {n.x}px; top: {n.y}px; width: {n.width}px; height: {n.height}px; {c ? `--c: ${c};` : ''} {opening ? `--i: ${Math.min(ni, 14)}` : ''}"
       >
+        {#if n.type === 'text' || n.type === 'file'}
+          {@const dc = dateChip(n)}
+          {#if dc}<span class="cv-date tone-{dc.tone || 'none'}" title={dc.title} data-testid="canvas-date-chip">{dc.label}</span>{/if}
+        {/if}
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
             <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} ondragover={onEditDragOver} ondrop={onEditDrop} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
@@ -1310,6 +1355,7 @@
       <button class="ui-btn ghost sm" type="button" onclick={() => { picker = null; linkPrompt = { url: '', at: centerWorld() }; }} disabled={!editable} title="Adicionar link">Link</button>
       <button class="ui-btn ghost sm" type="button" onclick={() => addGroupAt(centerWorld())} disabled={!editable} title="Adicionar grupo">Grupo</button>
       <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld(), true)} disabled={!editable} title="Adicionar imagem do livro">Imagem</button>
+      <button class="ui-btn ghost sm" type="button" onclick={layoutTimeline} disabled={!editable} title="Organizar por data: colunas por dia, faixas por cor (seleção ou tudo)" data-testid="canvas-timeline">Linha do tempo</button>
     {/if}
     <span class="cv-sep" aria-hidden="true"></span>
     <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1 / 1.2), true)} aria-label="Zoom out" title="Zoom out (_ zo ⌘-)">−</button>
@@ -1599,6 +1645,27 @@
   .cv-empty-title { font-size: var(--text-lg, 1.125rem); font-weight: 600; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
   .cv-empty kbd { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; color: var(--color-text); }
   .cv-empty .ui-btn { pointer-events: auto; margin-top: 4px; }
+  .cv-date {
+    position: absolute;
+    top: -9px;
+    right: 8px;
+    z-index: 2;
+    height: 18px;
+    padding: 0 7px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    background: var(--surface-raised, var(--surface-1));
+    border: 1px solid var(--hairline);
+    box-shadow: var(--elev-1);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .cv-date.tone-overdue { color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 45%, transparent); font-weight: 600; }
+  .cv-date.tone-done { opacity: 0.6; text-decoration: line-through; }
   .cv-tools {
     position: absolute;
     right: 16px;

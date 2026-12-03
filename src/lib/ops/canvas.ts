@@ -25,6 +25,7 @@ import {
 } from './core.ts';
 import { diffEdits, type Edit } from './edits.ts';
 import { jsNumber } from './meta.ts';
+import { emptyDates, nodeDates, primaryDate } from './dates.ts';
 import type { Plan } from './plan.ts';
 
 // ---- ordered JSON ---------------------------------------------------------------
@@ -37,7 +38,7 @@ export type JVal =
   | { k: 'arr'; arr: JVal[] }
   | { k: 'obj'; obj: [string, JVal][] };
 
-type JObj = Extract<JVal, { k: 'obj' }>;
+export type JObj = Extract<JVal, { k: 'obj' }>;
 
 export function jget(v: JVal | null | undefined, key: string): JVal | null {
   if (!v || v.k !== 'obj') return null;
@@ -45,7 +46,7 @@ export function jget(v: JVal | null | undefined, key: string): JVal | null {
   return null;
 }
 
-function jset(v: JObj, key: string, x: JVal): void {
+export function jset(v: JObj, key: string, x: JVal): void {
   for (const kv of v.obj) {
     if (kv[0] === key) {
       kv[1] = x;
@@ -60,19 +61,19 @@ function jdel(v: JObj, key: string): void {
   if (i >= 0) v.obj.splice(i, 1);
 }
 
-function jclone(v: JVal): JVal {
+export function jclone(v: JVal): JVal {
   if (v.k === 'arr') return { k: 'arr', arr: v.arr.map(jclone) };
   if (v.k === 'obj') return { k: 'obj', obj: v.obj.map(([k, x]) => [k, jclone(x)] as [string, JVal]) };
   return { ...v };
 }
 
-const jstr = (s: string): JVal => ({ k: 'str', s });
+export const jstr = (s: string): JVal => ({ k: 'str', s });
 const jnum = (n: number): JVal => ({ k: 'num', n });
-const isStr = (v: JVal | null): v is { k: 'str'; s: string } => !!v && v.k === 'str';
+export const isStr = (v: JVal | null): v is { k: 'str'; s: string } => !!v && v.k === 'str';
 const isNum = (v: JVal | null): v is { k: 'num'; n: number } => !!v && v.k === 'num';
 const isObj = (v: JVal | null): v is JObj => !!v && v.k === 'obj';
 const isArr = (v: JVal | null): v is { k: 'arr'; arr: JVal[] } => !!v && v.k === 'arr';
-const strOr = (v: JVal | null, d: string) => (isStr(v) ? v.s : d);
+export const strOr = (v: JVal | null, d: string) => (isStr(v) ? v.s : d);
 
 class ParseError extends Error {}
 
@@ -480,7 +481,7 @@ function detectCanvasStyle(text: string, top: JObj | null): CanvasStyle {
 }
 
 /** Re-serialises op(data) in the file's style and diffs. */
-function commitCanvas(current: string, p: CanvasParse, d: CanvasData): Edit[] {
+export function commitCanvas(current: string, p: CanvasParse, d: CanvasData): Edit[] {
   const s = trimSpace(current) === '' ? defaultStyle : p.style;
   return diffEdits(current, serializeCanvas(d, s));
 }
@@ -491,16 +492,16 @@ export function roundJS(f: number): number {
 
 // ---- args ----------------------------------------------------------------------
 
-function needCanvas(text: string, ctx: PlanCtx): CanvasParse {
+export function needCanvas(text: string, ctx: PlanCtx): CanvasParse {
   if (ctx.kind !== '' && ctx.kind !== 'canvas') throw errf(ErrWrongKind, `op applies to canvases, note is ${ctx.kind}`);
   return parseCanvasText(text);
 }
 
-function staleCanvas(p: CanvasParse, msg: string) {
+export function staleCanvas(p: CanvasParse, msg: string) {
   return errf(ErrStaleAddress, msg, { fresh: readCanvas(p) });
 }
 
-function nodeOf(p: CanvasParse, id: string): CNode | null {
+export function nodeOf(p: CanvasParse, id: string): CNode | null {
   return p.nodes.find((n) => n.id === id) ?? null;
 }
 
@@ -601,7 +602,7 @@ function addNodeTo(d: CanvasData, n: JVal, group: boolean): void {
   d.nodes = group ? [n, ...d.nodes] : [...d.nodes, n];
 }
 
-function dataCopy(p: CanvasParse): CanvasData {
+export function dataCopy(p: CanvasParse): CanvasData {
   return { top: p.data.top, nodes: p.data.nodes.slice(), edges: p.data.edges.slice() };
 }
 
@@ -800,7 +801,7 @@ export function planCanvasLayout(text: string, raw: unknown, ctx: PlanCtx): Plan
   const root = argStr(a, 'root');
   const ids = argStrList(a, 'ids');
   const gapArg = argNumPtr(a, 'gap');
-  if (algo !== 'grid' && algo !== 'tree' && algo !== 'radial') throw errf(ErrInvalidArgs, 'algo is grid, tree or radial');
+  if (algo !== 'grid' && algo !== 'tree' && algo !== 'radial' && algo !== 'timeline') throw errf(ErrInvalidArgs, 'algo is grid, tree, radial or timeline');
   const p = needCanvas(text, ctx);
   const gap = gapArg !== undefined ? Math.max(0, gapArg) : CANVAS_GAP;
   let targets: CNode[];
@@ -814,7 +815,8 @@ export function planCanvasLayout(text: string, raw: unknown, ctx: PlanCtx): Plan
   } else targets = p.nodes.filter((n) => n.typ !== 'group');
   if (root !== '' && !targets.some((t) => t.id === root)) throw staleCanvas(p, `root "${root}" is not a layout target`);
   const pos = new Map<string, [number, number]>();
-  if (targets.length) layoutNodes(algo, root, gap, targets, p.edges, pos);
+  if (targets.length && algo === 'timeline') layoutTimeline(gap, targets, pos);
+  else if (targets.length) layoutNodes(algo, root, gap, targets, p.edges, pos);
   const d = dataCopy(p);
   let moved = 0;
   d.nodes = d.nodes.map((r) => {
@@ -833,6 +835,57 @@ export function planCanvasLayout(text: string, raw: unknown, ctx: PlanCtx): Plan
     return c;
   });
   return { edits: commitCanvas(text, p, d), result: { moved } };
+}
+
+/** Timeline layout (SPEC-DATES §3.5): columns by date (distinct dates
+ *  ascending, undated last), rows by lane = node colour (uncoloured
+ *  first, then colours in file order); a cell stacks by time, then file
+ *  order. */
+function layoutTimeline(gap: number, ts: CNode[], pos: Map<string, [number, number]>): void {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxW = 0;
+  let maxH = 0;
+  for (const t of ts) {
+    minX = Math.min(minX, t.x);
+    minY = Math.min(minY, t.y);
+    maxW = Math.max(maxW, t.w);
+    maxH = Math.max(maxH, t.h);
+  }
+  const laneIdx = new Map<string, number>([['', 0]]);
+  let lanes = 1;
+  const items: { n: CNode; date: string; time: string; lane: number; ord: number }[] = [];
+  const dates = new Set<string>();
+  ts.forEach((t, i) => {
+    const tv = jget(t.raw, 'text');
+    const d = t.typ === 'text' && isStr(tv) ? nodeDates(tv.s) : emptyDates();
+    const c = strOr(jget(t.raw, 'color'), '');
+    if (!laneIdx.has(c)) laneIdx.set(c, lanes++);
+    const date = primaryDate(d);
+    if (date) dates.add(date);
+    items.push({ n: t, date, time: d.time, lane: laneIdx.get(c)!, ord: i });
+  });
+  const cols = [...dates].sort();
+  const colOf = new Map(cols.map((d, i) => [d, i]));
+  items.sort((a, b) => a.lane - b.lane || (a.time !== b.time ? (a.time < b.time ? -1 : 1) : 0) || a.ord - b.ord);
+  const col = (it: (typeof items)[number]) => (it.date === '' ? cols.length : colOf.get(it.date)!);
+  const count = new Map<string, number>();
+  const rank: number[] = [];
+  const bandRows: number[] = new Array(lanes).fill(0);
+  items.forEach((it, i) => {
+    const k = col(it) + ',' + it.lane;
+    const c = count.get(k) ?? 0;
+    rank[i] = c;
+    count.set(k, c + 1);
+    if (c + 1 > bandRows[it.lane]) bandRows[it.lane] = c + 1;
+  });
+  const bandTop: number[] = [];
+  let y = minY;
+  for (let l = 0; l < lanes; l++) {
+    bandTop[l] = y;
+    y += bandRows[l] * (maxH + gap);
+  }
+  items.forEach((it, i) => pos.set(it.n.id, [minX + col(it) * (maxW + gap), bandTop[it.lane] + rank[i] * (maxH + gap)]));
 }
 
 function layoutNodes(algo: string, root: string, gap: number, ts: CNode[], edges: JVal[], pos: Map<string, [number, number]>): void {

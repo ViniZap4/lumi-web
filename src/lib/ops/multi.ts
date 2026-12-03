@@ -34,16 +34,16 @@ import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, pl
 
 export type MultiPlanner = (inp: Required<MultiIn>, raw: unknown, ctx: PlanCtx) => { steps: RawStep[]; result: unknown };
 
-function exists(inp: Required<MultiIn>, p: string): boolean {
+export function exists(inp: Required<MultiIn>, p: string): boolean {
   return Object.prototype.hasOwnProperty.call(inp.notes, p) || inp.paths.includes(p);
 }
 
-function noteOf(inp: Required<MultiIn>, p: string): NoteIn {
+export function noteOf(inp: Required<MultiIn>, p: string): NoteIn {
   if (!Object.prototype.hasOwnProperty.call(inp.notes, p)) throw errf(ErrNotFound, `note "${p}" not found`);
   return inp.notes[p];
 }
 
-function noteCtx(ctx: PlanCtx, p: string, n: NoteIn): PlanCtx {
+export function noteCtx(ctx: PlanCtx, p: string, n: NoteIn): PlanCtx {
   const c = ctx.copy();
   c.path = p;
   c.kind = n.kind || kindOfPath(p, n.text);
@@ -57,7 +57,7 @@ export function kindOfPath(p: string, text: string): string {
   return 'markdown';
 }
 
-function noteMeta(n: NoteIn, ctx: PlanCtx): Record<string, unknown> {
+export function noteMeta(n: NoteIn, ctx: PlanCtx): Record<string, unknown> {
   if (ctx.inline()) return readFrontmatter(n.text) ?? {};
   return n.meta ?? {};
 }
@@ -83,7 +83,7 @@ function boardBody(lanes: string[], complete: ReadonlySet<string>, ctx: PlanCtx)
 
 const reBadPath = /(^|\/)\.\.?(\/|$)|^\/|\\/;
 
-function cleanPath(p: string, ext: string): string {
+export function cleanPath(p: string, ext: string): string {
   p = trimSpace(p);
   if (p === '' || reBadPath.test(p) || p.includes('\x00')) throw errf(ErrInvalidArgs, `invalid path "${p}"`);
   if (ext !== '' && !p.endsWith(ext)) p += ext;

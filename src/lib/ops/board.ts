@@ -35,6 +35,7 @@ import {
   type Lane,
 } from './kanban.ts';
 import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
+import { nextOccurrenceLines } from './dates.ts';
 import { appendTokenFirstLine, decodeMetaChange, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText, type CardMeta } from './tokens.ts';
 import type { Plan } from './plan.ts';
 
@@ -321,8 +322,43 @@ export function planCardToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const c = resolveCard(b, ctx, addr);
   const want = checked ?? !c.checked;
   const es = checkEdits(b, c, want, ctx);
+  // Recurrence (SPEC-DATES §3.4): checking a recurring card inserts its
+  // next occurrence above it in the same lane, in the same plan.
+  let idx = c.index;
+  let recurred = false;
+  if (want && !c.checked) {
+    const copy = nextCardOccurrence(b, c, ctx.today());
+    if (copy != null) {
+      es.push({ from: c.start, to: c.start, insert: copy + b.eol });
+      idx = c.index + 1;
+      recurred = true;
+    }
+  }
   const after = apply(b.text, normalize(b.text, es));
-  return { edits: es, result: { checked: want, card: cardAddrIn(after, b.lanes[c.lane].title, c.lane, c.index) } };
+  const lane = b.lanes[c.lane].title;
+  const res: Record<string, unknown> = { checked: want, card: cardAddrIn(after, lane, c.lane, idx) };
+  if (recurred) res.next = cardAddrIn(after, lane, c.lane, c.index);
+  return { edits: es, result: res };
+}
+
+/** The text of a recurring card's next occurrence (unchecked, dates
+ *  shifted, no ^id), or null. */
+function nextCardOccurrence(b: Board, c: Card, today: string): string | null {
+  const lines = cardBody(b, c).split('\n');
+  const crs = lines.map((l, i) => {
+    if (l.endsWith('\r')) {
+      lines[i] = l.slice(0, -1);
+      return true;
+    }
+    return false;
+  });
+  const nx = nextOccurrenceLines(lines, today);
+  if (!nx) return null;
+  if (c.hasCheckbox) {
+    const rel = c.checkOffset - c.start;
+    nx[0] = nx[0].slice(0, rel) + ' ' + nx[0].slice(rel + c.checkLen);
+  }
+  return nx.map((l, i) => (crs[i] ? l + '\r' : l)).join('\n');
 }
 
 export function planCardDelete(text: string, raw: unknown, ctx: PlanCtx): Plan {

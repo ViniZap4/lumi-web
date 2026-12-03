@@ -21,7 +21,8 @@ describe('ops registry', () => {
   it('every planner op is in the registry with executor "planner"', () => {
     const { single, multi } = plannerNames();
     for (const n of single) expect(opEntry(n)?.scope, n).toBe('note');
-    for (const n of multi) expect(opEntry(n)?.scope, n).toBe('multi');
+    // SPEC-DATES D1: vault-scope planners count as multi-note planners.
+    for (const n of multi) expect(['multi', 'vault'], n).toContain(opEntry(n)?.scope);
     for (const n of [...single, ...multi]) expect(opEntry(n)?.executor, n).toBe('planner');
   });
 

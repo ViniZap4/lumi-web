@@ -25,6 +25,7 @@ import {
 } from './core.ts';
 import { apply, diffRange, normalize, shift, type Edit } from './edits.ts';
 import { currentMeta, findFrontmatter, validateMetaPatch, withMeta, type MetaPatch } from './meta.ts';
+import { nextOccurrenceLines } from './dates.ts';
 import { appendTokenFirstLine, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
 
 import type { Plan } from './plan.ts';
@@ -212,7 +213,7 @@ function subtreeEndTrim(ls: MdLine[], k: number): number {
   return e;
 }
 
-function needMarkdown(ctx: PlanCtx): void {
+export function needMarkdown(ctx: PlanCtx): void {
   if (ctx.kind === 'canvas') throw errf(ErrWrongKind, 'op applies to markdown notes');
 }
 
@@ -250,7 +251,27 @@ export function planTaskToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
       if (le.length) es.push(...shift(le, l.start));
     }
   }
-  return { edits: es, result: taskResult(apply(text, normalize(text, es)), i) };
+  // Recurrence (SPEC-DATES §3.4): checking a recurring task inserts its
+  // next occurrence above it, in the same plan (one undo step).
+  let at = i;
+  let recurred = false;
+  if (want && !l.checked) {
+    const nx = nextOccurrenceLines([l.s], ctx.today());
+    if (nx) {
+      const rel = l.box - l.start;
+      const c = nx[0].slice(0, rel) + ' ' + nx[0].slice(rel + l.boxLen);
+      es.push({ from: l.start, to: l.start, insert: c + eolOf(text) });
+      at = i + 1;
+      recurred = true;
+    }
+  }
+  const after = apply(text, normalize(text, es));
+  const res = taskResult(after, at);
+  if (recurred) {
+    const r = taskResult(after, i);
+    if (r.task) res.next = r.task;
+  }
+  return { edits: es, result: res };
 }
 
 /** Where a new block goes at the end of the section under heading (or

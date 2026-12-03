@@ -98,6 +98,8 @@ export interface Ctx {
   path?: string;
   /** How planners write links (card.promote): markdown (default) | wiki. */
   link_style?: string;
+  /** The book's daily-note setting (daily.open, agenda.read; SPEC-DATES §5). */
+  daily?: { folder?: string; format?: string; template?: string } | null;
 }
 
 /** Ctx plus the id counter of one plan (Go's unexported `idn`). */
@@ -110,6 +112,7 @@ export class PlanCtx {
   stampArg: boolean | null;
   path: string;
   linkStyle: string;
+  dailyArg: { folder?: string; format?: string; template?: string } | null;
   idn = 0;
 
   constructor(c: Ctx = {}) {
@@ -121,6 +124,14 @@ export class PlanCtx {
     this.stampArg = c.stamp ?? null;
     this.path = c.path ?? '';
     this.linkStyle = c.link_style ?? '';
+    this.dailyArg = c.daily ?? null;
+  }
+
+  /** The daily-note setting with defaults (Go ctx.daily()). */
+  daily(): { folder: string; format: string; template?: string } {
+    if (!this.dailyArg) return { folder: 'Diário', format: 'YYYY-MM-DD' };
+    const d = this.dailyArg;
+    return { folder: (d.folder ?? '').replace(/^\/+|\/+$/g, ''), format: d.format || 'YYYY-MM-DD', ...(d.template ? { template: d.template } : {}) };
   }
 
   /** A value copy (Go `c := *ctx`), the id counter included. */

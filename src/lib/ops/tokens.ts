@@ -292,7 +292,7 @@ export function tokenText(field: string, v: string): string {
 }
 
 /** The range removing token t, eating one adjacent space. */
-function tokenRemoval(line: string, t: Token): [number, number] {
+export function tokenRemoval(line: string, t: { start: number; end: number }): [number, number] {
   const s = t.start;
   const e = t.end;
   if (s > 0 && (line[s - 1] === ' ' || line[s - 1] === '\t')) return [s - 1, e];

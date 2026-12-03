@@ -45,7 +45,8 @@ import {
   planCanvasNodeUpdate,
   planCanvasRead,
 } from './canvas.ts';
-import { multiPlanners, planSprintStatus } from './multi.ts';
+import { multiPlanners as baseMulti, planSprintStatus, type MultiPlanner } from './multi.ts';
+import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import type { MultiIn, MultiOutput, Output, Step } from './plan.ts';
 export type { RunResult } from './run-core.ts';
 
@@ -87,6 +88,15 @@ const planners: Record<string, Planner> = {
   'outline.indent': (t, r, c) => planOutlineIndent(t, r, c, false),
   'outline.outdent': (t, r, c) => planOutlineIndent(t, r, c, true),
   'outline.move': planOutlineMove,
+  // SPEC-DATES
+  'date.set': planDateSet,
+};
+
+/** Multi-note (and vault-scope) planners, by registry name. */
+const multiPlanners: Record<string, MultiPlanner> = {
+  ...baseMulti,
+  'agenda.read': planAgendaRead,
+  'daily.open': planDailyOpen,
 };
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);

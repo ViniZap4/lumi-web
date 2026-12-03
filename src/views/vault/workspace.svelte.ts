@@ -25,7 +25,7 @@ import { uiState } from '../../lib/uistate.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
-import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory, rememberScroll, scrollOf } from '../../lib/book-home.ts';
+import { rememberLastNote, lastNote, planBookOpen, NoteHistory, rememberScroll, scrollOf } from '../../lib/book-home.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
 import { peekNote, loadNote } from '../../lib/note-content.ts';
@@ -74,7 +74,6 @@ export class Workspace {
   settingsTab = $state<string | null>(null);
   /** The dates sheet (SPEC-DATES): Agenda or Calendário over the stage. */
   dates = $state<'agenda' | 'calendar' | null>(null);
-  homeIndex = $state(-1);
   readonly noteHistory = new NoteHistory();
 
   readonly edit: EditingController;
@@ -90,7 +89,6 @@ export class Workspace {
   readonly activeStatus = $derived(books.active ? sync.statusOf(books.active) : null);
   /** Viewer / mirror book: "Edit" opens a read-only live view. */
   readonly readOnlyBook = $derived(!!vaults.selectedID && books.isReadOnly(vaults.selectedID));
-  readonly recents = $derived(recentNotes(notes.list, 12));
   readonly noteConflicts = $derived(offline.conflicts.filter((c) => c.noteID === notes.selectedID));
   /** Copies of notes that no longer exist cannot be reached through a
    *  note: listed at the book level. */
@@ -434,8 +432,18 @@ export class Workspace {
           if (this.pane === 'home' && !this.explorer.fx) this.explorer.open({ auto: true });
           return;
         }
-        this.panes.state = null;
         this.explorer.fx = null;
+        // Início `o`: the book opens as it would (layout / last note),
+        // and this note joins it in a split on the right.
+        const base = want.split ? this.splitBase(vid, n.id) : null;
+        if (base) {
+          this.noteHistory.visit(base);
+          this.pane = 'note';
+          void notes.select(base);
+          void this.panes.splitWith('row', n.id);
+          return;
+        }
+        this.panes.state = null;
         this.openNote(n.id);
       });
     });
@@ -453,6 +461,22 @@ export class Workspace {
         /* sandboxed */
       }
     });
+  }
+
+  /** The note a split opened from Início sits beside: the saved
+   *  layout's primary note, else the book's last note (never `except`). */
+  private splitBase(vid: string, except: string): string | null {
+    const saved = this.panes.savedLayout(vid);
+    const layoutNote = saved ? (findLeaf(saved.state.root, saved.primary)?.note ?? null) : null;
+    const has = (id: string | null): id is string => !!id && id !== except && notes.list.some((x) => x.id === id);
+    if (saved && has(layoutNote)) {
+      this.panes.primaryLeaf = saved.primary;
+      this.panes.state = saved.state;
+      return layoutNote;
+    }
+    this.panes.state = null;
+    const last = lastNote(vid);
+    return has(last) ? last : null;
   }
 
   // ---- the stage ------------------------------------------------------------
@@ -515,19 +539,7 @@ export class Workspace {
     else el.scrollTop += by;
   }
 
-  // ---- the book's home ------------------------------------------------------
-
-  homeFocus(i: number): void {
-    if (this.recents.length === 0) return;
-    this.homeIndex = Math.max(0, Math.min(this.recents.length - 1, i));
-    this.homeEl?.querySelector<HTMLElement>(`[data-recent="${this.homeIndex}"]`)?.focus({ preventScroll: false });
-  }
-
-  homeMove(d: number): void {
-    const a = document.activeElement as HTMLElement | null;
-    const at = a?.dataset?.recent != null ? Number(a.dataset.recent) : this.homeIndex;
-    this.homeFocus(at < 0 ? (d > 0 ? 0 : this.recents.length - 1) : at + d);
-  }
+  // ---- the book's backdrop (no note open) -------------------------------------
 
   /** Close the open note: back to the book's home. */
   closeNote(): void {
@@ -540,7 +552,6 @@ export class Workspace {
       await tick();
     });
     void notes.select(null);
-    this.homeIndex = -1;
     void tick().then(() => this.homeEl?.focus({ preventScroll: true }));
   }
 

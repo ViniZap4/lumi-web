@@ -73,18 +73,18 @@
       </button>
       <span class="zen-divider" aria-hidden="true"></span>
     {/if}
-    <button class="ui-btn ghost sm explorer-btn" type="button" onclick={(e) => { setOrigin(e.currentTarget); ex.open(); }} aria-label="Explorer" aria-haspopup="dialog" aria-expanded={!!ex.fx} title="Explorer (-, {ws.cmd.eff.leader}e, :explore)" data-testid="explorer-button">
+    <button class="ui-btn ghost sm explorer-btn" type="button" onclick={(e) => { setOrigin(e.currentTarget); ex.open(); }} aria-label="Explorador" aria-haspopup="dialog" aria-expanded={!!ex.fx} title="Explorador (-, {ws.cmd.eff.leader}e, :explore)" data-testid="explorer-button">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.75h5a1.5 1.5 0 0 1 1.5 1.5v6.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-      <span class="explorer-label">Explorer</span><kbd>-</kbd>
+      <span class="explorer-label">Explorador</span><kbd>-</kbd>
     </button>
     <SyncStatusPopover />
     <button class="ui-btn ghost sm icon" onclick={ex.beginCreate} type="button" disabled={ws.structuralOffline}
       title={ws.structuralOffline ? OFFLINE_HINT : 'New note (a)'} aria-label="New note">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </button>
-    <button class="ui-btn ghost sm palette-btn" onclick={() => (ws.cmd.paletteMode = 'all')} type="button" title="Command palette (space, {keyLabel('⌘K')})">
+    <button class="ui-btn ghost sm palette-btn" onclick={() => (ws.cmd.paletteMode = 'all')} type="button" title="Paleta de comandos (space, {keyLabel('⌘K')})">
       <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <span class="palette-label">Search</span><kbd>{keyLabel('⌘K')}</kbd>
+      <span class="palette-label">Buscar</span><kbd>{keyLabel('⌘K')}</kbd>
     </button>
     <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('editor')} type="button" title="Settings (,)" aria-label="Settings">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>

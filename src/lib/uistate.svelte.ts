@@ -26,8 +26,9 @@ class UIState {
   }
 
   /** A deep link (`#/b/<vault>/n/<note>`) waiting for its book's notes
-   *  to load; VaultHomeView opens the note and clears it. */
-  pendingNote = $state<{ vault: string; note?: string; path?: string } | null>(null);
+   *  to load; VaultHomeView opens the note and clears it. `split`
+   *  (Início `o`): beside the book's own opening note, in a split. */
+  pendingNote = $state<{ vault: string; note?: string; path?: string; split?: boolean } | null>(null);
   /** Início asked a book for its Agenda, Calendário or today's daily
    *  note (HOME.md); the book shell runs it once its notes are in. */
   pendingDates = $state<{ vault: string; what: 'agenda' | 'calendar' | 'today' | 'new' } | null>(null);

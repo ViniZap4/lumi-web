@@ -1,16 +1,21 @@
 <script lang="ts">
-  // Início (HOME.md, owner decision 2026-12-03): the launch view. A calm
-  // page over every account on this device:
+  // Início (HOME.md + HOME2.md, owner decisions 2026-12-03): the launch
+  // view, and where an empty book returns to (Esc). A calm page over
+  // every account on this device:
   //   header      greeting + today's date, one sync dot per account
   //   ações       Nova nota · Agenda · Calendário · Hoje · Paleta · Buscar
   //   Hoje        today + overdue across all books (agenda.read per book,
   //               bounded concurrency, cached; sections fill in)
-  //   Recentes    the last notes opened on this device (local only)
-  //   Livros      books grouped by account, sync state, open → the book's
-  //               own opening rule (SPEC-PARTE2 §2)
-  // Keys: j/k move, Tab / Shift-Tab change section, Enter opens, x
-  // concludes a Hoje item, gb jumps to Livros, g1–g9 open a book, r
-  // refreshes, Space opens the palette (leader keys: d a, d c, d h, n n).
+  //   Recentes    the last notes opened on this device (local only);
+  //               `b` narrows them to one book
+  //   Livros      the focused book large on the left (state, notes,
+  //               account, its recents), a dense list on the right;
+  //               open → the book's own opening rule (SPEC-PARTE2 §2)
+  // Keys: the explorer's motions (lib/shell-keymap 'list' context +
+  // lib/list-motion): j/k with counts, gg/G, ⌃d/⌃u, / filter with n/N,
+  // h back (clears a filter), l/Enter open, o open in a split, Tab /
+  // Shift-Tab sections, x concludes a Hoje item, b cycles the Recentes
+  // book, gb Livros, g1–g9 open a book, r refreshes, Space the palette.
   // Own lazy chunk (App.svelte).
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
@@ -20,12 +25,14 @@
   import { toasts } from '../lib/toasts.svelte.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
-  import { noteCountOf } from '../lib/book-counts.ts';
-  import { GChord, isEditableTarget } from '../lib/shortcuts.ts';
+  import { isEditableTarget } from '../lib/shortcuts.ts';
+  import { HomeKeymap, type HomeAction } from '../lib/home/home-keymap.ts';
+  import { matches, nextMatch, stepCursor } from '../lib/list-motion.ts';
   import { readAgenda, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
   import { todayLocal, dayLabel } from '../lib/dates/when.ts';
   import { inlineTitle } from '../lib/dates/inline.ts';
-  import { mergeRecents, readRecents, recentsStore, type RecentRow } from '../lib/home/recents.ts';
+  import { RECENTS_SHOWN, cycleFilter, recentsOfBook, type RecentRow } from '../lib/home/recents.ts';
+  import { loadRecentRows } from '../lib/home/recents-live.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
   import { TODAY_SHOWN, accountState, greeting, longDate, relTime, type TodayRow } from '../lib/home/today.ts';
   import type { Book } from '../lib/books-model.ts';
@@ -36,6 +43,8 @@
   import NoteIcon from '../components/NoteIcon.svelte';
   import ToastStack from '../components/ToastStack.svelte';
   import CommandLegend from '../components/CommandLegend.svelte';
+  import BookFocus from '../components/books/BookFocus.svelte';
+  import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
 
   const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
@@ -102,64 +111,130 @@
   const hoje = $derived(agg.rows.slice(0, TODAY_SHOWN));
   const hojeMore = $derived(Math.max(0, agg.rows.length - TODAY_SHOWN));
 
-  // ---- Recentes ----------------------------------------------------------------
-  function loadRecents(): RecentRow[] {
-    const alive = new Set(books.list.map((b) => books.accountKeyOf(b) + '\u0000' + b.vault_id));
-    return mergeRecents(
-      accounts.list.map((a) => ({ account: a.key, entries: readRecents(a.key, recentsStore(a.remember)) })),
-      undefined,
-      (vault, account) => alive.has(account + '\u0000' + vault),
-    );
-  }
-  let recents = $state.raw<RecentRow[]>(loadRecents());
+  // ---- Recentes (every account; `b` narrows them to one book) -------------------
+  let allRecents = $state.raw<RecentRow[]>(loadRecentRows());
   $effect(() => {
     void books.list.length;
     void accounts.list.length;
-    recents = untrack(loadRecents);
+    allRecents = untrack(() => loadRecentRows());
   });
   const bookName = (vault: string) => books.bookForVault(vault)?.name ?? '';
+  const isOf = (r: RecentRow, b: Book) => r.vault === b.vault_id && r.account === books.accountKeyOf(b);
+  const recentsOf = (b: Book, n = RECENTS_SHOWN) => recentsOfBook(allRecents, b.vault_id, books.accountKeyOf(b), n);
+  /** Books `b` cycles through: the ones with something to show. */
+  const recentBookIDs = $derived(order.filter((b) => allRecents.some((r) => isOf(r, b))).map((b) => b.id));
+  let recentsBookID = $state<string | null>(null);
+  const recentsBook = $derived(recentsBookID ? (books.list.find((b) => b.id === recentsBookID) ?? null) : null);
+  const recents = $derived(recentsBook ? recentsOf(recentsBook) : allRecents.slice(0, RECENTS_SHOWN));
+  function cycleRecents(dir: 1 | -1 = 1): void {
+    const inRecents = cur?.sec === 'recentes';
+    recentsBookID = cycleFilter(recentBookIDs, recentsBookID, dir);
+    if (inRecents) void tick().then(() => jumpTo('recentes'));
+  }
 
-  // ---- navigation (j/k across items, Tab between sections) --------------------------
+  // ---- `/` filter (all three sections; n / N walk the matches) -------------------
+  let query = $state('');
+  let lastQuery = $state('');
+  let filterOpen = $state(false);
+  let filterInput = $state<HTMLInputElement | null>(null);
+  function setQuery(q: string): void {
+    query = q;
+    if (q.trim()) lastQuery = q;
+  }
+  async function openFilter(): Promise<void> {
+    filterOpen = true;
+    await tick();
+    filterInput?.focus();
+    filterInput?.select();
+  }
+  function closeFilter(clear: boolean): void {
+    if (clear) setQuery('');
+    filterOpen = query !== '';
+    void tick().then(focusCursor);
+  }
+  function onFilterKey(e: KeyboardEvent): void {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeFilter(true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      closeFilter(false);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setCursor(cursor + (e.key === 'ArrowDown' ? 1 : -1));
+    }
+  }
+
+  // ---- what each section shows -------------------------------------------------
+  const hojeRows = $derived(hoje.filter((r) => matches(`${r.item.title} ${r.book}`, query)));
+  const recRows = $derived(recents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)));
+  const bookGroups = $derived(
+    groups
+      .map((g) => ({ ...g, books: g.books.filter((b) => matches(`${b.name} ${g.account.username}`, query)) }))
+      .filter((g) => g.books.length > 0 || (!query.trim() && g.account.status === 'needs_login')),
+  );
+
+  // ---- navigation: one cursor over the sections, kept on its item ---------------
   type Sec = 'hoje' | 'recentes' | 'livros';
-  type NavItem = { sec: Sec; key: string };
+  type NavItem =
+    | { sec: 'hoje'; key: string; label: string; row: TodayRow }
+    | { sec: 'recentes'; key: string; label: string; row: RecentRow }
+    | { sec: 'livros'; key: string; label: string; book: Book };
   const nav = $derived<NavItem[]>([
-    ...hoje.map((r) => ({ sec: 'hoje' as Sec, key: 'h:' + r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order })),
-    ...recents.map((r) => ({ sec: 'recentes' as Sec, key: 'r:' + r.vault + ':' + r.note })),
-    ...order.map((b) => ({ sec: 'livros' as Sec, key: 'b:' + b.id })),
+    ...hojeRows.map((r): NavItem => ({ sec: 'hoje', key: 'h:' + r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.title, label: `${r.item.title} ${r.book}`, row: r })),
+    ...recRows.map((r): NavItem => ({ sec: 'recentes', key: 'r:' + r.account + ':' + r.vault + ':' + r.note, label: `${r.title} ${bookName(r.vault)}`, row: r })),
+    ...bookGroups.flatMap((g) => g.books.map((b): NavItem => ({ sec: 'livros', key: 'b:' + b.id, label: `${b.name} ${g.account.username}`, book: b }))),
   ]);
-  let cursor = $state(0);
-  const navIndex = (key: string) => nav.findIndex((n) => n.key === key);
-  $effect(() => {
-    if (cursor >= nav.length) cursor = Math.max(0, nav.length - 1);
+  const navAt = $derived(new Map(nav.map((n, i) => [n.key, i])));
+  /** The cursor follows its item when lists change around it (a filter,
+   *  Hoje filling in); a vanished item leaves it at the same row. */
+  let cursorKey = $state<string | null>(null);
+  let cursorHint = $state(0);
+  const cursor = $derived.by(() => {
+    const i = cursorKey != null ? (navAt.get(cursorKey) ?? -1) : -1;
+    return i >= 0 ? i : Math.max(0, Math.min(nav.length - 1, cursorHint));
   });
+  function setCursor(i: number): void {
+    const at = Math.max(0, Math.min(nav.length - 1, i));
+    cursorHint = at;
+    cursorKey = nav[at]?.key ?? null;
+  }
+  const cur = $derived<NavItem | undefined>(nav[cursor]);
+  /** The book the Livros column shows large: the one under the cursor,
+   *  else the open book, else the first. */
+  const focusBook = $derived<Book | null>(cur?.sec === 'livros' ? cur.book : (books.active ?? bookGroups[0]?.books[0] ?? order[0] ?? null));
 
   let root = $state<HTMLElement | null>(null);
-  async function followFocus(): Promise<void> {
-    await tick();
-    const a = document.activeElement as HTMLElement | null;
-    if (a && a !== document.body && !a.closest?.('[data-nav]') && root?.contains(a) === false) return;
-    if (a && a !== document.body && !a.hasAttribute?.('data-nav')) return;
+  function focusCursor(): void {
     const el = root?.querySelector<HTMLElement>(`[data-nav="${cursor}"]`);
     el?.focus({ preventScroll: true });
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  }
+  async function followFocus(): Promise<void> {
+    await tick();
+    const a = document.activeElement as HTMLElement | null;
+    // Keep focus where the user put it (a button, the filter field).
+    if (a && a !== document.body && !a.hasAttribute?.('data-nav')) return;
+    focusCursor();
   }
   $effect(() => {
     void cursor;
     void followFocus();
   });
 
+  function jumpTo(sec: Sec): boolean {
+    const at = nav.findIndex((x) => x.sec === sec);
+    if (at >= 0) setCursor(at);
+    return at >= 0;
+  }
   function jumpSection(dir: 1 | -1): void {
     if (nav.length === 0) return;
     const secs: Sec[] = ['hoje', 'recentes', 'livros'];
-    const cur = nav[cursor]?.sec ?? 'hoje';
-    let i = secs.indexOf(cur);
+    let i = secs.indexOf(cur?.sec ?? 'hoje');
     for (let n = 0; n < secs.length; n++) {
       i = (i + dir + secs.length) % secs.length;
-      const at = nav.findIndex((x) => x.sec === secs[i]);
-      if (at >= 0) {
-        cursor = at;
-        return;
-      }
+      if (jumpTo(secs[i])) return;
     }
   }
 
@@ -176,10 +251,10 @@
     books.setActive(b.id);
   }
 
-  function openNote(vault: string, note: string | undefined): void {
+  function openNote(vault: string, note: string | undefined, split = false): void {
     const b = books.bookForVault(vault);
     if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
-    if (note) uiState.pendingNote = { vault, note };
+    if (note) uiState.pendingNote = split ? { vault, note, split: true } : { vault, note };
     openBook(b);
   }
 
@@ -210,19 +285,28 @@
     setTimeout(() => void agg.load(todayBooks, today, { only: r.vault }), 600);
   }
 
-  function runNav(i: number): void {
+  /** Open the item at `i` (`split`: a note beside the book's last one). */
+  function runNav(i: number, split = false): void {
     const n = nav[i];
     if (!n) return;
-    if (n.sec === 'hoje') {
-      const r = hoje[i];
-      if (r) openNote(r.vault, r.item.note_id);
-    } else if (n.sec === 'recentes') {
-      const r = recents[i - hoje.length];
-      if (r) openNote(r.vault, r.note);
-    } else {
-      const b = order[i - hoje.length - recents.length];
-      if (b) openBook(b);
+    if (n.sec === 'hoje') openNote(n.row.vault, n.row.item.note_id, split);
+    else if (n.sec === 'recentes') openNote(n.row.vault, n.row.note, split);
+    else openBook(n.book);
+  }
+
+  /** `h` / Esc / q: one level back — the filter, then the Recentes book. */
+  function back(): void {
+    if (query || filterOpen) return closeFilter(true);
+    if (recentsBookID) {
+      recentsBookID = null;
+      return;
     }
+  }
+
+  function refresh(): void {
+    allRecents = loadRecentRows();
+    void agg.load(todayBooks, today, { force: true });
+    sync.retryAll();
   }
 
   // ---- palette ---------------------------------------------------------------------
@@ -234,16 +318,17 @@
     { id: 'new', title: 'Nova nota…', keys: '␣nn', leader: 'nn', group: 'create nova nota', run: () => inBook('new') },
     { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário hoje', run: () => inBook('today') },
     ...order.map((b, i) => ({ id: 'book:' + b.id, title: `Abrir livro: ${b.name}`, keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
+    { id: 'recents-filter', title: 'Recentes: próximo livro', keys: 'b', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
     { id: 'manage', title: 'Gerenciar livros e contas', group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
     { id: 'new-book', title: 'Novo livro…', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
     { id: 'add-server', title: 'Adicionar servidor…', group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
     { id: 'settings', title: 'Configurações', keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: 'Tema…', group: 'theme tema cores', run: () => uiState.openThemePicker() },
-    { id: 'help', title: 'Teclas', keys: '?', group: 'keys teclas ajuda help', run: () => (uiState.helpOpen = true) },
+    { id: 'help', title: 'Atalhos', keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
   ]);
-  /** Recents as palette notes (id = index into `recents`). */
+  /** Recents as palette notes (id = index into `allRecents`). */
   const paletteNotes = $derived<NoteSummary[]>(
-    recents.map((r, i) => ({ id: String(i), vault_id: r.vault, path: `${bookName(r.vault)}/${r.title}`, title: r.title, created_at: r.at, updated_at: r.at, kind: r.kind === 'canvas' ? 'canvas' : 'markdown' })),
+    allRecents.slice(0, 40).map((r, i) => ({ id: String(i), vault_id: r.vault, path: `${bookName(r.vault)}/${r.title}`, title: r.title, created_at: r.at, updated_at: r.at, kind: r.kind === 'canvas' ? 'canvas' : 'markdown' })),
   );
   function runEx(line: string): boolean {
     const l = line.trim().toLowerCase();
@@ -256,86 +341,71 @@
   }
 
   // ---- keys ------------------------------------------------------------------------
-  const chord = new GChord();
+  const keymap = new HomeKeymap();
+  let pending = $state<string | null>(null);
   function overlayOpen(): boolean {
     return !!(paletteMode || uiState.helpOpen || uiState.accountModal || uiState.createBookOpen || uiState.settings || uiState.themePickerOpen);
   }
+  /** Rows that fit the viewport (⌃d / ⌃u move half of it). */
+  function pageRows(): number {
+    const h = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800;
+    return Math.max(4, Math.floor(h / 44));
+  }
+
+  /** One key's action on Início. */
+  function run(a: HomeAction): void {
+    const to = a.kind === 'section' || a.kind === 'toggle' || a.kind === 'split' || a.kind === 'recentsBook' ? null : stepCursor(a, cursor, nav.length, pageRows());
+    if (to != null) return setCursor(to);
+    switch (a.kind) {
+      case 'section': return jumpSection(a.dir);
+      case 'toggle':
+        if (cur?.sec === 'hoje') void toggle(cur.row);
+        return;
+      case 'split': return runNav(cursor, cur?.sec !== 'livros');
+      case 'recentsBook': return cycleRecents(1);
+      case 'open': return runNav(cursor);
+      case 'parent':
+      case 'clearOrBack':
+      case 'close': return back();
+      case 'filter': return void openFilter();
+      case 'nextMatch':
+      case 'prevMatch': {
+        const i = nextMatch(nav.map((n) => n.label), cursor, a.kind === 'nextMatch' ? 1 : -1, query, lastQuery);
+        if (i == null) flash('Nenhum filtro ainda: / para filtrar.');
+        else setCursor(i);
+        return;
+      }
+      case 'book': {
+        const b = order[a.n - 1];
+        if (b) openBook(b);
+        return;
+      }
+      // `gb`: the books level here is the Livros section.
+      case 'picker': jumpTo('livros'); return;
+      case 'home': setCursor(0); return;
+      case 'refresh': return refresh();
+      case 'palette': paletteMode = 'all'; return;
+      case 'command': paletteMode = 'command'; return;
+      case 'settings': uiState.openSettings('general'); return;
+      case 'help': uiState.helpOpen = true; return;
+    }
+  }
+
   function handleKey(e: KeyboardEvent): void {
     if (e.defaultPrevented || isEditableTarget(e.target) || overlayOpen() || e.metaKey || e.altKey) return;
-    if ((e.ctrlKey && e.key === 'k') || (e.metaKey && e.key === 'k')) {
+    if (e.ctrlKey && e.key === 'k') {
       e.preventDefault();
       paletteMode = 'all';
       return;
     }
-    if (e.ctrlKey) return;
-    const c = chord.feed(e);
-    if (c) {
-      e.preventDefault();
-      if (c.kind === 'book') {
-        const b = order[c.n - 1];
-        if (b) openBook(b);
-      } else if (c.kind === 'top') cursor = 0;
-      else if (c.kind === 'picker') {
-        // `gb`: the books level here is the Livros section.
-        const at = nav.findIndex((n) => n.sec === 'livros');
-        if (at >= 0) cursor = at;
-      }
-      return;
-    }
-    const n = nav.length;
+    // A focused plain button keeps Tab, Enter and Space.
     const onButton = (e.target as HTMLElement | null)?.matches?.('button:not([data-nav]), a[href]');
-    switch (e.key) {
-      case 'j':
-      case 'ArrowDown':
-        e.preventDefault();
-        if (cursor < n - 1) cursor++;
-        return;
-      case 'k':
-      case 'ArrowUp':
-        e.preventDefault();
-        if (cursor > 0) cursor--;
-        return;
-      case 'G':
-        e.preventDefault();
-        cursor = Math.max(0, n - 1);
-        return;
-      case 'Tab':
-        if (onButton) return;
-        e.preventDefault();
-        jumpSection(e.shiftKey ? -1 : 1);
-        return;
-      case 'Enter':
-      case 'l':
-        if (onButton) return;
-        e.preventDefault();
-        runNav(cursor);
-        return;
-      case 'x':
-        if (nav[cursor]?.sec === 'hoje' && hoje[cursor]) {
-          e.preventDefault();
-          void toggle(hoje[cursor]);
-        }
-        return;
-      case 'r':
-        e.preventDefault();
-        recents = loadRecents();
-        void agg.load(todayBooks, today, { force: true });
-        sync.retryAll();
-        return;
-      case ' ':
-        if (onButton) return;
-        e.preventDefault();
-        paletteMode = 'all';
-        return;
-      case ',':
-        e.preventDefault();
-        uiState.openSettings('general');
-        return;
-      case '?':
-        e.preventDefault();
-        uiState.helpOpen = true;
-        return;
-    }
+    if (onButton && (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ')) return;
+    const a = keymap.feed(e);
+    pending = keymap.pending;
+    if (!a) return;
+    e.preventDefault();
+    if (a.kind !== 'pending') run(a);
   }
 
   onMount(() => {
@@ -353,14 +423,26 @@
 
   const legend: LegendItem[] = [
     { keys: 'j k', label: 'mover' },
+    { keys: '⏎ l', label: 'abrir' },
     { keys: 'Tab', label: 'seção' },
-    { keys: '⏎', label: 'abrir' },
+    { keys: '/', label: 'filtrar' },
     { keys: 'x', label: 'concluir' },
+    { keys: 'b', label: 'recentes por livro' },
+    { keys: 'o', label: 'abrir em divisão' },
     { keys: 'gb', label: 'livros' },
     { keys: '␣', label: 'comandos' },
+    { keys: 'gg G', label: 'topo/fim' },
+    { keys: 'n N', label: 'resultados' },
     { keys: '␣dh', label: 'nota de hoje' },
     { keys: 'r', label: 'atualizar' },
     { keys: ',', label: 'ajustes' },
+    { keys: '?', label: 'atalhos' },
+  ];
+  const focusHints: ReadonlyArray<readonly [string, string]> = [
+    ['⏎', 'abrir o livro'],
+    ['gb', 'livros'],
+    ['␣', 'comandos'],
+    ['?', 'atalhos'],
   ];
 </script>
 
@@ -408,8 +490,25 @@
       <button class="ui-btn sm" type="button" onclick={() => inBook('calendar')} disabled={!defaultBook}>Calendário <kbd>␣dc</kbd></button>
       <button class="ui-btn sm" type="button" onclick={() => inBook('today')} disabled={!defaultBook}>Hoje <kbd>␣dh</kbd></button>
       <button class="ui-btn sm ghost" type="button" onclick={() => (paletteMode = 'all')}>Paleta <kbd>␣␣</kbd></button>
-      <button class="ui-btn sm ghost" type="button" onclick={() => (paletteMode = 'all')}>Buscar <kbd>⌘K</kbd></button>
+      <button class="ui-btn sm ghost" type="button" onclick={() => void openFilter()}>Filtrar <kbd>/</kbd></button>
     </div>
+
+    {#if filterOpen || query}
+      <div class="filter" data-testid="home-filter">
+        <span class="slash" aria-hidden="true">/</span>
+        <input
+          class="filter-input"
+          type="search"
+          placeholder="filtrar hoje, recentes e livros"
+          aria-label="Filtrar Início"
+          value={query}
+          bind:this={filterInput}
+          oninput={(e) => setQuery(e.currentTarget.value)}
+          onkeydown={onFilterKey}
+        />
+        <span class="filter-count">{nav.length}</span>
+      </div>
+    {/if}
 
     {#if order.length === 0 && !books.loading}
       <section class="empty-books" data-testid="home-no-books" style="--i: 2">
@@ -426,13 +525,13 @@
           <div class="sec-head">
             <h2 id="h-hoje">Hoje</h2>
             <span class="sec-actions">
-              <button class="ui-link" type="button" onclick={() => inBook('today', hoje[cursor]?.vault)} data-testid="home-daily">Nota de hoje</button>
-              <button class="ui-link" type="button" onclick={() => inBook('agenda', nav[cursor]?.sec === 'hoje' ? hoje[cursor]?.vault : undefined)}>Ver agenda</button>
+              <button class="ui-link" type="button" onclick={() => inBook('today', cur?.sec === 'hoje' ? cur.row.vault : undefined)} data-testid="home-daily">Nota de hoje</button>
+              <button class="ui-link" type="button" onclick={() => inBook('agenda', cur?.sec === 'hoje' ? cur.row.vault : undefined)}>Ver agenda</button>
             </span>
           </div>
-          {#if hoje.length > 0}
+          {#if hojeRows.length > 0}
             <ul class="rows">
-              {#each hoje as r, i (r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.line + ':' + r.item.title)}
+              {#each hojeRows as r, i (r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.line + ':' + r.item.title)}
                 {@const it = r.item}
                 <li class="row" class:cursor={cursor === i} style="--j: {i}">
                   <input
@@ -444,7 +543,7 @@
                     tabindex="-1"
                     onchange={() => void toggle(r)}
                   />
-                  <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; runNav(i); }} onfocus={() => (cursor = i)}>
+                  <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => setCursor(i)}>
                     <span class="row-title">{@html inlineTitle(it.title || '(sem título)')}</span>
                     <span class="row-meta">
                       <span class="chip" class:late={r.overdue}>{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}</span>
@@ -455,7 +554,9 @@
                 </li>
               {/each}
             </ul>
-            {#if hojeMore > 0}<p class="more">+{hojeMore} na agenda</p>{/if}
+            {#if hojeMore > 0 && !query}<p class="more">+{hojeMore} na agenda</p>{/if}
+          {:else if query && hoje.length > 0}
+            <p class="calm">Nada em Hoje com “{query}”.</p>
           {:else if agg.pending}
             <div class="skel" aria-hidden="true" data-testid="home-today-skeleton">
               {#each [0, 1, 2] as k (k)}<span class="skeleton" style="width: {82 - k * 14}%"></span>{/each}
@@ -469,26 +570,39 @@
         </section>
 
         <section class="sec" aria-labelledby="h-rec" data-testid="home-recents" style="--i: 3">
-          <div class="sec-head"><h2 id="h-rec">Recentes</h2></div>
-          {#if recents.length > 0}
-            <ul class="rows">
-              {#each recents as r, k (r.account + r.vault + r.note)}
-                {@const i = hoje.length + k}
+          <div class="sec-head">
+            <h2 id="h-rec">Recentes</h2>
+            {#if recentBookIDs.length > 0 || recentsBookID}
+              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title="b: próximo livro" data-testid="home-recents-filter">
+                {recentsBook ? recentsBook.name : 'Todos os livros'} <kbd>b</kbd>
+              </button>
+            {/if}
+          </div>
+          {#if recRows.length > 0}
+            <ul class="rows dense">
+              {#each recRows as r, k (r.account + r.vault + r.note)}
+                {@const i = hojeRows.length + k}
                 <li class="row" class:cursor={cursor === i} style="--j: {k}">
-                  <button type="button" class="row-main" data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; runNav(i); }} onfocus={() => (cursor = i)}>
-                    <span class="row-title with-icon"><NoteIcon kind={r.kind} /> {r.title}</span>
-                    <span class="row-meta"><span class="book-tag">{bookName(r.vault)}</span><span>{relTime(r.at, now.getTime())}</span></span>
+                  <button type="button" class="row-main line" data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => setCursor(i)}>
+                    <span class="row-ic"><NoteIcon kind={r.kind} /></span>
+                    <span class="row-title">{r.title}</span>
+                    {#if !recentsBook}<span class="row-book">{bookName(r.vault)}</span>{/if}
+                    <span class="row-when">{relTime(r.at, now.getTime())}</span>
                   </button>
                 </li>
               {/each}
             </ul>
+          {:else if query && recents.length > 0}
+            <p class="calm">Nada em Recentes com “{query}”.</p>
+          {:else if recentsBook}
+            <p class="calm">Nenhuma nota aberta em {recentsBook.name} neste aparelho.</p>
           {:else}
             <p class="calm">As notas que você abrir aparecem aqui.</p>
           {/if}
         </section>
       </div>
 
-      <section class="sec" aria-labelledby="h-livros" data-testid="home-books" style="--i: 4">
+      <section class="sec livros" aria-labelledby="h-livros" data-testid="home-books" style="--i: 4">
         <div class="sec-head">
           <h2 id="h-livros">Livros</h2>
           <span class="sec-actions">
@@ -496,42 +610,38 @@
             <button class="ui-link" type="button" onclick={() => uiState.openAddServer()}>Ligar livro de um servidor</button>
           </span>
         </div>
-        {#each groups as g (g.account.key)}
-          <h3 class="ui-eyebrow group">{g.account.display_name || g.account.username} @ {serverLabel(g.account.server_url)}</h3>
-          {#if g.books.length === 0}
-            <p class="calm small">Entre de novo para ver os livros desta conta. <button class="ui-link" type="button" onclick={() => uiState.openSignIn(g.account.server_url, g.account.username)}>Entrar</button></p>
-          {/if}
-          <ul class="cards">
-            {#each g.books as b (b.id)}
-              {@const i = hoje.length + recents.length + order.indexOf(b)}
-              {@const st = sync.statusOf(b)}
-              {@const count = noteCountOf(b.vault_id)}
-              <li>
-                <button type="button" class="card" class:cursor={cursor === i} class:current={b.id === books.activeID} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { cursor = i; openBook(b); }} onfocus={() => (cursor = i)}>
-                  <span class="glyph" aria-hidden="true">{b.name.slice(0, 1).toUpperCase()}</span>
-                  <span class="card-main">
-                    <span class="card-name">{b.name}</span>
-                    <span class="card-meta">
-                      <SyncDot state={st.state} pending={st.pending} label vaultID={b.vault_id} />
-                    </span>
-                    <span class="card-meta dim">
-                      <span class="badge">ligado</span>
-                      {#if count != null}<span>{count} {count === 1 ? 'nota' : 'notas'}</span>{/if}
-                      {#if b.last_opened_at}<span>aberto {relTime(b.last_opened_at, now.getTime())}</span>{/if}
-                    </span>
-                  </span>
-                  {#if order.indexOf(b) < 9}<kbd class="gk">g{order.indexOf(b) + 1}</kbd>{/if}
-                </button>
-              </li>
+        <div class="shelf">
+          <div class="shelf-focus">
+            {#if focusBook}
+              <BookFocus book={focusBook} recents={recentsOf(focusBook, 5)} hints={focusHints} now={now.getTime()} onrecent={(r) => openNote(r.vault, r.note)} />
+            {/if}
+          </div>
+          <div class="shelf-list">
+            {#each bookGroups as g (g.account.key)}
+              <h3 class="group">{g.account.display_name || g.account.username}<span class="group-host">@{serverLabel(g.account.server_url)}</span></h3>
+              {#if g.books.length === 0}
+                <p class="calm small">Entre de novo para ver os livros desta conta. <button class="ui-link" type="button" onclick={() => uiState.openSignIn(g.account.server_url, g.account.username)}>Entrar</button></p>
+              {/if}
+              <ul class="book-rows">
+                {#each g.books as b (b.id)}
+                  {@const i = navAt.get('b:' + b.id) ?? -1}
+                  <li>
+                    <button type="button" class="book-row" class:cursor={cursor === i} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); openBook(b); }} onfocus={() => setCursor(i)}>
+                      <BookRowContent book={b} n={order.indexOf(b) + 1} active={b.id === books.activeID} now={now.getTime()} />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
             {/each}
-          </ul>
-        {/each}
+            {#if query && bookGroups.length === 0}<p class="calm">Nenhum livro com “{query}”.</p>{/if}
+          </div>
+        </div>
       </section>
     {/if}
   </main>
 
   {#if editorSettings.value.legend}
-    <CommandLegend items={legend} mode="INÍCIO" />
+    <CommandLegend items={legend} {pending} mode="INÍCIO" />
   {/if}
   <ToastStack />
 </div>
@@ -543,7 +653,7 @@
     commandMode={paletteMode === 'command'}
     onex={runEx}
     oncommandmode={() => (paletteMode = 'command')}
-    onnote={(id) => { const r = recents[Number(id)]; if (r) openNote(r.vault, r.note); }}
+    onnote={(id) => { const r = allRecents[Number(id)]; if (r) openNote(r.vault, r.note); }}
     onclose={() => (paletteMode = null)}
   />
 {/if}
@@ -616,7 +726,7 @@
   .banner { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--tint-primary); border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent); border-radius: var(--radius); font-size: var(--text-sm); }
 
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); }
-  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 860px) { .cols, .shelf { grid-template-columns: minmax(0, 1fr); } .shelf-focus { position: static; } }
 
   .sec { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
@@ -626,7 +736,7 @@
   .row { display: flex; align-items: center; gap: var(--sp-2); padding-left: var(--sp-3); position: relative; }
   .row + .row { border-top: 1px solid var(--hairline-soft, var(--hairline)); }
   .row.cursor { background: var(--tint-hover); }
-  .row.cursor::before, .card.cursor::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--color-primary); }
+  .row.cursor::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--color-primary); }
   .check { flex: none; width: 15px; height: 15px; accent-color: var(--color-primary); margin: 0; }
   .row-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
@@ -634,38 +744,54 @@
   }
   .row-main:focus-visible { box-shadow: inset 0 0 0 2px var(--tint-primary); }
   .row-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
-  .row-title.with-icon { display: inline-flex; align-items: center; gap: 6px; }
   .row-title :global(.note-icon) { flex: none; color: var(--ink-3, var(--color-text-dim)); }
   .row-meta { display: inline-flex; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
   .chip { padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
   .chip.late { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
   .book-tag { color: var(--ink-2, var(--color-text-dim)); }
   .mono { font-family: var(--font-mono); }
+  /* Recentes: one dense line per note (title · book · when). */
+  .row-main.line { flex-direction: row; align-items: center; gap: var(--sp-3); padding-top: 8px; padding-bottom: 8px; }
+  .row-main.line .row-title { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
+  .row-ic { flex: none; display: grid; place-items: center; color: var(--ink-4); }
+  .row.cursor .row-ic { color: var(--color-primary); }
+  .row-book, .row-when { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row-book { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+  .row-when { min-width: 8ch; text-align: right; }
+  .filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 4px 1px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-pill); background: none; color: var(--ink-3); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+  .filter-chip:hover { color: var(--color-text); background: var(--tint-hover); }
+  .filter-chip.on { color: var(--accent-ink); background: var(--accent-wash); border-color: var(--accent-soft); }
+  .filter { display: flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-3); border: 1px solid var(--accent-soft); border-radius: var(--radius); background: var(--accent-wash); animation: ui-rise var(--spring-snappy-ms) var(--spring-snappy); }
+  .slash { font-family: var(--font-mono); color: var(--accent); font-weight: 700; }
+  .filter-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); }
+  .filter-count { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--ink-3); }
+
   .more, .calm { margin: 0; font-size: var(--text-sm); color: var(--ink-3, var(--color-text-dim)); }
   .calm { padding: var(--sp-3); border: 1px dashed var(--hairline); border-radius: var(--radius); }
   .calm.small { padding: 0; border: 0; font-size: var(--text-xs); }
   .skel { display: flex; flex-direction: column; gap: 10px; padding: var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--radius); }
   .skel .skeleton { height: 14px; }
 
-  .group { margin: var(--sp-3) 0 var(--sp-1); font-weight: 400; }
-  .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-2); }
-  .card {
-    position: relative; width: 100%; display: flex; align-items: flex-start; gap: var(--sp-3); text-align: left;
-    padding: var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface-1, transparent);
-    color: inherit; font: inherit; cursor: pointer; outline: none;
-    transition: transform var(--spring-snappy-ms) var(--spring-snappy), border-color 120ms var(--ease);
+  .group { display: flex; align-items: baseline; gap: 2px; margin: var(--sp-3) 0 var(--sp-1); padding-left: 10px; font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: 500; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-3); }
+  .group:first-child { margin-top: 0; }
+  .group-host { text-transform: none; letter-spacing: 0; color: var(--ink-4); }
+
+  /* Livros (owner 2026-12-03, the per-book home's look): the focused
+     book large on the left, a dense list on the right. */
+  .shelf { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: var(--sp-6); align-items: start; padding-top: var(--sp-2); }
+  .shelf-focus { position: sticky; top: 0; padding-top: var(--sp-1); }
+  .shelf-list { min-width: 0; }
+  .book-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .book-row {
+    width: 100%; display: flex; align-items: center; padding: 4px 12px; border: 0; border-radius: var(--radius); background: none;
+    color: inherit; font: inherit; text-align: left; cursor: pointer; outline: none;
+    transition: background var(--dur-tap) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
-  .card:hover, .card.cursor { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--hairline)); }
-  .card.cursor { background: var(--tint-hover); }
-  .card:active { transform: scale(0.98); }
-  .glyph { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); background: var(--tint-primary); }
-  .card.current .glyph { background: var(--color-primary); color: var(--color-background); }
-  .card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .card-name { font-weight: 600; font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card-meta { display: inline-flex; flex-wrap: wrap; gap: 2px var(--sp-2); font-size: var(--text-xs); align-items: center; }
-  .card-meta.dim { color: var(--ink-3, var(--color-text-dim)); }
-  .badge { padding: 0 6px; border: 1px solid var(--hairline); border-radius: 999px; }
-  .gk { flex: none; opacity: 0.6; }
+  .book-row:hover { background: var(--tint-hover); }
+  .book-row:active { transform: scale(0.99); }
+  .book-row.cursor { background: color-mix(in oklch, var(--color-primary) 13%, var(--surface-1, transparent)); }
+  .book-row.cursor :global(.br-ic) { color: var(--color-primary); }
+  .book-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-soft); }
 
   .empty-books { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-7) var(--sp-4); text-align: center; color: var(--ink-3, var(--color-text-dim)); }
   .empty-books .lit { font-size: var(--text-xl); color: var(--color-text); text-shadow: 0 0 28px color-mix(in srgb, var(--color-primary) 45%, transparent); }
@@ -674,7 +800,9 @@
   @media (max-width: 560px) {
     .topbar { padding: 0 var(--sp-3); }
     .content { padding-left: var(--sp-4); padding-right: var(--sp-4); gap: var(--sp-4); }
-    .cards { grid-template-columns: minmax(0, 1fr); }
+    .shelf { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+    .shelf-focus { position: static; }
+    .row-book { display: none; }
     .quick :global(kbd) { display: none; }
   }
 </style>

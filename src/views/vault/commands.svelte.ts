@@ -117,6 +117,8 @@ export class CommandController {
     if (ctx === 'float') return 'explorer';
     if (ctx === 'books') return 'livros';
     if (ctx === 'hover') return 'preview';
+    // The empty book (no note open), HOME2: pt-BR like Início's "INÍCIO".
+    if (ctx === 'home') return 'livro';
     if (ctx === 'canvas' || ctx === 'board') return structuredFocus.current?.mode === 'edit' ? 'edit' : 'reading';
     return ctx;
   });
@@ -362,24 +364,26 @@ export class CommandController {
     if (ws.panes.activePane === 'leaf' && this.runLeafAction(a)) return;
     const home = ws.pane === 'home';
     switch (a.kind) {
+      // No note open: the book is a quiet backdrop and the explorer is
+      // its list, so a motion opens it (HOME2, owner 2026-12-03).
       case 'move':
-        if (home) ws.homeMove(a.n);
+        if (home) ex.open();
         else ws.scrollNote(60 * a.n);
         return;
       case 'halfPage':
-        if (home) ws.homeMove(a.dir * 4);
+        if (home) ex.open();
         else ws.scrollNote(a.dir > 0 ? 'half' : '-half');
         return;
       case 'page':
-        if (home) ws.homeMove(a.dir * 8);
+        if (home) ex.open();
         else ws.scrollNote(a.dir > 0 ? 'page' : '-page');
         return;
       case 'top':
-        if (home) ws.homeFocus(0);
+        if (home) ex.open({ root: true });
         else ws.scrollNote('top');
         return;
       case 'bottom':
-        if (home) ws.homeFocus(ws.recents.length - 1);
+        if (home) ex.open();
         else ws.scrollNote('bottom');
         return;
       // h / ← / ⌫ / -: the explorer, at this note (vim-vinegar's `-`).
@@ -403,10 +407,13 @@ export class CommandController {
       case 'filter':
         ex.open({ initial: 'filter' });
         return;
+      // q / Esc on the empty book: back to Início (no dead ends).
       case 'close':
         if (!home) ws.panes.closeLeaf();
+        else books.openHome();
         return;
       case 'clearOrBack':
+        if (home) books.openHome();
         return;
       case 'create':
         ex.beginCreate();

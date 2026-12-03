@@ -30,7 +30,7 @@
     {/if}
     {#if ws.panes.zoomed}<button type="button" class="sb-zoom" onclick={() => ws.panes.toggleZoom()} title="Zoomed pane — ⌃w z or :zoom restores the layout" data-testid="status-zoom">zoomed</button>{/if}
     {#if !ed.mode}
-      <span class="sb-item" aria-live="off" title={path}>{notes.list.length} notes{notes.loadingMore ? '…' : ''}</span>
+      <span class="sb-item" aria-live="off" title={path}>{notes.list.length} {notes.list.length === 1 ? 'nota' : 'notas'}{notes.loadingMore ? '…' : ''}</span>
       {#if notes.stale}<span class="sb-item stale" data-testid="list-stale" title="Última lista conhecida; atualiza quando a conexão voltar.">lista offline{notes.staleAt ? ` de ${new Date(notes.staleAt).toLocaleString()}` : ''}</span>{/if}
       {#if ws.explorer.yanked}<span class="sb-item">yanked {ws.explorer.yanked.name}</span>{/if}
     {/if}

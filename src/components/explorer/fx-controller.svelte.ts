@@ -8,7 +8,8 @@ import { MillerNav } from '../../lib/miller.svelte.ts';
 import { ShellKeymap, type ShellAction } from '../../lib/shell-keymap.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
-import { accountGroups, cursorAt, booksStep, bookAt, hasAccountsLayer, type BooksCursor, type BooksKey } from '../../lib/books-nav.ts';
+import { accountGroups, cursorAt, booksStep, bookAt, hasAccountsLayer, filterGroups, flatBooks, flatIndex, fromFlat, type BooksCursor, type BooksKey } from '../../lib/books-nav.ts';
+import { nextMatch } from '../../lib/list-motion.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
 import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
 import { explorerLegend, type LegendItem } from '../../lib/legend.ts';
@@ -61,18 +62,23 @@ export class FxController {
   hintsOpen = $state(false);
   draggingOut = $state(false);
   bc = $state<BooksCursor>(untrack(() => cursorAt(accountGroups(books.list), books.activeID)));
+  /** Books level `/` filter (books by name or account). */
+  booksFilter = $state('');
+  private booksLastQuery = '';
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private lastDir: string | null = null;
 
-  readonly groups = $derived(accountGroups(books.list));
+  readonly allGroups = $derived(accountGroups(books.list));
+  /** The books level's groups as shown (after the `/` filter). */
+  readonly groups = $derived(filterGroups(this.allGroups, this.booksFilter));
   readonly order = $derived(selectorOrder(books.list));
   readonly bookUnder = $derived.by(() => bookAt(this.groups, this.bc));
   readonly accountUnder = $derived.by(() => this.groups[this.bc.account] ?? null);
   /** "Contas e servidores" exists only with many accounts. */
-  readonly accountsLayer = $derived.by(() => hasAccountsLayer(this.groups));
+  readonly accountsLayer = $derived.by(() => hasAccountsLayer(this.allGroups));
   readonly atAccounts = $derived.by(() => this.level === 'books' && this.bc.level === 'accounts');
   readonly legendState = $derived.by(() =>
-    this.level === 'books' ? 'books' : this.pendingDelete ? 'confirm' : this.prompt ? 'prompt' : this.filterFocused ? 'filter' : 'files',
+    this.level === 'books' ? (this.filterFocused ? 'filter' : 'books') : this.pendingDelete ? 'confirm' : this.prompt ? 'prompt' : this.filterFocused ? 'filter' : 'files',
   );
   readonly legendItems = $derived.by(() =>
     this.level === 'books' && !this.accountsLayer ? explorerLegend(this.legendState).filter((it) => it.keys !== 'h') : explorerLegend(this.legendState),
@@ -143,6 +149,7 @@ export class FxController {
     this.p().onclose(this.nav.dir);
   };
 
+
   private rowNameEl(): HTMLElement | null {
     return this.colEl?.querySelector<HTMLElement>('.row.cursor .name') ?? null;
   }
@@ -175,6 +182,7 @@ export class FxController {
     this.level = l;
     this.p().onlevel?.(l);
     this.filterOpen = false;
+    this.booksFilter = '';
     if (l === 'books') this.bc = cursorAt(this.groups, books.activeID);
     await this.focusCol();
     scopeChange(this.rootEl, l === 'books' ? 'out' : 'in', this.p().sheet);
@@ -359,6 +367,8 @@ export class FxController {
   // ---- books level ----------------------------------------------------------
 
   booksKey = (k: BooksKey): void => {
+    // The accounts layer lists every account: leaving Livros drops the filter.
+    if (k.kind === 'parent' && this.booksFilter && this.accountsLayer) this.setBooksFilter('');
     const step = booksStep(this.groups, this.bc, k);
     const was = this.bc.level;
     if (k.kind === 'parent' && was === 'books' && !this.accountsLayer) this.flash('Livros é o topo — sem camada de contas');
@@ -384,16 +394,35 @@ export class FxController {
       return;
     }
     if (this.appKey(a)) return;
+    const page = Math.max(4, Math.floor((this.booksEl?.clientHeight || 400) / 40));
     switch (a.kind) {
       case 'move': return this.booksKey({ kind: 'move', n: a.n });
-      case 'halfPage':
-      case 'page': return this.booksKey({ kind: 'move', n: a.dir * 5 });
+      case 'halfPage': return this.booksKey({ kind: 'move', n: a.dir * Math.ceil(page / 2) });
+      case 'page': return this.booksKey({ kind: 'move', n: a.dir * page });
       case 'top': return this.booksKey({ kind: 'top' });
       case 'bottom': return this.booksKey({ kind: 'bottom' });
       case 'parent': return this.booksKey({ kind: 'parent' });
       case 'open': return this.booksKey({ kind: 'open' });
       case 'home': return void this.setLevel('files');
+      case 'filter':
+        if (this.atAccounts) return this.flash('/ filtra os livros — l abre uma conta');
+        return void this.openFilter();
+      case 'nextMatch':
+      case 'prevMatch': {
+        if (this.atAccounts) return;
+        const list = flatBooks(this.groups);
+        const i = nextMatch(list.map((b) => `${b.name} ${b.account}`), flatIndex(this.groups, this.bc), a.kind === 'nextMatch' ? 1 : -1, this.booksFilter, this.booksLastQuery);
+        if (i == null) this.flash('nenhum filtro ainda — / para filtrar');
+        else this.bc = fromFlat(this.groups, i);
+        return;
+      }
       case 'clearOrBack':
+        if (this.booksFilter) {
+          this.setBooksFilter('');
+          this.filterOpen = false;
+          return;
+        }
+        return this.close();
       case 'close': return this.close();
       case 'create': return this.newBook();
       case 'hints': this.hintsOpen = true; return;
@@ -441,6 +470,14 @@ export class FxController {
     }
   }
 
+  /** Type into the books filter: the cursor goes to the first match,
+   *  or back to the open book when the filter is cleared. */
+  setBooksFilter = (q: string): void => {
+    this.booksFilter = q;
+    if (q.trim()) this.booksLastQuery = q;
+    this.bc = q.trim() ? fromFlat(this.groups, 0) : cursorAt(this.groups, this.bookUnder?.id ?? books.activeID);
+  };
+
   private async openFilter(): Promise<void> {
     this.filterOpen = true;
     await tick();
@@ -450,18 +487,21 @@ export class FxController {
 
   onFilterKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
+    const onBooks = this.level === 'books';
     if (e.key === 'Escape') {
       e.preventDefault();
-      this.nav.setFilter('');
+      if (onBooks) this.setBooksFilter('');
+      else this.nav.setFilter('');
       this.filterOpen = false;
       void this.focusCol();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      this.filterOpen = this.nav.filter !== '';
+      this.filterOpen = (onBooks ? this.booksFilter : this.nav.filter) !== '';
       void this.focusCol();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      this.nav.move(e.key === 'ArrowDown' ? 1 : -1);
+      if (onBooks) this.booksKey({ kind: 'move', n: e.key === 'ArrowDown' ? 1 : -1 });
+      else this.nav.move(e.key === 'ArrowDown' ? 1 : -1);
     }
   };
 
@@ -560,8 +600,8 @@ export class FxController {
         case 'down': if (onBooks) this.runBooks({ kind: 'move', n: 1 }); else this.run({ kind: 'move', n: 1 }); break;
         case 'vsplit': this.open('vsplit'); return;
         case 'hsplit': this.open('hsplit'); return;
-        case 'filterKeep': this.filterOpen = this.nav.filter !== ''; break;
-        case 'filterClear': this.nav.setFilter(''); this.filterOpen = false; break;
+        case 'filterKeep': this.filterOpen = (onBooks ? this.booksFilter : this.nav.filter) !== ''; break;
+        case 'filterClear': if (onBooks) this.setBooksFilter(''); else this.nav.setFilter(''); this.filterOpen = false; break;
         case 'promptSubmit': void this.promptBar?.submit(); return;
         case 'promptCancel': this.prompt = null; break;
         case 'confirmYes': void this.confirmDelete(); return;

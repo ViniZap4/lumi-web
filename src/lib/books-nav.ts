@@ -14,6 +14,7 @@
 // columns derived here.
 
 import { bookAccountKey, selectorOrder, type Book } from './books-model.ts';
+import { matches } from './list-motion.ts';
 
 export interface AccountGroup {
   /** accountKey(server_url, account). */
@@ -35,6 +36,20 @@ export function accountGroups(books: readonly Book[]): AccountGroup[] {
     g.books.push(b);
   }
   return out;
+}
+
+/** The books level's `/` filter: books whose name (or account) matches,
+ *  groups left empty dropped. A blank query returns `groups` as is. */
+export function filterGroups(groups: readonly AccountGroup[], q: string): AccountGroup[] {
+  if (!q.trim()) return groups as AccountGroup[];
+  return groups
+    .map((g) => ({ ...g, books: g.books.filter((b) => matches(`${b.name} ${g.account}`, q)) }))
+    .filter((g) => g.books.length > 0);
+}
+
+/** Every book of `groups` in list order (what `n` / `N` walk). */
+export function flatBooks(groups: readonly AccountGroup[]): Book[] {
+  return groups.flatMap((g) => g.books);
 }
 
 /** Below this many accounts the grouped Livros list is enough. */

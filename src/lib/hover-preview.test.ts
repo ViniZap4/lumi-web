@@ -135,11 +135,11 @@ describe('preview excerpt', () => {
 describe('updated label', () => {
   const now = Date.parse('2026-11-24T12:00:00Z');
   it('is relative, then a date', () => {
-    expect(updatedLabel('2026-11-24T11:59:50Z', now)).toBe('just now');
-    expect(updatedLabel('2026-11-24T11:30:00Z', now)).toBe('30 min ago');
-    expect(updatedLabel('2026-11-24T09:00:00Z', now)).toBe('3 h ago');
-    expect(updatedLabel('2026-11-21T12:00:00Z', now)).toBe('3 days ago');
-    expect(updatedLabel('2026-01-01T00:00:00Z', now)).toBe('2026-01-01');
+    expect(updatedLabel('2026-11-24T11:59:50Z', now)).toBe('agora');
+    expect(updatedLabel('2026-11-24T11:30:00Z', now)).toBe('há 30 min');
+    expect(updatedLabel('2026-11-24T09:00:00Z', now)).toBe('há 3 h');
+    expect(updatedLabel('2026-11-21T12:00:00Z', now)).toBe('há 3 dias');
+    expect(updatedLabel('2026-01-01T12:00:00Z', now)).toBe('1 jan');
     expect(updatedLabel('garbage', now)).toBe('');
   });
 });

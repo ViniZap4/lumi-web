@@ -118,4 +118,23 @@ describe('ShellKeymap leader (Modo zen)', () => {
     km.leader = ' ';
     expect(km.feed(key(' '), 'reader', false)).toEqual({ kind: 'palette' });
   });
+
+  it("'list' (Início): the explorer's motions, / n N q, other letters left to the view", () => {
+    const { feed, seq } = keymap();
+    expect(seq('3j', 'list').at(-1)).toEqual({ kind: 'move', n: 3 });
+    expect(seq('gg', 'list').at(-1)).toEqual({ kind: 'top' });
+    expect(feed('G', 'list')).toEqual({ kind: 'bottom' });
+    expect(feed('d', 'list', { ctrlKey: true })).toEqual({ kind: 'halfPage', dir: 1 });
+    expect(feed('u', 'list', { ctrlKey: true })).toEqual({ kind: 'halfPage', dir: -1 });
+    expect(feed('/', 'list')).toEqual({ kind: 'filter' });
+    expect(feed('n', 'list')).toEqual({ kind: 'nextMatch' });
+    expect(feed('N', 'list')).toEqual({ kind: 'prevMatch' });
+    expect(feed('h', 'list')).toEqual({ kind: 'parent' });
+    expect(feed('l', 'list')).toEqual({ kind: 'open' });
+    expect(feed('Escape', 'list')).toEqual({ kind: 'clearOrBack' });
+    expect(feed('q', 'list')).toEqual({ kind: 'clearOrBack' });
+    expect(seq('gb', 'list').at(-1)).toEqual({ kind: 'picker' });
+    expect(seq('g2', 'list').at(-1)).toEqual({ kind: 'book', n: 2 });
+    for (const k of ['x', 'o', 'b', 'r', 'a', 'd', 'u']) expect(feed(k, 'list')).toBeNull();
+  });
 });

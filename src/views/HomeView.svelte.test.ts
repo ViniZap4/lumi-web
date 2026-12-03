@@ -98,7 +98,7 @@ describe('Início', () => {
     expect(rec[0]).toContain('Mapa');
     expect(rec[1]).toContain('Ideias');
     expect(target.querySelectorAll('[data-testid=home-book]')).toHaveLength(2);
-    expect(target.querySelector('[data-testid=home-books]')?.textContent).toContain('bia @ b.example');
+    expect(target.querySelector('[data-testid=home-books]')?.textContent).toContain('bia@b.example');
   });
 
   it('j / k move, Tab jumps sections, Enter on a book opens it (leaves Início)', () => {
@@ -128,7 +128,7 @@ describe('Início', () => {
   it('gb jumps to Livros; g2 opens the second book', () => {
     key('g');
     key('b');
-    expect(target.querySelector('.card.cursor')?.textContent).toContain('A');
+    expect(target.querySelector('.book-row.cursor')?.textContent).toContain('A');
     key('g');
     key('2');
     expect(books.activeID).toBe('b');
@@ -138,5 +138,86 @@ describe('Início', () => {
     (target.querySelector('[data-testid=home-daily]') as HTMLButtonElement).click();
     flushSync();
     expect(uiState.pendingDates).toEqual({ vault: 'v-b', what: 'today' });
+  });
+
+  it('vim motions like the explorer: counts, gg / G, Ctrl-d / Ctrl-u', () => {
+    key('3');
+    key('j');
+    expect(cursorText()).toContain('Ideias');
+    key('G');
+    expect(cursorText()).toContain('B');
+    key('g');
+    key('g');
+    expect(cursorText()).toContain('Pagar conta');
+    key('d', { ctrlKey: true });
+    expect(cursorText()).toContain('B');
+    key('u', { ctrlKey: true });
+    expect(cursorText()).toContain('Pagar conta');
+  });
+
+  it('/ filters every section; Enter keeps it, n / N walk, Esc (or h) clears', async () => {
+    key('/');
+    await settle();
+    const input = target.querySelector<HTMLInputElement>('[data-testid=home-filter] input')!;
+    expect(document.activeElement).toBe(input);
+    input.value = 'conta';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    const titles = () => [...target.querySelectorAll('[data-nav]')].map((e) => e.textContent ?? '');
+    expect(titles()).toHaveLength(1);
+    expect(titles()[0]).toContain('Pagar conta');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    key('h');
+    await settle();
+    expect(target.querySelector('[data-testid=home-filter]')).toBeNull();
+    expect(titles()).toHaveLength(6);
+    // The last query still drives n / N.
+    key('G');
+    key('n');
+    expect(cursorText()).toContain('Pagar conta');
+  });
+
+  it('b narrows Recentes to one book and back; Livros shows the focused book large with its recents', async () => {
+    const recentTitles = () => [...target.querySelectorAll('[data-testid=home-recent]')].map((e) => e.querySelector('.row-title')?.textContent);
+    expect(recentTitles()).toEqual(['Mapa', 'Ideias']);
+    key('b');
+    await settle();
+    expect(target.querySelector('[data-testid=home-recents-filter]')?.textContent).toContain('A');
+    expect(recentTitles()).toEqual(['Ideias']);
+    key('b');
+    await settle();
+    expect(recentTitles()).toEqual(['Mapa']);
+    key('b');
+    await settle();
+    expect(recentTitles()).toEqual(['Mapa', 'Ideias']);
+    key('b');
+    await settle();
+    key('Escape');
+    await settle();
+    expect(recentTitles()).toEqual(['Mapa', 'Ideias']);
+    // Livros: the book under the cursor is the big one, with its recents.
+    key('g');
+    key('b');
+    key('j');
+    await settle();
+    const focus = target.querySelector('[data-testid=home-books] [data-testid=book-focus]')!;
+    expect(focus.querySelector('.bf-title')?.textContent).toBe('B');
+    expect(focus.textContent).toContain('Mapa');
+    expect(focus.textContent).toContain('bia@b.example');
+  });
+
+  it('o opens a note in a split beside the book’s own opening; on a book it just opens', () => {
+    key('Tab');
+    expect(cursorText()).toContain('Mapa');
+    key('o');
+    expect(uiState.pendingNote).toEqual({ vault: 'v-b', note: 'mapa', split: true });
+    expect(books.activeID).toBe('b');
+  });
+
+  it('pt-BR throughout: relative times, legend, section names', () => {
+    const txt = target.textContent ?? '';
+    expect(txt).not.toMatch(/\b(ago|just now|Recent|explorer|books|keys)\b/);
+    expect(txt).toMatch(/Recentes/);
   });
 });

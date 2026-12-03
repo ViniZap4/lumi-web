@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { RECENTS_CAP, RECENTS_KEY, clearRecents, mergeRecents, pushRecent, readRecents, recordRecent, sanitizeRecents, sweepRecents, type RecentEntry } from './recents.ts';
+import { RECENTS_CAP, RECENTS_KEY, clearRecents, cycleFilter, recentsOfBook, mergeRecents, pushRecent, readRecents, recordRecent, sanitizeRecents, sweepRecents, type RecentEntry } from './recents.ts';
 
 const A = 'https://a.example#ana';
 const B = 'https://b.example#bia';
@@ -67,5 +67,26 @@ describe('recents (Início, per device, per account)', () => {
     expect(readRecents(A, localStorage)).toEqual([]);
     expect(readRecents(B, localStorage)).toHaveLength(1);
     expect(localStorage.getItem('other')).toBe('1');
+  });
+});
+
+describe('Recentes per book (HOME2)', () => {
+  it('filters merged rows to one book of one account', () => {
+    const rows = mergeRecents([
+      { account: A, entries: [e('v1', 'a', '2026-12-01T10:00:00Z'), e('v2', 'b', '2026-12-01T11:00:00Z')] },
+      { account: B, entries: [e('v1', 'c', '2026-12-01T12:00:00Z')] },
+    ]);
+    expect(recentsOfBook(rows, 'v1', A).map((r) => r.note)).toEqual(['a']);
+    expect(recentsOfBook(rows, 'v1', B).map((r) => r.note)).toEqual(['c']);
+    expect(recentsOfBook(rows, 'v9', A)).toEqual([]);
+  });
+
+  it('b cycles Todos os livros → each book → Todos', () => {
+    expect(cycleFilter(['a', 'b'], null)).toBe('a');
+    expect(cycleFilter(['a', 'b'], 'a')).toBe('b');
+    expect(cycleFilter(['a', 'b'], 'b')).toBeNull();
+    expect(cycleFilter(['a', 'b'], null, -1)).toBe('b');
+    expect(cycleFilter(['a', 'b'], 'gone')).toBe('a');
+    expect(cycleFilter([], 'a')).toBeNull();
   });
 });

@@ -13,7 +13,7 @@
 import { TABLE_MENU, parseTableEx, tableExOf } from './table-commands.ts';
 
 export type LegendContext =
-  /** The book's empty home (no note open). */
+  /** The empty book (no note open): a quiet backdrop. */
   | 'home'
   | 'reader'
   /** The split preview, focused: a keyboard reader. */
@@ -168,25 +168,27 @@ export const FLOAT_ITEMS: LegendItem[] = [
  *  `h` (Contas e servidores) only applies with many accounts; the
  *  explorer drops it otherwise. pt-BR like the rest of this level. */
 export const BOOKS_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'mover', do: 'fx:down' },
+  { keys: 'j k', label: 'mover', do: 'fx:down', tip: 'j / k (com contagem: 3j) · gg G topo / fim · ⌃d ⌃u meia página' },
   { keys: '⏎ l', label: 'abrir livro', do: 'shell:open' },
+  { keys: '/', label: 'filtrar', do: 'shell:filter', tip: '/ filtra os livros · n N próximo / anterior' },
   { keys: 'h', label: 'contas', do: 'shell:parent', tip: 'Contas e servidores (com 3 ou mais contas)' },
-  { keys: 'Esc', label: 'fechar', do: 'shell:close' },
+  { keys: 'Esc', label: 'voltar', do: 'shell:close', tip: 'Esc limpa o filtro; sem filtro, fecha o explorador' },
   { keys: 'g1–9', label: 'livro n' },
   { keys: 'a', label: 'novo livro', do: 'shell:create' },
   { keys: 'gh', label: 'este livro', do: 'shell:home' },
+  { keys: 'n N', label: 'resultados', do: 'shell:nextMatch' },
   { keys: 'f', label: 'dicas', do: 'shell:hints' },
   { keys: 'R', label: 'atualizar', do: 'shell:refresh' },
-  { keys: '?', label: 'teclas', do: 'shell:help' },
+  { keys: '?', label: 'atalhos', do: 'shell:help' },
 ];
 
-/** The explorer's filter field is focused. */
+/** The explorer's filter field is focused (files or books). */
 export const FILTER_ITEMS: LegendItem[] = [
-  { keys: 'type', label: 'filter this folder' },
-  { keys: '↑ ↓', label: 'move' },
-  { keys: '⏎', label: 'keep filter', do: 'fx:filterKeep' },
-  { keys: 'Esc', label: 'clear', do: 'fx:filterClear' },
-  { keys: 'n N', label: 'next/prev match' },
+  { keys: 'digite', label: 'filtrar' },
+  { keys: '↑ ↓', label: 'mover' },
+  { keys: '⏎', label: 'manter filtro', do: 'fx:filterKeep' },
+  { keys: 'Esc', label: 'limpar', do: 'fx:filterClear' },
+  { keys: 'n N', label: 'próximo/anterior' },
 ];
 
 /** The new / rename prompt is open. */
@@ -377,23 +379,25 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
     if (chord === 'z') return SHELL_Z;
     if (count) {
       return ctx === 'home'
-        ? [{ keys: `${count}j`, label: `down ${count}` }, { keys: `${count}k`, label: `up ${count}` }, { keys: 'Esc', label: 'cancel' }]
+        ? [{ keys: `${count}j`, label: `descer ${count}` }, { keys: `${count}k`, label: `subir ${count}` }, { keys: 'Esc', label: 'cancelar' }]
         : [{ keys: `${count}j`, label: `scroll ${count}` }, { keys: `${count}k`, label: `scroll ${count} up` }];
     }
     if (ctx === 'home') {
+      // The empty book (HOME2, owner 2026-12-03): a quiet backdrop behind
+      // the explorer; Esc goes back to Início.
       return [
-        { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer: the only navigation (also l, ⏎, <leader>e, :explore)' },
-        { keys: 'a', label: 'new note', do: 'shell:create' },
-        { keys: 'j k', label: 'recent', do: 'shell:down' },
-        { keys: 'gb', label: 'books', do: 'app:books', tip: 'Switch book: the Livros shelf in the floating explorer' },
-        { keys: '[ ]', label: 'prev/next book', do: 'shell:nextBook' },
-        { keys: 'space', label: 'commands', do: 'shell:palette' },
-        { keys: '?', label: 'keys', do: 'shell:help' },
-        { keys: 'F', label: 'hints', do: 'app:hints', tip: 'Label everything clickable; type a label to click it' },
-        { keys: 'H L', label: 'history', do: 'shell:historyBack' },
-        { keys: 'space ;', label: 'command', do: 'shell:command', tip: 'Space ; — lumi command line (: is vim only)' },
-        { keys: 'R', label: 'refresh', do: 'shell:refresh' },
-        { keys: ',', label: 'settings', do: 'shell:settings' },
+        { keys: '-', label: 'explorador', do: 'app:explorer', tip: 'O explorador flutuante: a única navegação (também l, ⏎, <leader>e, :explore)' },
+        { keys: 'Esc', label: 'início', do: 'shell:clearOrBack', tip: 'Volta ao Início (também q, Space g h, :inicio)' },
+        { keys: 'a', label: 'nova nota', do: 'shell:create' },
+        { keys: 'gb', label: 'livros', do: 'app:books', tip: 'Trocar de livro: a estante Livros no explorador' },
+        { keys: '[ ]', label: 'livro anterior/próximo', do: 'shell:nextBook' },
+        { keys: 'space', label: 'comandos', do: 'shell:palette' },
+        { keys: '?', label: 'atalhos', do: 'shell:help' },
+        { keys: 'F', label: 'dicas', do: 'app:hints', tip: 'Rotula tudo que é clicável; digite o rótulo para clicar' },
+        { keys: 'H L', label: 'histórico', do: 'shell:historyBack' },
+        { keys: 'space ;', label: 'linha de comando', do: 'shell:command', tip: 'Space ; — a linha de comando do lumi (: é só do vim)' },
+        { keys: 'R', label: 'atualizar', do: 'shell:refresh' },
+        { keys: ',', label: 'ajustes', do: 'shell:settings' },
       ];
     }
     return [

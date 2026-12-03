@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The book's calm home: shown when no note is open (SPEC-PARTE2 §2).
+  // The empty book: what sits behind the floating explorer when no note
+  // is open (SPEC-PARTE2 §2, HOME2 2026-12-03 — no longer a destination:
+  // the recents live in Início, Esc goes back there).
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { notes } from '../../lib/notes.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
-  import { serverLabel } from '../../lib/serverurl.ts';
-  import { dirOf } from '../../lib/notetree.ts';
-  import { updatedLabel } from '../../lib/hover-preview.ts';
+  import { uiState } from '../../lib/uistate.svelte.ts';
+  import { plural } from '../../lib/books-nav.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import SyncDot from '../../components/SyncDot.svelte';
   import { useWorkspace } from './context.ts';
@@ -42,52 +43,30 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<section class="stage home" bind:this={ws.homeEl} tabindex="-1" aria-label="{vaults.selected?.name ?? 'Book'} home" data-testid="book-home">
+<section class="stage home" bind:this={ws.homeEl} tabindex="-1" aria-label="{vaults.selected?.name ?? 'Livro'}: nenhuma nota aberta" data-testid="book-home">
   <!-- Ambient light: two slow, soft blooms of the theme's colours
        (CSS only, transform-animated, paused when the tab is hidden,
        absent under Reduce Motion). Calm: a full cycle is ~48 s. -->
   <div class="ambient" aria-hidden="true" bind:this={ambientEl}><span class="bloom a"></span><span class="bloom b"></span><span class="bloom c"></span><span class="grain"></span></div>
-  <div class="home-inner">
-    <p class="ui-eyebrow home-eyebrow">book</p>
-    <h1 class="home-title">{books.active?.name ?? vaults.selected?.name ?? 'Book'}</h1>
-    <p class="home-meta">
-      {#if ws.activeStatus}<SyncDot state={ws.activeStatus.state} pending={ws.activeStatus.pending} label vaultID={vaults.selectedID ?? undefined} />{/if}
-      <span class="home-dot" aria-hidden="true">·</span>
-      <span data-testid="home-count">{notes.loadingList && notes.list.length === 0 ? '…' : notes.list.length} {notes.list.length === 1 ? 'note' : 'notes'}</span>
-      {#if books.active}<span class="home-dot" aria-hidden="true">·</span><span class="mono">{books.active.account}@{serverLabel(books.active.server_url)}</span>{/if}
+  <!-- A quiet backdrop (HOME2, owner 2026-12-03): no big title, no list
+       — the explorer floats over it and Início holds the recents. Only
+       a whisper of where you are and the way out. -->
+  <div class="quiet">
+    <p class="q-book">
+      {#if ws.activeStatus}<SyncDot state={ws.activeStatus.state} pending={ws.activeStatus.pending} vaultID={vaults.selectedID ?? undefined} />{/if}
+      <span class="q-name">{books.active?.name ?? vaults.selected?.name ?? 'Livro'}</span>
+      <span class="q-dim" data-testid="home-count">{notes.loadingList && notes.list.length === 0 ? '…' : plural(notes.list.length, 'nota', 'notas')}</span>
     </p>
-    <div class="home-actions">
-      <button class="ui-btn primary" type="button" onclick={() => ex.open()} data-testid="home-explore">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.75h5a1.5 1.5 0 0 1 1.5 1.5v6.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-        Explore <kbd class="on-primary">-</kbd>
-      </button>
-      <button class="ui-btn" type="button" onclick={ex.beginCreate} disabled={ws.structuralOffline}>New note <kbd>a</kbd></button>
-      <button class="ui-btn ghost" type="button" onclick={ex.openBooks}>Switch book <kbd>gb</kbd></button>
-    </div>
-    {#if notes.loadingList && notes.list.length === 0}
-      <div class="home-skel" aria-hidden="true" data-testid="home-skeleton">
-        {#each [0, 1, 2, 3, 4] as i (i)}<span class="skeleton" style="width: {88 - i * 9}%"></span>{/each}
-      </div>
-    {:else if ws.recents.length > 0}
-      <h2 class="home-h">Recent</h2>
-      <ul class="home-recent" data-testid="home-recent">
-        {#each ws.recents as n, i (n.id)}
-          <li style="--i: {i}">
-            <button type="button" class="recent glow" data-recent={i} data-hint-target onclick={(e) => ws.openNote(n.id, { from: (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.recent-title') })} onfocus={() => (ws.homeIndex = i)}>
-              <span class="recent-title">{n.title}</span>
-              <span class="recent-dir mono">{dirOf(n.path) || '/'}</span>
-              <span class="recent-when">{updatedLabel(n.updated_at)}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <div class="home-empty">
-        <p class="empty-title">This book is empty</p>
-        <p>Press <kbd>a</kbd> to create a note — <span class="mono">ideas</span>, <span class="mono">work/plan</span>, or a folder <span class="mono">journal/</span>.</p>
-      </div>
+    {#if !notes.loadingList && notes.list.length === 0}
+      <p class="q-empty">Este livro está vazio. <kbd>a</kbd> cria uma nota — <span class="mono">ideias</span>, <span class="mono">trabalho/plano</span> ou uma pasta <span class="mono">diário/</span>.</p>
     {/if}
-    <p class="home-keys" aria-hidden="true"><kbd>-</kbd> explore · <kbd>j</kbd><kbd>k</kbd> recent · <kbd>space</kbd> commands · <kbd>[</kbd><kbd>]</kbd> books · <kbd>?</kbd> keys</p>
+    <p class="q-keys">
+      <button type="button" class="q-key" onclick={() => ex.open()} data-testid="home-explore"><kbd>-</kbd> explorador</button>
+      <button type="button" class="q-key" onclick={() => books.openHome()} data-testid="home-back"><kbd>Esc</kbd> início</button>
+      <button type="button" class="q-key" onclick={ex.openBooks}><kbd>gb</kbd> livros</button>
+      <button type="button" class="q-key" onclick={() => (ws.cmd.paletteMode = 'all')}><kbd>␣</kbd> comandos</button>
+      <button type="button" class="q-key" onclick={() => (uiState.helpOpen = true)}><kbd>?</kbd> atalhos</button>
+    </p>
   </div>
 </section>
 
@@ -130,73 +109,22 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     mix-blend-mode: overlay;
   }
-  /* The first screen is the book: title, actions and up to 12 recent
-     notes in as many columns as fit (2 on a laptop, 3 on a big screen). */
-  .home-inner { width: min(1120px, 100%); padding: clamp(16px, 5vh, 56px) clamp(var(--sp-3), 4vw, var(--sp-6)) var(--sp-6); }
-  /* Entrance: title, meta, actions and the recent grid rise in turn. */
-  .home-inner > :global(*) { animation: home-in var(--spring-gentle-ms) var(--spring-gentle) both; }
-  .home-inner > :global(:nth-child(2)) { animation-delay: 40ms; }
-  .home-inner > :global(:nth-child(3)) { animation-delay: 80ms; }
-  .home-inner > :global(:nth-child(4)) { animation-delay: 120ms; }
-  .home-inner > :global(:nth-child(n + 5)) { animation-delay: 150ms; }
-  @keyframes home-in { from { opacity: 0; transform: translateY(22px); } }
-  .home-eyebrow { margin: 0 0 var(--sp-2); }
-  .home-title {
-    margin: 0;
-    font-size: clamp(2rem, 4vw, var(--text-3xl));
-    line-height: 1.06;
-    letter-spacing: -0.032em;
-    font-weight: 720;
-    color: var(--md-heading, var(--color-text));
-    text-wrap: balance;
-    background: linear-gradient(180deg, var(--color-text) 30%, color-mix(in oklch, var(--color-text) 72%, var(--color-primary)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+  .quiet {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    padding: var(--sp-5) clamp(var(--sp-3), 4vw, var(--sp-6));
+    animation: quiet-in var(--spring-gentle-ms) var(--spring-gentle) both 120ms;
   }
-  .home-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: var(--sp-3) 0 0; font-size: var(--text-sm); color: var(--ink-3); }
-  .home-dot { color: var(--ink-4); }
-  .home-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-5); }
-  .home-actions .ui-btn { gap: 7px; height: 32px; padding: 0 14px; }
-  .home-actions :global(kbd.on-primary) { background: color-mix(in oklch, black 18%, transparent); border-color: transparent; color: inherit; box-shadow: none; }
-  .home-h { margin: 0 0 var(--sp-2); padding-left: 12px; font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: 500; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-3); }
-  .home-recent { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: var(--row-gap) var(--sp-2); }
-  .home-recent li { animation: recent-in var(--spring-glide-ms) var(--spring-glide) both; animation-delay: calc(min(var(--i, 0), 10) * 26ms + 160ms); }
-  @keyframes recent-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
-  .recent {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--sp-3);
-    min-height: calc(var(--row-h) + 6px);
-    padding: 0 12px;
-    align-items: center;
-    border: none;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--color-text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background var(--dur-tap) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy), box-shadow var(--dur-fade) var(--ease);
-  }
-  .recent:hover { background: var(--surface-1); box-shadow: 0 0 0 1px var(--hairline-soft); }
-  .recent:active { transform: scale(0.985); }
-  .recent:focus-visible { outline: none; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--accent-soft); }
-  .recent-title { font-weight: 550; letter-spacing: var(--tracking-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: transform var(--spring-snappy-ms) var(--spring-snappy); }
-  .recent:hover .recent-title { transform: translateX(2px); }
-  .recent-dir { font-size: var(--text-2xs); color: var(--ink-4); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .recent-when { font-size: var(--text-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .home-empty { padding: var(--sp-5) 0; color: var(--ink-3); font-size: var(--text-sm); }
-  .empty-title { color: var(--color-text); font-weight: 650; font-size: var(--text-lg); letter-spacing: var(--tracking-ui); }
-  .home-keys { margin-top: var(--sp-4); padding-left: 12px; font-size: var(--text-xs); color: var(--ink-4); }
-  .home-keys kbd { margin: 0 1px; }
-  .home-skel { display: flex; flex-direction: column; gap: 12px; padding-top: var(--sp-2); }
-  .home-skel .skeleton { height: 36px; border-radius: var(--radius); }
+  @keyframes quiet-in { from { opacity: 0; transform: translateY(10px); } }
+  .q-book { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
+  .q-name { color: var(--ink-2); }
+  .q-dim { color: var(--ink-4); }
+  .q-empty { margin: 0; max-width: 60ch; font-size: var(--text-sm); color: var(--ink-3); }
+  .q-keys { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; }
+  .q-key { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-4); font: inherit; font-family: var(--font-mono); font-size: var(--text-xs); cursor: pointer; }
+  .q-key:hover { color: var(--color-text); background: var(--tint-hover); }
 
   @media (max-width: 720px) {
-    .recent { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
-    .recent-dir { display: none; }
-    .home-keys { display: none; }
+    .q-key kbd { display: none; }
   }
 </style>

@@ -35,14 +35,15 @@
   import CommandLegend from './CommandLegend.svelte';
   import FxHead from './explorer/FxHead.svelte';
   import FxBookList from './explorer/FxBookList.svelte';
-  import FxBookCard from './explorer/FxBookCard.svelte';
   import FxPromptBar from './explorer/FxPromptBar.svelte';
   import { FxController } from './explorer/fx-controller.svelte.ts';
   import { lazyComponent } from '../views/vault/lazy.svelte.ts';
-  import { loadFxNotePreview } from '../views/vault/chunks.ts';
+  import { loadFxNotePreview, loadFxBookCard } from '../views/vault/chunks.ts';
 
   // The note preview renders markdown / mini canvases: a lazy chunk.
   const FxNotePreview = lazyComponent(loadFxNotePreview);
+  // The books level's big focused-book column: its own small chunk.
+  const FxBookCard = lazyComponent(loadFxBookCard);
 
   interface Props {
     vaultID: string;
@@ -119,7 +120,7 @@
   const curNote = $derived(cur?.kind === 'note' ? cur.note : null);
   const liveMsg = $derived(
     c.level === 'books'
-      ? `Livros, ${plural(books.list.length, 'livro', 'livros')}`
+      ? `Livros, ${plural(books.list.length, 'livro', 'livros')}` + (c.booksFilter ? `, filtrados por “${c.booksFilter}”` : '')
       : `${nav.dir === '' ? bookName + ' root' : nav.dir}, ${nav.entries.length} items` + (nav.filter ? `, filtered by “${nav.filter}”` : ''),
   );
 
@@ -179,12 +180,32 @@
     />
 
     {#if c.level === 'books'}
+      <!-- The books level (owner 2026-12-03): the focused book large on
+           the left, a dense list on the right. -->
       <div class="fx-cols shelf" data-testid="fx-books" data-layer={c.atAccounts ? 'accounts' : 'books'}>
-        <section class="fx-col fx-current" aria-label={c.atAccounts ? 'Contas e servidores' : 'Livros'}>
-          <FxBookList groups={c.groups} bind:bc={c.bc} atAccounts={c.atAccounts} {sheet} bind:listEl={c.booksEl} onchoose={c.chooseBook} onpickaccount={c.pickAccount} />
+        <section class="fx-col fx-preview fx-shelf-focus" aria-label={c.atAccounts ? 'Conta' : 'Livro'}>
+          {#if FxBookCard.current}<FxBookCard.current book={c.bookUnder} account={c.accountUnder} />{/if}
         </section>
-        <section class="fx-col fx-preview" aria-label={c.atAccounts ? 'Conta' : 'Livro'}>
-          <FxBookCard book={c.bookUnder} account={c.accountUnder} />
+        <section class="fx-col fx-current" aria-label={c.atAccounts ? 'Contas e servidores' : 'Livros'}>
+          {#if !c.atAccounts && (c.filterOpen || c.booksFilter)}
+            <div class="fx-filter">
+              <span class="fx-slash" aria-hidden="true">/</span>
+              <input
+                class="fx-filter-input"
+                type="search"
+                placeholder="filtrar livros"
+                aria-label="Filtrar livros"
+                value={c.booksFilter}
+                bind:this={c.filterInput}
+                oninput={(e) => c.setBooksFilter(e.currentTarget.value)}
+                onfocus={() => (c.filterFocused = true)}
+                onblur={() => (c.filterFocused = false)}
+                onkeydown={c.onFilterKey}
+              />
+              <span class="fx-count mono">{c.groups.reduce((n, g) => n + g.books.length, 0)}</span>
+            </div>
+          {/if}
+          <FxBookList groups={c.groups} bind:bc={c.bc} atAccounts={c.atAccounts} {sheet} filtered={!!c.booksFilter} bind:listEl={c.booksEl} onchoose={c.chooseBook} onpickaccount={c.pickAccount} />
         </section>
       </div>
       <footer class="fx-status" data-testid="fx-footer">
@@ -407,7 +428,9 @@
   .fx.sheet .fx-parent, .fx.sheet .fx-preview { display: none; }
   .fx.sheet .fx-current { border-right: none; }
   .fx.sheet .fx-current :global(.row) { font-size: var(--text-md); }
-  .fx-cols.shelf { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); transform-origin: 50% 40%; }
-  .fx-cols.shelf .fx-current { background: color-mix(in oklch, var(--surface-sunk) 30%, transparent); }
+  .fx-cols.shelf { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr); transform-origin: 50% 40%; }
+  .fx-cols.shelf .fx-shelf-focus { border-right: 1px solid var(--hairline-soft); background: transparent; }
+  .fx-cols.shelf .fx-current { border-right: none; }
   .fx.sheet .fx-cols.shelf { grid-template-columns: minmax(0, 1fr); }
+  .fx.sheet .fx-cols.shelf .fx-shelf-focus { display: none; }
 </style>

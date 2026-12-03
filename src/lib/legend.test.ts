@@ -5,7 +5,7 @@ const keys = (items: { keys: string }[]) => items.map((i) => i.keys);
 
 describe('legendFor', () => {
   it('home and reader basics: the floating explorer is the way to navigate', () => {
-    expect(keys(legendFor('home')).slice(0, 4)).toEqual(['-', 'a', 'j k', 'gb']);
+    expect(keys(legendFor('home')).slice(0, 4)).toEqual(['-', 'Esc', 'a', 'gb']);
     expect(legendFor('home')[0].do).toBe('app:explorer');
     expect(keys(legendFor('reader'))).toEqual(expect.arrayContaining(['j k', 'e i', '- h', 'q']));
     expect(keys(legendFor('float'))).toEqual(expect.arrayContaining(['j k', 'h l', '⏎', '⌃v', '⌃s', 'a', 'r', 'd', 'y p', '/', '.', 'zp', 'H L', 'gb', '?', 'Esc']));
@@ -135,7 +135,7 @@ describe('settings key labels', () => {
     for (const c of ctxs) {
       for (const it of legendFor(c, null, {})) expect(it.keys).not.toMatch(/[⌘⌃]⇧?,|Ctrl\+,/);
     }
-    expect(legendFor('home', null, {}).some((i) => i.keys === ',' && i.label === 'settings')).toBe(true);
+    expect(legendFor('home', null, {}).some((i) => i.keys === ',' && i.label === 'ajustes')).toBe(true);
   });
 });
 

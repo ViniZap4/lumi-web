@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { accountGroups, cursorAt, booksStep, bookAt, flatIndex, fromFlat, hasAccountsLayer, plural } from './books-nav.ts';
+import { accountGroups, cursorAt, booksStep, bookAt, flatIndex, fromFlat, hasAccountsLayer, plural, filterGroups, flatBooks } from './books-nav.ts';
 import type { Book } from './books-model.ts';
 
 const b = (id: string, server: string, account: string, sort: number): Book => ({
@@ -73,5 +73,16 @@ describe('books level cursor', () => {
   it('no books: nothing to open', () => {
     expect(booksStep([], cursorAt([], null), { kind: 'open' }).open).toBeNull();
     expect(booksStep([], cursorAt([], null), { kind: 'parent' }).cursor.level).toBe('books');
+  });
+});
+
+describe('books level filter (/)', () => {
+  it('keeps matching books (name or account), drops empty groups', () => {
+    const g = accountGroups(BOOKS);
+    expect(filterGroups(g, '')).toBe(g);
+    expect(flatBooks(filterGroups(g, 'w')).map((x) => x.id)).toEqual(['w1', 'w2', 'w3']);
+    expect(filterGroups(g, 'h1').map((x) => x.key)).toEqual([g.find((x) => x.books.some((y) => y.id === 'h1'))!.key]);
+    expect(flatBooks(filterGroups(g, 'bo')).map((x) => x.id)).toEqual(['w3']);
+    expect(filterGroups(g, 'nada')).toEqual([]);
   });
 });

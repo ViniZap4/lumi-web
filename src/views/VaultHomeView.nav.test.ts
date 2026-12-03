@@ -151,19 +151,20 @@ afterEach(async () => {
   uiState.pendingNote = null;
   uiState.pendingDates = null;
   uiState.launchRestore = false;
+  books.homeOpen = false;
   uiState.helpOpen = false;
   editorSettings.update({ onBookOpen: 'root' });
 });
 
 describe('opening a book', () => {
-  it('no last note: a calm home (name, recent notes, sync) with the explorer floating on top', async () => {
+  it('no last note: a quiet backdrop (name, sync; no big title, no list) with the explorer floating on top', async () => {
     await mountView();
     expect(home()).not.toBeNull();
-    expect(home()!.querySelector('.home-title')!.textContent).toBe('Vault');
-    // Recent notes, most recently updated first.
-    const recent = Array.from(home()!.querySelectorAll('.recent-title')).map((e) => e.textContent);
-    expect(recent).toEqual(['Inner', 'Deep', 'B1', 'Two', 'One']);
+    expect(home()!.querySelector('.q-name')!.textContent).toBe('Vault');
+    // HOME2: the book's recents live in Início now; the backdrop has no list.
+    expect(home()!.querySelector('h1, .recent, [data-recent]')).toBeNull();
     expect(home()!.querySelector('.sync-dot-wrap')).not.toBeNull();
+    expect(home()!.textContent).toContain('5 notas');
     // No explorer column, no books sidebar: only the floating overlay.
     expect(target.querySelector('[data-testid="miller"]')).toBeNull();
     expect(target.querySelector('.col-parent, .col-current')).toBeNull();
@@ -268,7 +269,7 @@ describe('opening a book', () => {
     cmp = mount(VaultHomeView, { target });
     await waitFor(() => notes.vaultID === 'v1' && !notes.loadingList, 'list');
     await settle();
-    expect(home()!.textContent).toContain('This book is empty');
+    expect(home()!.textContent).toContain('Este livro está vazio');
     await waitFor(fx, 'explorer');
     expect(fx()!.textContent).toContain('Empty folder');
   });
@@ -334,21 +335,22 @@ describe('the floating explorer is the only navigation', () => {
     await waitFor(fx, 'explorer from :explore');
   });
 
-  it('home: j/k walk the recent notes, Enter opens one; q closes the note back to the home', async () => {
+  it('the empty book: j opens the explorer; q closes a note back to it; Esc goes to Início (no dead ends)', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
     await press('Escape');
     expect(fx()).toBeNull();
+    // The backdrop has no list: a motion opens the explorer, the list.
     await press('j');
-    expect((document.activeElement as HTMLElement).dataset.recent).toBe('0');
-    await press('j');
-    expect(document.activeElement!.textContent).toContain('Deep');
-    (document.activeElement as HTMLButtonElement).click();
-    await waitFor(() => openTitle() === 'Deep', 'opened recent');
+    await waitFor(fx, 'explorer from j');
+    await openThroughExplorer('Two');
     await press('q');
-    await waitFor(home, 'home again');
+    await waitFor(home, 'backdrop again');
     expect(notes.selectedID).toBeNull();
     expect(localStorage.getItem(LAST_NOTE_KEY + 'v1')).toBeNull();
+    expect(books.homeOpen).toBe(false);
+    await press('Escape');
+    expect(books.homeOpen).toBe(true);
   });
 
   it('H / L walk the notes opened before', async () => {
@@ -367,8 +369,9 @@ describe('the floating explorer is the only navigation', () => {
     expect(legend()).toMatch(/right/);
     expect(legend()).toMatch(/below/);
     await press('Escape');
-    expect(legend()).toMatch(/explorer/);
-    expect(legend()).toMatch(/new note/);
+    expect(legend()).toMatch(/explorador/);
+    expect(legend()).toMatch(/nova nota/);
+    expect(legend()).toMatch(/início/);
     await press('g', 'b');
     await waitFor(() => fx()?.getAttribute('data-level') === 'books', 'books');
     expect(legend()).toMatch(/abrir livro/);
@@ -399,7 +402,7 @@ describe('books float too', () => {
     await openThroughExplorer('One');
     await press('g', 'b');
     await waitFor(() => fx()?.getAttribute('data-level') === 'books', 'books level');
-    const names = Array.from(target.querySelectorAll('[data-testid="fx-books-list"] .fx-row-name')).map((e) => e.textContent);
+    const names = Array.from(target.querySelectorAll('[data-testid="fx-books-list"] .br-name')).map((e) => e.textContent);
     expect(names).toEqual(['Vault', 'Other']);
     await press('j', 'Enter');
     await waitFor(() => books.activeID === 'v2', 'switched');
@@ -628,8 +631,6 @@ describe('a 10k-note book', () => {
     const lb = target.querySelector<HTMLElement>('[data-testid="col-fx-cur"]')!;
     expect(lb.querySelector('[role="option"]')!.getAttribute('aria-setsize')).toBe('8020');
     expect(fxRows().length).toBeLessThan(100);
-    // The home lists only a handful of recent notes.
-    expect(home()!.querySelectorAll('.recent').length).toBe(12);
 
     const t1 = performance.now();
     await press('G');

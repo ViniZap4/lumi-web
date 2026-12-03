@@ -7,9 +7,11 @@ export const loadPrimaryNote = () => import('./PrimaryNote.svelte');
 export const loadNotePane = () => import('../../components/NotePane.svelte');
 export const loadHoverCard = () => import('../../components/HoverCard.svelte');
 export const loadFxNotePreview = () => import('../../components/explorer/FxNotePreview.svelte');
+/** The books level's focused-book column (BookFocus + local recents). */
+export const loadFxBookCard = () => import('../../components/explorer/FxBookCard.svelte');
 
 export function preloadBookChunks(): void {
-  void Promise.all([loadPrimaryNote(), loadFxNotePreview(), loadHoverCard()]).catch(() => {
+  void Promise.all([loadPrimaryNote(), loadFxNotePreview(), loadFxBookCard(), loadHoverCard()]).catch(() => {
     /* offline or a deploy in between: they load on first use */
   });
 }

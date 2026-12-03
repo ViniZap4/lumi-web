@@ -280,8 +280,9 @@ describe('floating explorer — books level (switching books floats too)', () =>
     for (const a of [...accounts.list]) await accounts.forget(a.key);
   });
 
-  const bookRows = () => Array.from(target.querySelectorAll('[data-testid="fx-books-list"] [role="option"] .fx-row-name')).map((e) => e.textContent);
-  const bookCursor = () => target.querySelector('[data-testid="fx-books-list"] [aria-selected="true"] .fx-row-name')?.textContent ?? null;
+  const NAME = '.fx-row-name, .br-name';
+  const bookRows = () => Array.from(target.querySelectorAll('[data-testid="fx-books-list"] [role="option"]')).map((e) => e.querySelector(NAME)?.textContent);
+  const bookCursor = () => target.querySelector('[data-testid="fx-books-list"] [aria-selected="true"]')?.querySelector(NAME)?.textContent ?? null;
 
   it('opens on the Livros shelf: one list grouped by account, cursor on the active book; Enter switches', async () => {
     const onbook = vi.fn();
@@ -301,6 +302,45 @@ describe('floating explorer — books level (switching books floats too)', () =>
     expect(bookCursor()).toBe('Home');
     await key('Enter');
     expect(onbook).toHaveBeenCalledWith('v3');
+  });
+
+  it('vim motions on Livros: counts, G / gg, / filter with n N, Esc clears then closes', async () => {
+    await open('sites', { level: 'books' });
+    await key('2');
+    await key('j');
+    expect(bookCursor()).toBe('Home');
+    await key('g');
+    await key('g');
+    expect(bookCursor()).toBe('Work');
+    await key('G');
+    expect(bookCursor()).toBe('Home');
+    // The focused book is shown large on the left (its own lazy chunk).
+    expect((await waitForEl('[data-testid="book-focus"] .bf-title'))?.textContent).toBe('Home');
+    await key('/');
+    const input = target.querySelector<HTMLInputElement>('input[aria-label="Filtrar livros"]')!;
+    expect(document.activeElement).toBe(input);
+    input.value = 'o';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    // "o" matches Work, Notes, Home (and bo's account): all of them.
+    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
+    input.value = 'wor';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(bookRows()).toEqual(['Work']);
+    expect(bookCursor()).toBe('Work');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    // Filter kept; Esc clears it (the list is back), a second Esc leaves.
+    await key('Escape');
+    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
+    expect(onclose).not.toHaveBeenCalled();
+    // n walks matches of the last query with the filter cleared.
+    await key('j');
+    await key('n');
+    expect(bookCursor()).toBe('Work');
+    await key('Escape');
+    expect(onclose).toHaveBeenCalledTimes(1);
   });
 
   it('breadcrumb names the scope with its own icon; pt-BR plurals in the footer', async () => {

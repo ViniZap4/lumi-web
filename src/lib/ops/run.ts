@@ -18,6 +18,7 @@ import {
   planTaskAdd,
   planTaskDelete,
   planTaskEdit,
+  planTaskSetStatus,
   planTaskToggle,
 } from './markdown-ops.ts';
 import {
@@ -28,6 +29,7 @@ import {
   planCardEdit,
   planCardMove,
   planCardSetMeta,
+  planCardSetStatus,
   planCardToggle,
   planLaneAdd,
   planLaneDelete,
@@ -48,6 +50,9 @@ import {
 import { multiPlanners as baseMulti, planSprintStatus, type MultiPlanner } from './multi.ts';
 import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import { planBoardSettingsSet } from './board-settings.ts';
+import { projectPlanners } from './projects.ts';
+// issue.create's template rendering (SPEC-TEMPLATES) registers itself.
+import './issue-templater.ts';
 import { planNoteCreate, planTaskPromote, planTemplateInsert, planTemplateList } from './templates.ts';
 import type { MultiIn, MultiOutput, Output, Step } from './plan.ts';
 export type { RunResult } from './run-core.ts';
@@ -93,6 +98,9 @@ const planners: Record<string, Planner> = {
   'outline.move': planOutlineMove,
   // SPEC-DATES
   'date.set': planDateSet,
+  // SPEC-PROJECTS
+  'task.setStatus': planTaskSetStatus,
+  'card.setStatus': planCardSetStatus,
   // SPEC-TEMPLATES
   'template.insert': planTemplateInsert,
 };
@@ -102,6 +110,8 @@ const multiPlanners: Record<string, MultiPlanner> = {
   ...baseMulti,
   'agenda.read': planAgendaRead,
   'daily.open': planDailyOpen,
+  // SPEC-PROJECTS
+  ...projectPlanners,
   // SPEC-TEMPLATES
   'note.create': planNoteCreate,
   'template.list': planTemplateList,

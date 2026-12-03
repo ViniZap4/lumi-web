@@ -30,7 +30,8 @@ import { findFrontmatter, planMetaInline, readFrontmatter, validateMetaPatch, wi
 import { metaOf, parseTokens, type CardMeta } from './tokens.ts';
 import { autoSides, buildCanvasText, buildNode, canvasSides, decodeNodeSpec, roundJS, validateNodeSpec, CANVAS_GAP, type CNode, type JVal } from './canvas.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
-import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, planNoteMove } from './links.ts';
+import { LinkIndex, LinkStyleWiki, linkFiles, markdownLink, planLinksConvert, planNoteMove, relinkBody } from './links.ts';
+import { cardDone } from './status-ops.ts';
 import { buildCreate, ctxRule, promoteTemplate, promoteTitle, sourceLink, templateVars, tplCreate } from './templates.ts';
 import { promoteRule, ruleFileName, ruleFolder } from './template-render.ts';
 import { agendaNoteTitle } from './dates-ops.ts';
@@ -193,7 +194,7 @@ const planCanvasCreate: MultiPlanner = (inp, raw, ctx) => {
 
 // ---- projects and sprints ------------------------------------------------------
 
-const reProjectKey = /^[A-Z][A-Z0-9]{1,9}$/;
+export const reProjectKey = /^[A-Z][A-Z0-9]{1,9}$/;
 
 const planProjectCreate: MultiPlanner = (inp, raw, ctx) => {
   const a = argsObj(raw, ['path', 'key', 'name', 'owner', 'cadence', 'workflow']);
@@ -222,7 +223,7 @@ const planProjectCreate: MultiPlanner = (inp, raw, ctx) => {
 };
 
 /** The folder holding project.md for a note path ("" when none). */
-function projectRoot(inp: Required<MultiIn>, p: string): string {
+export function projectRoot(inp: Required<MultiIn>, p: string): string {
   let d = pathDir(p);
   for (let i = 0; i < 3 && d !== '.' && d !== '/'; i++) {
     if (exists(inp, d + '/project.md')) return d;
@@ -296,25 +297,25 @@ function appendIDFirstLine(body: string, id: string): string {
 }
 
 /** A card body whose first line carries a ^id. */
-function withBlockID(b: Board, c: Card, ctx: PlanCtx): string {
+export function withBlockID(b: Board, c: Card, ctx: PlanCtx): string {
   const body = cardBody(b, c);
   if (cardID(b, c) !== '') return body;
   return appendIDFirstLine(body, ctx.nextBlockID());
 }
 
-function insertCards(b: Board, lane: Lane, bodies: string[]): Edit {
+export function insertCards(b: Board, lane: Lane, bodies: string[]): Edit {
   const ins = cardInsertion(b, lane, lane.cards.length, null);
   return { from: ins.at, to: ins.at, insert: ins.before + bodies.join(b.eol) + ins.after };
 }
 
-function deleteCards(b: Board, cs: Card[]): Edit[] {
+export function deleteCards(b: Board, cs: Card[]): Edit[] {
   return mergeTouching(cs.map((c) => {
     const [f, t] = cardDeleteRange(b, c);
     return { from: f, to: t, insert: '' };
   }));
 }
 
-function boardOf(inp: Required<MultiIn>, p: string, ctx: PlanCtx): { b: Board; n: NoteIn; c: PlanCtx } {
+export function boardOf(inp: Required<MultiIn>, p: string, ctx: PlanCtx): { b: Board; n: NoteIn; c: PlanCtx } {
   const n = noteOf(inp, p);
   const c = noteCtx(ctx, p, n);
   if (c.kind !== 'board') throw errf(ErrWrongKind, `${p} is not a board`);
@@ -340,11 +341,12 @@ const planSprintPlan: MultiPlanner = (inp, raw, ctx) => {
   const lane = laneRef ? resolveLane(S.b, S.c, laneRef) : S.b.lanes[0];
   const src: Card[] = [];
   const bodies: string[] = [];
+  const ix = new LinkIndex(linkFiles(inp));
   for (const ad of cards) {
     const c = resolveCard(B.b, B.c, ad);
     if (src.includes(c)) throw errf(ErrInvalidArgs, 'card listed twice');
     src.push(c);
-    bodies.push(withBlockID(B.b, c, ctx));
+    bodies.push(relinkBody(ix, withBlockID(B.b, c, ctx), backlog, sprint));
   }
   const ins = insertCards(S.b, lane, bodies);
   const steps: RawStep[] = [
@@ -383,12 +385,13 @@ const planSprintClose: MultiPlanner = (inp, raw, ctx) => {
   if (smeta.status === 'closed') return { steps: [], result: { carried: 0, to: target, already_closed: true } };
   const open: Card[] = [];
   const bodies: string[] = [];
+  const ix = new LinkIndex(linkFiles(inp));
   for (const l of S.b.lanes) {
     if (l.complete) continue;
     for (const c of l.cards) {
-      if (!c.checked) {
+      if (!cardDone(S.c, c)) {
         open.push(c);
-        bodies.push(withBlockID(S.b, c, ctx));
+        bodies.push(relinkBody(ix, withBlockID(S.b, c, ctx), sprint, target));
       }
     }
   }
@@ -406,11 +409,11 @@ const planSprintClose: MultiPlanner = (inp, raw, ctx) => {
 
 // ---- reads ------------------------------------------------------------------
 
-function cardEst(m: CardMeta): number {
+export function cardEst(m: CardMeta): number {
   return m.est ?? 1;
 }
 
-export function sprintStatus(b: Board, meta: Record<string, unknown> | null, today: string): Record<string, unknown> {
+export function sprintStatus(b: Board, meta: Record<string, unknown> | null, today: string, ctx: PlanCtx): Record<string, unknown> {
   const res: Record<string, unknown> = {};
   const lanes: Record<string, unknown>[] = [];
   let total = 0;
@@ -424,7 +427,7 @@ export function sprintStatus(b: Board, meta: Record<string, unknown> | null, tod
       const e = cardEst(m);
       est += e;
       total += e;
-      const fin = l.complete || c.checked;
+      const fin = l.complete || cardDone(ctx, c);
       if (fin) done += e;
       all.push({ m, finished: fin });
       if (!fin && m.due && goCompare(m.due, today) < 0) overdue.push(addrOf(b, c));
@@ -463,7 +466,7 @@ export function planSprintStatus(text: string, raw: unknown, ctx: PlanCtx): Plan
   argsObj(raw, []);
   const b = needBoard(text, ctx);
   const meta = ctx.inline() ? readFrontmatter(text) : ctx.meta;
-  return { edits: [], result: sprintStatus(b, meta, ctx.today()) };
+  return { edits: [], result: sprintStatus(b, meta, ctx.today(), ctx) };
 }
 
 const planProjectList: MultiPlanner = (inp, raw, ctx) => {
@@ -480,40 +483,9 @@ const planProjectList: MultiPlanner = (inp, raw, ctx) => {
   return { steps: [], result: { projects: out } };
 };
 
-const planProjectStatus: MultiPlanner = (inp, raw, ctx) => {
-  const a = argsObj(raw, ['project']);
-  const project = argStr(a, 'project');
-  const dir = project.endsWith('/') ? project.slice(0, -1) : project;
-  const pm = pathJoin(dir, 'project.md');
-  const pmeta = noteMeta(noteOf(inp, pm), ctx);
-  const today = ctx.today();
-  const res: Record<string, unknown> = { project: pm };
-  for (const f of ['key', 'title', 'status']) if (Object.prototype.hasOwnProperty.call(pmeta, f)) res[f] = pmeta[f];
-  const bp = pathJoin(dir, 'backlog.md');
-  if (Object.prototype.hasOwnProperty.call(inp.notes, bp)) {
-    const bb = parseKanban(inp.notes[bp].text);
-    res.backlog_cards = bb.lanes.reduce((n, l) => n + l.cards.length, 0);
-  }
-  const prefix = pathJoin(dir, 'sprints') + '/';
-  const keys = Object.keys(inp.notes).filter((k) => k.startsWith(prefix)).sort(goCompare);
-  const sprints: Record<string, unknown>[] = [];
-  const overdue: Record<string, unknown>[] = [];
-  for (const k of keys) {
-    const n = inp.notes[k];
-    const m = noteMeta(n, ctx);
-    const st = sprintStatus(parseKanban(n.text), m, today);
-    sprints.push({ path: k, status: m.status ?? null, start: m.start ?? null, end: m.end ?? null, total_est: st.total_est, done_est: st.done_est });
-    const s = typeof m.start === 'string' ? m.start : '';
-    const en = typeof m.end === 'string' ? m.end : '';
-    if (s !== '' && goCompare(s, today) <= 0 && goCompare(today, en) <= 0 && m.status !== 'closed') res.current = k;
-    for (const ad of st.overdue as CardAddr[]) overdue.push({ note: k, card: ad });
-  }
-  res.sprints = sprints;
-  res.overdue = overdue;
-  return { steps: [], result: res };
-};
-
 // ---- card.promote -------------------------------------------------------------
+
+export const reFileUnsafe = /[\\/:*?"<>|[\]#^]+/g;
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -644,6 +616,5 @@ export const multiPlanners: Record<string, MultiPlanner> = {
   'sprint.close': planSprintClose,
   'project.create': planProjectCreate,
   'project.list': planProjectList,
-  'project.status': planProjectStatus,
 };
 

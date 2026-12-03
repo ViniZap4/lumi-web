@@ -32,13 +32,14 @@ const reTokTime = /@@\{(\d{1,2}:\d{2})\}/dgu;
 const reTokEst = /\[est::[ \t]*([0-9]+(?:\.[0-9]+)?)[ \t]*\]/dgu;
 const reTokDone = /✅[ \t]*(\d{4}-\d{2}-\d{2})/dgu;
 const reTokCreated = /➕[ \t]*(\d{4}-\d{2}-\d{2})/dgu;
+const reTokCancel = /❌[ \t]*(\d{4}-\d{2}-\d{2})/dgu;
 const reTokTag = /#([\p{L}\p{N}_/-]+)/dgu;
 const reTokUser = /@([A-Za-z0-9_][A-Za-z0-9_.-]*)/dgu;
 /** ` ^id` at the end of a line (group 1 = the id). */
 export const reTokID = /[ \t]\^([A-Za-z0-9-]+)[ \t]*$/du;
 export const rePriority = /^p[1-3]$/;
 const reTagValue = /^[\p{L}\p{N}_/-]+$/u;
-const reUserValue = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+export const reUserValue = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const reTimeValue = /^\d{1,2}:\d{2}$/;
 
 function tokBoundary(line: string, i: number): boolean {
@@ -101,6 +102,7 @@ export function parseTokens(line: string): Token[] {
   add('est', reTokEst);
   add('done', reTokDone);
   add('created', reTokCreated);
+  add('cancelled', reTokCancel);
   for (const m of findAll(reTokTag, masked)) {
     if (!tokBoundary(line, m.s) || taken[m.s]) continue;
     const v = line.slice(m.vs, m.ve);
@@ -131,6 +133,7 @@ export interface CardMeta {
   est?: number;
   created?: string;
   done?: string;
+  cancelled?: string;
   id?: string;
 }
 
@@ -170,13 +173,16 @@ export function metaOf(line: string): CardMeta {
       case 'done':
         m.done = t.value;
         break;
+      case 'cancelled':
+        m.cancelled = t.value;
+        break;
       case 'id':
         m.id = t.value;
         break;
     }
   }
   // Go's omitempty drops "" strings (a value can be empty only for id-less forms).
-  for (const k of ['due', 'time', 'priority', 'created', 'done', 'id'] as const) if (m[k] === '') delete m[k];
+  for (const k of ['due', 'time', 'priority', 'created', 'done', 'cancelled', 'id'] as const) if (m[k] === '') delete m[k];
   return m;
 }
 
@@ -194,13 +200,14 @@ export interface Nullable {
 const UNSET: Nullable = { set: false, null: false, s: '' };
 
 export interface MetaChange {
-  set: { due: Nullable; time: Nullable; priority: Nullable; est: Nullable; created: Nullable; done: Nullable };
+  /** `cancelled` is the ❌ stamp of status changes, never a card.setMeta arg. */
+  set: { due: Nullable; time: Nullable; priority: Nullable; est: Nullable; created: Nullable; done: Nullable; cancelled: Nullable };
   tags?: { add: string[]; remove: string[] };
   assignees?: { add: string[]; remove: string[] };
 }
 
 export function emptyMetaChange(): MetaChange {
-  return { set: { due: UNSET, time: UNSET, priority: UNSET, est: UNSET, created: UNSET, done: UNSET } };
+  return { set: { due: UNSET, time: UNSET, priority: UNSET, est: UNSET, created: UNSET, done: UNSET, cancelled: UNSET } };
 }
 
 /** JSON number text as Go's encoding keeps it (json.RawMessage). */
@@ -235,7 +242,7 @@ export function decodeMetaChange(a: Record<string, unknown>): MetaChange {
   if (set != null) {
     if (!isRecord(set)) throw errf(ErrInvalidArgs, 'args: set must be an object');
     for (const k of Object.keys(set)) {
-      if (!(k in ch.set)) throw errf(ErrInvalidArgs, `args: unknown field "${k}"`);
+      if (!(k in ch.set) || k === 'cancelled') throw errf(ErrInvalidArgs, `args: unknown field "${k}"`);
       ch.set[k as keyof MetaChange['set']] = decodeNullable(set[k], k);
     }
   }
@@ -287,6 +294,8 @@ export function tokenText(field: string, v: string): string {
       return '➕ ' + v;
     case 'done':
       return '✅ ' + v;
+    case 'cancelled':
+      return '❌ ' + v;
   }
   return '';
 }
@@ -330,6 +339,7 @@ export function planLineMeta(line: string, ch: MetaChange): Edit[] {
         case 'due':
         case 'created':
         case 'done':
+        case 'cancelled':
           if (!isoDate(n.s)) throw errf(ErrInvalidArgs, `${field} must be YYYY-MM-DD`);
           break;
         case 'time':
@@ -386,6 +396,7 @@ export function planLineMeta(line: string, ch: MetaChange): Edit[] {
   scalar('est', ch.set.est);
   scalar('created', ch.set.created);
   scalar('done', ch.set.done);
+  scalar('cancelled', ch.set.cancelled);
   if (appends.length) {
     const p = appendPoint(line);
     let ins = appends.join(' ');

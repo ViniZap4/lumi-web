@@ -411,7 +411,7 @@ function lineCol(t: string, i: number): [number, number] {
   return [line, i - ls + 1];
 }
 
-function mdDestParts(dest: string): { p: string; frag: string; hasFrag: boolean } {
+export function mdDestParts(dest: string): { p: string; frag: string; hasFrag: boolean } {
   let d = dest;
   if (d.startsWith('<') && d.endsWith('>')) d = d.slice(1, -1);
   const h = d.indexOf('#');
@@ -420,7 +420,7 @@ function mdDestParts(dest: string): { p: string; frag: string; hasFrag: boolean 
 
 const SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
-function isInternalDest(dest: string): boolean {
+export function isInternalDest(dest: string): boolean {
   const p = trimSpace(unescapeMD(mdDestParts(dest).p));
   return p !== '' && !p.startsWith('//') && !SCHEME_RE.test(p) && !p.startsWith('?');
 }
@@ -780,3 +780,21 @@ function canvasFileRewrites(text: string, from: string, to: string): Edit[] {
 
 /** Re-exported for the client (preview text etc.). */
 export { linkTargetPath };
+
+/** Rewrites the relative markdown links of a card body that moves from
+ *  one board to another in a different folder, so they keep pointing at
+ *  the same files (wikilinks and external links are left as they are).
+ *  Used by sprint.plan, sprint.close and issue.set sprint (go relinkBody). */
+export function relinkBody(ix: LinkIndex, body: string, from: string, to: string): string {
+  if (dirOf(from) === dirOf(to)) return body;
+  const ls = scanLinks(body, 0);
+  for (let k = ls.length - 1; k >= 0; k--) {
+    const l = ls[k];
+    if (l.wiki || !isInternalDest(l.dest)) continue;
+    const target = ix.resolveMarkdown(from, l.dest);
+    if (target == null) continue;
+    const { frag, hasFrag } = mdDestParts(l.dest);
+    body = body.slice(0, l.destStart) + markdownDest(to, target, frag, hasFrag) + body.slice(l.destEnd);
+  }
+  return body;
+}

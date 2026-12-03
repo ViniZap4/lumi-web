@@ -2,6 +2,8 @@
 // Port of lumi-spec go/ops datesops.go; the reader is dates.ts and the
 // canvas timeline layout lives in canvas.ts.
 
+import { statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
+import { cardDone } from './status-ops.ts';
 import {
   DAY_MS,
   ErrInvalidArgs,
@@ -345,6 +347,8 @@ export interface AgendaItem {
   tags?: string[];
   assignees?: string[];
   color?: string;
+  /** The task/card marker when it is not plain GFM (SPEC-PROJECTS §2). */
+  status?: StatusView;
   /** Server only. */
   note_id?: string;
 }
@@ -445,11 +449,17 @@ export function agendaNote(p: string, n: NoteIn, ctx: PlanCtx): AgendaItem[] {
           {
             kind: 'card', note: p, order: 0, addr: addrOf(b, c) as unknown as Record<string, unknown>,
             line: countNL(text.slice(0, c.start)) + 1, title, lane: l.title, board,
-            done: c.checked || l.complete || d.done !== '' || d.cancelled !== '',
+            done: cardDone(nc, c) || l.complete || d.done !== '' || d.cancelled !== '',
           },
           tags, people,
         );
         if (!it.lane) delete it.lane;
+        if (c.hasCheckbox) {
+          // NON_TASK markers are not agenda items
+          if (!statusIsTask(nc.statuses().of(c.status))) continue;
+          const sv = statusView(nc.statuses(), c.status, c.modifier);
+          if (sv) it.status = sv;
+        }
         setDates(it, d);
         add(it);
       }
@@ -489,14 +499,18 @@ export function agendaNote(p: string, n: NoteIn, ctx: PlanCtx): AgendaItem[] {
       if (!isTask(l)) return;
       const d = datesOf(l.s);
       const { title, tags, people } = agendaTitle(text.slice(l.contentStart, l.cEnd));
-      const mark = l.box >= 0 ? text.slice(l.box, l.box + l.boxLen) : '';
+      const st = nc.statuses().of(l.status);
+      // NON_TASK markers are not agenda items
+      if (!statusIsTask(st)) return;
       const it = withLists(
         {
           kind: 'task', note: p, order: 0, addr: lineAddrOf(ls, i, isTask) as unknown as Record<string, unknown>, line: i + 1, title,
-          done: mark === 'x' || mark === 'X' || mark === '-' || d.done !== '' || d.cancelled !== '',
+          done: statusDone(st) || d.done !== '' || d.cancelled !== '',
         },
         tags, people,
       );
+      const sv = statusView(nc.statuses(), l.status, l.mod);
+      if (sv) it.status = sv;
       setDates(it, d);
       add(it);
     });

@@ -38,6 +38,8 @@ import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
 import { nextOccurrenceLines } from './dates.ts';
 import { appendTokenFirstLine, decodeMetaChange, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText, type CardMeta } from './tokens.ts';
 import type { Plan } from './plan.ts';
+import { statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
+import { cardDone, decodeStatusArgs, modAfter, statusEdits, statusTarget } from './status-ops.ts';
 
 /** A card address (SPEC-OPS §5.1). `at` is a live-client extension: the
  *  card's start offset in the planned text (keys and mouse address
@@ -179,6 +181,7 @@ export interface BoardCardView {
   addr: CardAddr;
   text: string;
   checked: boolean;
+  status?: StatusView;
   meta?: CardMeta;
 }
 
@@ -213,7 +216,11 @@ export function readBoard(b: Board, ctx: PlanCtx): BoardView {
     const n = wip.get(l.title);
     if (n) lv.wip = n;
     for (const c of l.cards) {
-      const cv: BoardCardView = { addr: addrOf(b, c), text: c.text, checked: c.checked };
+      const cv: BoardCardView = { addr: addrOf(b, c), text: c.text, checked: cardDone(ctx, c) };
+      if (c.hasCheckbox) {
+        const sv = statusView(ctx.statuses(), c.status, c.modifier);
+        if (sv) cv.status = sv;
+      }
       const m = metaOf(firstLine(b, c));
       if (!metaIsZero(m)) cv.meta = m;
       lv.cards.push(cv);
@@ -291,8 +298,10 @@ export function planCardEdit(text: string, raw: unknown, ctx: PlanCtx): Plan {
 /** Sets a card's checkbox (toggle and moves), plus stamps. */
 function checkEdits(b: Board, c: Card, checked: boolean, ctx: PlanCtx): Edit[] {
   const out: Edit[] = [];
+  const set = ctx.statuses();
   if (c.hasCheckbox) {
-    if (c.checked !== checked) out.push({ from: c.checkOffset, to: c.checkOffset + c.checkLen, insert: checked ? 'x' : ' ' });
+    const st = set.of(c.status);
+    if (statusIsTask(st) && statusDone(st) !== checked) out.push({ from: c.checkOffset, to: c.checkOffset + c.checkLen, insert: checked ? set.doneSymbol() : set.todoSymbol() });
   } else if (checked) out.push({ from: c.textStart, to: c.textStart, insert: '[x] ' });
   if (ctx.stamp()) {
     const ls = lineAt(b.text, c.start).start;
@@ -320,13 +329,55 @@ export function planCardToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const checked = argBoolPtr(a, 'checked');
   const b = needBoard(text, ctx);
   const c = resolveCard(b, ctx, addr);
-  const want = checked ?? !c.checked;
-  const es = checkEdits(b, c, want, ctx);
-  // Recurrence (SPEC-DATES §3.4): checking a recurring card inserts its
-  // next occurrence above it in the same lane, in the same plan.
+  const set = ctx.statuses();
+  const cur = c.hasCheckbox ? set.of(c.status) : set.of(' ');
+  if (!statusIsTask(cur)) throw errf(ErrInvalidArgs, `[${cur.symbol}] is not a task status; use card.setStatus`);
+  const want = checked ?? !statusDone(cur);
+  let sym = cur.symbol;
+  if (want !== statusDone(cur)) sym = want ? set.doneSymbol() : set.todoSymbol();
+  if ((c.hasCheckbox && sym === cur.symbol) || (!c.hasCheckbox && !want)) {
+    // no status change: the toggle still (re)stamps
+    const es = checkEdits(b, c, want, ctx);
+    const after = apply(b.text, normalize(b.text, es));
+    const res: Record<string, unknown> = { checked: want, card: cardAddrIn(after, b.lanes[c.lane].title, c.lane, c.index) };
+    const v = statusView(set, c.status, c.modifier);
+    if (v) res.status = v;
+    return { edits: es, result: res };
+  }
+  return planCardStatusChange(b, c, sym, undefined, ctx);
+}
+
+/** card.setStatus {card, symbol? | cycle?, modifier?} (SPEC-PROJECTS §2.4). */
+export function planCardSetStatus(text: string, raw: unknown, ctx: PlanCtx): Plan {
+  const a = argsObj(raw, ['card', 'symbol', 'cycle', 'modifier']);
+  const addr = decodeCardAddr(a.card);
+  const sa = decodeStatusArgs(a);
+  const b = needBoard(text, ctx);
+  const c = resolveCard(b, ctx, addr);
+  const { sym, mod } = statusTarget(sa, ctx.statuses(), c.hasCheckbox ? c.status : ' ');
+  return planCardStatusChange(b, c, sym, mod, ctx);
+}
+
+/** Sets a card's status (a card without a checkbox gets
+ *  `[<sym><mod>] `) with the same stamps and recurrence as tasks. */
+export function planCardStatusChange(b: Board, c: Card, sym: string, mod: string | undefined, ctx: PlanCtx): Plan {
+  const set = ctx.statuses();
+  const first = firstLine(b, c);
+  let es: Edit[];
+  let from;
+  if (c.hasCheckbox) {
+    from = set.of(c.status);
+    es = statusEdits(first, c.start, c.checkOffset - c.start, c.checkLen, c.status, c.modifier, sym, mod, from, set.of(sym), ctx);
+  } else {
+    from = set.of(' ');
+    const m = mod ?? '';
+    es = [{ from: c.textStart, to: c.textStart, insert: '[' + sym + m + '] ' }];
+    // stamps on the line as it will read after the insert
+    es.push(...statusEdits(first, c.start, 0, 0, sym, m, sym, undefined, from, set.of(sym), ctx));
+  }
   let idx = c.index;
   let recurred = false;
-  if (want && !c.checked) {
+  if (set.of(sym).type === 'DONE' && !statusDone(from)) {
     const copy = nextCardOccurrence(b, c, ctx.today());
     if (copy != null) {
       es.push({ from: c.start, to: c.start, insert: copy + b.eol });
@@ -336,7 +387,9 @@ export function planCardToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
   }
   const after = apply(b.text, normalize(b.text, es));
   const lane = b.lanes[c.lane].title;
-  const res: Record<string, unknown> = { checked: want, card: cardAddrIn(after, lane, c.lane, idx) };
+  const res: Record<string, unknown> = { checked: statusDone(set.of(sym)), card: cardAddrIn(after, lane, c.lane, idx) };
+  const v = statusView(set, sym, modAfter(c.modifier, mod));
+  if (v) res.status = v;
   if (recurred) res.next = cardAddrIn(after, lane, c.lane, c.index);
   return { edits: es, result: res };
 }

@@ -10,7 +10,7 @@
 
 import type { Ctx } from './core.ts';
 import { tryPlanner } from './run-core.ts';
-import { scanMarkdown, isTask, lineAddrOf, planTaskToggle as planTaskToggleOp, type LineAddr } from './markdown-ops.ts';
+import { scanMarkdown, isTask, lineAddrOf, planTaskToggle as planTaskToggleOp, planTaskSetStatus as planTaskSetStatusOp, type LineAddr } from './markdown-ops.ts';
 import type { Edit } from './edits.ts';
 
 export interface TaskToggleCall {
@@ -52,5 +52,50 @@ export function taskToggleEditsAt(text: string, box: number, ctx: Ctx = {}): Edi
   const call = taskToggleCallAt(text, box);
   if (!call) return null;
   const p = planTaskToggle(text, call, ctx);
+  return p.ok ? p.edits : null;
+}
+
+/** A status change of task.setStatus (SPEC-PROJECTS §2.4): a registry
+ *  symbol, or `cycle` (advance to `next`), and/or a modifier
+ *  (`!` `?` `*`, `""` clears; omitted keeps). */
+export interface TaskStatusChange {
+  symbol?: string;
+  cycle?: boolean;
+  modifier?: string;
+}
+
+export interface TaskStatusCall {
+  op: 'task.setStatus';
+  args: { task: LineAddr } & TaskStatusChange;
+}
+
+/** The `task.setStatus` call for the task whose status character is at
+ *  `box` (click-to-cycle, the status picker), or null when the planners
+ *  see no task there. */
+export function taskStatusCallAt(text: string, box: number, change: TaskStatusChange): TaskStatusCall | null {
+  const ls = scanMarkdown(text);
+  const i = lineIndexAt(text, box);
+  const l = ls[i];
+  if (!l || !isTask(l) || l.box !== box) return null;
+  const args: TaskStatusCall['args'] = { task: lineAddrOf(ls, i, isTask) };
+  if (change.symbol !== undefined) args.symbol = change.symbol;
+  if (change.cycle) args.cycle = true;
+  if (change.modifier !== undefined) args.modifier = change.modifier;
+  return { op: 'task.setStatus', args };
+}
+
+/** Plans a status call against `text` (the address re-resolves).
+ *  `ctx.task_statuses` carries the book's registry. */
+export function planTaskStatus(text: string, call: TaskStatusCall, ctx: Ctx = {}): { ok: true; edits: Edit[]; result: unknown } | { ok: false; code: string; message_pt: string } {
+  const r = tryPlanner(planTaskSetStatusOp, text, call.args, { kind: 'markdown', ...ctx });
+  return r.ok ? { ok: true, edits: r.out.edits, result: r.out.result } : { ok: false, code: r.error.code, message_pt: r.error.message_pt };
+}
+
+/** The status change of the task whose box is at `box`, planned on
+ *  `text`; null when there is no task there or the change is refused. */
+export function taskStatusEditsAt(text: string, box: number, change: TaskStatusChange, ctx: Ctx = {}): Edit[] | null {
+  const call = taskStatusCallAt(text, box, change);
+  if (!call) return null;
+  const p = planTaskStatus(text, call, ctx);
   return p.ok ? p.edits : null;
 }

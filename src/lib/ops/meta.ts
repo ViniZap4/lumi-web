@@ -36,6 +36,8 @@ export function metaEmpty(m: MetaPatch | null | undefined): boolean {
 export const META_KEYS: ReadonlySet<string> = new Set([
   'title', 'tags', 'lumi', 'status', 'due', 'start', 'end', 'goal', 'capacity', 'key', 'owner', 'assignee',
   'workflow', 'lumi-wip', 'lumi-view', 'cadence', 'kanban-plugin',
+  // SPEC-PROJECTS (milestones, epics, issues, table views)
+  'milestone', 'epic', 'sprint', 'priority', 'labels', 'target', 'color', 'est', 'columns',
   // SPEC-DATES §1 (note dates)
   'scheduled', 'date', 'remind', 'recurrence',
 ]);

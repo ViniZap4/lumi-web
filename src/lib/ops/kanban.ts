@@ -5,6 +5,7 @@
 
 import { eolOf, lineAt, splitLinesK } from './core.ts';
 import { reFMClose, reFMOpen } from './meta.ts';
+import { DEFAULT_STATUS_SET, parseCheckbox, statusDone } from './status.ts';
 
 export interface Card {
   index: number;
@@ -18,7 +19,12 @@ export interface Card {
   /** Offset of the checkbox character, or -1. */
   checkOffset: number;
   checkLen: number;
+  /** Done under the default registry (DONE / CANCELLED). */
   checked: boolean;
+  /** The status character ("" without a checkbox). */
+  status: string;
+  /** "" or ! ? * (compound marker). */
+  modifier: string;
   /** After marker + checkbox. */
   textStart: number;
   /** End of the last line's content (no EOL). */
@@ -65,7 +71,7 @@ const reFormatLine = /^kanban-plugin:[ \t]*['"]?(board|basic)['"]?[ \t]*\r?$/;
 const reSettingsE = /%%[ \t]*$/;
 
 /** ITEM = /^([-*+])[ \t]+(?:\[(.)\](?=[ \t]|$)[ \t]?)?/ with one BMP char. */
-function itemMatch(s: string): { n: number; marker: string; box: number; boxLen: number } | null {
+export function itemMatch(s: string): { n: number; marker: string; box: number; boxLen: number } | null {
   if (s === '' || (s[0] !== '-' && s[0] !== '*' && s[0] !== '+')) return null;
   let i = 1;
   while (i < s.length && (s[i] === ' ' || s[i] === '\t')) i++;
@@ -73,18 +79,12 @@ function itemMatch(s: string): { n: number; marker: string; box: number; boxLen:
   let n = i;
   let box = -1;
   let boxLen = 0;
-  if (i < s.length && s[i] === '[' && i + 1 < s.length) {
-    const c = s.charCodeAt(i + 1);
-    // one BMP character that is not a line break (a surrogate is not BMP)
-    if (c !== 10 && c !== 13 && !(c >= 0xd800 && c <= 0xdfff)) {
-      const j = i + 2;
-      if (j < s.length && s[j] === ']' && (j + 1 === s.length || s[j + 1] === ' ' || s[j + 1] === '\t')) {
-        box = i + 1;
-        boxLen = 1;
-        n = j + 1;
-        if (n < s.length && (s[n] === ' ' || s[n] === '\t')) n++;
-      }
-    }
+  const cb = parseCheckbox(s, i);
+  if (cb) {
+    box = cb.box;
+    boxLen = cb.boxLen;
+    n = cb.end;
+    if (n < s.length && (s[n] === ' ' || s[n] === '\t')) n++;
   }
   return { n, marker: s[0], box, boxLen };
 }
@@ -226,13 +226,15 @@ export function parseKanban(text: string): Board {
       for (const c of cont) tl.push(c.startsWith(ind) ? c.slice(ind.length) : c.replace(/^[ \t]+/, ''));
       const cd: Card = {
         index: lane.cards.length, lane: lane.index, start: l.start, end: lines[last].end, raw: text.slice(l.start, lines[last].end),
-        marker: it.marker, hasCheckbox: it.box >= 0, checkOffset: -1, checkLen: 0, checked: false,
+        marker: it.marker, hasCheckbox: it.box >= 0, checkOffset: -1, checkLen: 0, checked: false, status: '', modifier: '',
         textStart: l.start + it.n, textEnd: lines[last].cEnd, text: tl.join('\n'), indent: ind,
       };
       if (it.box >= 0) {
         cd.checkOffset = l.start + it.box;
         cd.checkLen = it.boxLen;
-        cd.checked = l.s.slice(it.box, it.box + it.boxLen) !== ' ';
+        cd.status = l.s.slice(it.box, it.box + it.boxLen);
+        cd.modifier = parseCheckbox(l.s, it.box - 1)?.modifier ?? '';
+        cd.checked = statusDone(DEFAULT_STATUS_SET.of(cd.status));
       }
       markers.set(it.marker, (markers.get(it.marker) ?? 0) + 1);
       lane.cards.push(cd);

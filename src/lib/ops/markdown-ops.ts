@@ -26,6 +26,8 @@ import {
 import { apply, diffRange, normalize, shift, type Edit } from './edits.ts';
 import { currentMeta, findFrontmatter, validateMetaPatch, withMeta, type MetaPatch } from './meta.ts';
 import { nextOccurrenceLines } from './dates.ts';
+import { DEFAULT_STATUS_SET, parseCheckbox, statusDone, statusIsTask, statusView } from './status.ts';
+import { decodeStatusArgs, statusEdits, statusTarget } from './status-ops.ts';
 import { appendTokenFirstLine, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
 
 import type { Plan } from './plan.ts';
@@ -40,8 +42,12 @@ export interface MdLine extends KLine {
   /** Absolute offset of the item content (after marker / checkbox). */
   contentStart: number;
   task: boolean;
+  /** Absolute offset of the checkbox (status) character. */
   box: number;
   boxLen: number;
+  status: string;
+  mod: string;
+  /** Done under the default registry (DONE / CANCELLED). */
   checked: boolean;
   heading: number;
   headingText: string;
@@ -57,7 +63,7 @@ export function scanMarkdown(t: string): MdLine[] {
   let fence = '';
   return ls.map((l, i) => {
     const ml: MdLine = {
-      ...l, idx: i, inFence: false, indent: '', item: false, marker: '', contentStart: 0, task: false, box: -1, boxLen: 0, checked: false,
+      ...l, idx: i, inFence: false, indent: '', item: false, marker: '', contentStart: 0, task: false, box: -1, boxLen: 0, status: '', mod: '', checked: false,
       heading: 0, headingText: '', headingTextOffset: 0,
     };
     if (fm.ok && l.start < fm.end) {
@@ -92,16 +98,15 @@ export function scanMarkdown(t: string): MdLine[] {
       ml.marker = m[2];
       let cs = m[0].length;
       const rest = l.s.slice(cs);
-      // An ASCII checkbox character: Go compares bytes, so `[é]` is not a box.
-      if (
-        rest.length >= 3 && rest[0] === '[' && rest[2] === ']' && rest.charCodeAt(1) < 0x80 &&
-        (rest.length === 3 || rest[3] === ' ' || rest[3] === '\t') && rest[1] !== '\n'
-      ) {
+      const cb = parseCheckbox(rest, 0);
+      if (cb) {
         ml.task = true;
-        ml.box = l.start + cs + 1;
-        ml.boxLen = 1;
-        ml.checked = rest[1] !== ' ';
-        cs += 3;
+        ml.box = l.start + cs + cb.box;
+        ml.boxLen = cb.boxLen;
+        ml.status = cb.symbol;
+        ml.mod = cb.modifier;
+        ml.checked = statusDone(DEFAULT_STATUS_SET.of(cb.symbol));
+        cs += cb.end;
         if (cs < l.s.length && (l.s[cs] === ' ' || l.s[cs] === '\t')) cs++;
       }
       ml.contentStart = l.start + cs;
@@ -225,9 +230,16 @@ function countNL(s: string): number {
 
 // ---- tasks ---------------------------------------------------------------
 
-function taskResult(t: string, lineIdx: number): Record<string, unknown> {
+function taskResult(t: string, ctx: PlanCtx, lineIdx: number): Record<string, unknown> {
   const ls = scanMarkdown(t);
-  if (lineIdx < ls.length && isTask(ls[lineIdx])) return { task: lineAddrOf(ls, lineIdx, isTask), checked: ls[lineIdx].checked };
+  if (lineIdx < ls.length && isTask(ls[lineIdx])) {
+    const l = ls[lineIdx];
+    const set = ctx.statuses();
+    const res: Record<string, unknown> = { task: lineAddrOf(ls, lineIdx, isTask), checked: statusDone(set.of(l.status)) };
+    const v = statusView(set, l.status, l.mod);
+    if (v) res.status = v;
+    return res;
+  }
   return {};
 }
 
@@ -238,37 +250,52 @@ export function planTaskToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
   needMarkdown(ctx);
   const ls = scanMarkdown(text);
   const i = resolveLine(text, ls, task, isTask, ctx);
+  const set = ctx.statuses();
+  const cur = set.of(ls[i].status);
+  if (!statusIsTask(cur)) throw errf(ErrInvalidArgs, `[${cur.symbol}] is not a task status; use task.setStatus`);
+  const want = checked ?? !statusDone(cur);
+  let sym = cur.symbol;
+  if (want !== statusDone(cur)) sym = want ? set.doneSymbol() : set.todoSymbol();
+  return planTaskStatusChange(text, ls, i, sym, undefined, ctx);
+}
+
+/** task.setStatus {task, symbol? | cycle?, modifier?} (SPEC-PROJECTS §2.4). */
+export function planTaskSetStatus(text: string, raw: unknown, ctx: PlanCtx): Plan {
+  const a = argsObj(raw, ['task', 'symbol', 'cycle', 'modifier']);
+  const task = decodeLineAddr(a.task, 'task');
+  const sa = decodeStatusArgs(a);
+  needMarkdown(ctx);
+  const ls = scanMarkdown(text);
+  const i = resolveLine(text, ls, task, isTask, ctx);
+  const { sym, mod } = statusTarget(sa, ctx.statuses(), ls[i].status);
+  return planTaskStatusChange(text, ls, i, sym, mod, ctx);
+}
+
+/** Rewrites task i's status character (and modifier when mod is set),
+ *  stamps ✅/❌ when ctx.stamp(), and inserts the next occurrence of a
+ *  recurring task that enters DONE (SPEC-DATES §3.4). */
+export function planTaskStatusChange(text: string, ls: MdLine[], i: number, sym: string, mod: string | undefined, ctx: PlanCtx): Plan {
   const l = ls[i];
-  const want = checked ?? !l.checked;
-  const es: Edit[] = [];
-  if (want !== l.checked) {
-    es.push({ from: l.box, to: l.box + l.boxLen, insert: want ? 'x' : ' ' });
-    if (ctx.stamp()) {
-      const done = metaOf(l.s).done;
-      let le: Edit[] = [];
-      if (want && !done) le = planLineMeta(l.s, doneChange(ctx.today()));
-      else if (!want && done) le = planLineMeta(l.s, doneChange(null));
-      if (le.length) es.push(...shift(le, l.start));
-    }
-  }
-  // Recurrence (SPEC-DATES §3.4): checking a recurring task inserts its
-  // next occurrence above it, in the same plan (one undo step).
+  const set = ctx.statuses();
+  const from = set.of(l.status);
+  const to = set.of(sym);
+  const es = statusEdits(l.s, l.start, l.box - l.start, l.boxLen, l.status, l.mod, sym, mod, from, to, ctx);
   let at = i;
   let recurred = false;
-  if (want && !l.checked) {
+  if (to.type === 'DONE' && !statusDone(from)) {
     const nx = nextOccurrenceLines([l.s], ctx.today());
     if (nx) {
       const rel = l.box - l.start;
-      const c = nx[0].slice(0, rel) + ' ' + nx[0].slice(rel + l.boxLen);
+      const c = nx[0].slice(0, rel) + set.todoSymbol() + nx[0].slice(rel + l.boxLen);
       es.push({ from: l.start, to: l.start, insert: c + eolOf(text) });
       at = i + 1;
       recurred = true;
     }
   }
   const after = apply(text, normalize(text, es));
-  const res = taskResult(after, at);
+  const res = taskResult(after, ctx, at);
   if (recurred) {
-    const r = taskResult(after, i);
+    const r = taskResult(after, ctx, i);
     if (r.task) res.next = r.task;
   }
   return { edits: es, result: res };
@@ -352,7 +379,7 @@ export function planTaskAdd(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const ins = pre + line + eol;
   const out = apply(text, [{ from: at, to: at, insert: ins }]);
   const idx = countNL(out.slice(0, at + pre.length));
-  return { edits: [{ from: at, to: at, insert: ins }], result: taskResult(out, idx) };
+  return { edits: [{ from: at, to: at, insert: ins }], result: taskResult(out, ctx, idx) };
 }
 
 export function planTaskEdit(text: string, raw: unknown, ctx: PlanCtx): Plan {
@@ -370,7 +397,7 @@ export function planTaskEdit(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const edits: Edit[] = [];
   const e = diffRange(text.slice(l.contentStart, l.cEnd), next, l.contentStart);
   if (e) edits.push(e);
-  return { edits, result: taskResult(apply(text, edits), i) };
+  return { edits, result: taskResult(apply(text, edits), ctx, i) };
 }
 
 export function planTaskDelete(text: string, raw: unknown, ctx: PlanCtx): Plan {
@@ -593,7 +620,8 @@ const reWikiLink = /!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/dg;
 const reMdLink = /\[[^\]]*\]\(([^)\t\n\f\r ]+)\)/dg;
 const reCallout = /^>[ \t]*\[!([A-Za-z-]+)\]([+-]?)[ \t]*(.*)$/s;
 
-export function readOutline(t: string, _ctx?: PlanCtx): OutlineView {
+export function readOutline(t: string, ctx?: PlanCtx): OutlineView {
+  const set = ctx ? ctx.statuses() : DEFAULT_STATUS_SET;
   const ls = scanMarkdown(t);
   const occ = new Map<string, number>();
   const v: OutlineView = { headings: [], tasks: [], links: [], callouts: [] };
@@ -605,8 +633,10 @@ export function readOutline(t: string, _ctx?: PlanCtx): OutlineView {
       const n = occ.get(h) ?? 0;
       occ.set(h, n + 1);
       const tk: Record<string, unknown> = {
-        addr: addr(lineID(l.s), h, n), text: t.slice(l.contentStart, l.cEnd), checked: l.checked, line: i + 1, depth: Math.trunc(indentWidth(l.s) / 2),
+        addr: addr(lineID(l.s), h, n), text: t.slice(l.contentStart, l.cEnd), checked: statusDone(set.of(l.status)), line: i + 1, depth: Math.trunc(indentWidth(l.s) / 2),
       };
+      const sv = statusView(set, l.status, l.mod);
+      if (sv) tk.status = sv;
       const m = metaOf(l.s);
       if (!metaIsZero(m)) tk.meta = m;
       v.tasks.push(tk);

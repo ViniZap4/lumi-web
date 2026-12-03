@@ -14,6 +14,8 @@
 //
 // Failures are thrown as `OpError` and caught by `runOp` / `runMulti`.
 
+import { statusSetOf, type StatusSet, type TaskStatus } from './status.ts';
+
 /** Error codes (SPEC-OPS §6). */
 export const ErrInvalidArgs = 'invalid_args';
 export const ErrWrongKind = 'wrong_kind';
@@ -110,6 +112,8 @@ export interface Ctx {
   rules?: CtxRule[] | null;
   /** The template a single-note op names (template.insert), read by the runner. */
   template?: CtxTemplate | null;
+  /** The book's task-status registry (SPEC-PROJECTS §2); empty = defaults. */
+  task_statuses?: TaskStatus[] | null;
 }
 
 /** A folder rule as ctx carries it (template-render.ts FolderRule). */
@@ -140,6 +144,7 @@ export class PlanCtx {
   path: string;
   linkStyle: string;
   dailyArg: { folder?: string; format?: string; template?: string } | null;
+  taskStatuses: TaskStatus[] | null;
   now: string;
   book: string;
   templatesArg: { folder?: string } | null;
@@ -157,11 +162,17 @@ export class PlanCtx {
     this.path = c.path ?? '';
     this.linkStyle = c.link_style ?? '';
     this.dailyArg = c.daily ?? null;
+    this.taskStatuses = c.task_statuses ?? null;
     this.now = c.now ?? '';
     this.book = c.book ?? '';
     this.templatesArg = c.templates ?? null;
     this.rules = c.rules ?? [];
     this.template = c.template ?? null;
+  }
+
+  /** The registry of the planning context (Go ctx.statuses()). */
+  statuses(): StatusSet {
+    return statusSetOf(this.taskStatuses);
   }
 
   /** The templates folder (default Modelos). */

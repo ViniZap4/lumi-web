@@ -177,6 +177,7 @@
         onfollow={(l, where) => ws.followLink(l.href, where, ws.leafPath(pn.primaryLeaf), l.wiki, pn.primaryLeaf)}
         onhover={(l, r) => ws.hover.key(l, r, ws.leafPath(pn.primaryLeaf), pn.primaryLeaf)}
         onexplore={ws.explorer.open}
+        onlinks={ws.links.runEx}
         onfocus={() => pn.markActive(pn.primaryLeaf)}
       />
     </SourceSplit>

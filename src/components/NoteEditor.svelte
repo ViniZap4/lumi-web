@@ -91,12 +91,14 @@
     onexplore?: () => void;
     /** The editor got focus (pane focus tracking). */
     onfocus?: () => void;
+    /** `:links convert [book]`. */
+    onlinks?: (arg: string) => void;
     /** 1-based line for the cursor when the view mounts (e.g. the line
      *  of a canvas JSON error). */
     initialLine?: number | null;
   };
 
-  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, initialLine = null }: Props = $props();
+  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, onlinks, initialLine = null }: Props = $props();
   const paneKeys = new PaneKeys();
 
   // The vimrc's `set` options override the device settings while vim
@@ -520,6 +522,7 @@
         c.copyLinkFromView(v, kind, { format: settings.linkFormat, notes: list, note: self.path ? self : null }, session.readOnly),
       );
     },
+    links: (arg) => onlinks?.(arg),
     exit: () => onexit?.(),
     quit: () => (onquit ?? onexit)?.(),
     settings: () => onopensettings?.(),

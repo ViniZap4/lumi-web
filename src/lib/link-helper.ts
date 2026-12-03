@@ -34,8 +34,7 @@ import {
 } from '@codemirror/autocomplete';
 import type { NoteSummary } from './types.ts';
 import { linkCandidates, linkFromPaste, type LinkCandidate } from './links.ts';
-import { markdownDestination, markdownNoteLink, noteLink, relativePath, relativizePastedLink, type LinkFormat } from './link-format.ts';
-import { parseDeepLink } from './deeplink.ts';
+import { markdownDestination, markdownNoteLink, noteLink, relativePath, type LinkFormat } from './link-format.ts';
 import { NOTE_DRAG_TYPE, dropSide, noteIdOfKey } from './pane-drop.ts';
 import type { SuggestDeps } from './suggest/source.ts';
 import { suggestHint } from './suggest/hint.ts';
@@ -214,21 +213,6 @@ export function insertLink(view: EditorView, deps: Pick<LinkHelperDeps, 'ensureI
   return true;
 }
 
-/** A pasted deep link (`…#/b/<vault>/n/<id>` or `/p/<path>`) to a note
- *  of the open book → a link in the chosen format; else null. */
-export function linkFromDeepLink(text: string, deps: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'vaultID'>): string | null {
-  const s = (text ?? '').trim();
-  const at = s.indexOf('#/b/');
-  if (at < 0 || /\s/.test(s) || !(s.startsWith('#/') || /^(https?|lumi):/i.test(s))) return null;
-  const l = parseDeepLink(s.slice(at));
-  const vid = deps.vaultID?.();
-  if (!l || !vid || l.vault !== vid) return null;
-  const notes = deps.notes();
-  const n = l.note ? notes.find((x) => x.id === l.note) : l.path ? notes.find((x) => x.path === l.path) : null;
-  if (!n) return null;
-  return noteLink(deps.linkFormat?.() ?? 'markdown', notes, deps.fromPath(), { path: n.path || n.id + '.md', title: n.title });
-}
-
 /** Paste: a URL over a selection → `[selection](url)`; a copied lumi
  *  link (root-anchored, from `Space y h` / `y b`) → relative to this
  *  note; a deep link to a note of this book → a link to it. */
@@ -238,8 +222,20 @@ export function pasteLinkHandler(deps?: Pick<LinkHelperDeps, 'notes' | 'fromPath
       const sel = view.state.selection.main;
       if (view.state.selection.ranges.length > 1) return false;
       const clip = e.clipboardData?.getData('text/plain') ?? '';
-      let link = sel.empty ? null : linkFromPaste(view.state.sliceDoc(sel.from, sel.to), clip);
-      if (!link && deps) link = relativizePastedLink(clip, deps.fromPath(), deps.notes()) ?? linkFromDeepLink(clip, deps);
+      const link = sel.empty ? null : linkFromPaste(view.state.sliceDoc(sel.from, sel.to), clip);
+      if (!link && deps && looksLikeLumiLink(clip)) {
+        // A copied lumi link / deep link: rewritten for THIS note by the
+        // lazy link-paste.ts (else pasted as the text it was).
+        e.preventDefault();
+        const doc = view.state.doc;
+        void import('./link-paste.ts').then((m) => {
+          const ins = m.lumiPaste(clip, deps) ?? clip;
+          // The text moved meanwhile (a peer's edit): paste at the caret.
+          const r = view.state.doc === doc ? sel : view.state.selection.main;
+          view.dispatch({ changes: { from: r.from, to: r.to, insert: ins }, selection: { anchor: r.from + ins.length }, userEvent: 'input.paste' });
+        });
+        return true;
+      }
       if (!link) return false;
       e.preventDefault();
       view.dispatch({
@@ -250,6 +246,13 @@ export function pasteLinkHandler(deps?: Pick<LinkHelperDeps, 'notes' | 'fromPath
       return true;
     },
   });
+}
+
+/** A single copied lumi link (`[x](</…>)`) or a deep link (`#/b/…`). */
+export function looksLikeLumiLink(text: string): boolean {
+  const s = (text ?? '').trim();
+  if (!s || s.length > 4096 || /\n/.test(s)) return false;
+  return /^\[(?:[^\]\\\n]|\\.)*\]\(<?\//.test(s) || (s.includes('#/b/') && !/\s/.test(s));
 }
 
 /** Drop a note from the explorer into the text (not on a pane edge,

@@ -81,6 +81,17 @@ describe('copy + paste', () => {
     expect(relativizePastedLink('[x](/nope.md)', 'a.md', BOOK)).toBeNull();
     expect(relativizePastedLink('text [x](</Comece aqui.md>)', 'a.md', BOOK)).toBeNull();
   });
+  it('a deep link to a note of this book pastes as a link; others stay text', async () => {
+    const { lumiPaste } = await import('./link-paste.ts');
+    const { looksLikeLumiLink } = await import('./link-helper.ts');
+    const deps = { notes: () => BOOK, fromPath: () => 'Componentes/x.md', linkFormat: () => 'markdown' as const, vaultID: () => 'v1' };
+    const url = 'https://lumi.example/#/b/v1/n/' + encodeURIComponent('Comece aqui.md');
+    expect(looksLikeLumiLink(url)).toBe(true);
+    expect(lumiPaste(url, deps)).toBe('[Comece aqui](<../Comece aqui.md>)');
+    expect(lumiPaste('https://lumi.example/#/b/other/n/x', deps)).toBeNull();
+    expect(looksLikeLumiLink('[a](https://x)')).toBe(false);
+    expect(looksLikeLumiLink('[a](</b.md>)')).toBe(true);
+  });
 });
 
 describe('ambiguous wikilinks (links contract §1)', () => {

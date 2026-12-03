@@ -20,6 +20,7 @@ import type { ShellAction } from '../../lib/shell-keymap.ts';
 import type { OpenWhere } from '../../lib/link-open.ts';
 import type { FxOps, FxPrompt, FxPlan, FxLevel, FxInitial } from '../../components/explorer/fx-types.ts';
 import type { Workspace } from './workspace.svelte.ts';
+import type { NoteSummary } from '../../lib/types.ts';
 
 export const OFFLINE_HINT = 'Indisponível offline: criar, renomear e apagar notas precisam do servidor.';
 
@@ -166,6 +167,9 @@ export class ExplorerController {
       const file = normalizePath(note.path || note.id + '.md').split('/').pop()!;
       const path = `${folder.path}/${file}`;
       if (normalizePath(note.path) === path) return null;
+      const how = await this.moveWithLinks([{ note, to: path }], `${normalizePath(note.path)} → ${path}`);
+      if (how === 'cancel') return null;
+      if (how === 'done') return `moved ${file} → ${folder.path}/`;
       const updated = await notes.patch(note.id, { path });
       return updated ? `moved ${file} → ${folder.path}/` : null;
     },
@@ -189,11 +193,21 @@ export class ExplorerController {
       } else if (plan.kind === 'note' && p.kind === 'rename' && p.entry.kind === 'note') {
         const input: { title?: string; path?: string } = {};
         if (plan.title) input.title = plan.title;
-        if (plan.path) input.path = plan.path;
-        const updated = await notes.patch(p.entry.note.id, input);
+        const note = p.entry.note;
+        let moved = false;
+        if (plan.path) {
+          // note.move: the file moves and every link to it is rewritten in
+          // one changeset (links contract §4); "Só mover" / an older
+          // server falls back to the plain PATCH.
+          const how = await this.moveWithLinks([{ note, to: plan.path }], `${normalizePath(note.path)} → ${plan.path}`);
+          if (how === 'cancel') return;
+          if (how === 'done') moved = true;
+          else input.path = plan.path;
+        }
+        const updated = input.title || input.path ? await notes.patch(note.id, input) : (notes.list.find((x) => x.id === note.id) ?? null);
         if (updated && plan.path) {
           n.reveal(updated.id);
-          this.ws.flash(`moved to ${updated.path}`);
+          if (!moved) this.ws.flash(`moved to ${updated.path}`);
         }
       }
     } catch (e) {
@@ -225,6 +239,12 @@ export class ExplorerController {
     const moves = notes.list
       .map((n) => ({ n, path: movedPath(n.path || n.id + '.md', from, to) }))
       .filter((m): m is { n: (typeof notes.list)[number]; path: string } => m.path != null);
+    const how = moves.length ? await this.moveWithLinks(moves.map((m) => ({ note: m.n, to: m.path })), `${from}/ → ${to}/`) : 'fallback';
+    if (how === 'cancel') return;
+    if (how === 'done') {
+      ex.goTo(dirOf(to), 'd:' + to);
+      return;
+    }
     let done = 0;
     for (const m of moves) {
       this.ws.flash(`moving ${++done}/${moves.length}…`);
@@ -232,6 +252,10 @@ export class ExplorerController {
     }
     ex.goTo(dirOf(to), 'd:' + to);
     this.ws.flash(`moved ${moves.length} ${moves.length === 1 ? 'note' : 'notes'} to ${to}/`);
+  }
+
+  private moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
+    return this.ws.links.moveWithLinks(moves, label);
   }
 
   /** The overlay picked another book. */

@@ -31,6 +31,8 @@ export interface ExHandlers {
   win(cmd: 'vsplit' | 'split' | 'only' | 'close' | 'zoom', arg: string): void;
   /** `:copylink heading|block` (`Space y h` / `Space y b`, SPEC-PARTE2 §14). */
   copyLink?(kind: 'heading' | 'block'): void;
+  /** `:links convert [book]` (links contract §3). */
+  links?(arg: string): void;
 }
 const handlers = new WeakMap<object, ExHandlers>();
 let lastFocused: ExHandlers | null = null;
@@ -72,6 +74,8 @@ export function registerVimEx(): void {
   // :copylink heading|block (`<leader>yh` / `<leader>yb`): copy
   // [[nota#Título]] / [[nota#^id]] for the caret (SPEC-PARTE2 §14).
   Vim.defineEx('copylink', 'copyl', (cm: unknown, p: ExParams) => target(cm)?.copyLink?.(argOf(p) === 'block' ? 'block' : 'heading'));
+  // :links convert [book]: wikilinks → explicit markdown links.
+  Vim.defineEx('links', 'links', (cm: unknown, p: ExParams) => target(cm)?.links?.(argOf(p)));
   // Modo zen (<leader>z): a per-device shell state, not per editor.
   Vim.defineEx('zen', 'zen', () => zen.toggle());
   // :lumi (and `<leader>;`, `Space ;`) opens lumi's own command line.

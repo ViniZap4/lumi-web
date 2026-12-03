@@ -33,7 +33,6 @@ import { classifyLink, findNoteByWiki, wikiDetail, whereFromClick, type OpenWher
 import { formatDeepLink } from '../../lib/deeplink.ts';
 import { resolveView, viewsFor } from '../../lib/note-views.ts';
 import { dirOf, normalizePath, type NoteEntry } from '../../lib/notetree.ts';
-import { copyLinkText, noteLink } from '../../lib/link-format.ts';
 import { MAC } from '../../lib/platform.ts';
 import { focusPane } from '../../lib/view-focus.ts';
 import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, animate } from '../../lib/motion.ts';
@@ -42,6 +41,7 @@ import { findLeaf } from '../../lib/pane-tree.ts';
 import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
 import { HoverController } from './hover.svelte.ts';
+import { LinksController } from './links.svelte.ts';
 import { ExplorerController } from './explorer.svelte.ts';
 import { CommandController } from './commands.svelte.ts';
 
@@ -76,6 +76,7 @@ export class Workspace {
   readonly edit: EditingController;
   readonly panes: PanesController;
   readonly hover: HoverController;
+  readonly links: LinksController;
   readonly explorer: ExplorerController;
   readonly cmd: CommandController;
 
@@ -109,7 +110,7 @@ export class Workspace {
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
     find: (target, fromPath) => findNoteByWiki(notes.list, target, fromPath ?? ''),
-    copyLink: (note, heading, embed) => copyLinkText(editorSettings.value.linkFormat, notes.list, note, heading, embed),
+    copyLink: async (note, heading, embed) => (await import('../../lib/link-format.ts')).copyLinkText(editorSettings.value.linkFormat, notes.list, note, heading, embed),
     candidates: (target, fromPath) => wikiDetail(notes.list, target, fromPath).ambiguous?.length ?? 1,
     live: (id) => {
       const vid = vaults.selectedID;
@@ -133,6 +134,7 @@ export class Workspace {
     this.edit = new EditingController(this);
     this.panes = new PanesController(this);
     this.hover = new HoverController(this);
+    this.links = new LinksController(this);
     this.explorer = new ExplorerController(this);
     this.cmd = new CommandController(this);
   }
@@ -626,8 +628,10 @@ export class Workspace {
   }
 
   copyLinkTo(e: NoteEntry, fromPath: string): void {
-    const link = noteLink(editorSettings.value.linkFormat, notes.list, fromPath, { path: e.note.path || e.note.id + '.md', title: e.note.title ?? e.name });
-    void navigator.clipboard?.writeText(link).then(() => this.flash('copied ' + link), () => this.flash('clipboard unavailable', 'warn'));
+    void import('../../lib/link-format.ts').then((m) => {
+      const link = m.noteLink(editorSettings.value.linkFormat, notes.list, fromPath, { path: e.note.path || e.note.id + '.md', title: e.note.title ?? e.name });
+      void navigator.clipboard?.writeText(link).then(() => this.flash('copied ' + link), () => this.flash('clipboard unavailable', 'warn'));
+    });
   }
 
   copyDeepLink(): void {

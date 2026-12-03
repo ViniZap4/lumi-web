@@ -246,7 +246,7 @@ const TASK_GONE = 'Tarefa não encontrada (a nota mudou?).';
 
 /** Applies planned op edits to a live session: ONE transaction with the
  *  tracked origin `lumi:op`, one undo step (SPEC-OPS §11). */
-function applyAsOp(s: EditorSession, edits: readonly HeadlessEdit[]): void {
+export function applyAsOp(s: EditorSession, edits: readonly HeadlessEdit[]): void {
   s.undoManager.addTrackedOrigin(ORIGIN_OP);
   s.undoManager.stopCapturing();
   s.ydoc.transact(() => {

@@ -24,7 +24,7 @@ import { zen } from '../../lib/zen.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
-export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string };
+export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string; link?: { raw: string; fromPath: string } };
 
 const PREVIEW_ALIASES: Record<string, PreviewAction> = {
   down: { kind: 'scroll', unit: 'line', n: 1 },
@@ -158,7 +158,7 @@ export class CommandController {
     const ws = this.ws;
     return !!(
       uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
-      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard
+      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog
     );
   }
 
@@ -530,6 +530,11 @@ export class CommandController {
       zen.toggle();
       return true;
     }
+    const lk = /^\s*links?\b\s*(.*)$/.exec(line);
+    if (lk) {
+      this.ws.links.runEx(lk[1]);
+      return true;
+    }
     const m = EX_LINE.exec(line);
     if (!m) return false;
     const pn = this.ws.panes;
@@ -555,6 +560,24 @@ export class CommandController {
 
   onReaderContext = (ev: MouseEvent): void => {
     const t = ev.target as HTMLElement | null;
+    // A wikilink: "Converter em link markdown" (links contract §3).
+    const wl = t?.closest<HTMLElement>('a.md-wikilink[data-wiki-link]');
+    if (wl && this.ws.pane === 'note' && !this.ws.readOnlyBook && !wl.closest('.hover-card, .md-tx-body')) {
+      const raw = wl.getAttribute('data-wiki-link') ?? '';
+      const fromPath = wl.closest<HTMLElement>('[data-note-path]')?.dataset.notePath ?? notes.selected?.path ?? '';
+      if (raw && fromPath) {
+        ev.preventDefault();
+        this.menu = {
+          x: ev.clientX,
+          y: ev.clientY,
+          title: `[[${raw}]]`,
+          entry: null,
+          link: { raw, fromPath },
+          items: [{ id: 'convertLink', label: 'Converter em link markdown', keys: '', action: 'convertLink' }],
+        };
+        return;
+      }
+    }
     // Keep the browser menu on links, images, selections and fields.
     if (this.ws.pane !== 'note' || this.ws.edit.mode || t?.closest('a, img, input, textarea, [contenteditable]') || window.getSelection?.()?.toString()) return;
     const entry = noteEntryFor(notes.selected);
@@ -575,6 +598,11 @@ export class CommandController {
       case 'copyLink': {
         const e = this.menu?.entry ?? noteEntryFor(notes.selected);
         if (e?.kind === 'note') this.ws.copyLinkTo(e, notes.selected?.path ?? '');
+        return;
+      }
+      case 'convertLink': {
+        const l = this.menu?.link;
+        if (l) void this.ws.links.convertOne(l.raw, l.fromPath);
         return;
       }
       case 'newFolder':

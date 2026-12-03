@@ -42,6 +42,7 @@
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
+  const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
 
   const ws = provideWorkspace(new Workspace());
   ws.install();
@@ -176,7 +177,12 @@
       onhold={() => hv.intent.hold()}
       onleave={hv.leave}
       bind:element={hv.cardEl}
+      onconvert={hv.current.src && !ws.readOnlyBook ? hv.convertFrom : undefined}
     />
+  {/if}
+
+  {#if ws.links.dialog && LinksDialog.current}
+    <LinksDialog.current dialog={ws.links.dialog} onclose={ws.links.close} />
   {/if}
 
   {#if cmd.hintsOpen}

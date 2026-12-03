@@ -18,6 +18,9 @@ export type HoverState = {
   keyboard: boolean;
   leaf: string;
   returnTo: HTMLElement | null;
+  /** A hovered wikilink: its routed text and the note it is written in
+   *  (the card's "Converter em link markdown"). */
+  src?: { raw: string; fromPath: string };
 };
 
 type HoverReq = { href: string; fromPath: string; leaf: string; el: HTMLElement; wiki: boolean };
@@ -73,7 +76,7 @@ export class HoverController {
     }
     const b = r.el.getBoundingClientRect();
     this.linkBox = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom, right: b.right }, keyboard, leaf: r.leaf, returnTo: keyboard ? (document.activeElement as HTMLElement | null) : null };
+    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom, right: b.right }, keyboard, leaf: r.leaf, returnTo: keyboard ? (document.activeElement as HTMLElement | null) : null, ...(r.wiki ? { src: { raw: r.href, fromPath: r.fromPath } } : {}) };
   }
 
   /** `K`: the card for a link, without the hover delay. */
@@ -92,7 +95,7 @@ export class HoverController {
     const b = rect ?? el?.getBoundingClientRect() ?? { left: 80, top: 80, bottom: 96 };
     this.intent.showNow({ href: l.href, fromPath, leaf, el: el ?? this.ws.rootEl!, wiki: l.wiki }, 'k:' + l.href);
     this.linkBox = { left: b.left, top: b.top, right: b.left + 1, bottom: b.bottom };
-    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom }, keyboard: true, leaf, returnTo: document.activeElement as HTMLElement | null };
+    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom }, keyboard: true, leaf, returnTo: document.activeElement as HTMLElement | null, ...(l.wiki ? { src: { raw: l.href, fromPath } } : {}) };
   };
 
   close = (): void => {
@@ -111,6 +114,14 @@ export class HoverController {
       if (h.target.anchor) this.ws.revealAnchor(h.target.note.id, h.target.anchor, where === 'current' ? h.leaf : null);
     }
     else if (h.target.kind === 'external') window.open(h.target.url, '_blank', 'noopener,noreferrer');
+  };
+
+  /** "Converter em link markdown" on the hovered wikilink (links contract §3). */
+  convertFrom = (): void => {
+    const src = this.current?.src;
+    if (!src) return;
+    this.close();
+    void this.ws.links.convertOne(src.raw, src.fromPath);
   };
 
   /** A link clicked inside the card: follow it from the previewed note

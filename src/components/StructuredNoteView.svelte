@@ -238,7 +238,7 @@
     if (!addr || !path) return 'O cartão mudou: tente de novo.';
     const { at: _at, ...wire } = addr;
     try {
-      const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire } }]);
+      const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire } }], { linkStyle: editorSettings.value.linkFormat });
       const res = r.results[0];
       return res && !res.ok ? (res.error?.message_pt ?? 'Não foi possível promover o cartão.') : null;
     } catch (e) {

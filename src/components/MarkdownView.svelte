@@ -88,12 +88,14 @@
    *  (Alt: the full-path `![[…]]`). */
   function copyHeadingLink(h: HTMLElement, embed: boolean): boolean {
     const note = selfNote();
-    const link = note && tx?.copyLink ? tx.copyLink(note, headingTitle(h), embed) : null;
-    if (!link) return false;
-    void navigator.clipboard?.writeText(link).then(
-      () => toasts.push('Link copiado', 'info'),
-      () => toasts.push('Área de transferência indisponível', 'warn'),
-    );
+    if (!note?.path || !tx?.copyLink) return false;
+    void Promise.resolve(tx.copyLink(note, headingTitle(h), embed)).then((link) => {
+      if (!link) return;
+      void navigator.clipboard?.writeText(link).then(
+        () => toasts.push('Link copiado', 'info'),
+        () => toasts.push('Área de transferência indisponível', 'warn'),
+      );
+    });
     return true;
   }
 

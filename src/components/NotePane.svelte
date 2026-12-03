@@ -47,6 +47,8 @@
     onlink: (href: string, e: MouseEvent, fromPath: string) => void;
     onhover: (link: LinkAt, rect: { left: number; top: number; bottom: number }, fromPath: string) => void;
     onexplore: () => void;
+    /** `:links convert [book]` from this pane's editor. */
+    onlinks?: (arg: string) => void;
     onwin: (cmd: WinCmd, o: { link: LinkAt | null; arg?: string }) => void;
     onpane: (dir: PaneDir) => boolean;
     onpanepending: (p: boolean) => void;
@@ -434,6 +436,7 @@
         onfollow={(l, where) => p.onfollow(l.href, where, path, l.wiki)}
         onhover={(l, r) => p.onhover(l, r, path)}
         onexplore={p.onexplore}
+        onlinks={p.onlinks}
         onwin={p.onwin}
         onvimstate={p.onvimstate}
         onpane={p.onpane}

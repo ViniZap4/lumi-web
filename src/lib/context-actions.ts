@@ -6,7 +6,7 @@
 import type { Entry } from './notetree.ts';
 import type { ShellAction } from './shell-keymap.ts';
 
-export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'newBoard' | 'openRight' | 'openBelow';
+export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'newBoard' | 'openRight' | 'openBelow' | 'convertLink';
 
 export interface MenuItem {
   id: string;

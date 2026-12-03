@@ -164,6 +164,7 @@
       onlink={(href, e, from) => ws.routeClick(href, e, from, l.id)}
       onhover={(link, rect, from) => ws.hover.key(link, rect, from, l.id)}
       onexplore={() => ws.explorer.open()}
+      onlinks={ws.links.runEx}
       onwin={(c, o) => pn.runWin(c, o)}
       onpane={pn.navigate}
       onpanepending={(p) => (cmd.panePending = p)}

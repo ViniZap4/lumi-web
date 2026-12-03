@@ -59,8 +59,10 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
           { id: 'rename', title: 'Rename / move note…', keys: 'r', group: 'file', run: ex.beginRename },
           { id: 'delete', title: 'Delete note…', keys: '- d', group: 'file remove', run: ex.beginDelete },
           { id: 'close-note', title: 'Close note', keys: 'q', group: 'home book', run: () => ws.closeNote() },
+          ...(ws.readOnlyBook ? [] : [{ id: 'links-convert-note', title: 'Converter wikilinks em links markdown (nota)', keys: ':links convert', group: 'links wikilink markdown converter explicit caminho obsidian', run: () => void ws.links.convert('note') }]),
         ]
       : []),
+    ...(ws.readOnlyBook ? [] : [{ id: 'links-convert-book', title: 'Converter wikilinks em links markdown (livro todo)', keys: ':links convert book', group: 'links wikilink markdown converter explicit caminho obsidian livro book all', run: () => void ws.links.convert('book') }]),
     { id: 'edit', title: ed.mode ? 'Reading view' : 'Edit note', keys: '⌘E', group: 'editor', run: () => { if (ed.mode) ed.exit(); else { const t = ws.noteUnderFocus(); if (t) void ed.editNote(t); } } },
     { id: 'live', title: s.editMode === 'live' ? 'Switch to Source mode' : 'Switch to Live Preview', keys: '⌘⇧E', group: 'editor', run: () => editorSettings.toggleEditMode() },
     ...(ed.mode

@@ -768,9 +768,10 @@ export async function vaultClient(v: string): Promise<ApiClient> { return vc(v);
  * Runs registry ops headless on the vault's server (SPEC-OPS §10): ONE
  * user action, one fresh ULID idempotency key, reused by the retries.
  */
-export async function ops(v: string, calls: OpCallWire[], o: { dryRun?: boolean; signal?: AbortSignal; key?: string } = {}): Promise<OpsResponse> {
+export async function ops(v: string, calls: OpCallWire[], o: { dryRun?: boolean; signal?: AbortSignal; key?: string; linkStyle?: 'markdown' | 'wiki' } = {}): Promise<OpsResponse> {
   const body: OpsRequestBody = { idempotency_key: o.key ?? ulid(), ops: calls };
   if (o.dryRun) body.dry_run = true;
+  if (o.linkStyle) body.link_style = o.linkStyle;
   return vc(v).ops(v, body, { signal: o.signal });
 }
 /** Undoes a headless write (SPEC-OPS §12) on the vault's server. */

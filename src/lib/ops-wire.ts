@@ -14,6 +14,9 @@ export interface OpsRequestBody {
   idempotency_key: string;
   dry_run?: boolean;
   include_edits?: boolean;
+  /** ctx.link_style for planners that write links (card.promote): the
+   *  client's "Formato dos links" (lumi-ops/1 1.1.0). */
+  link_style?: 'markdown' | 'wiki';
   ops: OpCallWire[];
 }
 

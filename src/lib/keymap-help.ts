@@ -89,7 +89,7 @@ export const KEYMAP: readonly KeymapSection[] = [
   {
     title: 'Canvas & board modes',
     rows: [
-      ['(opens in) Reading', 'look and navigate — nothing changes'],
+      ['(opens in) Reading', 'look and navigate — no text changes'],
       ['e  i  ⌘E  the switch', 'Edit: the interactive canvas / board'],
       ['Esc  q  ⌘E', 'back to Reading (nothing selected)'],
       ['Source', 'the raw JSON / markdown in the editor'],
@@ -100,6 +100,7 @@ export const KEYMAP: readonly KeymapSection[] = [
       ['⏎  gf  ⌃w f', 'canvas: open the node (here / split)'],
       ['a f  H J K L  d  c1-6  u', 'canvas Edit: add, move, delete, color, undo'],
       ['h l  j k  ⏎  /', 'board: column, card, follow link, filter'],
+      ['H L J  ⇧arrows  x gt  drag', 'board Reading too: move a card, done (one undo step each)'],
       ['H L J K  a o A  x  dd', 'board Edit: move, new card/column, done, delete'],
     ],
   },
@@ -143,6 +144,9 @@ export const KEYMAP: readonly KeymapSection[] = [
       ['space n n  n c  n k', 'new note / canvas / board (kanban)'],
       [',', 'settings'],
       ['?', 'this help'],
+      ['Space d a  :agenda', 'Agenda: atrasadas, hoje, amanhã, próximos 7 dias'],
+      ['Space d c  :calendario', 'Calendário: mês / semana, arrastar reagenda'],
+      ['Space d h  Space n d  :hoje', 'a nota de hoje (criada pelo modelo do livro)'],
       ['⟨leader⟩z  :zen', 'Modo zen: no bars; point at the top-left corner to reveal'],
     ],
   },

@@ -96,6 +96,8 @@ export const BOARD_READ_ITEMS: LegendItem[] = [
   { keys: 'j k', label: 'card' },
   { keys: '⏎', label: 'follow link' },
   { keys: '/', label: 'filter' },
+  { keys: 'H L J', label: 'move', tip: 'Move the card (also Shift-arrows or drag); one undo step' },
+  { keys: 'x', label: 'done', tip: 'Toggle the card (also gt or the checkbox)' },
   { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
   { keys: 'e i', label: 'edit', tip: 'Edit mode (also ⌘E / the switch)' },
   { keys: 'space', label: 'commands', do: 'shell:palette' },

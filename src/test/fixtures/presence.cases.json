@@ -1,6 +1,6 @@
 {
   "$schema": "./presence.schema.json",
-  "spec": "docs/CRDT-CLIENT-PROTOCOL.md §4.4",
+  "spec": "docs/CRDT-CLIENT-PROTOCOL.md §4.5",
   "notes": "Remote caret shape and cell from a peer's awareness `mode` and its resolved selection (UTF-16 offsets). `text` is the note; `anchor`/`head` are already resolved from the relative positions in `cursor`. A block/underline covers the character at `at` (one space wide when `eol`).",
   "modes": [
     { "value": "normal", "expect": "normal" },

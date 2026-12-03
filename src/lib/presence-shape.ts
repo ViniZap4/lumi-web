@@ -1,5 +1,5 @@
 // Remote caret shape from a peer's awareness state (CRDT client
-// protocol §4.4, shared vectors spec/vectors/crdt/presence.cases.json).
+// protocol §4.5, shared vectors spec/vectors/crdt/presence.cases.json).
 // Pure: no DOM, no CodeMirror; the Mac port is LumiKit `PeerCaretShape`.
 //
 // A peer publishes `mode` beside `user` and `cursor`:

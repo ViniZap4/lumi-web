@@ -1,4 +1,4 @@
-// Collaborator presence in the editor (CRDT client protocol §4.4):
+// Collaborator presence in the editor (CRDT client protocol §4.5):
 // publishes the local selection + editing mode over awareness and draws
 // every peer's selection and mode-shaped caret. Replaces y-codemirror's
 // yRemoteSelections (same DOM class names, so the theme and the caret

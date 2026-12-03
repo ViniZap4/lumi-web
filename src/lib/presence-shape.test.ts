@@ -1,4 +1,4 @@
-// Remote caret shapes (CRDT client protocol §4.4). The cases are the
+// Remote caret shapes (CRDT client protocol §4.5). The cases are the
 // shared vectors spec/vectors/crdt/presence.cases.json (a copy lives in
 // src/test/fixtures so the suite runs without the spec checkout; when
 // the checkout is present both must agree).

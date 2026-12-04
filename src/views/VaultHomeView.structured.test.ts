@@ -140,7 +140,7 @@ describe('VaultHomeView structured notes', () => {
     key(board, 'e');
     expect(target.querySelector('[data-testid="structured-note"]')!.getAttribute('data-mode')).toBe('edit');
     key(board, 'J');
-    await settle();
+    await waitFor(() => fakeServer.text('n1/sync').includes('- [ ] beta\n- [ ] alpha\n'), 'J move synced');
     expect(fakeServer.text('n1/sync')).toContain('- [ ] beta\n- [ ] alpha\n');
     expect(fakeServer.text('n1/sync').endsWith('%%')).toBe(true);
     expect(api.applyNoteDiff).not.toHaveBeenCalled();

@@ -12,6 +12,7 @@
 import { sanitizeVimrc } from './vimrc.ts';
 import { BOOK_OPEN_MODES, type BookOpenMode } from './book-home.ts';
 import { isLanguagePref, type LanguagePref } from './i18n/locale.ts';
+import tv from './i18n/catalog/vim.ts';
 
 export type EditMode = 'live' | 'source';
 export type OpenIn = 'reading' | 'editing';
@@ -208,12 +209,12 @@ export function defaultSettings(): EditorSettings {
 export function validateEscapeSequence(raw: string): { ok: true; value: string } | { ok: false; error: string } {
   const value = raw.trim();
   const chars = Array.from(value);
-  if (chars.length < 2) return { ok: false, error: 'Use at least 2 characters (e.g. jk).' };
-  if (chars.length > 4) return { ok: false, error: 'Use at most 4 characters.' };
-  if (/\s/.test(value)) return { ok: false, error: 'Spaces are not allowed.' };
-  if (value.includes('<')) return { ok: false, error: 'Key notation (<…>) is not allowed here.' };
+  if (chars.length < 2) return { ok: false, error: tv.escape.tooShort };
+  if (chars.length > 4) return { ok: false, error: tv.escape.tooLong };
+  if (/\s/.test(value)) return { ok: false, error: tv.escape.spaces };
+  if (value.includes('<')) return { ok: false, error: tv.escape.notation };
   // Control characters / unpaired surrogates.
-  if (/[\u0000-\u001f\u007f]/.test(value)) return { ok: false, error: 'Only printable characters.' };
+  if (/[\u0000-\u001f\u007f]/.test(value)) return { ok: false, error: tv.escape.printable };
   return { ok: true, value };
 }
 

@@ -5,19 +5,21 @@
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-roles" aria-labelledby="vs-tab-roles">
   {#if s.canManageRoles}
     <div class="invite-bar">
-      <button class="primary" type="button" onclick={s.openCreateRole}>+ New role</button>
+      <button class="primary" type="button" onclick={s.openCreateRole}>{tb.roles.new}</button>
     </div>
   {/if}
 
   {#if s.roleEditorOpen}
     <form class="create-form" onsubmit={s.submitRoleEditor}>
       <label>
-        Role name
+        {tb.roles.name}
         <!-- svelte-ignore a11y_autofocus -->
         <input
           class="input"
@@ -29,7 +31,7 @@
         />
       </label>
       <fieldset class="caps">
-        <legend>Capabilities</legend>
+        <legend>{tb.roles.capabilities}</legend>
         {#each s.capabilityGroups as [group, caps] (group)}
           <div class="cap-group">
             <div class="cap-group-title">{group}</div>
@@ -54,13 +56,13 @@
           {#if s.roleEditorSubmitting}
             …
           {:else if s.editingRoleID == null}
-            Create role
+            {tb.roles.create}
           {:else}
-            Save changes
+            {tb.roles.saveChanges}
           {/if}
         </button>
         <button class="link" type="button" onclick={s.closeRoleEditor} disabled={s.roleEditorSubmitting}>
-          Cancel
+          {tb.common.cancel}
         </button>
       </div>
     </form>
@@ -69,7 +71,7 @@
   {#if s.rowError}<div class="error">{s.rowError}</div>{/if}
 
   {#if vaultMembers.roles.length === 0}
-    <div class="placeholder">No roles defined yet.</div>
+    <div class="placeholder">{tb.roles.none}</div>
   {:else}
     <ul class="rows">
       {#each vaultMembers.roles as r (r.id)}
@@ -77,14 +79,14 @@
           <div class="row-main">
             <div class="name">
               {r.name}
-              {#if r.is_seed}<span class="badge">built-in</span>{/if}
+              {#if r.is_seed}<span class="badge">{tb.roles.builtIn}</span>{/if}
             </div>
             <div class="meta">{capsSummary(r.capabilities)}</div>
           </div>
           <div class="row-actions">
             {#if s.canManageRoles && !r.is_seed}
-              <button class="link" type="button" onclick={() => s.openEditRole(r)}>Edit</button>
-              <button class="link danger" type="button" onclick={() => (s.pendingDeleteRole = r)}>Delete</button>
+              <button class="link" type="button" onclick={() => s.openEditRole(r)}>{tb.roles.edit}</button>
+              <button class="link danger" type="button" onclick={() => (s.pendingDeleteRole = r)}>{tb.roles.delete}</button>
             {/if}
           </div>
         </li>
@@ -93,8 +95,6 @@
   {/if}
 
   {#if !s.canManageRoles}
-    <p class="hint" style="margin-top: 0.7rem; text-align: center;">
-      You don’t have permission to create or edit roles.
-    </p>
+    <p class="hint" style="margin-top: 0.7rem; text-align: center;">{tb.roles.noPermission}</p>
   {/if}
 </div>

@@ -15,6 +15,8 @@
   import { DEFAULT_TEMPLATES_FOLDER, localNow, normalizeTemplateSettings, ruleFileName, TemplateSettingsError, type FolderRule } from '../../lib/ops/template-render.ts';
   import { createExampleTemplates, listTemplates, opMessage, setTemplateConfig, type TemplateEntry } from '../../lib/templates/templates.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
 
@@ -75,28 +77,16 @@
       normalizeTemplateSettings(w.folder, w.rules);
       return null;
     } catch (e) {
-      return e instanceof TemplateSettingsError ? { rule: e.rule, message: pt(e.message) } : { rule: -1, message: String(e) };
+      return e instanceof TemplateSettingsError ? { rule: e.rule, message: reason(e.message) } : { rule: -1, message: String(e) };
     }
   });
 
-  /** pt-BR for the normaliser's / server's English reasons. */
-  function pt(msg: string): string {
+  /** The normaliser's / server's English reasons, in the UI language. */
+  function reason(msg: string): string {
     const m = /^rule (\d+): (.*)$/.exec(msg);
     const what = m ? m[2] : msg;
-    const t: Record<string, string> = {
-      'invalid templates folder': 'pasta de modelos inválida',
-      'at most 50 folder rules': 'no máximo 50 regras',
-      'invalid folder': 'pasta inválida',
-      'duplicate folder': 'pasta repetida',
-      'invalid template path': 'caminho de modelo inválido',
-      'invalid name pattern': 'padrão de nome inválido (até 200 bytes, uma linha)',
-      'a .canvas template makes canvases': 'um modelo .canvas só cria canvas',
-      'a canvas rule needs a .canvas template': 'uma regra de canvas precisa de um modelo .canvas',
-      'kind is note, board or canvas': 'tipo é nota, quadro ou canvas',
-      'only one folder can be the promote target': 'só uma pasta pode receber as tarefas transformadas',
-    };
-    const out = t[what] ?? what;
-    return m ? `Regra ${m[1]}: ${out}` : out;
+    const out = (tb.folders.reasons as Record<string, string>)[what] ?? what;
+    return m ? fmt(tb.folders.rule, { n: m[1], reason: out }) : out;
   }
 
   async function load(): Promise<void> {
@@ -110,7 +100,7 @@
       original = snapshot();
       error = null;
     } catch (e) {
-      error = e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'Não foi possível ler os ajustes do livro.';
+      error = e instanceof ApiError ? (e.body?.message_pt ?? e.message) : tb.common.readError;
     } finally {
       loading = false;
     }
@@ -121,7 +111,7 @@
       templates = (await listTemplates(vid)).templates ?? [];
       tplError = null;
     } catch (e) {
-      tplError = opMessage(e, 'Não foi possível listar os modelos.');
+      tplError = opMessage(e, tb.folders.listError);
     }
   }
   void load();
@@ -142,10 +132,10 @@
       saved = true;
       void loadTemplates();
     } catch (e) {
-      const raw = e instanceof ApiError ? (e.body?.message ?? e.body?.message_pt ?? e.message) : 'Não foi possível salvar.';
+      const raw = e instanceof ApiError ? (e.body?.message ?? e.body?.message_pt ?? e.message) : tb.common.saveError;
       const m = /rule (\d+):/.exec(raw);
       errorRule = m ? Number(m[1]) - 1 : -1;
-      error = e instanceof ApiError && e.status === 422 ? pt(raw.replace(/^.*?(rule \d+: .*)$/, '$1')) : (e instanceof ApiError ? (e.body?.message_pt ?? raw) : raw);
+      error = e instanceof ApiError && e.status === 422 ? reason(raw.replace(/^.*?(rule \d+: .*)$/, '$1')) : (e instanceof ApiError ? (e.body?.message_pt ?? raw) : raw);
     } finally {
       saving = false;
     }
@@ -168,7 +158,7 @@
       await notes.refresh();
       await loadTemplates();
     } catch (e) {
-      tplError = opMessage(e, 'Não foi possível criar os modelos de exemplo.');
+      tplError = opMessage(e, tb.folders.examplesError);
     } finally {
       saving = false;
     }
@@ -176,34 +166,31 @@
 
   const now = localNow();
   const exampleName = (pattern: string) =>
-    ruleFileName(pattern, { title: 'Minha nota', date: now.slice(0, 10), time: now.slice(11), book: vaults.selected?.name ?? '' }) + '.md';
+    ruleFileName(pattern, { title: tb.folders.sampleTitle, date: now.slice(0, 10), time: now.slice(11), book: vaults.selected?.name ?? '' }) + '.md';
   const ruleErr = (i: number) => (local && local.rule === i ? local.message : errorRule === i ? error : null);
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-folders" aria-labelledby="vs-tab-folders" data-testid="folders-settings">
-  <h3>Modelos</h3>
-  <p class="hint">
-    Qualquer nota nesta pasta é um modelo: <kbd>Space n t</kbd> cria uma nota a partir dele, <kbd>Space i t</kbd> insere no cursor.
-    <code>{'{{title}}'}</code>, <code>{'{{date}}'}</code>, <code>{'{{date:DD/MM/YYYY}}'}</code>, <code>{'{{time}}'}</code>, <code>{'{{book}}'}</code>, <code>{'{{folder}}'}</code>, <code>{'{{source}}'}</code>, <code>{'{{task}}'}</code> e <code>{'{{cursor}}'}</code> são trocados.
-  </p>
+  <h3>{tb.folders.templates}</h3>
+  <p class="hint">{@html tb.folders.templatesHint}</p>
   {#if loading}
-    <div class="placeholder">Carregando…</div>
+    <div class="placeholder">{tb.common.loading}</div>
   {:else}
-    {#if !supported}<p class="warn">Este servidor ainda não guarda modelos e regras (lumi-ops 1.4).</p>{/if}
+    {#if !supported}<p class="warn">{tb.folders.unsupported}</p>{/if}
     <fieldset class="tplrow" disabled={!canEdit || saving}>
-      <label><span>Pasta de modelos</span>
-        <input class="ui-input" bind:value={folder} list="lumi-folders" placeholder="Modelos" aria-invalid={local?.rule === -1} data-testid="templates-folder" />
+      <label><span>{tb.folders.templatesFolder}</span>
+        <input class="ui-input" bind:value={folder} list="lumi-folders" placeholder={tb.folders.templatesFolderPlaceholder} aria-invalid={local?.rule === -1} data-testid="templates-folder" />
       </label>
-      <span class="count">{templates.length} {templates.length === 1 ? 'modelo' : 'modelos'}</span>
+      <span class="count">{plural(tb.folders.count, templates.length)}</span>
       {#if !templates.length && canEdit}
-        <button class="ui-btn sm" type="button" onclick={examples} data-testid="folders-examples">Criar modelos de exemplo</button>
+        <button class="ui-btn sm" type="button" onclick={examples} data-testid="folders-examples">{tb.folders.examples}</button>
       {/if}
     </fieldset>
     {#if tplError}<p class="hint warn">{tplError}</p>{/if}
     {#if local?.rule === -1 || errorRule === -1}<p class="error" role="alert">{local?.rule === -1 ? local.message : error}</p>{/if}
 
-    <h3>Regras de pasta</h3>
-    <p class="hint">Toda nota criada numa pasta com regra usa o modelo, o padrão de nome e o tipo dela. A pasta mais longa vence; pasta vazia = o livro todo. A pasta de modelos nunca tem regra.</p>
+    <h3>{tb.folders.rules}</h3>
+    <p class="hint">{tb.folders.rulesHint}</p>
     <datalist id="lumi-folders">{#each folders as f (f)}<option value={f}></option>{/each}</datalist>
     {#if rows.length}
       <ul class="rules">
@@ -211,44 +198,44 @@
           {@const err = ruleErr(i)}
           <li class="rule" class:bad={!!err} data-testid="folder-rule">
             <fieldset disabled={!canEdit || saving}>
-              <label class="a-folder"><span>Pasta</span><input class="ui-input" bind:value={r.folder} list="lumi-folders" placeholder="(livro todo)" aria-label="Pasta da regra {i + 1}" /></label>
-              <label class="a-tpl"><span>Modelo</span>
-                <select class="ui-input" bind:value={r.template} aria-label="Modelo da regra {i + 1}">
-                  <option value="">(nenhum)</option>
-                  {#each templates as t (t.path)}<option value={t.path}>{t.name}{t.kind !== 'markdown' ? ` (${t.kind === 'board' ? 'quadro' : 'canvas'})` : ''}</option>{/each}
+              <label class="a-folder"><span>{tb.folders.folder}</span><input class="ui-input" bind:value={r.folder} list="lumi-folders" placeholder={tb.folders.wholeBook} aria-label={fmt(tb.folders.ruleFolder, { n: i + 1 })} /></label>
+              <label class="a-tpl"><span>{tb.folders.template}</span>
+                <select class="ui-input" bind:value={r.template} aria-label={fmt(tb.folders.ruleTemplate, { n: i + 1 })}>
+                  <option value="">{tb.folders.noTemplate}</option>
+                  {#each templates as t (t.path)}<option value={t.path}>{t.name}{t.kind !== 'markdown' ? ` (${t.kind === 'board' ? tb.folders.kindBoard : tb.folders.kindCanvas})` : ''}</option>{/each}
                   {#if r.template && !templates.some((t) => t.path === r.template)}<option value={r.template}>{r.template}</option>{/if}
                 </select>
               </label>
-              <label class="a-name"><span>Nome do arquivo</span>
-                <input class="ui-input mono" bind:value={r.name} placeholder={'{{title}}'} aria-label="Padrão de nome da regra {i + 1}" />
-                {#if r.name.trim()}<small class="example">ex.: <code>{exampleName(r.name)}</code></small>{/if}
+              <label class="a-name"><span>{tb.folders.fileName}</span>
+                <input class="ui-input mono" bind:value={r.name} placeholder={'{{title}}'} aria-label={fmt(tb.folders.ruleName, { n: i + 1 })} />
+                {#if r.name.trim()}<small class="example">{tb.folders.example} <code>{exampleName(r.name)}</code></small>{/if}
               </label>
-              <label class="a-kind"><span>Tipo</span>
-                <select class="ui-input" bind:value={r.kind} aria-label="Tipo da regra {i + 1}">
-                  <option value="">(do modelo)</option>
-                  <option value="note">nota</option>
-                  <option value="board">quadro</option>
-                  <option value="canvas">canvas</option>
+              <label class="a-kind"><span>{tb.folders.kind}</span>
+                <select class="ui-input" bind:value={r.kind} aria-label={fmt(tb.folders.ruleKind, { n: i + 1 })}>
+                  <option value="">{tb.folders.fromTemplate}</option>
+                  <option value="note">{tb.folders.note}</option>
+                  <option value="board">{tb.folders.kindBoard}</option>
+                  <option value="canvas">{tb.folders.kindCanvas}</option>
                 </select>
               </label>
-              <label class="chk a-promote" title="Destino padrão de “Transformar em nota”"><input type="checkbox" checked={r.promote} onchange={() => setPromote(i)} /> tarefas viram nota aqui</label>
-              <button class="ui-btn ghost sm icon a-del" type="button" onclick={() => remove(i)} aria-label="Remover regra {i + 1}" title="Remover">×</button>
+              <label class="chk a-promote" title={tb.folders.promoteTitle}><input type="checkbox" checked={r.promote} onchange={() => setPromote(i)} /> {tb.folders.promote}</label>
+              <button class="ui-btn ghost sm icon a-del" type="button" onclick={() => remove(i)} aria-label={fmt(tb.folders.removeRule, { n: i + 1 })} title={tb.folders.remove}>×</button>
             </fieldset>
             {#if err}<p class="error" role="alert">{err}</p>{/if}
           </li>
         {/each}
       </ul>
     {:else}
-      <p class="hint">Nenhuma regra: as notas são criadas como você digitou.</p>
+      <p class="hint">{tb.folders.none}</p>
     {/if}
     {#if canEdit}
       <div class="row-actions">
-        <button class="ui-btn sm" type="button" onclick={add} disabled={rows.length >= 50 || saving} data-testid="folders-add">+ Regra</button>
-        <button class="ui-btn primary sm" type="button" onclick={save} disabled={!dirty || !!local || saving} data-testid="folders-save">{saving ? 'Salvando…' : 'Salvar'}</button>
-        {#if saved && !dirty}<span class="ok">Salvo.</span>{/if}
+        <button class="ui-btn sm" type="button" onclick={add} disabled={rows.length >= 50 || saving} data-testid="folders-add">{tb.folders.addRule}</button>
+        <button class="ui-btn primary sm" type="button" onclick={save} disabled={!dirty || !!local || saving} data-testid="folders-save">{saving ? tb.common.saving : tb.common.save}</button>
+        {#if saved && !dirty}<span class="ok">{tb.common.saved}</span>{/if}
       </div>
     {:else}
-      <p class="hint">Só administradores do livro mudam estes ajustes.</p>
+      <p class="hint">{tb.common.adminsOnly}</p>
     {/if}
     {#if error && errorRule == null}<div class="error" role="alert">{error}</div>{/if}
   {/if}
@@ -283,7 +270,8 @@
   .example { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
   .mono { font-family: var(--font-mono); }
   .row-actions { display: flex; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
-  code { font-family: var(--font-mono); font-size: 0.9em; }
+  /* :global: copy rendered with {@html} holds <code> too. */
+  .body :global(code) { font-family: var(--font-mono); font-size: 0.9em; }
   @media (max-width: 720px) {
     .rule fieldset { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'folder tpl del' 'kind kind kind' 'name name name' 'promote promote promote'; }
     .a-promote { padding-top: 0; }

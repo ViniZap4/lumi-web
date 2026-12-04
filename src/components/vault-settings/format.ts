@@ -1,6 +1,18 @@
-// Formatting and error text for the book settings modal.
+// Formatting and error text for the book settings modal (copy in the
+// `bookSettings` catalog).
 
 import { ApiError, type FederationInvite, type Invite } from '../../lib/types.ts';
+import tb from '../../lib/i18n/catalog/bookSettings.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
+import { errorMessage } from '../../lib/error-message.ts';
+
+/** Invite states: the wire-ish key doubles as a CSS class (`state-<key>`); show `inviteStateText`. */
+export type InviteState = keyof typeof tb.inviteState;
+
+/** The localized label of an invite state. */
+export function inviteStateText(state: InviteState): string {
+  return tb.inviteState[state];
+}
 
 export function defaultExpiresAtInputValue(): string {
   // 7 days from now, formatted for <input type="datetime-local">
@@ -13,58 +25,58 @@ export function defaultExpiresAtInputValue(): string {
 export function memberErrorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === 'owner_protected') {
-      return 'The vault owner can’t be removed or demoted below Admin. Transfer ownership first.';
+      return tb.errors.ownerProtected;
     }
-    return e.detail ?? e.code;
+    return errorMessage(e);
   }
-  return (e as Error).message;
+  return errorMessage(e);
 }
 
 export function transferErrorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 403) return 'Only the vault owner can transfer ownership.';
+    if (e.status === 403) return tb.errors.transferOwnerOnly;
     switch (e.code) {
       case 'user_id_required':
-        return 'Pick a member to transfer ownership to.';
+        return tb.errors.pickMember;
       case 'validation':
-        return 'That user isn’t a member of this vault.';
+        return tb.errors.notMember;
       default:
-        return e.detail ?? e.code;
+        return errorMessage(e);
     }
   }
-  return (e as Error).message;
+  return errorMessage(e);
 }
 
 export function copyErrorText(e: unknown, recipient: string): string {
   if (e instanceof ApiError) {
     switch (e.code) {
       case 'recipient_not_found':
-        return `No user named “@${recipient}” on this server.`;
+        return fmt(tb.errors.recipientNotFound, { name: recipient });
       case 'recipient_username_required':
-        return 'Enter the recipient’s username.';
+        return tb.errors.recipientRequired;
       case 'capability_missing':
-        return 'You don’t have permission to export this vault.';
+        return tb.errors.noExport;
       default:
-        return e.detail ?? e.code;
+        return errorMessage(e);
     }
   }
-  return (e as Error).message;
+  return errorMessage(e);
 }
 
 export function fedErrorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === 'capability_missing' || e.code === 'forbidden') {
-      return 'You don’t have permission for that action.';
+      return tb.errors.forbidden;
     }
     if (e.code === 'conflict') {
-      return 'That federation link was already revoked.';
+      return tb.errors.fedRevoked;
     }
-    return e.detail ?? e.code;
+    return errorMessage(e);
   }
-  return (e as Error).message;
+  return errorMessage(e);
 }
 
-export function fedInviteStateLabel(i: FederationInvite): string {
+export function fedInviteStateLabel(i: FederationInvite): InviteState {
   if (i.revoked) return 'revoked';
   if (i.used) return 'used';
   if (i.expires_at && new Date(i.expires_at).getTime() <= Date.now()) return 'expired';
@@ -86,7 +98,7 @@ export function isInviteActive(i: Invite): boolean {
   return new Date(i.expires_at).getTime() > Date.now();
 }
 
-export function inviteStateLabel(i: Invite): string {
+export function inviteStateLabel(i: Invite): InviteState {
   if (i.revoked_at) return 'revoked';
   if (i.use_count >= i.max_uses) return 'exhausted';
   if (new Date(i.expires_at).getTime() <= Date.now()) return 'expired';
@@ -94,8 +106,8 @@ export function inviteStateLabel(i: Invite): string {
 }
 
 export function capsSummary(caps: string[]): string {
-  if (caps.length === 0) return 'no permissions';
-  if (caps.includes('*')) return 'every permission';
+  if (caps.length === 0) return tb.caps.none;
+  if (caps.includes('*')) return tb.caps.all;
   if (caps.length === 1) return caps[0];
-  return `${caps.length} permissions`;
+  return fmt(tb.caps.many, { n: caps.length });
 }

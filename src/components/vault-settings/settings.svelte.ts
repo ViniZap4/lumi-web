@@ -11,6 +11,8 @@ import { federation, validateMemberKey } from '../../lib/federation.svelte.ts';
 import { publishScope } from '../../lib/publish.ts';
 import { ApiError, type Federation, type FederationInvite, type FederatedMember, type Invite, type RemoteMember, type RemoteRole } from '../../lib/types.ts';
 import { CAPABILITY_CATALOGUE, hasCapability } from '../../lib/capabilities.ts';
+import tb from '../../lib/i18n/catalog/bookSettings.ts';
+import { errorMessage } from '../../lib/error-message.ts';
 import { defaultExpiresAtInputValue, memberErrorText, transferErrorText, copyErrorText, fedErrorText } from './format.ts';
 
 export class VaultSettingsController {
@@ -62,14 +64,15 @@ export class VaultSettingsController {
   roleEditorSubmitting = $state(false);
   roleEditorError = $state<string | null>(null);
 
-  // Group catalogue entries for the editor UI.
-  readonly capabilityGroups = (() => {
+  // Group catalogue entries for the editor UI (a getter: group names
+  // follow the active language).
+  get capabilityGroups(): Array<[string, typeof CAPABILITY_CATALOGUE]> {
     const groups: Record<string, typeof CAPABILITY_CATALOGUE> = {};
     for (const c of CAPABILITY_CATALOGUE) {
       (groups[c.group] ||= []).push(c);
     }
     return Object.entries(groups);
-  })();
+  }
 
   // ---- federation state (v3 F-phases) ----
   fedRowError = $state<string | null>(null);
@@ -170,7 +173,7 @@ export class VaultSettingsController {
     this.transferError = null;
     const target = this.transferCandidates.find((m) => m.user_id === this.transferTargetID);
     if (!target) {
-      this.transferError = 'Pick a member to transfer ownership to.';
+      this.transferError = tb.errors.pickMember;
       return;
     }
     this.pendingTransfer = target;
@@ -200,7 +203,7 @@ export class VaultSettingsController {
     if (this.copySubmitting || !vaults.selectedID) return;
     const recipient = this.copyUsername.trim();
     if (!recipient) {
-      this.copyError = 'Enter the recipient’s username.';
+      this.copyError = tb.errors.recipientRequired;
       return;
     }
     this.copySubmitting = true;
@@ -238,7 +241,7 @@ export class VaultSettingsController {
     if (!this.inviteRoleID) return;
     const expIso = new Date(this.inviteExpiresAt).toISOString();
     if (Number.isNaN(new Date(this.inviteExpiresAt).getTime())) {
-      this.inviteError = 'Expiry date is invalid.';
+      this.inviteError = tb.common.invalidExpiry;
       return;
     }
     this.inviteSubmitting = true;
@@ -254,7 +257,7 @@ export class VaultSettingsController {
       this.lastCreatedURL = created.url;
       this.closeCreateForm();
     } catch (e) {
-      this.inviteError = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      this.inviteError = errorMessage(e);
     } finally {
       this.inviteSubmitting = false;
     }
@@ -275,7 +278,7 @@ export class VaultSettingsController {
     try {
       await vaultMembers.revokeInvite(invite.token);
     } catch (e) {
-      this.rowError = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      this.rowError = errorMessage(e);
     }
   };
 
@@ -307,7 +310,7 @@ export class VaultSettingsController {
     if (this.fedInviteExpiresAt) {
       const t = new Date(this.fedInviteExpiresAt).getTime();
       if (Number.isNaN(t)) {
-        this.fedInviteError = 'Expiry date is invalid.';
+        this.fedInviteError = tb.common.invalidExpiry;
         return;
       }
       expIso = new Date(this.fedInviteExpiresAt).toISOString();
@@ -315,11 +318,11 @@ export class VaultSettingsController {
     const publishing = this.fedInviteMode === 'mirror' && this.fedPublish;
     const scope = publishing ? publishScope(this.fedPublishScope, this.fedPublishFolder) : null;
     if (publishing && scope == null) {
-      this.fedInviteError = 'Informe a pasta a publicar.';
+      this.fedInviteError = tb.errors.publishFolder;
       return;
     }
     if (publishing && !this.fedPublishConsent) {
-      this.fedInviteError = 'Confirme que entende que as notas ficarão públicas.';
+      this.fedInviteError = tb.errors.publishConsent;
       return;
     }
     this.fedInviteSubmitting = true;
@@ -460,7 +463,7 @@ export class VaultSettingsController {
     if (this.roleEditorSubmitting) return;
     const name = this.roleEditorName.trim();
     if (!name) {
-      this.roleEditorError = 'Role name is required.';
+      this.roleEditorError = tb.errors.roleName;
       return;
     }
     const caps = Array.from(this.roleEditorCaps).sort();
@@ -476,7 +479,7 @@ export class VaultSettingsController {
       }
       this.closeRoleEditor();
     } catch (e) {
-      this.roleEditorError = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      this.roleEditorError = errorMessage(e);
     } finally {
       this.roleEditorSubmitting = false;
     }
@@ -489,7 +492,7 @@ export class VaultSettingsController {
       await vaultMembers.deleteRole(this.pendingDeleteRole.id);
       this.pendingDeleteRole = null;
     } catch (e) {
-      this.rowError = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      this.rowError = errorMessage(e);
     }
   };
 }

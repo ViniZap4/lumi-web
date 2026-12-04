@@ -23,59 +23,13 @@
   // IA e agentes loads on first view (SPEC-AI §11: AI unused, nothing loads).
   const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
   import { DeviceStorage } from './settings/storage.svelte.ts';
+  import t from '../lib/i18n/catalog/settings.ts';
+  import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
 
-  const SECTIONS: Array<{ id: SettingsSection; label: string; hint: string }> = [
-    { id: 'editor', label: 'Editor', hint: 'Editing mode, layout, fonts' },
-    { id: 'vim', label: 'Vim', hint: 'Escape keys, mappings, .vimrc' },
-    { id: 'appearance', label: 'Appearance', hint: 'Theme, legend' },
-    { id: 'keys', label: 'Keys', hint: 'Keymap reference' },
-    { id: 'storage', label: 'Offline & storage', hint: 'Local copies, conflicts' },
-    { id: 'account', label: 'Account', hint: 'Servers and sign-in' },
-    { id: 'ai', label: 'IA e agentes', hint: 'Tokens, consentimentos' },
-    { id: 'general', label: 'Geral', hint: 'Ao abrir o lumi, ao abrir um livro' },
-  ];
+  const SECTION_IDS: SettingsSection[] = ['editor', 'vim', 'appearance', 'keys', 'storage', 'account', 'ai', 'general'];
+  const SECTIONS = $derived(SECTION_IDS.map((id) => ({ id, label: t.sections[id].label, hint: t.sections[id].hint })));
 
-  /** Searchable rows: id → [section, title + keywords]. */
-  const INDEX: Record<string, [SettingsSection, string]> = {
-    onLaunch: ['general', 'ao abrir o lumi inicio início home launch startup start abertura última nota'],
-    onBookOpen: ['general', 'ao abrir um livro book open raiz root pasta folder última nota last note navegação explorer restaurar restore'],
-    language: ['general', 'idioma language língua lingua português portugues english inglês ingles automático automatic locale'],
-    editMode: ['editor', 'editing mode live preview source markdown'],
-    previewSplit: ['editor', 'preview beside source split side by side rendered result pane'],
-    linkFormat: ['editor', 'formato dos links link format markdown wikilink obsidian caminho explícito'],
-    reminders: ['editor', 'lembretes reminders notificações notifications alarme alarm agenda calendário'],
-    linkFavicons: ['editor', 'ícones sites favicon favicons links externos globo icons'],
-    openIn: ['editor', 'opening a note shows reading view editor open'],
-    readable: ['editor', 'readable line length width column'],
-    wrap: ['editor', 'wrap long lines wrapping'],
-    gutter: ['editor', 'line numbers relative gutter number'],
-    fontSize: ['editor', 'font size text zoom'],
-    tabSize: ['editor', 'tab size indent tabstop'],
-    prose: ['editor', 'prose font typeface serif sans mono reading'],
-    readingWidth: ['editor', 'reading width largura de leitura measure column narrow medium wide full space'],
-    suggest: ['editor', 'sugestões suggestions autocomplete intellisense completion popup tags links callouts source live palavras words snippets fechar marcações closers'],
-    density: ['editor', 'density densidade compact comfortable rows explorer list space'],
-    vimOn: ['vim', 'vim keybindings mode modal'],
-    escape: ['vim', 'escape sequences jj jk kj ff insert esc'],
-    timeout: ['vim', 'escape timeout delay ms'],
-    mappings: ['vim', 'mappings map noremap keys remap'],
-    vimrc: ['vim', 'vimrc .vimrc config leader mapleader set map nnoremap'],
-    themeMode: ['appearance', 'theme mode dark light auto system colour color'],
-    themes: ['appearance', 'theme dark light tokyo catppuccin dracula obsidian palette'],
-    legend: ['appearance', 'command legend bottom bar hints which-key keys'],
-    divider: ['appearance', 'divisor divider horizontal rule hr line linha gradient gradiente personalização de tema ornament'],
-    motion: ['appearance', 'reduce motion animation transitions accessibility vestibular'],
-    keymap: ['keys', 'keymap shortcuts keys reference yazi help'],
-    keysLegend: ['keys', 'command legend bottom bar hints which-key'],
-    paneNav: ['keys', 'panes ctrl-h ctrl-j ctrl-k ctrl-l ctrl-w window split navigate focus tmux'],
-    previewCursor: ['keys', 'split preview cursor line return editor sync'],
-    hoverPreview: ['keys', 'hover link preview card popup K peek'],
-    storage: ['storage', 'offline storage quota space persist local copies indexeddb'],
-    conflicts: ['storage', 'conflict copies export download discard'],
-    accounts: ['account', 'account sign in servers logout sair entrar'],
-    aiTokens: ['ai', 'ia ai agentes agents tokens lpk claude code mcp revogar revoke'],
-    aiConsents: ['ai', 'ia ai consentimentos consent lgpd apagar erase exportar export provedor provider'],
-  };
 
   let section = $state<SettingsSection>(untrack(() => uiState.settings) ?? 'editor');
   let query = $state('');
@@ -113,7 +67,7 @@
       e.preventDefault();
       searchEl?.focus();
     } else if (/^[1-8]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
-      section = SECTIONS[Number(e.key) - 1].id;
+      section = SECTION_IDS[Number(e.key) - 1];
       query = '';
     }
     // Keep shell keys (j/k/a/d…) from reaching the book view underneath.
@@ -133,12 +87,12 @@
   const storage = new DeviceStorage();
 </script>
 
-<div class="settings" role="dialog" aria-modal="true" aria-label="Settings" data-testid="settings-view">
+<div class="settings" role="dialog" aria-modal="true" aria-label={t.view.title} data-testid="settings-view">
   <aside class="nav">
     <div class="nav-head">
-      <button class="ui-btn ghost sm back" type="button" onclick={close} aria-label="Close settings">
+      <button class="ui-btn ghost sm back" type="button" onclick={close} aria-label={t.view.close}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Settings
+        {t.view.title}
       </button>
       <kbd class="esc">Esc</kbd>
     </div>
@@ -148,13 +102,13 @@
         bind:this={searchEl}
         class="search-input"
         type="search"
-        placeholder="Search settings"
-        aria-label="Search settings"
+        placeholder={t.view.search}
+        aria-label={t.view.search}
         bind:value={query}
       />
       <kbd>/</kbd>
     </div>
-    <nav class="sections" aria-label="Settings sections">
+    <nav class="sections" aria-label={t.view.sectionsNav}>
       {#each SECTIONS as sec, i (sec.id)}
         <button
           type="button"
@@ -174,7 +128,7 @@
   <main class="body">
     <div class="inner">
       {#if noResults}
-        <p class="empty">No settings match “{query}”.</p>
+        <p class="empty">{fmt(t.view.noResults, { query })}</p>
       {/if}
 
       {#if sectionVisible('general')}

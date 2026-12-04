@@ -3,6 +3,8 @@
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s, onkey }: { s: VaultSettingsController; onkey: (e: KeyboardEvent) => void } = $props();
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 </script>
 
 {#if s.pendingDeleteRole}
@@ -20,15 +22,11 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={onkey}
   >
-    <h2>Delete role “{s.pendingDeleteRole.name}”?</h2>
-    <p class="hint">
-      Members assigned to this role will need to be reassigned
-      first; the server refuses the delete otherwise. Built-in
-      roles can’t be deleted at all.
-    </p>
+    <h2>{fmt(tb.confirms.deleteRole, { name: s.pendingDeleteRole.name })}</h2>
+    <p class="hint">{tb.confirms.deleteRoleHint}</p>
     <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmDeleteRole}>Delete</button>
-      <button class="link" type="button" onclick={() => (s.pendingDeleteRole = null)}>Cancel</button>
+      <button class="primary danger" type="button" onclick={s.confirmDeleteRole}>{tb.confirms.delete}</button>
+      <button class="link" type="button" onclick={() => (s.pendingDeleteRole = null)}>{tb.common.cancel}</button>
     </div>
   </div>
 </div>
@@ -49,25 +47,21 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={onkey}
   >
-    <h2>Transfer ownership to {s.pendingTransfer.display_name || s.pendingTransfer.username}?</h2>
-    <p class="hint">
-      @{s.pendingTransfer.username} becomes the vault’s protected
-      owner — they can’t be removed or demoted, and only they can
-      transfer ownership after this. You keep your current role.
-    </p>
+    <h2>{fmt(tb.confirms.transferTitle, { name: s.pendingTransfer.display_name || s.pendingTransfer.username })}</h2>
+    <p class="hint">{fmt(tb.confirms.transferHint, { user: s.pendingTransfer.username })}</p>
     <div class="form-actions">
       <button
         class="primary danger"
         type="button"
         disabled={s.transferSubmitting}
         onclick={s.confirmTransfer}
-      >{s.transferSubmitting ? '…' : 'Transfer ownership'}</button>
+      >{s.transferSubmitting ? '…' : tb.confirms.transfer}</button>
       <button
         class="link"
         type="button"
         disabled={s.transferSubmitting}
         onclick={() => (s.pendingTransfer = null)}
-      >Cancel</button>
+      >{tb.common.cancel}</button>
     </div>
   </div>
 </div>
@@ -88,27 +82,21 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={onkey}
   >
-    <h2>Revoke federation with {s.pendingRevokeFederation.peer_url}?</h2>
-    <p class="hint">
-      Syncing stops, and this vault will no longer send updates to
-      that server. Be aware: <strong>the other server keeps the
-      copy of the vault it already has</strong> — it was trusted
-      with plaintext, and revoking the link can’t reach into
-      another operator’s infrastructure to delete it.
-    </p>
+    <h2>{fmt(tb.confirms.revokeFedTitle, { url: s.pendingRevokeFederation.peer_url })}</h2>
+    <p class="hint">{@html tb.confirms.revokeFedHint}</p>
     <div class="form-actions">
       <button
         class="primary danger"
         type="button"
         disabled={s.fedRevokeSubmitting}
         onclick={s.confirmRevokeFederation}
-      >{s.fedRevokeSubmitting ? '…' : 'Revoke federation'}</button>
+      >{s.fedRevokeSubmitting ? '…' : tb.confirms.revokeFed}</button>
       <button
         class="link"
         type="button"
         disabled={s.fedRevokeSubmitting}
         onclick={() => (s.pendingRevokeFederation = null)}
-      >Cancel</button>
+      >{tb.common.cancel}</button>
     </div>
   </div>
 </div>
@@ -129,14 +117,11 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={onkey}
   >
-    <h2>Remove {s.pendingRemoveFedMember.member_key}?</h2>
-    <p class="hint">
-      The revocation is authored here and propagated to follower
-      servers; they’ll lose access once their server applies it.
-    </p>
+    <h2>{fmt(tb.confirms.removeTitle, { name: s.pendingRemoveFedMember.member_key })}</h2>
+    <p class="hint">{tb.confirms.removeFedHint}</p>
     <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmRemoveFedMember}>Remove</button>
-      <button class="link" type="button" onclick={() => (s.pendingRemoveFedMember = null)}>Cancel</button>
+      <button class="primary danger" type="button" onclick={s.confirmRemoveFedMember}>{tb.common.remove}</button>
+      <button class="link" type="button" onclick={() => (s.pendingRemoveFedMember = null)}>{tb.common.cancel}</button>
     </div>
   </div>
 </div>
@@ -157,14 +142,11 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={onkey}
   >
-    <h2>Remove {s.pendingRemove.display_name || s.pendingRemove.username}?</h2>
-    <p class="hint">
-      They’ll lose access to this vault immediately. Their notes
-      remain (they were never the only owner of CRDT updates).
-    </p>
+    <h2>{fmt(tb.confirms.removeTitle, { name: s.pendingRemove.display_name || s.pendingRemove.username })}</h2>
+    <p class="hint">{tb.confirms.removeHint}</p>
     <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmRemove}>Remove</button>
-      <button class="link" type="button" onclick={() => (s.pendingRemove = null)}>Cancel</button>
+      <button class="primary danger" type="button" onclick={s.confirmRemove}>{tb.common.remove}</button>
+      <button class="link" type="button" onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
     </div>
   </div>
 </div>

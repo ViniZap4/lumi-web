@@ -33,20 +33,20 @@ describe('format helpers', () => {
   });
 
   it('error text is friendly for the known codes', () => {
-    expect(memberErrorText(new ApiError(409, { error: 'owner_protected' }))).toMatch(/Transfer ownership first/);
-    expect(transferErrorText(new ApiError(403, { error: 'forbidden' }))).toBe('Only the vault owner can transfer ownership.');
-    expect(copyErrorText(new ApiError(404, { error: 'recipient_not_found' }), 'bo')).toBe('No user named “@bo” on this server.');
-    expect(fedErrorText(new ApiError(409, { error: 'conflict' }))).toBe('That federation link was already revoked.');
+    expect(memberErrorText(new ApiError(409, { error: 'owner_protected' }))).toMatch(/Transfira a propriedade antes/);
+    expect(transferErrorText(new ApiError(403, { error: 'forbidden' }))).toBe('Só o dono do livro pode transferir a propriedade.');
+    expect(copyErrorText(new ApiError(404, { error: 'recipient_not_found' }), 'bo')).toBe('Nenhum usuário “@bo” neste servidor.');
+    expect(fedErrorText(new ApiError(409, { error: 'conflict' }))).toBe('Esse vínculo de federação já foi revogado.');
     expect(fedErrorText(new Error('net'))).toBe('net');
   });
 
   it('dates, caps and the default expiry', () => {
     expect(fmtDate('2026-11-26T10:20:30Z')).toBe('2026-11-26 10:20');
     expect(fmtDate(null)).toBe('—');
-    expect(capsSummary([])).toBe('no permissions');
-    expect(capsSummary(['*'])).toBe('every permission');
+    expect(capsSummary([])).toBe('nenhuma permissão');
+    expect(capsSummary(['*'])).toBe('todas as permissões');
     expect(capsSummary(['note.read'])).toBe('note.read');
-    expect(capsSummary(['a', 'b'])).toBe('2 permissions');
+    expect(capsSummary(['a', 'b'])).toBe('2 permissões');
     expect(defaultExpiresAtInputValue()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
   });
 });

@@ -12,6 +12,8 @@
   import { CONSENT_LABEL, SCOPE_LABEL, levelOf, providerLabel, runtimeLabel, type AIScope } from '../../lib/ai/api.ts';
   import type { AIInbox } from '../../lib/ai/inbox.svelte.ts';
   import type { ShowRow } from './form.ts';
+  import ta from '../../lib/i18n/catalog/ai.ts';
+  import { fmt, formatDate } from '../../lib/i18n/core.svelte.ts';
 
   interface Props { show: ShowRow; settings?: AISettings }
   const { show, settings }: Props = $props();
@@ -22,7 +24,7 @@
     ai.accountKey ? books.list.filter((b) => books.accountKeyOf(b) === ai.accountKey) : [],
   );
   const bookName = (vid: string | null): string =>
-    vid == null ? 'Todos os meus livros' : books.bookForVault(vid)?.name ?? vid.slice(0, 8);
+    vid == null ? ta.settings.allMyBooks : books.bookForVault(vid)?.name ?? vid.slice(0, 8);
 
   // Activity seen this session — only when the AI layer is already awake.
   let inbox = $state<AIInbox | null>(null);
@@ -36,32 +38,22 @@
   });
 
   const LEVELS: AIScope[] = ['read', 'write', 'destructive'];
-  const LEVEL_DESC: Record<AIScope, string> = {
-    read: 'Ler, buscar e resumir notas.',
-    write: 'Também criar e editar notas.',
-    destructive: 'Também apagar e mover. Sempre pede sua aprovação aqui ou no app.',
-  };
-  const fmt = (iso: string | null | undefined): string => {
+  const fmtDay = (iso: string | null | undefined): string => {
     if (!iso) return '—';
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+    return formatDate(iso, { day: '2-digit', month: 'short', year: 'numeric' }) || '—';
   };
-  const tokenBooks = (b: '*' | string[]): string => (b === '*' ? 'todos os livros' : b.map((v) => bookName(v)).join(', ') || '—');
+  const tokenBooks = (b: '*' | string[]): string => (b === '*' ? ta.settings.allBooks : b.map((v) => bookName(v)).join(', ') || '—');
 </script>
 
 <section class="group ai" aria-labelledby="sec-ai" data-testid="ai-settings">
-  <h2 id="sec-ai">IA e agentes</h2>
-  <p class="row-desc lead">
-    O lumi não roda IA no navegador e nunca guarda chaves de modelos. Um agente (o seu Claude Code, pelo
-    <code>lumi mcp</code>) age como você, com um token que só lê ou escreve o que você permitir. Apagar ou mover
-    conteúdo sempre pede sua aprovação.
-  </p>
+  <h2 id="sec-ai">{ta.settings.title}</h2>
+  <p class="row-desc lead">{@html ta.settings.lead}</p>
 
   {#if usable.length > 1}
     <div class="row">
-      <div class="row-text"><span class="row-title">Conta</span></div>
+      <div class="row-text"><span class="row-title">{ta.settings.account}</span></div>
       <span class="row-ctl">
-        <select class="ui-input" aria-label="Conta" value={ai.accountKey ?? ''} onchange={(e) => void ai.open(e.currentTarget.value || null)}>
+        <select class="ui-input" aria-label={ta.settings.account} value={ai.accountKey ?? ''} onchange={(e) => void ai.open(e.currentTarget.value || null)}>
           {#each usable as a (a.key)}
             <option value={a.key}>{a.username} @ {serverLabel(a.server_url)}</option>
           {/each}
@@ -71,49 +63,46 @@
   {/if}
 
   {#if !ai.accountKey}
-    <p class="empty">Entre numa conta para gerenciar tokens de IA.</p>
+    <p class="empty">{ta.settings.signIn}</p>
   {:else if ai.loading}
-    <p class="empty">Carregando…</p>
+    <p class="empty">{ta.settings.loading}</p>
   {:else if ai.unavailable}
-    <p class="empty" data-testid="ai-unavailable">Este servidor ainda não tem a camada de IA.</p>
+    <p class="empty" data-testid="ai-unavailable">{ta.settings.unavailable}</p>
   {:else}
     {#if ai.error}<p class="err" role="alert">{ai.error}</p>{/if}
 
     {#if show('aiTokens')}
-      <h3>Tokens de agente</h3>
+      <h3>{ta.settings.tokens}</h3>
 
       {#if ai.minted}
         <div class="minted" data-testid="ai-minted" role="status">
-          <p class="row-title">Token criado: “{ai.minted.agent_token.name}”</p>
-          <p class="row-desc">Copie agora: ele <strong>não aparece de novo</strong>. Guarde-o só no seu computador.</p>
+          <p class="row-title">{fmt(ta.settings.minted, { name: ai.minted.agent_token.name })}</p>
+          <p class="row-desc">{@html ta.settings.copyNow}</p>
           <div class="secret">
             <code data-testid="ai-minted-token">{ai.minted.token}</code>
-            <button class="ui-btn sm" type="button" onclick={() => void ai.copyToken()}>{ai.copied ? 'Copiado' : 'Copiar'}</button>
+            <button class="ui-btn sm" type="button" onclick={() => void ai.copyToken()}>{ai.copied ? ta.settings.copied : ta.settings.copy}</button>
           </div>
-          <p class="row-desc">No terminal, ligue o lumi ao Claude Code e informe o token:</p>
+          <p class="row-desc">{ta.settings.terminal}</p>
           <pre><code>{MCP_ADD_CMD}
 {MCP_TOKEN_CMD}</code></pre>
-          <div class="actions"><button class="ui-btn sm" type="button" onclick={() => ai.dismissMinted()}>Já copiei</button></div>
+          <div class="actions"><button class="ui-btn sm" type="button" onclick={() => ai.dismissMinted()}>{ta.settings.dismissMinted}</button></div>
         </div>
       {/if}
 
       {#if ai.consentAsk}
         <div class="consent" role="group" aria-labelledby="ai-consent-title" data-testid="ai-consent-ask">
-          <p class="row-title" id="ai-consent-title">{ai.consentAsk.vaults.length === 1 && ai.consentAsk.vaults[0] != null ? 'Usar IA neste livro?' : 'Usar IA nestes livros?'}</p>
-          <p class="row-desc">
-            O conteúdo das notas que a IA ler vai para {providerLabel(ai.consentAsk.provider)}. Você pode mudar isso a
-            qualquer momento em Ajustes → IA.
-          </p>
+          <p class="row-title" id="ai-consent-title">{ai.consentAsk.vaults.length === 1 && ai.consentAsk.vaults[0] != null ? ta.settings.askOne : ta.settings.askMany}</p>
+          <p class="row-desc">{fmt(ta.settings.askDesc, { provider: providerLabel(ai.consentAsk.provider) })}</p>
           <div class="actions">
-            <button class="ui-btn sm" type="button" onclick={() => void ai.answerConsent('always')}>Sempre neste livro</button>
-            <button class="ui-btn sm" type="button" onclick={() => void ai.answerConsent('once')}>Só desta vez</button>
-            <button class="ui-btn sm ghost" type="button" onclick={() => void ai.answerConsent('never')}>Não</button>
+            <button class="ui-btn sm" type="button" onclick={() => void ai.answerConsent('always')}>{ta.settings.alwaysHere}</button>
+            <button class="ui-btn sm" type="button" onclick={() => void ai.answerConsent('once')}>{ta.settings.onceOnly}</button>
+            <button class="ui-btn sm ghost" type="button" onclick={() => void ai.answerConsent('never')}>{ta.settings.no}</button>
           </div>
         </div>
       {/if}
 
       {#if ai.tokens.length === 0}
-        <p class="empty">Nenhum token ainda.</p>
+        <p class="empty">{ta.settings.noTokens}</p>
       {:else}
         <ul class="list" data-testid="ai-tokens">
           {#each ai.tokens as t (t.id)}
@@ -122,18 +111,18 @@
                 <span class="row-title">{t.name} <span class="badge">{SCOPE_LABEL[levelOf(t.scope)]}</span></span>
                 <span class="row-desc">
                   <code>{t.prefix}…</code> · {runtimeLabel(t.runtime)} · {tokenBooks(t.books)}
-                  · {t.active ? `vale até ${fmt(t.expires_at)}` : t.revoked_at ? 'revogado' : 'vencido'}
-                  {#if t.last_used_at} · usado em {fmt(t.last_used_at)}{/if}
+                  · {t.active ? fmt(ta.settings.validUntil, { date: fmtDay(t.expires_at) }) : t.revoked_at ? ta.settings.revoked : ta.settings.expired}
+                  {#if t.last_used_at} · {fmt(ta.settings.usedOn, { date: fmtDay(t.last_used_at) })}{/if}
                 </span>
               </span>
               {#if t.active}
                 {#if ai.confirmRevoke === t.id}
                   <span class="row-ctl">
-                    <button class="ui-btn sm danger" type="button" onclick={() => void ai.revoke(t.id)}>Revogar agora</button>
-                    <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmRevoke = null)}>Cancelar</button>
+                    <button class="ui-btn sm danger" type="button" onclick={() => void ai.revoke(t.id)}>{ta.settings.revokeNow}</button>
+                    <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmRevoke = null)}>{ta.settings.cancel}</button>
                   </span>
                 {:else}
-                  <button class="ui-btn sm" type="button" onclick={() => (ai.confirmRevoke = t.id)}>Revogar</button>
+                  <button class="ui-btn sm" type="button" onclick={() => (ai.confirmRevoke = t.id)}>{ta.settings.revoke}</button>
                 {/if}
               {/if}
             </li>
@@ -142,83 +131,83 @@
       {/if}
 
       <form class="mint" onsubmit={(e) => { e.preventDefault(); void ai.mint(); }} data-testid="ai-mint">
-        <p class="row-title">Novo token para o Claude Code</p>
+        <p class="row-title">{ta.settings.newToken}</p>
         <label class="field">
-          <span>Nome</span>
-          <input class="ui-input" type="text" maxlength={MAX_NAME} bind:value={ai.name} placeholder="Claude Code no Mac" />
+          <span>{ta.settings.name}</span>
+          <input class="ui-input" type="text" maxlength={MAX_NAME} bind:value={ai.name} placeholder={ta.settings.namePlaceholder} />
         </label>
         <fieldset class="field">
-          <legend>Livros</legend>
-          <label class="inline"><input type="radio" name="ai-books" checked={ai.allBooks} onchange={() => (ai.allBooks = true)} /> Todos os livros (inclusive os futuros)</label>
-          <label class="inline"><input type="radio" name="ai-books" checked={!ai.allBooks} onchange={() => (ai.allBooks = false)} /> Só estes:</label>
+          <legend>{ta.settings.books}</legend>
+          <label class="inline"><input type="radio" name="ai-books" checked={ai.allBooks} onchange={() => (ai.allBooks = true)} /> {ta.settings.allBooksFuture}</label>
+          <label class="inline"><input type="radio" name="ai-books" checked={!ai.allBooks} onchange={() => (ai.allBooks = false)} /> {ta.settings.onlyThese}</label>
           {#if !ai.allBooks}
             <div class="books">
               {#each accountBooks as b (b.id)}
                 <label class="inline"><input type="checkbox" checked={ai.selectedBooks.includes(b.vault_id)} onchange={() => ai.toggleBook(b.vault_id)} /> {b.name}</label>
               {:else}
-                <span class="row-desc">Nenhum livro desta conta neste aparelho.</span>
+                <span class="row-desc">{ta.settings.noBooks}</span>
               {/each}
             </div>
           {/if}
         </fieldset>
         <fieldset class="field">
-          <legend>Escopo</legend>
+          <legend>{ta.settings.scope}</legend>
           {#each LEVELS as l (l)}
-            <label class="inline"><input type="radio" name="ai-level" checked={ai.level === l} onchange={() => (ai.level = l)} /> <strong>{SCOPE_LABEL[l]}</strong> <span class="row-desc">{LEVEL_DESC[l]}</span></label>
+            <label class="inline"><input type="radio" name="ai-level" checked={ai.level === l} onchange={() => (ai.level = l)} /> <strong>{SCOPE_LABEL[l]}</strong> <span class="row-desc">{ta.settings.levelDesc[l]}</span></label>
           {/each}
         </fieldset>
         <label class="field">
-          <span>Validade</span>
+          <span>{ta.settings.expiry}</span>
           <select class="ui-input" bind:value={ai.days}>
-            {#each EXPIRY_CHOICES as d (d)}<option value={d}>{d} dias</option>{/each}
+            {#each EXPIRY_CHOICES as d (d)}<option value={d}>{fmt(ta.settings.days, { n: d })}</option>{/each}
           </select>
         </label>
-        <p class="row-desc">Tipo: {runtimeLabel('mcp')}. O token não acessa membros, papéis, convites nem os ajustes do livro.</p>
+        <p class="row-desc">{fmt(ta.settings.kind, { runtime: runtimeLabel('mcp') })}</p>
         {#if ai.mintError}<p class="err" role="alert">{ai.mintError}</p>{/if}
-        <div class="actions"><button class="ui-btn sm primary" type="submit" disabled={!ai.canMint}>{ai.minting ? 'Criando…' : 'Criar token'}</button></div>
+        <div class="actions"><button class="ui-btn sm primary" type="submit" disabled={!ai.canMint}>{ai.minting ? ta.settings.creating : ta.settings.create}</button></div>
       </form>
     {/if}
 
     {#if show('aiConsents')}
-      <h3>Consentimentos</h3>
-      <p class="row-desc">Para quais provedores de IA você aceitou enviar o conteúdo que um agente lê.</p>
+      <h3>{ta.settings.consents}</h3>
+      <p class="row-desc">{ta.settings.consentsDesc}</p>
       {#if ai.consents.length === 0}
-        <p class="empty">Nenhum consentimento registrado.</p>
+        <p class="empty">{ta.settings.noConsents}</p>
       {:else}
         <ul class="list" data-testid="ai-consents">
           {#each ai.consents as c (c.id)}
             <li>
               <span class="main">
                 <span class="row-title">{providerLabel(c.provider)} · {bookName(c.vault_id)}</span>
-                <span class="row-desc">{CONSENT_LABEL[c.scope] ?? c.scope}{#if c.expires_at} · até {fmt(c.expires_at)}{/if}</span>
+                <span class="row-desc">{CONSENT_LABEL[c.scope] ?? c.scope}{#if c.expires_at} · {fmt(ta.settings.until, { date: fmtDay(c.expires_at) })}{/if}</span>
               </span>
-              <button class="ui-btn sm" type="button" onclick={() => void ai.revokeConsent(c.id)}>Revogar</button>
+              <button class="ui-btn sm" type="button" onclick={() => void ai.revokeConsent(c.id)}>{ta.settings.revoke}</button>
             </li>
           {/each}
         </ul>
       {/if}
       <div class="actions">
-        <button class="ui-btn sm" type="button" onclick={() => void ai.exportAll()}>Exportar</button>
+        <button class="ui-btn sm" type="button" onclick={() => void ai.exportAll()}>{ta.settings.export}</button>
         {#if ai.confirmErase}
-          <button class="ui-btn sm danger" type="button" onclick={() => void ai.eraseAll()}>Apagar todos os consentimentos</button>
-          <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmErase = false)}>Cancelar</button>
+          <button class="ui-btn sm danger" type="button" onclick={() => void ai.eraseAll()}>{ta.settings.eraseAll}</button>
+          <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmErase = false)}>{ta.settings.cancel}</button>
         {:else}
-          <button class="ui-btn sm" type="button" disabled={ai.consents.length === 0} onclick={() => (ai.confirmErase = true)}>Apagar tudo</button>
+          <button class="ui-btn sm" type="button" disabled={ai.consents.length === 0} onclick={() => (ai.confirmErase = true)}>{ta.settings.eraseAllShort}</button>
         {/if}
       </div>
     {/if}
 
     {#if show('aiTokens') && inbox && inbox.activity.length > 0}
-      <h3>Atividade recente da IA</h3>
+      <h3>{ta.settings.activity}</h3>
       <ul class="list" data-testid="ai-activity">
         {#each inbox.activity as a (a.changeset_id)}
           <li>
             <span class="main">
-              <span class="row-title">{a.reverts ? 'Desfeita' : 'Alteração'} em {inbox.noteLabel(a.vault_id, a.notes)}</span>
-              <span class="row-desc">{a.token_name || a.origin} · {a.ops.join(', ')}{a.undone ? ' · desfeita' : ''}</span>
+              <span class="row-title">{fmt(ta.settings.changeIn, { kind: a.reverts ? ta.settings.reverted : ta.settings.change, where: inbox.noteLabel(a.vault_id, a.notes) })}</span>
+              <span class="row-desc">{a.token_name || a.origin} · {a.ops.join(', ')}{a.undone ? ta.settings.undone : ''}</span>
             </span>
             {#if a.mine && !a.reverts && !a.undone}
-              <button class="ui-btn sm" type="button" onclick={() => void inbox?.undo(a.changeset_id)}>Desfazer alteração da IA</button>
+              <button class="ui-btn sm" type="button" onclick={() => void inbox?.undo(a.changeset_id)}>{ta.settings.undo}</button>
             {/if}
           </li>
         {/each}

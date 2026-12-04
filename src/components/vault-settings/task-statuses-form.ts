@@ -1,32 +1,36 @@
-// Pure helpers of the Tarefas tab (SPEC-PROJECTS §2.1): pt-BR messages
+// Pure helpers of the Tarefas tab (SPEC-PROJECTS §2.1): localized messages
 // for the registry validation, and row edits.
 
 import { DEFAULT_TASK_STATUSES, type TaskStatus } from '../../lib/ops/status.ts';
 import { validateTaskStatuses } from '../../lib/ops/status-validate.ts';
+import tb from '../../lib/i18n/catalog/bookSettings.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
 
+/** Status type labels (getters over the catalog: they follow the language). */
 export const TYPE_LABEL: Record<string, string> = {
-  TODO: 'A fazer',
-  IN_PROGRESS: 'Em andamento',
-  DONE: 'Feito',
-  CANCELLED: 'Cancelado',
-  NON_TASK: 'Não é tarefa',
+  get TODO() { return tb.tasks.types.TODO; },
+  get IN_PROGRESS() { return tb.tasks.types.IN_PROGRESS; },
+  get DONE() { return tb.tasks.types.DONE; },
+  get CANCELLED() { return tb.tasks.types.CANCELLED; },
+  get NON_TASK() { return tb.tasks.types.NON_TASK; },
 };
 
-/** The validation message in pt-BR ('' when valid). */
+/** The validation message in the UI language ('' when valid). */
 export function registryError(list: readonly TaskStatus[]): string {
   const e = validateTaskStatuses(list);
   if (!e) return '';
-  if (e.startsWith('task_statuses needs')) return 'A lista precisa ter de 1 a 64 marcações.';
-  if (e.startsWith('each symbol')) return 'Cada símbolo é um único caractere.';
-  if (e.startsWith('invalid symbol')) return `Símbolo inválido: “${e.slice(15)}” (não pode ser quebra de linha, [ ou ]).`;
-  if (e.startsWith('duplicate symbol')) return `Símbolo repetido: “${e.slice(17)}”.`;
-  if (e.startsWith('unknown type')) return 'Tipo desconhecido.';
-  if (e.startsWith('a name')) return 'Cada nome tem de 1 a 40 caracteres.';
-  if (e.startsWith('invalid icon')) return 'Ícone inválido.';
-  if (e.startsWith('invalid tone')) return 'Cor inválida.';
-  if (e.startsWith('next')) return `O “próximo” de uma marcação precisa ser um símbolo da lista (${e.split(' ')[1]}).`;
-  if (e.startsWith('the space')) return 'A marcação “espaço” ([ ]) precisa existir e ser do tipo A fazer.';
-  if (e.startsWith('the x')) return 'A marcação “x” ([x]) precisa existir e ser do tipo Feito.';
+  const m = tb.tasks.errors;
+  if (e.startsWith('task_statuses needs')) return m.count;
+  if (e.startsWith('each symbol')) return m.oneChar;
+  if (e.startsWith('invalid symbol')) return fmt(m.invalidSymbol, { sym: e.slice(15) });
+  if (e.startsWith('duplicate symbol')) return fmt(m.duplicate, { sym: e.slice(17) });
+  if (e.startsWith('unknown type')) return m.unknownType;
+  if (e.startsWith('a name')) return m.nameLength;
+  if (e.startsWith('invalid icon')) return m.invalidIcon;
+  if (e.startsWith('invalid tone')) return m.invalidTone;
+  if (e.startsWith('next')) return fmt(m.next, { sym: e.split(' ')[1] });
+  if (e.startsWith('the space')) return m.space;
+  if (e.startsWith('the x')) return m.x;
   return e;
 }
 
@@ -38,7 +42,7 @@ export function cloneDefaults(): TaskStatus[] {
 export function newRow(list: readonly TaskStatus[]): TaskStatus {
   const used = new Set(list.map((s) => s.symbol));
   const sym = [...'abdefghjkmnoqrstuvwyz0123456789#%&+=~'].find((c) => !used.has(c)) ?? '@';
-  return { symbol: sym, name: 'Nova marcação', type: 'TODO', next: 'x', icon: 'circle', tone: 'muted' };
+  return { symbol: sym, name: tb.tasks.newName, type: 'TODO', next: 'x', icon: 'circle', tone: 'muted' };
 }
 
 /** Moves row i by d (−1 up, +1 down). */

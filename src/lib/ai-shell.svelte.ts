@@ -14,6 +14,8 @@
 import type { ApiClient } from './api.ts';
 import type { AIChangesetEvent, AIConfirmEvent } from './feed.ts';
 import { ApiError } from './types.ts';
+import tb from './i18n/catalog/aiShell.ts';
+import { fmt } from './i18n/core.svelte.ts';
 
 /** Accounts (keys) that hold agent tokens on this device. */
 export const AI_HINT_KEY = 'lumi.ai.accounts.v1';
@@ -36,9 +38,9 @@ export interface AIPolicyView {
  *  (SPEC-AI §4.1); null when none is due. */
 export function aiBannerText(v: AIPolicyView | null | undefined): string | null {
   if (!v || !v.shared || v.effective === 'off') return null;
-  const who = v.set_by_username?.trim() || 'um administrador';
-  const mode = v.effective === 'read' ? 'leitura' : 'leitura e escrita';
-  return `A IA está ativada neste livro por ${who} (${mode}).`;
+  const who = v.set_by_username?.trim() || tb.someAdmin;
+  const mode = v.effective === 'read' ? tb.read : tb.readWrite;
+  return fmt(tb.banner, { who, mode });
 }
 
 type InboxModule = typeof import('./ai/inbox.svelte.ts');

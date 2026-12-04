@@ -5,13 +5,14 @@
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
   import type { ShowRow } from './form.ts';
+  import t from '../../lib/i18n/catalog/settings.ts';
 
   const { show }: { show: ShowRow } = $props();
   const close = () => uiState.closeSettings();
 </script>
 
 <section class="group" aria-labelledby="sec-account">
-  <h2 id="sec-account">Account</h2>
+  <h2 id="sec-account">{t.account.title}</h2>
   {#if show('accounts')}
     <ul class="accounts">
       {#each accounts.list as a (a.key)}
@@ -19,21 +20,21 @@
           <span class="avatar" aria-hidden="true">{(a.display_name || a.username).slice(0, 1).toUpperCase()}</span>
           <span class="acct-main">
             <span class="acct-name">{a.display_name || a.username}</span>
-            <span class="row-desc">{a.username} @ {serverLabel(a.server_url)}{a.remember ? ' · remembered' : ' · this tab only'}</span>
+            <span class="row-desc">{a.username} @ {serverLabel(a.server_url)}{a.remember ? t.account.remembered : t.account.tabOnly}</span>
           </span>
           {#if a.status === 'needs_login'}
-            <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>Entrar</button>
+            <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.account.signIn}</button>
           {:else}
-            <span class="value ok">signed in</span>
+            <span class="value ok">{t.account.signedIn}</span>
           {/if}
         </li>
       {/each}
     </ul>
     <div class="row">
-      <div class="row-text"><span class="row-title">Books &amp; accounts</span><span class="row-desc">Add a server, sign out of this device (with an export of unsent text), manage books.</span></div>
+      <div class="row-text"><span class="row-title">{t.account.books.title}</span><span class="row-desc">{t.account.books.desc}</span></div>
       <span class="row-ctl">
-        <button class="ui-btn sm" type="button" onclick={() => uiState.openAddServer()}>Add server</button>
-        <button class="ui-btn sm" type="button" onclick={() => { close(); books.openPicker(); }}>Open books</button>
+        <button class="ui-btn sm" type="button" onclick={() => uiState.openAddServer()}>{t.account.books.addServer}</button>
+        <button class="ui-btn sm" type="button" onclick={() => { close(); books.openPicker(); }}>{t.account.books.openBooks}</button>
       </span>
     </div>
   {/if}

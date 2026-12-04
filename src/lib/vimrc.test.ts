@@ -30,8 +30,8 @@ describe('normalizeKeys', () => {
     expect(normalizeKeys('<Leader>w', '<Space>').keys).toBe('<Space>w');
   });
   it('rejects unknown names but keeps a literal <', () => {
-    expect(normalizeKeys('<foo>').error).toMatch(/unknown key/);
-    expect(normalizeKeys('<x>').error).toMatch(/unknown key/);
+    expect(normalizeKeys('<foo>').error).toMatch(/tecla desconhecida/);
+    expect(normalizeKeys('<x>').error).toMatch(/tecla desconhecida/);
     expect(normalizeKeys('a < b').keys).toBe('a < b');
   });
 });

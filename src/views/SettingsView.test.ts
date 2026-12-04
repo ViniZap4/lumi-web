@@ -46,11 +46,11 @@ describe('SettingsView', () => {
     uiState.openSettings('editor');
     cmp = mount(SettingsView, { target });
     await settle();
-    expect(text()).toMatch(/Editing mode/);
-    expect(text()).not.toMatch(/Leave insert mode with/);
+    expect(text()).toMatch(/Modo de edição/);
+    expect(text()).not.toMatch(/Sair do modo inserção com/);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
     await settle();
-    expect(text()).toMatch(/Leave insert mode with/);
+    expect(text()).toMatch(/Sair do modo inserção com/);
   });
 
   it('search filters rows across sections', async () => {
@@ -61,8 +61,8 @@ describe('SettingsView', () => {
     input.value = 'legend';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(text()).toMatch(/Command legend/);
-    expect(text()).not.toMatch(/Editing mode/);
+    expect(text()).toMatch(/Legenda de comandos/);
+    expect(text()).not.toMatch(/Modo de edição/);
     const toggle = target.querySelector<HTMLInputElement>('[data-testid="legend-toggle"]')!;
     toggle.click();
     await settle();
@@ -88,15 +88,15 @@ describe('SettingsView', () => {
     view.dispatch({ changes: { from: 0, insert: 'inoremap jj <Esc>\nfrobnicate\nset number' } });
     await settle();
     expect(editorSettings.value.vimrc).toBe('');
-    expect(target.querySelector('[data-testid="vimrc-stats"]')!.textContent).toMatch(/1 mapping.*1 error/s);
-    expect(target.querySelector('[data-testid="vimrc-diagnostics"]')!.textContent).toMatch(/line 2.*unknown command/s);
-    expect(target.querySelector('.cm-vimrc-error')?.textContent).toMatch(/unknown command/);
+    expect(target.querySelector('[data-testid="vimrc-stats"]')!.textContent).toMatch(/1 mapeamento.*1 erro/s);
+    expect(target.querySelector('[data-testid="vimrc-diagnostics"]')!.textContent).toMatch(/linha 2.*comando desconhecido/s);
+    expect(target.querySelector('.cm-vimrc-error')?.textContent).toMatch(/comando desconhecido/);
     target.querySelector<HTMLButtonElement>('[data-testid="vimrc-apply"]')!.click();
     await settle();
     expect(editorSettings.value.vimrc).toBe('inoremap jj <Esc>\nfrobnicate\nset number');
     // `set number` now overrides the Editor toggle.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
     await settle();
-    expect(text()).toMatch(/Line numbers\s*\.vimrc/);
+    expect(text()).toMatch(/Números de linha\s*\.vimrc/);
   });
 });

@@ -7,6 +7,7 @@
 
 import type { ApiClient } from '../api.ts';
 import type { AIPolicy, AIPolicyView } from '../ai-shell.svelte.ts';
+import ta from '../i18n/catalog/ai.ts';
 
 export type AIScope = 'read' | 'write' | 'destructive';
 export type AIRuntime = 'mcp' | 'mac' | 'tui' | 'server';
@@ -152,40 +153,42 @@ export function downloadJSON(data: unknown, filename = 'lumi-ai.json'): void {
 
 // ---- pt-BR labels (every client uses the same words) -------------------------
 
+// Label tables are getters over the `ai` catalog: reading them is
+// reactive and follows the active language.
 export const SCOPE_LABEL: Record<AIScope, string> = {
-  read: 'Leitura',
-  write: 'Escrita',
-  destructive: 'Destrutiva',
+  get read() { return ta.scope.read; },
+  get write() { return ta.scope.write; },
+  get destructive() { return ta.scope.destructive; },
 };
 
 export const CONSENT_LABEL: Record<ConsentScope, string> = {
-  always: 'Sempre',
-  once: 'Só desta vez',
-  never: 'Não',
+  get always() { return ta.consent.always; },
+  get once() { return ta.consent.once; },
+  get never() { return ta.consent.never; },
 };
 
 export const POLICY_LABEL: Record<AIPolicy, string> = {
-  off: 'Desligada',
-  read: 'Somente leitura',
-  allowed: 'Permitida',
+  get off() { return ta.policy.off; },
+  get read() { return ta.policy.read; },
+  get allowed() { return ta.policy.allowed; },
 };
 
 export function runtimeLabel(r: string): string {
   switch (r) {
-    case 'mcp': return 'Claude Code (lumi mcp)';
-    case 'mac': return 'app no Mac';
-    case 'tui': return 'TUI';
-    case 'server': return 'agente do servidor';
-    default: return r || 'agente';
+    case 'mcp': return ta.runtime.mcp;
+    case 'mac': return ta.runtime.mac;
+    case 'tui': return ta.runtime.tui;
+    case 'server': return ta.runtime.server;
+    default: return r || ta.runtime.fallback;
   }
 }
 
 export function providerLabel(p: string): string {
   switch (p) {
-    case 'anthropic': return 'Anthropic';
-    case 'apple': return 'Apple (no aparelho)';
-    case 'ollama': return 'Ollama';
-    default: return p || 'outro';
+    case 'anthropic': return ta.provider.anthropic;
+    case 'apple': return ta.provider.apple;
+    case 'ollama': return ta.provider.ollama;
+    default: return p || ta.provider.fallback;
   }
 }
 
@@ -193,10 +196,10 @@ export function providerLabel(p: string): string {
 export function reasonLabels(reasons: string[], addsRemoteURLs: boolean): string[] {
   const out: string[] = [];
   for (const r of reasons) {
-    if (r === 'destructive') out.push('Destrutiva: apaga ou move conteúdo.');
-    else if (r === 'tainted') out.push('A IA leu conteúdo compartilhado ou externo nesta execução.');
+    if (r === 'destructive') out.push(ta.reason.destructive);
+    else if (r === 'tainted') out.push(ta.reason.tainted);
     else out.push(r);
   }
-  if (addsRemoteURLs) out.push('Adiciona URLs remotas: o conteúdo pode sair para fora do lumi.');
+  if (addsRemoteURLs) out.push(ta.reason.remoteURLs);
   return out;
 }

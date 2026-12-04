@@ -9,6 +9,9 @@
 // optimistically AND reload only on errors that need it. Errors
 // bubble through `lastError`, the modal renders them inline.
 
+import tm from './i18n/catalog/members.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import { errorMessage } from './error-message.ts';
 import {
   ApiError,
   type RemoteMember,
@@ -256,33 +259,32 @@ function describeError(err: unknown): string {
     switch (err.code) {
       case 'capability_missing':
         return err.capability
-          ? `Missing capability: ${err.capability}`
-          : 'You don’t have permission for that action.';
+          ? fmt(tm.errors.missingCapability, { capability: err.capability })
+          : tm.errors.forbidden;
       case 'last_admin':
-        return 'You can’t remove or demote the last admin.';
+        return tm.errors.lastAdmin;
       case 'self_remove':
-        return 'You can’t remove yourself from the vault.';
+        return tm.errors.selfRemove;
       case 'owner_protected':
-        return 'The vault owner can’t be removed or demoted below Admin. Transfer ownership first.';
+        return tm.errors.ownerProtected;
       case 'seed_role_immutable':
       case 'seed_role':
-        return 'Built-in roles can’t be edited or deleted.';
+        return tm.errors.seedRole;
       case 'role_in_use':
-        return 'Can’t delete a role that still has members. Reassign them first.';
+        return tm.errors.roleInUse;
       case 'role_name_taken':
-        return 'A role with that name already exists.';
+        return tm.errors.roleNameTaken;
       case 'invite_expired':
-        return 'This invite has expired.';
+        return tm.errors.inviteExpired;
       case 'invite_revoked':
-        return 'This invite was already revoked.';
+        return tm.errors.inviteRevoked;
       case 'validation_failed':
-        return err.detail ?? 'The form has invalid fields.';
+        return err.detail ?? tm.errors.invalidFields;
       default:
-        return err.detail ?? err.code;
+        return errorMessage(err);
     }
   }
-  if (err instanceof Error) return err.message;
-  return 'Unknown error';
+  return errorMessage(err);
 }
 
 export const vaultMembers = new VaultMembersStore();

@@ -12,6 +12,8 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { aiInbox } from '../../lib/ai/inbox.svelte.ts';
   import { reasonLabels, runtimeLabel } from '../../lib/ai/api.ts';
+  import ta from '../../lib/i18n/catalog/ai.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     /** Injectable clock (tests). */
@@ -73,7 +75,7 @@
     onclick={() => (aiInbox.minimized = false)}
   >
     <span class="dot" aria-hidden="true"></span>
-    {total === 1 ? 'A IA pede sua aprovação' : `${total} pedidos da IA`}
+    {plural(ta.confirm.pill, total)}
   </button>
 {:else if item}
   <div
@@ -87,21 +89,21 @@
     onkeydown={onCardKey}
   >
     <header>
-      <h2 id="ai-confirm-title">A IA pede sua aprovação</h2>
-      {#if total > 1}<span class="count" data-testid="ai-confirm-count">1 de {total}</span>{/if}
-      <span class="expiry" class:urgent={left <= 20} aria-live="off" title="O pedido expira sozinho, sem aplicar nada.">expira em {countdown}</span>
+      <h2 id="ai-confirm-title">{ta.confirm.title}</h2>
+      {#if total > 1}<span class="count" data-testid="ai-confirm-count">{fmt(ta.confirm.count, { n: total })}</span>{/if}
+      <span class="expiry" class:urgent={left <= 20} aria-live="off" title={ta.confirm.expiryTitle}>{fmt(ta.confirm.expiresIn, { time: countdown })}</span>
     </header>
 
     <dl>
-      <dt>Token</dt>
+      <dt>{ta.confirm.token}</dt>
       <dd><strong>{item.token_name}</strong>{#if item.runtime}<span class="dim">{` · ${runtimeLabel(item.runtime)}`}</span>{/if}</dd>
-      <dt>Livro</dt>
+      <dt>{ta.confirm.book}</dt>
       <dd>{aiInbox.bookName(item.vault_id)}</dd>
       {#if noteNames.length}
-        <dt>{item.notes.length === 1 ? 'Nota' : 'Notas'}</dt>
+        <dt>{plural(ta.confirm.notes, item.notes.length)}</dt>
         <dd>{noteNames.join(', ')}</dd>
       {/if}
-      <dt>Operações</dt>
+      <dt>{ta.confirm.ops}</dt>
       <dd class="ops">{#each item.ops as op (op)}<code>{op}</code>{:else}<span class="dim">—</span>{/each}</dd>
     </dl>
 
@@ -113,9 +115,9 @@
 
     <footer>
       {#if item.error}
-        <button class="ui-btn sm ghost" type="button" onclick={() => aiInbox.remove(item.id)}>Fechar</button>
+        <button class="ui-btn sm ghost" type="button" onclick={() => aiInbox.remove(item.id)}>{ta.confirm.close}</button>
       {/if}
-      <button class="ui-btn sm" type="button" disabled={item.busy} onclick={deny} data-testid="ai-deny">Recusar</button>
+      <button class="ui-btn sm" type="button" disabled={item.busy} onclick={deny} data-testid="ai-deny">{ta.confirm.deny}</button>
       <button
         class="ui-btn sm primary"
         type="button"
@@ -123,9 +125,9 @@
         onclick={approve}
         onkeydown={onApproveKey}
         data-testid="ai-approve"
-      >Aprovar</button>
+      >{ta.confirm.approve}</button>
     </footer>
-    <p class="hint">Esc esconde este pedido sem recusar.</p>
+    <p class="hint">{ta.confirm.hint}</p>
   </div>
 {/if}
 

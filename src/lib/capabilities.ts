@@ -9,12 +9,14 @@
 // hasCapability() matches the server's Has() semantics exactly so a
 // client-side pre-gate can never disagree with the server's enforcement.
 
+import tm from './i18n/catalog/members.ts';
+
 export interface CapabilityDef {
   /** Wire identifier — must match the server's domain.Capability constants. */
   id: string;
-  /** Human-friendly label used in role-editor checkboxes. */
+  /** Human-friendly label used in role-editor checkboxes (localized). */
   label: string;
-  /** Coarse grouping for the role editor (Notes / Members / Roles / Vault / Audit). */
+  /** Coarse grouping for the role editor (localized: Notes / Members / Roles / Book / Audit). */
   group: string;
 }
 
@@ -25,19 +27,24 @@ export interface CapabilityDef {
  * that needs broad access should explicitly select every concrete
  * capability instead.
  */
+const cap = (id: keyof typeof tm.caps, group: keyof typeof tm.capGroups): CapabilityDef => ({
+  id,
+  get label() { return tm.caps[id]; },
+  get group() { return tm.capGroups[group]; },
+});
 export const CAPABILITY_CATALOGUE: CapabilityDef[] = [
-  { id: 'note.read',     label: 'Read notes',     group: 'Notes' },
-  { id: 'note.create',   label: 'Create notes',   group: 'Notes' },
-  { id: 'note.edit',     label: 'Edit notes',     group: 'Notes' },
-  { id: 'note.delete',   label: 'Delete notes',   group: 'Notes' },
-  { id: 'note.move',     label: 'Move notes',     group: 'Notes' },
-  { id: 'members.invite', label: 'Invite members', group: 'Members' },
-  { id: 'members.manage', label: 'Manage members', group: 'Members' },
-  { id: 'roles.manage',   label: 'Manage roles',   group: 'Roles' },
-  { id: 'vault.manage',   label: 'Manage vault',   group: 'Vault' },
-  { id: 'vault.export',   label: 'Export vault',   group: 'Vault' },
-  { id: 'vault.federate', label: 'Federate vault', group: 'Vault' },
-  { id: 'audit.read',     label: 'Read audit log', group: 'Audit' },
+  cap('note.read', 'Notes'),
+  cap('note.create', 'Notes'),
+  cap('note.edit', 'Notes'),
+  cap('note.delete', 'Notes'),
+  cap('note.move', 'Notes'),
+  cap('members.invite', 'Members'),
+  cap('members.manage', 'Members'),
+  cap('roles.manage', 'Roles'),
+  cap('vault.manage', 'Vault'),
+  cap('vault.export', 'Vault'),
+  cap('vault.federate', 'Vault'),
+  cap('audit.read', 'Audit'),
 ];
 
 /**

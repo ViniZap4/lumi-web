@@ -29,6 +29,8 @@
   // Tarefas: the book's task statuses (SPEC-PROJECTS §2.1), lazy too.
   const TasksTab = lazyComponent(() => import('./vault-settings/TasksTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
+  import tb from '../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
 
   type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks';
   interface Props { onclose: () => void; initialTab?: string | null; }
@@ -41,16 +43,17 @@
   s.install();
 
   const tabLabel = (t: Tab): string => {
+    const L = tb.modal.tabs;
     switch (t) {
-      case 'members': return `Members (${vaultMembers.members.length})`;
-      case 'invites': return `Invites (${vaultMembers.invites.filter(isInviteActive).length})`;
-      case 'roles': return `Roles (${vaultMembers.roles.length})`;
-      case 'sharing': return 'Sharing';
-      case 'federation': return `Federation (${federation.federations.length})`;
-      case 'ai': return 'IA';
-      case 'calendar': return 'Calendário';
-      case 'folders': return 'Pastas';
-      case 'tasks': return 'Tarefas';
+      case 'members': return fmt(L.members, { n: vaultMembers.members.length });
+      case 'invites': return fmt(L.invites, { n: vaultMembers.invites.filter(isInviteActive).length });
+      case 'roles': return fmt(L.roles, { n: vaultMembers.roles.length });
+      case 'sharing': return L.sharing;
+      case 'federation': return fmt(L.federation, { n: federation.federations.length });
+      case 'ai': return L.ai;
+      case 'calendar': return L.calendar;
+      case 'folders': return L.folders;
+      case 'tasks': return L.tasks;
     }
   };
 
@@ -147,13 +150,13 @@
   >
     <header class="panel-head">
       <div class="title">
-        <h2 id="vs-title">{vaults.selected?.name ?? 'Vault'}</h2>
+        <h2 id="vs-title">{vaults.selected?.name ?? tb.modal.fallbackTitle}</h2>
         <span class="slug">{vaults.selected?.slug ?? ''}</span>
       </div>
-      <button class="close" type="button" aria-label="Close" onclick={onclose}>×</button>
+      <button class="close" type="button" aria-label={tb.modal.close} onclick={onclose}>×</button>
     </header>
 
-    <div class="tabs" role="tablist" aria-label="Vault settings sections">
+    <div class="tabs" role="tablist" aria-label={tb.modal.tabsLabel}>
       {#each TABS as t (t)}
         <button
           type="button"
@@ -170,7 +173,7 @@
     </div>
 
     {#if vaultMembers.loading}
-      <div class="placeholder">Loading…</div>
+      <div class="placeholder">{tb.modal.loading}</div>
     {:else if vaultMembers.lastError}
       <div class="error">{vaultMembers.lastError}</div>
     {/if}

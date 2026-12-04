@@ -15,6 +15,8 @@
 import type { ApiClient } from '../api.ts';
 import type { AIChangesetEvent, AIConfirmEvent } from '../feed.ts';
 import { ApiError } from '../types.ts';
+import ta from '../i18n/catalog/ai.ts';
+import { fmt, plural, locale } from '../i18n/core.svelte.ts';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { foreignNotes } from '../foreign-notes.svelte.ts';
@@ -152,7 +154,7 @@ export class AIInbox {
       id: ev.confirmation_id,
       accountKey: key,
       vault_id: ev.vault_id,
-      token_name: ev.token_name || 'Token de IA',
+      token_name: ev.token_name || ta.inbox.tokenFallback,
       runtime: ev.runtime,
       ops: ev.ops,
       notes: ev.notes,
@@ -217,7 +219,7 @@ export class AIInbox {
     if (!item || item.busy) return false;
     const c = this.deps.client(item.accountKey);
     if (!c) {
-      this.patch(id, { error: 'Esta conta não está mais neste aparelho.' });
+      this.patch(id, { error: ta.errors.accountGone });
       return false;
     }
     this.patch(id, { busy: true, error: null });
@@ -277,7 +279,7 @@ export class AIInbox {
     // Only the token owner gets the toast (an action they can take).
     if (mine && !item.reverts) {
       this.deps.toast(changeText(item, this.deps), UNDO_TOAST_MS + 4000, {
-        label: 'Desfazer alteração da IA',
+        label: ta.inbox.undoChange,
         run: () => void this.undo(item.changeset_id),
       });
     }
@@ -310,31 +312,32 @@ export class AIInbox {
 function notesLabel(vaultID: string, ids: string[], deps: Pick<InboxDeps, 'noteTitle' | 'bookName'>): string {
   if (ids.length === 0) return deps.bookName(vaultID);
   if (ids.length === 1) return deps.noteTitle(vaultID, ids[0]);
-  return `${ids.length} notas`;
+  return plural(ta.inbox.notes, ids.length);
 }
 
 /** Toast copy: "Alteração da IA em <nota>". */
 export function changeText(a: Pick<ActivityItem, 'vault_id' | 'notes'>, deps: Pick<InboxDeps, 'noteTitle' | 'bookName'>): string {
-  return `Alteração da IA em ${notesLabel(a.vault_id, a.notes, deps)}`;
+  return fmt(ta.inbox.change, { where: notesLabel(a.vault_id, a.notes, deps) });
 }
 
 function statusText(status: string): string {
   switch (status) {
-    case 'denied': return 'Este pedido já foi recusado.';
-    case 'expired': return 'Este pedido expirou.';
-    case 'used': return 'Este pedido já foi usado.';
-    default: return 'Este pedido já foi decidido.';
+    case 'denied': return ta.errors.denied;
+    case 'expired': return ta.errors.expired;
+    case 'used': return ta.errors.used;
+    default: return ta.errors.decided;
   }
 }
 
 function decideError(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 404) return 'Este pedido expirou ou já foi decidido.';
-    if (e.code === 'confirmation_needs_app') return 'Aprove pelo app lumi ou pelo TUI.';
-    if (e.status === 0) return 'Sem conexão com o servidor. Tente de novo.';
-    if (e.body?.message_pt) return e.body.message_pt;
+    if (e.status === 404) return ta.errors.expiredOrDecided;
+    if (e.code === 'confirmation_needs_app') return ta.errors.needsApp;
+    if (e.status === 0) return ta.errors.offlineRetry;
+    // The server's own pt-BR wording only fits the pt-BR UI.
+    if (e.body?.message_pt && locale() === 'pt-BR') return e.body.message_pt;
   }
-  return 'Não foi possível registrar a decisão.';
+  return ta.errors.decide;
 }
 
 export const aiInbox = new AIInbox();

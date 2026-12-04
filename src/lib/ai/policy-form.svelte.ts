@@ -6,15 +6,21 @@ import type { ApiClient } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { aiShell, type AIPolicy, type AIPolicyView } from '../ai-shell.svelte.ts';
 import { getPolicy, setPolicy } from './api.ts';
+import ta from '../i18n/catalog/ai.ts';
 
 /** `default` = no stored policy (personal: allowed; shared: off). */
 export type PolicyChoice = AIPolicy | 'default';
 
+const choice = (value: PolicyChoice) => ({
+  value,
+  get label() { return ta.policy[value]; },
+  get desc() { return ta.policyDesc[value]; },
+});
 export const POLICY_CHOICES: Array<{ value: PolicyChoice; label: string; desc: string }> = [
-  { value: 'default', label: 'Padrão', desc: 'Livro pessoal: permitida. Livro compartilhado: desligada até um administrador decidir.' },
-  { value: 'off', label: 'Desligada', desc: 'Nenhum agente lê ou escreve neste livro.' },
-  { value: 'read', label: 'Somente leitura', desc: 'Agentes leem, buscam e resumem; não escrevem.' },
-  { value: 'allowed', label: 'Permitida', desc: 'Agentes leem e escrevem. Apagar ou mover conteúdo sempre pede a aprovação de uma pessoa.' },
+  choice('default'),
+  choice('off'),
+  choice('read'),
+  choice('allowed'),
 ];
 
 export class PolicyForm {
@@ -37,7 +43,7 @@ export class PolicyForm {
 
   async load(): Promise<void> {
     if (!this.client) {
-      this.error = 'Nenhuma conta deste aparelho está ligada a este livro.';
+      this.error = ta.errors.noAccountForBook;
       return;
     }
     this.loading = true;
@@ -74,9 +80,9 @@ export class PolicyForm {
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 403) return 'Só administradores do livro (vault.manage) mudam a política de IA.';
-    if (e.status === 0) return 'Sem conexão com o servidor.';
+    if (e.status === 403) return ta.errors.policyAdminOnly;
+    if (e.status === 0) return ta.errors.offline;
     return e.detail ?? e.code;
   }
-  return 'Não foi possível carregar a política de IA.';
+  return ta.errors.policyLoad;
 }

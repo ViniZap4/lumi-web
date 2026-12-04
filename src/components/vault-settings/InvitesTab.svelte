@@ -1,7 +1,9 @@
 <script lang="ts">
   // Invites: active and past invite links, and the create form.
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
-  import { fmtDate, isInviteActive, inviteStateLabel } from './format.ts';
+  import { fmtDate, isInviteActive, inviteStateLabel, inviteStateText } from './format.ts';
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
@@ -9,17 +11,15 @@
 
 <div class="body" role="tabpanel" id="vs-panel-invites" aria-labelledby="vs-tab-invites">
   {#if !s.canInvite}
-    <div class="placeholder">
-      You don’t have permission to manage invites for this vault.
-    </div>
+    <div class="placeholder">{tb.invites.noPermission}</div>
   {:else}
     <div class="invite-bar">
-      <button class="primary" type="button" onclick={s.openCreateForm}>+ New invite</button>
+      <button class="primary" type="button" onclick={s.openCreateForm}>{tb.invites.new}</button>
       {#if s.lastCreatedURL}
         <div class="created-row">
           <input class="select" readonly value={s.lastCreatedURL} />
           <button class="link" type="button" onclick={() => s.copyURL(s.lastCreatedURL!)}>
-            {Date.now() - s.copiedAt < 2000 ? 'Copied!' : 'Copy'}
+            {Date.now() - s.copiedAt < 2000 ? tb.common.copied : tb.common.copy}
           </button>
         </div>
       {/if}
@@ -29,7 +29,7 @@
       <form class="create-form" onsubmit={s.submitInvite}>
         <div class="form-row">
           <label>
-            Role
+            {tb.common.role}
             <select class="select" bind:value={s.inviteRoleID} disabled={s.inviteSubmitting}>
               {#each vaultMembers.roles as r (r.id)}
                 <option value={r.id}>{r.name}</option>
@@ -37,7 +37,7 @@
             </select>
           </label>
           <label>
-            Max uses
+            {tb.invites.maxUses}
             <input
               class="input"
               type="number"
@@ -48,7 +48,7 @@
             />
           </label>
           <label>
-            Expires at
+            {tb.invites.expiresAt}
             <input
               class="input"
               type="datetime-local"
@@ -58,7 +58,7 @@
           </label>
         </div>
         <label>
-          Email hint (optional)
+          {tb.invites.emailHint}
           <input
             class="input"
             type="text"
@@ -70,10 +70,10 @@
         {#if s.inviteError}<div class="error">{s.inviteError}</div>{/if}
         <div class="form-actions">
           <button class="primary" type="submit" disabled={s.inviteSubmitting || !s.inviteRoleID}>
-            {s.inviteSubmitting ? '…' : 'Create invite'}
+            {s.inviteSubmitting ? '…' : tb.invites.create}
           </button>
           <button class="link" type="button" onclick={s.closeCreateForm} disabled={s.inviteSubmitting}>
-            Cancel
+            {tb.common.cancel}
           </button>
         </div>
       </form>
@@ -82,23 +82,23 @@
     {#if s.rowError}<div class="error">{s.rowError}</div>{/if}
 
     {#if vaultMembers.invites.length === 0}
-      <div class="placeholder">No invites yet.</div>
+      <div class="placeholder">{tb.invites.none}</div>
     {:else}
       <ul class="rows">
         {#each vaultMembers.invites as inv (inv.token)}
           <li tabindex="-1" class="row" class:inactive={!isInviteActive(inv)}>
             <div class="row-main">
               <div class="name">
-                <span class="badge state-{inviteStateLabel(inv)}">{inviteStateLabel(inv)}</span>
-                {inv.email_hint || '(no email hint)'}
+                <span class="badge state-{inviteStateLabel(inv)}">{inviteStateText(inviteStateLabel(inv))}</span>
+                {inv.email_hint || tb.invites.noEmail}
               </div>
               <div class="meta">
-                {inv.use_count}/{inv.max_uses} uses · expires {fmtDate(inv.expires_at)} · created {fmtDate(inv.created_at)}
+                {fmt(tb.invites.meta, { used: inv.use_count, max: inv.max_uses, expires: fmtDate(inv.expires_at), created: fmtDate(inv.created_at) })}
               </div>
             </div>
             <div class="row-actions">
               {#if isInviteActive(inv)}
-                <button class="link danger" type="button" onclick={() => s.onRevoke(inv)}>Revoke</button>
+                <button class="link danger" type="button" onclick={() => s.onRevoke(inv)}>{tb.common.revoke}</button>
               {/if}
             </div>
           </li>

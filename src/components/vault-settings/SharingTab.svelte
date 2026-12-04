@@ -5,35 +5,27 @@
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-sharing" aria-labelledby="vs-tab-sharing">
   {#if vaults.selected?.copied_from}
-    <p class="hint provenance">
-      This vault is a copy of “{vaults.selected.copied_from.slug}”,
-      received {fmtDate(vaults.selected.copied_from.copied_at)}.
-      It has no live link to the original.
-    </p>
+    <p class="hint provenance">{fmt(tb.sharing.provenance, { slug: vaults.selected.copied_from.slug, date: fmtDate(vaults.selected.copied_from.copied_at) })}</p>
   {/if}
 
-  <h3>Send a copy</h3>
+  <h3>{tb.sharing.title}</h3>
   {#if !s.canExport}
-    <div class="placeholder">
-      You don’t have permission to export this vault.
-    </div>
+    <div class="placeholder">{tb.sharing.noPermission}</div>
   {:else}
-    <p class="hint">
-      Forks the vault’s current state into a brand-new vault owned
-      by the recipient. They don’t join this vault, and edits on
-      either side diverge permanently.
-    </p>
+    <p class="hint">{tb.sharing.hint}</p>
     <form class="create-form" onsubmit={s.submitCopy}>
       <label>
-        Recipient username
+        {tb.sharing.recipient}
         <input
           class="input"
           type="text"
-          placeholder="username on this server"
+          placeholder={tb.sharing.recipientPlaceholder}
           bind:value={s.copyUsername}
           disabled={s.copySubmitting}
         />
@@ -44,14 +36,11 @@
           class="primary"
           type="submit"
           disabled={s.copySubmitting || !s.copyUsername.trim()}
-        >{s.copySubmitting ? '…' : 'Send copy'}</button>
+        >{s.copySubmitting ? '…' : tb.sharing.send}</button>
       </div>
     </form>
     {#if s.copySent}
-      <div class="success">
-        Copy sent — “{s.copySent.name}” ({s.copySent.slug}) now belongs
-        to @{s.copySent.recipient}.
-      </div>
+      <div class="success">{fmt(tb.sharing.sent, { name: s.copySent.name, slug: s.copySent.slug, user: s.copySent.recipient })}</div>
     {/if}
   {/if}
 </div>

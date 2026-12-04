@@ -5,6 +5,8 @@
   import { offline, bundleMarkdown, downloadText, exportFilename } from '../../lib/offline.svelte.ts';
   import { fmtBytes, type DeviceStorage } from './storage.svelte.ts';
   import type { ShowRow } from './form.ts';
+  import t from '../../lib/i18n/catalog/settings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const { show, storage }: { show: ShowRow; storage: DeviceStorage } = $props();
   const usage = $derived(storage.usage);
@@ -19,35 +21,35 @@
 </script>
 
 <section class="group" aria-labelledby="sec-storage">
-  <h2 id="sec-storage">Offline &amp; storage</h2>
+  <h2 id="sec-storage">{t.storage.title}</h2>
   {#if show('storage')}
     <div class="row">
       <div class="row-text">
-        <span class="row-title">Space used on this device</span>
-        <span class="row-desc">Offline copies of opened notes, cached note lists and settings, in this browser only.</span>
+        <span class="row-title">{t.storage.used.title}</span>
+        <span class="row-desc">{t.storage.used.desc}</span>
       </div>
-      <span class="value">{usage ? `${fmtBytes(usage.used)} of ${fmtBytes(usage.quota)}` : '—'}</span>
+      <span class="value">{usage ? fmt(t.storage.usedValue, { used: fmtBytes(usage.used), quota: fmtBytes(usage.quota) }) : '—'}</span>
     </div>
     <div class="row">
       <div class="row-text">
-        <span class="row-title">Keep offline data</span>
-        <span class="row-desc">{persisted ? 'The browser will not evict lumi’s offline copies under storage pressure.' : 'Ask the browser not to evict offline copies when space runs low.'}</span>
+        <span class="row-title">{t.storage.keep.title}</span>
+        <span class="row-desc">{persisted ? t.storage.keep.persisted : t.storage.keep.ask}</span>
       </div>
-      {#if persisted}<span class="value ok">persistent</span>{:else}<button class="ui-btn sm" type="button" onclick={() => void requestPersist()}>Make persistent</button>{/if}
+      {#if persisted}<span class="value ok">{t.storage.keep.persistent}</span>{:else}<button class="ui-btn sm" type="button" onclick={() => void requestPersist()}>{t.storage.keep.make}</button>{/if}
     </div>
     {#if books.active}
       <div class="row">
-        <div class="row-text"><span class="row-title">Pending in {books.active.name}</span><span class="row-desc">Notes edited offline that have not reached the server yet.</span></div>
+        <div class="row-text"><span class="row-title">{fmt(t.storage.pending.title, { book: books.active.name })}</span><span class="row-desc">{t.storage.pending.desc}</span></div>
         <span class="value">{pendingHere}</span>
       </div>
     {/if}
   {/if}
   {#if show('conflicts')}
     <div class="row">
-      <div class="row-text"><span class="row-title">Conflict copies</span><span class="row-desc">Local text that could not be merged (note deleted, another version). Never merged silently.</span></div>
+      <div class="row-text"><span class="row-title">{t.storage.conflicts.title}</span><span class="row-desc">{t.storage.conflicts.desc}</span></div>
       <span class="row-ctl">
         <span class="value">{offline.conflicts.length}</span>
-        <button class="ui-btn sm" type="button" disabled={offline.conflicts.length === 0} onclick={exportConflicts}>Download all</button>
+        <button class="ui-btn sm" type="button" disabled={offline.conflicts.length === 0} onclick={exportConflicts}>{t.storage.conflicts.download}</button>
       </span>
     </div>
   {/if}

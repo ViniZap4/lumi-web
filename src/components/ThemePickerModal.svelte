@@ -1,4 +1,5 @@
 <script lang="ts">
+  import tt from '../lib/i18n/catalog/theme.ts';
   // ThemePickerModal — opens off uiState.themePickerOpen. Three
   // sections: mode (dark/light/auto), the dark-theme list, and the
   // light-theme list. Clicking a row calls into the ThemeStore which
@@ -102,12 +103,12 @@
     onkeydown={(e) => { e.stopPropagation(); handleKey(e); }}
   >
     <header class="panel-head">
-      <h2 id="theme-picker-title">Themes</h2>
-      <button class="close" type="button" aria-label="Close" onclick={close}>×</button>
+      <h2 id="theme-picker-title">{tt.title}</h2>
+      <button class="close" type="button" aria-label={tt.close} onclick={close}>×</button>
     </header>
 
     <section class="row">
-      <h3>Mode</h3>
+      <h3>{tt.mode}</h3>
       <div class="mode-row">
         {#each MODES as m (m)}
           <button
@@ -117,7 +118,7 @@
             onclick={() => pickMode(m)}
             aria-pressed={theme.settings.mode === m}
           >
-            {m === 'auto' ? 'Auto (system)' : m === 'dark' ? 'Dark' : 'Light'}
+            {tt.modes[m]}
           </button>
         {/each}
       </div>
@@ -125,10 +126,10 @@
 
     <section class="row" class:dim={!darkLive}>
       <h3>
-        Dark theme
-        {#if !darkLive}<span class="hint">— not active in current mode</span>{/if}
+        {tt.dark}
+        {#if !darkLive}<span class="hint">{tt.inactive}</span>{/if}
       </h3>
-      <ul class="theme-list" role="listbox" aria-label="Dark themes">
+      <ul class="theme-list" role="listbox" aria-label={tt.darkList}>
         {#each darkThemes as name (name)}
           {@const t = themes[name]}
           <li>
@@ -155,10 +156,10 @@
 
     <section class="row" class:dim={!lightLive}>
       <h3>
-        Light theme
-        {#if !lightLive}<span class="hint">— not active in current mode</span>{/if}
+        {tt.light}
+        {#if !lightLive}<span class="hint">{tt.inactive}</span>{/if}
       </h3>
-      <ul class="theme-list" role="listbox" aria-label="Light themes">
+      <ul class="theme-list" role="listbox" aria-label={tt.lightList}>
         {#each lightThemes as name (name)}
           {@const t = themes[name]}
           <li>
@@ -184,7 +185,7 @@
     </section>
 
     <footer class="panel-foot">
-      <span class="hint"><kbd>j</kbd><kbd>k</kbd> move · <kbd>⏎</kbd> apply · <kbd>Esc</kbd> closes — changes apply instantly</span>
+      <span class="hint">{@html tt.footer}</span>
     </footer>
   </div>
 </div>
@@ -373,5 +374,5 @@
     font-size: 0.78rem;
     text-align: center;
   }
-  kbd { margin: 0 1px; }
+  .panel-foot :global(kbd) { margin: 0 1px; }
 </style>

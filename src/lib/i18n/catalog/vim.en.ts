@@ -1,0 +1,43 @@
+import type { Catalog } from '../core.svelte.ts';
+import type { messages } from './vim.ts';
+
+export default {
+  escape: {
+    tooShort: 'Use at least 2 characters (e.g. jk).',
+    tooLong: 'Use at most 4 characters.',
+    spaces: 'Spaces are not allowed.',
+    notation: 'Key notation (<…>) is not allowed here.',
+    printable: 'Only printable characters.',
+  },
+  vimrc: {
+    unknownKey: 'unknown key <{key}>',
+    tooLarge: 'vimrc is larger than {kb} KB; only the first {kb} KB are read',
+    control: 'control characters are not allowed',
+    continuation: 'line continuations (\\) are not supported',
+    tooManyMaps: 'more than {n} mappings; ignored',
+    expr: '<expr> mappings evaluate code and are not supported',
+    missingRhs: '{cmd}: missing right-hand side',
+    listing: '{cmd}: listing mappings is not supported here',
+    emptyKey: '{cmd}: empty key',
+    tooLong: 'mapping too long (max {lhs} keys left, {rhs} right)',
+    aliasMode: 'ex-command aliases (:Name) need plain map/noremap, not a mode-specific map',
+    aliasWord: 'ex-command alias must be a word, e.g. map :W :write',
+    missingKey: '{cmd}: missing key',
+    noMapping: 'no mapping of {keys} above; built-in keys cannot be removed',
+    letOnly: 'only `let mapleader` / `let maplocalleader` are supported (variables are never evaluated)',
+    leaderValue: '{name} must be one quoted key, e.g. " " or ","',
+    setMissing: 'set: missing option',
+    ignored: 'ignored: lumi handles syntax and colours itself',
+    script: '`{cmd}` is not supported: this vimrc never runs scripts or plugins',
+    unknownCommand: 'unknown command `{cmd}`',
+    optionUnsupported: 'option `{name}` is not supported',
+    numberRange: '{name} must be a number from 1 to 16',
+    softtabstop: 'softtabstop accepted (indent follows shiftwidth)',
+    plusEq: '`{tok}`: += / -= / ^= are not supported',
+    toggle: '`{tok}`: toggling (! / inv) is not supported; use the plain or no… form',
+    tokIgnored: '`{tok}` ignored',
+    needsValue: '{name} needs a value, e.g. {name}=4',
+    alwaysOn: '{opt} is always on in this editor',
+    cannotOff: '{opt} cannot be turned off in this editor',
+  },
+} satisfies Catalog<typeof messages>;

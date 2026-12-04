@@ -160,7 +160,7 @@ describe('VaultMembersStore.changeRole', () => {
     await expect(vaultMembers.changeRole('u-alice', 'r-viewer')).rejects.toBeInstanceOf(ApiError);
     const alicePost = vaultMembers.members.find((m) => m.user_id === 'u-alice');
     expect(alicePost?.role_id).toBe('r-admin');
-    expect(vaultMembers.lastError).toBe('You can’t remove or demote the last admin.');
+    expect(vaultMembers.lastError).toBe('Você não pode remover nem rebaixar o último administrador.');
   });
 
   it('rolls back and maps owner_protected on demote-the-owner (v3 Phase O)', async () => {
@@ -172,7 +172,7 @@ describe('VaultMembersStore.changeRole', () => {
     const alicePost = vaultMembers.members.find((m) => m.user_id === 'u-alice');
     expect(alicePost?.role_id).toBe('r-admin');
     expect(vaultMembers.lastError).toBe(
-      'The vault owner can’t be removed or demoted below Admin. Transfer ownership first.',
+      'O dono do livro não pode ser removido nem rebaixado abaixo de Admin. Transfira a propriedade antes.',
     );
   });
 
@@ -198,7 +198,7 @@ describe('VaultMembersStore.removeMember', () => {
     );
     await expect(vaultMembers.removeMember('u-alice')).rejects.toBeInstanceOf(ApiError);
     expect(vaultMembers.members).toHaveLength(2);
-    expect(vaultMembers.lastError).toBe('You can’t remove yourself from the vault.');
+    expect(vaultMembers.lastError).toBe('Você não pode remover a si mesmo do livro.');
   });
 
   it('rolls back and maps owner_protected (v3 Phase O) to friendly text', async () => {
@@ -212,7 +212,7 @@ describe('VaultMembersStore.removeMember', () => {
     await expect(vaultMembers.removeMember('u-alice')).rejects.toBeInstanceOf(ApiError);
     expect(vaultMembers.members).toHaveLength(2);
     expect(vaultMembers.lastError).toBe(
-      'The vault owner can’t be removed or demoted below Admin. Transfer ownership first.',
+      'O dono do livro não pode ser removido nem rebaixado abaixo de Admin. Transfira a propriedade antes.',
     );
   });
 });
@@ -294,7 +294,7 @@ describe('VaultMembersStore role CRUD', () => {
     ).rejects.toBeInstanceOf(ApiError);
     const after = vaultMembers.roles.find((r) => r.id === 'r-admin');
     expect(after?.name).toBe(before?.name);
-    expect(vaultMembers.lastError).toBe('Built-in roles can’t be edited or deleted.');
+    expect(vaultMembers.lastError).toBe('Papéis nativos não podem ser editados nem apagados.');
   });
 
   it('deleteRole optimistically removes and rolls back on role_in_use', async () => {
@@ -305,7 +305,7 @@ describe('VaultMembersStore role CRUD', () => {
     await expect(vaultMembers.deleteRole('r-viewer')).rejects.toBeInstanceOf(ApiError);
     expect(vaultMembers.roles.map((r) => r.id)).toContain('r-viewer');
     expect(vaultMembers.lastError).toBe(
-      'Can’t delete a role that still has members. Reassign them first.',
+      'Não dá para apagar um papel que ainda tem membros. Mude o papel deles antes.',
     );
   });
 
@@ -361,6 +361,6 @@ describe('VaultMembersStore.createInvite + revokeInvite', () => {
     await expect(vaultMembers.revokeInvite('inv-1')).rejects.toBeInstanceOf(ApiError);
     const inv = vaultMembers.invites.find((i) => i.token === 'inv-1');
     expect(inv?.revoked_at).toBeFalsy();
-    expect(vaultMembers.lastError).toBe('This invite was already revoked.');
+    expect(vaultMembers.lastError).toBe('Este convite já foi revogado.');
   });
 });

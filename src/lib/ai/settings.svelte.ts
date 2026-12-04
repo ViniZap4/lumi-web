@@ -5,6 +5,7 @@
 
 import type { ApiClient } from '../api.ts';
 import { ApiError } from '../types.ts';
+import ta from '../i18n/catalog/ai.ts';
 import { aiShell, store, writeJSON, AI_HINT_KEY } from '../ai-shell.svelte.ts';
 import {
   deleteConsent,
@@ -160,7 +161,7 @@ export class AISettings {
       return true;
     } catch (e) {
       this.mintError = e instanceof ApiError && e.code === 'too_many_tokens'
-        ? 'Limite de 20 tokens ativos atingido. Revogue um antes de criar outro.'
+        ? ta.errors.tokenLimit
         : describe(e);
       return false;
     } finally {
@@ -251,9 +252,9 @@ export class AISettings {
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 0) return 'Sem conexão com o servidor.';
-    if (e.status === 403) return 'Esta ação precisa de uma sessão sua neste servidor.';
+    if (e.status === 0) return ta.errors.offline;
+    if (e.status === 403) return ta.errors.needsSession;
     return e.detail ?? e.code;
   }
-  return e instanceof Error ? e.message : 'Erro desconhecido.';
+  return e instanceof Error ? e.message : ta.errors.unknown;
 }

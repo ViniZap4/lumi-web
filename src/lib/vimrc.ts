@@ -24,6 +24,9 @@
 // `<cr>` → `<CR>`, `<esc>` → `<Esc>`, `<c-D>` → `<C-d>`, `<leader>` →
 // the leader in effect at that line (vim semantics).
 
+import { fmt } from './i18n/core.svelte.ts';
+import tv from './i18n/catalog/vim.ts';
+
 export type VimrcMode = 'all' | 'normal' | 'insert' | 'visual';
 
 export interface VimrcMap {
@@ -162,7 +165,7 @@ export function normalizeKeys(raw: string, leader = DEFAULT_LEADER, localLeader 
           out += LITERAL_NAMES[lower];
         } else {
           const r = normalizeNamedKey(body);
-          if (r == null) return { keys: out, error: `unknown key <${body}>` };
+          if (r == null) return { keys: out, error: fmt(tv.vimrc.unknownKey, { key: body }) };
           out += r;
         }
         i = close + 1;
@@ -273,7 +276,7 @@ export function parseVimrc(text: string): ParsedVimrc {
 
   let src = text ?? '';
   if (new TextEncoder().encode(src).length > MAX_VIMRC_BYTES) {
-    diag(1, 'error', `vimrc is larger than ${MAX_VIMRC_BYTES / 1024} KB; only the first ${MAX_VIMRC_BYTES / 1024} KB are read`);
+    diag(1, 'error', fmt(tv.vimrc.tooLarge, { kb: MAX_VIMRC_BYTES / 1024 }));
     src = src.slice(0, MAX_VIMRC_BYTES);
   }
   const lines = src.split(/\r?\n/);
@@ -284,13 +287,13 @@ export function parseVimrc(text: string): ParsedVimrc {
     if (!line) continue;
     if (line.startsWith('"')) continue; // comment
     if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(line)) {
-      diag(n, 'error', 'control characters are not allowed');
+      diag(n, 'error', tv.vimrc.control);
       continue;
     }
     line = line.replace(/^:+\s*/, '');
     if (!line) continue;
     if (line.startsWith('\\')) {
-      diag(n, 'error', 'line continuations (\\) are not supported');
+      diag(n, 'error', tv.vimrc.continuation);
       continue;
     }
 
@@ -300,7 +303,7 @@ export function parseVimrc(text: string): ParsedVimrc {
 
     if (MAP_COMMANDS[cmd]) {
       if (out.maps.length >= MAX_VIMRC_MAPS) {
-        diag(n, 'error', `more than ${MAX_VIMRC_MAPS} mappings; ignored`);
+        diag(n, 'error', fmt(tv.vimrc.tooManyMaps, { n: MAX_VIMRC_MAPS }));
         continue;
       }
       const { mode, noremap } = MAP_COMMANDS[cmd];
@@ -310,7 +313,7 @@ export function parseVimrc(text: string): ParsedVimrc {
       while ((flag = /^(<[a-z]+>)\s*/i.exec(args))) {
         const f = flag[1].toLowerCase();
         if (f === '<expr>') {
-          diag(n, 'error', '<expr> mappings evaluate code and are not supported');
+          diag(n, 'error', tv.vimrc.expr);
           bad = true;
           break;
         }
@@ -320,7 +323,7 @@ export function parseVimrc(text: string): ParsedVimrc {
       if (bad) continue;
       const parts = /^(\S+)\s+(.+)$/.exec(args);
       if (!parts) {
-        diag(n, 'error', args.trim() ? `${cmd}: missing right-hand side` : `${cmd}: listing mappings is not supported here`);
+        diag(n, 'error', fmt(args.trim() ? tv.vimrc.missingRhs : tv.vimrc.listing, { cmd }));
         continue;
       }
       const leaderPrefixed = /^<leader>/i.test(parts[1]) && mode !== 'insert';
@@ -331,20 +334,20 @@ export function parseVimrc(text: string): ParsedVimrc {
         continue;
       }
       if ((!lhsN.keys && !leaderPrefixed) || !rhsN.keys) {
-        diag(n, 'error', `${cmd}: empty key`);
+        diag(n, 'error', fmt(tv.vimrc.emptyKey, { cmd }));
         continue;
       }
       if (lhsN.keys.length > MAX_LHS_LEN || rhsN.keys.length > MAX_RHS_LEN) {
-        diag(n, 'error', `mapping too long (max ${MAX_LHS_LEN} keys left, ${MAX_RHS_LEN} right)`);
+        diag(n, 'error', fmt(tv.vimrc.tooLong, { lhs: MAX_LHS_LEN, rhs: MAX_RHS_LEN }));
         continue;
       }
       if (lhsN.keys.startsWith(':') && lhsN.keys !== ':') {
         if (mode !== 'all') {
-          diag(n, 'error', 'ex-command aliases (:Name) need plain map/noremap, not a mode-specific map');
+          diag(n, 'error', tv.vimrc.aliasMode);
           continue;
         }
         if (!/^:[A-Za-z][A-Za-z0-9]*$/.test(lhsN.keys)) {
-          diag(n, 'error', 'ex-command alias must be a word, e.g. map :W :write');
+          diag(n, 'error', tv.vimrc.aliasWord);
           continue;
         }
       }
@@ -358,7 +361,7 @@ export function parseVimrc(text: string): ParsedVimrc {
       const mode = UNMAP_COMMANDS[cmd];
       const arg = rest.replace(/^(<(silent|buffer|nowait)>\s*)+/i, '').trim();
       if (!arg) {
-        diag(n, 'error', `${cmd}: missing key`);
+        diag(n, 'error', fmt(tv.vimrc.missingKey, { cmd }));
         continue;
       }
       const leaderPrefixed = /^<leader>/i.test(arg);
@@ -372,7 +375,7 @@ export function parseVimrc(text: string): ParsedVimrc {
         (x) => !(x.lhs === lhsN.keys && !!x.leader === leaderPrefixed && (mode === 'all' || x.mode === mode || x.mode === 'all')),
       );
       if (out.maps.length === before) {
-        diag(n, 'warning', `no mapping of ${lhsN.keys} above; built-in keys cannot be removed`);
+        diag(n, 'warning', fmt(tv.vimrc.noMapping, { keys: lhsN.keys }));
       }
       continue;
     }
@@ -380,12 +383,12 @@ export function parseVimrc(text: string): ParsedVimrc {
     if (cmd === 'let') {
       const lm = /^(g:)?(mapleader|maplocalleader)\s*=\s*(.+)$/.exec(stripTrailingComment(rest).trim());
       if (!lm) {
-        diag(n, 'warning', 'only `let mapleader` / `let maplocalleader` are supported (variables are never evaluated)');
+        diag(n, 'warning', tv.vimrc.letOnly);
         continue;
       }
       const v = parseLeaderValue(lm[3]);
       if (v == null) {
-        diag(n, 'error', `${lm[2]} must be one quoted key, e.g. " " or ","`);
+        diag(n, 'error', fmt(tv.vimrc.leaderValue, { name: lm[2] }));
         continue;
       }
       if (lm[2] === 'mapleader') out.leader = v;
@@ -396,7 +399,7 @@ export function parseVimrc(text: string): ParsedVimrc {
     if (cmd === 'set' || cmd === 'se' || cmd === 'setlocal' || cmd === 'setl' || cmd === 'setglobal') {
       const body = stripTrailingComment(rest).trim();
       if (!body) {
-        diag(n, 'error', 'set: missing option');
+        diag(n, 'error', tv.vimrc.setMissing);
         continue;
       }
       for (const tok of body.split(/\s+/)) parseSetToken(tok, n, out, diag);
@@ -404,14 +407,14 @@ export function parseVimrc(text: string): ParsedVimrc {
     }
 
     if (IGNORED_COMMANDS.has(cmd) || IGNORED_COMMANDS.has(line)) {
-      diag(n, 'info', 'ignored: lumi handles syntax and colours itself');
+      diag(n, 'info', tv.vimrc.ignored);
       continue;
     }
     if (SCRIPT_COMMANDS.has(cmd) || cmd.startsWith('call') || /^[A-Z]/.test(cmd)) {
-      diag(n, 'warning', `\`${cmd}\` is not supported: this vimrc never runs scripts or plugins`);
+      diag(n, 'warning', fmt(tv.vimrc.script, { cmd }));
       continue;
     }
-    diag(n, 'error', `unknown command \`${cmd}\``);
+    diag(n, 'error', fmt(tv.vimrc.unknownCommand, { cmd }));
   }
   return out;
 }
@@ -427,33 +430,33 @@ function parseSetToken(
     const name = eq[1];
     const key = NUM_OPTS[name];
     if (!key) {
-      diag(n, IGNORED_OPTS.has(name) ? 'info' : 'warning', `option \`${name}\` is not supported`);
+      diag(n, IGNORED_OPTS.has(name) ? 'info' : 'warning', fmt(tv.vimrc.optionUnsupported, { name }));
       return;
     }
     const v = Number(eq[2]);
     if (!/^\d+$/.test(eq[2]) || v < 1 || v > 16) {
-      diag(n, 'error', `${name} must be a number from 1 to 16`);
+      diag(n, 'error', fmt(tv.vimrc.numberRange, { name }));
       return;
     }
     if (key === 'softtabstop') {
-      diag(n, 'info', 'softtabstop accepted (indent follows shiftwidth)');
+      diag(n, 'info', tv.vimrc.softtabstop);
       return;
     }
     out.options[key] = v;
     return;
   }
   if (/[+^-]=/.test(tok)) {
-    diag(n, 'warning', `\`${tok}\`: += / -= / ^= are not supported`);
+    diag(n, 'warning', fmt(tv.vimrc.plusEq, { tok }));
     return;
   }
   let name = tok;
   let value = true;
   if (name.endsWith('!') || name.startsWith('inv')) {
-    diag(n, 'warning', `\`${tok}\`: toggling (! / inv) is not supported; use the plain or no… form`);
+    diag(n, 'warning', fmt(tv.vimrc.toggle, { tok }));
     return;
   }
   if (name.endsWith('?') || name.endsWith('&')) {
-    diag(n, 'info', `\`${tok}\` ignored`);
+    diag(n, 'info', fmt(tv.vimrc.tokIgnored, { tok }));
     return;
   }
   let opt = BOOL_OPTS[name];
@@ -465,12 +468,12 @@ function parseSetToken(
     }
   }
   if (!opt) {
-    if (NUM_OPTS[name]) diag(n, 'error', `${name} needs a value, e.g. ${name}=4`);
-    else diag(n, IGNORED_OPTS.has(tok) ? 'info' : 'warning', `option \`${tok}\` is not supported`);
+    if (NUM_OPTS[name]) diag(n, 'error', fmt(tv.vimrc.needsValue, { name }));
+    else diag(n, IGNORED_OPTS.has(tok) ? 'info' : 'warning', fmt(tv.vimrc.optionUnsupported, { name: tok }));
     return;
   }
   if (ALWAYS_ON.has(opt)) {
-    diag(n, value ? 'info' : 'warning', value ? `${opt} is always on in this editor` : `${opt} cannot be turned off in this editor`);
+    diag(n, value ? 'info' : 'warning', fmt(value ? tv.vimrc.alwaysOn : tv.vimrc.cannotOff, { opt }));
     return;
   }
   out.options[opt as keyof VimrcOptions] = value as never;

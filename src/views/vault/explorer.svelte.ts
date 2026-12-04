@@ -29,8 +29,6 @@ import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 import t from '../../lib/i18n/catalog/explorer.ts';
 import { errorMessage } from '../../lib/error-message.ts';
 
-/** pt-BR only (kept for callers that still read a constant); prefer `offlineHintText()`. */
-export const OFFLINE_HINT = 'Indisponível offline: criar, renomear e apagar notas precisam do servidor.';
 /** The structural-offline hint in the active language. */
 export function offlineHintText(): string {
   return t.offlineHint;

@@ -24,7 +24,7 @@
   import MarkdownView from '../../components/MarkdownView.svelte';
   import ZoomBadge from './ZoomBadge.svelte';
   import ZoomButton from './ZoomButton.svelte';
-  import { OFFLINE_HINT } from './explorer.svelte.ts';
+  import { offlineHintText } from './explorer.svelte.ts';
   import { useWorkspace } from './context.ts';
   import { portal } from '../../lib/portal.ts';
   import { untrack } from 'svelte';
@@ -199,7 +199,7 @@
       {/if}
       <button class="ui-btn sm nb-edit" onclick={() => void ed.enter()} disabled={ed.loading} type="button" title={ws.readOnlyBook ? t.pane.watchLiveTitle : fmt(t.reader.editTitle, { key: keyLabel('⌘E') })}>{ed.loading ? t.pane.loading : ws.readOnlyBook ? t.pane.watchLive : t.pane.edit}</button>
       <button class="ui-btn ghost sm icon danger-hover" onclick={ex.beginDelete} type="button" aria-label={t.reader.delete}
-        disabled={ws.structuralOffline} title={ws.structuralOffline ? OFFLINE_HINT : t.reader.deleteTitle}>
+        disabled={ws.structuralOffline} title={ws.structuralOffline ? offlineHintText() : t.reader.deleteTitle}>
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>

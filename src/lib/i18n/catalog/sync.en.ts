@@ -2,6 +2,7 @@ import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './sync.ts';
 
 export default {
+  loadingEditor: 'Loading editor',
   state: {
     not_bound: 'Local',
     needs_login: 'Sign-in needed',

@@ -4,6 +4,7 @@
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
+  loadingEditor: 'Carregando o editor',
   state: {
     not_bound: 'Não ligado',
     needs_login: 'Precisa entrar',

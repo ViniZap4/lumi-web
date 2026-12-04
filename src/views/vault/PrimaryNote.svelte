@@ -89,7 +89,7 @@
   {:else if ed.mode && ed.session && ed.NoteEditor}
     <EditorFrame session={ed.session} NoteEditor={ed.NoteEditor} />
   {:else if ed.loading}
-    <div class="reader-skel editor-skel" aria-busy="true" aria-label="Loading editor">
+    <div class="reader-skel editor-skel" aria-busy="true" aria-label={t.loadingEditor}>
       {#each [70, 92, 85, 40, 96, 77] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}
     </div>
   {:else}

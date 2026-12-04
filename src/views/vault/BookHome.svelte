@@ -8,11 +8,23 @@
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { plural } from '../../lib/books-nav.ts';
   import { motionAllowed } from '../../lib/motion.ts';
+  import { STATE_LABEL, PENDING_LABEL } from '../../lib/bookstatus.ts';
   import SyncDot from '../../components/SyncDot.svelte';
   import { useWorkspace } from './context.ts';
 
   const ws = useWorkspace();
   const ex = ws.explorer;
+
+  const name = $derived(books.active?.name ?? vaults.selected?.name ?? 'Livro');
+  const loading = $derived(notes.loadingList && notes.list.length === 0);
+  const emptyBook = $derived(!notes.loadingList && notes.list.length === 0);
+  // pt-BR sync state, lower case as on Início ("atualizado", "offline").
+  const stateLabel = $derived.by(() => {
+    const st = ws.activeStatus;
+    if (!st) return '';
+    const l = STATE_LABEL[st.state]?.pt ?? '';
+    return (st.pending && st.state !== 'up_to_date' ? `${l} · ${PENDING_LABEL.pt}` : st.pending ? PENDING_LABEL.pt : l).toLowerCase();
+  });
 
   // Home (motion v2): the ambient light leans away from the pointer.
   let ambientEl = $state<HTMLElement | null>(null);
@@ -48,19 +60,30 @@
        (CSS only, transform-animated, paused when the tab is hidden,
        absent under Reduce Motion). Calm: a full cycle is ~48 s. -->
   <div class="ambient" aria-hidden="true" bind:this={ambientEl}><span class="bloom a"></span><span class="bloom b"></span><span class="bloom c"></span><span class="grain"></span></div>
-  <!-- A quiet backdrop (HOME2, owner 2026-12-03): no big title, no list
-       — the explorer floats over it and Início holds the recents. Only
-       a whisper of where you are and the way out. -->
+  <!-- The quiet backdrop (HOME2, owner 2026-12-03): never blank. The
+       book's name over its light, sync state · note count, an empty
+       book says so, and the ways out (each a button). The explorer
+       normally floats over it; this is what stays when Esc closes it.
+       Lines rise in staggered; static under Reduce Motion. -->
   <div class="quiet">
+    <h1 class="q-name">{name}</h1>
     <p class="q-book">
       {#if ws.activeStatus}<SyncDot state={ws.activeStatus.state} pending={ws.activeStatus.pending} vaultID={vaults.selectedID ?? undefined} />{/if}
-      <span class="q-name">{books.active?.name ?? vaults.selected?.name ?? 'Livro'}</span>
-      <span class="q-dim" data-testid="home-count">{notes.loadingList && notes.list.length === 0 ? '…' : plural(notes.list.length, 'nota', 'notas')}</span>
+      {#if stateLabel}<span data-testid="home-state">{stateLabel}</span>{/if}
+      {#if loading}
+        {#if stateLabel}<span class="q-sep" aria-hidden="true">·</span>{/if}
+        <span class="q-loading" data-testid="home-count">carregando notas…</span>
+      {:else if !emptyBook}
+        {#if stateLabel}<span class="q-sep" aria-hidden="true">·</span>{/if}
+        <span data-testid="home-count">{plural(notes.list.length, 'nota', 'notas')}</span>
+      {/if}
     </p>
-    {#if !notes.loadingList && notes.list.length === 0}
-      <p class="q-empty">Este livro está vazio. <kbd>a</kbd> cria uma nota — <span class="mono">ideias</span>, <span class="mono">trabalho/plano</span> ou uma pasta <span class="mono">diário/</span>.</p>
+    {#if emptyBook}
+      <p class="q-empty">
+        <button type="button" class="q-key" onclick={ex.beginCreate} data-testid="home-create">Livro vazio — <kbd>a</kbd> cria uma nota</button>
+      </p>
     {/if}
-    <p class="q-keys">
+    <p class="q-keys" aria-label="Caminhos">
       <button type="button" class="q-key" onclick={() => ex.open()} data-testid="home-explore"><kbd>-</kbd> explorador</button>
       <button type="button" class="q-key" onclick={() => books.openHome()} data-testid="home-back"><kbd>Esc</kbd> início</button>
       <button type="button" class="q-key" onclick={ex.openBooks}><kbd>gb</kbd> livros</button>
@@ -71,9 +94,8 @@
 </section>
 
 <style>
-  .mono { font-family: var(--font-mono); }
   .stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
-  .home { position: relative; isolation: isolate; overflow-y: auto; outline: none; display: flex; justify-content: center; }
+  .home { position: relative; isolation: isolate; overflow-y: auto; outline: none; display: flex; justify-content: center; align-items: center; }
   /* Ambient light: two blooms of the theme's own colours drifting on a
      48 s cycle. Transform-only (compositor), large soft gradients (no
      blur filter), paused while the tab is hidden; none under Reduce
@@ -110,19 +132,43 @@
     mix-blend-mode: overlay;
   }
   .quiet {
-    position: absolute; left: 0; right: 0; bottom: 0;
-    display: flex; flex-direction: column; gap: var(--sp-2);
-    padding: var(--sp-5) clamp(var(--sp-3), 4vw, var(--sp-6));
-    animation: quiet-in var(--spring-gentle-ms) var(--spring-gentle) both 120ms;
+    align-self: center;
+    width: 100%;
+    max-width: 760px;
+    display: flex; flex-direction: column; gap: var(--sp-3);
+    padding: var(--sp-6) clamp(var(--sp-4), 6vw, 56px) var(--sp-7, 48px);
   }
+  /* Staggered rise, one line after the other (DESIGN-LANGUAGE gentle
+     spring, ≤ 200 ms of stagger); the global Reduce Motion rule turns
+     the animation off, so every line simply stands there. */
+  .quiet > * { animation: quiet-in var(--spring-gentle-ms) var(--spring-gentle) both; }
+  .quiet > :nth-child(2) { animation-delay: 40ms; }
+  .quiet > :nth-child(3) { animation-delay: 60ms; }
+  .quiet > :nth-child(4) { animation-delay: 80ms; }
   @keyframes quiet-in { from { opacity: 0; transform: translateY(10px); } }
-  .q-book { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
-  .q-name { color: var(--ink-2); }
-  .q-dim { color: var(--ink-4); }
-  .q-empty { margin: 0; max-width: 60ch; font-size: var(--text-sm); color: var(--ink-3); }
-  .q-keys { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; }
-  .q-key { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-4); font: inherit; font-family: var(--font-mono); font-size: var(--text-xs); cursor: pointer; }
+  .q-name {
+    margin: 0;
+    font-size: clamp(2rem, 5vw, 3.25rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+    color: var(--ink-1, var(--color-text));
+    background: linear-gradient(90deg, var(--ink-1, var(--color-text)), var(--color-accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .q-book { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
+  .q-sep { opacity: 0.5; }
+  .q-loading { animation: q-breathe 1.6s var(--ease-breath) infinite; }
+  @keyframes q-breathe { 50% { opacity: 0.45; } }
+  .q-empty { margin: 0; font-size: var(--text-sm); }
+  .q-empty .q-key { font-size: var(--text-sm); color: var(--ink-3); }
+  .q-keys { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; }
+  .q-key { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3); font: inherit; font-family: var(--font-mono); font-size: var(--text-xs); cursor: pointer; }
   .q-key:hover { color: var(--color-text); background: var(--tint-hover); }
+  .q-key:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 
   @media (max-width: 720px) {
     .q-key kbd { display: none; }

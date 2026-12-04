@@ -171,14 +171,19 @@ afterEach(async () => {
 });
 
 describe('opening a book', () => {
-  it('no last note: a quiet backdrop (name, sync; no big title, no list) with the explorer floating on top', async () => {
+  it('no last note: a quiet backdrop (name, sync · count, ways out; no list) with the explorer floating on top', async () => {
     await mountView();
     expect(home()).not.toBeNull();
-    expect(home()!.querySelector('.q-name')!.textContent).toBe('Vault');
+    // The book's name large (Mac 2026-12-03: never a blank-looking window).
+    expect(home()!.querySelector('h1.q-name')!.textContent).toBe('Vault');
     // HOME2: the book's recents live in Início now; the backdrop has no list.
-    expect(home()!.querySelector('h1, .recent, [data-recent]')).toBeNull();
+    expect(home()!.querySelector('.recent, [data-recent]')).toBeNull();
     expect(home()!.querySelector('.sync-dot-wrap')).not.toBeNull();
     expect(home()!.textContent).toContain('5 notas');
+    // The sync state in pt-BR and the ways out, each a button.
+    expect(home()!.querySelector('[data-testid="home-state"]')!.textContent).toMatch(/^[a-zà-ú ·]+$/);
+    const ways = Array.from(home()!.querySelectorAll('.q-keys button')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+    expect(ways).toEqual(['- explorador', 'Esc início', 'gb livros', '␣ comandos', '? atalhos']);
     // No explorer column, no books sidebar: only the floating overlay.
     expect(target.querySelector('[data-testid="miller"]')).toBeNull();
     expect(target.querySelector('.col-parent, .col-current')).toBeNull();
@@ -283,7 +288,8 @@ describe('opening a book', () => {
     cmp = mount(VaultHomeView, { target });
     await waitFor(() => notes.vaultID === 'v1' && !notes.loadingList, 'list');
     await settle();
-    expect(home()!.textContent).toContain('Este livro está vazio');
+    expect(home()!.textContent).toContain('Livro vazio — a cria uma nota');
+    expect(home()!.querySelector('[data-testid="home-count"]')).toBeNull();
     await waitFor(fx, 'explorer');
     expect(fx()!.textContent).toContain('Empty folder');
   });

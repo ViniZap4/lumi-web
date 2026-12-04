@@ -22,6 +22,8 @@
   import { offline, bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
   import type { Account } from '../lib/accounts.svelte.ts';
   import type { RescuedText } from '../lib/offline-store.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/books.ts';
 
   let showJoinFederated = $state(false);
 
@@ -156,14 +158,14 @@
     <span class="ui-wordmark"><span class="mark"></span>lumi</span>
     <div class="top-actions">
       {#if books.homeOpen}
-        <button class="ui-btn ghost sm" onclick={() => books.closePicker()} type="button" data-testid="picker-back-home">← Início</button>
+        <button class="ui-btn ghost sm" onclick={() => books.closePicker()} type="button" data-testid="picker-back-home">{t.list.back}</button>
       {:else if books.active}
         <button class="ui-btn ghost sm" onclick={() => books.closePicker()} type="button">← {books.active.name}</button>
       {/if}
-      <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title="Theme" aria-label="Theme">
+      <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title={t.list.theme} aria-label={t.list.theme}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
       </button>
-      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('appearance')} type="button" title="Settings (,)" aria-label="Settings">
+      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('appearance')} type="button" title={t.list.settingsKey} aria-label={t.list.settings}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
       </button>
     </div>
@@ -175,7 +177,7 @@
         <span>{b.text}</span>
         <span class="banner-actions">
           {#if b.kind === 'dedupe'}
-            <button class="ui-link" type="button" onclick={() => books.dismissBanner(b.id)}>Manter</button>
+            <button class="ui-link" type="button" onclick={() => books.dismissBanner(b.id)}>{t.list.keep}</button>
             <button
               class="ui-link"
               type="button"
@@ -184,9 +186,9 @@
                 books.dismissBanner(b.id);
                 if (bk) books.setActive(bk.id);
               }}
-            >Trocar servidor…</button>
+            >{t.list.switchServer}</button>
           {:else}
-            <button class="ui-link" type="button" aria-label="Fechar aviso" onclick={() => books.dismissBanner(b.id)}>ok</button>
+            <button class="ui-link" type="button" aria-label={t.list.dismiss} onclick={() => books.dismissBanner(b.id)}>ok</button>
           {/if}
         </span>
       </div>
@@ -194,21 +196,18 @@
 
     {#if !books.onboardingSeen}
       <div class="onboarding" data-testid="onboarding">
-        <p>
-          Cada livro é um espaço separado de notas. Ele pode ficar só neste aparelho ou ligado a um
-          servidor, e cada livro ligado sincroniza com um único servidor.
-        </p>
-        <button class="ui-btn sm" type="button" onclick={() => books.dismissOnboarding()}>entendi</button>
+        <p>{t.list.onboarding}</p>
+        <button class="ui-btn sm" type="button" onclick={() => books.dismissOnboarding()}>{t.list.gotIt}</button>
       </div>
     {/if}
 
     <div class="title-row">
-      <h1>Livros</h1>
+      <h1>{t.list.title}</h1>
       <div class="title-actions">
-        <button class="ui-btn primary sm" onclick={() => (uiState.createBookOpen = true)} type="button">Novo livro</button>
-        <button class="ui-btn sm" onclick={() => uiState.openAddServer()} type="button">Adicionar servidor</button>
-        <button class="ui-btn ghost sm" onclick={() => (showJoinFederated = true)} type="button">Join federated vault</button>
-        <button class="ui-btn ghost sm icon" onclick={() => sync.retryAll()} type="button" title="Refresh (R)" aria-label="Refresh">
+        <button class="ui-btn primary sm" onclick={() => (uiState.createBookOpen = true)} type="button">{t.list.newBook}</button>
+        <button class="ui-btn sm" onclick={() => uiState.openAddServer()} type="button">{t.list.addServer}</button>
+        <button class="ui-btn ghost sm" onclick={() => (showJoinFederated = true)} type="button">{t.list.joinFederated}</button>
+        <button class="ui-btn ghost sm icon" onclick={() => sync.retryAll()} type="button" title={t.list.refreshKey} aria-label={t.list.refresh}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
@@ -220,21 +219,21 @@
 
     {#if order.length === 0}
       {#if books.loading}
-        <div class="placeholder">Loading…</div>
+        <div class="placeholder">{t.list.loading}</div>
       {:else}
         <div class="placeholder" data-testid="empty-books">
-          <p class="empty-title">Nenhum livro ainda</p>
-          <p class="empty-sub">Crie um livro neste aparelho ou conecte um servidor lumi.</p>
+          <p class="empty-title">{t.list.emptyTitle}</p>
+          <p class="empty-sub">{t.list.emptySub}</p>
           <div class="empty-actions">
-            <button class="ui-btn primary sm" type="button" onclick={() => (uiState.createBookOpen = true)}>Novo livro</button>
-            <button class="ui-btn sm" type="button" onclick={() => uiState.openAddServer()}>Adicionar servidor</button>
+            <button class="ui-btn primary sm" type="button" onclick={() => (uiState.createBookOpen = true)}>{t.list.newBook}</button>
+            <button class="ui-btn sm" type="button" onclick={() => uiState.openAddServer()}>{t.list.addServer}</button>
           </div>
         </div>
       {/if}
     {:else}
       {#each books.groups as g (g.server_url)}
         <h2 class="ui-eyebrow group">{serverLabel(g.server_url)}</h2>
-        <ul class="vault-list" role="listbox" aria-label={`Livros em ${serverLabel(g.server_url)}`}>
+        <ul class="vault-list" role="listbox" aria-label={fmt(t.list.booksOn, { server: serverLabel(g.server_url) })}>
           {#each g.books as b (b.id)}
             {@const i = order.findIndex((x) => x.id === b.id)}
             {@const st = sync.statusOf(b)}
@@ -258,9 +257,9 @@
               </div>
               <div class="vault-meta">
                 {#if books.revoked[b.id]}
-                  <button class="ui-btn sm" type="button" onclick={(e) => { e.stopPropagation(); books.removeFromList(b.id); }}>Remover da lista</button>
+                  <button class="ui-btn sm" type="button" onclick={(e) => { e.stopPropagation(); books.removeFromList(b.id); }}>{t.list.removeFromList}</button>
                 {:else if st.state === 'needs_login'}
-                  <button class="ui-btn sm" type="button" onclick={(e) => { e.stopPropagation(); uiState.openSignIn(b.server_url, b.account); }}>Entrar</button>
+                  <button class="ui-btn sm" type="button" onclick={(e) => { e.stopPropagation(); uiState.openSignIn(b.server_url, b.account); }}>{t.list.signIn}</button>
                 {/if}
                 {#if i < 9}<kbd>g{i + 1}</kbd>{/if}
               </div>
@@ -270,21 +269,21 @@
       {/each}
     {/if}
 
-    <h2 class="ui-eyebrow group accounts-title">contas neste aparelho</h2>
-    <ul class="accounts" aria-label="Contas neste aparelho">
+    <h2 class="ui-eyebrow group accounts-title">{t.list.accountsTitle}</h2>
+    <ul class="accounts" aria-label={t.list.accountsLabel}>
       {#each accounts.list as a (a.key)}
         <li class="account-row">
           <span class="avatar" aria-hidden="true">{(a.display_name || a.username).slice(0, 1).toUpperCase()}</span>
           <span class="account-main">
             <span class="account-name">{a.display_name || a.username}</span>
-            <span class="vault-slug">{a.username} @ {serverLabel(a.server_url)}{a.remember ? '' : ' · só nesta aba'}</span>
+            <span class="vault-slug">{a.username} @ {serverLabel(a.server_url)}{a.remember ? '' : t.list.tabOnly}</span>
           </span>
           <span class="banner-actions">
             {#if a.status === 'needs_login'}
-              <span class="needs">precisa entrar</span>
-              <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>Entrar</button>
+              <span class="needs">{t.list.needsSignIn}</span>
+              <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.list.signIn}</button>
             {/if}
-            <button class="ui-btn ghost sm" type="button" onclick={() => void requestSignOut(a)}>Sair deste aparelho</button>
+            <button class="ui-btn ghost sm" type="button" onclick={() => void requestSignOut(a)}>{t.list.signOut}</button>
           </span>
         </li>
       {/each}
@@ -304,14 +303,12 @@
 
 {#if signOutAsk}
   <div class="modal-overlay" role="presentation" onclick={() => (signOutAsk = null)} onkeydown={(e) => { if (e.key === 'Escape') signOutAsk = null; }}>
-    <div class="modal-panel" role="dialog" aria-modal="true" tabindex="-1" aria-label="Alterações não enviadas"
+    <div class="modal-panel" role="dialog" aria-modal="true" tabindex="-1" aria-label={t.list.pendingLabel}
       data-testid="signout-pending"
       onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-      <h2>Alterações ainda não enviadas</h2>
+      <h2>{t.list.pendingTitle}</h2>
       <p class="modal-body">
-        {signOutAsk.items.length} {signOutAsk.items.length === 1 ? 'nota tem' : 'notas têm'} texto que não chegou a
-        {serverLabel(signOutAsk.account.server_url)}. Sair apaga deste navegador as cópias offline, as listas guardadas
-        e as cópias em conflito desta conta.
+        {plural(t.list.pendingBody, signOutAsk.items.length, { server: serverLabel(signOutAsk.account.server_url) })}
       </p>
       <ul class="pending-list">
         {#each signOutAsk.items as it (it.vaultID + '/' + it.noteID)}
@@ -319,9 +316,9 @@
         {/each}
       </ul>
       <div class="modal-actions">
-        <button class="ui-btn ghost" type="button" onclick={() => (signOutAsk = null)}>Cancelar</button>
-        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>Sair sem baixar</button>
-        <button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>Baixar e sair</button>
+        <button class="ui-btn ghost" type="button" onclick={() => (signOutAsk = null)}>{t.list.cancel}</button>
+        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{t.list.signOutNoDownload}</button>
+        <button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{t.list.downloadAndSignOut}</button>
       </div>
     </div>
   </div>

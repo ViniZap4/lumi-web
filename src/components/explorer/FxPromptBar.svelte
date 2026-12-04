@@ -4,6 +4,8 @@
   import { untrack } from 'svelte';
   import { planCreate, planRename, planFolderRename } from '../../lib/fileops.ts';
   import type { FxPrompt, FxPlan } from './fx-types.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import t from '../../lib/i18n/catalog/explorer.ts';
 
   interface Props {
     prompt: FxPrompt | null;
@@ -34,14 +36,15 @@
   });
   const preview = $derived.by(() => {
     const pl = plan;
-    if (!pl) return prompt?.kind === 'create' ? (prompt.board ? 'board name · a/b/name' : 'name · a/b/name · dir/') : 'new name · dir/name · dir/';
+    const P = t.prompt;
+    if (!pl) return prompt?.kind === 'create' ? (prompt.board ? P.hintBoard : P.hintCreate) : P.hintRename;
     switch (pl.kind) {
       case 'error': return pl.message;
-      case 'none': return 'unchanged';
-      case 'folder': return 'path' in pl ? `folder ${pl.path}/` : `move folder → ${pl.to}/`;
+      case 'none': return P.unchanged;
+      case 'folder': return 'path' in pl ? fmt(P.folder, { path: pl.path }) : fmt(P.moveFolder, { to: pl.to });
       case 'note':
-        if ('folder' in pl) return `${pl.noteKind === 'kanban' ? 'board' : pl.noteKind === 'canvas' ? 'canvas' : 'note'} “${pl.title}” in ${pl.folder ? pl.folder + '/' : 'book root'}`;
-        return [pl.title ? `title “${pl.title}”` : '', pl.path ? `→ ${pl.path}` : ''].filter(Boolean).join(' · ');
+        if ('folder' in pl) return fmt(P.createIn, { kind: pl.noteKind === 'kanban' ? P.kindBoard : pl.noteKind === 'canvas' ? P.kindCanvas : P.kindNote, title: pl.title, where: pl.folder ? pl.folder + '/' : P.bookRoot });
+        return [pl.title ? fmt(P.titleIs, { title: pl.title }) : '', pl.path ? `→ ${pl.path}` : ''].filter(Boolean).join(' · ');
     }
     return '';
   });
@@ -90,9 +93,9 @@
 
 {#if prompt}
   <form class="fx-bar" onsubmit={(e) => { e.preventDefault(); void submit(); }} data-testid="prompt">
-    <span class="fx-tag">{prompt.kind === 'create' ? 'new' : 'rename'}</span>
+    <span class="fx-tag">{prompt.kind === 'create' ? t.prompt.tagNew : t.prompt.tagRename}</span>
     <span class="fx-dir mono">{prompt.kind === 'create' ? (dir ? dir + '/' : '/') : ''}</span>
-    <input class="fx-input mono" bind:this={input} bind:value={prompt.text} onkeydown={onKey} disabled={busy} autocomplete="off" spellcheck="false" aria-label={prompt.kind === 'create' ? 'New note or folder (end with /)' : 'New name or path'} />
+    <input class="fx-input mono" bind:this={input} bind:value={prompt.text} onkeydown={onKey} disabled={busy} autocomplete="off" spellcheck="false" aria-label={prompt.kind === 'create' ? t.prompt.labelCreate : t.prompt.labelRename} />
     <span class="fx-hint" class:err={plan?.kind === 'error' || !!err}>{err ?? preview}</span>
   </form>
 {/if}

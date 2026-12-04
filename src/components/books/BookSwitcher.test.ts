@@ -9,6 +9,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import BookSwitcher from './BookSwitcher.svelte';
 import { books } from '../../lib/books.svelte.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
+import { setLocale } from '../../lib/i18n/core.svelte.ts';
 
 let target: HTMLElement;
 let cmp: Record<string, unknown> | null = null;
@@ -230,5 +231,29 @@ describe('book switcher', () => {
     await open({ anchor });
     expect(panel().style.left).toBe('40px');
     expect(panel().style.top).toBe('38px');
+  });
+});
+
+describe('book switcher in English (i18n)', () => {
+  afterEach(async () => {
+    await setLocale('pt-BR');
+  });
+
+  it('labels, groups, actions, footer and the live count follow the language', async () => {
+    await setLocale('en');
+    await open();
+    expect(panel().getAttribute('aria-label')).toBe('Switch book');
+    expect(filter().placeholder).toBe('Filter books and accounts');
+    expect(rowNames().slice(-3)).toEqual(['New book', 'Link a book from a server', 'Accounts and servers']);
+    expect(Array.from(target.querySelectorAll('.sw-head-count')).map((e) => e.textContent)).toEqual(['2 books', '1 book']);
+    expect(target.querySelector('.br-badge.open')?.textContent).toBe('open');
+    expect(target.querySelector('.sw-foot')?.textContent).toContain('beside');
+    await type('zzz');
+    expect(target.querySelector('[data-testid="book-switcher-empty"]')?.textContent).toBe('No book matches this filter');
+    expect(target.querySelector('[aria-live="polite"]')?.textContent).toBe('0 books for “zzz”');
+    // Back to pt-BR, live.
+    await setLocale('pt-BR');
+    await settle();
+    expect(panel().getAttribute('aria-label')).toBe('Trocar de livro');
   });
 });

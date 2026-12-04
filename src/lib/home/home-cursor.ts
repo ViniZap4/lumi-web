@@ -5,9 +5,9 @@
 // Pure, plus a module-level memory (never persisted: rows are per
 // device and the memory is per tab).
 
-export type HomeSection = 'hoje' | 'recentes' | 'livros' | 'acoes';
+export type HomeSection = 'hoje' | 'recentes' | 'books' | 'acoes';
 
-export const HOME_SECTIONS: readonly HomeSection[] = ['hoje', 'recentes', 'livros', 'acoes'];
+export const HOME_SECTIONS: readonly HomeSection[] = ['hoje', 'recentes', 'books', 'acoes'];
 
 /** Where the cursor is: the item's key, the row it was on (a vanished
  *  item leaves the cursor on the same row), and whether the user moved

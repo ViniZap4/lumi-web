@@ -5,6 +5,7 @@
 
 import type { AgendaItem } from '../dates/agenda.svelte.ts';
 import type { HomeSection } from './home-cursor.ts';
+import t from '../i18n/catalog/home.ts';
 
 export type HomeMenuID =
   | 'open'
@@ -37,31 +38,31 @@ export function homeMenu(sec: HomeSection, opts: { item?: AgendaItem; readOnly?:
       if (!it) return [];
       const ro = !!opts.readOnly;
       const out: HomeMenuEntry[] = [
-        { id: 'open', label: 'Abrir', keys: '⏎' },
-        { id: 'split', label: 'Abrir ao lado', keys: 'o' },
+        { id: 'open', label: t.menu.open, keys: '⏎' },
+        { id: 'split', label: t.menu.split, keys: 'o' },
       ];
-      if (it.linked_note) out.push({ id: 'linked', label: 'Abrir nota', keys: 'n' });
-      if (checkable(it)) out.push({ id: 'toggle', label: it.done ? 'Reabrir' : 'Concluir', keys: 'x', disabled: ro });
-      if (hasMarker(it)) out.push({ id: 'status', label: 'Mudar status…', keys: 's', disabled: ro });
+      if (it.linked_note) out.push({ id: 'linked', label: t.menu.linked, keys: 'n' });
+      if (checkable(it)) out.push({ id: 'toggle', label: it.done ? t.menu.reopen : t.menu.complete, keys: 'x', disabled: ro });
+      if (hasMarker(it)) out.push({ id: 'status', label: t.menu.status, keys: 's', disabled: ro });
       if (it.kind !== 'daily') {
         const overdue = !!it.overdue || (!!opts.today && !!it.date && it.date < opts.today);
-        if (overdue) out.push({ id: 'today', label: 'Reagendar para hoje', keys: 'h', disabled: ro });
-        out.push({ id: 'tomorrow', label: 'Reagendar para amanhã', keys: 'a', disabled: ro });
-        out.push({ id: 'nextWeek', label: 'Reagendar para a próxima semana', keys: 'w', disabled: ro });
+        if (overdue) out.push({ id: 'today', label: t.menu.today, keys: 'h', disabled: ro });
+        out.push({ id: 'tomorrow', label: t.menu.tomorrow, keys: 'a', disabled: ro });
+        out.push({ id: 'nextWeek', label: t.menu.nextWeek, keys: 'w', disabled: ro });
       }
-      out.push({ id: 'promote', label: 'Transformar em nota', keys: 't', disabled: ro || !hasMarker(it) });
+      out.push({ id: 'promote', label: t.menu.promote, keys: 't', disabled: ro || !hasMarker(it) });
       return out;
     }
     case 'recentes':
       return [
-        { id: 'open', label: 'Abrir', keys: '⏎' },
-        { id: 'split', label: 'Abrir ao lado', keys: 'o' },
-        { id: 'recentsBook', label: 'Recentes só deste livro', keys: 'b' },
+        { id: 'open', label: t.menu.open, keys: '⏎' },
+        { id: 'split', label: t.menu.split, keys: 'o' },
+        { id: 'recentsBook', label: t.menu.recentsOnly, keys: 'b' },
       ];
-    case 'livros':
+    case 'books':
       return [
-        { id: 'open', label: 'Abrir o livro', keys: '⏎' },
-        { id: 'recentsBook', label: 'Recentes deste livro', keys: 'b' },
+        { id: 'open', label: t.menu.openBook, keys: '⏎' },
+        { id: 'recentsBook', label: t.menu.bookRecents, keys: 'b' },
       ];
     default:
       return [];

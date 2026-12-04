@@ -14,6 +14,8 @@
   import { peekNote } from '../lib/note-content.ts';
   import NoteIcon from './NoteIcon.svelte';
   import { slab } from '../lib/motion-actions.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/explorer.ts';
 
   export const ROW_HEIGHT = 30;
   const OVERSCAN = 8;
@@ -57,7 +59,7 @@
     active = false,
     openKey = null,
     yankedKey = null,
-    emptyText = 'Empty folder',
+    emptyText,
     onpick,
     onopen,
     oncontext,
@@ -164,7 +166,7 @@
   data-testid="col-{idPrefix}"
 >
   {#if entries.length === 0}
-    <div class="empty" role="presentation">{emptyText}</div>
+    <div class="empty" role="presentation">{emptyText ?? t.emptyFolder}</div>
   {:else}
     <div class="spacer" style="height: {entries.length * rowHeight}px">
       {#if active && cursor >= 0}
@@ -209,16 +211,16 @@
           </span>
           <span class="name">{names[i] ?? e.name}</span>
           {#if e.kind === 'folder'}
-            <span class="count" aria-hidden="true">{e.virtual ? 'new' : e.count}</span>
+            <span class="count" aria-hidden="true">{e.virtual ? t.row.newBadge : e.count}</span>
             <span class="chev" aria-hidden="true">›</span>
-            <span class="sr-only">, folder, {e.count} items</span>
+            <span class="sr-only">{plural(t.row.folderItems, e.count)}</span>
           {:else if onrowaction}
-            <span class="row-acts" role="group" aria-label="Open {e.name}">
-              <button type="button" tabindex="-1" title="Open (⏎)" onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'current'); }}>Open</button>
-              <button type="button" tabindex="-1" title="Open right (⌃v)" aria-label="Open right" data-testid="row-open-right" onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'vsplit'); }}>
+            <span class="row-acts" role="group" aria-label={fmt(t.row.openName, { name: e.name })}>
+              <button type="button" tabindex="-1" title={t.row.openTitle} onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'current'); }}>{t.row.open}</button>
+              <button type="button" tabindex="-1" title={t.row.rightTitle} aria-label={t.row.right} data-testid="row-open-right" onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'vsplit'); }}>
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 3v10" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="3.4" width="4.6" height="9.2" rx="1" fill="currentColor" opacity=".35"/></svg>
               </button>
-              <button type="button" tabindex="-1" title="Open below (⌃s)" aria-label="Open below" data-testid="row-open-below" onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'hsplit'); }}>
+              <button type="button" tabindex="-1" title={t.row.belowTitle} aria-label={t.row.below} data-testid="row-open-below" onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'hsplit'); }}>
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2 8.5h12" stroke="currentColor" stroke-width="1.3"/><rect x="2.4" y="9" width="11.2" height="3.6" rx="1" fill="currentColor" opacity=".35"/></svg>
               </button>
             </span>

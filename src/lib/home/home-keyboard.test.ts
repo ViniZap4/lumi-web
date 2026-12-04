@@ -63,13 +63,13 @@ describe('Início cursor', () => {
     expect(cursorIndex([], c)).toBe(0);
   });
   it('Tab / Shift-Tab: first row of the next non-empty section, wrapping through Ações', () => {
-    const secs: HomeSection[] = ['hoje', 'hoje', 'recentes', 'livros', 'acoes', 'acoes'];
+    const secs: HomeSection[] = ['hoje', 'hoje', 'recentes', 'books', 'acoes', 'acoes'];
     expect(sectionJump(secs, 0, 1)).toBe(2);
     expect(sectionJump(secs, 3, 1)).toBe(4);
     expect(sectionJump(secs, 5, 1)).toBe(0);
     expect(sectionJump(secs, 0, -1)).toBe(4);
     // Recentes empty: Hoje → Livros.
-    expect(sectionJump(['hoje', 'livros', 'acoes'], 0, 1)).toBe(1);
+    expect(sectionJump(['hoje', 'books', 'acoes'], 0, 1)).toBe(1);
     expect(sectionJump([], 0, 1)).toBeNull();
   });
   it('is remembered for the session (Space g h comes back to it)', () => {
@@ -110,7 +110,7 @@ describe('Início row menus', () => {
   });
   it('Recentes and Livros have their own; Ações has none', () => {
     expect(ids(homeMenu('recentes'))).toEqual(['open', 'split', 'recentsBook']);
-    expect(ids(homeMenu('livros'))).toEqual(['open', 'recentsBook']);
+    expect(ids(homeMenu('books'))).toEqual(['open', 'recentsBook']);
     expect(homeMenu('acoes')).toEqual([]);
   });
 });

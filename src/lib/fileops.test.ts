@@ -68,8 +68,8 @@ describe('folders', () => {
     expect(movedPath('work/older/a.md', 'work/old', 'arch')).toBeNull();
   });
   it('copyTitle avoids collisions', () => {
-    expect(copyTitle('A', new Set())).toBe('A copy');
-    expect(copyTitle('A', new Set(['A copy', 'A copy 2']))).toBe('A copy 3');
+    expect(copyTitle('A', new Set())).toBe('A cópia');
+    expect(copyTitle('A', new Set(['A cópia', 'A cópia 2']))).toBe('A cópia 3');
   });
 });
 

@@ -15,6 +15,8 @@ import { parentDir, type Entry } from '../../lib/notetree.ts';
 import type { OpenWhere } from '../../lib/link-open.ts';
 import { entrance, flyIn, flyOut, folderTravel } from './fx-motion.ts';
 import type { FxOps, FxPrompt, FxInitial } from './fx-types.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
+import t from '../../lib/i18n/catalog/explorer.ts';
 
 /** What the overlay reads from its props (always the current values). */
 export interface FxInputs {
@@ -157,15 +159,15 @@ export class FxController {
     switch (this.p().initial) {
       case 'create': return this.run({ kind: 'create' });
       case 'createCanvas':
-        if (this.p().ops.offline()) return this.flash('creating needs the server');
+        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
         void this.openPrompt({ kind: 'create', text: '.canvas' }, true);
         return;
       case 'createBoard':
-        if (this.p().ops.offline()) return this.flash('creating needs the server');
+        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
         void this.openPrompt({ kind: 'create', text: '', board: true });
         return;
       case 'newFolder':
-        if (this.p().ops.offline()) return this.flash('creating needs the server');
+        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
         void this.openPrompt({ kind: 'create', text: '/' }, true);
         return;
       case 'rename': return this.run({ kind: 'rename' });
@@ -264,7 +266,7 @@ export class FxController {
       case 'filter': void this.openFilter(); return;
       case 'nextMatch':
       case 'prevMatch':
-        if (!nav.findNext(a.kind === 'nextMatch' ? 1 : -1)) this.flash('no filter yet — / to filter');
+        if (!nav.findNext(a.kind === 'nextMatch' ? 1 : -1)) this.flash(t.flash.noFilter);
         return;
       case 'clearOrBack':
         if (nav.filter) { nav.setFilter(''); this.filterOpen = false; }
@@ -273,23 +275,23 @@ export class FxController {
       case 'close': this.close(); return;
       case 'toggleHidden':
         nav.toggleHidden();
-        this.flash(nav.showHidden ? 'showing hidden files' : 'hiding dot-files');
+        this.flash(nav.showHidden ? t.flash.showingHidden : t.flash.hidingHidden);
         return;
       case 'togglePreview': this.showPreview = !this.showPreview; return;
       case 'refresh':
         ops.refresh?.();
-        this.flash('refreshing…');
+        this.flash(t.flash.refreshing);
         return;
       case 'hints': this.hintsOpen = true; return;
       case 'menu': this.openMenuAtCursor(); return;
       case 'create':
-        if (ops.offline()) return this.flash('creating notes needs the server');
+        if (ops.offline()) return this.flash(t.flash.createNotesNeedsServer);
         void this.openPrompt({ kind: 'create', text: '' });
         return;
       case 'rename': {
         const c = nav.current;
         if (!c) return;
-        if (ops.offline() && !(c.kind === 'folder' && c.virtual)) return this.flash('renaming needs the server');
+        if (ops.offline() && !(c.kind === 'folder' && c.virtual)) return this.flash(t.flash.renameNeedsServer);
         void this.openPrompt({ kind: 'rename', entry: c, text: c.kind === 'folder' ? c.name : (c.note.title ?? c.name) });
         return;
       }
@@ -299,26 +301,26 @@ export class FxController {
         if (c.kind === 'folder') {
           if (c.virtual) {
             nav.removeFolder(c.path);
-            this.flash(`removed empty folder ${c.name}/`);
-          } else this.flash('delete the notes inside to remove a folder');
+            this.flash(fmt(t.flash.removedFolder, { name: c.name }));
+          } else this.flash(t.flash.folderNotEmpty);
           return;
         }
-        if (ops.offline()) return this.flash('deleting needs the server');
+        if (ops.offline()) return this.flash(t.flash.deleteNeedsServer);
         this.pendingDelete = c;
         return;
       }
       case 'yank': {
         const c = nav.current;
-        if (c?.kind !== 'note') return this.flash('y works on notes');
+        if (c?.kind !== 'note') return this.flash(t.flash.yankNotesOnly);
         this.setYanked(c);
-        this.flash(`yanked ${c.name} — p to paste a copy`);
+        this.flash(fmt(t.flash.yanked, { name: c.name }));
         return;
       }
       case 'paste': {
         const y = this.p().yanked;
-        if (!y) return this.flash('nothing yanked — y on a note first');
-        if (ops.offline()) return this.flash('pasting needs the server');
-        void this.guarded(() => ops.paste(y, nav), `pasted a copy of ${y.name}`);
+        if (!y) return this.flash(t.flash.nothingYanked);
+        if (ops.offline()) return this.flash(t.flash.pasteNeedsServer);
+        void this.guarded(() => ops.paste(y, nav), fmt(t.flash.pasted, { name: y.name }));
         return;
       }
       default:
@@ -374,14 +376,14 @@ export class FxController {
     const e = this.pendingDelete;
     this.pendingDelete = null;
     if (!e) return;
-    await this.guarded(() => this.p().ops.remove(e), `deleted ${e.name}`);
+    await this.guarded(() => this.p().ops.remove(e), fmt(t.flash.deleted, { name: e.name }));
     void this.focusCol();
   };
 
   dropNote = async (key: string, target: Entry): Promise<void> => {
     const { ops } = this.p();
     if (target.kind !== 'folder' || !ops.move) return;
-    if (ops.offline()) return this.flash('moving needs the server');
+    if (ops.offline()) return this.flash(t.flash.moveNeedsServer);
     try {
       const msg = await ops.move(key, target);
       if (msg) this.flash(msg);
@@ -429,7 +431,7 @@ export class FxController {
       return;
     }
     if (it.action === 'newFolder' || it.action === 'newBoard') {
-      if (this.p().ops.offline()) return this.flash('creating needs the server');
+      if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
       if (it.action === 'newBoard') void this.openPrompt({ kind: 'create', text: '', board: true });
       else void this.openPrompt({ kind: 'create', text: '/' }, true);
       return;

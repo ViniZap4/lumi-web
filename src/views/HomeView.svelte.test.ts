@@ -45,6 +45,7 @@ vi.mock('../lib/dates/agenda.svelte.ts', () => ({
 }));
 
 import HomeView from './HomeView.svelte';
+import { setLocale } from '../lib/i18n/core.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { accounts, type Account } from '../lib/accounts.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
@@ -315,6 +316,25 @@ describe('Início', () => {
     const txt = target.textContent ?? '';
     expect(txt).not.toMatch(/\b(ago|just now|Recent|explorer|books|keys)\b/);
     expect(txt).toMatch(/Recentes/);
+  });
+
+  it('English: switches live (headings, actions, greeting, legend, back to pt-BR)', async () => {
+    try {
+      await setLocale('en');
+      await settle();
+      const heads = [...target.querySelectorAll('.sec-head h2')].map((e) => e.textContent);
+      expect(heads).toEqual(['Today', 'Recent', 'Books']);
+      expect(target.querySelector('h1')?.textContent).toMatch(/^Good (morning|afternoon|evening)$/);
+      expect([...target.querySelectorAll('[data-testid=home-action]')].map((e) => e.firstChild?.textContent?.trim())).toEqual(['New note', 'Agenda', 'Calendar', 'Today', 'Palette', 'Filter']);
+      expect(target.querySelector('[data-testid=home-manage]')?.textContent).toBe('Manage books');
+      expect(target.querySelector('[data-testid=home-date]')?.textContent).toMatch(/^[A-Z][a-z]+day, [A-Z][a-z]+ \d+, \d{4}$/);
+      const txt = target.textContent ?? '';
+      expect(txt).not.toMatch(/Recentes|Livros|Nota de hoje|Gerenciar/);
+    } finally {
+      await setLocale('pt-BR');
+    }
+    await settle();
+    expect([...target.querySelectorAll('.sec-head h2')].map((e) => e.textContent)).toEqual(['Hoje', 'Recentes', 'Livros']);
   });
 
   // ---- keyboard pass (owner 2026-12-03) --------------------------------------------

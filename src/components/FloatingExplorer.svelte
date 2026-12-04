@@ -26,7 +26,9 @@
   import { notes } from '../lib/notes.svelte.ts';
   import { breadcrumb } from '../lib/notetree.ts';
   import { captureFocus } from '../lib/list-keys.ts';
-  import { plural } from '../lib/books-nav.ts';
+  import { plural, fmt } from '../lib/i18n/core.svelte.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
+  import t from '../lib/i18n/catalog/explorer.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import type { OpenWhere } from '../lib/link-open.ts';
   import MillerColumn from './MillerColumn.svelte';
@@ -102,7 +104,7 @@
   const crumbs = $derived(breadcrumb(nav.dir));
   const cur = $derived(nav.current);
   const curNote = $derived(cur?.kind === 'note' ? cur.note : null);
-  const liveMsg = $derived(`${nav.dir === '' ? bookName + ' root' : nav.dir}, ${nav.entries.length} items` + (nav.filter ? `, filtered by “${nav.filter}”` : ''));
+  const liveMsg = $derived(plural(t.live, nav.entries.length, { where: nav.dir === '' ? fmt(t.rootOf, { book: bookName }) : nav.dir }) + (nav.filter ? fmt(t.liveFiltered, { q: nav.filter }) : ''));
 
   onMount(() => {
     let mq: MediaQueryList | null = null;
@@ -133,7 +135,7 @@
     class:no-preview={!c.showPreview}
     role="dialog"
     aria-modal="true"
-    aria-label="Explorer"
+    aria-label={t.label}
     tabindex="-1"
     bind:this={c.rootEl}
     onclick={(e) => e.stopPropagation()}
@@ -155,26 +157,26 @@
     />
 
     <div class="fx-cols">
-      <section class="fx-col fx-parent" aria-label="Parent folder">
+      <section class="fx-col fx-parent" aria-label={t.parentFolder}>
         {#if nav.parent != null}
-          <MillerColumn entries={nav.parentEntries} cursor={nav.parentCursor} label="Parent folder" idPrefix="fx-parent" rowHeight={rowH} onpick={c.pickParent} ondropnote={(k, t) => void c.dropNote(k, t)} />
+          <MillerColumn entries={nav.parentEntries} cursor={nav.parentCursor} label={t.parentFolder} idPrefix="fx-parent" rowHeight={rowH} onpick={c.pickParent} ondropnote={(k, t) => void c.dropNote(k, t)} />
         {:else}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class="fx-book" role="button" tabindex="-1" onclick={c.books} data-hint-target title="Trocar de livro (h, gb)">
-            <span class="ui-eyebrow">livro</span><span class="fx-book-name">{bookName}</span><span class="fx-book-meta">{plural(notes.list.length, 'nota', 'notas')} · h: trocar de livro</span>
+          <div class="fx-book" role="button" tabindex="-1" onclick={c.books} data-hint-target title={t.switchBookTitle}>
+            <span class="ui-eyebrow">{t.bookEyebrow}</span><span class="fx-book-name">{bookName}</span><span class="fx-book-meta">{plural(tc.count.notes, notes.list.length)} · {t.switchBookMeta}</span>
           </div>
         {/if}
       </section>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <section class="fx-col fx-current" aria-label="Current folder" oncontextmenu={c.onColumnContext}>
+      <section class="fx-col fx-current" aria-label={t.currentFolder} oncontextmenu={c.onColumnContext}>
         {#if c.filterOpen || nav.filter}
           <div class="fx-filter">
             <span class="fx-slash" aria-hidden="true">/</span>
             <input
               class="fx-filter-input"
               type="search"
-              placeholder="filter"
-              aria-label="Filter folder"
+              placeholder={t.filterPlaceholder}
+              aria-label={t.filterLabel}
               value={nav.filter}
               bind:this={c.filterInput}
               oninput={(e) => nav.setFilter(e.currentTarget.value)}
@@ -190,13 +192,13 @@
           bind:element={c.colEl}
           entries={nav.entries}
           cursor={nav.cursor}
-          label="Folder {nav.dir || bookName}"
+          label={fmt(t.folderLabel, { name: nav.dir || bookName })}
           idPrefix="fx-cur"
           active
           rowHeight={rowH}
           openKey={startNote ? 'n:' + startNote : null}
           yankedKey={yanked?.key ?? null}
-          emptyText={nav.filter ? 'No matches' : 'Empty folder — a to create'}
+          emptyText={nav.filter ? t.noMatches : t.emptyCreate}
           onpick={c.pickCurrent}
           onopen={c.openCurrent}
           onrowaction={sheet ? undefined : c.rowAction}
@@ -205,9 +207,9 @@
           ondropnote={(k, t) => void c.dropNote(k, t)}
         />
       </section>
-      <section class="fx-col fx-preview" aria-label="Preview">
+      <section class="fx-col fx-preview" aria-label={t.preview}>
         {#if cur?.kind === 'folder' && nav.previewEntries}
-          <MillerColumn entries={nav.previewEntries} cursor={nav.previewCursor} label="Contents of {cur.path}" idPrefix="fx-preview" emptyText={cur.virtual ? 'New folder — a to create a note in it' : 'Empty folder'} onpick={c.pickPreview} ondropnote={(k, t) => void c.dropNote(k, t)} />
+          <MillerColumn entries={nav.previewEntries} cursor={nav.previewCursor} label={fmt(t.contentsOf, { path: cur.path })} idPrefix="fx-preview" emptyText={cur.virtual ? t.newFolderEmpty : t.emptyFolder} onpick={c.pickPreview} ondropnote={(k, t) => void c.dropNote(k, t)} />
         {:else if curNote}
           {#if FxNotePreview.current}
             <FxNotePreview.current {vaultID} note={curNote} onopen={c.openPreviewed} />
@@ -215,18 +217,19 @@
             <div class="fx-skel" aria-hidden="true"><span class="skeleton"></span><span class="skeleton short"></span><span class="skeleton"></span><span class="skeleton mid"></span></div>
           {/if}
         {:else}
-          <div class="fx-empty">Nothing here</div>
+          <div class="fx-empty">{t.nothingHere}</div>
         {/if}
       </section>
     </div>
 
     <FxPromptBar bind:this={c.promptBar} bind:prompt={c.prompt} bind:busy={c.busy} dir={nav.dir} run={(p, plan) => ops.run(p, plan, nav)} ondone={() => void c.focusCol()} />
     {#if !c.prompt && c.pendingDelete}
-      <div class="fx-bar danger" role="alertdialog" aria-label="Confirm delete" data-testid="delete-confirm">
-        <span>Delete <strong>{c.pendingDelete.name}</strong>? The markdown file is removed from the book.</span>
+      {@const ask = t.deleteAsk.split('{name}')}
+      <div class="fx-bar danger" role="alertdialog" aria-label={t.confirmDelete} data-testid="delete-confirm">
+        <span>{ask[0]}<strong>{c.pendingDelete.name}</strong>{ask[1] ?? ''}</span>
         <span class="fx-spacer"></span>
-        <button class="ui-btn sm ghost" type="button" onclick={() => (c.pendingDelete = null)}>Cancel <kbd>n</kbd></button>
-        <button class="ui-btn sm danger solid" type="button" onclick={() => void c.confirmDelete()}>Delete <kbd>y</kbd></button>
+        <button class="ui-btn sm ghost" type="button" onclick={() => (c.pendingDelete = null)}>{t.cancel} <kbd>n</kbd></button>
+        <button class="ui-btn sm danger solid" type="button" onclick={() => void c.confirmDelete()}>{t.delete} <kbd>y</kbd></button>
       </div>
     {/if}
     <!-- The footer is the explorer's command legend (context-aware,
@@ -234,7 +237,7 @@
     <footer class="fx-status" data-testid="fx-footer">
       <CommandLegend embedded items={c.legendItems} onaction={c.legendAction} onmore={() => c.appKey({ kind: 'help' })} />
       {#if c.flashMsg}<span class="fx-flash" role="status">{c.flashMsg}</span>{/if}
-      <span class="fx-stat mono" data-testid="fx-stat">{nav.entries.length} {nav.entries.length === 1 ? 'item' : 'items'}{nav.filter ? ` · “${nav.filter}”` : ''}{nav.showHidden ? ' · hidden shown' : ''}{yanked ? ` · yanked ${yanked.name}` : ''}</span>
+      <span class="fx-stat mono" data-testid="fx-stat">{plural(t.stat.items, nav.entries.length)}{nav.filter ? ` · “${nav.filter}”` : ''}{nav.showHidden ? t.stat.hidden : ''}{yanked ? fmt(t.stat.yanked, { name: yanked.name }) : ''}</span>
     </footer>
     <div class="ui-sr-only" aria-live="polite" data-testid="nav-live">{liveMsg}</div>
   </div>

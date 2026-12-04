@@ -25,6 +25,8 @@
 
 import { baseName, dirOf, normalizePath } from './notetree.ts';
 import { newBoardBody, type KanbanFormat } from './kanban/kanban.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import t from './i18n/catalog/explorer.ts';
 
 export const MAX_PATH_BYTES = 512;
 
@@ -64,12 +66,12 @@ export function resolvePath(base: string, input: string): string {
 
 /** Server canonical-form check for a folder or note path. */
 export function pathError(path: string): string | null {
-  if (!path) return 'empty path';
-  if (new TextEncoder().encode(path).length > MAX_PATH_BYTES) return 'path is too long';
-  if (/[\u0000-\u001f\u007f\\]/.test(path)) return 'control characters and backslashes are not allowed';
+  if (!path) return t.path.empty;
+  if (new TextEncoder().encode(path).length > MAX_PATH_BYTES) return t.path.tooLong;
+  if (/[\u0000-\u001f\u007f\\]/.test(path)) return t.path.control;
   for (const seg of path.split('/')) {
-    if (seg.startsWith('.')) return `“${seg}”: names cannot start with a dot`;
-    if (seg.trim() !== seg) return `“${seg}”: names cannot start or end with spaces`;
+    if (seg.startsWith('.')) return fmt(t.path.dot, { seg });
+    if (seg.trim() !== seg) return fmt(t.path.spaces, { seg });
   }
   return null;
 }
@@ -81,17 +83,17 @@ export function stem(path: string): string {
 
 export function planCreate(dir: string, raw: string, board = false): CreatePlan {
   const input = raw.trim();
-  if (!input || input === '/') return { kind: 'error', message: 'type a name (end with / for a folder)' };
+  if (!input || input === '/') return { kind: 'error', message: t.path.typeName };
   const isFolder = input.endsWith('/');
   const rel = resolvePath(dir, input);
-  if (!rel) return { kind: 'error', message: 'that resolves to the book root' };
+  if (!rel) return { kind: 'error', message: t.path.isRoot };
   const err = pathError(rel);
   if (err) return { kind: 'error', message: err };
   if (isFolder) return { kind: 'folder', path: rel };
   const title = stem(rel).trim();
-  if (!title) return { kind: 'error', message: 'the note needs a name' };
+  if (!title) return { kind: 'error', message: t.path.noteName };
   if (/\.canvas$/i.test(rel)) {
-    if (board) return { kind: 'error', message: 'a board is a markdown note: drop .canvas' };
+    if (board) return { kind: 'error', message: t.path.boardCanvas };
     return { kind: 'note', title, folder: dirOf(rel), noteKind: 'canvas' };
   }
   return board ? { kind: 'note', title, folder: dirOf(rel), noteKind: 'kanban' } : { kind: 'note', title, folder: dirOf(rel) };
@@ -101,7 +103,7 @@ export function planCreate(dir: string, raw: string, board = false): CreatePlan 
  *  current title. */
 export function planRename(notePath: string, title: string, raw: string): RenamePlan {
   const input = raw.trim();
-  if (!input) return { kind: 'error', message: 'type a new name' };
+  if (!input) return { kind: 'error', message: t.path.typeNewName };
   const current = normalizePath(notePath);
   const dir = dirOf(current);
   if (/\.canvas$/i.test(current)) return planCanvasRename(current, input);
@@ -131,7 +133,7 @@ export function planRename(notePath: string, title: string, raw: string): Rename
 /** A canvas rename is always a move to `<name>.canvas` (the server
  *  rejects title PATCHes on canvases and kind changes on moves). */
 function planCanvasRename(current: string, input: string): RenamePlan {
-  if (/\.md$/i.test(input)) return { kind: 'error', message: 'a canvas keeps its .canvas extension' };
+  if (/\.md$/i.test(input)) return { kind: 'error', message: t.path.canvasExt };
   const dir = dirOf(current);
   const isFolder = input.endsWith('/');
   const rel = input.includes('/') ? resolvePath(dir, input) : dir ? `${dir}/${input}` : input;
@@ -147,14 +149,14 @@ function planCanvasRename(current: string, input: string): RenamePlan {
 /** Rename/move a folder (every note under it moves). */
 export function planFolderRename(folderPath: string, raw: string): FolderRenamePlan {
   const input = raw.trim().replace(/\/+$/, '');
-  if (!input) return { kind: 'error', message: 'type a new folder name' };
+  if (!input) return { kind: 'error', message: t.path.typeFolderName };
   const parent = dirOf(folderPath);
   const to = input.includes('/') ? resolvePath(parent, input) : parent ? `${parent}/${input}` : input;
-  if (!to) return { kind: 'error', message: 'that resolves to the book root' };
+  if (!to) return { kind: 'error', message: t.path.isRoot };
   const err = pathError(to);
   if (err) return { kind: 'error', message: err };
   if (to === folderPath) return { kind: 'none' };
-  if (to.startsWith(folderPath + '/')) return { kind: 'error', message: 'a folder cannot move inside itself' };
+  if (to.startsWith(folderPath + '/')) return { kind: 'error', message: t.path.folderInside };
   return { kind: 'folder', from: folderPath, to };
 }
 
@@ -167,11 +169,11 @@ export function movedPath(notePath: string, from: string, to: string): string | 
 
 /** Title for a pasted copy that does not collide with `taken` titles. */
 export function copyTitle(title: string, taken: ReadonlySet<string>): string {
-  const base = `${title} copy`;
+  const base = `${title} ${t.copySuffix}`;
   if (!taken.has(base)) return base;
   for (let i = 2; i < 1000; i++) {
-    const t = `${base} ${i}`;
-    if (!taken.has(t)) return t;
+    const name = `${base} ${i}`;
+    if (!taken.has(name)) return name;
   }
   return `${base} ${Date.now()}`;
 }

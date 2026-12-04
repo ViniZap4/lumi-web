@@ -3,6 +3,7 @@
   // folders; Livros opens the book switcher), a pending key, and close.
   // On a sheet, an up button.
   import LvIcon from './LvIcon.svelte';
+  import t from '../../lib/i18n/catalog/explorer.ts';
 
   interface Props {
     sheet: boolean;
@@ -21,19 +22,19 @@
 
 <header class="fx-head">
   {#if sheet}
-    <button type="button" class="fx-up" onclick={onup} aria-label={dir ? 'Up a folder' : 'Trocar de livro'}>
+    <button type="button" class="fx-up" onclick={onup} aria-label={dir ? t.head.up : t.head.switchBook}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
   {/if}
-  <nav class="fx-crumbs" aria-label="Folder path" data-testid="fx-crumbs">
-    <button type="button" class="fx-crumb" data-level="shelf" onclick={onshelf} title="Trocar de livro (gb)"><LvIcon kind="shelf" />Livros</button>
+  <nav class="fx-crumbs" aria-label={t.head.path} data-testid="fx-crumbs">
+    <button type="button" class="fx-crumb" data-level="shelf" onclick={onshelf} title={t.head.shelfTitle}><LvIcon kind="shelf" />{t.head.shelf}</button>
     {#each crumbs as c, i (c.path)}
       <span class="fx-sep" aria-hidden="true">›</span>
       <button type="button" class="fx-crumb" data-level={i === 0 ? 'book' : 'folder'} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => oncrumb(c.path)}><LvIcon kind={i === 0 ? 'book' : 'folder'} />{i === 0 ? bookName : c.name}</button>
     {/each}
   </nav>
   {#if pending}<span class="fx-pending mono">{pending}</span>{/if}
-  <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label="Close explorer">
+  <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label={t.head.close}>
     <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
   </button>
 </header>

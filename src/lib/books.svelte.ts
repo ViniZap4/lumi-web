@@ -28,8 +28,11 @@ import {
 import { openDurableStore, type DurableStore } from './storage.ts';
 import { offlineStore as defaultOfflineStore, scopeKey, type OfflineStore } from './offline-store.ts';
 import { serverLabel } from './serverurl.ts';
+import { fmt, plural } from './i18n/core.svelte.ts';
+import t from './i18n/catalog/books.ts';
+import { errorMessage } from './error-message.ts';
 import { vaults } from './vaults.svelte.ts';
-import { ApiError, type Vault } from './types.ts';
+import type { Vault } from './types.ts';
 import { setClientResolver, type ApiClient } from './api.ts';
 
 export const ACTIVE_BOOK_KEY = 'lumi.activeBook';
@@ -62,9 +65,7 @@ function storage(name: 'localStorage' | 'sessionStorage'): Storage | null {
 }
 
 function describe(e: unknown): string {
-  if (e instanceof ApiError) return e.detail ?? e.code;
-  if (e instanceof Error) return e.message;
-  return 'erro desconhecido';
+  return errorMessage(e);
 }
 
 export class BooksStore {
@@ -292,14 +293,14 @@ export class BooksStore {
       this.pushBanner({
         kind: 'dedupe',
         vault_id: d.vault_id,
-        text: `Este livro também está em ${d.others.map(serverLabel).join(', ')}. Ele sincroniza por ${serverLabel(d.bound)}.`,
+        text: fmt(t.banner.dedupe, { others: d.others.map(serverLabel).join(', '), bound: serverLabel(d.bound) }),
       });
     }
     if (announce) {
       for (const a of r.added) {
         this.pushBanner({
           kind: 'added',
-          text: `${a.count} ${a.count === 1 ? 'livro adicionado' : 'livros adicionados'} de ${serverLabel(a.server_url)}`,
+          text: plural(t.banner.added, a.count, { server: serverLabel(a.server_url) }),
         });
       }
     }

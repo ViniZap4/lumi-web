@@ -7,7 +7,9 @@
   import type { Book } from '../../lib/books-model.ts';
   import type { RecentRow } from '../../lib/home/recents.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
-  import { plural } from '../../lib/books-nav.ts';
+  import { plural } from '../../lib/i18n/core.svelte.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
+  import t from '../../lib/i18n/catalog/books.ts';
   import { relTime } from '../../lib/reltime.ts';
   import SyncDot from '../SyncDot.svelte';
   import NoteIcon from '../NoteIcon.svelte';
@@ -37,11 +39,11 @@
     <h2 class="bf-title">{book.name}</h2>
     <p class="bf-meta">
       <SyncDot state={st.state} pending={st.pending} label vaultID={book.vault_id} />
-      {#if cnt != null}<span class="bf-sep" aria-hidden="true">·</span><span>{plural(cnt, 'nota', 'notas')}</span>{/if}
+      {#if cnt != null}<span class="bf-sep" aria-hidden="true">·</span><span>{plural(tc.count.notes, cnt)}</span>{/if}
     </p>
     <p class="bf-acct">{book.account}@{serverLabel(book.server_url)}</p>
     {#if shown.length > 0}
-      <p class="bf-h">recentes neste livro</p>
+      <p class="bf-h">{t.recentInBook}</p>
       <ul class="bf-recents">
         {#each shown as r (r.note)}
           <li>

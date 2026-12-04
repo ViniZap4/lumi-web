@@ -9,7 +9,6 @@ import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import * as api from '../../lib/api.ts';
-import { ApiError } from '../../lib/types.ts';
 import { rememberLastNote, lastNote } from '../../lib/book-home.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import type { Book } from '../../lib/books-model.ts';
@@ -26,14 +25,22 @@ import type { OpenWhere } from '../../lib/link-open.ts';
 import type { FxOps, FxPrompt, FxPlan, FxInitial } from '../../components/explorer/fx-types.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { NoteSummary } from '../../lib/types.ts';
+import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+import t from '../../lib/i18n/catalog/explorer.ts';
+import { errorMessage } from '../../lib/error-message.ts';
 
+/** pt-BR only (kept for callers that still read a constant); prefer `offlineHintText()`. */
 export const OFFLINE_HINT = 'Indisponível offline: criar, renomear e apagar notas precisam do servidor.';
+/** The structural-offline hint in the active language. */
+export function offlineHintText(): string {
+  return t.offlineHint;
+}
 
 export type FxState = { startNote: string | null; startDir: string; initial: FxInitial; key: number };
 export type FxOpen = { initial?: FxInitial; root?: boolean; dir?: string; auto?: boolean; /** Start in this note's folder with its row selected. */ note?: string };
 
 export function errText(e: unknown): string {
-  return e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+  return errorMessage(e);
 }
 
 export class ExplorerController {
@@ -73,8 +80,8 @@ export class ExplorerController {
     ws.hover.intent.hide();
     this.switcher = false;
     this.leaf = ws.panes.activeLeafId;
-    const t = ws.panes.state;
-    const l = t ? findLeaf(t.root, ws.panes.activeLeafId) : null;
+    const st = ws.panes.state;
+    const l = st ? findLeaf(st.root, ws.panes.activeLeafId) : null;
     const at = o.note ? notes.list.find((n) => n.id === o.note) : null;
     const note = at ? at.id : o.root || o.dir != null || ws.pane !== 'note' ? null : (l?.note ?? notes.selectedID);
     this.fx = { startNote: note, startDir: at ? dirOf(at.path) : o.root ? '' : (o.dir ?? this.dir), initial: o.initial ?? null, key: ++this.key };
@@ -102,7 +109,7 @@ export class ExplorerController {
   /** Switcher `o`: the book's last note in a cross-book pane. */
   splitBook = (b: Book): void => {
     const note = lastNote(b.vault_id);
-    if (!note) return void this.ws.flash(`Nenhuma nota recente em ${b.name}`, 'warn');
+    if (!note) return void this.ws.flash(fmt(t.flash.noRecent, { book: b.name }), 'warn');
     this.switcher = false;
     void this.ws.panes.splitWith('row', note, this.ws.panes.activeLeafId, false, b.vault_id === vaults.selectedID ? null : b.vault_id);
   };
@@ -149,7 +156,7 @@ export class ExplorerController {
   // ---- prompts that need the network ----------------------------------------
 
   showOfflineHint(): void {
-    this.offlineHint = OFFLINE_HINT;
+    this.offlineHint = offlineHintText();
     if (this.hintTimer) clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => (this.offlineHint = null), 4000);
   }
@@ -189,7 +196,7 @@ export class ExplorerController {
     },
     paste: async (src, n) => {
       if (src.kind !== 'note') return;
-      if (this.ws.structuralOffline) throw new Error(OFFLINE_HINT);
+      if (this.ws.structuralOffline) throw new Error(offlineHintText());
       const vid = vaults.selectedID;
       if (!vid) return;
       const c = await api.getNoteContent(vid, src.note.id);
@@ -207,9 +214,9 @@ export class ExplorerController {
       if (normalizePath(note.path) === path) return null;
       const how = await this.moveWithLinks([{ note, to: path }], `${normalizePath(note.path)} → ${path}`);
       if (how === 'cancel') return null;
-      if (how === 'done') return `moved ${file} → ${folder.path}/`;
+      if (how === 'done') return fmt(t.flash.movedFile, { file, folder: folder.path });
       const updated = await notes.patch(note.id, { path });
-      return updated ? `moved ${file} → ${folder.path}/` : null;
+      return updated ? fmt(t.flash.movedFile, { file, folder: folder.path }) : null;
     },
     copyLink: (e) => this.ws.copyLinkTo(e, this.ws.pane === 'note' ? (notes.selected?.path ?? '') : ''),
     refresh: () => void notes.refresh(),
@@ -223,7 +230,7 @@ export class ExplorerController {
       if (plan.kind === 'folder' && 'path' in plan) {
         n.addFolder(plan.path);
         n.goTo(plan.path);
-        this.ws.flash(`folder ${plan.path}/ — create a note in it to keep it (a)`);
+        this.ws.flash(fmt(t.flash.folderCreated, { path: plan.path }));
       } else if (plan.kind === 'folder') {
         await this.moveFolder(plan.from, plan.to, n);
       } else if (plan.kind === 'note' && 'folder' in plan) {
@@ -245,7 +252,7 @@ export class ExplorerController {
         const updated = input.title || input.path ? await notes.patch(note.id, input) : (notes.list.find((x) => x.id === note.id) ?? null);
         if (updated && plan.path) {
           n.reveal(updated.id);
-          if (!moved) this.ws.flash(`moved to ${updated.path}`);
+          if (!moved) this.ws.flash(fmt(t.flash.movedTo, { path: updated.path }));
         }
       }
     } catch (e) {
@@ -283,12 +290,12 @@ export class ExplorerController {
     try {
       c = await L.createNote(vid, { path, ...(kind === 'canvas' ? { kind: 'canvas' as const } : kind === 'kanban' ? { kind: 'board' as const } : {}) });
     } catch (e) {
-      throw new Error(L.opMessage(e, 'Não foi possível criar a nota.'));
+      throw new Error(L.opMessage(e, t.flash.createFailed));
     }
     await notes.refresh();
     const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id ?? null;
     if (folder) n.removeFolder(folder);
-    if (c.rule != null) this.ws.flash(`${c.path} (regra da pasta ${c.rule || 'raiz'})`);
+    if (c.rule != null) this.ws.flash(fmt(t.flash.folderRule, { path: c.path, rule: c.rule || t.flash.ruleRoot }));
     if (!id) return true;
     if (c.kind === 'canvas') freshStructured.mark(vid, id);
     await notes.select(id);
@@ -314,11 +321,11 @@ export class ExplorerController {
     }
     let done = 0;
     for (const m of moves) {
-      this.ws.flash(`moving ${++done}/${moves.length}…`);
+      this.ws.flash(fmt(t.flash.moving, { done: ++done, total: moves.length }));
       await notes.patch(m.n.id, { path: m.path });
     }
     ex.goTo(dirOf(to), 'd:' + to);
-    this.ws.flash(`moved ${moves.length} ${moves.length === 1 ? 'note' : 'notes'} to ${to}/`);
+    this.ws.flash(plural(t.flash.movedNotes, moves.length, { to }));
   }
 
   private moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {

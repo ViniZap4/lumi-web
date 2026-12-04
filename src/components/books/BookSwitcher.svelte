@@ -7,7 +7,9 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { books } from '../../lib/books.svelte.ts';
   import { captureFocus } from '../../lib/list-keys.ts';
-  import { plural } from '../../lib/books-nav.ts';
+  import { plural, fmt } from '../../lib/i18n/core.svelte.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
+  import t from '../../lib/i18n/catalog/books.ts';
   import { selectorOrder, type Book } from '../../lib/books-model.ts';
   import { switcherModel, groupLabel, rowOf, clampRow, SwitcherKeys, type SwitcherActionId, type SwitcherCmd } from '../../lib/book-switcher.ts';
   import type { ShellAction } from '../../lib/shell-keymap.ts';
@@ -167,7 +169,7 @@
   class:sheet
   role="dialog"
   aria-modal="true"
-  aria-label="Trocar de livro"
+  aria-label={t.switcher.label}
   tabindex="-1"
   style:left={!sheet && pos ? pos.left + 'px' : null}
   style:top={!sheet && pos ? pos.top + 'px' : null}
@@ -185,8 +187,8 @@
       aria-expanded="true"
       aria-controls="sw-list"
       aria-activedescendant="sw-row-{clampRow(cursor, model.rows.length)}"
-      aria-label="Filtrar livros"
-      placeholder="Filtrar livros e contas"
+      aria-label={t.switcher.filterLabel}
+      placeholder={t.switcher.filterPlaceholder}
       autocomplete="off"
       spellcheck="false"
       value={query}
@@ -200,13 +202,13 @@
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div id="sw-list" class="sw-list" role="listbox" tabindex="-1" aria-label="Livros" bind:this={listEl} onfocus={() => (inInput = false)} data-testid="book-switcher-list">
+  <div id="sw-list" class="sw-list" role="listbox" tabindex="-1" aria-label={t.switcher.list} bind:this={listEl} onfocus={() => (inInput = false)} data-testid="book-switcher-list">
     {#each model.groups as g, gi (g.key)}
       <div class="sw-group" role="group" aria-label={groupLabel(g)}>
         <div class="sw-head" aria-hidden="true">
           <LvIcon kind={g.server_url ? 'account' : 'book'} px={12} />
           <span class="sw-head-name">{groupLabel(g)}</span>
-          <span class="sw-head-count">{plural(g.books.length, 'livro', 'livros')}</span>
+          <span class="sw-head-count">{plural(tc.count.books, g.books.length)}</span>
         </div>
         {#each model.rows as r, i (r.kind === 'book' ? 'b:' + r.book.id : 'a:' + r.id)}
           {#if r.kind === 'book' && r.group === gi}
@@ -231,9 +233,9 @@
       </div>
     {/each}
     {#if model.bookCount === 0}
-      <div class="sw-empty" data-testid="book-switcher-empty">{query ? 'Nenhum livro com esse filtro' : 'Nenhum livro ainda'}</div>
+      <div class="sw-empty" data-testid="book-switcher-empty">{query ? t.switcher.emptyFiltered : t.switcher.empty}</div>
     {/if}
-    <div class="sw-actions" role="group" aria-label="Ações">
+    <div class="sw-actions" role="group" aria-label={t.switcher.actions}>
       {#each model.rows as r, i (r.kind === 'book' ? 'b:' + r.book.id : 'a:' + r.id)}
         {#if r.kind === 'action'}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -267,13 +269,13 @@
     </div>
   </div>
   <footer class="sw-foot" aria-hidden="true" data-hint-skip>
-    <span><kbd>↵</kbd> abrir</span>
-    <span><kbd>o</kbd> ao lado</span>
-    <span><kbd>tab</kbd> lista</span>
-    <span><kbd>f</kbd> dicas</span>
-    <span class="sw-foot-stat mono">{plural(model.bookCount, 'livro', 'livros')}</span>
+    <span><kbd>↵</kbd> {t.switcher.footOpen}</span>
+    <span><kbd>o</kbd> {t.switcher.footBeside}</span>
+    <span><kbd>tab</kbd> {t.switcher.footList}</span>
+    <span><kbd>f</kbd> {t.switcher.footHints}</span>
+    <span class="sw-foot-stat mono">{plural(tc.count.books, model.bookCount)}</span>
   </footer>
-  <div class="ui-sr-only" aria-live="polite">{query ? `${plural(model.bookCount, 'livro', 'livros')} para “${query}”` : ''}</div>
+  <div class="ui-sr-only" aria-live="polite">{query ? fmt(t.switcher.liveCount, { count: plural(tc.count.books, model.bookCount), q: query }) : ''}</div>
 </div>
 
 {#if hintsOpen}

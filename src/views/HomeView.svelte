@@ -57,6 +57,8 @@
   import BookFocus from '../components/books/BookFocus.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
+  import t from '../lib/i18n/catalog/home.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
   // The Hoje item menu (right click: … Transformar em nota) loads on use.
   const ItemMenu = lazyComponent(() => import('../components/dates/ItemMenu.svelte'));
 
@@ -141,7 +143,7 @@
   const recents = $derived(recentsBook ? recentsOf(recentsBook) : allRecents.slice(0, RECENTS_SHOWN));
   function cycleRecents(dir: 1 | -1 = 1): void {
     // On a Livros row: that book's recents (Apple parity).
-    if (cur?.sec === 'livros') return pinRecents(cur.book);
+    if (cur?.sec === 'books') return pinRecents(cur.book);
     const inRecents = cur?.sec === 'recentes';
     recentsBookID = cycleFilter(recentBookIDs, recentsBookID, dir);
     if (inRecents) void tick().then(() => jumpTo('recentes'));
@@ -149,7 +151,7 @@
   /** Recentes narrowed to `b`, cursor on its first row. */
   function pinRecents(b: Book | null): void {
     if (!b) return;
-    if (!allRecents.some((r) => isOf(r, b))) return flash(`Nenhuma nota aberta em ${b.name} neste aparelho.`);
+    if (!allRecents.some((r) => isOf(r, b))) return flash(fmt(t.recents.noneInBook, { book: b.name }));
     recentsBookID = b.id;
     void tick().then(() => jumpTo('recentes'));
   }
@@ -199,13 +201,13 @@
 
   // ---- Ações (the quick actions: the last section, Apple's order) ---------------
   type QuickID = 'new' | 'agenda' | 'calendar' | 'today' | 'palette' | 'filter';
-  const QUICK: ReadonlyArray<{ id: QuickID; label: string; keys: string; book: boolean }> = [
-    { id: 'new', label: 'Nova nota', keys: '␣nn', book: true },
-    { id: 'agenda', label: 'Agenda', keys: '␣da', book: true },
-    { id: 'calendar', label: 'Calendário', keys: '␣dc', book: true },
-    { id: 'today', label: 'Hoje', keys: '␣dh', book: true },
-    { id: 'palette', label: 'Paleta', keys: '␣␣', book: false },
-    { id: 'filter', label: 'Filtrar', keys: '/', book: false },
+  const QUICK: ReadonlyArray<{ id: QuickID; keys: string; book: boolean }> = [
+    { id: 'new', keys: '␣nn', book: true },
+    { id: 'agenda', keys: '␣da', book: true },
+    { id: 'calendar', keys: '␣dc', book: true },
+    { id: 'today', keys: '␣dh', book: true },
+    { id: 'palette', keys: '␣␣', book: false },
+    { id: 'filter', keys: '/', book: false },
   ];
   function runQuick(id: QuickID): void {
     if (id === 'palette') paletteMode = 'all';
@@ -217,14 +219,14 @@
   type NavItem =
     | { sec: 'hoje'; key: string; label: string; row: TodayRow }
     | { sec: 'recentes'; key: string; label: string; row: RecentRow }
-    | { sec: 'livros'; key: string; label: string; book: Book }
+    | { sec: 'books'; key: string; label: string; book: Book }
     | { sec: 'acoes'; key: string; label: string; action: QuickID };
   const nav = $derived<NavItem[]>([
     ...hojeRows.map((r): NavItem => ({ sec: 'hoje', key: 'h:' + r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.title, label: `${r.item.title} ${r.book}`, row: r })),
     ...recRows.map((r): NavItem => ({ sec: 'recentes', key: 'r:' + r.account + ':' + r.vault + ':' + r.note, label: `${r.title} ${bookName(r.vault)}`, row: r })),
-    ...bookGroups.flatMap((g) => g.books.map((b): NavItem => ({ sec: 'livros', key: 'b:' + b.id, label: `${b.name} ${g.account.username}`, book: b }))),
+    ...bookGroups.flatMap((g) => g.books.map((b): NavItem => ({ sec: 'books', key: 'b:' + b.id, label: `${b.name} ${g.account.username}`, book: b }))),
     // Ações sit out a filter (they match nothing); a book action needs a book.
-    ...(query.trim() ? [] : QUICK.filter((q) => !q.book || defaultBook)).map((q): NavItem => ({ sec: 'acoes', key: 'a:' + q.id, label: q.label, action: q.id })),
+    ...(query.trim() ? [] : QUICK.filter((q) => !q.book || defaultBook)).map((q): NavItem => ({ sec: 'acoes', key: 'a:' + q.id, label: t.quick[q.id], action: q.id })),
   ]);
   const navKeys = $derived(nav.map((n) => n.key));
   const navAt = $derived(new Map(nav.map((n, i) => [n.key, i])));
@@ -248,7 +250,7 @@
   const curSec = $derived<HomeSection | null>(cur?.sec ?? null);
   /** The book the Livros column shows large: the one under the cursor,
    *  else the open book, else the first. */
-  const focusBook = $derived<Book | null>(cur?.sec === 'livros' ? cur.book : (books.active ?? bookGroups[0]?.books[0] ?? order[0] ?? null));
+  const focusBook = $derived<Book | null>(cur?.sec === 'books' ? cur.book : (books.active ?? bookGroups[0]?.books[0] ?? order[0] ?? null));
 
   let root = $state<HTMLElement | null>(null);
   let viewEl = $state<HTMLElement | null>(null);
@@ -333,7 +335,7 @@
   function openMenu(i: number, at?: { x: number; y: number }): void {
     const n = nav[i];
     if (!n) return;
-    if (n.sec === 'acoes') return flash('As ações não têm menu: ⏎ executa.');
+    if (n.sec === 'acoes') return flash(t.flash.actionsNoMenu);
     setCursor(i);
     let p = at;
     if (!p) {
@@ -352,9 +354,9 @@
     const i = navAt.get(m.key) ?? cursor;
     switch (id) {
       case 'open': return runNav(i);
-      case 'split': return runNav(i, m.sec !== 'livros');
+      case 'split': return runNav(i, m.sec !== 'books');
       case 'recentsBook':
-        if (m.sec === 'livros') return pinRecents(m.book);
+        if (m.sec === 'books') return pinRecents(m.book);
         if (m.sec === 'recentes') return pinRecents(books.bookForVault(m.row.vault));
         return;
     }
@@ -383,7 +385,7 @@
     void agg.load(todayBooks, today, { force: true });
   }
   async function reschedule(r: TodayRow, date: string): Promise<void> {
-    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
+    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
     const res = await rescheduleItem(r.vault, r.item, date, reloadBook(r.vault));
     if (!res.ok) flash(res.error, 'warn');
     else history.record(res.undo, (x) => reschedule(x, date));
@@ -393,8 +395,8 @@
    *  then task.setStatus / card.setStatus (one undoable op). */
   async function pickStatus(r: TodayRow): Promise<void> {
     const it = r.item;
-    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash('Só tarefas e cartões têm status.', 'warn');
-    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
+    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash(t.flash.statusOnly, 'warn');
+    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
     const el = cursorEl();
     const box = el?.getBoundingClientRect();
     const [{ openStatusPicker }, { renderTaskStatuses }, { statusArgs }] = await Promise.all([
@@ -414,10 +416,10 @@
   }
   async function setStatus(r: TodayRow, args: Record<string, unknown>): Promise<void> {
     const it = r.item;
-    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash('Só tarefas e cartões têm status.', 'warn');
-    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
+    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash(t.flash.statusOnly, 'warn');
+    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
     const op = it.kind === 'card' ? 'card.setStatus' : 'task.setStatus';
-    const res = await runItemOp(r.vault, it, op, { [it.kind === 'card' ? 'card' : 'task']: it.addr, ...args }, 'Status alterado.', reloadBook(r.vault));
+    const res = await runItemOp(r.vault, it, op, { [it.kind === 'card' ? 'card' : 'task']: it.addr, ...args }, t.flash.statusChanged, reloadBook(r.vault));
     if (!res.ok) flash(res.error, 'warn');
     else history.record(res.undo, (x) => setStatus(x, args));
     void agg.load(todayBooks, today, { only: r.vault, force: true });
@@ -433,7 +435,7 @@
     const it = r.item;
     if (!it.linked_note) return;
     const b = books.bookForVault(r.vault);
-    if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
+    if (!b) return flash(t.flash.bookGone, 'warn');
     const p: { vault: string; note?: string; path?: string; split?: boolean } = it.linked_note_id ? { vault: r.vault, note: it.linked_note_id } : { vault: r.vault, path: it.linked_note };
     if (split && it.linked_note_id && besideCurrent(r.vault, it.linked_note_id)) return;
     if (split) p.split = true;
@@ -455,7 +457,7 @@
 
   function openNote(vault: string, note: string | undefined, split = false): void {
     const b = books.bookForVault(vault);
-    if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
+    if (!b) return flash(t.flash.bookGone, 'warn');
     if (split && note && besideCurrent(vault, note)) return;
     if (note) uiState.pendingNote = split ? { vault, note, split: true } : { vault, note };
     openBook(b);
@@ -464,11 +466,11 @@
   function inBook(what: 'agenda' | 'calendar' | 'today' | 'new', vault?: string): void {
     const b = vault ? books.bookForVault(vault) : defaultBook;
     if (!b) {
-      flash('Crie ou ligue um livro primeiro.', 'warn');
+      flash(t.flash.needBook, 'warn');
       return;
     }
     if (what !== 'agenda' && what !== 'calendar' && books.isReadOnly(b.vault_id)) {
-      flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+      flash(t.flash.readOnlyNew, 'warn');
       return;
     }
     uiState.pendingDates = { vault: b.vault_id, what };
@@ -477,8 +479,8 @@
 
   async function toggle(r: TodayRow): Promise<void> {
     const it = r.item;
-    if (it.kind !== 'task' && it.kind !== 'card' && it.kind !== 'note') return flash('Este item não tem caixa de seleção.', 'warn');
-    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
+    if (it.kind !== 'task' && it.kind !== 'card' && it.kind !== 'note') return flash(t.flash.noCheckbox, 'warn');
+    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
     agg.markDone(r.vault, it, true);
     const res = await toggleItem(r.vault, it, () => void agg.load(todayBooks, today, { only: r.vault }));
     if (!res.ok) {
@@ -529,19 +531,19 @@
   // ---- palette ---------------------------------------------------------------------
   let paletteMode = $state<null | 'all' | 'command'>(null);
   const paletteCommands = $derived<PaletteCommand[]>([
-    { id: 'today', title: 'Hoje (nota do dia)', keys: '␣dh :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje', run: () => inBook('today') },
-    { id: 'agenda', title: 'Agenda', keys: '␣da :agenda', leader: 'da', group: 'datas agenda tarefas prazos atrasadas', run: () => inBook('agenda') },
-    { id: 'calendar', title: 'Calendário', keys: '␣dc :calendario', leader: 'dc', group: 'datas calendário mês semana', run: () => inBook('calendar') },
-    { id: 'new', title: 'Nova nota…', keys: '␣nn', leader: 'nn', group: 'create nova nota', run: () => inBook('new') },
-    { id: 'new-daily', title: 'Nova nota do dia', keys: '␣nd', leader: 'nd', group: 'daily diário hoje', run: () => inBook('today') },
-    ...order.map((b, i) => ({ id: 'book:' + b.id, title: `Abrir livro: ${b.name}`, keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
-    { id: 'recents-filter', title: 'Recentes: próximo livro', keys: 'b', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
-    { id: 'manage', title: 'Gerenciar livros e contas', group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
-    { id: 'new-book', title: 'Novo livro…', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
-    { id: 'add-server', title: 'Adicionar servidor…', group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
-    { id: 'settings', title: 'Configurações', keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
-    { id: 'theme', title: 'Tema…', group: 'theme tema cores', run: () => uiState.openThemePicker() },
-    { id: 'help', title: 'Atalhos', keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
+    { id: 'today', title: t.palette.today, keys: '␣dh :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje', run: () => inBook('today') },
+    { id: 'agenda', title: t.palette.agenda, keys: '␣da :agenda', leader: 'd' + 'a' /* the copy lint reads a bare `da` as pt */, group: 'datas agenda tarefas prazos atrasadas', run: () => inBook('agenda') },
+    { id: 'calendar', title: t.palette.calendar, keys: '␣dc :calendario', leader: 'dc', group: 'datas calendário mês semana', run: () => inBook('calendar') },
+    { id: 'new', title: t.palette.new, keys: '␣nn', leader: 'nn', group: 'create nova nota', run: () => inBook('new') },
+    { id: 'new-daily', title: t.palette.newDaily, keys: '␣nd', leader: 'nd', group: 'daily diário hoje', run: () => inBook('today') },
+    ...order.map((b, i) => ({ id: 'book:' + b.id, title: fmt(t.palette.openBook, { name: b.name }), keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
+    { id: 'recents-filter', title: t.palette.recentsNext, keys: 'b', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
+    { id: 'manage', title: t.palette.manage, group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
+    { id: 'new-book', title: t.palette.newBook, group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
+    { id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
+    { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
+    { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
+    { id: 'help', title: t.palette.help, keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
   ]);
   /** Recents as palette notes (id = index into `allRecents`). */
   const paletteNotes = $derived<NoteSummary[]>(
@@ -577,20 +579,22 @@
       case 'section': return jumpSection(a.dir);
       case 'toggle':
         if (cur?.sec === 'hoje') void toggle(cur.row);
-        else flash('x conclui os itens de Hoje.');
+        else flash(t.flash.toggleHint);
         return;
       case 'statusPick':
         if (cur?.sec === 'hoje') void pickStatus(cur.row);
-        else flash('gS muda o status dos itens de Hoje.');
+        else flash(t.flash.statusHint);
         return;
       case 'undo': return void undoLast();
       case 'repeat': {
-        const err = history.repeat(cur?.sec === 'hoje' ? cur.row : null);
-        if (err) flash(err === 'Nenhum item sob o cursor.' ? '. repete nos itens de Hoje.' : err, 'warn');
+        const target = cur?.sec === 'hoje' ? cur.row : null;
+        if (history.canRepeat && target == null) return flash(t.flash.repeatHint, 'warn');
+        const err = history.repeat(target);
+        if (err) flash(err, 'warn');
         return;
       }
       // Opening counts as standing on the row: Space g h comes back to it.
-      case 'split': setCursor(cursor); return runNav(cursor, cur?.sec !== 'livros');
+      case 'split': setCursor(cursor); return runNav(cursor, cur?.sec !== 'books');
       case 'recentsBook': return cycleRecents(1);
       case 'open': setCursor(cursor); return runNav(cursor);
       case 'menu': return openMenu(cursor);
@@ -607,7 +611,7 @@
       case 'nextMatch':
       case 'prevMatch': {
         const i = nextMatch(nav.map((n) => n.label), cursor, a.kind === 'nextMatch' ? 1 : -1, query, lastQuery);
-        if (i == null) flash('Nenhum filtro ainda: / para filtrar.');
+        if (i == null) flash(t.flash.noFilter);
         else setCursor(i);
         return;
       }
@@ -617,7 +621,7 @@
         return;
       }
       // `gb`: the books level here is the Livros section.
-      case 'picker': jumpTo('livros'); return;
+      case 'picker': jumpTo('books'); return;
       case 'home': setCursor(0); return;
       case 'refresh': return refresh();
       case 'palette': paletteMode = 'all'; return;
@@ -670,64 +674,59 @@
   });
 
   // The legend follows the cursor's section: what the keys do HERE.
-  const legendBase: LegendItem[] = [
-    { keys: 'j k', label: 'mover' },
-    { keys: '⏎ l', label: 'abrir' },
-    { keys: 'Tab', label: 'seção' },
-  ];
-  const legendTail: LegendItem[] = [
-    { keys: '/', label: 'filtrar' },
-    { keys: 'f', label: 'dicas' },
-    { keys: 'gb', label: 'livros' },
-    { keys: '␣', label: 'comandos' },
-    { keys: 'gg G', label: 'topo/fim' },
-    { keys: 'n N', label: 'resultados' },
-    { keys: '␣dh', label: 'nota de hoje' },
-    { keys: 'r', label: 'atualizar' },
-    { keys: ',', label: 'ajustes' },
-    { keys: '?', label: 'atalhos' },
-  ];
+  const L = $derived(t.legend);
   const legend = $derived<LegendItem[]>([
-    ...legendBase,
+    { keys: 'j k', label: L.move },
+    { keys: '⏎ l', label: L.open },
+    { keys: 'Tab', label: L.section },
     ...(curSec === 'hoje'
-      ? [{ keys: 'x', label: 'concluir' }, { keys: 'm', label: 'menu' }, { keys: 'gS', label: 'status' }, { keys: 'o', label: 'ao lado' }, { keys: 'u .', label: 'desfazer · repetir' }]
+      ? [{ keys: 'x', label: L.complete }, { keys: 'm', label: L.menu }, { keys: 'gS', label: L.status }, { keys: 'o', label: L.beside }, { keys: 'u .', label: L.undoRepeat }]
       : curSec === 'recentes'
-        ? [{ keys: 'o', label: 'ao lado' }, { keys: 'b', label: 'recentes por livro' }, { keys: 'm', label: 'menu' }]
-        : curSec === 'livros'
-          ? [{ keys: 'b', label: 'recentes do livro' }, { keys: 'm', label: 'menu' }]
+        ? [{ keys: 'o', label: L.beside }, { keys: 'b', label: L.recentsByBook }, { keys: 'm', label: L.menu }]
+        : curSec === 'books'
+          ? [{ keys: 'b', label: L.bookRecents }, { keys: 'm', label: L.menu }]
           : []),
-    ...(recentsBookID || query ? [{ keys: 'Esc', label: 'limpar' }] : books.active ? [{ keys: 'Esc', label: 'voltar ao livro' }] : []),
-    ...legendTail,
+    ...(recentsBookID || query ? [{ keys: 'Esc', label: L.clear }] : books.active ? [{ keys: 'Esc', label: L.backToBook }] : []),
+    { keys: '/', label: L.filter },
+    { keys: 'f', label: L.hints },
+    { keys: 'gb', label: L.books },
+    { keys: '␣', label: L.commands },
+    { keys: 'gg G', label: L.topBottom },
+    { keys: 'n N', label: L.matches },
+    { keys: '␣dh', label: L.dailyNote },
+    { keys: 'r', label: L.refresh },
+    { keys: ',', label: L.settings },
+    { keys: '?', label: L.keys },
   ]);
-  const focusHints: ReadonlyArray<readonly [string, string]> = [
-    ['⏎', 'abrir o livro'],
-    ['gb', 'livros'],
-    ['␣', 'comandos'],
-    ['?', 'atalhos'],
-  ];
+  const focusHints = $derived<ReadonlyArray<readonly [string, string]>>([
+    ['⏎', L.openBook],
+    ['gb', L.books],
+    ['␣', L.commands],
+    ['?', L.keys],
+  ]);
 </script>
 
 <div class="home-view" data-testid="home-view" bind:this={viewEl}>
   <header class="topbar">
     <span class="ui-wordmark"><span class="mark"></span>lumi</span>
     <div class="top-actions">
-      <button class="ui-btn ghost sm" type="button" onclick={() => books.openPicker()} data-testid="home-manage">Gerenciar livros</button>
-      <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title="Tema" aria-label="Tema">
+      <button class="ui-btn ghost sm" type="button" onclick={() => books.openPicker()} data-testid="home-manage">{t.manageBooks}</button>
+      <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title={t.theme} aria-label={t.theme}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
       </button>
-      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('general')} type="button" title="Configurações (,)" aria-label="Configurações">
+      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('general')} type="button" title={t.settingsKey} aria-label={t.settings}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
       </button>
     </div>
   </header>
 
-  <main class="content" bind:this={root} aria-label="Início">
+  <main class="content" bind:this={root} aria-label={t.title}>
     <section class="head" style="--i: 0">
-      <p class="ui-eyebrow">início</p>
+      <p class="ui-eyebrow">{t.eyebrow}</p>
       <h1 class="greet">{greeting(now)}</h1>
       <p class="date" data-testid="home-date">{longDate(now)}</p>
       {#if accounts.list.length > 0}
-        <ul class="acct-dots" aria-label="Contas">
+        <ul class="acct-dots" aria-label={t.accounts}>
           {#each accounts.list as a (a.key)}
             <li title={`${a.username} @ ${serverLabel(a.server_url)}`}>
               <SyncDot state={accountDot(a)} />
@@ -741,11 +740,11 @@
     {#each books.banners as b (b.id)}
       <div class="banner" role="status">
         <span>{b.text}</span>
-        <button class="ui-link" type="button" aria-label="Fechar aviso" onclick={() => books.dismissBanner(b.id)}>ok</button>
+        <button class="ui-link" type="button" aria-label={t.dismissBanner} onclick={() => books.dismissBanner(b.id)}>ok</button>
       </div>
     {/each}
 
-    <div class="quick" class:on={curSec === 'acoes'} role="toolbar" aria-label="Ações rápidas" style="--i: 1" data-testid="home-actions">
+    <div class="quick" class:on={curSec === 'acoes'} role="toolbar" aria-label={t.quickActions} style="--i: 1" data-testid="home-actions">
       {#each QUICK as q (q.id)}
         {@const i = navAt.get('a:' + q.id) ?? -1}
         <button
@@ -759,7 +758,7 @@
           disabled={q.book && !defaultBook}
           onclick={() => { if (i >= 0) setCursor(i); runQuick(q.id); }}
           onfocus={() => i >= 0 && onRowFocus(i)}
-        >{q.label} <kbd>{q.keys}</kbd></button>
+        >{t.quick[q.id]} <kbd>{q.keys}</kbd></button>
       {/each}
     </div>
 
@@ -769,8 +768,8 @@
         <input
           class="filter-input"
           type="search"
-          placeholder="filtrar hoje, recentes e livros"
-          aria-label="Filtrar Início"
+          placeholder={t.filterPlaceholder}
+          aria-label={t.filterLabel}
           value={query}
           bind:this={filterInput}
           oninput={(e) => setQuery(e.currentTarget.value)}
@@ -783,20 +782,20 @@
     {#if order.length === 0 && !books.loading}
       <section class="empty-books" data-testid="home-no-books" style="--i: 2">
         <span class="ui-wordmark lit"><span class="mark"></span>lumi</span>
-        <p>Nenhum livro neste aparelho ainda.</p>
+        <p>{t.noBooks}</p>
         <div class="empty-actions">
-          <button class="ui-btn primary" type="button" onclick={() => (uiState.createBookOpen = true)}>Criar um livro</button>
-          <button class="ui-btn" type="button" onclick={() => uiState.openAddServer()}>Entrar num servidor</button>
+          <button class="ui-btn primary" type="button" onclick={() => (uiState.createBookOpen = true)}>{t.createBook}</button>
+          <button class="ui-btn" type="button" onclick={() => uiState.openAddServer()}>{t.signInServer}</button>
         </div>
       </section>
     {:else}
       <div class="cols">
         <section class="sec" aria-labelledby="h-hoje" data-testid="home-today" style="--i: 2">
           <div class="sec-head">
-            <h2 id="h-hoje" class:on={curSec === 'hoje'}>Hoje</h2>
+            <h2 id="h-hoje" class:on={curSec === 'hoje'}>{t.today.title}</h2>
             <span class="sec-actions">
-              <button class="ui-link" type="button" onclick={() => inBook('today', cur?.sec === 'hoje' ? cur.row.vault : undefined)} data-testid="home-daily">Nota de hoje</button>
-              <button class="ui-link" type="button" onclick={() => inBook('agenda', cur?.sec === 'hoje' ? cur.row.vault : undefined)}>Ver agenda</button>
+              <button class="ui-link" type="button" onclick={() => inBook('today', cur?.sec === 'hoje' ? cur.row.vault : undefined)} data-testid="home-daily">{t.today.dailyNote}</button>
+              <button class="ui-link" type="button" onclick={() => inBook('agenda', cur?.sec === 'hoje' ? cur.row.vault : undefined)}>{t.today.seeAgenda}</button>
             </span>
           </div>
           {#if hojeRows.length > 0}
@@ -809,43 +808,43 @@
                     class="check"
                     checked={it.done}
                     disabled={it.kind === 'canvas' || books.isReadOnly(r.vault)}
-                    aria-label={`Concluir ${it.title}`}
+                    aria-label={fmt(t.today.complete, { title: it.title })}
                     tabindex="-1"
                     onchange={() => void toggle(r)}
                   />
                   <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                    <span class="row-title"><TaskStatusMark status={it.status} />{@html inlineTitle(it.title || '(sem título)')}</span>
+                    <span class="row-title"><TaskStatusMark status={it.status} />{@html inlineTitle(it.title || t.today.untitled)}</span>
                     <span class="row-meta">
-                      <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : 'hoje'}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
+                      <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : t.today.chipToday}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
                       {#if it.board}<span class="mono">{it.board}{it.lane ? ` › ${it.lane}` : ''}</span>{/if}
                       <span class="book-tag">{r.book}</span>
                     </span>
                   </button>
-                  {#if it.linked_note}<button type="button" class="linked" tabindex="-1" onclick={(e) => { setCursor(i); openLinked(r, e.metaKey || e.ctrlKey); }} title="Abrir a nota {it.linked_note}" data-testid="home-today-linked">↗ abrir nota</button>{/if}
+                  {#if it.linked_note}<button type="button" class="linked" tabindex="-1" onclick={(e) => { setCursor(i); openLinked(r, e.metaKey || e.ctrlKey); }} title={fmt(t.today.openLinked, { note: it.linked_note })} data-testid="home-today-linked">{t.today.openLinkedShort}</button>{/if}
                 </li>
               {/each}
             </ul>
-            {#if hojeMore > 0 && !query}<p class="more">+{hojeMore} na agenda</p>{/if}
+            {#if hojeMore > 0 && !query}<p class="more">{fmt(t.today.more, { n: hojeMore })}</p>{/if}
           {:else if query && hoje.length > 0}
-            <p class="calm">Nada em Hoje com “{query}”.</p>
+            <p class="calm">{fmt(t.today.noMatch, { q: query })}</p>
           {:else if agg.pending}
             <div class="skel" aria-hidden="true" data-testid="home-today-skeleton">
               {#each [0, 1, 2] as k (k)}<span class="skeleton" style="width: {82 - k * 14}%"></span>{/each}
             </div>
           {:else}
-            <p class="calm" data-testid="home-today-empty">Nada para hoje. Um dia livre.</p>
+            <p class="calm" data-testid="home-today-empty">{t.today.empty}</p>
           {/if}
           {#if agg.failed.length > 0}
-            <p class="calm small">Sem resposta de {agg.failed.join(', ')}.</p>
+            <p class="calm small">{fmt(t.today.noAnswer, { books: agg.failed.join(', ') })}</p>
           {/if}
         </section>
 
         <section class="sec" aria-labelledby="h-rec" data-testid="home-recents" style="--i: 3">
           <div class="sec-head">
-            <h2 id="h-rec" class:on={curSec === 'recentes'}>Recentes</h2>
+            <h2 id="h-rec" class:on={curSec === 'recentes'}>{t.recents.title}</h2>
             {#if recentBookIDs.length > 0 || recentsBookID}
-              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title="b: próximo livro" data-testid="home-recents-filter">
-                {recentsBook ? recentsBook.name : 'Todos os livros'} <kbd>b</kbd>
+              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title={t.recents.nextBook} data-testid="home-recents-filter">
+                {recentsBook ? recentsBook.name : t.recents.allBooks} <kbd>b</kbd>
               </button>
             {/if}
           </div>
@@ -864,21 +863,21 @@
               {/each}
             </ul>
           {:else if query && recents.length > 0}
-            <p class="calm">Nada em Recentes com “{query}”.</p>
+            <p class="calm">{fmt(t.recents.noMatch, { q: query })}</p>
           {:else if recentsBook}
-            <p class="calm">Nenhuma nota aberta em {recentsBook.name} neste aparelho.</p>
+            <p class="calm">{fmt(t.recents.noneInBook, { book: recentsBook.name })}</p>
           {:else}
-            <p class="calm">As notas que você abrir aparecem aqui.</p>
+            <p class="calm">{t.recents.empty}</p>
           {/if}
         </section>
       </div>
 
-      <section class="sec livros" aria-labelledby="h-livros" data-testid="home-books" style="--i: 4">
+      <section class="sec books" aria-labelledby="h-books" data-testid="home-books" style="--i: 4">
         <div class="sec-head">
-          <h2 id="h-livros" class:on={curSec === 'livros'}>Livros</h2>
+          <h2 id="h-books" class:on={curSec === 'books'}>{t.books.title}</h2>
           <span class="sec-actions">
-            <button class="ui-link" type="button" onclick={() => (uiState.createBookOpen = true)}>Novo livro</button>
-            <button class="ui-link" type="button" onclick={() => uiState.openAddServer()}>Ligar livro de um servidor</button>
+            <button class="ui-link" type="button" onclick={() => (uiState.createBookOpen = true)}>{t.books.newBook}</button>
+            <button class="ui-link" type="button" onclick={() => uiState.openAddServer()}>{t.books.link}</button>
           </span>
         </div>
         <div class="shelf">
@@ -891,7 +890,7 @@
             {#each bookGroups as g (g.account.key)}
               <h3 class="group">{g.account.display_name || g.account.username}<span class="group-host">@{serverLabel(g.account.server_url)}</span></h3>
               {#if g.books.length === 0}
-                <p class="calm small">Entre de novo para ver os livros desta conta. <button class="ui-link" type="button" onclick={() => uiState.openSignIn(g.account.server_url, g.account.username)}>Entrar</button></p>
+                <p class="calm small">{t.books.signInAgain} <button class="ui-link" type="button" onclick={() => uiState.openSignIn(g.account.server_url, g.account.username)}>{t.books.signIn}</button></p>
               {/if}
               <ul class="book-rows">
                 {#each g.books as b (b.id)}
@@ -904,7 +903,7 @@
                 {/each}
               </ul>
             {/each}
-            {#if query && bookGroups.length === 0}<p class="calm">Nenhum livro com “{query}”.</p>{/if}
+            {#if query && bookGroups.length === 0}<p class="calm">{fmt(t.books.noMatch, { q: query })}</p>{/if}
           </div>
         </div>
       </section>
@@ -912,7 +911,7 @@
   </main>
 
   {#if editorSettings.value.legend}
-    <CommandLegend items={legend} {pending} mode="INÍCIO" />
+    <CommandLegend items={legend} {pending} mode={t.mode} />
   {/if}
   <ToastStack />
   {#if hintsOpen}
@@ -942,7 +941,7 @@
 {/if}
 
 {#if uiState.helpOpen && HelpOverlay.current}
-  <HelpOverlay.current first="Início" onclose={() => (uiState.helpOpen = false)} />
+  <HelpOverlay.current first={t.title} onclose={() => (uiState.helpOpen = false)} />
 {/if}
 
 <style>

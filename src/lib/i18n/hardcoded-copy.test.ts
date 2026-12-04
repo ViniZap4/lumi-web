@@ -17,7 +17,19 @@ import { describe, it, expect } from 'vitest';
 const files = import.meta.glob<string>('/src/**/*.svelte', { eager: true, query: '?raw', import: 'default' });
 
 /** Known non-copy strings: `path` → substrings that may stay. */
-const ALLOW: Record<string, readonly string[]> = {};
+const ALLOW: Record<string, readonly string[]> = {
+  // Book settings: an example address as the email-hint placeholder.
+  '/src/components/vault-settings/InvitesTab.svelte': ['alice@example.com'],
+  // Início: leader keys (␣da), a test id and the palette's bilingual
+  // search keywords (`group`), not copy.
+  '/src/views/HomeView.svelte': ['␣da', 'home-no-books', 'daily diário nota do dia today hoje', 'datas calendário mês semana', 'create nova nota', 'daily diário hoje', 'livro book abrir open', 'recentes filtro livro filter', 'livros books contas accounts sair gerenciar', 'livro book criar create', 'conta account servidor server entrar login', 'settings ajustes preferências'],
+  // Projects: SVG `dy` lengths (`em`) and computed-state values from
+  // project.status ('concluído'), compared, never shown.
+  '/src/components/projects/BurndownChart.svelte': ['0.32em', '-0.5em'],
+  '/src/components/projects/VelocityChart.svelte': ['0.32em'],
+  '/src/components/projects/ProjectHome.svelte': ['concluído'],
+  '/src/components/projects/RoadmapView.svelte': ['concluído'],
+};
 
 const PT_CHARS = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
 const PT_WORDS = /(?:^|[^\p{L}])(não|nenhum|nenhuma|nota|notas|livro|livros|abrir|fechar|salvar|apagar|cancelar|entrar|sair|pasta|conta|contas|novo|nova|sem|para|com|uma|do|da|dos|das|ao|no|na|em)(?=$|[^\p{L}])/iu;

@@ -4,6 +4,9 @@
 // reactive aggregator is today.svelte.ts (lazy, Início chunk).
 
 import type { AgendaItem } from '../ops/dates-ops.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import tc from '../i18n/catalog/common.ts';
+import t from '../i18n/catalog/home.ts';
 
 /** Books read at once: the home never fans out to every book together. */
 export const TODAY_CONCURRENCY = 3;
@@ -116,20 +119,17 @@ export function mergeToday(books: ReadonlyArray<{ vault: string; book: string; b
 
 // ---- header ------------------------------------------------------------------------
 
-const WEEKDAYS_LONG = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
-const MONTHS_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-
-/** "Bom dia" (5–12 h), "Boa tarde" (12–18 h), "Boa noite". */
+/** "Bom dia" (5–12 h), "Boa tarde" (12–18 h), "Boa noite" (en: Good morning / afternoon / evening). */
 export function greeting(now: Date): string {
   const h = now.getHours();
-  if (h >= 5 && h < 12) return 'Bom dia';
-  if (h >= 12 && h < 18) return 'Boa tarde';
-  return 'Boa noite';
+  if (h >= 5 && h < 12) return t.greeting.morning;
+  if (h >= 12 && h < 18) return t.greeting.afternoon;
+  return t.greeting.evening;
 }
 
-/** "quarta-feira, 2 de dezembro de 2026" (pt-BR long form, device zone). */
+/** "quarta-feira, 2 de dezembro de 2026" (en: "Wednesday, December 2, 2026"; device zone). */
 export function longDate(now: Date): string {
-  return `${WEEKDAYS_LONG[now.getDay()]}, ${now.getDate()} de ${MONTHS_LONG[now.getMonth()]} de ${now.getFullYear()}`;
+  return fmt(tc.date.fullDate, { weekday: tc.date.weekdaysLong[now.getDay()], d: now.getDate(), month: tc.date.monthsLong[now.getMonth()], y: now.getFullYear() });
 }
 
 export { relTime } from '../reltime.ts';

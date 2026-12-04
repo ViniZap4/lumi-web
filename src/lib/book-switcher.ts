@@ -16,14 +16,17 @@ import { selectorOrder, type Book } from './books-model.ts';
 import { matches } from './list-motion.ts';
 import { serverLabel } from './serverurl.ts';
 import { ShellKeymap, CHORD_TIMEOUT_MS, type KeyLike, type ShellAction } from './shell-keymap.ts';
+import t from './i18n/catalog/books.ts';
 
 export type SwitcherActionId = 'new' | 'link' | 'accounts';
 
-export const SWITCHER_ACTIONS: ReadonlyArray<{ id: SwitcherActionId; label: string }> = [
-  { id: 'new', label: 'Novo livro' },
-  { id: 'link', label: 'Ligar livro de um servidor' },
-  { id: 'accounts', label: 'Contas e servidores' },
-];
+export const SWITCHER_ACTIONS: readonly SwitcherActionId[] = ['new', 'link', 'accounts'];
+
+/** The action row's label in the active language. */
+export function switcherActionLabel(id: SwitcherActionId): string {
+  const s = t.switcher;
+  return id === 'new' ? s.newBook : id === 'link' ? s.link : s.accounts;
+}
 
 export type SwitcherRow =
   | { kind: 'book'; book: Book; group: number; /** g1–g9 (selector order), else null. */ n: number | null }
@@ -39,7 +42,7 @@ export interface SwitcherModel {
 
 /** Account header text: `user@server`, "Este aparelho" for local books. */
 export function groupLabel(g: Pick<AccountGroup, 'server_url' | 'account'>): string {
-  return g.server_url ? `${g.account}@${serverLabel(g.server_url)}` : 'Este aparelho';
+  return g.server_url ? `${g.account}@${serverLabel(g.server_url)}` : t.thisDevice;
 }
 
 /** The switcher's groups and rows for `query`. */
@@ -57,7 +60,7 @@ export function switcherModel(list: readonly Book[], query: string): SwitcherMod
     }
   });
   const bookCount = rows.length;
-  for (const a of SWITCHER_ACTIONS) rows.push({ kind: 'action', ...a });
+  for (const id of SWITCHER_ACTIONS) rows.push({ kind: 'action', id, label: switcherActionLabel(id) });
   return { groups, rows, bookCount };
 }
 

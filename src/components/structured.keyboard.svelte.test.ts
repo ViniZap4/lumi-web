@@ -318,12 +318,12 @@ describe('Reading | Edit modes', () => {
     const { root, modes } = await mountIn(CanvasView, CANVAS, 'canvas-view', { onsource: () => source++ });
     const seg = root.querySelector('[data-testid="canvas-mode"]')!;
     const btn = (t: string) => Array.from(seg.querySelectorAll('button')).find((b) => b.textContent === t)!;
-    expect(btn('Reading').getAttribute('aria-pressed')).toBe('true');
-    btn('Edit').click();
+    expect(btn('Leitura').getAttribute('aria-pressed')).toBe('true');
+    btn('Editar').click();
     flushSync();
     expect(modes).toEqual(['edit']);
-    expect(btn('Edit').getAttribute('aria-pressed')).toBe('true');
-    btn('Source').click();
+    expect(btn('Editar').getAttribute('aria-pressed')).toBe('true');
+    btn('Fonte').click();
     expect(source).toBe(1);
   });
 

@@ -5,17 +5,19 @@
   // renderer on small canvases; big ones are drawn as boxes.
   import { miniCanvas } from '../lib/preview/structured-preview.ts';
   import { renderMarkdown } from '../lib/markdown.ts';
+  import tv from '../lib/i18n/catalog/canvas.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
 
   const { text, onopen }: { text: string; onopen?: () => void } = $props();
   const m = $derived(miniCanvas(text));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="cm" class:clickable={!!onopen} onclick={() => onopen?.()} data-testid="canvas-mini" title={onopen ? 'Open the canvas' : undefined}>
+<div class="cm" class:clickable={!!onopen} onclick={() => onopen?.()} data-testid="canvas-mini" title={onopen ? tv.mini.open : undefined}>
   {#if m.error}
-    <div class="cm-note">Invalid canvas JSON ({m.error})</div>
+    <div class="cm-note">{fmt(tv.mini.invalid, { error: m.error })}</div>
   {:else if m.nodeCount === 0}
-    <div class="cm-note">Empty canvas</div>
+    <div class="cm-note">{tv.mini.empty}</div>
   {:else}
     <svg viewBox={m.viewBox} preserveAspectRatio="xMidYMid meet" aria-label="Canvas preview: {m.nodeCount} nodes, {m.edgeCount} edges" role="img">
       {#each m.groups as g (g.id)}

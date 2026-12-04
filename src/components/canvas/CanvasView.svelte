@@ -17,6 +17,8 @@
   import { filesIn } from '../../lib/attachments/action.ts';
   import { faviconHost } from '../../lib/favicons.ts';
   import DateIcon from '../DateIcon.svelte';
+  import tv from '../../lib/i18n/catalog/canvas.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import { vaultForElement } from '../../lib/attachments/host.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
@@ -112,7 +114,7 @@
    *  (one undo step). Allowed while the JSON is invalid. */
   function replaceText(next: string): boolean {
     if (!doc.editable) {
-      flash('Somente leitura');
+      flash(tv.flash.readOnly);
       return false;
     }
     const e = diffRange(doc.read(), next);
@@ -120,13 +122,13 @@
     return !!e;
   }
   function restoreLastValid(): void {
-    if (lastGoodText != null && replaceText(lastGoodText)) flash('Última versão válida restaurada (u desfaz)');
+    if (lastGoodText != null && replaceText(lastGoodText)) flash(tv.flash.restored);
   }
   function keepNewer(): void {
     const cur = doc.read();
     const docs = splitJsonDocuments(cur);
     if (!docs) return;
-    if (replaceText(keepDocumentText(cur, newerDocument(docs, lastGoodText)))) flash('Versão mais recente mantida (u desfaz)');
+    if (replaceText(keepDocumentText(cur, newerDocument(docs, lastGoodText)))) flash(tv.flash.keptNewer);
   }
   const reading = $derived(mode === 'read');
   /** Reading on a canvas the user may switch to Edit (role, live doc). */
@@ -139,7 +141,7 @@
     return editable ? 'edit' : 'readonly';
   });
   const editable = $derived(doc.editable && !invalid && !reading);
-  const lockedMsg = $derived(reading ? 'Reading — press e to edit' : invalid ? 'JSON inválido: corrija no Source' : 'Read-only');
+  const lockedMsg = $derived(reading ? tv.flash.readingLocked : invalid ? tv.flash.invalidLocked : tv.flash.readOnly);
   const baseNodes = $derived(parsed.ok ? parsed.nodes : lastGood.nodes);
 
   // Local drafts during gestures (never written until drop).
@@ -194,11 +196,11 @@
       if (p) {
         const done = !!(d.done || d.cancelled);
         const tone = done ? 'done' : d.due && d.due < todayStr ? 'overdue' : '';
-        v = { label: `${dueLabel(todayStr, p)}${d.time ? ' · ' + d.time : ''}`, title: `Data: ${p}${d.time ? ' ' + d.time : ''}${d.remind ? ' · lembrete' : ''}${d.recurrence ? ' · repete' : ''}`, tone, remind: !!d.remind, recur: !!d.recurrence };
+        v = { label: `${dueLabel(todayStr, p)}${d.time ? ' · ' + d.time : ''}`, title: `${fmt(tv.node.dateTitle, { date: `${p}${d.time ? ' ' + d.time : ''}` })}${d.remind ? tv.node.dateReminder : ''}${d.recurrence ? tv.node.dateRepeats : ''}`, tone, remind: !!d.remind, recur: !!d.recurrence };
       }
     } else {
       const day = dailyDate((n as FileNode).file, DEFAULT_DAILY);
-      if (day) v = { label: dueLabel(todayStr, day), title: `Nota do dia ${day}`, tone: '' };
+      if (day) v = { label: dueLabel(todayStr, day), title: fmt(tv.node.dailyTitle, { day }), tone: '' };
     }
     if (dateMemo.size > 4 * nodes.length + 64) dateMemo.clear();
     dateMemo.set(key, v);
@@ -210,8 +212,8 @@
   function layoutTimeline(): void {
     const ids = selected.length > 1 ? [...selected] : [];
     const op = Object.assign((d: never) => d, { calls: () => [{ op: 'canvas.layout', args: { algo: 'timeline', ...(ids.length ? { ids } : {}) } }] });
-    if (commit(op as unknown as CanvasOp)) flash(ids.length ? 'Seleção em linha do tempo' : 'Canvas em linha do tempo');
-    else flash('Nada a mover');
+    if (commit(op as unknown as CanvasOp)) flash(ids.length ? tv.flash.timelineSelection : tv.flash.timelineAll);
+    else flash(tv.flash.nothingToMove);
   }
 
   const MAX_BYTES = 4 * 1024 * 1024;
@@ -227,7 +229,7 @@
     if (plan.error) console.warn('canvas: op not applied', plan.error.code, plan.error.message);
     // Server limit: 4 MiB of UTF-8 per file.
     if (plan.steps.length && plan.text.length > 1_000_000 && new TextEncoder().encode(plan.text).length > MAX_BYTES) {
-      flash('Canvas too large (4 MiB limit)');
+      flash(tv.flash.tooLarge);
       return false;
     }
     if (plan.steps.length === 1) doc.apply(plan.steps[0]);
@@ -525,10 +527,10 @@
   }
   function addGroupAt(p: Point): void {
     if (!editable) return flash(lockedMsg);
-    const g: GroupNode = { id: newCanvasId(), type: 'group', label: 'Grupo', x: snap(p.x - 240, GRID), y: snap(p.y - 160, GRID), width: 480, height: 320 };
+    const g: GroupNode = { id: newCanvasId(), type: 'group', label: tv.node.groupDefault, x: snap(p.x - 240, GRID), y: snap(p.y - 160, GRID), width: 480, height: 320 };
     if (commit(addNode(g))) {
       select([g.id]);
-      editing = { kind: 'label', id: g.id, draft: 'Grupo' };
+      editing = { kind: 'label', id: g.id, draft: tv.node.groupDefault };
     }
   }
   let linkPrompt = $state<{ url: string; at: Point } | null>(null);
@@ -539,7 +541,7 @@
     let u = lp.url.trim();
     if (u && !/^[a-z]+:\/\//i.test(u)) u = 'https://' + u;
     if (!u) return;
-    if (!safeURL(u)) return flash('Só links http(s)');
+    if (!safeURL(u)) return flash(tv.flash.httpOnly);
     const node: LinkNode = { id: newCanvasId(), type: 'link', url: u, x: snap(lp.at.x - 180, GRID), y: snap(lp.at.y - 60, GRID), width: 360, height: 120 };
     if (commit(addNode(node))) select([node.id]);
     void tick().then(() => root?.focus({ preventScroll: true }));
@@ -647,7 +649,7 @@
       if (f) onopenfile?.(sub ? `${f}#${encodeURIComponent(sub)}` : f, { split });
     } else if (n.type === 'link') {
       const u = safeURL((n as LinkNode).url);
-      if (!u) return flash('Only http(s) links open');
+      if (!u) return flash(tv.flash.httpOnly);
       if (onopenlink) onopenlink(u);
       else window.open(u, '_blank', 'noopener,noreferrer');
     }
@@ -720,7 +722,6 @@
     else if (selected.length) commit(patchNodes(Object.fromEntries(selected.map((id) => [id, { color: c ?? undefined }]))));
   }
   const PRESETS = ['1', '2', '3', '4', '5', '6'];
-  const PRESET_NAMES = ['red', 'orange', 'yellow', 'green', 'cyan', 'purple'];
 
   // ---- pointer gestures ------------------------------------------------------------------------
   type Gesture =
@@ -1158,7 +1159,7 @@
   bind:clientHeight={h}
   tabindex="0"
   role="application"
-  aria-label={title ? `Canvas: ${title}` : 'Canvas'}
+  aria-label={title ? fmt(tv.view.label, { title }) : tv.view.labelUntitled}
   aria-roledescription="canvas"
   data-testid="canvas-view"
   {onkeydown}
@@ -1181,9 +1182,9 @@
         style="left: {g.x}px; top: {g.y}px; width: {g.width}px; height: {g.height}px; {c ? `--c: ${c}` : ''}"
       >
         {#if editing?.kind === 'label' && editing.id === g.id}
-          <input class="cv-group-label cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Group label" />
+          <input class="cv-group-label cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label={tv.node.groupLabel} />
         {:else}
-          <div class="cv-group-label">{g.label || 'Group'}</div>
+          <div class="cv-group-label">{g.label || tv.node.groupDefault}</div>
         {/if}
         {#if selected.includes(g.id) && editable}<div class="cv-resize" data-resize="1"></div>{/if}
       </div>
@@ -1207,7 +1208,7 @@
       {#if ev.edge.label || (editing?.kind === 'edge' && editing.id === ev.edge.id)}
         <div class="cv-edge-label" class:sel={selectedEdge === ev.edge.id} data-edge-id={ev.edge.id} style="left: {ev.mid.x}px; top: {ev.mid.y}px; {ev.color ? `--c: ${ev.color}` : ''}">
           {#if editing?.kind === 'edge' && editing.id === ev.edge.id}
-            <input class="cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label="Edge label" />
+            <input class="cv-input" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} aria-label={tv.node.edgeLabel} />
           {:else}{ev.edge.label}{/if}
         </div>
       {/if}
@@ -1229,7 +1230,7 @@
         {/if}
         {#if n.type === 'text'}
           {#if editing?.kind === 'text' && editing.id === n.id}
-            <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} ondragover={onEditDragOver} ondrop={onEditDrop} aria-label="Texto do nó" placeholder="Escreva em markdown… (Esc conclui)"></textarea>
+            <textarea class="cv-text-edit" bind:value={draftGet, draftSet} use:focusEl onkeydown={onEditKey} onblur={finishEdit} ondragover={onEditDragOver} ondrop={onEditDrop} aria-label={tv.node.textLabel} placeholder={tv.node.textPlaceholder}></textarea>
           {:else}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="cv-body cv-scrollable lumi-prose compact md-body" onclick={onTextClick} use:clipFade use:transcludeIn={{ host: txHost, self: null, key: `${txHost?.version ?? 0}\u0000${(n as TextNode).text}` }}>{@html textNodeHTML((n as TextNode).text)}</div>
@@ -1239,24 +1240,24 @@
           {@const pv = previews[pvKey(n)]}
           <div class="cv-file-head" title={f}>
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 1.75h5.5L12.25 4.5v9.75H4z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.25 1.75V4.75h3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-            <span class="cv-file-name">{baseName(f) || '(sem arquivo)'}{#if subOf(n)}<span class="cv-sub"> › {subOf(n).replace(/^\^/, '^')}</span>{/if}</span>
+            <span class="cv-file-name">{baseName(f) || tv.node.noFile}{#if subOf(n)}<span class="cv-sub"> › {subOf(n).replace(/^\^/, '^')}</span>{/if}</span>
           </div>
           {#if IMAGE.test(f)}
             <!-- A book image (attachments): book-root path, blob: URL via the files API. -->
             <div class="cv-body cv-image" use:filesIn={f}><img data-lumi-src={'/' + f} alt={baseName(f)} draggable="false" /></div>
           {:else if MEDIA.test(f)}
-            <div class="cv-body cv-muted">Arquivo · {f}</div>
+            <div class="cv-body cv-muted">{fmt(tv.node.file, { path: f })}</div>
           {:else if /\.canvas$/i.test(f)}
-            <div class="cv-body cv-muted">Canvas · {f}</div>
+            <div class="cv-body cv-muted">{fmt(tv.node.canvasFile, { path: f })}</div>
           {:else if pv?.state === 'ok'}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="cv-body cv-scrollable lumi-prose compact md-body cv-embed" onclick={onTextClick} use:filesIn={pv.html} use:clipFade>{@html pv.html}</div>
           {:else if pv?.state === 'loading'}
-            <div class="cv-body cv-muted">Carregando…</div>
+            <div class="cv-body cv-muted">{tv.node.loading}</div>
           {:else if (n as FileNode).subpath}
-            <div class="cv-body cv-muted">não encontrado: {baseName(f)}{(n as FileNode).subpath}</div>
+            <div class="cv-body cv-muted">{fmt(tv.node.notFound, { target: baseName(f) + (n as FileNode).subpath })}</div>
           {:else}
-            <div class="cv-body cv-muted">Nota não encontrada neste livro.</div>
+            <div class="cv-body cv-muted">{tv.node.noteNotFound}</div>
           {/if}
         {:else if n.type === 'link'}
           {@const u = (n as LinkNode).url}
@@ -1264,12 +1265,12 @@
           <div class="cv-link" use:filesIn={u}>
             <span class="cv-link-host">{#if fh}{#key fh}<span class="fav-ic" data-fav={fh} aria-hidden="true"></span>{/key}{/if}{hostOf(u)}</span>
             <span class="cv-link-url">{u}</span>
-            <button class="ui-btn sm cv-link-open" type="button" onclick={() => openNode(n)} disabled={!safeURL(u)}>Abrir ↗</button>
+            <button class="ui-btn sm cv-link-open" type="button" onclick={() => openNode(n)} disabled={!safeURL(u)}>{tv.node.openLink}</button>
           </div>
         {/if}
         {#if sel && editable && selected.length === 1}
-          {#each SIDES as s (s)}<div class="cv-handle cv-h-{s}" data-handle={s} title="Arraste para conectar (em espaço vazio cria um cartão)"></div>{/each}
-          <div class="cv-resize" data-resize="1" title="Redimensionar (Alt: sem grade)"></div>
+          {#each SIDES as s (s)}<div class="cv-handle cv-h-{s}" data-handle={s} title={tv.node.connectHandle}></div>{/each}
+          <div class="cv-resize" data-resize="1" title={tv.node.resize}></div>
         {/if}
       </div>
     {/each}
@@ -1281,17 +1282,17 @@
 
   {#if miniBar}
     {@const mn = miniBar.n}
-    <div class="cv-mini cv-ui" role="toolbar" aria-label="Ações do nó" style="left: {miniBar.x}px; top: {miniBar.y}px" data-testid="canvas-mini-bar">
+    <div class="cv-mini cv-ui" role="toolbar" aria-label={tv.node.actions} style="left: {miniBar.x}px; top: {miniBar.y}px" data-testid="canvas-mini-bar">
       {#if swatchesOpen}
-        <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label="Sem cor" title="Sem cor (c0)"></button>
+        <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label={tv.view.noColor} title={tv.view.noColorTitle}></button>
         {#each PRESETS as p, i (p)}
-          <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={PRESET_NAMES[i]} title="{PRESET_NAMES[i]} (c{p})"></button>
+          <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={tv.view.colors[i]} title={fmt(tv.view.colorKeyTitle, { name: tv.view.colors[i], n: p })}></button>
         {/each}
       {:else}
-        <button type="button" class="cv-mini-btn" onclick={() => (swatchesOpen = true)} title="Cor (c1–c6)"><span class="cv-dot" style="--c: {colorCSS(mn.color) ?? 'transparent'}"></span>Cor</button>
-        {#if mn.type === 'text' || mn.type === 'group'}<button type="button" class="cv-mini-btn" onclick={() => startEdit(mn)} title="Editar (Enter)">Editar</button>{/if}
-        {#if mn.type === 'file' || mn.type === 'link'}<button type="button" class="cv-mini-btn" onclick={() => openNode(mn)} title="Abrir (Enter, gf)">Abrir</button>{/if}
-        <button type="button" class="cv-mini-btn danger" onclick={() => { commit(removeItems([mn.id])); select([]); flash('Nó excluído (u desfaz)'); }} title="Excluir (Delete)">Excluir</button>
+        <button type="button" class="cv-mini-btn" onclick={() => (swatchesOpen = true)} title={tv.view.colorTitle}><span class="cv-dot" style="--c: {colorCSS(mn.color) ?? 'transparent'}"></span>{tv.view.color}</button>
+        {#if mn.type === 'text' || mn.type === 'group'}<button type="button" class="cv-mini-btn" onclick={() => startEdit(mn)} title={tv.node.editTitle}>{tv.node.edit}</button>{/if}
+        {#if mn.type === 'file' || mn.type === 'link'}<button type="button" class="cv-mini-btn" onclick={() => openNode(mn)} title={tv.node.openTitle}>{tv.node.open}</button>{/if}
+        <button type="button" class="cv-mini-btn danger" onclick={() => { commit(removeItems([mn.id])); select([]); flash(tv.flash.nodeDeleted); }} title={tv.node.deleteTitle}>{tv.node.delete}</button>
       {/if}
     </div>
   {/if}
@@ -1299,22 +1300,22 @@
   <header class="cv-bar cv-ui">
     <div class="cv-lead">
       {#if title}<span class="cv-title">{title}</span>{/if}
-      <span class="cv-meta">{baseNodes.length} {baseNodes.length === 1 ? "nó" : "nós"} · {baseEdges.length} {baseEdges.length === 1 ? "conexão" : "conexões"}</span>
+      <span class="cv-meta">{plural(tv.view.nodes, baseNodes.length)} · {plural(tv.view.edges, baseEdges.length)}</span>
       {#if status}<span class="cv-status" data-testid="canvas-status">{status}</span>{/if}
       {#if pending}<span class="cv-pending">{pending}</span>{/if}
       {#if notice}<span class="cv-notice" role="status">{notice}</span>{/if}
     </div>
     <div class="cv-actions">
       {#if onmode}
-        <div class="ui-seg" role="group" aria-label="Mode" data-testid="canvas-mode">
-          <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title="Reading: pan, zoom, open — no changes (Esc)">Reading</button>
-          <button type="button" class:active={!reading} aria-pressed={!reading} onclick={() => onmode?.('edit')} title="Edit the canvas (i, e, ⌘E)">Edit</button>
-          {#if onsource}<button type="button" aria-pressed="false" onclick={() => onsource?.()} title="JSON source">Source</button>{/if}
+        <div class="ui-seg" role="group" aria-label={tv.view.mode} data-testid="canvas-mode">
+          <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title={tv.view.readingTitle}>{tv.view.reading}</button>
+          <button type="button" class:active={!reading} aria-pressed={!reading} onclick={() => onmode?.('edit')} title={tv.view.editTitle}>{tv.view.edit}</button>
+          {#if onsource}<button type="button" aria-pressed="false" onclick={() => onsource?.()} title={tv.view.sourceTitle}>{tv.view.source}</button>{/if}
         </div>
       {:else if onsource}
-        <div class="ui-seg" role="group" aria-label="View">
-          <button type="button" class="active" aria-pressed="true">Canvas</button>
-          <button type="button" aria-pressed="false" onclick={() => onsource?.()} title="JSON source (e)">Source</button>
+        <div class="ui-seg" role="group" aria-label={tv.view.view}>
+          <button type="button" class="active" aria-pressed="true">{tv.view.canvas}</button>
+          <button type="button" aria-pressed="false" onclick={() => onsource?.()} title={tv.view.sourceTitleKey}>{tv.view.source}</button>
         </div>
       {/if}
       {#if paneControls}<span class="pane-controls">{@render paneControls()}</span>{/if}
@@ -1323,65 +1324,65 @@
 
   {#if invalid}
     <div class="cv-banner recover cv-ui" role="alert" data-testid="canvas-invalid">
-      <p class="cv-banner-msg"><strong>JSON inválido</strong> — {invalid}. Mostrando a última versão válida, somente leitura.</p>
-      {#if twoDocs}<p class="cv-banner-msg">O arquivo tem dois canvases seguidos (provavelmente duas edições simultâneas).</p>{/if}
+      <p class="cv-banner-msg"><strong>{tv.invalid.title}</strong> {fmt(tv.invalid.showing, { error: invalid })}</p>
+      {#if twoDocs}<p class="cv-banner-msg">{tv.invalid.twoDocs}</p>{/if}
       <div class="cv-banner-actions">
-        {#if onsource}<button class="ui-btn sm" type="button" onclick={openSourceAtError} data-testid="canvas-open-source">Abrir Source{invalidAt ? ` (linha ${invalidAt.line})` : ''}</button>{/if}
-        {#if twoDocs && doc.editable}<button class="ui-btn sm" type="button" onclick={keepNewer} data-testid="canvas-keep-newer">Manter a versão mais recente</button>{/if}
-        {#if lastGoodText != null && doc.editable}<button class="ui-btn sm" type="button" onclick={restoreLastValid} data-testid="canvas-restore">Restaurar última versão válida</button>{/if}
+        {#if onsource}<button class="ui-btn sm" type="button" onclick={openSourceAtError} data-testid="canvas-open-source">{invalidAt ? fmt(tv.invalid.openSourceLine, { line: invalidAt.line }) : tv.invalid.openSource}</button>{/if}
+        {#if twoDocs && doc.editable}<button class="ui-btn sm" type="button" onclick={keepNewer} data-testid="canvas-keep-newer">{tv.invalid.keepNewer}</button>{/if}
+        {#if lastGoodText != null && doc.editable}<button class="ui-btn sm" type="button" onclick={restoreLastValid} data-testid="canvas-restore">{tv.invalid.restore}</button>{/if}
       </div>
     </div>
   {:else if parsed.ok && parsed.issues.length}
-    <div class="cv-banner warn cv-ui" title={parsed.issues.join('\n')}>{parsed.issues.length} item{parsed.issues.length === 1 ? '' : 's'} could not be shown (kept in the file).</div>
+    <div class="cv-banner warn cv-ui" title={parsed.issues.join('\n')}>{plural(tv.invalid.issues, parsed.issues.length)}</div>
   {/if}
 
   {#if emptyState}
     <div class="cv-empty cv-ui" data-testid="canvas-empty" data-state={emptyState}>
-      <p class="cv-empty-title">Canvas vazio</p>
+      <p class="cv-empty-title">{tv.empty.title}</p>
       {#if emptyState === 'reading'}
-        <p class="cv-empty-hint">Aperte <kbd>e</kbd> ou dê um duplo clique para editar</p>
-        <button class="ui-btn sm" type="button" onclick={() => onmode?.('edit')} title="Edit mode (e · ⌘E)" data-testid="canvas-empty-edit">Editar</button>
+        <p class="cv-empty-hint">{tv.empty.readingBefore} <kbd>e</kbd> {tv.empty.readingAfter}</p>
+        <button class="ui-btn sm" type="button" onclick={() => onmode?.('edit')} title={tv.empty.editTitle} data-testid="canvas-empty-edit">{tv.empty.edit}</button>
       {:else if emptyState === 'edit'}
-        <p class="cv-empty-hint"><kbd>a</kbd> ou duplo clique cria um cartão · <kbd>f</kbd> adiciona uma nota</p>
+        <p class="cv-empty-hint"><kbd>a</kbd> {tv.empty.editCard} <kbd>f</kbd> {tv.empty.editNote}</p>
       {/if}
     </div>
   {/if}
 
-  <div class="cv-tools cv-ui" role="toolbar" aria-label="Canvas tools">
+  <div class="cv-tools cv-ui" role="toolbar" aria-label={tv.view.tools}>
     {#if hasSelection && editable && !miniBar}
-      <div class="cv-palette" role="group" aria-label="Cor">
-        <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label="No color" title="No color (c0)"></button>
+      <div class="cv-palette" role="group" aria-label={tv.view.color}>
+        <button type="button" class="cv-swatch none" onclick={() => setColor(null)} aria-label={tv.view.noColor} title={tv.view.noColorTitle}></button>
         {#each PRESETS as p, i (p)}
-          <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={PRESET_NAMES[i]} title="{PRESET_NAMES[i]} (c{p})"></button>
+          <button type="button" class="cv-swatch" style="--c: var(--canvas-{p})" onclick={() => setColor(p)} aria-label={tv.view.colors[i]} title={fmt(tv.view.colorKeyTitle, { name: tv.view.colors[i], n: p })}></button>
         {/each}
       </div>
       <span class="cv-sep" aria-hidden="true"></span>
     {/if}
     {#if !reading}
-      <button class="ui-btn ghost sm" type="button" onclick={() => addTextAt(centerWorld())} disabled={!editable} title="Novo cartão de texto (a, duplo clique)">Texto</button>
-      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld())} disabled={!editable} title="Adicionar nota (f)">Nota…</button>
-      <button class="ui-btn ghost sm" type="button" onclick={() => { picker = null; linkPrompt = { url: '', at: centerWorld() }; }} disabled={!editable} title="Adicionar link">Link</button>
-      <button class="ui-btn ghost sm" type="button" onclick={() => addGroupAt(centerWorld())} disabled={!editable} title="Adicionar grupo">Grupo</button>
-      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld(), true)} disabled={!editable} title="Adicionar imagem do livro">Imagem</button>
-      <button class="ui-btn ghost sm" type="button" onclick={layoutTimeline} disabled={!editable} title="Organizar por data: colunas por dia, faixas por cor (seleção ou tudo)" data-testid="canvas-timeline">Linha do tempo</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => addTextAt(centerWorld())} disabled={!editable} title={tv.view.textTitle}>{tv.view.text}</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld())} disabled={!editable} title={tv.view.noteTitle}>{tv.view.note}</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => { picker = null; linkPrompt = { url: '', at: centerWorld() }; }} disabled={!editable} title={tv.view.linkTitle}>{tv.view.link}</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => addGroupAt(centerWorld())} disabled={!editable} title={tv.view.groupTitle}>{tv.view.group}</button>
+      <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld(), true)} disabled={!editable} title={tv.view.imageTitle}>{tv.view.image}</button>
+      <button class="ui-btn ghost sm" type="button" onclick={layoutTimeline} disabled={!editable} title={tv.view.timelineTitle} data-testid="canvas-timeline">{tv.view.timeline}</button>
     {/if}
     <span class="cv-sep" aria-hidden="true"></span>
-    <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1 / 1.2), true)} aria-label="Zoom out" title="Zoom out (_ zo ⌘-)">−</button>
+    <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1 / 1.2), true)} aria-label={tv.view.zoomOut} title={tv.view.zoomOutTitle}>−</button>
     <span class="cv-zoom" aria-live="polite">{zoomPct}%</span>
-    <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1.2), true)} aria-label="Zoom in" title="Zoom in (+ zi ⌘+)">+</button>
-    <button class="ui-btn ghost sm" type="button" onclick={() => fitAll()} title="Fit (0 zf)">Fit</button>
+    <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1.2), true)} aria-label={tv.view.zoomIn} title={tv.view.zoomInTitle}>+</button>
+    <button class="ui-btn ghost sm" type="button" onclick={() => fitAll()} title={tv.view.fitTitle}>{tv.view.fit}</button>
   </div>
 
   {#if linkPrompt}
-    <div class="cv-picker cv-ui" role="dialog" aria-label="Adicionar link">
-      <input class="cv-input" bind:value={linkPrompt.url} use:focusEl onkeydown={onLinkKey} placeholder="https://…" aria-label="Endereço do link" />
-      <small class="cv-muted">Enter adiciona · Esc cancela</small>
+    <div class="cv-picker cv-ui" role="dialog" aria-label={tv.picker.addLink}>
+      <input class="cv-input" bind:value={linkPrompt.url} use:focusEl onkeydown={onLinkKey} placeholder="https://…" aria-label={tv.picker.linkAddress} />
+      <small class="cv-muted">{tv.picker.linkHint}</small>
     </div>
   {/if}
 
   {#if picker}
-    <div class="cv-picker cv-ui" role="dialog" aria-label={picker.images ? 'Adicionar imagem ao canvas' : 'Adicionar nota ao canvas'}>
-      <input class="cv-input" bind:value={picker.query} use:focusEl onkeydown={onPickerKey} placeholder={picker.images ? 'Buscar imagem…' : 'Buscar nota…'} aria-label={picker.images ? 'Buscar imagem' : 'Buscar nota'} />
+    <div class="cv-picker cv-ui" role="dialog" aria-label={picker.images ? tv.picker.addImage : tv.picker.addNote}>
+      <input class="cv-input" bind:value={picker.query} use:focusEl onkeydown={onPickerKey} placeholder={picker.images ? tv.picker.searchImagePlaceholder : tv.picker.searchNotePlaceholder} aria-label={picker.images ? tv.picker.searchImage : tv.picker.searchNote} />
       <ul role="listbox">
         {#each pickList as n, i (n.path)}
           <li role="option" aria-selected={i === picker.cursor}>
@@ -1390,7 +1391,7 @@
             </button>
           </li>
         {:else}
-          <li class="cv-muted">{picker.images ? 'Nenhuma imagem neste livro' : 'Nenhuma nota encontrada'}</li>
+          <li class="cv-muted">{picker.images ? tv.picker.noImages : tv.picker.noNotes}</li>
         {/each}
       </ul>
     </div>

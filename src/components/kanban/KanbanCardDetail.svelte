@@ -12,6 +12,8 @@
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import DateIcon from '../DateIcon.svelte';
+  import tk from '../../lib/i18n/catalog/kanban.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     view: CardView;
@@ -138,7 +140,7 @@
     if (!raw) return;
     const ok = kind === 'tags' ? TAG.test(raw) && !/^p[1-3]$/.test(raw) : USER.test(raw);
     if (!ok) {
-      fieldError = kind === 'tags' ? 'Tag inválida: use letras, números, _ / -' : 'Nome inválido: use letras, números, _ . -';
+      fieldError = kind === 'tags' ? tk.detail.badTag : tk.detail.badUser;
       return;
     }
     fieldError = null;
@@ -222,16 +224,16 @@
   class:moving={motionAllowed()}
   bind:this={panel}
   role="dialog"
-  aria-label="Detalhes do cartão"
+  aria-label={tk.detail.label}
   tabindex="-1"
   data-testid="kanban-card-detail"
   onkeydown={onPanelKey}
 >
   <header class="kbd-head">
-    <span class="kbd-lane">{lane || 'Sem título'}</span>
+    <span class="kbd-lane">{lane || tk.lane.untitled}</span>
     <span class="kbd-head-actions">
-      <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? 'Reabrir o cartão' : 'Concluir o cartão'} data-testid="kanban-detail-done">{checked ? 'Reabrir' : 'Concluir'}</button>
-      <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
+      <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? tk.detail.reopenTitle : tk.detail.completeTitle} data-testid="kanban-detail-done">{checked ? tk.detail.reopen : tk.detail.complete}</button>
+      <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label={tk.detail.close} title={tk.detail.closeTitle}>✕</button>
     </span>
   </header>
 
@@ -242,7 +244,7 @@
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={checked ? 'Reabrir cartão' : 'Concluir cartão'}
+      aria-label={checked ? tk.card.reopen : tk.card.complete}
       disabled={!editable}
       onclick={ontoggle}
     ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
@@ -260,40 +262,40 @@
         commitTitle();
       }}
       onkeydown={onTitleKey}
-      aria-label="Título do cartão"
+      aria-label={tk.detail.title}
       data-testid="kanban-detail-title"
     ></textarea>
   </div>
 
   <div class="kbd-fields">
     <label class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="calendar" />Prazo</span>
+      <span class="kbd-lab"><DateIcon kind="calendar" />{tk.detail.due}</span>
       <span class="kbd-inline">
-        <input type="date" bind:this={dueEl} value={meta.due ?? ''} disabled={!editable} onchange={(e) => setField('due', e.currentTarget.value)} aria-label="Prazo" data-testid="kanban-detail-due" />
-        <input type="time" value={meta.time ?? ''} disabled={!editable} onchange={(e) => setField('time', e.currentTarget.value)} aria-label="Hora" />
+        <input type="date" bind:this={dueEl} value={meta.due ?? ''} disabled={!editable} onchange={(e) => setField('due', e.currentTarget.value)} aria-label={tk.detail.due} data-testid="kanban-detail-due" />
+        <input type="time" value={meta.time ?? ''} disabled={!editable} onchange={(e) => setField('time', e.currentTarget.value)} aria-label={tk.detail.time} />
       </span>
     </label>
     <label class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="repeat" />Repetir</span>
+      <span class="kbd-lab"><DateIcon kind="repeat" />{tk.detail.repeat}</span>
       <span class="kbd-inline">
-        <select value={view.dates.recurrence ?? ''} disabled={!editable} onchange={(e) => setRecur(e.currentTarget.value)} aria-label="Repetir" data-testid="kanban-detail-recur">
-          <option value="">Não repete</option>
+        <select value={view.dates.recurrence ?? ''} disabled={!editable} onchange={(e) => setRecur(e.currentTarget.value)} aria-label={tk.detail.repeat} data-testid="kanban-detail-recur">
+          <option value="">{tk.detail.noRepeat}</option>
           {#each recurChoices as r (r)}<option value={r}>{recurLabel(r)}</option>{/each}
         </select>
-        {#if view.dates.recurrence && !meta.due}<small>precisa de um prazo</small>{/if}
+        {#if view.dates.recurrence && !meta.due}<small>{tk.detail.needsDue}</small>{/if}
       </span>
     </label>
     <div class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="bell" />Lembrete</span>
+      <span class="kbd-lab"><DateIcon kind="bell" />{tk.detail.reminder}</span>
       <span class="kbd-inline">
-        <input type="date" value={remindDate} disabled={!editable} onchange={(e) => setRemind(e.currentTarget.value, remindTime || (meta.time ?? ''))} aria-label="Data do lembrete" data-testid="kanban-detail-remind" />
-        <input type="time" value={remindTime} disabled={!editable || !remindDate} onchange={(e) => setRemind(remindDate, e.currentTarget.value)} aria-label="Hora do lembrete" />
-        {#if view.dates.remind && editable}<button type="button" class="ui-btn ghost sm icon" onclick={() => setRemind('', '')} aria-label="Remover lembrete" title="Remover lembrete">×</button>{/if}
+        <input type="date" value={remindDate} disabled={!editable} onchange={(e) => setRemind(e.currentTarget.value, remindTime || (meta.time ?? ''))} aria-label={tk.detail.reminderDate} data-testid="kanban-detail-remind" />
+        <input type="time" value={remindTime} disabled={!editable || !remindDate} onchange={(e) => setRemind(remindDate, e.currentTarget.value)} aria-label={tk.detail.reminderTime} />
+        {#if view.dates.remind && editable}<button type="button" class="ui-btn ghost sm icon" onclick={() => setRemind('', '')} aria-label={tk.detail.removeReminder} title={tk.detail.removeReminder}>×</button>{/if}
       </span>
     </div>
     <div class="kbd-f">
-      <span>Prioridade</span>
-      <div class="ui-seg kbd-prio" role="group" aria-label="Prioridade">
+      <span>{tk.detail.priority}</span>
+      <div class="ui-seg kbd-prio" role="group" aria-label={tk.detail.priority}>
         <button type="button" class:active={!meta.priority} aria-pressed={!meta.priority} disabled={!editable} onclick={() => setPriority(null)}>—</button>
         {#each ['p1', 'p2', 'p3'] as p (p)}
           <button type="button" class="prio-{p}" class:active={meta.priority === p} aria-pressed={meta.priority === p} disabled={!editable} onclick={() => setPriority(p)}><span class="flag" aria-hidden="true"></span>{p.toUpperCase()}</button>
@@ -301,35 +303,35 @@
       </div>
     </div>
     <div class="kbd-f">
-      <span>Tags</span>
+      <span>{tk.detail.tags}</span>
       <div class="kbd-tokens">
-        {#each meta.tags ?? [] as t (t)}
-          <span class="kbd-pill">#{t}{#if editable}<button type="button" aria-label="Remover tag {t}" onclick={() => onmeta({ tags: { remove: [t] } })}>×</button>{/if}</span>
+        {#each meta.tags ?? [] as tag (tag)}
+          <span class="kbd-pill">#{tag}{#if editable}<button type="button" aria-label={fmt(tk.detail.removeTag, { tag })} onclick={() => onmeta({ tags: { remove: [tag] } })}>×</button>{/if}</span>
         {/each}
-        {#if editable}<input bind:value={tagDraft} onkeydown={(e) => listKey(e, 'tags')} onblur={() => addList('tags')} placeholder="Adicionar tag" aria-label="Adicionar tag" />{/if}
+        {#if editable}<input bind:value={tagDraft} onkeydown={(e) => listKey(e, 'tags')} onblur={() => addList('tags')} placeholder={tk.detail.addTag} aria-label={tk.detail.addTag} />{/if}
       </div>
     </div>
     <div class="kbd-f">
-      <span>Responsáveis</span>
+      <span>{tk.detail.assignees}</span>
       <div class="kbd-tokens">
         {#each meta.assignees ?? [] as u (u)}
-          <span class="kbd-pill user">@{u}{#if editable}<button type="button" aria-label="Remover {u}" onclick={() => onmeta({ assignees: { remove: [u] } })}>×</button>{/if}</span>
+          <span class="kbd-pill user">@{u}{#if editable}<button type="button" aria-label={fmt(tk.detail.removeAssignee, { user: u })} onclick={() => onmeta({ assignees: { remove: [u] } })}>×</button>{/if}</span>
         {/each}
-        {#if editable}<input bind:value={userDraft} onkeydown={(e) => listKey(e, 'assignees')} onblur={() => addList('assignees')} placeholder="@usuário" aria-label="Adicionar responsável" />{/if}
+        {#if editable}<input bind:value={userDraft} onkeydown={(e) => listKey(e, 'assignees')} onblur={() => addList('assignees')} placeholder={tk.detail.userPlaceholder} aria-label={tk.detail.addAssignee} />{/if}
       </div>
     </div>
     <label class="kbd-f">
-      <span>Estimativa</span>
+      <span>{tk.detail.estimate}</span>
       <span class="kbd-inline">
-        <input class="kbd-est" type="number" min="0" step="0.5" value={meta.est ?? ''} disabled={!editable} onchange={(e) => setField('est', e.currentTarget.value)} aria-label="Estimativa em pontos" />
-        <small>pontos</small>
+        <input class="kbd-est" type="number" min="0" step="0.5" value={meta.est ?? ''} disabled={!editable} onchange={(e) => setField('est', e.currentTarget.value)} aria-label={tk.detail.estimateLabel} />
+        <small>{tk.detail.points}</small>
       </span>
     </label>
     {#if fieldError}<p class="kbd-error" role="alert">{fieldError}</p>{/if}
   </div>
 
   <section class="kbd-sec">
-    <h4>Subtarefas {#if subs.length}<small>{subsDone}/{subs.length}</small>{/if}</h4>
+    <h4>{tk.detail.subtasks} {#if subs.length}<small>{subsDone}/{subs.length}</small>{/if}</h4>
     {#if subs.length}
       <ul class="kbd-subs">
         {#each subs as s (s.line)}
@@ -343,40 +345,40 @@
       </ul>
     {/if}
     {#if editable}
-      <input class="kbd-add-sub" bind:value={subDraft} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} placeholder="Adicionar subtarefa" aria-label="Adicionar subtarefa" />
+      <input class="kbd-add-sub" bind:value={subDraft} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} placeholder={tk.detail.addSubtask} aria-label={tk.detail.addSubtask} />
     {/if}
   </section>
 
   <section class="kbd-sec">
-    <h4>Descrição {#if editable && !descEditing}<button class="ui-btn ghost sm" type="button" onclick={editDesc}>Editar</button>{/if}</h4>
+    <h4>{tk.detail.description} {#if editable && !descEditing}<button class="ui-btn ghost sm" type="button" onclick={editDesc}>{tk.detail.edit}</button>{/if}</h4>
     {#if descEditing}
       <!-- svelte-ignore a11y_autofocus -->
-      <textarea class="kbd-desc" bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} autofocus aria-label="Descrição (markdown)" placeholder="Markdown: listas, links, - [ ] subtarefas…"></textarea>
+      <textarea class="kbd-desc" bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} autofocus aria-label={tk.detail.descriptionLabel} placeholder={tk.detail.descriptionPlaceholder}></textarea>
     {:else if descHTML}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="kbd-desc-view lumi-prose compact md-body" onclick={onBodyClick} ondblclick={editDesc}>{@html descHTML}</div>
     {:else}
-      <p class="kbd-muted">{editable ? 'Sem descrição. Clique em Editar para escrever.' : 'Sem descrição.'}</p>
+      <p class="kbd-muted">{editable ? tk.detail.noDescriptionEditable : tk.detail.noDescription}</p>
     {/if}
   </section>
 
   {#if meta.created || meta.done}
     <p class="kbd-stamps">
-      {#if meta.created}Criado {fmtDate(meta.created)}{/if}{#if meta.created && meta.done} · {/if}{#if meta.done}Concluído {fmtDate(meta.done)}{/if}
+      {#if meta.created}{fmt(tk.detail.created, { date: fmtDate(meta.created) })}{/if}{#if meta.created && meta.done} · {/if}{#if meta.done}{fmt(tk.detail.doneAt, { date: fmtDate(meta.done) })}{/if}
     </p>
   {/if}
 
   {#if editable}
     <footer class="kbd-actions">
       {#if confirming}
-        <span class="kbd-confirm" role="alertdialog" aria-label="Excluir cartão?">Excluir este cartão?</span>
-        <button class="ui-btn sm danger" type="button" onclick={ondelete} data-testid="kanban-detail-delete-yes">Excluir</button>
-        <button class="ui-btn ghost sm" type="button" onclick={() => (confirming = false)}>Cancelar</button>
+        <span class="kbd-confirm" role="alertdialog" aria-label={tk.detail.deleteConfirmLabel}>{tk.detail.deleteConfirm}</span>
+        <button class="ui-btn sm danger" type="button" onclick={ondelete} data-testid="kanban-detail-delete-yes">{tk.detail.delete}</button>
+        <button class="ui-btn ghost sm" type="button" onclick={() => (confirming = false)}>{tk.detail.cancel}</button>
       {:else}
-        <button class="ui-btn ghost sm" type="button" onclick={onarchive}>Arquivar</button>
-        {#if onpromote}<button class="ui-btn ghost sm" type="button" onclick={onpromote}>Promover a nota</button>{/if}
+        <button class="ui-btn ghost sm" type="button" onclick={onarchive}>{tk.detail.archive}</button>
+        {#if onpromote}<button class="ui-btn ghost sm" type="button" onclick={onpromote}>{tk.detail.promote}</button>{/if}
         <span class="kbd-spacer"></span>
-        <button class="ui-btn ghost sm kbd-del" type="button" onclick={() => (confirming = true)}>Excluir</button>
+        <button class="ui-btn ghost sm kbd-del" type="button" onclick={() => (confirming = true)}>{tk.detail.delete}</button>
       {/if}
     </footer>
   {/if}

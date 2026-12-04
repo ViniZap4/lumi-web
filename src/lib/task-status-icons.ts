@@ -7,6 +7,7 @@
 // that only use `[ ]`/`[x]` never pay for them.
 
 /** Icon tokens of the default registry (unknown tokens draw `circle`). */
+import t from './i18n/catalog/tasks.ts';
 export const STATUS_ICON_PATH: Record<string, string> = {
   circle: 'M13.25 8A5.25 5.25 0 1 1 2.75 8a5.25 5.25 0 0 1 10.5 0z',
   check: 'M3.5 8.4l3 3 6-6.9',
@@ -42,15 +43,18 @@ export const STATUS_TONE_VAR: Record<string, string> = {
 
 export const STATUS_TONES = Object.keys(STATUS_TONE_VAR);
 
-/** pt-BR labels for the settings selects. */
-export const STATUS_ICON_LABEL: Record<string, string> = {
-  circle: 'Círculo', check: 'Visto', half: 'Meio', cancel: 'Cancelar', forward: 'Avançar', calendar: 'Calendário',
-  alert: 'Alerta', question: 'Pergunta', star: 'Estrela', quote: 'Aspas', info: 'Info', bookmark: 'Marcador',
-  idea: 'Ideia', 'thumbs-up': 'Positivo', 'thumbs-down': 'Negativo', pin: 'Local',
-};
-export const STATUS_TONE_LABEL: Record<string, string> = {
-  muted: 'Neutro', primary: 'Primária', accent: 'Destaque', success: 'Sucesso', warning: 'Atenção', danger: 'Perigo', info: 'Informação', secondary: 'Secundária',
-};
+/** Labels for the settings selects, in the active language (read per access). */
+export const STATUS_ICON_LABEL: Record<string, string> = labels(() => t.icons);
+export const STATUS_TONE_LABEL: Record<string, string> = labels(() => t.tones);
+
+function labels(src: () => Record<string, string>): Record<string, string> {
+  return new Proxy({} as Record<string, string>, {
+    get: (_, k) => (typeof k === 'string' ? src()[k] : undefined),
+    has: (_, k) => typeof k === 'string' && k in src(),
+    ownKeys: () => Reflect.ownKeys(src()),
+    getOwnPropertyDescriptor: (_, k) => (typeof k === 'string' && k in src() ? { value: src()[k], enumerable: true, configurable: true } : undefined),
+  });
+}
 
 const TOKEN = /^[a-z0-9-]{1,32}$/;
 

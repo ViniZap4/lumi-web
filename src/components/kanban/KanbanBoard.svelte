@@ -23,6 +23,9 @@
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, chipIcon, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import DateIcon from '../DateIcon.svelte';
+  import tk from '../../lib/i18n/catalog/kanban.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  import { statusName, modifierName } from '../../lib/task-status-names.ts';
   import { renderTaskStatuses, withRenderTaskStatuses } from '../../lib/task-status-current.ts';
   import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
@@ -221,7 +224,7 @@
    *  allowed in Reading too (owner 2026-12-02; SPEC-PARTE2 §5). Text
    *  edits, adds and deletes stay in Edit. */
   const movable = $derived(doc.editable);
-  const lockedMsg = $derived(reading ? 'Leitura — aperte e para editar' : 'Somente leitura');
+  const lockedMsg = $derived(reading ? tk.flash.readingLocked : tk.flash.readOnly);
   let notice = $state<string | null>(null);
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   function flash(msg: string): void {
@@ -291,7 +294,7 @@
 
   const filtering = $derived(needle !== '' || dueFilter !== 'all');
   function needsNoFilter(): boolean {
-    if (filtering) flash('Limpe o filtro (Esc) para reordenar ou adicionar');
+    if (filtering) flash(tk.flash.clearFilter);
     return !filtering;
   }
 
@@ -525,12 +528,12 @@
     ontoggle: () => detailOp((c) => ({ type: 'toggleCard', lane: c.lane, card: c.index })),
     onarchive: () => {
       detailOp((c) => ({ type: 'archiveCard', lane: c.lane, card: c.index }));
-      flash('Cartão arquivado (u desfaz)');
+      flash(tk.flash.archived);
       closeDetail();
     },
     ondelete: () => {
       detailOp((c) => ({ type: 'deleteCard', lane: c.lane, card: c.index }));
-      flash('Cartão excluído (u desfaz)');
+      flash(tk.flash.deleted);
       closeDetail();
     },
   };
@@ -539,7 +542,7 @@
     if (!c || !onpromote) return;
     const err = await onpromote({ lane: c.lane, index: c.index, text: c.text });
     if (err) flash(err);
-    else flash('Cartão promovido a nota');
+    else flash(tk.flash.promoted);
   }
 
   // ---- inline editing ---------------------------------------------------------
@@ -607,10 +610,10 @@
       const l = laneByAnchor(parse(doc.read()), e.laneAnchor, e.lane);
       if (!l) return;
       const at = Math.min(e.index, l.cards.length);
-      flash('Criando issue…');
+      flash(tk.flash.creatingIssue);
       void project.add(l.title, at, draft.trim()).then((err) => {
         if (err) flash(err);
-        else flash('Issue criada');
+        else flash(tk.flash.issueCreated);
       });
       if (keepOpen) {
         refocusing = true;
@@ -743,7 +746,7 @@
     laneMenu = null;
     laneConfirm = null;
     exec(() => ({ type: 'deleteLane', lane: i }));
-    flash('Coluna excluída (u desfaz)');
+    flash(tk.flash.laneDeleted);
     cursor = { lane: Math.max(0, i - 1), card: 0 };
     focusKey = null;
   }
@@ -755,7 +758,7 @@
     if (!d || !l || !onwip) return;
     const v = d.value.trim();
     const n = v === '' || v === '0' ? null : Math.trunc(Number(v));
-    if (n !== null && (!Number.isFinite(n) || n < 1)) return flash('Limite inválido');
+    if (n !== null && (!Number.isFinite(n) || n < 1)) return flash(tk.flash.badLimit);
     const err = await onwip(l.title, n);
     if (err) flash(err);
   }
@@ -799,9 +802,9 @@
       const { at: _at, ...wire } = a;
       return [wire as Record<string, unknown>];
     });
-    flash(`Convertendo ${addrs.length} cartões…`);
+    flash(plural(tk.flash.converting, addrs.length));
     const err = await project.promote(addrs);
-    flash(err ?? `${addrs.length} cartões viraram issues`);
+    flash(err ?? plural(tk.flash.converted, addrs.length));
     root?.focus({ preventScroll: true });
   }
   function onBoardMenuKey(e: KeyboardEvent): void {
@@ -1593,8 +1596,8 @@
   bind:this={root}
   tabindex="0"
   role="application"
-  aria-label={title ? `Quadro: ${title}` : 'Quadro Kanban'}
-  aria-roledescription="quadro kanban"
+  aria-label={title ? fmt(tk.board.label, { title }) : tk.board.labelUntitled}
+  aria-roledescription={tk.board.roleDescription}
   data-testid="kanban-board"
   {onkeydown}
   ondragstart={(e) => e.preventDefault()}
@@ -1602,7 +1605,7 @@
   <header class="kb-bar">
     <div class="kb-lead">
       {#if title}<span class="kb-title">{title}</span>{/if}
-      <span class="kb-meta">{board.lanes.length} {board.lanes.length === 1 ? 'coluna' : 'colunas'} · {doneCards}/{totalCards} {doneCards === 1 ? 'concluído' : 'concluídos'}</span>
+      <span class="kb-meta">{plural(tk.board.lanes, board.lanes.length)} · {plural(tk.board.done, doneCards, { done: doneCards, n: totalCards })}</span>
       {#if status}<span class="kb-status" data-testid="kanban-status">{status}</span>{/if}
       {#if pending}<span class="kb-pending" aria-live="polite">{pending}</span>{/if}
       {#if notice}<span class="kb-notice" role="status">{notice}</span>{/if}
@@ -1613,44 +1616,44 @@
           class="kb-filter"
           bind:this={filterInput}
           bind:value={filter}
-          placeholder="Filtrar cartões…"
-          aria-label="Filtrar cartões"
+          placeholder={tk.board.filterPlaceholder}
+          aria-label={tk.board.filterLabel}
           onkeydown={onFilterKey}
         />
       {:else}
-        <button class="ui-btn ghost sm" type="button" onclick={() => { filterOpen = true; void tick().then(() => filterInput?.focus()); }} title="Filtrar (/)">Filtrar</button>
+        <button class="ui-btn ghost sm" type="button" onclick={() => { filterOpen = true; void tick().then(() => filterInput?.focus()); }} title={tk.board.filterTitle}>{tk.board.filter}</button>
       {/if}
-      <div class="ui-seg kb-due" role="group" aria-label="Prazo" data-testid="kanban-due-filter">
-        <button type="button" aria-pressed={dueFilter === 'soon'} onclick={() => (dueFilter = dueFilter === 'soon' ? 'all' : 'soon')} title="Prazo hoje ou nos próximos 7 dias">Vencendo</button>
-        <button type="button" aria-pressed={dueFilter === 'overdue'} onclick={() => (dueFilter = dueFilter === 'overdue' ? 'all' : 'overdue')} title="Prazo vencido e não concluído">Atrasados</button>
+      <div class="ui-seg kb-due" role="group" aria-label={tk.board.due} data-testid="kanban-due-filter">
+        <button type="button" aria-pressed={dueFilter === 'soon'} onclick={() => (dueFilter = dueFilter === 'soon' ? 'all' : 'soon')} title={tk.board.dueSoonTitle}>{tk.board.dueSoon}</button>
+        <button type="button" aria-pressed={dueFilter === 'overdue'} onclick={() => (dueFilter = dueFilter === 'overdue' ? 'all' : 'overdue')} title={tk.board.overdueTitle}>{tk.board.overdue}</button>
       </div>
-      <button class="ui-btn ghost sm" type="button" aria-pressed={calendarOn} onclick={toggleCalendar} title="Os cartões deste quadro num calendário" data-testid="kanban-calendar-toggle">Calendário</button>
+      <button class="ui-btn ghost sm" type="button" aria-pressed={calendarOn} onclick={toggleCalendar} title={tk.board.calendarTitle} data-testid="kanban-calendar-toggle">{tk.board.calendar}</button>
       <span class="kb-board-wrap">
-        <button class="ui-btn ghost sm icon kb-board-more" type="button" aria-haspopup="menu" aria-expanded={boardMenu} aria-label="Opções do quadro" title="Opções do quadro" onclick={() => (boardMenu = !boardMenu)} data-testid="kanban-board-more">⋯</button>
+        <button class="ui-btn ghost sm icon kb-board-more" type="button" aria-haspopup="menu" aria-expanded={boardMenu} aria-label={tk.board.options} title={tk.board.options} onclick={() => (boardMenu = !boardMenu)} data-testid="kanban-board-more">⋯</button>
         {#if boardMenu}
           <!-- svelte-ignore a11y_interactive_supports_focus -->
           <div class="kb-menu kb-board-menu" role="menu" tabindex="-1" onkeydown={onBoardMenuKey} data-testid="kanban-board-menu">
-            <button role="menuitemcheckbox" type="button" aria-checked={showChecks} disabled={!movable} onclick={() => setShowChecks(!showChecks)} title="Guardado no próprio quadro (configuração do Obsidian Kanban)" data-testid="kanban-show-checks">
-              <span class="kb-menu-tick" aria-hidden="true">{showChecks ? '✓' : ''}</span>Mostrar caixa de concluir
+            <button role="menuitemcheckbox" type="button" aria-checked={showChecks} disabled={!movable} onclick={() => setShowChecks(!showChecks)} title={tk.board.showChecksTitle} data-testid="kanban-show-checks">
+              <span class="kb-menu-tick" aria-hidden="true">{showChecks ? '✓' : ''}</span>{tk.board.showChecks}
             </button>
             {#if project}
               <button role="menuitem" type="button" disabled={!movable || !legacyCards.length} onclick={() => void convertCards()} data-testid="kanban-convert-issues">
-                <span class="kb-menu-tick" aria-hidden="true"></span>Converter cartões em issues{legacyCards.length ? ` (${legacyCards.length})` : ''}
+                <span class="kb-menu-tick" aria-hidden="true"></span>{tk.board.convertIssues}{legacyCards.length ? ` (${legacyCards.length})` : ''}
               </button>
             {/if}
           </div>
         {/if}
       </span>
       {#if onmode}
-        <div class="ui-seg" role="group" aria-label="Mode" data-testid="board-mode">
-          <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title="Leitura: navegar e seguir links, sem alterar (Esc)">Reading</button>
-          <button type="button" class:active={!reading} aria-pressed={!reading} onclick={() => onmode?.('edit')} title="Editar o quadro (i, e, ⌘E)">Edit</button>
-          {#if onsource}<button type="button" aria-pressed="false" onclick={() => onsource?.()} title="Markdown">Source</button>{/if}
+        <div class="ui-seg" role="group" aria-label={tk.board.mode} data-testid="board-mode">
+          <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title={tk.board.readingTitle}>{tk.board.reading}</button>
+          <button type="button" class:active={!reading} aria-pressed={!reading} onclick={() => onmode?.('edit')} title={tk.board.editTitle}>{tk.board.edit}</button>
+          {#if onsource}<button type="button" aria-pressed="false" onclick={() => onsource?.()} title="Markdown">{tk.board.source}</button>{/if}
         </div>
       {:else if onsource}
-        <div class="ui-seg" role="group" aria-label="View">
-          <button type="button" class="active" aria-pressed="true">Board</button>
-          <button type="button" aria-pressed="false" onclick={() => onsource?.()} title="Markdown (e)">Source</button>
+        <div class="ui-seg" role="group" aria-label={tk.board.view}>
+          <button type="button" class="active" aria-pressed="true">{tk.board.board}</button>
+          <button type="button" aria-pressed="false" onclick={() => onsource?.()} title={tk.board.sourceTitle}>{tk.board.source}</button>
         </div>
       {/if}
       {#if paneControls}<span class="pane-controls">{@render paneControls()}</span>{/if}
@@ -1662,7 +1665,7 @@
       {#if Cal}
         <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week' | 'day') => (calMode = m)} onmove={calMove} onopen={calOpen} onundo={() => (movable ? undo() : flash(lockedMsg))} />
       {:else}
-        <p class="kb-empty">Carregando o calendário…</p>
+        <p class="kb-empty">{tk.board.calendarLoading}</p>
       {/if}
     </div>
   {/if}
@@ -1682,52 +1685,52 @@
           data-placeholder={l.placeholder ? '1' : undefined}
           data-lane-key={l.key}
           aria-hidden={l.placeholder ? 'true' : undefined}
-          aria-label={l.placeholder ? undefined : l.lane.title || 'Coluna sem título'}
+          aria-label={l.placeholder ? undefined : l.lane.title || tk.lane.untitledLabel}
           animate:slide={flipOpts()}
         >
           {#if !l.placeholder}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <header class="kb-lane-head" onpointerdown={(e) => onLanePointerDown(e, l, laneIdx)} ondblclick={() => startRename(laneIdx)}>
               {#if editing?.kind === 'lane' && editing.lane === laneIdx}
-                <input class="kb-lane-input" bind:value={editing.draft} use:focusInput onkeydown={onEditKey} onblur={onEditBlur} aria-label="Título da coluna" />
+                <input class="kb-lane-input" bind:value={editing.draft} use:focusInput onkeydown={onEditKey} onblur={onEditBlur} aria-label={tk.lane.titleLabel} />
               {:else}
-                <h3 class="kb-lane-title">{l.lane.title || 'Sem título'}</h3>
-                {#if l.lane.complete}<span class="kb-flag" title="Coluna de concluídos: cartões que entram aqui são marcados como feitos">✓</span>{/if}
+                <h3 class="kb-lane-title">{l.lane.title || tk.lane.untitled}</h3>
+                {#if l.lane.complete}<span class="kb-flag" title={tk.lane.completeFlag}>✓</span>{/if}
                 <span
                   class="kb-count"
                   class:wip-at={tone === 'at'}
                   class:wip-over={tone === 'over'}
-                  title={limit != null ? `${l.total} de ${limit} (limite WIP)` : `${l.total} ${l.total === 1 ? 'cartão' : 'cartões'}`}
+                  title={limit != null ? fmt(tk.lane.wipCount, { n: l.total, limit }) : plural(tk.lane.cards, l.total)}
                   data-testid="kanban-count"
                 >{filtering ? `${l.cards.length}/${l.total}` : limit != null ? `${l.total}/${limit}` : l.total}</span>
-                <button class="kb-head-btn kb-add-top" type="button" onclick={() => startNew(laneIdx, 0)} disabled={!editable} aria-label="Adicionar cartão no topo" title="Adicionar cartão no topo (O)">+</button>
+                <button class="kb-head-btn kb-add-top" type="button" onclick={() => startNew(laneIdx, 0)} disabled={!editable} aria-label={tk.lane.addTop} title={tk.lane.addTopTitle}>+</button>
                 {#if editable}
-                  <button class="kb-head-btn kb-lane-more" type="button" aria-haspopup="menu" aria-expanded={laneMenu === laneIdx} aria-label="Ações da coluna" title="Ações da coluna" onclick={() => openLaneMenu(laneIdx)}>⋯</button>
+                  <button class="kb-head-btn kb-lane-more" type="button" aria-haspopup="menu" aria-expanded={laneMenu === laneIdx} aria-label={tk.lane.actions} title={tk.lane.actions} onclick={() => openLaneMenu(laneIdx)}>⋯</button>
                 {/if}
               {/if}
               {#if laneMenu === laneIdx}
                 <!-- svelte-ignore a11y_interactive_supports_focus -->
                 <div class="kb-menu" role="menu" tabindex="-1" onkeydown={onMenuKey} data-testid="kanban-lane-menu">
                   {#if laneConfirm === laneIdx}
-                    <p class="kb-menu-note">Excluir “{l.lane.title || 'Sem título'}”{l.total ? ` e ${l.total} ${l.total === 1 ? 'cartão' : 'cartões'}` : ''}?</p>
+                    <p class="kb-menu-note">{l.total ? plural(tk.lane.deleteConfirmCards, l.total, { title: l.lane.title || tk.lane.untitled }) : fmt(tk.lane.deleteConfirm, { title: l.lane.title || tk.lane.untitled })}</p>
                     <div class="kb-menu-row">
-                      <button class="ui-btn sm kb-danger" type="button" onclick={() => deleteLane(laneIdx)}>Excluir</button>
-                      <button class="ui-btn ghost sm" type="button" onclick={() => (laneConfirm = null)}>Cancelar</button>
+                      <button class="ui-btn sm kb-danger" type="button" onclick={() => deleteLane(laneIdx)}>{tk.lane.delete}</button>
+                      <button class="ui-btn ghost sm" type="button" onclick={() => (laneConfirm = null)}>{tk.lane.cancel}</button>
                     </div>
                   {:else if wipDraft?.lane === laneIdx}
-                    <label class="kb-menu-note" for="kb-wip-{laneIdx}">Limite de cartões (vazio remove)</label>
+                    <label class="kb-menu-note" for="kb-wip-{laneIdx}">{tk.lane.wipLabel}</label>
                     <div class="kb-menu-row">
                       <input id="kb-wip-{laneIdx}" class="kb-wip-input" type="number" min="1" bind:value={wipDraft.value} use:focusInput onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveWip(laneIdx); } }} />
-                      <button class="ui-btn sm" type="button" onclick={() => saveWip(laneIdx)}>Salvar</button>
+                      <button class="ui-btn sm" type="button" onclick={() => saveWip(laneIdx)}>{tk.lane.save}</button>
                     </div>
                   {:else}
-                    <button role="menuitem" type="button" onclick={() => startRename(laneIdx)}>Renomear<kbd>r</kbd></button>
-                    {#if onwip}<button role="menuitem" type="button" onclick={() => (wipDraft = { lane: laneIdx, value: limit != null ? String(limit) : '' })}>Limite WIP…{#if limit != null}<small>{limit}</small>{/if}</button>{/if}
-                    <button role="menuitem" type="button" disabled={laneIdx === 0} onclick={() => moveLane(laneIdx, laneIdx - 1)}>Mover para a esquerda<kbd>&lt;</kbd></button>
-                    <button role="menuitem" type="button" disabled={laneIdx >= board.lanes.length - 1} onclick={() => moveLane(laneIdx, laneIdx + 1)}>Mover para a direita<kbd>&gt;</kbd></button>
-                    <button role="menuitem" type="button" onclick={startNewLane}>Nova coluna<kbd>A</kbd></button>
+                    <button role="menuitem" type="button" onclick={() => startRename(laneIdx)}>{tk.lane.rename}<kbd>r</kbd></button>
+                    {#if onwip}<button role="menuitem" type="button" onclick={() => (wipDraft = { lane: laneIdx, value: limit != null ? String(limit) : '' })}>{tk.lane.wip}{#if limit != null}<small>{limit}</small>{/if}</button>{/if}
+                    <button role="menuitem" type="button" disabled={laneIdx === 0} onclick={() => moveLane(laneIdx, laneIdx - 1)}>{tk.lane.moveLeft}<kbd>&lt;</kbd></button>
+                    <button role="menuitem" type="button" disabled={laneIdx >= board.lanes.length - 1} onclick={() => moveLane(laneIdx, laneIdx + 1)}>{tk.lane.moveRight}<kbd>&gt;</kbd></button>
+                    <button role="menuitem" type="button" onclick={startNewLane}>{tk.lane.newLane}<kbd>A</kbd></button>
                     <hr />
-                    <button role="menuitem" type="button" class="kb-danger-item" onclick={() => (laneConfirm = laneIdx)}>Excluir coluna…</button>
+                    <button role="menuitem" type="button" class="kb-danger-item" onclick={() => (laneConfirm = laneIdx)}>{tk.lane.deleteLane}</button>
                   {/if}
                 </div>
               {/if}
@@ -1757,13 +1760,13 @@
                 >
                   {#if 'draft' in it}
                     {#if editing?.kind === 'new'}
-                      <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} placeholder="Título do cartão… @{'{'}data{'}'} #tag @pessoa" aria-label="Novo cartão" data-testid="kanban-quick-add"></textarea>
+                      <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} placeholder={tk.card.quickAddPlaceholder} aria-label={tk.card.quickAddLabel} data-testid="kanban-quick-add"></textarea>
                       {#if draftChips.length}<div class="kb-chips">{#each draftChips as c, i (i)}{@const ic = chipIcon(c)}<span class={chipClass(c)}>{#if ic}<DateIcon kind={ic} size={11} />{/if}{c.kind === 'tag' ? '#' : ''}{c.label}</span>{/each}</div>{/if}
-                      <div class="kb-edit-hint">Enter adiciona · Shift-Enter quebra linha · Esc fecha</div>
+                      <div class="kb-edit-hint">{tk.card.quickAddHint}</div>
                     {/if}
                   {:else if vm}
                     {#if editing?.kind === 'card' && editing.key === vm.key}
-                      <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} aria-label="Texto do cartão"></textarea>
+                      <textarea class="kb-edit" bind:value={editing.draft} use:autosize onkeydown={onEditKey} onblur={onEditBlur} aria-label={tk.card.textLabel}></textarea>
                     {:else}
                       {#if fancyStatus(vm.card)}
                         {@const st = statusOf(vm.card)}
@@ -1774,8 +1777,8 @@
                           disabled={!movable}
                           data-mod={vm.card.checkMod || undefined}
                           data-testid="kanban-card-status"
-                          aria-label={`${st.name}${vm.card.checkMod ? ' · ' + ({ '!': 'importante', '?': 'dúvida', '*': 'destaque' } as Record<string, string>)[vm.card.checkMod] : ''} (clique avança, botão direito escolhe)`}
-                          title={`${st.name} [${vm.card.checkChar}${vm.card.checkMod}]`}
+                          aria-label={fmt(tk.card.statusLabel, { name: `${statusName(st)}${vm.card.checkMod ? ' · ' + modifierName(vm.card.checkMod, true) : ''}` })}
+                          title={`${statusName(st)} [${vm.card.checkChar}${vm.card.checkMod}]`}
                           onpointerdown={(e) => stPointerDown(e, vm)}
                           onpointerup={stPointerUp}
                           onpointercancel={stPointerUp}
@@ -1789,8 +1792,8 @@
                         role="checkbox"
                         aria-checked={vm.card.checked}
                         disabled={!movable}
-                        aria-label={vm.card.checked ? 'Reabrir cartão' : 'Concluir cartão'}
-                        title={vm.card.checked ? 'Reabrir (x)' : 'Concluir (x)'}
+                        aria-label={vm.card.checked ? tk.card.reopen : tk.card.complete}
+                        title={vm.card.checked ? tk.card.reopenTitle : tk.card.completeTitle}
                         onclick={() => toggle(vm)}
                       ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
                       <div class="kb-card-main">
@@ -1800,8 +1803,8 @@
                           <div class="kb-chips" data-testid="kanban-chips">
                             {#if vm.issue}
                               {@const k = issueKey(vm.issue)}
-                              {#if k && !vm.view.title.includes(k)}<span class="kb-issue-key" title="Issue {k} — ⏎ abre a nota">{k}</span>{/if}
-                              {#if vm.issue.epic}<span class="kb-issue-epic" title="Épico">{epicName(vm.issue.epic)}</span>{/if}
+                              {#if k && !vm.view.title.includes(k)}<span class="kb-issue-key" title={fmt(tk.card.issueKeyTitle, { key: k })}>{k}</span>{/if}
+                              {#if vm.issue.epic}<span class="kb-issue-epic" title={tk.card.epic}>{epicName(vm.issue.epic)}</span>{/if}
                             {/if}
                             {#each vm.view.chips as c, i (i)}
                               {@const ic = chipIcon(c)}
@@ -1816,8 +1819,8 @@
                         {/if}
                       </div>
                       {#if confirmKey === vm.key}
-                        <div class="kb-confirm" role="alertdialog" aria-label="Excluir cartão?">
-                          Excluir cartão? <kbd>y</kbd> / <kbd>n</kbd>
+                        <div class="kb-confirm" role="alertdialog" aria-label={tk.card.deleteConfirm}>
+                          {tk.card.deleteConfirm} <kbd>y</kbd> / <kbd>n</kbd>
                         </div>
                       {/if}
                     {/if}
@@ -1826,7 +1829,7 @@
               {/each}
             </ol>
             {#if !(editing?.kind === 'new' && editing.lane === laneIdx) && !reading}
-              <button class="kb-add ui-btn ghost sm" type="button" onclick={() => startNew(laneIdx, l.total)} disabled={!editable} title="Adicionar cartão (a)">+ Adicionar cartão</button>
+              <button class="kb-add ui-btn ghost sm" type="button" onclick={() => startNew(laneIdx, l.total)} disabled={!editable} title={tk.card.addTitle}>{tk.card.add}</button>
             {/if}
           {/if}
         </section>
@@ -1834,15 +1837,15 @@
       {#if editing?.kind === 'newLane'}
         <section class="kb-lane kb-lane-new">
           <header class="kb-lane-head">
-            <input class="kb-lane-input" bind:value={editing.draft} use:focusInput onkeydown={onEditKey} onblur={onEditBlur} placeholder="Título da coluna" aria-label="Título da nova coluna" />
+            <input class="kb-lane-input" bind:value={editing.draft} use:focusInput onkeydown={onEditKey} onblur={onEditBlur} placeholder={tk.lane.titleLabel} aria-label={tk.lane.newTitleLabel} />
           </header>
         </section>
       {:else if board.lanes.length && editable}
-        <button class="kb-add-lane" type="button" onclick={startNewLane} title="Nova coluna (A)" data-testid="kanban-add-lane">+ Nova coluna</button>
+        <button class="kb-add-lane" type="button" onclick={startNewLane} title={tk.lane.newLaneTitle} data-testid="kanban-add-lane">{tk.lane.newLaneButton}</button>
       {/if}
       {#if board.lanes.length === 0 && editing?.kind !== 'newLane'}
         <div class="kb-empty">
-          Nenhuma coluna ainda. <button class="ui-btn sm" type="button" onclick={startNewLane} disabled={!editable}>Adicionar coluna</button>
+          {tk.board.noLanes} <button class="ui-btn sm" type="button" onclick={startNewLane} disabled={!editable}>{tk.board.addLane}</button>
         </div>
       {/if}
     </div>

@@ -2,11 +2,14 @@
 // (pure, DOM-free; native clients can port it).
 //
 // `locateJsonError` is a strict RFC 8259 scanner that reports the first
-// error as an offset + 1-based line/column with a pt-BR message
+// error as an offset + 1-based line/column with a localized message
 // (engines word JSON.parse errors differently, and Safari gives no
 // position at all). `splitJsonDocuments` recognises the one corruption
 // a text CRDT produces on its own: two documents written concurrently
 // at the same index, e.g. `{…}{…}` (canvas-merge.test.ts).
+
+import { fmt } from '../i18n/core.svelte.ts';
+import tv from '../i18n/catalog/canvas.ts';
 
 export interface JsonErrorAt {
   offset: number;
@@ -14,7 +17,7 @@ export interface JsonErrorAt {
   line: number;
   /** 1-based, in UTF-16 units. */
   column: number;
-  /** pt-BR. */
+  /** In the active language (i18n catalog `canvas.json`). */
   message: string;
 }
 
@@ -35,10 +38,10 @@ function skipWs(s: string, i: number): number {
 }
 
 function describeAt(s: string, i: number): string {
-  if (i >= s.length) return 'o texto termina antes do fim do JSON';
+  if (i >= s.length) return tv.json.endsEarly;
   const ch = s[i];
-  const shown = ch === '\n' ? 'quebra de linha' : ch === '\t' ? 'tabulação' : `“${ch}”`;
-  return `caractere inesperado ${shown}`;
+  const shown = ch === '\n' ? tv.json.lineBreak : ch === '\t' ? tv.json.tab : `“${ch}”`;
+  return fmt(tv.json.unexpected, { char: shown });
 }
 
 function scanString(s: string, i: number): number {
@@ -50,26 +53,26 @@ function scanString(s: string, i: number): number {
     if (c === 0x5c) {
       const e = s[i + 1];
       if (e === 'u') {
-        if (!/^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) throw new ScanError(i, 'escape \\u inválido');
+        if (!/^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) throw new ScanError(i, tv.json.badUnicodeEscape);
         i += 6;
       } else if (e !== undefined && '"\\/bfnrt'.includes(e)) i += 2;
-      else throw new ScanError(i, 'escape inválido no texto');
+      else throw new ScanError(i, tv.json.badEscape);
       continue;
     }
-    if (c < 0x20) throw new ScanError(i, c === 0x0a ? 'texto (string) sem aspas de fechamento' : 'caractere de controle dentro de um texto');
+    if (c < 0x20) throw new ScanError(i, c === 0x0a ? tv.json.unclosedString : tv.json.controlChar);
     i++;
   }
-  throw new ScanError(s.length, 'texto (string) sem aspas de fechamento');
+  throw new ScanError(s.length, tv.json.unclosedString);
 }
 
 function scanNumber(s: string, i: number): number {
   const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(s.slice(i, i + 400));
-  if (!m) throw new ScanError(i, 'número inválido');
+  if (!m) throw new ScanError(i, tv.json.badNumber);
   return i + m[0].length;
 }
 
 function scanValue(s: string, i: number, depth: number): number {
-  if (depth > 512) throw new ScanError(i, 'aninhamento profundo demais');
+  if (depth > 512) throw new ScanError(i, tv.json.tooDeep);
   i = skipWs(s, i);
   const c = s[i];
   if (c === '{') {
@@ -77,16 +80,16 @@ function scanValue(s: string, i: number, depth: number): number {
     if (s[i] === '}') return i + 1;
     for (;;) {
       i = skipWs(s, i);
-      if (s[i] !== '"') throw new ScanError(i, s[i] === '}' ? 'vírgula sobrando antes de “}”' : `esperava o nome de uma chave entre aspas; ${describeAt(s, i)}`);
+      if (s[i] !== '"') throw new ScanError(i, s[i] === '}' ? tv.json.trailingCommaObject : fmt(tv.json.expectedKey, { found: describeAt(s, i) }));
       i = skipWs(s, scanString(s, i));
-      if (s[i] !== ':') throw new ScanError(i, `esperava “:”; ${describeAt(s, i)}`);
+      if (s[i] !== ':') throw new ScanError(i, fmt(tv.json.expectedColon, { found: describeAt(s, i) }));
       i = skipWs(s, scanValue(s, i + 1, depth + 1));
       if (s[i] === ',') {
         i++;
         continue;
       }
       if (s[i] === '}') return i + 1;
-      throw new ScanError(i, `esperava “,” ou “}”; ${describeAt(s, i)}`);
+      throw new ScanError(i, fmt(tv.json.expectedCommaObject, { found: describeAt(s, i) }));
     }
   }
   if (c === '[') {
@@ -94,14 +97,14 @@ function scanValue(s: string, i: number, depth: number): number {
     if (s[i] === ']') return i + 1;
     for (;;) {
       i = skipWs(s, i);
-      if (s[i] === ']') throw new ScanError(i, 'vírgula sobrando antes de “]”');
+      if (s[i] === ']') throw new ScanError(i, tv.json.trailingCommaArray);
       i = skipWs(s, scanValue(s, i, depth + 1));
       if (s[i] === ',') {
         i++;
         continue;
       }
       if (s[i] === ']') return i + 1;
-      throw new ScanError(i, `esperava “,” ou “]”; ${describeAt(s, i)}`);
+      throw new ScanError(i, fmt(tv.json.expectedCommaArray, { found: describeAt(s, i) }));
     }
   }
   if (c === '"') return scanString(s, i);
@@ -133,7 +136,7 @@ function errorAt(s: string, offset: number, message: string): JsonErrorAt {
 export function locateJsonError(s: string): JsonErrorAt | null {
   try {
     const end = skipWs(s, scanValue(s, 0, 0));
-    if (end < s.length) return errorAt(s, end, 'há conteúdo depois do fim do JSON');
+    if (end < s.length) return errorAt(s, end, tv.json.trailingContent);
     return null;
   } catch (e) {
     if (e instanceof ScanError) return errorAt(s, e.offset, e.message);

@@ -6,6 +6,9 @@
 // `!` `?` `*` toggle the modifier, `0` clears it. Plain DOM so the
 // reader, the editor, boards and canvases share it.
 
+import t from './i18n/catalog/tasks.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import { statusName, modifierName } from './task-status-names.ts';
 import { TASK_MODIFIERS, type StatusSet } from './ops/status.ts';
 import { ensureStatusStyles, iconSVG, iconToken, toneToken } from './task-status-icons.ts';
 import type { StatusChange } from './task-status-edit.ts';
@@ -45,7 +48,7 @@ export function openStatusPicker(o: PickerOptions): Promise<StatusChange | null>
   const root = document.createElement('div');
   root.className = 'st-picker';
   root.setAttribute('role', 'listbox');
-  root.setAttribute('aria-label', 'Status da tarefa');
+  root.setAttribute('aria-label', t.picker.label);
   root.tabIndex = -1;
   root.dataset.testid = 'status-picker';
 
@@ -78,17 +81,17 @@ export function openStatusPicker(o: PickerOptions): Promise<StatusChange | null>
     rows.push({ el, change });
   };
 
-  head('Status');
+  head(t.picker.status);
   for (const s of o.set.list) {
     const sel = s.symbol === o.current.symbol || (o.current.symbol === 'X' && s.symbol === 'x');
-    row(iconSVG(iconToken(s.icon)), `md-st-t-${toneToken(s.tone)}`, s.name, `[${s.symbol}]`, { symbol: s.symbol }, sel);
+    row(iconSVG(iconToken(s.icon)), `md-st-t-${toneToken(s.tone)}`, statusName(s), `[${s.symbol}]`, { symbol: s.symbol }, sel);
   }
-  head('Modificador');
+  head(t.picker.modifier);
   for (const m of TASK_MODIFIERS) {
     const on = o.current.modifier === m.symbol;
-    row(iconSVG(m.icon), `md-st-t-${m.tone}`, on ? `${m.name} (remover)` : m.name, m.symbol, { modifier: on ? '' : m.symbol }, on);
+    row(iconSVG(m.icon), `md-st-t-${m.tone}`, on ? fmt(t.picker.remove, { name: modifierName(m.symbol) }) : modifierName(m.symbol), m.symbol, { modifier: on ? '' : m.symbol }, on);
   }
-  if (o.current.modifier) row(iconSVG('cancel'), 'md-st-t-muted', 'Sem modificador', '0', { modifier: '' }, false);
+  if (o.current.modifier) row(iconSVG('cancel'), 'md-st-t-muted', t.picker.noModifier, '0', { modifier: '' }, false);
 
   let cur = Math.max(0, rows.findIndex((r) => r.el.classList.contains('current')));
   const focusRow = (i: number) => {

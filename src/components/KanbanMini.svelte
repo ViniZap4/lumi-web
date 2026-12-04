@@ -4,6 +4,8 @@
   import { miniBoard } from '../lib/preview/structured-preview.ts';
   import { withRenderTaskStatuses } from '../lib/task-status-current.ts';
   import type { TaskStatus } from '../lib/ops/status.ts';
+  import tk from '../lib/i18n/catalog/kanban.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
 
   // `statuses`: the board's book's registry when it is not the open book
   // (a cross-book pane's hover card, SPEC-PARTE2 §3.1).
@@ -12,19 +14,19 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="km" class:clickable={!!onopen} onclick={() => onopen?.()} data-testid="kanban-mini" title={onopen ? 'Open the board' : undefined}>
+<div class="km" class:clickable={!!onopen} onclick={() => onopen?.()} data-testid="kanban-mini" title={onopen ? tk.mini.open : undefined}>
   {#each lanes as l, i (i)}
     <section class="km-lane">
-      <header><span class="km-title">{l.title || 'Untitled'}</span><span class="km-count">{l.total}</span></header>
+      <header><span class="km-title">{l.title || tk.mini.untitled}</span><span class="km-count">{l.total}</span></header>
       <ul>
         {#each l.cards as c, j (j)}
           <li class:done={c.checked}>{c.text}</li>
         {/each}
-        {#if l.total > l.cards.length}<li class="km-more">+{l.total - l.cards.length} more</li>{/if}
+        {#if l.total > l.cards.length}<li class="km-more">{fmt(tk.mini.more, { n: l.total - l.cards.length })}</li>{/if}
       </ul>
     </section>
   {:else}
-    <div class="km-more">Empty board</div>
+    <div class="km-more">{tk.mini.empty}</div>
   {/each}
 </div>
 

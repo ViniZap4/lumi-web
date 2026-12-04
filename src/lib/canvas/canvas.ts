@@ -10,6 +10,8 @@
 
 import { diffEdits, type TextEdit } from '../text-diff.ts';
 import { healMissingCommas, locateJsonError, type JsonErrorAt } from './canvas-recover.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import tv from '../i18n/catalog/canvas.ts';
 
 export type CanvasSide = 'top' | 'right' | 'bottom' | 'left';
 export type CanvasEnd = 'none' | 'arrow';
@@ -233,10 +235,10 @@ export function parseCanvas(text: string): CanvasParse {
     }
     if (v === undefined) {
       const at = locateJsonError(text);
-      if (!at) return { ok: false, error: `JSON inválido: ${parseError}` };
-      return { ok: false, error: `${at.message} (linha ${at.line}, coluna ${at.column})`, at };
+      if (!at) return { ok: false, error: fmt(tv.json.invalid, { error: parseError }) };
+      return { ok: false, error: fmt(tv.json.at, { message: at.message, line: at.line, column: at.column }), at };
     }
-    if (!isObj(v)) return { ok: false, error: 'um canvas precisa ser um objeto JSON ({ … })' };
+    if (!isObj(v)) return { ok: false, error: tv.json.notObject };
     top = v;
   }
   const issues: string[] = [];

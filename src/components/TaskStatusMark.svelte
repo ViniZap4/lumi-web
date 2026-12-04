@@ -6,6 +6,8 @@
   // first use (lib/task-status-icons.ts).
   import { renderTaskStatuses } from '../lib/task-status-current.ts';
   import type { StatusSet } from '../lib/ops/status.ts';
+  import { statusName, modifierName } from '../lib/task-status-names.ts';
+  import t from '../lib/i18n/catalog/tasks.ts';
 
   interface Props {
     status?: { symbol: string; type: string; modifier?: string } | null;
@@ -17,7 +19,6 @@
   const st = $derived(status ? (set ?? renderTaskStatuses()).of(status.symbol) : null);
   const token = (t: string | undefined, d: string) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : d);
   const plain = $derived(!status || ((status.symbol === ' ' || status.symbol === 'x' || status.symbol === 'X') && !status.modifier));
-  const MOD: Record<string, string> = { '!': 'importante', '?': 'dúvida', '*': 'destaque' };
 
   $effect(() => {
     if (!plain) void import('../lib/task-status-icons.ts').then((m) => m.ensureStatusStyles());
@@ -27,10 +28,10 @@
 {#if status && st && !plain}
   <span class="tsm" data-testid="task-status-mark">
     {#if !(status.symbol === ' ' || status.symbol === 'x' || status.symbol === 'X')}
-      <span class="st-mark md-st md-st-i-{token(st.icon, 'circle')} md-st-t-{token(st.tone, 'muted')}" role="img" aria-label={st.name} title={`${st.name} [${status.symbol}]`}></span>
+      <span class="st-mark md-st md-st-i-{token(st.icon, 'circle')} md-st-t-{token(st.tone, 'muted')}" role="img" aria-label={statusName(st)} title={`${statusName(st)} [${status.symbol}]`}></span>
     {/if}
-    {#if status.modifier}<span class="tsm-mod tsm-mod-{status.modifier === '!' ? 'imp' : status.modifier === '?' ? 'q' : 'star'}" title={MOD[status.modifier]}>{status.modifier === '*' ? '★' : status.modifier}</span>{/if}
-    {#if status.type === 'IN_PROGRESS'}<span class="tsm-label">em andamento</span>{/if}
+    {#if status.modifier}<span class="tsm-mod tsm-mod-{status.modifier === '!' ? 'imp' : status.modifier === '?' ? 'q' : 'star'}" title={modifierName(status.modifier, true)}>{status.modifier === '*' ? '★' : status.modifier}</span>{/if}
+    {#if status.type === 'IN_PROGRESS'}<span class="tsm-label">{t.inProgress}</span>{/if}
   </span>
 {/if}
 

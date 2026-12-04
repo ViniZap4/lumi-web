@@ -145,7 +145,7 @@ describe('VaultHomeView structured notes', () => {
     expect(fakeServer.text('n1/sync').endsWith('%%')).toBe(true);
     expect(api.applyNoteDiff).not.toHaveBeenCalled();
     // Source opens the regular editor; the board session is gone.
-    const src = Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Source')!;
+    const src = Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Fonte')!;
     src.click();
     await waitFor(() => target.querySelector('.cm-content'), 'editor');
     expect(target.querySelector('[data-testid="kanban-board"]')).toBeNull();

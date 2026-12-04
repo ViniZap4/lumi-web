@@ -10,6 +10,9 @@
 import { parseTokens, metaOf, type CardMeta, type Token } from '../ops/tokens.ts';
 import { datesOf, parseDateTokens, parseRecurrence } from '../ops/dates.ts';
 import type { DateIconKind } from '../date-icons.ts';
+import { fmt, locale } from '../i18n/core.svelte.ts';
+import tk from '../i18n/catalog/kanban.ts';
+import tc from '../i18n/catalog/common.ts';
 
 export type ChipKind = 'due' | 'priority' | 'tag' | 'assignee' | 'est' | 'remind' | 'recur' | 'scheduled' | 'start';
 export type ChipTone = 'overdue' | 'soon' | 'done' | null;
@@ -63,8 +66,6 @@ export interface CardView {
 /** Fields shown as chips or kept out of the title. */
 const HIDDEN = new Set(['due', 'time', 'priority', 'tag', 'assignee', 'est', 'created', 'done', 'id']);
 
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
 /** Days from `today` to `date` (both YYYY-MM-DD, calendar days). */
 export function dayDiff(today: string, date: string): number {
   const a = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
@@ -72,15 +73,15 @@ export function dayDiff(today: string, date: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-/** "hoje", "amanhã", "ontem" or "12 dez" (with the year when it differs). */
+/** "hoje", "amanhã", "ontem" or "12 dez" (with the year when it differs); English: "today", …, "Dec 12". */
 export function dueLabel(today: string, date: string): string {
   const d = dayDiff(today, date);
-  if (d === 0) return 'hoje';
-  if (d === 1) return 'amanhã';
-  if (d === -1) return 'ontem';
-  const m = MONTHS[+date.slice(5, 7) - 1] ?? date.slice(5, 7);
+  if (d === 0) return tk.chip.today;
+  if (d === 1) return tk.chip.tomorrow;
+  if (d === -1) return tk.chip.yesterday;
+  const month = tc.date.monthsShort[+date.slice(5, 7) - 1] ?? date.slice(5, 7);
   const day = String(+date.slice(8, 10));
-  return date.slice(0, 4) === today.slice(0, 4) ? `${day} ${m}` : `${day} ${m} ${date.slice(0, 4)}`;
+  return date.slice(0, 4) === today.slice(0, 4) ? fmt(tc.date.dayMonth, { d: day, month }) : fmt(tc.date.dayMonthYear, { d: day, month, y: date.slice(0, 4) });
 }
 
 /** Overdue (red) when past and not done; soon (amber) within 2 days. */
@@ -100,23 +101,22 @@ export function initials(user: string): string {
 }
 
 function pts(n: number): string {
-  const s = Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
-  return n === 1 ? `${s} pt` : `${s} pts`;
+  const s = Number.isInteger(n) ? String(n) : String(n).replace('.', locale() === 'pt-BR' ? ',' : '.');
+  return fmt(n === 1 ? tk.chip.points.one : tk.chip.points.other, { n: s });
 }
 
-/** A recurrence rule in pt-BR ("toda semana", "a cada 2 dias", "seg, sex"). */
+/** A recurrence rule in the active language ("toda semana", "a cada 2 dias", "seg, sex"; "every week", …). */
 export function recurLabel(rule: string): string {
   const r = parseRecurrence(rule);
   if (!r) return rule;
-  const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const WD = tc.date.weekdaysShort;
   let s: string;
-  if (r.weekdays.length) s = r.weekdays.length === 5 && !r.weekdays.includes(0) && !r.weekdays.includes(6) ? 'dias úteis' : r.weekdays.map((w) => WD[w]).join(', ');
+  if (r.weekdays.length) s = r.weekdays.length === 5 && !r.weekdays.includes(0) && !r.weekdays.includes(6) ? tk.recur.weekdays : r.weekdays.map((w) => WD[w]).join(', ');
   else {
-    const one: Record<string, string> = { day: 'todo dia', week: 'toda semana', month: 'todo mês', year: 'todo ano' };
-    const many: Record<string, string> = { day: 'dias', week: 'semanas', month: 'meses', year: 'anos' };
-    s = r.every === 1 ? one[r.unit] : `a cada ${r.every} ${many[r.unit]}`;
+    const unit = r.unit as keyof typeof tk.recur.every;
+    s = (r.every === 1 ? tk.recur.every[unit] : tk.recur.everyN[unit] && fmt(tk.recur.everyN[unit], { n: r.every })) ?? rule;
   }
-  return r.whenDone ? `${s}, ao concluir` : s;
+  return r.whenDone ? fmt(tk.recur.whenDone, { rule: s }) : s;
 }
 
 /** Removes token ranges from a line, collapsing the blanks they leave. */
@@ -159,22 +159,22 @@ export function cardView(text: string, checked: boolean, today: string): CardVie
   const chips: Chip[] = [];
   if (meta.due) {
     const when = dueLabel(today, meta.due) + (meta.time ? ` · ${meta.time}` : '');
-    chips.push({ kind: 'due', label: when, value: meta.due, tone: dueTone(today, meta.due, checked), title: `Prazo: ${meta.due}${meta.time ? ' ' + meta.time : ''}` });
+    chips.push({ kind: 'due', label: when, value: meta.due, tone: dueTone(today, meta.due, checked), title: fmt(tk.chip.due, { date: `${meta.due}${meta.time ? ' ' + meta.time : ''}` }) });
   }
-  if (dates.scheduled) chips.push({ kind: 'scheduled', label: dueLabel(today, dates.scheduled), value: dates.scheduled, tone: null, title: `Agendado: ${dates.scheduled}` });
-  if (dates.start) chips.push({ kind: 'start', label: dueLabel(today, dates.start), value: dates.start, tone: null, title: `Início: ${dates.start}` });
+  if (dates.scheduled) chips.push({ kind: 'scheduled', label: dueLabel(today, dates.scheduled), value: dates.scheduled, tone: null, title: fmt(tk.chip.scheduled, { date: dates.scheduled }) });
+  if (dates.start) chips.push({ kind: 'start', label: dueLabel(today, dates.start), value: dates.start, tone: null, title: fmt(tk.chip.start, { date: dates.start }) });
   if (dates.remind) {
     const t = dates.remind.length >= 16 ? dates.remind.slice(11) : '09:00';
     const d = dates.remind.slice(0, 10);
-    chips.push({ kind: 'remind', label: d === meta.due ? t : `${dueLabel(today, d)} ${t}`, value: dates.remind, tone: null, title: `Lembrete: ${dates.remind}` });
+    chips.push({ kind: 'remind', label: d === meta.due ? t : `${dueLabel(today, d)} ${t}`, value: dates.remind, tone: null, title: fmt(tk.chip.remind, { date: dates.remind }) });
   }
-  if (dates.recurrence) chips.push({ kind: 'recur', label: recurLabel(dates.recurrence), value: dates.recurrence, tone: null, title: `Repete: ${dates.recurrence}` });
+  if (dates.recurrence) chips.push({ kind: 'recur', label: recurLabel(dates.recurrence), value: dates.recurrence, tone: null, title: fmt(tk.chip.recur, { rule: dates.recurrence }) });
   if (meta.priority) {
     const n = meta.priority.slice(1);
-    chips.push({ kind: 'priority', label: `P${n}`, value: meta.priority, tone: null, title: `Prioridade ${n}` });
+    chips.push({ kind: 'priority', label: `P${n}`, value: meta.priority, tone: null, title: fmt(tk.chip.priority, { n }) });
   }
   for (const t of meta.tags ?? []) chips.push({ kind: 'tag', label: t, value: t, tone: null, title: `#${t}` });
-  if (meta.est != null) chips.push({ kind: 'est', label: pts(meta.est), value: String(meta.est), tone: null, title: `Estimativa: ${pts(meta.est)}` });
+  if (meta.est != null) chips.push({ kind: 'est', label: pts(meta.est), value: String(meta.est), tone: null, title: fmt(tk.chip.estimate, { points: pts(meta.est) }) });
   for (const u of meta.assignees ?? []) chips.push({ kind: 'assignee', label: initials(u), value: u, tone: null, title: `@${u}` });
   return {
     title: strip(first, toks),

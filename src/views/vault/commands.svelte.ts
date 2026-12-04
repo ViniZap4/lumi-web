@@ -168,10 +168,21 @@ export class CommandController {
   }
 
   overlayOpen(): boolean {
+    return this.layerOpen() || !!this.ws.explorer.fx;
+  }
+
+  /** A layer other than the explorer has the keyboard (the empty-book
+   *  guard waits for it, and for a template dialog, before bringing the
+   *  explorer up). */
+  modalOpen(): boolean {
+    return this.layerOpen() || !!this.ws.templates.dialog;
+  }
+
+  private layerOpen(): boolean {
     const ws = this.ws;
     return !!(
       uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
-      this.paletteMode || this.hintsOpen || this.menu || ws.explorer.fx || ws.hover.current?.keyboard || ws.links.dialog || ws.creating || ws.projectPick
+      this.paletteMode || this.hintsOpen || this.menu || ws.hover.current?.keyboard || ws.links.dialog || ws.creating || ws.projectPick
     );
   }
 

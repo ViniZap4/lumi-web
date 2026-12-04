@@ -59,6 +59,10 @@ class NotesStore {
   /** The content shown comes from the local replica, not the server. */
   contentStale = $state(false);
   offlineHooks: NotesOfflineHooks | null = null;
+  /** The open note left the book from elsewhere (feed / a fresh list,
+   *  not a delete made here). Return true to keep it open (it holds
+   *  edits not yet sent); false lets it close. */
+  onSelectedGone: ((vaultID: string, id: string, was: NoteSummary | null) => boolean) | null = null;
   /** A network list arrived for the current vault. */
   private fresh = false;
 
@@ -144,16 +148,18 @@ class NotesStore {
     try {
       const all = await this.fetchAll(vaultID, ctrl.signal, () => seq === this.listSeq && vaultID === this.vaultID);
       if (seq !== this.listSeq || vaultID !== this.vaultID) return;
+      const prevList = this.list;
       this.list = all;
+      if (this.selectedID && all.some((n) => n.id === this.selectedID)) void this.refreshContent(this.selectedID);
       rememberNoteCount(vaultID, all.length);
       this.fresh = true;
       this.stale = false;
       this.staleAt = null;
       void this.offlineHooks?.saveNotesCache(vaultID, all).catch(() => {});
       void this.offlineHooks?.onFullList(vaultID, all).catch(() => {});
-      if (this.selectedID) void this.refreshContent(this.selectedID);
-      // Keep selectedID stable if the note still exists; drop it otherwise.
-      if (this.selectedID && !this.list.some((n) => n.id === this.selectedID)) {
+      // Keep selectedID stable if the note still exists; drop it otherwise
+      // (unless it still holds unsent edits).
+      if (this.selectedID && !this.list.some((n) => n.id === this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
         this.selectedID = null;
         this.content = null;
         this.abortContent();
@@ -386,6 +392,7 @@ class NotesStore {
   ): boolean {
     if (vaultID !== this.vaultID) return false;
     const gone = new Set(deleted.map((d) => d.id));
+    const prevList = this.list;
     const upd = new Map(changed.map((n) => [n.id, n]));
     const sel = this.selectedID ? upd.get(this.selectedID) : undefined;
     let list = this.list.filter((n) => !gone.has(n.id)).map((n) => upd.get(n.id) ?? n);
@@ -394,7 +401,7 @@ class NotesStore {
     if (fresh.length) list = [...fresh, ...list];
     this.list = list;
     void this.offlineHooks?.saveNotesCache(vaultID, list).catch(() => {});
-    if (this.selectedID && gone.has(this.selectedID)) {
+    if (this.selectedID && gone.has(this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
       this.contentSeq++;
       this.abortContent();
       this.selectedID = null;
@@ -404,6 +411,16 @@ class NotesStore {
       void this.refreshContent(sel.id);
     }
     return true;
+  }
+
+  /** The open note `id` is gone from the list: ask the shell whether it
+   *  stays open (true) or closes (false). */
+  private selectedGone(vaultID: string, id: string, prev: readonly NoteSummary[]): boolean {
+    try {
+      return this.onSelectedGone?.(vaultID, id, prev.find((n) => n.id === id) ?? null) ?? false;
+    } catch {
+      return false;
+    }
   }
 
   /** The list's `updated_at` for a note of the open vault. */

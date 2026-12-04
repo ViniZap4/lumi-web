@@ -36,6 +36,7 @@ import { accounts } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 import { toasts } from '../lib/toasts.svelte.ts';
+import { offline } from '../lib/offline.svelte.ts';
 import { LAST_NOTE_KEY, rememberScroll } from '../lib/book-home.ts';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
 import { readRecents, RECENTS_KEY } from '../lib/home/recents.ts';
@@ -44,6 +45,10 @@ import type { NoteSummary } from '../lib/types.ts';
 // jsdom has no Web Animations: svelte's transitions need a stand-in.
 const proto = Element.prototype as unknown as Record<string, unknown>;
 proto.getAnimations ??= () => [];
+// Toasts slide in through svelte transitions (element.animate).
+proto.animate ??= function () {
+  return { finished: Promise.resolve(), cancel() {}, finish() {}, play() {}, pause() {}, onfinish: null, oncancel: null, playState: 'finished' };
+};
 
 const note = (id: string, path: string, title = id, updated = '2026-01-01T00:00:00Z'): NoteSummary => ({
   id, vault_id: 'v1', path, title, created_at: '2026-01-01T00:00:00Z', updated_at: updated,
@@ -344,7 +349,7 @@ describe('the floating explorer is the only navigation', () => {
     await waitFor(fx, 'explorer from :explore');
   });
 
-  it('the empty book: j opens the explorer; q closes a note back to it; Esc goes to Início (no dead ends)', async () => {
+  it('the empty book: j opens the explorer; q closes a note into the explorer on its row; Esc, Esc goes to Início (no dead ends)', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
     await press('Escape');
@@ -352,14 +357,91 @@ describe('the floating explorer is the only navigation', () => {
     // The backdrop has no list: a motion opens the explorer, the list.
     await press('j');
     await waitFor(fx, 'explorer from j');
-    await openThroughExplorer('Two');
+    await openThroughExplorer('alpha', 'Inner');
     await press('q');
     await waitFor(home, 'backdrop again');
     expect(notes.selectedID).toBeNull();
     expect(localStorage.getItem(LAST_NOTE_KEY + 'v1')).toBeNull();
+    // Closing the last note opens the explorer on that note's row.
+    await waitFor(() => fx() && fxCursor() === 'Inner', 'explorer on the closed note');
+    expect(fx()!.contains(document.activeElement)).toBe(true);
+    // Esc on the explorer leaves the bare backdrop: it never bounces back.
+    await press('Escape');
+    await settle();
+    expect(fx()).toBeNull();
+    expect(home()).not.toBeNull();
     expect(books.homeOpen).toBe(false);
     await press('Escape');
     expect(books.homeOpen).toBe(true);
+  });
+
+  it(':q and Ctrl-w q on the only pane close into the explorer too', async () => {
+    await mountView();
+    await openThroughExplorer('Two');
+    await ctrl('w');
+    await press('q');
+    await waitFor(() => fx() && fxCursor() === 'Two', 'explorer after Ctrl-w q');
+    expect(notes.selectedID).toBeNull();
+  });
+
+  it('closing the agenda with no note open brings the explorer up', async () => {
+    uiState.pendingDates = { vault: 'v1', what: 'agenda' };
+    await mountView();
+    await waitFor(() => uiState.pendingDates === null, 'consumed');
+    await settle();
+    expect(fx()).toBeNull();
+    expect(home()).toBeNull();
+    await press('q');
+    await waitFor(fx, 'explorer after the agenda');
+    expect(home()).not.toBeNull();
+  });
+
+  it('a deep link to a note that is gone: a toast, and the explorer on the book', async () => {
+    uiState.pendingNote = { vault: 'v1', note: 'gone' };
+    await mountView();
+    await waitFor(fx, 'explorer');
+    expect(toasts.list.map((t) => t.text).join(' ')).toContain('não está neste livro');
+    expect(fxRows()).toEqual(['alpha', 'beta', 'One', 'Two']);
+  });
+
+  it('the open note deleted elsewhere closes with a toast; the explorer opens on its folder', async () => {
+    await mountView();
+    await openThroughExplorer('alpha', 'Inner');
+    notes.applyChanges('v1', [], [{ id: 'inner' }]);
+    await waitFor(() => fx(), 'explorer after the delete');
+    expect(notes.selectedID).toBeNull();
+    expect(fxRows()).toEqual(['nested']);
+    expect(fxRows()).not.toContain('beta');
+    expect(toasts.list.map((t) => t.text).join(' ')).toContain('“Inner” saiu do livro');
+  });
+
+  it('…unless it holds unsent edits: it stays open', async () => {
+    await mountView();
+    await openThroughExplorer('Two');
+    const spy = vi.spyOn(offline, 'pendingNotes').mockReturnValue(['two']);
+    try {
+      notes.applyChanges('v1', [], [{ id: 'two' }]);
+      await settle();
+      expect(notes.selectedID).toBe('two');
+      expect(home()).toBeNull();
+      expect(fx()).toBeNull();
+      expect(toasts.list.map((t) => t.text).join(' ')).toContain('edições pendentes');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a dialog up when the note goes defers the explorer until it closes', async () => {
+    await mountView();
+    await openThroughExplorer('Two');
+    uiState.helpOpen = true;
+    await settle();
+    notes.applyChanges('v1', [], [{ id: 'two' }]);
+    await waitFor(home, 'backdrop');
+    await settle();
+    expect(fx()).toBeNull();
+    uiState.helpOpen = false;
+    await waitFor(fx, 'explorer once help closes');
   });
 
   it('H / L walk the notes opened before', async () => {

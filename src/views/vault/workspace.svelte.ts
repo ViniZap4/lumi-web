@@ -42,6 +42,7 @@ import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, an
 import { armRise } from '../../lib/motion-actions.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
+import { EmptyBookGuard, type EmptyBookReason, type EmptyBookSnapshot } from '../../lib/empty-book.ts';
 import type { NoteSummary } from '../../lib/types.ts';
 import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
@@ -154,6 +155,16 @@ export class Workspace {
     },
   });
 
+  /** "No dead ends" (SPEC-PARTE2 §2): one guard brings the explorer up
+   *  whenever the open book arrives at showing nothing. */
+  readonly emptyGuard = new EmptyBookGuard();
+  /** A note / surface is on its way into the primary pane (a view
+   *  transition or an async open in flight): the stage is not empty. */
+  private filling = $state(0);
+  /** The primary note last on screen: closing it opens the explorer on
+   *  its row (its folder when it is gone). */
+  private lastShown: { id: string; path: string } | null = null;
+
   /** A focus request made while the stage was not mounted yet. */
   private focusWanted = false;
   private lastSelectedID: string | null = null;
@@ -238,11 +249,11 @@ export class Workspace {
     if (this.edit.mode && (!pn.multi || pn.activeLeafId === pn.primaryLeaf)) this.edit.exit();
     pn.setLeafApp(pn.multi ? pn.activeLeafId : pn.primaryLeaf, app);
     if (this.pane !== 'note') {
-      void withViewTransition(async () => {
+      void this.fill(withViewTransition(async () => {
         this.pane = 'note';
         this.explorer.fx = null;
         await tick();
-      });
+      }));
     }
     void tick().then(() => pn.focusLeaf(pn.multi ? pn.activeLeafId : pn.primaryLeaf));
   }
@@ -306,6 +317,7 @@ export class Workspace {
     // Site icons before external links (favicons.ts): follow the setting.
     $effect(() => setLinkFavicons(editorSettings.value.linkFavicons));
     this.installBookEffects();
+    this.installEmptyBook();
     this.edit.install();
     this.panes.install();
     this.cmd.install();
@@ -314,6 +326,7 @@ export class Workspace {
 
   /** The shell unmounts (e.g. logout while an editor is open). */
   destroy(): void {
+    if (notes.onSelectedGone === this.onSelectedGone) notes.onSelectedGone = null;
     this.offFiles?.();
     setFileHost(null);
     clearFavicons();
@@ -382,6 +395,7 @@ export class Workspace {
           this.panes.state = null;
           this.plannedFor = null;
           this.noteHistory.reset();
+          this.lastShown = null;
         }
         if (this.edit.session && this.edit.session.vaultID !== vid) this.edit.exit();
         const b = vid ? books.bookForVault(vid) : null;
@@ -467,7 +481,7 @@ export class Workspace {
       if (!want || !vid || want.vault !== vid || !ready) return;
       untrack(() => {
         uiState.pendingDates = null;
-        if (want.what === 'today') void this.openToday();
+        if (want.what === 'today') void this.fill(this.openToday());
         else if (want.what === 'new') this.explorer.beginCreate();
         else this.openApp(want.what);
       });
@@ -522,9 +536,9 @@ export class Workspace {
           void tick().then(() => this.focusReader());
           this.restoreScroll(vid!, plan.note);
         } else {
+          // The calm backdrop: the empty-book guard brings the explorer
+          // up (where "Ao abrir um livro" says) once nothing else is due.
           this.pane = 'home';
-          const asked = uiState.pendingDates?.vault === vid;
-          if (plan.explore && !asked && !this.explorer.fx && !this.cmd.overlayOpen()) this.explorer.open(plan.at ? { auto: true, note: plan.at } : { auto: true, root: true });
         }
       });
     });
@@ -564,8 +578,8 @@ export class Workspace {
           ? notes.list.find((x) => x.id === want.note)
           : notes.list.find((x) => normalizePath(x.path) === normalizePath(want.path ?? ''));
         if (!n) {
-          this.flash('that note is not in this book (deleted or moved?)', 'warn');
-          if (this.pane === 'home' && !this.explorer.fx) this.explorer.open({ auto: true });
+          // The empty-book guard opens the explorer on the book.
+          this.flash('Essa nota não está neste livro (apagada ou movida?)', 'warn');
           return;
         }
         this.explorer.fx = null;
@@ -615,6 +629,89 @@ export class Workspace {
     const last = lastNote(vid);
     return has(last) ? last : null;
   }
+
+  // ---- no dead ends (SPEC-PARTE2 §2) -------------------------------------------
+
+  /** Count `p` as filling the stage until it settles. */
+  private fill<T>(p: Promise<T>): Promise<T> {
+    this.filling++;
+    return p.finally(() => this.filling--);
+  }
+
+  /** What the shell shows of the open book now (EmptyBookGuard). */
+  emptySnapshot(): EmptyBookSnapshot {
+    const vid = vaults.selectedID;
+    return {
+      bookID: vid,
+      inicio: books.homeOpen,
+      noteOpen: this.pane === 'note' || this.filling > 0,
+      available: !this.activeRevoked && this.activeStatus?.state !== 'needs_login' && !notes.listError,
+      loading:
+        !vid ||
+        notes.vaultID !== vid ||
+        notes.loadingList ||
+        this.plannedFor !== vid ||
+        uiState.pendingNote?.vault === vid ||
+        uiState.pendingDates?.vault === vid,
+      explorerShown: !!this.explorer.fx,
+      modal: this.cmd.modalOpen(),
+    };
+  }
+
+  private installEmptyBook(): void {
+    notes.onSelectedGone = this.onSelectedGone;
+    // The primary note on screen (the explorer reopens on its row).
+    $effect(() => {
+      if (this.pane !== 'note') return;
+      const n = notes.selected;
+      const app = this.primaryApp;
+      untrack(() => {
+        if (n) this.lastShown = { id: n.id, path: n.path };
+        else if (app) this.lastShown = null;
+      });
+    });
+    $effect(() => {
+      const s = this.emptySnapshot();
+      untrack(() => {
+        const a = this.emptyGuard.step(s);
+        if (a.kind === 'explore') this.exploreEmpty(a.reason);
+      });
+    });
+  }
+
+  /** Bring the explorer up on the empty book: where "Ao abrir um livro"
+   *  points when the book was entered (last folder with its note
+   *  selected, else the root — `last_note` lands here only when its note
+   *  could not open), on the closed note's row when one closed. */
+  exploreEmpty(reason: EmptyBookReason): void {
+    const vid = vaults.selectedID;
+    if (!vid) return;
+    if (reason === 'closed' && this.lastShown) {
+      const c = this.lastShown;
+      if (notes.list.some((n) => n.id === c.id)) this.explorer.open({ auto: true, note: c.id });
+      else this.explorer.open({ auto: true, dir: dirOf(normalizePath(c.path)) });
+      return;
+    }
+    const mode = editorSettings.value.onBookOpen;
+    const plan = planBookOpen({ notes: notes.list, last: lastNote(vid), mode: mode === 'last_folder' ? mode : 'root' });
+    this.explorer.open(plan.kind === 'home' && plan.at ? { auto: true, note: plan.at } : { auto: true, root: true });
+  }
+
+  /** The open note left the book from elsewhere (notes store hook): it
+   *  closes with a toast — the guard then opens the explorer on its
+   *  folder — unless it holds edits not yet sent, which keep it open. */
+  readonly onSelectedGone = (vaultID: string, id: string, was: NoteSummary | null): boolean => {
+    if (vaultID !== vaults.selectedID) return false;
+    const s = this.edit.session;
+    const unsent = (!!s && s.noteID === id && (s.pending || s.unsent)) || offline.pendingNotes(vaultID).includes(id);
+    const name = was?.title || (was ? (normalizePath(was.path).split('/').pop() ?? '').replace(/\.md$/i, '') : '') || id;
+    if (unsent) {
+      this.flash(`“${name}” saiu do livro em outro lugar; ficou aberta porque tem edições pendentes.`, 'warn');
+      return true;
+    }
+    if (was && this.pane === 'note') this.flash(`“${name}” saiu do livro (apagada ou movida em outro lugar).`, 'warn');
+    return false;
+  };
 
   // ---- the stage ------------------------------------------------------------
 
@@ -696,7 +793,11 @@ export class Workspace {
       await tick();
     });
     void notes.select(null);
-    void tick().then(() => this.homeEl?.focus({ preventScroll: true }));
+    // The explorer comes up on the closed note (empty-book guard): it
+    // keeps the keyboard; else the backdrop takes it.
+    void tick().then(() => {
+      if (!this.explorer.fx) this.homeEl?.focus({ preventScroll: true });
+    });
   }
 
   cycleBook(dir: 1 | -1): void {
@@ -749,7 +850,7 @@ export class Workspace {
     if (o.history !== false) this.noteHistory.visit(id);
     if (editorSettings.value.openIn === 'editing') {
       if (o.closeFx) this.explorer.fx = null;
-      void this.edit.editNote(id);
+      void this.fill(this.edit.editNote(id));
       return;
     }
     // Never wait for the network inside a transition: a body the
@@ -766,7 +867,7 @@ export class Workspace {
     };
     // A project card morphs into the issue note's header (data-morph):
     // the title element exists at once (the issue view or the skeleton).
-    const run = o.from && (seed || o.from.dataset.morph) ? sharedTransition('note-title', o.from, update) : withViewTransition(update);
+    const run = this.fill(o.from && (seed || o.from.dataset.morph) ? sharedTransition('note-title', o.from, update) : withViewTransition(update));
     // A canvas / board that already took focus on mount keeps it.
     void run.then(() => this.focusReader());
   }

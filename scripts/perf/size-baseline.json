@@ -3,67 +3,106 @@
   "gzipLevel": 9,
   "metrics": {
     "shell.js": {
-      "raw": 428893,
-      "gz": 142872
+      "raw": 502163,
+      "gz": 168978
     },
     "entry.css": {
-      "raw": 52358,
-      "gz": 11330
+      "raw": 59330,
+      "gz": 12586
     },
     "shell.css": {
-      "raw": 112655,
-      "gz": 22282
+      "raw": 116824,
+      "gz": 23117
     },
     "editor.js": {
-      "raw": 819374,
-      "gz": 268865
+      "raw": 844567,
+      "gz": 278976
     }
   },
   "totals": {
-    "jsGz": 1838545,
-    "jsChunks": 220
+    "jsGz": 2141961,
+    "jsChunks": 297
   },
   "shellFiles": [
     "assets/App.js",
+    "assets/DateIcon.js",
+    "assets/api.js",
+    "assets/fragment.js",
     "assets/index.js",
-    "assets/structured-mode.svelte.js",
+    "assets/link-resolve.js",
+    "assets/reveal.js",
     "assets/table-commands.js",
     "assets/theme.svelte.js"
   ],
   "chunks": {
+    "api": {
+      "raw": 16542,
+      "gz": 5397,
+      "files": 3
+    },
     "App": {
-      "raw": 344220,
-      "gz": 109950,
+      "raw": 385633,
+      "gz": 124022,
+      "files": 1
+    },
+    "board": {
+      "raw": 16856,
+      "gz": 6626,
+      "files": 1
+    },
+    "board-issues": {
+      "raw": 1921,
+      "gz": 1023,
+      "files": 1
+    },
+    "BookFocus": {
+      "raw": 2754,
+      "gz": 1368,
+      "files": 1
+    },
+    "BurndownChart": {
+      "raw": 10184,
+      "gz": 4195,
       "files": 1
     },
     "canvas-view": {
-      "raw": 11250,
-      "gz": 4481,
+      "raw": 12781,
+      "gz": 4994,
+      "files": 1
+    },
+    "card-view": {
+      "raw": 5677,
+      "gz": 2516,
+      "files": 1
+    },
+    "change-flash": {
+      "raw": 222,
+      "gz": 181,
       "files": 1
     },
     "chunk-2Q5K7J3B": {
       "raw": 195,
-      "gz": 162,
+      "gz": 161,
       "files": 1
     },
     "chunk-5VM5RSS4": {
       "raw": 368,
-      "gz": 273,
+      "gz": 270,
       "files": 1
     },
     "chunk-HFQBQIA3": {
       "raw": 1885,
-      "gz": 833,
+      "gz": 830,
       "files": 1
     },
     "chunk-JWPE2WC7": {
       "raw": 229,
-      "gz": 174,
+      "gz": 170,
       "files": 1
     },
     "chunk-KQLB2F66": {
       "raw": 10462,
-      "gz": 4344,
+      "gz": 4340,
       "files": 1
     },
     "chunk-OY52VR5R": {
@@ -73,17 +112,27 @@
     },
     "chunk-TU62E6Q5": {
       "raw": 508,
-      "gz": 355,
+      "gz": 353,
       "files": 1
     },
     "chunk-XXDRQBXY": {
       "raw": 232,
-      "gz": 208,
+      "gz": 205,
+      "files": 1
+    },
+    "core": {
+      "raw": 7660,
+      "gz": 3185,
+      "files": 1
+    },
+    "CreateDialog": {
+      "raw": 15553,
+      "gz": 6039,
       "files": 1
     },
     "cynefin-EF2NZ3EQ": {
       "raw": 654413,
-      "gz": 138145,
+      "gz": 138144,
       "files": 1
     },
     "d3-scale": {
@@ -91,19 +140,29 @@
       "gz": 14941,
       "files": 1
     },
-    "embed-tools": {
-      "raw": 22372,
-      "gz": 8452,
+    "DateIcon": {
+      "raw": 6029,
+      "gz": 2785,
+      "files": 1
+    },
+    "dates": {
+      "raw": 9486,
+      "gz": 3754,
       "files": 1
     },
     "federation.svelte": {
       "raw": 4101,
-      "gz": 1486,
+      "gz": 1485,
       "files": 1
     },
     "flowDiagram-MALGAFMO": {
       "raw": 65051,
-      "gz": 20708,
+      "gz": 20705,
+      "files": 1
+    },
+    "fragment": {
+      "raw": 3797,
+      "gz": 1675,
       "files": 1
     },
     "graph": {
@@ -113,147 +172,182 @@
     },
     "html": {
       "raw": 534,
-      "gz": 367,
+      "gz": 363,
       "files": 1
     },
     "index": {
-      "raw": 533975,
-      "gz": 172298,
-      "files": 5
+      "raw": 534607,
+      "gz": 173114,
+      "files": 6
     },
     "index.html": {
-      "raw": 45221,
-      "gz": 17562,
+      "raw": 45645,
+      "gz": 17739,
+      "files": 1
+    },
+    "inline": {
+      "raw": 610,
+      "gz": 344,
+      "files": 1
+    },
+    "issue-fields": {
+      "raw": 2066,
+      "gz": 951,
+      "files": 1
+    },
+    "issue-ops": {
+      "raw": 1557,
+      "gz": 856,
+      "files": 1
+    },
+    "IssueProps": {
+      "raw": 5785,
+      "gz": 2647,
       "files": 1
     },
     "KanbanMini": {
-      "raw": 5961,
-      "gz": 2551,
+      "raw": 5947,
+      "gz": 2546,
       "files": 1
     },
     "keymap-help": {
-      "raw": 4023,
-      "gz": 1837,
+      "raw": 5624,
+      "gz": 2524,
+      "files": 1
+    },
+    "link-ambiguous": {
+      "raw": 6892,
+      "gz": 2864,
+      "files": 1
+    },
+    "links-copy": {
+      "raw": 155,
+      "gz": 148,
       "files": 1
     },
     "live-text": {
-      "raw": 734,
-      "gz": 427,
+      "raw": 864,
+      "gz": 468,
       "files": 1
     },
     "markdown": {
-      "raw": 96043,
-      "gz": 33145,
+      "raw": 103286,
+      "gz": 35677,
       "files": 1
     },
     "MarkdownView": {
-      "raw": 7416,
-      "gz": 3181,
+      "raw": 9240,
+      "gz": 3904,
+      "files": 1
+    },
+    "mermaid": {
+      "raw": 15554,
+      "gz": 6121,
       "files": 1
     },
     "mermaid-render": {
       "raw": 640076,
-      "gz": 151424,
+      "gz": 151422,
       "files": 1
     },
     "node_modules/@codemirror/lang-angular/dist/index.js": {
-      "raw": 5092,
-      "gz": 2379,
+      "raw": 5120,
+      "gz": 2385,
       "files": 1
     },
     "node_modules/@codemirror/lang-cpp/dist/index.js": {
-      "raw": 100548,
-      "gz": 32459,
+      "raw": 100586,
+      "gz": 32473,
       "files": 1
     },
     "node_modules/@codemirror/lang-css/dist/index.js": {
-      "raw": 25837,
-      "gz": 11350,
+      "raw": 25865,
+      "gz": 11357,
       "files": 1
     },
     "node_modules/@codemirror/lang-go/dist/index.js": {
-      "raw": 30826,
-      "gz": 12340,
+      "raw": 30854,
+      "gz": 12351,
       "files": 1
     },
     "node_modules/@codemirror/lang-html/dist/index.js": {
-      "raw": 28685,
-      "gz": 11392,
+      "raw": 28717,
+      "gz": 11399,
       "files": 1
     },
     "node_modules/@codemirror/lang-java/dist/index.js": {
-      "raw": 40732,
-      "gz": 16136,
+      "raw": 40760,
+      "gz": 16143,
       "files": 1
     },
     "node_modules/@codemirror/lang-javascript/dist/index.js": {
-      "raw": 86621,
-      "gz": 33530,
+      "raw": 86652,
+      "gz": 33537,
       "files": 1
     },
     "node_modules/@codemirror/lang-jinja/dist/index.js": {
-      "raw": 20944,
-      "gz": 9134,
+      "raw": 20982,
+      "gz": 9141,
       "files": 1
     },
     "node_modules/@codemirror/lang-json/dist/index.js": {
-      "raw": 2423,
-      "gz": 1477,
+      "raw": 2451,
+      "gz": 1488,
       "files": 1
     },
     "node_modules/@codemirror/lang-less/dist/index.js": {
-      "raw": 16309,
-      "gz": 7235,
+      "raw": 16332,
+      "gz": 7240,
       "files": 1
     },
     "node_modules/@codemirror/lang-liquid/dist/index.js": {
-      "raw": 21213,
-      "gz": 9499,
+      "raw": 21241,
+      "gz": 9503,
       "files": 1
     },
     "node_modules/@codemirror/lang-php/dist/index.js": {
-      "raw": 97889,
-      "gz": 27925,
+      "raw": 97917,
+      "gz": 27929,
       "files": 1
     },
     "node_modules/@codemirror/lang-python/dist/index.js": {
-      "raw": 45134,
-      "gz": 18641,
+      "raw": 45162,
+      "gz": 18652,
       "files": 1
     },
     "node_modules/@codemirror/lang-rust/dist/index.js": {
-      "raw": 70809,
-      "gz": 25037,
+      "raw": 70837,
+      "gz": 25045,
       "files": 1
     },
     "node_modules/@codemirror/lang-sass/dist/index.js": {
-      "raw": 23054,
-      "gz": 10007,
+      "raw": 23082,
+      "gz": 10016,
       "files": 1
     },
     "node_modules/@codemirror/lang-sql/dist/index.js": {
-      "raw": 32329,
-      "gz": 12969,
+      "raw": 32357,
+      "gz": 12977,
       "files": 1
     },
     "node_modules/@codemirror/lang-vue/dist/index.js": {
-      "raw": 3427,
-      "gz": 1714,
+      "raw": 3455,
+      "gz": 1718,
       "files": 1
     },
     "node_modules/@codemirror/lang-wast/dist/index.js": {
-      "raw": 2632,
-      "gz": 1464,
+      "raw": 2660,
+      "gz": 1472,
       "files": 1
     },
     "node_modules/@codemirror/lang-xml/dist/index.js": {
-      "raw": 14671,
-      "gz": 5863,
+      "raw": 14703,
+      "gz": 5873,
       "files": 1
     },
     "node_modules/@codemirror/lang-yaml/dist/index.js": {
-      "raw": 12699,
-      "gz": 5490,
+      "raw": 12727,
+      "gz": 5503,
       "files": 1
     },
     "node_modules/@codemirror/legacy-modes/mode/apl.js": {
@@ -733,17 +827,17 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/abnfDiagram-S7VZAUFO.mjs": {
       "raw": 1877,
-      "gz": 930,
+      "gz": 927,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/architectureDiagram-YGSQEFNW.mjs": {
       "raw": 27105,
-      "gz": 8748,
+      "gz": 8749,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/blockDiagram-APKKGZFW.mjs": {
       "raw": 42745,
-      "gz": 13881,
+      "gz": 13879,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/bpmnIcons-APHXDYXF.mjs": {
@@ -753,12 +847,12 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/c4Diagram-KJ2TOQU5.mjs": {
       "raw": 65886,
-      "gz": 18700,
+      "gz": 18701,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/classDiagram-v2-L25IHNXF.mjs": {
       "raw": 49942,
-      "gz": 15886,
+      "gz": 15884,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/cynefinDiagram-L36ESFBY.mjs": {
@@ -773,37 +867,37 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-3B7GL73J.mjs": {
       "raw": 81186,
-      "gz": 25029,
+      "gz": 25028,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-DNEMPZML.mjs": {
       "raw": 4346,
-      "gz": 1911,
+      "gz": 1909,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-L3MUGCDN.mjs": {
       "raw": 6142,
-      "gz": 2645,
+      "gz": 2644,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-LA4NIPWU.mjs": {
       "raw": 16371,
-      "gz": 5846,
+      "gz": 5845,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-MHCOC4E2.mjs": {
       "raw": 11060,
-      "gz": 4322,
+      "gz": 4321,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/diagram-XPFHEONP.mjs": {
       "raw": 8285,
-      "gz": 3705,
+      "gz": 3703,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/ebnfDiagram-UZSYDL2S.mjs": {
       "raw": 2073,
-      "gz": 918,
+      "gz": 915,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/erDiagram-EYBAPDEH.mjs": {
@@ -813,47 +907,47 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/ganttDiagram-23REXITY.mjs": {
       "raw": 53219,
-      "gz": 18140,
+      "gz": 18139,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/gitGraphDiagram-STJD7YCW.mjs": {
       "raw": 29485,
-      "gz": 8689,
+      "gz": 8687,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/infoDiagram-KBXO4MBG.mjs": {
       "raw": 649,
-      "gz": 439,
+      "gz": 437,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/ishikawaDiagram-M35NCXHK.mjs": {
       "raw": 17537,
-      "gz": 6635,
+      "gz": 6634,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/journeyDiagram-OPLOXDXO.mjs": {
       "raw": 23608,
-      "gz": 8317,
+      "gz": 8315,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/kanban-definition-BZKZHSQY.mjs": {
       "raw": 20363,
-      "gz": 7163,
+      "gz": 7161,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/mindmap-definition-I2QAS2VK.mjs": {
       "raw": 22829,
-      "gz": 7575,
+      "gz": 7573,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/pegDiagram-FD4XPPHP.mjs": {
       "raw": 2024,
-      "gz": 964,
+      "gz": 961,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/pieDiagram-J4AKIIQI.mjs": {
       "raw": 5153,
-      "gz": 2190,
+      "gz": 2188,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/quadrantDiagram-XTYBLID2.mjs": {
@@ -863,7 +957,7 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/railroadDiagram-MRQ6NCDL.mjs": {
       "raw": 1674,
-      "gz": 791,
+      "gz": 790,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/requirementDiagram-Y7LWUY3S.mjs": {
@@ -873,47 +967,47 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/sankeyDiagram-WGJFYUXA.mjs": {
       "raw": 39980,
-      "gz": 14973,
+      "gz": 14974,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/sequenceDiagram-5NDRBG5M.mjs": {
       "raw": 118993,
-      "gz": 31623,
+      "gz": 31621,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-INFHLROL.mjs": {
       "raw": 1004,
-      "gz": 562,
+      "gz": 558,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/stateDiagram-v2-FJ4FJNEA.mjs": {
       "raw": 41817,
-      "gz": 13874,
+      "gz": 13873,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/swimlanes-UMQ2AFYF.mjs": {
       "raw": 128921,
-      "gz": 47150,
+      "gz": 47149,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/swimlanesDiagram-OMPLPG4O.mjs": {
       "raw": 582,
-      "gz": 390,
+      "gz": 391,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/timeline-definition-SEUHKTQE.mjs": {
       "raw": 30923,
-      "gz": 10148,
+      "gz": 10146,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/usecaseDiagram-AFA6YXN4.mjs": {
       "raw": 189971,
-      "gz": 50520,
+      "gz": 50519,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/vennDiagram-NNMJR3RB.mjs": {
       "raw": 42054,
-      "gz": 15592,
+      "gz": 15591,
       "files": 1
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/wardleyDiagram-S7YFUSEH.mjs": {
@@ -923,17 +1017,12 @@
     },
     "node_modules/mermaid/dist/chunks/mermaid.core/xychartDiagram-GGNKY7IX.mjs": {
       "raw": 43600,
-      "gz": 12131,
+      "gz": 12130,
       "files": 1
     },
     "NoteEditor": {
-      "raw": 61895,
-      "gz": 21736,
-      "files": 1
-    },
-    "NoteViewHost": {
-      "raw": 1015,
-      "gz": 630,
+      "raw": 79601,
+      "gz": 28185,
       "files": 1
     },
     "publish": {
@@ -941,9 +1030,29 @@
       "gz": 584,
       "files": 1
     },
+    "reader-live-book": {
+      "raw": 4113,
+      "gz": 1920,
+      "files": 1
+    },
+    "recents": {
+      "raw": 2958,
+      "gz": 1413,
+      "files": 1
+    },
+    "run": {
+      "raw": 94661,
+      "gz": 35217,
+      "files": 1
+    },
+    "run-core": {
+      "raw": 908,
+      "gz": 515,
+      "files": 1
+    },
     "select": {
-      "raw": 1523,
-      "gz": 812,
+      "raw": 1518,
+      "gz": 814,
       "files": 1
     },
     "simple-mode": {
@@ -951,84 +1060,269 @@
       "gz": 1093,
       "files": 1
     },
+    "src/components/ai/AIConfirmDialog.svelte": {
+      "raw": 4574,
+      "gz": 2042,
+      "files": 1
+    },
+    "src/components/AppPane.svelte": {
+      "raw": 34754,
+      "gz": 12396,
+      "files": 1
+    },
     "src/components/canvas/CanvasView.svelte": {
-      "raw": 32048,
-      "gz": 11563,
+      "raw": 44206,
+      "gz": 15930,
+      "files": 1
+    },
+    "src/components/dates/CalendarView.svelte": {
+      "raw": 29559,
+      "gz": 10968,
+      "files": 1
+    },
+    "src/components/dates/ItemMenu.svelte": {
+      "raw": 2477,
+      "gz": 1262,
+      "files": 1
+    },
+    "src/components/explorer/FxBookCard.svelte": {
+      "raw": 1808,
+      "gz": 994,
       "files": 1
     },
     "src/components/explorer/FxNotePreview.svelte": {
-      "raw": 2532,
-      "gz": 1163,
+      "raw": 2711,
+      "gz": 1258,
       "files": 1
     },
     "src/components/HelpOverlay.svelte": {
-      "raw": 2743,
-      "gz": 1391,
+      "raw": 2974,
+      "gz": 1515,
       "files": 1
     },
     "src/components/HoverCard.svelte": {
-      "raw": 7553,
-      "gz": 3081,
+      "raw": 9709,
+      "gz": 3841,
       "files": 1
     },
     "src/components/kanban/KanbanBoard.svelte": {
-      "raw": 25753,
-      "gz": 9066,
+      "raw": 54552,
+      "gz": 18596,
+      "files": 1
+    },
+    "src/components/kanban/KanbanCardDetail.svelte": {
+      "raw": 15423,
+      "gz": 5469,
+      "files": 1
+    },
+    "src/components/LinksDialog.svelte": {
+      "raw": 5461,
+      "gz": 2403,
       "files": 1
     },
     "src/components/NotePane.svelte": {
-      "raw": 13701,
-      "gz": 5271,
+      "raw": 14947,
+      "gz": 5788,
+      "files": 1
+    },
+    "src/components/projects/IssueCardDetail.svelte": {
+      "raw": 3477,
+      "gz": 1708,
+      "files": 1
+    },
+    "src/components/projects/IssuePaneView.svelte": {
+      "raw": 3803,
+      "gz": 1849,
+      "files": 1
+    },
+    "src/components/projects/ProjectBoardBar.svelte": {
+      "raw": 2727,
+      "gz": 1293,
+      "files": 1
+    },
+    "src/components/projects/ProjectCreateHost.svelte": {
+      "raw": 976,
+      "gz": 560,
+      "files": 1
+    },
+    "src/components/projects/ProjectPaneView.svelte": {
+      "raw": 96006,
+      "gz": 32606,
+      "files": 1
+    },
+    "src/components/projects/ProjectPicker.svelte": {
+      "raw": 1929,
+      "gz": 971,
+      "files": 1
+    },
+    "src/components/projects/TableViewPane.svelte": {
+      "raw": 6398,
+      "gz": 3138,
       "files": 1
     },
     "src/components/StructuredPaneView.svelte": {
-      "raw": 6449,
-      "gz": 2765,
+      "raw": 10953,
+      "gz": 4570,
+      "files": 1
+    },
+    "src/components/TemplateDialog.svelte": {
+      "raw": 8621,
+      "gz": 3628,
       "files": 1
     },
     "src/components/ThemePickerModal.svelte": {
-      "raw": 4399,
-      "gz": 1743,
+      "raw": 4506,
+      "gz": 1805,
+      "files": 1
+    },
+    "src/components/vault-settings/AITab.svelte": {
+      "raw": 5376,
+      "gz": 2533,
+      "files": 1
+    },
+    "src/components/vault-settings/CalendarTab.svelte": {
+      "raw": 9239,
+      "gz": 3838,
+      "files": 1
+    },
+    "src/components/vault-settings/FoldersTab.svelte": {
+      "raw": 11161,
+      "gz": 4490,
+      "files": 1
+    },
+    "src/components/vault-settings/TasksTab.svelte": {
+      "raw": 11426,
+      "gz": 4507,
       "files": 1
     },
     "src/components/VaultCreateModal.svelte": {
-      "raw": 3299,
-      "gz": 1685,
+      "raw": 3421,
+      "gz": 1742,
       "files": 1
     },
-    "src/components/VaultSettingsModal.svelte": {
-      "raw": 50369,
-      "gz": 14783,
+    "src/lib/ai/inbox.svelte.ts": {
+      "raw": 5855,
+      "gz": 2397,
+      "files": 1
+    },
+    "src/lib/attachments/canvas-drop.ts": {
+      "raw": 548,
+      "gz": 396,
+      "files": 1
+    },
+    "src/lib/attachments/hydrate.ts": {
+      "raw": 2849,
+      "gz": 1280,
+      "files": 1
+    },
+    "src/lib/attachments/store.ts": {
+      "raw": 5452,
+      "gz": 2536,
+      "files": 1
+    },
+    "src/lib/attachments/upload-run.ts": {
+      "raw": 3051,
+      "gz": 1607,
       "files": 1
     },
     "src/lib/code-highlight.ts": {
-      "raw": 838,
-      "gz": 515,
+      "raw": 866,
+      "gz": 521,
+      "files": 1
+    },
+    "src/lib/dates/agenda.svelte.ts": {
+      "raw": 7040,
+      "gz": 2931,
+      "files": 1
+    },
+    "src/lib/dates/reminders.svelte.ts": {
+      "raw": 3329,
+      "gz": 1610,
+      "files": 1
+    },
+    "src/lib/dates/when.ts": {
+      "raw": 2816,
+      "gz": 1281,
       "files": 1
     },
     "src/lib/editor-session.svelte.ts": {
-      "raw": 25519,
-      "gz": 8617,
+      "raw": 26340,
+      "gz": 8867,
+      "files": 1
+    },
+    "src/lib/favicons-load.ts": {
+      "raw": 1775,
+      "gz": 1042,
+      "files": 1
+    },
+    "src/lib/headless-undo.ts": {
+      "raw": 671,
+      "gz": 447,
+      "files": 1
+    },
+    "src/lib/kanban/board-calendar.ts": {
+      "raw": 1064,
+      "gz": 576,
+      "files": 1
+    },
+    "src/lib/link-paste.ts": {
+      "raw": 817,
+      "gz": 502,
+      "files": 1
+    },
+    "src/lib/link-resolve.ts": {
+      "raw": 2974,
+      "gz": 1386,
       "files": 1
     },
     "src/lib/live-text-y.ts": {
-      "raw": 770,
-      "gz": 474,
+      "raw": 1119,
+      "gz": 637,
       "files": 1
     },
     "src/lib/markdown-lang.ts": {
-      "raw": 43472,
-      "gz": 15028,
+      "raw": 43527,
+      "gz": 15034,
+      "files": 1
+    },
+    "src/lib/ops/markdown-ops.ts": {
+      "raw": 13158,
+      "gz": 5423,
+      "files": 1
+    },
+    "src/lib/ops/tasks.ts": {
+      "raw": 1537,
+      "gz": 706,
+      "files": 1
+    },
+    "src/lib/projects/board-project.svelte.ts": {
+      "raw": 2205,
+      "gz": 1002,
+      "files": 1
+    },
+    "src/lib/projects/open.ts": {
+      "raw": 1118,
+      "gz": 659,
+      "files": 1
+    },
+    "src/lib/rendered-enhance.ts": {
+      "raw": 2895,
+      "gz": 1258,
+      "files": 1
+    },
+    "src/lib/status-picker.ts": {
+      "raw": 4457,
+      "gz": 1994,
       "files": 1
     },
     "src/lib/suggest/source.ts": {
-      "raw": 24029,
-      "gz": 9227,
+      "raw": 24573,
+      "gz": 9472,
       "files": 1
     },
     "src/lib/table-editor.ts": {
-      "raw": 1955,
-      "gz": 946,
+      "raw": 1983,
+      "gz": 954,
       "files": 1
     },
     "src/lib/table-grid.ts": {
@@ -1037,8 +1331,8 @@
       "files": 1
     },
     "src/lib/table-live.ts": {
-      "raw": 1177,
-      "gz": 678,
+      "raw": 1205,
+      "gz": 687,
       "files": 1
     },
     "src/lib/table-reader.ts": {
@@ -1046,39 +1340,99 @@
       "gz": 353,
       "files": 1
     },
+    "src/lib/task-status-edit.ts": {
+      "raw": 1129,
+      "gz": 596,
+      "files": 1
+    },
+    "src/lib/task-status-icons.ts": {
+      "raw": 3355,
+      "gz": 1604,
+      "files": 1
+    },
+    "src/lib/templates/chooser.ts": {
+      "raw": 161,
+      "gz": 137,
+      "files": 1
+    },
+    "src/lib/templates/templates.ts": {
+      "raw": 6824,
+      "gz": 2887,
+      "files": 1
+    },
+    "src/lib/transclusion/copy-link.ts": {
+      "raw": 4146,
+      "gz": 1964,
+      "files": 1
+    },
+    "src/lib/transclusion/reveal.ts": {
+      "raw": 1209,
+      "gz": 645,
+      "files": 1
+    },
+    "src/lib/transclusion/transclude.ts": {
+      "raw": 2361,
+      "gz": 1289,
+      "files": 1
+    },
     "src/lib/vimrc-editor.ts": {
-      "raw": 4428,
-      "gz": 2010,
+      "raw": 4461,
+      "gz": 2019,
       "files": 1
     },
     "src/public/PublicReader.svelte": {
-      "raw": 4716,
-      "gz": 2188,
+      "raw": 6756,
+      "gz": 2998,
+      "files": 1
+    },
+    "src/views/HomeView.svelte": {
+      "raw": 35615,
+      "gz": 12908,
       "files": 1
     },
     "src/views/LoginView.svelte": {
-      "raw": 9862,
-      "gz": 3809,
+      "raw": 9969,
+      "gz": 3867,
+      "files": 1
+    },
+    "src/views/settings/AISection.svelte": {
+      "raw": 17080,
+      "gz": 6455,
       "files": 1
     },
     "src/views/SettingsView.svelte": {
-      "raw": 38999,
-      "gz": 12946,
+      "raw": 44868,
+      "gz": 14654,
+      "files": 1
+    },
+    "src/views/vault/links-ui.ts": {
+      "raw": 6475,
+      "gz": 2793,
       "files": 1
     },
     "src/views/vault/PrimaryNote.svelte": {
-      "raw": 33186,
-      "gz": 11656,
+      "raw": 34828,
+      "gz": 12364,
+      "files": 1
+    },
+    "src/views/vault/templates-actions.ts": {
+      "raw": 5593,
+      "gz": 2380,
       "files": 1
     },
     "src/views/VaultsView.svelte": {
-      "raw": 15082,
-      "gz": 5628,
+      "raw": 15395,
+      "gz": 5751,
       "files": 1
     },
-    "structured-mode.svelte": {
-      "raw": 3898,
-      "gz": 1829,
+    "status-ops": {
+      "raw": 6654,
+      "gz": 2869,
+      "files": 1
+    },
+    "store.svelte": {
+      "raw": 2227,
+      "gz": 956,
       "files": 1
     },
     "table-commands": {
@@ -1089,6 +1443,16 @@
     "table-ops": {
       "raw": 12340,
       "gz": 4992,
+      "files": 1
+    },
+    "TaskStatusMark": {
+      "raw": 3353,
+      "gz": 1755,
+      "files": 1
+    },
+    "template-render": {
+      "raw": 5517,
+      "gz": 2546,
       "files": 1
     },
     "text-diff": {
@@ -1102,13 +1466,23 @@
       "files": 1
     },
     "theme.svelte": {
-      "raw": 33698,
-      "gz": 12882,
+      "raw": 42787,
+      "gz": 16431,
+      "files": 1
+    },
+    "tokens": {
+      "raw": 8357,
+      "gz": 3345,
+      "files": 1
+    },
+    "VaultSettingsModal": {
+      "raw": 52748,
+      "gz": 15718,
       "files": 1
     },
     "yjs": {
-      "raw": 87833,
-      "gz": 26845,
+      "raw": 87316,
+      "gz": 26619,
       "files": 1
     }
   }

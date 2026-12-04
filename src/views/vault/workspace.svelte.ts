@@ -24,6 +24,8 @@ import { offline } from '../../lib/offline.svelte.ts';
 import { flushPending, editorPool } from '../../lib/editor-boot.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
+import tS from '../../lib/i18n/catalog/shell.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
 import { rememberLastNote, lastNote, planBookOpen, NoteHistory, rememberScroll, scrollOf } from '../../lib/book-home.ts';
@@ -194,7 +196,7 @@ export class Workspace {
     if ('error' in r) return this.flash(r.error, 'warn');
     const go = (path: string) => {
       const n = notes.list.find((x) => x.path === path);
-      if (!n) return this.flash('Projeto não encontrado neste livro.', 'warn');
+      if (!n) return this.flash(tS.toast.projectNotFound, 'warn');
       try {
         localStorage.setItem('lumi.project.last:' + vid, path);
       } catch {
@@ -223,7 +225,7 @@ export class Workspace {
   async createInProject(kind: ProjectCreate): Promise<void> {
     const vid = vaults.selectedID;
     if (!vid) return;
-    if (this.readOnlyBook) return this.flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    if (this.readOnlyBook) return this.flash(tS.toast.readOnlyNoNotes, 'warn');
     if (kind === 'project') {
       this.creating = { kind, path: null };
       return;
@@ -232,7 +234,7 @@ export class Workspace {
     const r = await pickProject(vid, null, this.leafPath(), notes.list);
     if ('error' in r) {
       this.creating = { kind: 'project', path: null };
-      return this.flash('Crie um projeto primeiro.', 'info');
+      return this.flash(tS.toast.createProjectFirst, 'info');
     }
     if ('path' in r) this.creating = { kind, path: r.path };
     else this.projectPick = { projects: r.choices, then: (path) => (this.creating = { kind, path }) };
@@ -269,12 +271,12 @@ export class Workspace {
   async openToday(date?: string): Promise<void> {
     const vid = vaults.selectedID;
     if (!vid) return;
-    if (this.readOnlyBook) return this.flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    if (this.readOnlyBook) return this.flash(tS.toast.readOnlyNoNotes, 'warn');
     const { openDaily } = await import('../../lib/dates/agenda.svelte.ts');
     const { todayLocal } = await import('../../lib/dates/when.ts');
     const r = await openDaily(vid, date ?? todayLocal());
     if ('error' in r) return this.flash(r.error, 'warn');
-    if (r.created) this.flash('Nota do dia criada.');
+    if (r.created) this.flash(tS.toast.dailyCreated);
     this.openNote(r.id);
   }
 
@@ -579,7 +581,7 @@ export class Workspace {
           : notes.list.find((x) => normalizePath(x.path) === normalizePath(want.path ?? ''));
         if (!n) {
           // The empty-book guard opens the explorer on the book.
-          this.flash('Essa nota não está neste livro (apagada ou movida?)', 'warn');
+          this.flash(tS.toast.noteNotInBook, 'warn');
           return;
         }
         this.explorer.fx = null;
@@ -706,10 +708,10 @@ export class Workspace {
     const unsent = (!!s && s.noteID === id && (s.pending || s.unsent)) || offline.pendingNotes(vaultID).includes(id);
     const name = was?.title || (was ? (normalizePath(was.path).split('/').pop() ?? '').replace(/\.md$/i, '') : '') || id;
     if (unsent) {
-      this.flash(`“${name}” saiu do livro em outro lugar; ficou aberta porque tem edições pendentes.`, 'warn');
+      this.flash(fmt(tS.toast.noteLeftPending, { name }), 'warn');
       return true;
     }
-    if (was && this.pane === 'note') this.flash(`“${name}” saiu do livro (apagada ou movida em outro lugar).`, 'warn');
+    if (was && this.pane === 'note') this.flash(fmt(tS.toast.noteLeft, { name }), 'warn');
     return false;
   };
 
@@ -838,7 +840,7 @@ export class Workspace {
       // Another book's note in the primary pane: that book opens (the
       // primary always shows the open book's note).
       const b = vault ? books.bookForVault(vault) : null;
-      if (!b) return this.flash('Esse livro não está mais neste aparelho.', 'warn');
+      if (!b) return this.flash(tS.toast.bookGone, 'warn');
       uiState.pendingNote = { vault: vault!, note: id, ...(o.tab ? { view: o.tab } : {}) };
       books.setActive(b.id);
       return;
@@ -887,7 +889,7 @@ export class Workspace {
         return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
       case 'missing': this.offerCreate(t.path, fromPath, wiki, where, leaf); return;
-      case 'unsafe': this.flash('link não seguido (esquema não suportado)', 'warn'); return;
+      case 'unsafe': this.flash(tS.toast.unsafeLink, 'warn'); return;
       case 'anchor': return;
     }
   }
@@ -901,7 +903,7 @@ export class Workspace {
     const home = vid === vaults.selectedID;
     let p = target.split('|')[0].split('#')[0].trim().replace(/^\/+/, '').replace(/\.md$/i, '');
     if (!vid || !p || books.isReadOnly(vid) || /(^|\/)\.\.?(\/|$)/.test(p)) {
-      this.flash(`nenhuma nota em ${target}`, 'warn');
+      this.flash(fmt(tS.toast.noNoteAt, { path: target }), 'warn');
       return;
     }
     if (wiki && !p.includes('/')) {
@@ -909,8 +911,8 @@ export class Workspace {
       if (dir) p = dir + '/' + p;
     }
     const path = p;
-    toasts.push(`nenhuma nota em ${path}`, 'warn', 6000, {
-      label: 'Criar nota',
+    toasts.push(fmt(tS.toast.noNoteAt, { path }), 'warn', 6000, {
+      label: tS.toast.createNote,
       run: () =>
         void (async () => {
           const L = await import('../../lib/templates/templates.ts');
@@ -920,9 +922,9 @@ export class Workspace {
             else await foreignNotes.refresh(vid);
             const id = c.id ?? this.notesFor(vid).find((x) => x.path === c.path)?.id;
             if (id && (home ? vaults.selectedID === vid : this.panes.leafVault(leaf) === vid)) this.openIn(id, where, leaf, { vault: vid });
-            this.flash(c.rule != null ? `Nota criada em ${c.path} (regra da pasta ${c.rule || 'raiz'}).` : `Nota criada: ${c.path}`);
+            this.flash(c.rule != null ? fmt(tS.toast.noteCreatedRule, { path: c.path, rule: c.rule || tS.toast.root }) : fmt(tS.toast.noteCreated, { path: c.path }));
           } catch (e) {
-            this.flash(L.opMessage(e, 'Não foi possível criar a nota.'), 'warn');
+            this.flash(L.opMessage(e, tS.toast.createFailed), 'warn');
           }
         })(),
     });
@@ -1027,9 +1029,9 @@ export class Workspace {
   async copyText(text: string, sel: string | undefined): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
-      this.flash(sel ? 'copied selection' : 'copied note text');
+      this.flash(sel ? tS.toast.copiedSelection : tS.toast.copiedNoteText);
     } catch {
-      this.flash('clipboard unavailable', 'warn');
+      this.flash(tS.toast.clipboardUnavailable, 'warn');
     }
   }
 
@@ -1046,7 +1048,7 @@ export class Workspace {
   copyLinkTo(e: NoteEntry, fromPath: string): void {
     void import('../../lib/link-format.ts').then((m) => {
       const link = m.noteLink(editorSettings.value.linkFormat, notes.list, fromPath, { path: e.note.path || e.note.id + '.md', title: e.note.title ?? e.name });
-      void navigator.clipboard?.writeText(link).then(() => this.flash('copied ' + link), () => this.flash('clipboard unavailable', 'warn'));
+      void navigator.clipboard?.writeText(link).then(() => this.flash(fmt(tS.toast.copied, { text: link })), () => this.flash(tS.toast.clipboardUnavailable, 'warn'));
     });
   }
 
@@ -1054,7 +1056,7 @@ export class Workspace {
     const vid = vaults.selectedID;
     if (!vid) return;
     const url = window.location.origin + window.location.pathname + formatDeepLink({ vault: vid, note: notes.selectedID ?? undefined });
-    void navigator.clipboard?.writeText(url).then(() => this.flash('copied link'), () => this.flash('clipboard unavailable', 'warn'));
+    void navigator.clipboard?.writeText(url).then(() => this.flash(tS.toast.copiedLink), () => this.flash(tS.toast.clipboardUnavailable, 'warn'));
   }
 
   /** Status-line path of what fills the stage. */

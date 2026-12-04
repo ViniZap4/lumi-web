@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { setLocale } from './i18n/core.svelte.ts';
 import { legendFor, describeRhs, contextForVimMode, fitLegend, explorerLegend } from './legend.ts';
 
 const keys = (items: { keys: string }[]) => items.map((i) => i.keys);
@@ -43,7 +44,7 @@ describe('legendFor', () => {
   });
   it('leader pending lists the leader maps', () => {
     const items = legendFor('normal', ',', { leader: ',', leaderMaps: [{ keys: 'w', rhs: ':w<CR>' }, { keys: 'l', rhs: ':link<CR>' }] });
-    expect(items.map((i) => [i.keys, i.label, i.do])).toEqual([[',w', 'save', 'ex:w'], [',l', 'insert link', 'ex:link']]);
+    expect(items.map((i) => [i.keys, i.label, i.do])).toEqual([[',w', 'salvar', 'ex:w'], [',l', 'inserir link', 'ex:link']]);
   });
   it('overlays', () => {
     expect(keys(legendFor('palette'))).toContain('⏎');
@@ -74,14 +75,14 @@ describe('legendFor — panes and the split preview reader', () => {
     expect(keys(legendFor('normal', null, { panes: true }))).toContain('⌃h ⌃l');
     // With the split preview showing, normal mode points at it.
     const n = legendFor('normal', null, { panes: true, source: true, split: true });
-    expect(n.find((i) => i.keys === '⌃l')).toMatchObject({ label: 'read preview', do: 'app:readPreview' });
+    expect(n.find((i) => i.keys === '⌃l')).toMatchObject({ label: 'ler a prévia', do: 'app:readPreview' });
     expect(keys(n)).not.toContain('⌃h ⌃l');
   });
 });
 
 describe('helpers', () => {
   it('describeRhs', () => {
-    expect(describeRhs(':w<CR>')).toBe('save');
+    expect(describeRhs(':w<CR>')).toBe('salvar');
     expect(describeRhs(':Foo bar<CR>')).toBe(':Foo bar');
     expect(describeRhs('ggVG')).toBe('ggVG');
   });
@@ -114,7 +115,8 @@ describe('fitLegend', () => {
     const items = legendFor('normal', null, { source: true, split: true });
     // ~6.6px per mono char at 11px + the 6px key/label gap.
     const widths = items.map((i) => (i.keys.length + i.label.length) * 6.6 + 6);
-    const wide = fitLegend(widths, 2400, 16);
+    // pt-BR labels are the longest; a wide (3000 px) window still fits all.
+    const wide = fitLegend(widths, 3000, 16);
     expect(wide.overflow).toBe(false);
     expect(items.map((i) => i.keys)).toEqual(expect.arrayContaining(['za', '"a', '\\p']));
     const narrow = fitLegend(widths, 600, 16, 24);
@@ -139,3 +141,21 @@ describe('settings key labels', () => {
   });
 });
 
+
+describe('legend in English', () => {
+  afterEach(async () => {
+    await setLocale('pt-BR');
+  });
+  it('labels and tips follow the active language, live', async () => {
+    const pt = legendFor('reader');
+    expect(pt.find((i) => i.keys === 'e i')?.label).toBe('editar');
+    await setLocale('en');
+    // The same item objects re-read the catalog.
+    expect(pt.find((i) => i.keys === 'e i')?.label).toBe('edit');
+    expect(legendFor('home').find((i) => i.keys === ',')?.label).toBe('settings');
+    expect(legendFor('home', '5').map((i) => i.label)).toEqual(['down 5', 'up 5', 'cancel']);
+    expect(legendFor('float').find((i) => i.keys === '⌃v')?.tip).toBe('Open in a split on the right (or drag the row to a pane edge)');
+    expect(explorerLegend('filter')[0]).toMatchObject({ keys: 'type', label: 'filter' });
+    expect(describeRhs(':w<CR>')).toBe('save');
+  });
+});

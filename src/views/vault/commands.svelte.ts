@@ -22,6 +22,7 @@ import type { NoteSummary } from '../../lib/types.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
+import tS from '../../lib/i18n/catalog/shell.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
 export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string; link?: { raw: string; fromPath: string } };
@@ -116,12 +117,14 @@ export class CommandController {
   readonly legendMode = $derived.by(() => {
     const ctx = this.legendCtx;
     if (viewLegend.current && !this.paletteMode && !this.ws.explorer.fx) return viewLegend.current.mode;
-    if (ctx === 'float') return 'explorer';
-    if (ctx === 'books') return 'livros';
-    if (ctx === 'hover') return 'preview';
+    if (ctx === 'float') return tS.mode.explorer;
+    if (ctx === 'books') return tS.mode.books;
+    if (ctx === 'hover') return tS.mode.preview;
     // The empty book (no note open), HOME2: pt-BR like Início's "INÍCIO".
-    if (ctx === 'home') return 'livro';
-    if (ctx === 'canvas' || ctx === 'board') return structuredFocus.current?.mode === 'edit' ? 'edit' : 'reading';
+    if (ctx === 'home') return tS.mode.book;
+    if (ctx === 'canvas' || ctx === 'board') return structuredFocus.current?.mode === 'edit' ? tS.mode.edit : tS.mode.reading;
+    // Vim modes (normal, insert, visual, replace) keep vim's own names.
+    if (ctx === 'reader' || ctx === 'preview' || ctx === 'palette') return tS.mode[ctx];
     return ctx;
   });
 
@@ -371,7 +374,7 @@ export class CommandController {
       case 'yank': {
         const el = h.element()?.querySelector('.md-body');
         const sel = window.getSelection?.()?.toString();
-        void navigator.clipboard?.writeText(sel || el?.textContent || '').then(() => ws.flash(sel ? 'copied selection' : 'copied note text'), () => ws.flash('clipboard unavailable', 'warn'));
+        void navigator.clipboard?.writeText(sel || el?.textContent || '').then(() => ws.flash(sel ? tS.toast.copiedSelection : tS.toast.copiedNoteText), () => ws.flash(tS.toast.clipboardUnavailable, 'warn'));
         return true;
       }
       case 'rename':
@@ -422,7 +425,7 @@ export class CommandController {
       case 'historyForward': {
         const id = a.kind === 'historyBack' ? ws.noteHistory.goBack() : ws.noteHistory.goForward();
         if (id) ws.openIn(id, 'current', ws.panes.primaryLeaf, { history: false });
-        else ws.flash(a.kind === 'historyBack' ? 'no earlier note' : 'no later note');
+        else ws.flash(a.kind === 'historyBack' ? tS.toast.noEarlierNote : tS.toast.noLaterNote);
         return;
       }
       case 'home':
@@ -456,7 +459,7 @@ export class CommandController {
         return;
       case 'refresh':
         void notes.refresh();
-        ws.flash('refreshing…');
+        ws.flash(tS.toast.refreshing);
         return;
       case 'edit': {
         const target = ws.noteUnderFocus();
@@ -501,7 +504,7 @@ export class CommandController {
         return;
       case 'follow': {
         const l = ws.readerLinkTarget();
-        if (!l) return ws.flash('no link to follow — Tab to one, or f for hints', 'warn');
+        if (!l) return ws.flash(tS.toast.noLinkToFollow, 'warn');
         ws.followLink(l.href, 'current', ws.leafPath(), l.wiki);
         return;
       }
@@ -610,7 +613,7 @@ export class CommandController {
 
   private openMenu(x: number, y: number, entry: Entry | null): void {
     const items = menuFor(entry, { offline: this.ws.structuralOffline, canPaste: !!this.ws.explorer.yanked, reader: true });
-    const title = entry ? (entry.kind === 'note' ? (entry.note.title ?? entry.name) : entry.name + '/') : (vaults.selected?.name ?? 'book');
+    const title = entry ? (entry.kind === 'note' ? (entry.note.title ?? entry.name) : entry.name + '/') : (vaults.selected?.name ?? tS.menu.book);
     this.menu = { x, y, items, entry, title };
   }
 
@@ -629,7 +632,7 @@ export class CommandController {
           title: `[[${raw}]]`,
           entry: null,
           link: { raw, fromPath },
-          items: [{ id: 'convertLink', label: 'Converter em link markdown', keys: '', action: 'convertLink' }],
+          items: [{ id: 'convertLink', label: tS.menu.convertLink, keys: '', action: 'convertLink' }],
         };
         return;
       }

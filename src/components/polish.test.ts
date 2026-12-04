@@ -212,7 +212,7 @@ describe('CommandLegend', () => {
     btn.click();
     expect(onaction).toHaveBeenCalledWith(expect.objectContaining({ do: 'shell:create' }));
     expect(target.querySelectorAll('.items button.item').length).toBe(1);
-    expect(target.querySelector('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Command legend');
+    expect(target.querySelector('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Legenda de comandos');
   });
 });
 
@@ -232,12 +232,12 @@ describe('ContextMenu', () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       flushSync();
     };
-    expect((document.activeElement as HTMLElement).textContent).toContain('Open');
+    expect((document.activeElement as HTMLElement).textContent).toContain('Abrir');
     k('j');
-    expect((document.activeElement as HTMLElement).textContent).toContain('Open right');
+    expect((document.activeElement as HTMLElement).textContent).toContain('Abrir à direita');
     k('j');
     k('j');
-    expect((document.activeElement as HTMLElement).textContent).toContain('Edit');
+    expect((document.activeElement as HTMLElement).textContent).toContain('Editar');
     k('Enter');
     expect(onrun).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'edit' }));
     expect(document.activeElement).toBe(opener);

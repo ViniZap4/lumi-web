@@ -6,24 +6,28 @@
   import { notes } from '../../lib/notes.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
-  import { plural } from '../../lib/books-nav.ts';
   import { motionAllowed } from '../../lib/motion.ts';
-  import { STATE_LABEL, PENDING_LABEL } from '../../lib/bookstatus.ts';
+  import { stateLabel as syncStateLabel, pendingLabel } from '../../lib/bookstatus.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
+  import { plural } from '../../lib/i18n/core.svelte.ts';
   import SyncDot from '../../components/SyncDot.svelte';
   import { useWorkspace } from './context.ts';
+  import t from '../../lib/i18n/catalog/shell.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const ws = useWorkspace();
   const ex = ws.explorer;
 
-  const name = $derived(books.active?.name ?? vaults.selected?.name ?? 'Livro');
+  const name = $derived(books.active?.name ?? vaults.selected?.name ?? t.bookHome.book);
   const loading = $derived(notes.loadingList && notes.list.length === 0);
   const emptyBook = $derived(!notes.loadingList && notes.list.length === 0);
-  // pt-BR sync state, lower case as on Início ("atualizado", "offline").
+  // Sync state, lower case as on Início ("atualizado", "offline").
   const stateLabel = $derived.by(() => {
     const st = ws.activeStatus;
     if (!st) return '';
-    const l = STATE_LABEL[st.state]?.pt ?? '';
-    return (st.pending && st.state !== 'up_to_date' ? `${l} · ${PENDING_LABEL.pt}` : st.pending ? PENDING_LABEL.pt : l).toLowerCase();
+    const l = syncStateLabel(st.state) ?? '';
+    const p = pendingLabel();
+    return (st.pending && st.state !== 'up_to_date' ? `${l} · ${p}` : st.pending ? p : l).toLowerCase();
   });
 
   // Home (motion v2): the ambient light leans away from the pointer.
@@ -55,7 +59,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<section class="stage home" bind:this={ws.homeEl} tabindex="-1" aria-label="{vaults.selected?.name ?? 'Livro'}: nenhuma nota aberta" data-testid="book-home">
+<section class="stage home" bind:this={ws.homeEl} tabindex="-1" aria-label={fmt(t.bookHome.aria, { name: vaults.selected?.name ?? t.bookHome.book })} data-testid="book-home">
   <!-- Ambient light: two slow, soft blooms of the theme's colours
        (CSS only, transform-animated, paused when the tab is hidden,
        absent under Reduce Motion). Calm: a full cycle is ~48 s. -->
@@ -72,23 +76,23 @@
       {#if stateLabel}<span data-testid="home-state">{stateLabel}</span>{/if}
       {#if loading}
         {#if stateLabel}<span class="q-sep" aria-hidden="true">·</span>{/if}
-        <span class="q-loading" data-testid="home-count">carregando notas…</span>
+        <span class="q-loading" data-testid="home-count">{t.bookHome.loading}</span>
       {:else if !emptyBook}
         {#if stateLabel}<span class="q-sep" aria-hidden="true">·</span>{/if}
-        <span data-testid="home-count">{plural(notes.list.length, 'nota', 'notas')}</span>
+        <span data-testid="home-count">{plural(tc.count.notes, notes.list.length)}</span>
       {/if}
     </p>
     {#if emptyBook}
       <p class="q-empty">
-        <button type="button" class="q-key" onclick={ex.beginCreate} data-testid="home-create">Livro vazio — <kbd>a</kbd> cria uma nota</button>
+        <button type="button" class="q-key" onclick={ex.beginCreate} data-testid="home-create">{t.bookHome.empty} <kbd>a</kbd> {t.bookHome.emptyCreate}</button>
       </p>
     {/if}
-    <p class="q-keys" aria-label="Caminhos">
-      <button type="button" class="q-key" onclick={() => ex.open()} data-testid="home-explore"><kbd>-</kbd> explorador</button>
-      <button type="button" class="q-key" onclick={() => books.openHome()} data-testid="home-back"><kbd>Esc</kbd> início</button>
-      <button type="button" class="q-key" onclick={ex.openBooks}><kbd>gb</kbd> livros</button>
-      <button type="button" class="q-key" onclick={() => (ws.cmd.paletteMode = 'all')}><kbd>␣</kbd> comandos</button>
-      <button type="button" class="q-key" onclick={() => (uiState.helpOpen = true)}><kbd>?</kbd> atalhos</button>
+    <p class="q-keys" aria-label={t.bookHome.ways}>
+      <button type="button" class="q-key" onclick={() => ex.open()} data-testid="home-explore"><kbd>-</kbd> {t.bookHome.explorer}</button>
+      <button type="button" class="q-key" onclick={() => books.openHome()} data-testid="home-back"><kbd>Esc</kbd> {t.bookHome.home}</button>
+      <button type="button" class="q-key" onclick={ex.openBooks}><kbd>gb</kbd> {t.bookHome.books}</button>
+      <button type="button" class="q-key" onclick={() => (ws.cmd.paletteMode = 'all')}><kbd>␣</kbd> {t.bookHome.commands}</button>
+      <button type="button" class="q-key" onclick={() => (uiState.helpOpen = true)}><kbd>?</kbd> {t.bookHome.keys}</button>
     </p>
   </div>
 </section>

@@ -9,6 +9,7 @@ import { zen } from './zen.svelte.ts';
 import { openCmdline, runShellCommand } from './cmdline.ts';
 import { runTableCommandLazy } from './table-keys.ts';
 import { parseTableEx } from './table-commands.ts';
+import tS from './i18n/catalog/shell.ts';
 import type { EditorView } from '@codemirror/view';
 import { alignArg, embedAt, planParamChange, sizeArg, type ParamPatch } from './embed-edit.ts';
 
@@ -87,7 +88,7 @@ export function registerVimEx(): void {
   Vim.defineEx('lumi', 'lumi', () => { openCmdline(); });
   // :lumirun <palette id> (the `<leader>nt` / `it` / `tn` / `tt` maps).
   Vim.defineEx('lumirun', 'lumirun', (cm: unknown, p: ExParams) => {
-    if (!runShellCommand(argOf(p))) notify(cm, 'comando indisponível aqui');
+    if (!runShellCommand(argOf(p))) notify(cm, tS.ex.unavailable);
   });
   // :table <command> [arg] (and the `<leader>|…` maps, SPEC-KEYMAP
   // §4.2): rows, columns, alignment, sort and format of the table under
@@ -100,12 +101,12 @@ export function registerVimEx(): void {
   // `:imgsize 400|640x360|50%|s|m|l|full|orig`, `:imgalign left|center|right|none`.
   Vim.defineEx('imgsize', 'imgs', (cm: unknown, p: ExParams) => {
     const v = sizeArg(argOf(p));
-    if (v === undefined) return notify(cm, 'imgsize: use 400, 640x360, 50%, s, m, l, full ou orig');
+    if (v === undefined) return notify(cm, tS.ex.imgsize);
     embedEx(cm, { size: v });
   });
   Vim.defineEx('imgalign', 'imga', (cm: unknown, p: ExParams) => {
     const v = alignArg(argOf(p));
-    if (v === undefined) return notify(cm, 'imgalign: use left, center, right ou none');
+    if (v === undefined) return notify(cm, tS.ex.imgalign);
     embedEx(cm, { align: v });
   });
   // u / Ctrl-r / :undo / :redo → the session's Y.UndoManager.
@@ -147,7 +148,7 @@ function embedEx(cm: unknown, patch: ParamPatch): void {
   const doc = view.state.doc.toString();
   const pos = view.state.selection.main.head;
   const site = embedAt(doc, pos);
-  if (!site) return notify(cm, 'Nenhuma mídia nesta linha');
+  if (!site) return notify(cm, tS.ex.noMedia);
   const change = planParamChange(doc, site, patch);
   if (!change) return;
   view.dispatch({ changes: change, userEvent: 'input.embed' });

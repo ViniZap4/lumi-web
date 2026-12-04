@@ -21,6 +21,8 @@
   import { useWorkspace } from './context.ts';
   import { portal } from '../../lib/portal.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
+  import t from '../../lib/i18n/catalog/shell.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const { session, NoteEditor }: { session: EditorSession; NoteEditor: NoteEditorComp } = $props();
 
@@ -73,49 +75,49 @@
   <header class="note-bar" data-testid="note-bar" ondblclick={zoomOnDblClick} use:portal={pn.multi ? null : TOPBAR_NOTE_SLOT}>
     <div class="nb-lead">
       {#if pn.zoomed === pn.primaryLeaf}<ZoomBadge />{/if}
-      <span class="conn-dot conn-{session.status}" data-testid="conn-status" title="Live sync: {session.status}">{session.status}</span>
+      <span class="conn-dot conn-{session.status}" data-testid="conn-status" title={fmt(t.editor.liveSync, { status: t.editor.conn[session.status] ?? session.status })}>{t.editor.conn[session.status] ?? session.status}</span>
       {#if ws.noteCrumbs.length > 0}
         <span class="nb-crumbs" aria-hidden="true">{ws.noteCrumbs.join(' / ')}<span class="nb-sep">/</span></span>
       {/if}
-      <button type="button" class="nb-title" data-vt-target="note-title" onclick={ws.explorer.beginRename} title="Rename or move (r)">{notes.selected?.title}</button>
+      <button type="button" class="nb-title" data-vt-target="note-title" onclick={ws.explorer.beginRename} title={t.editor.renameMove}>{notes.selected?.title}</button>
       {#if session.peers.length > 0}
         <span class="peers">
           {#each session.peers as p (p.clientID)}
-            <span class="peer-chip" style="--peer-color: {p.color}" title="{p.name} is here" data-testid="peer-chip">{p.name.slice(0, 1).toUpperCase()}<span class="peer-live" aria-hidden="true"></span></span>
+            <span class="peer-chip" style="--peer-color: {p.color}" title={fmt(t.editor.peerHere, { name: p.name })} data-testid="peer-chip">{p.name.slice(0, 1).toUpperCase()}<span class="peer-live" aria-hidden="true"></span></span>
           {/each}
         </span>
       {/if}
     </div>
     <div class="nb-actions">
       {#if ws.primaryViews.length > 1}
-        <div class="ui-seg nb-seg" role="group" aria-label="View">
+        <div class="ui-seg nb-seg" role="group" aria-label={t.editor.view}>
           {#each ws.primaryViews.filter((v) => v.id !== MARKDOWN_VIEW) as v (v.id)}
-            <button type="button" onclick={() => { ed.exit(); pn.setPrimaryView(null); }} title="Back to the {v.label.toLowerCase()}">{v.label}</button>
+            <button type="button" onclick={() => { ed.exit(); pn.setPrimaryView(null); }} title={fmt(t.editor.backTo, { view: v.label.toLowerCase() })}>{v.label}</button>
           {/each}
         </div>
       {/if}
-      <div class="ui-seg nb-seg" role="group" aria-label="View mode" data-testid="view-mode">
-        <button type="button" onclick={ed.exitAnimated} title="Reading view ({keyLabel('⌘E')})">Reading</button>
+      <div class="ui-seg nb-seg" role="group" aria-label={t.editor.viewMode} data-testid="view-mode">
+        <button type="button" onclick={ed.exitAnimated} title={fmt(t.editor.readingTitle, { key: keyLabel('⌘E') })}>{t.editor.reading}</button>
         <button type="button" class:active={editorSettings.value.editMode === 'live'}
           aria-pressed={editorSettings.value.editMode === 'live'}
-          onclick={() => ed.setEditMode('live')} title="Live Preview ({keyLabel('⌘⇧E')})">Live</button>
+          onclick={() => ed.setEditMode('live')} title={fmt(t.editor.liveTitle, { key: keyLabel('⌘⇧E') })}>{t.editor.live}</button>
         <button type="button" class:active={editorSettings.value.editMode === 'source'}
           aria-pressed={editorSettings.value.editMode === 'source'}
-          onclick={() => ed.setEditMode('source')} title="Source ({keyLabel('⌘⇧E')})">Source</button>
+          onclick={() => ed.setEditMode('source')} title={fmt(t.editor.sourceTitle, { key: keyLabel('⌘⇧E') })}>{t.editor.source}</button>
       </div>
       <button class="ui-btn ghost sm icon nb-icon split-btn" type="button" onclick={ed.toggleSplit}
-        aria-pressed={ed.splitOn} aria-label="Preview beside source"
-        title="Preview beside source ({cmd.eff.leader}p · {keyLabel('⌘⌥P')} · :preview split)">
+        aria-pressed={ed.splitOn} aria-label={t.editor.previewBeside}
+        title={fmt(t.editor.previewBesideTitle, { keys: `${cmd.eff.leader}p · ${keyLabel('⌘⌥P')}` })}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M10 6h2.5M10 8.5h2.5M10 11h1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".7"/></svg>
       </button>
       <button class="ui-btn ghost sm icon nb-icon nb-settings" type="button" onclick={() => uiState.openSettings('editor')}
-        aria-label="Editor settings" title="Editor settings (:settings)">
+        aria-label={t.editor.settings} title={t.editor.settingsTitle}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="10" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
       </button>
       {#if pn.multi}<ZoomButton />{/if}
-      {#if session.readOnly}<span class="ro-chip" data-testid="read-only-live" title="Você vê as edições ao vivo, mas não pode alterar esta nota">Somente leitura</span>{/if}
+      {#if session.readOnly}<span class="ro-chip" data-testid="read-only-live" title={t.editor.readOnlyTitle}>{t.editor.readOnly}</span>{/if}
       <span class="nb-divider" aria-hidden="true"></span>
-      <button class="ui-btn sm nb-done" onclick={ed.exitAnimated} type="button" title="Done (:q, {keyLabel('⌘E')})">Done</button>
+      <button class="ui-btn sm nb-done" onclick={ed.exitAnimated} type="button" title={fmt(t.editor.doneTitle, { key: keyLabel('⌘E') })}>{t.editor.done}</button>
     </div>
   </header>
   {#if ed.error}<div class="error">{ed.error}</div>{/if}
@@ -125,7 +127,7 @@
          arrived. Never a local seed. -->
     <div class="editor-scroll">
       <div class="placeholder" data-testid="editor-syncing">
-        {session.stopped ? 'Live editing unavailable.' : 'Connecting to live editor… (read-only until synced)'}
+        {session.stopped ? t.editor.unavailable : t.editor.connecting}
       </div>
       <article class="rendered lumi-prose readonly-preview" data-prose={editorSettings.value.proseFont}>
         <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} />
@@ -137,9 +139,8 @@
          explicit action. -->
     <div class="editor-scroll">
       <div class="error" data-testid="editor-uninitialised">
-        The server has no live-editing state for this note yet. Load the
-        file's current contents into the shared document to start editing.
-        <button class="ui-btn sm" onclick={ed.initialiseFromFile} type="button">Load file contents</button>
+        {t.editor.uninitialised}
+        <button class="ui-btn sm" onclick={ed.initialiseFromFile} type="button">{t.editor.loadFile}</button>
       </div>
       <article class="rendered lumi-prose readonly-preview" data-prose={editorSettings.value.proseFont}>
         <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} />

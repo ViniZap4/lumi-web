@@ -4,18 +4,20 @@
   // key closes it and focus returns to where it was.
   import { onMount, onDestroy, tick } from 'svelte';
   import { captureFocus } from '../lib/list-keys.ts';
-  import { keymapFor } from '../lib/keymap-help.ts';
+  import { keymapFor, isSection } from '../lib/keymap-help.ts';
+  import t from '../lib/i18n/catalog/shell.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
   interface Props {
     onclose: () => void;
     leader?: string;
     /** The section of the surface that opened it, shown first (Início
-     *  opens on its own keys). */
+     *  opens on its own keys): a section id (`home`) or its pt-BR title. */
     first?: string;
   }
   const { onclose, leader = '\\', first }: Props = $props();
   const KEYMAP = $derived.by(() => {
     const all = keymapFor();
-    const i = first ? all.findIndex((s) => s.title === first) : -1;
+    const i = first ? all.findIndex((s) => isSection(s.id, first)) : -1;
     return i > 0 ? [all[i], ...all.slice(0, i), ...all.slice(i + 1)] : all;
   });
 
@@ -68,12 +70,12 @@
 <div class="ui-scrim" role="presentation" onclick={onclose}>
   <div class="ui-sheet settle help" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1" data-testid="help" bind:this={sheetEl}>
     <header class="head">
-      <span class="title" id="help-title">Keys</span>
-      <span class="hint">leader <kbd>{leader === '<Space>' ? 'space' : leader}</kbd> · <kbd>j</kbd><kbd>k</kbd> scroll · any other key closes</span>
-      <button class="ui-btn ghost sm icon" type="button" aria-label="Close" onclick={onclose}>×</button>
+      <span class="title" id="help-title">{t.help.title}</span>
+      <span class="hint">{t.help.leader} <kbd>{leader === '<Space>' ? 'space' : leader}</kbd> · <kbd>j</kbd><kbd>k</kbd> {t.help.scroll} · {t.help.anyKeyCloses}</span>
+      <button class="ui-btn ghost sm icon" type="button" aria-label={tc.action.close} onclick={onclose}>×</button>
     </header>
     <div class="grid" bind:this={gridEl}>
-      {#each KEYMAP as sec (sec.title)}
+      {#each KEYMAP as sec (sec.id)}
         <section>
           <h3 class="ui-eyebrow">{sec.title}</h3>
           <dl>

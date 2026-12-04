@@ -9,6 +9,8 @@
 // the cursor now. A write that cannot be repeated (a create, a plan)
 // clears `.` (vim: any change replaces the dot register).
 
+import tS from './i18n/catalog/shell.ts';
+
 /** Reverts one write; false = nothing was undone (the toast says why). */
 export type UndoFn = () => Promise<boolean> | boolean;
 
@@ -36,17 +38,17 @@ export class VerbHistory<T> {
     return this.again != null;
   }
 
-  /** `u`: null when undone, else the pt-BR reason. */
+  /** `u`: null when undone, else the reason (in the active language). */
   async undo(): Promise<string | null> {
     const f = this.stack.pop();
-    if (!f) return 'Nada para desfazer.';
-    return (await f()) ? null : 'Não foi possível desfazer.';
+    if (!f) return tS.history.nothingToUndo;
+    return (await f()) ? null : tS.history.undoFailed;
   }
 
-  /** `.` on `target`: null when it ran, else the pt-BR reason. */
+  /** `.` on `target`: null when it ran, else the reason (in the active language). */
   repeat(target: T | null | undefined): string | null {
-    if (!this.again) return 'Nada para repetir.';
-    if (target == null) return 'Nenhum item sob o cursor.';
+    if (!this.again) return tS.history.nothingToRepeat;
+    if (target == null) return tS.history.noItemUnderCursor;
     void this.again(target);
     return null;
   }

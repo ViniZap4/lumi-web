@@ -5,6 +5,7 @@
   // listener, one rAF read per frame). Collapsible; remembered.
   import { buildToc, activeTocIndex, tocDepths, tocFits, TOC_RAIL_W, type TocItem } from '../lib/toc.ts';
   import { scrollBehavior } from '../lib/motion.ts';
+  import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
     /** The reader's scroll container. */
@@ -115,9 +116,9 @@
 </script>
 
 {#if fits && items.length >= 2}
-  <nav class="toc" class:collapsed aria-label="Contents" data-testid="toc-rail" style="top: {pos.top}px; left: {pos.left}px; width: {TOC_RAIL_W}px">
-    <button type="button" class="toc-head" onclick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Show contents' : 'Hide contents'}>
-      <span class="toc-label">Contents</span>
+  <nav class="toc" class:collapsed aria-label={t.toc.aria} data-testid="toc-rail" style="top: {pos.top}px; left: {pos.left}px; width: {TOC_RAIL_W}px">
+    <button type="button" class="toc-head" onclick={toggle} aria-expanded={!collapsed} title={collapsed ? t.toc.show : t.toc.hide}>
+      <span class="toc-label">{t.toc.label}</span>
       <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {#if !collapsed}

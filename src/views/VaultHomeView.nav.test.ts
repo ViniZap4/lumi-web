@@ -293,7 +293,7 @@ describe('opening a book', () => {
     expect(home()!.textContent).toContain('Livro vazio — a cria uma nota');
     expect(home()!.querySelector('[data-testid="home-count"]')).toBeNull();
     await waitFor(fx, 'explorer');
-    expect(fx()!.textContent).toContain('Empty folder');
+    expect(fx()!.textContent).toContain('Pasta vazia');
   });
 
   it('a deep link opens its note directly (no overlay)', async () => {
@@ -334,7 +334,7 @@ describe('the floating explorer is the only navigation', () => {
     await openThroughExplorer('One');
     await press(' ');
     const input = await waitFor(() => target.querySelector<HTMLInputElement>('[data-testid="palette"] input'), 'palette');
-    input.value = 'open explorer';
+    input.value = 'abrir o explorador';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -465,8 +465,8 @@ describe('the floating explorer is the only navigation', () => {
   it('the legend follows: home, explorer, book switcher', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
-    expect(legend()).toMatch(/right/);
-    expect(legend()).toMatch(/below/);
+    expect(legend()).toMatch(/direita/);
+    expect(legend()).toMatch(/abaixo/);
     await press('Escape');
     expect(legend()).toMatch(/explorador/);
     expect(legend()).toMatch(/nova nota/);
@@ -604,7 +604,7 @@ describe('file operations run inside the overlay', () => {
     const reader = target.querySelector<HTMLElement>('.rendered')!;
     reader.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
-    const del = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((b) => b.textContent?.includes('Delete'))!;
+    const del = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((b) => b.textContent?.includes('Apagar'))!;
     del.click();
     await waitFor(() => target.querySelector('[data-testid="delete-confirm"]'), 'confirm');
     await press('y');
@@ -719,8 +719,8 @@ describe('pane zoom, click-to-focus and mouse splits (SPEC-PARTE2 §3)', () => {
     await press('-');
     await waitFor(fx, 'explorer');
     const footer = target.querySelector('[data-testid="fx-footer"]')!;
-    expect(footer.textContent).toMatch(/open/);
-    expect(target.querySelector('[data-testid="fx-stat"]')?.textContent).toMatch(/items?/);
+    expect(footer.textContent).toMatch(/abrir/);
+    expect(target.querySelector('[data-testid="fx-stat"]')?.textContent).toMatch(/itens?/);
     const right = target.querySelector<HTMLButtonElement>('[data-testid="col-fx-cur"] [data-testid="row-open-right"]')!;
     right.click();
     await waitFor(() => panes().length === 1, 'opened right');

@@ -9,6 +9,7 @@
   import type { PaneNode, PaneLeaf } from '../lib/pane-tree.ts';
   import { MIN_SIZE, containsLeaf } from '../lib/pane-tree.ts';
   import PaneTree from './PaneTree.svelte';
+  import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
     node: PaneNode;
@@ -98,7 +99,7 @@
           role="separator"
           tabindex="0"
           aria-orientation={node.dir === 'row' ? 'vertical' : 'horizontal'}
-          aria-label="Resize panes"
+          aria-label={t.paneTree.resize}
           aria-valuemin={Math.round(MIN_SIZE * 100)}
           aria-valuemax={Math.round((1 - MIN_SIZE) * 100)}
           aria-valuenow={Math.round(startOf(i) * 100)}

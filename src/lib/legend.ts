@@ -11,6 +11,30 @@
 // keys would (`shell:<action>`, `vim:<keys>`, `ex:<cmd>`, `app:<id>`).
 
 import { TABLE_MENU, parseTableEx, tableExOf } from './table-commands.ts';
+import t from './i18n/catalog/legend.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import type { messages } from './i18n/catalog/legend.ts';
+
+type LabelKey = keyof typeof messages.label;
+type TipKey = keyof typeof messages.tip;
+
+/**
+ * A legend item whose label (and tip) read the catalog when shown, so
+ * the module-level tables follow the active language (i18n). `n` fills
+ * `{n}` in counted labels ("rolar 5").
+ */
+function li(keys: string, label: LabelKey, opts: { do?: string; tip?: TipKey; n?: string | number } = {}): LegendItem {
+  const it = {
+    keys,
+    get label(): string {
+      return opts.n != null ? fmt(t.label[label], { n: opts.n }) : t.label[label];
+    },
+  } as LegendItem;
+  if (opts.do) it.do = opts.do;
+  const tip = opts.tip;
+  if (tip) Object.defineProperty(it, 'tip', { get: () => t.tip[tip], enumerable: true, configurable: true });
+  return it;
+}
 
 export type LegendContext =
   /** The empty book (no note open): a quiet backdrop. */
@@ -63,76 +87,76 @@ export interface LegendExtras {
 /** Canvas in Reading: look, never change (SPEC-PARTE2 §5a). */
 export const CANVAS_READ_ITEMS: LegendItem[] = [
   // The way in first: what a reader looks for on a canvas.
-  { keys: 'e i', label: 'edit', tip: 'Edit mode (also ⌘E, the switch, a double-click on empty space)' },
-  { keys: 'h j k l', label: 'pan' },
-  { keys: '+ _ 0', label: 'zoom/fit', tip: 'Zoom in: + = zi ⌘+ · out: _ zo ⌘- · fit: 0 zf' },
-  { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
-  { keys: 'Tab', label: 'next node' },
-  { keys: '⏎ gf', label: 'open', tip: 'Open the selected file / link node' },
-  { keys: '⌃w f', label: 'open in split' },
-  { keys: 'space', label: 'commands', do: 'shell:palette' },
-  { keys: '?', label: 'keys', do: 'shell:help' },
+  li('e i', 'edit', { tip: 'canvasEdit' }),
+  li('h j k l', 'pan'),
+  li('+ _ 0', 'zoomFit', { tip: 'zoomFit' }),
+  li('-', 'explorer', { do: 'app:explorer', tip: 'explorerAnyMode' }),
+  li('Tab', 'nextNode'),
+  li('⏎ gf', 'open', { tip: 'openNode' }),
+  li('⌃w f', 'openSplit'),
+  li('space', 'commands', { do: 'shell:palette' }),
+  li('?', 'keys', { do: 'shell:help' }),
 ];
 
 /** Canvas in Edit (SPEC-PARTE2 §6). */
 export const CANVAS_EDIT_ITEMS: LegendItem[] = [
-  { keys: 'a', label: 'new card', tip: 'New text card (a double-click on empty space too)' },
-  { keys: 'f', label: 'add note' },
-  { keys: 'H J K L', label: 'move' },
-  { keys: '⏎', label: 'edit/open' },
-  { keys: 'd', label: 'delete' },
-  { keys: 'c 1-6', label: 'color' },
-  { keys: 'u ⌃r .', label: 'undo/redo/repeat', tip: 'u undo · ⌃r redo · . repeats the last move, delete or color on the selection' },
-  { keys: 'h j k l', label: 'pan' },
-  { keys: '+ _ 0', label: 'zoom/fit', tip: 'Zoom in: + = zi ⌘+ · out: _ zo ⌘- · fit: 0 zf' },
-  { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
-  { keys: 'Esc', label: 'reading', tip: 'Esc / q with nothing selected: back to Reading (also ⌘E)' },
-  { keys: '?', label: 'keys', do: 'shell:help' },
+  li('a', 'newCard', { tip: 'newTextCard' }),
+  li('f', 'addNote'),
+  li('H J K L', 'move'),
+  li('⏎', 'editOpen'),
+  li('d', 'delete'),
+  li('c 1-6', 'color'),
+  li('u ⌃r .', 'undoRedoRepeat', { tip: 'canvasRepeat' }),
+  li('h j k l', 'pan'),
+  li('+ _ 0', 'zoomFit', { tip: 'zoomFit' }),
+  li('-', 'explorer', { do: 'app:explorer', tip: 'explorerAnyMode' }),
+  li('Esc', 'reading', { tip: 'canvasEsc' }),
+  li('?', 'keys', { do: 'shell:help' }),
 ];
 
 /** Board in Reading (SPEC-PARTE2 §5a). */
 export const BOARD_READ_ITEMS: LegendItem[] = [
-  { keys: 'h l', label: 'column' },
-  { keys: 'j k', label: 'card' },
-  { keys: '⏎', label: 'follow link' },
-  { keys: '/', label: 'filter' },
-  { keys: 'H L J', label: 'move', tip: 'Move the card (also Shift-arrows or drag); one undo step' },
-  { keys: 'x', label: 'done', tip: 'Toggle the card (also gt or the checkbox)' },
-  { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
-  { keys: 'e i', label: 'edit', tip: 'Edit mode (also ⌘E / the switch)' },
-  { keys: 'space', label: 'commands', do: 'shell:palette' },
-  { keys: '?', label: 'keys', do: 'shell:help' },
+  li('h l', 'lane'),
+  li('j k', 'card'),
+  li('⏎', 'followLink'),
+  li('/', 'filter'),
+  li('H L J', 'move', { tip: 'boardMove' }),
+  li('x', 'done', { tip: 'boardDone' }),
+  li('-', 'explorer', { do: 'app:explorer', tip: 'explorerAnyMode' }),
+  li('e i', 'edit', { tip: 'boardEdit' }),
+  li('space', 'commands', { do: 'shell:palette' }),
+  li('?', 'keys', { do: 'shell:help' }),
 ];
 
 /** Board in Edit (SPEC-PARTE2 §5). */
 export const BOARD_EDIT_ITEMS: LegendItem[] = [
-  { keys: 'H L J K', label: 'move card' },
-  { keys: 'a o', label: 'new card' },
-  { keys: 'A', label: 'new column' },
-  { keys: '⏎ i', label: 'edit card' },
-  { keys: 'x', label: 'done' },
-  { keys: 'dd', label: 'delete' },
-  { keys: 'u ⌃r .', label: 'undo/redo/repeat', tip: 'u undo (issue moves too) · ⌃r redo · . repeats the last move, done, delete or column move at the cursor' },
-  { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer (- works in every mode)' },
-  { keys: 'Esc', label: 'reading', tip: 'Esc / q: back to Reading (also ⌘E)' },
-  { keys: '?', label: 'keys', do: 'shell:help' },
+  li('H L J K', 'moveCard'),
+  li('a o', 'newCard'),
+  li('A', 'newLane'),
+  li('⏎ i', 'editCard'),
+  li('x', 'done'),
+  li('dd', 'delete'),
+  li('u ⌃r .', 'undoRedoRepeat', { tip: 'boardRepeat' }),
+  li('-', 'explorer', { do: 'app:explorer', tip: 'explorerAnyMode' }),
+  li('Esc', 'reading', { tip: 'boardEsc' }),
+  li('?', 'keys', { do: 'shell:help' }),
 ];
 
 /** Completions after `Ctrl-w` (vim window commands). */
 export const PANE_W: LegendItem[] = [
-  { keys: 'v', label: 'split right', do: 'app:vsplit' },
-  { keys: 's', label: 'split below', do: 'app:hsplit' },
-  { keys: 'h j k l', label: 'move to pane' },
-  { keys: 'q', label: 'close pane', do: 'app:closePane' },
-  { keys: 'o', label: 'only this', do: 'app:onlyPane' },
-  { keys: 'z', label: 'zoom pane', do: 'app:zoomPane' },
-  { keys: '=', label: 'equalize', do: 'app:equalPanes' },
-  { keys: 'f ⏎', label: 'link → split' },
-  { keys: 'F', label: 'link → below' },
-  { keys: 'w', label: 'next pane', do: 'app:panes' },
-  { keys: 'p', label: 'previous pane' },
-  { keys: '< > + -', label: 'resize' },
-  { keys: 'Esc', label: 'cancel' },
+  li('v', 'splitRight', { do: 'app:vsplit' }),
+  li('s', 'splitBelow', { do: 'app:hsplit' }),
+  li('h j k l', 'moveToPane'),
+  li('q', 'closePane', { do: 'app:closePane' }),
+  li('o', 'onlyThis', { do: 'app:onlyPane' }),
+  li('z', 'zoomPane', { do: 'app:zoomPane' }),
+  li('=', 'equalize', { do: 'app:equalPanes' }),
+  li('f ⏎', 'linkSplit'),
+  li('F', 'linkBelow'),
+  li('w', 'nextPane', { do: 'app:panes' }),
+  li('p', 'prevPane'),
+  li('< > + -', 'resize'),
+  li('Esc', 'cancel'),
 ];
 
 /** Floating explorer keys (files level) — the only navigation. Shown
@@ -141,66 +165,67 @@ export const PANE_W: LegendItem[] = [
  *  then file operations, then the extras a wide window has room for.
  *  `fx:` actions are explorer-only (split opens, list moves). */
 export const FLOAT_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'move', do: 'fx:down', tip: 'j / k move the cursor · gg G top / end · ⌃d ⌃u half page' },
-  { keys: 'h l', label: 'folders', do: 'shell:parent', tip: 'h: up a folder (at the book root: Livros) · l: into a folder' },
-  { keys: '⏎', label: 'open', do: 'shell:open' },
-  { keys: '⌃v', label: 'right', do: 'fx:vsplit', tip: 'Open in a split on the right (or drag the row to a pane edge)' },
-  { keys: '⌃s', label: 'below', do: 'fx:hsplit', tip: 'Open in a split below (or drag the row to a pane edge)' },
-  { keys: 'Esc', label: 'close', do: 'shell:close', tip: 'Esc or q closes the explorer' },
-  { keys: 'a', label: 'new', do: 'shell:create', tip: 'New note — end the name with / for a folder' },
-  { keys: 'r', label: 'rename', do: 'shell:rename', tip: 'Rename or move (type a path)' },
-  { keys: 'd', label: 'delete', do: 'shell:delete' },
-  { keys: 'y p', label: 'copy', do: 'shell:yank', tip: 'y yanks the note, p pastes a copy here' },
-  { keys: '/', label: 'filter', do: 'shell:filter', tip: '/ filters this folder · n N next / previous match' },
-  { keys: '.', label: 'hidden', do: 'shell:toggleHidden' },
-  { keys: 'zp', label: 'preview', do: 'shell:togglePreview', tip: 'Show / hide the preview column' },
-  { keys: 'H L', label: 'history', do: 'shell:historyBack', tip: 'Back / forward through visited folders' },
-  { keys: 'gb', label: 'books', do: 'shell:picker' },
-  { keys: '?', label: 'keys', do: 'shell:help' },
-  { keys: 'e', label: 'edit', do: 'shell:edit' },
-  { keys: 'f', label: 'hints', do: 'shell:hints', tip: 'Label every row and button; type a label to click it' },
-  { keys: 'gg G', label: 'top/end', do: 'shell:top' },
-  { keys: '⇧F10', label: 'menu', do: 'shell:menu', tip: 'Context menu for the row (also right-click)' },
-  { keys: 'R', label: 'refresh', do: 'shell:refresh' },
+  li('j k', 'move', { do: 'fx:down', tip: 'floatMove' }),
+  li('h l', 'folders', { do: 'shell:parent', tip: 'floatFolders' }),
+  li('⏎', 'open', { do: 'shell:open' }),
+  li('⌃v', 'right', { do: 'fx:vsplit', tip: 'floatRight' }),
+  li('⌃s', 'below', { do: 'fx:hsplit', tip: 'floatBelow' }),
+  li('Esc', 'close', { do: 'shell:close', tip: 'floatClose' }),
+  li('a', 'new', { do: 'shell:create', tip: 'floatNew' }),
+  li('r', 'rename', { do: 'shell:rename', tip: 'floatRename' }),
+  li('d', 'delete', { do: 'shell:delete' }),
+  li('y p', 'copy', { do: 'shell:yank', tip: 'floatCopy' }),
+  li('/', 'filter', { do: 'shell:filter', tip: 'floatFilter' }),
+  li('.', 'hidden', { do: 'shell:toggleHidden' }),
+  li('zp', 'preview', { do: 'shell:togglePreview', tip: 'floatPreview' }),
+  li('H L', 'history', { do: 'shell:historyBack', tip: 'floatHistory' }),
+  li('gb', 'books', { do: 'shell:picker' }),
+  li('?', 'keys', { do: 'shell:help' }),
+  li('e', 'edit', { do: 'shell:edit' }),
+  li('f', 'hints', { do: 'shell:hints', tip: 'floatHints' }),
+  li('gg G', 'topEnd', { do: 'shell:top' }),
+  li('⇧F10', 'menu', { do: 'shell:menu', tip: 'floatMenu' }),
+  li('R', 'refresh', { do: 'shell:refresh' }),
 ];
 
 /** The book switcher (the dropdown under the book chip; also the full
  *  books manager). pt-BR like the rest of the books surfaces. */
 export const BOOKS_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'mover', tip: 'Setas e ⌃n ⌃p sempre; j / k com o filtro vazio ou depois de Tab' },
-  { keys: '⏎ l', label: 'abrir livro' },
-  { keys: 'o', label: 'ao lado', tip: 'A última nota do livro num painel ao lado' },
-  { keys: 'Tab', label: 'lista', tip: 'Sai do filtro para a lista (/ volta ao filtro)' },
-  { keys: 'Esc', label: 'fechar', tip: 'Esc limpa o filtro; sem filtro, fecha' },
-  { keys: 'g1–9', label: 'livro n' },
-  { keys: '[ ]', label: 'anterior/próximo' },
-  { keys: 'a', label: 'novo livro' },
-  { keys: 'f', label: 'dicas' },
-  { keys: 'q', label: 'fechar' },
+  li('j k', 'move', { tip: 'booksMove' }),
+  li('⏎ l', 'openBook'),
+  li('o', 'beside', { tip: 'booksBeside' }),
+  li('Tab', 'list', { tip: 'booksTab' }),
+  li('Esc', 'close', { tip: 'booksEsc' }),
+  li('g1–9', 'bookN'),
+  li('[ ]', 'prevNext'),
+  li('a', 'newBook'),
+  li('f', 'hints'),
+  li('q', 'close'),
 ];
 
 /** The explorer's filter field is focused (files or books). */
 export const FILTER_ITEMS: LegendItem[] = [
-  { keys: 'digite', label: 'filtrar' },
-  { keys: '↑ ↓', label: 'mover' },
-  { keys: '⏎', label: 'manter filtro', do: 'fx:filterKeep' },
-  { keys: 'Esc', label: 'limpar', do: 'fx:filterClear' },
-  { keys: 'n N', label: 'próximo/anterior' },
+  // The "key" here is a word ("type"), so it is translated too.
+  { get keys() { return t.label.typeKeys; }, get label() { return t.label.filter; } } as LegendItem,
+  li('↑ ↓', 'move'),
+  li('⏎', 'keepFilter', { do: 'fx:filterKeep' }),
+  li('Esc', 'clear', { do: 'fx:filterClear' }),
+  li('n N', 'nextPrev'),
 ];
 
 /** The new / rename prompt is open. */
 export const PROMPT_ITEMS: LegendItem[] = [
-  { keys: '⏎', label: 'confirm', do: 'fx:promptSubmit' },
-  { keys: 'Esc', label: 'cancel', do: 'fx:promptCancel' },
-  { keys: 'name/', label: 'folder' },
-  { keys: 'dir/name', label: 'move / create in a folder' },
-  { keys: '.canvas', label: 'canvas' },
+  li('⏎', 'confirm', { do: 'fx:promptSubmit' }),
+  li('Esc', 'cancel', { do: 'fx:promptCancel' }),
+  li('name/', 'folder'),
+  li('dir/name', 'moveCreateFolder'),
+  li('.canvas', 'canvas'),
 ];
 
 /** The delete confirmation is open. */
 export const CONFIRM_ITEMS: LegendItem[] = [
-  { keys: 'y ⏎', label: 'delete', do: 'fx:confirmYes' },
-  { keys: 'n Esc', label: 'keep', do: 'fx:confirmNo' },
+  li('y ⏎', 'delete', { do: 'fx:confirmYes' }),
+  li('n Esc', 'keep', { do: 'fx:confirmNo' }),
 ];
 
 export type ExplorerLegendState = 'files' | 'filter' | 'prompt' | 'confirm';
@@ -217,68 +242,68 @@ export function explorerLegend(state: ExplorerLegendState): LegendItem[] {
 
 /** Hover card keys (opened with `K`). */
 export const HOVER_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'scroll' },
-  { keys: '⏎', label: 'open' },
-  { keys: 'v', label: 'open right' },
-  { keys: 's', label: 'open below' },
-  { keys: 'd u', label: 'half page' },
-  { keys: 'g G', label: 'top/end' },
-  { keys: 'Esc q', label: 'close' },
+  li('j k', 'scroll'),
+  li('⏎', 'open'),
+  li('v', 'openRight'),
+  li('s', 'openBelow'),
+  li('d u', 'halfPage'),
+  li('g G', 'topEnd'),
+  li('Esc q', 'close'),
 ];
 
-const PANES_ITEM: LegendItem = { keys: '⌃h ⌃l', label: 'panes', do: 'app:panes', tip: 'Ctrl-h/j/k/l move between panes · Ctrl-w w next · Ctrl-w p previous' };
+const PANES_ITEM: LegendItem = li('⌃h ⌃l', 'panes', { do: 'app:panes', tip: 'panes' });
 
-const ZOOM_ITEM: LegendItem = { keys: '⌃w z', label: 'zoom', do: 'app:zoomPane', tip: 'Zoom the pane to fill the note area and back (:zoom, double-click the pane header)' };
+const ZOOM_ITEM: LegendItem = li('⌃w z', 'zoom', { do: 'app:zoomPane', tip: 'zoom' });
 
 const PREVIEW_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'scroll', do: 'preview:down' },
-  { keys: 'd u', label: 'half page', do: 'preview:halfDown' },
-  { keys: '{ }', label: 'heading', do: 'preview:nextHeading', tip: '} next heading · { previous (also ]] [[)' },
-  { keys: '/', label: 'find', do: 'preview:find', tip: '/ find in the preview · n N next/previous match' },
-  { keys: 'f', label: 'hints', do: 'app:hints', tip: 'Label links, tasks and copy buttons; type a label to click it' },
-  { keys: 'q ⌃h', label: 'editor', do: 'preview:back', tip: 'q, Esc, e, i or Ctrl-h: back to the editor' },
-  { keys: 'y', label: 'copy', do: 'preview:yank', tip: 'Copy the selection / current match, else the note' },
-  { keys: 'gg G', label: 'top/end', do: 'preview:top' },
-  { keys: 'n N', label: 'next match', do: 'preview:findNext' },
-  { keys: '⏎ gf', label: 'open link', tip: 'Tab to a link, then Enter or gf; ⌃w f opens it in a split' },
-  { keys: 'K', label: 'preview link', tip: 'Preview the focused link in a card' },
-  { keys: '-', label: 'explorer', do: 'app:explorer', tip: 'The floating explorer at this note' },
-  { keys: 'space b', label: 'page' },
-  { keys: '⌃w w', label: 'next pane', do: 'app:panes' },
+  li('j k', 'scroll', { do: 'preview:down' }),
+  li('d u', 'halfPage', { do: 'preview:halfDown' }),
+  li('{ }', 'heading', { do: 'preview:nextHeading', tip: 'previewHeading' }),
+  li('/', 'find', { do: 'preview:find', tip: 'previewFind' }),
+  li('f', 'hints', { do: 'app:hints', tip: 'previewHints' }),
+  li('q ⌃h', 'editor', { do: 'preview:back', tip: 'previewBack' }),
+  li('y', 'copy', { do: 'preview:yank', tip: 'previewYank' }),
+  li('gg G', 'topEnd', { do: 'preview:top' }),
+  li('n N', 'nextMatch', { do: 'preview:findNext' }),
+  li('⏎ gf', 'openLink', { tip: 'previewOpenLink' }),
+  li('K', 'previewLink', { tip: 'previewLink' }),
+  li('-', 'explorer', { do: 'app:explorer', tip: 'previewExplorer' }),
+  li('space b', 'page'),
+  li('⌃w w', 'nextPane', { do: 'app:panes' }),
 ];
 
 const SHELL_G: LegendItem[] = [
-  { keys: 'gg', label: 'top', do: 'shell:top' },
-  { keys: 'ge', label: 'bottom', do: 'shell:bottom' },
-  { keys: 'gh', label: 'book root', do: 'shell:home' },
-  { keys: 'gb', label: 'books', do: 'shell:picker' },
-  { keys: 'g1–9', label: 'book n' },
+  li('gg', 'top', { do: 'shell:top' }),
+  li('ge', 'bottom', { do: 'shell:bottom' }),
+  li('gh', 'bookRoot', { do: 'shell:home' }),
+  li('gb', 'books', { do: 'shell:picker' }),
+  li('g1–9', 'bookN'),
 ];
 const SHELL_Z: LegendItem[] = [
-  { keys: 'zh', label: 'book root', do: 'shell:home' },
+  li('zh', 'bookRoot', { do: 'shell:home' }),
 ];
 const VIM_G: LegendItem[] = [
-  { keys: 'gg', label: 'top', do: 'vim:gg' },
-  { keys: 'gj gk', label: 'display line' },
-  { keys: 'gu gU', label: 'lower/upper' },
-  { keys: 'gv', label: 'reselect', do: 'vim:gv' },
-  { keys: 'gJ', label: 'join', do: 'vim:gJ' },
+  li('gg', 'top', { do: 'vim:gg' }),
+  li('gj gk', 'displayLine'),
+  li('gu gU', 'lowerUpper'),
+  li('gv', 'reselect', { do: 'vim:gv' }),
+  li('gJ', 'join', { do: 'vim:gJ' }),
 ];
 const VIM_Z: LegendItem[] = [
-  { keys: 'zz', label: 'center', do: 'vim:zz' },
-  { keys: 'zt', label: 'to top', do: 'vim:zt' },
-  { keys: 'zb', label: 'to bottom', do: 'vim:zb' },
-  { keys: 'za', label: 'toggle fold', do: 'vim:za' },
-  { keys: 'zc zo', label: 'close/open fold' },
-  { keys: 'zM zR', label: 'fold/unfold all' },
+  li('zz', 'center', { do: 'vim:zz' }),
+  li('zt', 'toTop', { do: 'vim:zt' }),
+  li('zb', 'toBottom', { do: 'vim:zb' }),
+  li('za', 'toggleFold', { do: 'vim:za' }),
+  li('zc zo', 'closeOpenFold'),
+  li('zM zR', 'foldAll'),
 ];
 const VIM_OPERATOR: LegendItem[] = [
-  { keys: 'w e b', label: 'word' },
-  { keys: 'iw aw', label: 'inner/a word' },
-  { keys: 'ip ap', label: 'paragraph' },
-  { keys: 'i" i( i[', label: 'inside' },
-  { keys: '$ 0', label: 'to end/start' },
-  { keys: 'j k', label: 'lines' },
+  li('w e b', 'word'),
+  li('iw aw', 'innerAWord'),
+  li('ip ap', 'paragraph'),
+  li('i" i( i[', 'inside'),
+  li('$ 0', 'toEndStart'),
+  li('j k', 'lines'),
 ];
 
 const TABLE_RHS = /^:table\b/;
@@ -293,16 +318,16 @@ export function describeRhs(rhs: string): string {
       const item = cmd && TABLE_MENU.find((it) => tableExOf(it.cmd) === tableExOf(cmd));
       if (item) return item.label.toLowerCase();
     }
-    const known: Record<string, string> = {
-      link: 'insert link',
+    const known: Record<string, LabelKey> = {
+      link: 'insertLink',
       explore: 'explorer',
-      zen: 'modo zen',
-      vsplit: 'split right',
-      split: 'split below',
-      only: 'only pane',
-      zoom: 'zoom pane',
-      follow: 'follow link',
-      hover: 'preview link',
+      zen: 'zen',
+      vsplit: 'splitRight',
+      split: 'splitBelow',
+      only: 'onlyPane',
+      zoom: 'zoomPane',
+      follow: 'followLink',
+      hover: 'previewLink',
       w: 'save',
       write: 'save',
       q: 'close',
@@ -310,11 +335,13 @@ export function describeRhs(rhs: string): string {
       wq: 'close',
       x: 'close',
       settings: 'settings',
-      preview: 'live/source',
-      noh: 'clear search',
-      nohlsearch: 'clear search',
+      preview: 'liveSource',
+      noh: 'clearSearch',
+      nohlsearch: 'clearSearch',
     };
-    return known[name] ?? `:${name}${ex[2]}`;
+    const k = known[name];
+    if (k) return t.label[k];
+    return `:${name}${ex[2]}`;
   }
   return rhs.length > 14 ? rhs.slice(0, 13) + '…' : rhs;
 }
@@ -362,62 +389,62 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
   if (ctx === 'preview') {
     const count = /^(\d+)/.exec(pend)?.[1];
     const chord = pend.replace(/^\d+/, '');
-    if (chord === 'g') return [{ keys: 'gg', label: 'top', do: 'preview:top' }];
-    if (chord === '[' || chord === ']') return [{ keys: '[[', label: 'previous heading' }, { keys: ']]', label: 'next heading', do: 'preview:nextHeading' }];
-    if (count) return [{ keys: `${count}j`, label: `scroll ${count}` }, { keys: `${count}}`, label: `${count} headings` }, { keys: 'Esc', label: 'cancel' }];
+    if (chord === 'g') return [li('gg', 'top', { do: 'preview:top' })];
+    if (chord === '[' || chord === ']') return [li('[[', 'previousHeading'), li(']]', 'nextHeading', { do: 'preview:nextHeading' })];
+    if (count) return [li(`${count}j`, 'scrollN', { n: count }), li(`${count}}`, 'headingsN', { n: count }), li('Esc', 'cancel')];
     return PREVIEW_ITEMS;
   }
 
   if (ctx === 'home' || ctx === 'reader') {
     const count = /^(\d+)/.exec(pend)?.[1];
     const chord = pend.replace(/^\d+/, '');
-    if (chord === 'g') return ctx === 'reader' ? [...SHELL_G.slice(0, 4), { keys: 'gf', label: 'follow link', do: 'shell:follow' }, ...SHELL_G.slice(4)] : SHELL_G;
+    if (chord === 'g') return ctx === 'reader' ? [...SHELL_G.slice(0, 4), li('gf', 'followLink', { do: 'shell:follow' }), ...SHELL_G.slice(4)] : SHELL_G;
     if (chord === 'z') return SHELL_Z;
     if (count) {
       return ctx === 'home'
-        ? [{ keys: `${count}j`, label: `descer ${count}` }, { keys: `${count}k`, label: `subir ${count}` }, { keys: 'Esc', label: 'cancelar' }]
-        : [{ keys: `${count}j`, label: `scroll ${count}` }, { keys: `${count}k`, label: `scroll ${count} up` }];
+        ? [li(`${count}j`, 'downN', { n: count }), li(`${count}k`, 'upN', { n: count }), li('Esc', 'cancel')]
+        : [li(`${count}j`, 'scrollN', { n: count }), li(`${count}k`, 'scrollUpN', { n: count })];
     }
     if (ctx === 'home') {
       // The empty book (HOME2, owner 2026-12-03): a quiet backdrop behind
       // the explorer; Esc goes back to Início.
       return [
-        { keys: '-', label: 'explorador', do: 'app:explorer', tip: 'O explorador flutuante: a única navegação (também l, ⏎, <leader>e, :explore)' },
-        { keys: 'Esc', label: 'início', do: 'shell:clearOrBack', tip: 'Volta ao Início (também q, Space g h, :inicio)' },
-        { keys: 'a', label: 'nova nota', do: 'shell:create' },
-        { keys: 'gb', label: 'livros', do: 'app:books', tip: 'Trocar de livro: a estante Livros no explorador' },
-        { keys: '[ ]', label: 'livro anterior/próximo', do: 'shell:nextBook' },
-        { keys: 'space', label: 'comandos', do: 'shell:palette' },
-        { keys: '?', label: 'atalhos', do: 'shell:help' },
-        { keys: 'F', label: 'dicas', do: 'app:hints', tip: 'Rotula tudo que é clicável; digite o rótulo para clicar' },
-        { keys: 'H L', label: 'histórico', do: 'shell:historyBack' },
-        { keys: 'space ;', label: 'linha de comando', do: 'shell:command', tip: 'Space ; — a linha de comando do lumi (: é só do vim)' },
-        { keys: 'R', label: 'atualizar', do: 'shell:refresh' },
-        { keys: ',', label: 'ajustes', do: 'shell:settings' },
+        li('-', 'explorer', { do: 'app:explorer', tip: 'homeExplorer' }),
+        li('Esc', 'home', { do: 'shell:clearOrBack', tip: 'homeEsc' }),
+        li('a', 'newNote', { do: 'shell:create' }),
+        li('gb', 'books', { do: 'app:books', tip: 'homeBooks' }),
+        li('[ ]', 'bookPrevNext', { do: 'shell:nextBook' }),
+        li('space', 'commands', { do: 'shell:palette' }),
+        li('?', 'keys', { do: 'shell:help' }),
+        li('F', 'hints', { do: 'app:hints', tip: 'homeHints' }),
+        li('H L', 'history', { do: 'shell:historyBack' }),
+        li('space ;', 'commandLine', { do: 'shell:command', tip: 'homeCommand' }),
+        li('R', 'refresh', { do: 'shell:refresh' }),
+        li(',', 'settings', { do: 'shell:settings' }),
       ];
     }
     return [
-      { keys: 'j k', label: 'scroll', do: 'shell:down' },
-      { keys: 'd u', label: 'half page', do: 'shell:halfDown' },
-      { keys: '- h', label: 'explorer', do: 'shell:floatExplorer', tip: 'The floating explorer at this note (yazi) — also <leader>e, :explore' },
-      { keys: 'e i', label: 'edit', do: 'shell:edit' },
-      { keys: 'gg G', label: 'top/end', do: 'shell:top' },
-      { keys: 'q', label: 'close', do: 'shell:close', tip: 'Close the note (back to the book home); in a split, close the pane' },
-      { keys: '⌃w v', label: 'split', do: 'app:vsplit', tip: 'Ctrl-w v / s split · q close · o only · = equalize' },
-      { keys: 'K', label: 'preview link', do: 'shell:hover', tip: 'Preview the focused (or first visible) link' },
-      { keys: 'gf', label: 'follow link', do: 'shell:follow', tip: 'gf / Enter: this pane · Ctrl-w f: split · ⌘-click: split' },
-      { keys: 'H L', label: 'back/forward', do: 'shell:historyBack', tip: 'Previous / next note opened here' },
-      { keys: 'y', label: 'copy', do: 'shell:yank' },
-      { keys: 'F', label: 'hints', do: 'app:hints', tip: 'Label links, tasks and buttons; type a label to click it' },
+      li('j k', 'scroll', { do: 'shell:down' }),
+      li('d u', 'halfPage', { do: 'shell:halfDown' }),
+      li('- h', 'explorer', { do: 'shell:floatExplorer', tip: 'readerExplorer' }),
+      li('e i', 'edit', { do: 'shell:edit' }),
+      li('gg G', 'topEnd', { do: 'shell:top' }),
+      li('q', 'close', { do: 'shell:close', tip: 'readerClose' }),
+      li('⌃w v', 'split', { do: 'app:vsplit', tip: 'readerSplit' }),
+      li('K', 'previewLink', { do: 'shell:hover', tip: 'readerPreview' }),
+      li('gf', 'followLink', { do: 'shell:follow', tip: 'readerFollow' }),
+      li('H L', 'backForward', { do: 'shell:historyBack', tip: 'readerHistory' }),
+      li('y', 'copy', { do: 'shell:yank' }),
+      li('F', 'hints', { do: 'app:hints', tip: 'readerHints' }),
       ...(x.panes ? [PANES_ITEM, ZOOM_ITEM] : []),
-      { keys: 'space', label: 'commands', do: 'shell:palette' },
-      { keys: '?', label: 'keys', do: 'shell:help' },
-      { keys: 'a r', label: 'new/rename', do: 'shell:rename', tip: 'a: new note, r: rename / move — in the explorer' },
-      { keys: 'gb', label: 'books', do: 'app:books' },
-      { keys: '⌘E', label: 'edit', do: 'shell:edit' },
-      { keys: 'space ;', label: 'command', do: 'shell:command', tip: 'Space ; — lumi command line (: is vim only)' },
-      { keys: '[ ]', label: 'prev/next book', do: 'shell:nextBook' },
-      { keys: ',', label: 'settings', do: 'shell:settings' },
+      li('space', 'commands', { do: 'shell:palette' }),
+      li('?', 'keys', { do: 'shell:help' }),
+      li('a r', 'newRename', { do: 'shell:rename', tip: 'readerNewRename' }),
+      li('gb', 'books', { do: 'app:books' }),
+      li('⌘E', 'edit', { do: 'shell:edit' }),
+      li('space ;', 'command', { do: 'shell:command', tip: 'homeCommand' }),
+      li('[ ]', 'bookPrevNext', { do: 'shell:nextBook' }),
+      li(',', 'settings', { do: 'shell:settings' }),
     ];
   }
 
@@ -428,8 +455,8 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
       const maps: LegendItem[] = all
         .filter((m) => !TABLE_RHS.test(m.rhs))
         .map((m) => ({ keys: leader + m.keys, label: describeRhs(m.rhs), do: rhsAction(m.rhs) }));
-      if (all.some((m) => TABLE_RHS.test(m.rhs))) maps.push({ keys: `${leader}|`, label: 'tabela…' });
-      return maps.length ? maps : [{ keys: `${leader}l`, label: 'insert link' }];
+      if (all.some((m) => TABLE_RHS.test(m.rhs))) maps.push(li(`${leader}|`, 'tableMenu'));
+      return maps.length ? maps : [li(`${leader}l`, 'insertLink')];
     }
     if (pend === `${leader}|`) {
       return (x.leaderMaps ?? [])
@@ -441,79 +468,79 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
     if (rest === 'g') return VIM_G;
     if (rest === 'z') return VIM_Z;
     if (/^[dcy<>]$/.test(rest)) {
-      return [...VIM_OPERATOR, { keys: rest + rest, label: 'whole line' }];
+      return [...VIM_OPERATOR, li(rest + rest, 'wholeLine')];
     }
-    if (count && !rest) return [{ keys: `${count}j`, label: `${count} lines` }, { keys: `${count}w`, label: `${count} words` }, { keys: `${count}dd`, label: `delete ${count}` }];
+    if (count && !rest) return [li(`${count}j`, 'linesN', { n: count }), li(`${count}w`, 'wordsN', { n: count }), li(`${count}dd`, 'deleteN', { n: count })];
   }
 
   switch (ctx) {
     case 'normal': {
       const items: LegendItem[] = [
-        { keys: 'i a o', label: 'insert', do: 'vim:i' },
-        { keys: 'v V', label: 'visual', do: 'vim:v' },
-        { keys: 'dd yy p', label: 'cut/copy/paste' },
-        { keys: 'u ⌃r', label: 'undo/redo', do: 'vim:u', tip: 'u undo · Ctrl-r redo' },
-        { keys: '/ n', label: 'search', do: 'vim:/' },
-        { keys: `${leader}l`, label: 'link', do: 'ex:link' },
-        { keys: '- ' + `${leader}e`, label: 'explorer', do: 'ex:explore', tip: 'Floating explorer at this note' },
+        li('i a o', 'insert', { do: 'vim:i' }),
+        li('v V', 'visual', { do: 'vim:v' }),
+        li('dd yy p', 'cutCopyPaste'),
+        li('u ⌃r', 'undoRedo', { do: 'vim:u', tip: 'undoRedo' }),
+        li('/ n', 'search', { do: 'vim:/' }),
+        li(`${leader}l`, 'link', { do: 'ex:link' }),
+        li('- ' + `${leader}e`, 'explorer', { do: 'ex:explore', tip: 'normalExplorer' }),
       ];
-      if (x.source) items.push({ keys: `${leader}p`, label: x.split ? 'hide preview' : 'preview', do: 'ex:preview split', tip: 'Rendered preview beside the source (⌘⌥P, :preview split)' });
-      if (x.split && x.panes) items.push({ keys: '⌃l', label: 'read preview', do: 'app:readPreview', tip: 'Ctrl-l focuses the preview: j/k, { }, /, f; q or Ctrl-h comes back' });
+      if (x.source) items.push(li(`${leader}p`, x.split ? 'hidePreview' : 'preview', { do: 'ex:preview split', tip: 'normalPreview' }));
+      if (x.split && x.panes) items.push(li('⌃l', 'readPreview', { do: 'app:readPreview', tip: 'readPreview' }));
       else if (x.panes) items.push(PANES_ITEM);
       items.push(
-        { keys: ':q', label: 'close', do: 'ex:q' },
-        { keys: 'gf K', label: 'follow/preview link', do: 'ex:hover', tip: 'gf or Enter on a link follows it · K previews it · Ctrl-w f opens it in a split' },
-        { keys: '⌃w v', label: 'split', do: 'ex:vsplit', tip: ':vsplit / :split [note] · Ctrl-w q close · o only · = equalize' },
-        { keys: '⌘E', label: 'reading', do: 'app:reading' },
-        { keys: 'ciw', label: 'change word', do: 'vim:ciw' },
-        { keys: '.', label: 'repeat', do: 'vim:.' },
-        { keys: '>> <<', label: 'indent', do: 'vim:>>' },
-        { keys: '* #', label: 'word search', do: 'vim:*' },
-        { keys: 'za', label: 'fold', do: 'vim:za', tip: 'za toggle · zc close · zo open · zM/zR all' },
-        { keys: 'gg G', label: 'top/end', do: 'vim:gg' },
-        { keys: 'ma \'a', label: 'marks', tip: 'm{a-z} sets a mark, \'{a-z} jumps to it' },
-        { keys: '"a', label: 'registers', tip: '"{a-z} before y/d/p picks a register' },
-        { keys: 'zz', label: 'center', do: 'vim:zz' },
-        { keys: '⌘⇧E', label: x.source ? 'live preview' : 'source', do: 'app:toggleMode' },
-        { keys: ':', label: 'ex', do: 'vim::' },
+        li(':q', 'close', { do: 'ex:q' }),
+        li('gf K', 'followPreviewLink', { do: 'ex:hover', tip: 'normalFollow' }),
+        li('⌃w v', 'split', { do: 'ex:vsplit', tip: 'normalSplit' }),
+        li('⌘E', 'reading', { do: 'app:reading' }),
+        li('ciw', 'changeWord', { do: 'vim:ciw' }),
+        li('.', 'repeat', { do: 'vim:.' }),
+        li('>> <<', 'indent', { do: 'vim:>>' }),
+        li('* #', 'wordSearch', { do: 'vim:*' }),
+        li('za', 'fold', { do: 'vim:za', tip: 'fold' }),
+        li('gg G', 'topEnd', { do: 'vim:gg' }),
+        li('ma \'a', 'marks', { tip: 'marks' }),
+        li('"a', 'registers', { tip: 'registers' }),
+        li('zz', 'center', { do: 'vim:zz' }),
+        li('⌘⇧E', x.source ? 'livePreview' : 'source', { do: 'app:toggleMode' }),
+        li(':', 'ex', { do: 'vim::' }),
       );
-      if (x.split) items.push({ keys: '⌘⌥P', label: 'split', do: 'ex:preview split' });
+      if (x.split) items.push(li('⌘⌥P', 'split', { do: 'ex:preview split' }));
       return items;
     }
     case 'insert': {
       const esc = x.escapeSequences?.length ? `Esc ${x.escapeSequences.join(' ')}` : 'Esc';
       return [
-        { keys: esc, label: 'normal', do: 'vim:<Esc>' },
-        { keys: '[[', label: 'link a note', do: 'ex:link' },
-        { keys: '⌘K', label: 'link', do: 'ex:link' },
-        { keys: '⌘V', label: 'URL on selection → link' },
-        { keys: '⌃w', label: 'delete word' },
-        { keys: '⌃u', label: 'delete line start' },
-        { keys: '⌃o', label: 'one normal cmd' },
-        { keys: '⌘E', label: 'reading', do: 'app:reading' },
+        li(esc, 'normal', { do: 'vim:<Esc>' }),
+        li('[[', 'linkANote', { do: 'ex:link' }),
+        li('⌘K', 'link', { do: 'ex:link' }),
+        li('⌘V', 'urlLink'),
+        li('⌃w', 'deleteWord'),
+        li('⌃u', 'deleteLineStart'),
+        li('⌃o', 'oneNormal'),
+        li('⌘E', 'reading', { do: 'app:reading' }),
       ];
     }
     case 'visual':
       return [
-        { keys: 'y d c', label: 'copy/cut/change', do: 'vim:y' },
-        { keys: '> <', label: 'indent', do: 'vim:>' },
-        { keys: '~ u U', label: 'case', do: 'vim:~' },
-        { keys: '⌘K', label: 'make link', do: 'ex:link' },
-        { keys: 'Esc', label: 'normal', do: 'vim:<Esc>' },
-        { keys: 'o', label: 'other end', do: 'vim:o' },
-        { keys: 'iw ip', label: 'select word/para' },
-        { keys: 'J', label: 'join', do: 'vim:J' },
-        { keys: ':', label: 'ex on range', do: 'vim::' },
+        li('y d c', 'copyCutChange', { do: 'vim:y' }),
+        li('> <', 'indent', { do: 'vim:>' }),
+        li('~ u U', 'case', { do: 'vim:~' }),
+        li('⌘K', 'makeLink', { do: 'ex:link' }),
+        li('Esc', 'normal', { do: 'vim:<Esc>' }),
+        li('o', 'otherEnd', { do: 'vim:o' }),
+        li('iw ip', 'selectWordPara'),
+        li('J', 'join', { do: 'vim:J' }),
+        li(':', 'exRange', { do: 'vim::' }),
       ];
     case 'replace':
-      return [{ keys: 'Esc', label: 'normal', do: 'vim:<Esc>' }];
+      return [li('Esc', 'normal', { do: 'vim:<Esc>' })];
     case 'palette':
       return [
-        { keys: '↑ ↓ ⌃n ⌃p', label: 'select' },
-        { keys: '⏎', label: 'run' },
-        { keys: 'Esc', label: 'close' },
-        { keys: ':', label: 'commands only' },
-        { keys: 'Tab', label: 'next' },
+        li('↑ ↓ ⌃n ⌃p', 'select'),
+        li('⏎', 'run'),
+        li('Esc', 'close'),
+        li(':', 'commandsOnly'),
+        li('Tab', 'next'),
       ];
   }
   return [];

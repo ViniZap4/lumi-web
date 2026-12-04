@@ -1,5 +1,9 @@
 <!-- A pane header's "zoomed" badge (tmux zoom, SPEC-PARTE2 §3). -->
-<span class="zoom-badge" data-testid="zoom-badge">zoomed</span>
+<script lang="ts">
+  import t from '../../lib/i18n/catalog/shell.ts';
+</script>
+
+<span class="zoom-badge" data-testid="zoom-badge">{t.zoom.badge}</span>
 
 <style>
   .zoom-badge {

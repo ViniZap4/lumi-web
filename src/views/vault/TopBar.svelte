@@ -15,14 +15,16 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { zen } from '../../lib/zen.svelte.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
-  import { OFFLINE_HINT } from './explorer.svelte.ts';
+  import { offlineHintText } from './explorer.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import { useWorkspace } from './context.ts';
+  import t from '../../lib/i18n/catalog/shell.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const ws = useWorkspace();
   const ex = ws.explorer;
   const ed = ws.edit;
-  const bookName = $derived(books.active?.name ?? vaults.selected?.name ?? 'Livros');
+  const bookName = $derived(books.active?.name ?? vaults.selected?.name ?? t.topbar.books);
 
   // Modo zen hides the note bar, so the revealed top bar carries what the
   // writer reaches for: the view mode, the split preview and the way out.
@@ -49,8 +51,8 @@
       type="button"
       bind:this={ex.chipEl}
       onclick={ex.openBooks}
-      title="Trocar de livro (gb)"
-      aria-label="Livro: {bookName}. Trocar de livro"
+      title={t.topbar.switchBookTitle}
+      aria-label={fmt(t.topbar.switchBookAria, { name: bookName })}
       aria-haspopup="dialog"
       aria-expanded={ex.switcher}
       data-testid="book-chip"
@@ -62,13 +64,13 @@
       <svg class="caret" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {#if ws.pane === 'note' && notes.selected}
-      <nav class="breadcrumb" aria-label="Note location" data-testid="breadcrumb">
+      <nav class="breadcrumb" aria-label={t.topbar.noteLocation} data-testid="breadcrumb">
         {#each ws.noteCrumbs as c, i (i)}
-          <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title="Explore {ws.noteCrumbs.slice(0, i + 1).join('/')}/">{c}</button>
+          <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title={fmt(t.topbar.explore, { path: ws.noteCrumbs.slice(0, i + 1).join('/') + '/' })}>{c}</button>
           <span class="sep" aria-hidden="true">/</span>
         {/each}
         <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={noteIconKind(notes.selected, notes.content?.id === notes.selected.id ? notes.content : null)} size={12} /></span>
-        <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title="Rename or move (r)">{notes.selected.title}</button>
+        <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title={t.topbar.renameMove}>{notes.selected.title}</button>
       </nav>
     {/if}
   </div>
@@ -76,36 +78,36 @@
     <!-- The single-pane note bar / reading head shows here (portal). -->
     <div class="tb-note" id={TOPBAR_NOTE_SLOT.slice(1)}></div>
     {#if zenNote}
-      <div class="ui-seg zen-seg" role="group" aria-label="View mode" data-testid="zen-view-mode">
-        <button type="button" class:active={!ed.mode} aria-pressed={!ed.mode} onclick={() => zenMode('reading')} title="Reading ({keyLabel('⌘E')})">Reading</button>
-        <button type="button" class:active={ed.mode && editMode === 'live'} aria-pressed={ed.mode && editMode === 'live'} onclick={() => zenMode('live')} title="Live Preview">Live</button>
-        <button type="button" class:active={ed.mode && editMode === 'source'} aria-pressed={ed.mode && editMode === 'source'} onclick={() => zenMode('source')} title="Source">Source</button>
+      <div class="ui-seg zen-seg" role="group" aria-label={t.topbar.viewMode} data-testid="zen-view-mode">
+        <button type="button" class:active={!ed.mode} aria-pressed={!ed.mode} onclick={() => zenMode('reading')} title={fmt(t.topbar.readingTitle, { key: keyLabel('⌘E') })}>{t.topbar.reading}</button>
+        <button type="button" class:active={ed.mode && editMode === 'live'} aria-pressed={ed.mode && editMode === 'live'} onclick={() => zenMode('live')} title={t.topbar.liveTitle}>{t.topbar.live}</button>
+        <button type="button" class:active={ed.mode && editMode === 'source'} aria-pressed={ed.mode && editMode === 'source'} onclick={() => zenMode('source')} title={t.topbar.source}>{t.topbar.source}</button>
       </div>
       <button class="ui-btn ghost sm icon" type="button" onclick={zenSplit}
-        aria-pressed={ed.mode && ed.splitOn} aria-label="Preview beside source" class:on={ed.mode && ed.splitOn}
-        title="Preview beside source ({ws.cmd.eff.leader}p · {keyLabel('⌘⌥P')})" data-testid="zen-split">
+        aria-pressed={ed.mode && ed.splitOn} aria-label={t.topbar.previewBeside} class:on={ed.mode && ed.splitOn}
+        title={fmt(t.topbar.previewBesideTitle, { keys: `${ws.cmd.eff.leader}p · ${keyLabel('⌘⌥P')}` })} data-testid="zen-split">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M10 6h2.5M10 8.5h2.5M10 11h1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".7"/></svg>
       </button>
       <span class="zen-divider" aria-hidden="true"></span>
     {/if}
-    <button class="ui-btn ghost sm explorer-btn" type="button" onclick={(e) => { setOrigin(e.currentTarget); ex.open(); }} aria-label="Explorador" aria-haspopup="dialog" aria-expanded={!!ex.fx} title="Explorador (-, {ws.cmd.eff.leader}e, :explore)" data-testid="explorer-button">
+    <button class="ui-btn ghost sm explorer-btn" type="button" onclick={(e) => { setOrigin(e.currentTarget); ex.open(); }} aria-label={t.topbar.explorer} aria-haspopup="dialog" aria-expanded={!!ex.fx} title={fmt(t.topbar.explorerTitle, { leader: ws.cmd.eff.leader })} data-testid="explorer-button">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.75h5a1.5 1.5 0 0 1 1.5 1.5v6.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-      <span class="explorer-label">Explorador</span><kbd>-</kbd>
+      <span class="explorer-label">{t.topbar.explorer}</span><kbd>-</kbd>
     </button>
     <SyncStatusPopover />
     <button class="ui-btn ghost sm icon" onclick={ex.beginCreate} type="button" disabled={ws.structuralOffline}
-      title={ws.structuralOffline ? OFFLINE_HINT : 'New note (a)'} aria-label="New note">
+      title={ws.structuralOffline ? offlineHintText() : t.topbar.newNoteTitle} aria-label={t.topbar.newNote}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </button>
-    <button class="ui-btn ghost sm palette-btn" onclick={() => (ws.cmd.paletteMode = 'all')} type="button" title="Paleta de comandos (space, {keyLabel('⌘K')})">
+    <button class="ui-btn ghost sm palette-btn" onclick={() => (ws.cmd.paletteMode = 'all')} type="button" title={fmt(t.topbar.paletteTitle, { key: keyLabel('⌘K') })}>
       <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <span class="palette-label">Buscar</span><kbd>{keyLabel('⌘K')}</kbd>
+      <span class="palette-label">{t.topbar.search}</span><kbd>{keyLabel('⌘K')}</kbd>
     </button>
-    <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('editor')} type="button" title="Settings (,)" aria-label="Settings">
+    <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('editor')} type="button" title={t.topbar.settingsTitle} aria-label={t.topbar.settings}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
     </button>
     {#if zen.on}
-      <button class="ui-btn sm zen-exit" type="button" onclick={() => zen.set(false)} title="Sair do modo zen (:zen)" data-testid="zen-exit">Sair do zen</button>
+      <button class="ui-btn sm zen-exit" type="button" onclick={() => zen.set(false)} title={t.topbar.zenExitTitle} data-testid="zen-exit">{t.topbar.zenExit}</button>
     {/if}
   </div>
 </header>

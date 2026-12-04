@@ -27,6 +27,8 @@ import {
 } from '../../lib/pane-tree.ts';
 import type { LinkAt } from '../../lib/link-open.ts';
 import type { Workspace, ScrollBy } from './workspace.svelte.ts';
+import tS from '../../lib/i18n/catalog/shell.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
 
 /** What the shell calls on a mounted secondary NotePane. */
 export type NotePaneHandle = {
@@ -238,7 +240,7 @@ export class PanesController {
    *  / O would (SPEC-PARTE2 §3.1). */
   private openOwnBook(l: PaneLeaf): void {
     const b = l.vault ? books.bookForVault(l.vault) : null;
-    if (!b) return this.ws.flash('Esse livro não está mais neste aparelho.', 'warn');
+    if (!b) return this.ws.flash(tS.toast.bookGone, 'warn');
     uiState.pendingNote = { vault: l.vault!, note: l.note };
     books.setActive(b.id);
   }
@@ -429,7 +431,7 @@ export class PanesController {
   async setZoom(id: string | null, animated = true): Promise<void> {
     if (id === this.zoomed) return;
     if (id && (!this.multi || !this.state || !findLeaf(this.state.root, id))) {
-      this.ws.flash('zoom needs a split — ⌃w v first', 'warn');
+      this.ws.flash(tS.toast.zoomNeedsSplit, 'warn');
       return;
     }
     const target = id ?? this.zoomed!;
@@ -486,17 +488,17 @@ export class PanesController {
       // Nothing to sit beside: another book's note opens in its book.
       if (note && this.isForeignVault(vault)) return this.openOwnBook({ kind: 'leaf', id: '', note, vault });
       if (note) this.ws.openNote(note);
-      else this.ws.flash('open a note first', 'warn');
+      else this.ws.flash(tS.toast.openNoteFirst, 'warn');
       return;
     }
     const base = this.ensureTree();
-    if (!base) return this.ws.flash('open a note first', 'warn');
+    if (!base) return this.ws.flash(tS.toast.openNoteFirst, 'warn');
     const from = findLeaf(base.root, at);
     const target = note ?? from?.note ?? notes.selectedID;
     if (!target) return;
     const v = note ? vault : (from?.vault ?? null);
     const next = splitPane(base, from ? at : base.active, dir, target, undefined, before, this.isForeignVault(v) ? v : null);
-    if (!next) return this.ws.flash('too many panes — close one first (⌃w q)', 'warn');
+    if (!next) return this.ws.flash(tS.toast.tooManyPanes, 'warn');
     // FLIP: remember where every existing pane was.
     const firsts = new Map<string, DOMRect>();
     for (const x of this.leafEls()) firsts.set(x.dataset.leaf!, x.getBoundingClientRect());
@@ -610,7 +612,7 @@ export class PanesController {
         const v = this.leafVault();
         if (o.arg) {
           const hit = linkCandidates(foreignNotes.list(v), o.arg, { limit: 1 })[0];
-          if (!hit) return this.ws.flash(`no note matches “${o.arg}”`, 'warn');
+          if (!hit) return this.ws.flash(fmt(tS.toast.noNoteMatches, { arg: o.arg }), 'warn');
           note = hit.id;
         }
         void this.splitWith(cmd === 'vsplit' ? 'row' : 'col', note, this.activeLeafId, false, v);
@@ -623,7 +625,7 @@ export class PanesController {
       case 'linkV':
       case 'linkH': {
         const l = o.link ?? this.ws.readerLinkTarget();
-        if (!l) return this.ws.flash('no link under the cursor', 'warn');
+        if (!l) return this.ws.flash(tS.toast.noLinkUnderCursor, 'warn');
         this.ws.followLink(l.href, cmd === 'linkV' ? 'vsplit' : 'hsplit', this.ws.leafPath(), l.wiki);
         return;
       }

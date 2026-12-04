@@ -98,9 +98,9 @@ describe('structured note modes (SPEC-PARTE2 §5a)', () => {
     expect(legendFor('canvas', null, { structuredMode: 'edit' })).toBe(CANVAS_EDIT_ITEMS);
     expect(legendFor('board', null, { structuredMode: 'read' })).toBe(BOARD_READ_ITEMS);
     expect(legendFor('board', null, { structuredMode: 'edit' })).toBe(BOARD_EDIT_ITEMS);
-    expect(CANVAS_READ_ITEMS.map((i) => i.label)).not.toContain('delete');
+    expect(CANVAS_READ_ITEMS.map((i) => i.label)).not.toContain('apagar');
     // The way in comes first in Reading; creating comes first in Edit.
-    expect(CANVAS_READ_ITEMS[0].label).toBe('edit');
-    expect(CANVAS_EDIT_ITEMS[0].label).toBe('new card');
+    expect(CANVAS_READ_ITEMS[0].label).toBe('editar');
+    expect(CANVAS_EDIT_ITEMS[0].label).toBe('novo cartão');
   });
 });

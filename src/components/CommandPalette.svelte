@@ -8,6 +8,7 @@
   import type { NoteSummary } from '../lib/types.ts';
   import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
   import { keyLabel } from '../lib/platform.ts';
+  import t from '../lib/i18n/catalog/palette.ts';
   import { noteIconKind, disambiguateTitles } from '../lib/note-icons.ts';
   import type { NoteViewKind } from '../lib/note-kind.ts';
   import NoteIcon from './NoteIcon.svelte';
@@ -175,7 +176,7 @@
     bind:this={sheetEl}
     role="dialog"
     aria-modal="true"
-    aria-label="Command palette"
+    aria-label={t.aria}
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
     onkeydown={onKey}
@@ -187,8 +188,8 @@
         bind:this={inputEl}
         class="input"
         type="text"
-        placeholder={commandMode ? 'command' : 'Search notes and commands'}
-        aria-label={commandMode ? 'Command' : 'Search notes and commands'}
+        placeholder={commandMode ? t.commandPlaceholder : t.search}
+        aria-label={commandMode ? t.command : t.search}
         role="combobox"
         aria-expanded="true"
         aria-controls="palette-list"
@@ -203,7 +204,7 @@
       {#if items.length}<li class="sel-slab" role="presentation" aria-hidden="true" use:slab={slabY} style="height: {slabH}px"></li>{/if}
       {#each items as it, i (it.key)}
         {#if i === 0 || items[i - 1].kind !== it.kind}
-          <li class="ui-eyebrow sep" role="presentation">{it.kind === 'cmd' ? 'Commands' : 'Notes'}</li>
+          <li class="ui-eyebrow sep" role="presentation">{it.kind === 'cmd' ? t.commands : t.notes}</li>
         {/if}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
@@ -227,7 +228,7 @@
           {#if it.detail}<span class="detail">{it.kind === 'cmd' ? keyLabel(it.detail) : it.detail}</span>{/if}
         </li>
       {:else}
-        <li class="none" role="presentation">No matches</li>
+        <li class="none" role="presentation">{t.none}</li>
       {/each}
     </ul>
   </div>

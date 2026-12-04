@@ -4,6 +4,7 @@
   // (text fields get focus instead). Esc cancels, Backspace un-types.
   import { onMount } from 'svelte';
   import { hintLabels, filterHints, collectHintTargets } from '../lib/hints.ts';
+  import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
     /** Where to look for targets. */
@@ -69,7 +70,7 @@
     {/if}
   {/each}
 </div>
-<div class="ui-sr-only" role="status">Hint mode: type a label to click, Esc to cancel.</div>
+<div class="ui-sr-only" role="status">{t.hints.status}</div>
 
 <style>
   .hints { position: fixed; inset: 0; z-index: 500; pointer-events: none; }

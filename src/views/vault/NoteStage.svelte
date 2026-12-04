@@ -16,6 +16,8 @@
   import { lazyComponent } from './lazy.svelte.ts';
   import { loadPrimaryNote, loadNotePane } from './chunks.ts';
   import { useWorkspace } from './context.ts';
+  import t from '../../lib/i18n/catalog/shell.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const PrimaryNote = lazyComponent(loadPrimaryNote);
   const AppPane = lazyComponent(() => import('../../components/AppPane.svelte'));
@@ -57,7 +59,7 @@
     });
   });
 
-  const dropLabel = { left: 'Open left', right: 'Open right', top: 'Open above', bottom: 'Open below' } as const;
+  const dropLabel = $derived({ left: t.stage.dropLeft, right: t.stage.dropRight, top: t.stage.dropTop, bottom: t.stage.dropBottom });
 </script>
 
 <!-- Right-click on the open note: the note's menu. -->
@@ -73,7 +75,7 @@
   data-testid="stage"
   bind:this={ws.previewEl}
   tabindex="-1"
-  aria-label="Note"
+  aria-label={t.stage.note}
   oncontextmenu={pn.multi ? undefined : cmd.onReaderContext}
   ondragover={pn.onStageDragOver}
   ondragleave={(e) => { if (!ws.previewEl?.contains(e.relatedTarget as Node | null)) pn.dropAt = null; }}
@@ -81,10 +83,10 @@
 >
   {#if pn.multi && pn.state}
     {#if pn.narrowView}
-      <div class="pane-tabs" role="tablist" aria-label="Panes">
+      <div class="pane-tabs" role="tablist" aria-label={t.stage.panes}>
         {#each pn.leafList as l (l.id)}
           <button type="button" role="tab" class="pane-tab" class:active={l.id === pn.activeLeafId} aria-selected={l.id === pn.activeLeafId}
-            onclick={() => pn.focusLeaf(l.id)}>{l.app === 'calendar' ? 'Calendário' : l.app === 'agenda' ? 'Agenda' : (ws.notesFor(pn.leafVault(l.id)).find((n) => n.id === l.note)?.title ?? l.note)}</button>
+            onclick={() => pn.focusLeaf(l.id)}>{l.app === 'calendar' ? t.stage.calendar : l.app === 'agenda' ? t.stage.agenda : (ws.notesFor(pn.leafVault(l.id)).find((n) => n.id === l.note)?.title ?? l.note)}</button>
         {/each}
       </div>
       <div class="pane-stack">
@@ -125,7 +127,7 @@
   {#if PrimaryNote.current}
     <PrimaryNote.current />
   {:else}
-    <div class="reader-skel" aria-busy="true" aria-label="Loading note">
+    <div class="reader-skel" aria-busy="true" aria-label={t.stage.loadingNote}>
       {#each [94, 88, 97, 62] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}
     </div>
   {/if}
@@ -145,7 +147,7 @@
       data-testid="primary-pane"
       tabindex="-1"
       role="region"
-      aria-label="Pane: {notes.selected?.title ?? 'note'}"
+      aria-label={fmt(t.stage.pane, { title: notes.selected?.title ?? t.stage.noteFallback })}
       bind:this={pn.primaryWrapEl}
       oncontextmenu={cmd.onReaderContext}
       onpointerdown={() => pn.markActive(l.id)}
@@ -159,7 +161,7 @@
       bind:this={pn.refs[l.id]}
       app={l.app}
       vaultID={pn.isForeignVault(l.vault) ? l.vault! : vaults.selectedID}
-      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? 'outro livro') : null}
+      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? t.stage.otherBook) : null}
       leaf={l.id}
       active={pn.activeLeafId === l.id}
       framed
@@ -177,7 +179,7 @@
       bind:this={pn.refs[l.id]}
       leaf={l}
       vaultID={pn.isForeignVault(l.vault) ? l.vault! : vaults.selectedID}
-      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? 'outro livro') : null}
+      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? t.stage.otherBook) : null}
       active={pn.activeLeafId === l.id}
       onfocus={() => { pn.markActive(l.id); pn.focusedPane = 'leaf'; }}
       onclose={() => pn.closeLeaf(l.id)}

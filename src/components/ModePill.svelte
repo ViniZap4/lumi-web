@@ -6,6 +6,7 @@
   // keystroke that changed the mode. Reduced motion: instant.
   import { fade } from 'svelte/transition';
   import { motionAllowed, springIn } from '../lib/motion.ts';
+  import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
     /** normal | insert | visual | replace | plain */
@@ -32,7 +33,7 @@
   });
 </script>
 
-<span class="mode-pill" data-mode={mode} data-testid="vim-mode" style={width != null ? `--w: ${width}px` : undefined} title="Vim mode" bind:this={pillEl}>
+<span class="mode-pill" data-mode={mode} data-testid="vim-mode" style={width != null ? `--w: ${width}px` : undefined} title={t.modePill.title} bind:this={pillEl}>
   <span class="measure" bind:this={measureEl} data-label={label} aria-hidden="true"></span>
   {#key label}
     <span class="txt" in:fade={{ duration: dur() }} out:fade={{ duration: dur() * 0.6 }}>{label}</span>

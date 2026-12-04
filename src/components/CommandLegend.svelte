@@ -10,6 +10,8 @@
   import { fitLegend, type LegendItem } from '../lib/legend.ts';
   import { stagger } from '../lib/motion.ts';
   import { keyLabel } from '../lib/platform.ts';
+  import { locale } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
     items: readonly LegendItem[];
@@ -44,10 +46,11 @@
     return () => ro.disconnect();
   });
 
-  // Re-measure when the item set changes (fonts are system stacks, so
-  // widths are stable once laid out).
+  // Re-measure when the item set or the language changes (fonts are
+  // system stacks, so widths are stable once laid out).
   $effect(() => {
     void items;
+    void locale();
     void tick().then(() => {
       if (!measure) return;
       widths = Array.from(measure.children).map((c) => (c as HTMLElement).getBoundingClientRect().width);
@@ -76,7 +79,7 @@
   }
 </script>
 
-<div class="legend" class:embedded class:pending={!!pending} role="toolbar" aria-label="Command legend" data-hint-skip data-testid="command-legend">
+<div class="legend" class:embedded class:pending={!!pending} role="toolbar" aria-label={t.legend.aria} data-hint-skip data-testid="command-legend">
   {#if mode}<span class="mode" data-mode={mode.toLowerCase()}>{mode}</span>{/if}
   {#if pending}<span class="typed" aria-live="polite">{pending}<span class="caret">…</span></span>{/if}
   <span class="items" bind:this={wrap}>
@@ -89,7 +92,7 @@
       {/if}
     {/each}
     {#if fit.overflow && onmore}
-      <button type="button" class="more" tabindex="-1" title="More keys (?)" aria-label="All keyboard shortcuts" onclick={onmore}>⋯</button>
+      <button type="button" class="more" tabindex="-1" title={t.legend.more} aria-label={t.legend.moreAria} onclick={onmore}>⋯</button>
     {/if}
   </span>
   <!-- Off-screen twin used only to measure item widths. -->

@@ -38,6 +38,8 @@
   import ContextMenu from '../components/ContextMenu.svelte';
   import HintOverlay from '../components/HintOverlay.svelte';
   import FloatingExplorer from '../components/FloatingExplorer.svelte';
+  import t from '../lib/i18n/catalog/shell.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
 
   // Kanban boards and JSON canvases render through the note-view registry.
   registerStructuredViews();
@@ -132,23 +134,19 @@
 
   {#if ws.activeRevoked && books.active}
     <div class="placeholder" data-testid="book-revoked">
-      <p>Você não tem mais acesso a este livro.</p>
-      <button class="ui-btn sm" type="button" onclick={() => books.active && books.removeFromList(books.active.id)}>Remover da lista</button>
+      <p>{t.vault.revoked}</p>
+      <button class="ui-btn sm" type="button" onclick={() => books.active && books.removeFromList(books.active.id)}>{t.vault.removeFromList}</button>
     </div>
   {:else if ws.activeStatus?.state === 'needs_login' && books.active}
     <div class="placeholder" data-testid="book-needs-login">
-      <p>Entre em {serverLabel(books.active.server_url)} para sincronizar.</p>
-      <button class="ui-btn sm primary" type="button" onclick={() => books.active && uiState.openSignIn(books.active.server_url, books.active.account)}>Entrar</button>
+      <p>{fmt(t.vault.signInTo, { server: serverLabel(books.active.server_url) })}</p>
+      <button class="ui-btn sm primary" type="button" onclick={() => books.active && uiState.openSignIn(books.active.server_url, books.active.account)}>{t.vault.signIn}</button>
     </div>
   {:else if notes.listErrorStatus === 403}
     <!-- The vault IS in our list (we routed here from it) but its
          notes 403 — on a federated replica this usually means the
          home server hasn't granted this account access yet. -->
-    <div class="placeholder">
-      Você ainda não tem acesso às notas deste livro. Se ele é uma
-      réplica federada, talvez o servidor de origem ainda não tenha
-      liberado o acesso — fale com quem o administra e atualize.
-    </div>
+    <div class="placeholder">{t.vault.noAccess}</div>
   {:else if notes.listError}
     <div class="error">{notes.listError}</div>
   {:else if ws.pane === 'home'}
@@ -250,7 +248,7 @@
         oncreated={(id, label) => {
           const kind = ws.creating?.kind;
           ws.creating = null;
-          if (label) ws.flash('Criado: ' + label);
+          if (label) ws.flash(fmt(t.vault.created, { label }));
           if (id) ws.openIn(id, 'current', pn.activeLeafId, { tab: kind === 'project' ? 'home' : null });
         }}
         onflash={(t, tone) => ws.flash(t, tone)}

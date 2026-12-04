@@ -8,6 +8,7 @@
   import { vaults } from '../lib/vaults.svelte.ts';
   import { DEFAULT_SERVER_URL } from '../lib/api.ts';
   import { isInsecure, serverLabel } from '../lib/serverurl.ts';
+  import t from '../lib/i18n/catalog/auth.ts';
 
   interface Props {
     embedded?: boolean;
@@ -207,22 +208,21 @@
     {#if !embedded}
       <header class="head">
         <span class="ui-wordmark brand"><span class="mark"></span>lumi</span>
-        <p class="subtitle">Markdown notes, local-first, synced to your own server.</p>
+        <p class="subtitle">{t.login.subtitle}</p>
       </header>
     {:else}
-      <h2 class="embedded-title">{presetUsername ? 'Entrar' : 'Adicionar servidor'}</h2>
+      <h2 class="embedded-title">{presetUsername ? t.login.signInTitle : t.login.addServer}</h2>
     {/if}
 
     {#if inviteToken}
       <div class="invite-banner">
-        You've been invited to a vault. Pick <strong>Create account</strong> if you're
-        new here, or <strong>Sign in</strong> if you already have an account on this
-        server — either way you'll join the vault on submit.
+        {t.login.inviteA} <strong>{t.login.createAccount}</strong> {t.login.inviteB}
+        <strong>{t.login.signIn}</strong> {t.login.inviteC}
       </div>
     {/if}
 
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="ui-seg mode-tabs" role="tablist" aria-label="Account" onkeydown={onTabsKey}>
+    <div class="ui-seg mode-tabs" role="tablist" aria-label={t.login.tabsLabel} onkeydown={onTabsKey}>
       <button
         class:active={mode === 'signin'}
         role="tab"
@@ -231,7 +231,7 @@
         aria-selected={mode === 'signin'}
         onclick={() => setMode('signin')}
         type="button"
-      >Sign in</button>
+      >{t.login.signIn}</button>
       <button
         class:active={mode === 'signup'}
         role="tab"
@@ -240,17 +240,17 @@
         aria-selected={mode === 'signup'}
         onclick={() => setMode('signup')}
         type="button"
-      >Create account</button>
+      >{t.login.createAccount}</button>
     </div>
 
     <form class="login-form" onsubmit={onSubmit}>
       <div class="field">
-        <label class="ui-label" for="lumi-server-url">Server</label>
+        <label class="ui-label" for="lumi-server-url">{t.login.server}</label>
         <input
           id="lumi-server-url"
           type="url"
           class="ui-input mono"
-          placeholder="https://lumi.exemplo.com"
+          placeholder={t.login.serverPlaceholder}
           autocomplete="url"
           inputmode="url"
           bind:value={serverInput}
@@ -260,7 +260,7 @@
           required
         />
         {#if probing}
-          <div class="server-note"><span class="dot pulse"></span>verificando servidor…</div>
+          <div class="server-note"><span class="dot pulse"></span>{t.login.probing}</div>
         {:else if probe && !probe.ok}
           <div class="login-error" role="alert">{probe.error}</div>
         {:else if probe && probe.ok}
@@ -268,25 +268,25 @@
             <span class="dot"></span>
             {#if probe.info?.name}{probe.info.name}{:else}{serverLabel(probe.serverUrl)}{/if}
             {#if probe.info?.version}<span class="ver">v{probe.info.version}</span>{/if}
-            {#if !probe.info} · versão sem /api/info (sem sincronização ao vivo da lista){/if}
+            {#if !probe.info}{t.login.noInfo}{/if}
           </div>
           {#if probe.warning}<div class="server-warn">{probe.warning}</div>{/if}
           {#if isInsecure(probe.serverUrl) && !httpWarningHidden}
             <div class="server-warn" role="note">
-              Conexão sem criptografia (http://). Use só em rede local confiável.
-              <button type="button" class="ui-link" onclick={hideHttpWarning}>ocultar</button>
+              {t.login.insecure}
+              <button type="button" class="ui-link" onclick={hideHttpWarning}>{t.login.hide}</button>
             </div>
           {/if}
         {/if}
       </div>
 
       <div class="field">
-        <label class="ui-label" for="lumi-username">Username</label>
+        <label class="ui-label" for="lumi-username">{t.login.username}</label>
         <input
           id="lumi-username"
           type="text"
           class="ui-input"
-          placeholder="Username"
+          placeholder={t.login.username}
           autocomplete="username"
           bind:value={username}
           disabled={submitting}
@@ -295,12 +295,12 @@
       </div>
       {#if mode === 'signup'}
         <div class="field">
-          <label class="ui-label" for="lumi-display">Display name <span class="opt">optional</span></label>
+          <label class="ui-label" for="lumi-display">{t.login.displayName} <span class="opt">{t.login.optional}</span></label>
           <input
             id="lumi-display"
             type="text"
             class="ui-input"
-            placeholder="Display name (optional)"
+            placeholder={t.login.displayNamePlaceholder}
             autocomplete="name"
             bind:value={displayName}
             disabled={submitting}
@@ -308,12 +308,12 @@
         </div>
       {/if}
       <div class="field">
-        <label class="ui-label" for="lumi-password">Password</label>
+        <label class="ui-label" for="lumi-password">{t.login.password}</label>
         <input
           id="lumi-password"
           type="password"
           class="ui-input"
-          placeholder="Password"
+          placeholder={t.login.password}
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'}
           bind:value={password}
           disabled={submitting}
@@ -328,28 +328,28 @@
           aria-expanded={showConsent}
           onclick={() => (showConsent = !showConsent)}
         >
-          {showConsent ? 'Hide' : 'Show'} consent options
+          {showConsent ? t.login.hideConsent : t.login.showConsent}
         </button>
         {#if showConsent}
           <input
             type="text"
             class="ui-input"
-            placeholder="ToS version (from operator)"
-            aria-label="Terms of Service version"
+            placeholder={t.login.tosPlaceholder}
+            aria-label={t.login.tosLabel}
             bind:value={tosVersion}
             disabled={submitting}
           />
           <input
             type="text"
             class="ui-input"
-            placeholder="Privacy version (from operator)"
-            aria-label="Privacy policy version"
+            placeholder={t.login.privacyPlaceholder}
+            aria-label={t.login.privacyLabel}
             bind:value={privacyVersion}
             disabled={submitting}
           />
           <label class="consent">
             <input type="checkbox" bind:checked={consentAccepted} disabled={submitting} />
-            I accept the Terms of Service and Privacy Policy.
+            {t.login.consent}
           </label>
         {/if}
       {/if}
@@ -357,11 +357,9 @@
       <label class="remember">
         <input type="checkbox" class="ui-switch" bind:checked={remember} disabled={submitting} />
         <span>
-          <span class="remember-title">Lembrar neste aparelho</span>
+          <span class="remember-title">{t.login.remember}</span>
           <span class="remember-hint">
-            {remember
-              ? 'A sessão fica guardada neste navegador, cifrada com uma chave que não sai dele.'
-              : 'A sessão vale só nesta aba e some ao fechá-la.'}
+            {remember ? t.login.rememberOn : t.login.rememberOff}
           </span>
         </span>
       </label>
@@ -374,22 +372,22 @@
         {#if submitting}
           …
         {:else if inviteToken && mode === 'signup'}
-          Create account &amp; join vault
+          {t.login.createAndJoin}
         {:else if inviteToken && mode === 'signin'}
-          Sign in &amp; join vault
+          {t.login.signInAndJoin}
         {:else if mode === 'signin'}
-          Sign in
+          {t.login.signIn}
         {:else}
-          Create account
+          {t.login.createAccount}
         {/if}
       </button>
       {#if oncancel}
-        <button class="ui-btn ghost cancel" type="button" onclick={oncancel}>Cancelar</button>
+        <button class="ui-btn ghost cancel" type="button" onclick={oncancel}>{t.login.cancel}</button>
       {/if}
     </form>
   </div>
   {#if !embedded}
-    <footer class="foot">Your notes stay plain markdown files on your server.</footer>
+    <footer class="foot">{t.login.footer}</footer>
   {/if}
 </div>
 

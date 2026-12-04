@@ -10,8 +10,11 @@
   import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { serverLabel, isInsecure } from '../lib/serverurl.ts';
-  import { STATE_LABEL } from '../lib/bookstatus.ts';
-  import { ApiError } from '../lib/types.ts';
+  import { stateLabel } from '../lib/bookstatus.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/sync.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
+  import { errorMessage } from '../lib/error-message.ts';
   import type { Alternate } from '../lib/books-model.ts';
   import SyncDot from './SyncDot.svelte';
   import { isTextTarget, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
@@ -42,14 +45,15 @@
   );
 
   function ago(ts: number | undefined, ref: number): string {
-    if (!ts) return 'nunca';
+    const a = t.ago;
+    if (!ts) return a.never;
     const s = Math.max(0, Math.round((ref - ts) / 1000));
-    if (s < 10) return 'agora';
-    if (s < 60) return `há ${s} s`;
+    if (s < 10) return a.now;
+    if (s < 60) return fmt(a.seconds, { n: s });
     const m = Math.round(s / 60);
-    if (m < 60) return `há ${m} min`;
+    if (m < 60) return fmt(a.minutes, { n: m });
     const h = Math.round(m / 60);
-    return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+    return h < 24 ? fmt(a.hours, { n: h }) : fmt(a.days, { n: Math.round(h / 24) });
   }
 
   async function toggle(): Promise<void> {
@@ -105,7 +109,7 @@
     try {
       await books.rename(book.id, renameValue);
     } catch (e) {
-      renameErr = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      renameErr = errorMessage(e);
     } finally {
       renaming = false;
     }
@@ -141,7 +145,7 @@
       aria-expanded={open}
       data-testid="sync-indicator"
       aria-controls="sync-status-panel"
-      title="Estado de sincronização"
+      title={t.popover.title}
       bind:this={triggerEl}
       onkeydown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); void toggle(); } }}
       onclick={() => void toggle()}
@@ -154,53 +158,53 @@
         class="panel"
         id="sync-status-panel"
         role="dialog"
-        aria-label="Estado de sincronização"
+        aria-label={t.popover.title}
         data-testid="sync-panel"
         tabindex="-1"
         onkeydown={onKey}
       >
         <dl>
-          <dt>estado</dt>
-          <dd data-testid="sync-state">{STATE_LABEL[status.state].pt}{#if status.reason} — {status.reason}{/if}</dd>
+          <dt>{t.popover.state}</dt>
+          <dd data-testid="sync-state">{stateLabel(status.state)}{#if status.reason} — {status.reason}{/if}</dd>
           {#if status.pending}
-            <dt>pendente</dt>
-            <dd data-testid="sync-pending">alterações locais ainda não confirmadas pelo servidor{#if sync.pendingCount(book) > 0} ({sync.pendingCount(book)} {sync.pendingCount(book) === 1 ? 'nota' : 'notas'}){/if}</dd>
+            <dt>{t.popover.pending}</dt>
+            <dd data-testid="sync-pending">{t.popover.pendingDetail}{#if sync.pendingCount(book) > 0} ({plural(tc.count.notes, sync.pendingCount(book))}){/if}</dd>
           {/if}
-          <dt>servidor</dt>
-          <dd>{serverLabel(book.server_url)}{#if isInsecure(book.server_url)}&nbsp;<span class="warn">(sem criptografia)</span>{/if}</dd>
-          <dt>conta</dt>
-          <dd>{book.account}{#if acct?.status === 'needs_login'}&nbsp;<span class="warn">(precisa entrar)</span>{/if}</dd>
-          {#if vinfo?.role}<dt>papel</dt><dd>{vinfo.role}</dd>{/if}
-          <dt>última sincronização</dt>
+          <dt>{t.popover.server}</dt>
+          <dd>{serverLabel(book.server_url)}{#if isInsecure(book.server_url)}&nbsp;<span class="warn">{t.popover.unencrypted}</span>{/if}</dd>
+          <dt>{t.popover.account}</dt>
+          <dd>{book.account}{#if acct?.status === 'needs_login'}&nbsp;<span class="warn">{t.popover.needsLogin}</span>{/if}</dd>
+          {#if vinfo?.role}<dt>{t.popover.role}</dt><dd>{vinfo.role}</dd>{/if}
+          <dt>{t.popover.lastSync}</dt>
           <dd>{ago(lastSync, now)}</dd>
           <dt>cursor/head</dt>
           <dd>{cu?.cursor ?? 0}/{cu?.head ?? 0}</dd>
           {#if feed?.state === 'disabled'}
-            <dt>feed</dt>
-            <dd>indisponível neste servidor — a lista é atualizada a cada minuto e em "Tentar agora"</dd>
+            <dt>{t.popover.feed}</dt>
+            <dd>{t.popover.feedDisabled}</dd>
           {/if}
         </dl>
 
         {#if alts.length > 0}
           <div class="section">
-            <div class="section-title">alternativas</div>
+            <div class="section-title">{t.popover.alternates}</div>
             <ul>
               {#each alts as a (a.server_url + '#' + a.account)}
                 <li>
-                  {serverLabel(a.server_url)} · {a.account}{#if a.federation_role} · {a.federation_role === 'home' ? 'origem' : a.federation_role === 'mirror' ? 'espelho' : 'seguidor'}{/if}
-                  {#if showAlts}<button type="button" class="link-button" onclick={() => switchTo(a)}>usar este</button>{/if}
+                  {serverLabel(a.server_url)} · {a.account}{#if a.federation_role} · {a.federation_role === 'home' ? t.popover.home : a.federation_role === 'mirror' ? t.popover.mirror : t.popover.follower}{/if}
+                  {#if showAlts}<button type="button" class="link-button" onclick={() => switchTo(a)}>{t.popover.useThis}</button>{/if}
                 </li>
               {/each}
             </ul>
             {#if showAlts}
-              <p class="note">Trocar de servidor recomeça o cursor (o seq é por servidor). Nada é apagado.</p>
+              <p class="note">{t.popover.switchNote}</p>
             {/if}
           </div>
         {/if}
 
         {#if errs.length > 0}
           <div class="section">
-            <div class="section-title">últimos erros</div>
+            <div class="section-title">{t.popover.lastErrors}</div>
             <ul class="errors">
               {#each [...errs].reverse() as e (e.at + e.message)}
                 <li>{ago(e.at, now)}: {e.message}</li>
@@ -210,7 +214,7 @@
         {/if}
 
         <div class="section">
-          <label class="section-title" for="book-rename">nome do livro</label>
+          <label class="section-title" for="book-rename">{t.popover.bookName}</label>
           <div class="rename-row">
             <input
               id="book-rename"
@@ -220,30 +224,30 @@
               disabled={!canManage || renaming || sync.isOffline(book)}
               onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void rename(); } }}
             />
-            <button type="button" class="link-button" disabled={!canManage || renaming || sync.isOffline(book)} onclick={() => void rename()}>renomear</button>
+            <button type="button" class="link-button" disabled={!canManage || renaming || sync.isOffline(book)} onclick={() => void rename()}>{t.popover.rename}</button>
           </div>
           {#if !canManage}
-            <p class="note">Renomear muda o nome para todos e exige a permissão “Manage vault”.</p>
+            <p class="note">{t.popover.renameNeedsManage}</p>
           {:else if sync.isOffline(book)}
-            <p class="note">Indisponível offline.</p>
+            <p class="note">{t.popover.offlineUnavailable}</p>
           {/if}
           {#if renameErr}<p class="err">{renameErr}</p>{/if}
         </div>
 
         <div class="actions">
-          <button type="button" class="link-button" onclick={() => { sync.retryBook(book); now = Date.now(); }}>Tentar agora</button>
+          <button type="button" class="link-button" onclick={() => { sync.retryBook(book); now = Date.now(); }}>{t.popover.retryNow}</button>
           {#if status.state === 'needs_login'}
-            <button type="button" class="link-button" onclick={signIn}>Entrar</button>
+            <button type="button" class="link-button" onclick={signIn}>{t.popover.signIn}</button>
           {/if}
           {#if alts.length > 0}
-            <button type="button" class="link-button" onclick={() => (showAlts = !showAlts)}>Trocar servidor…</button>
+            <button type="button" class="link-button" onclick={() => (showAlts = !showAlts)}>{t.popover.switchServer}</button>
           {/if}
           {#if confirmUnlink}
-            <span class="note">Remove só deste aparelho; o livro continua no servidor.</span>
-            <button type="button" class="link-button danger" onclick={unlink}>Remover da lista</button>
-            <button type="button" class="link-button" data-unlink-cancel onclick={() => { confirmUnlink = false; void tick().then(() => panelEl?.querySelector<HTMLElement>('[data-unlink]')?.focus()); }}>Cancelar</button>
+            <span class="note">{t.popover.unlinkNote}</span>
+            <button type="button" class="link-button danger" onclick={unlink}>{t.popover.removeFromList}</button>
+            <button type="button" class="link-button" data-unlink-cancel onclick={() => { confirmUnlink = false; void tick().then(() => panelEl?.querySelector<HTMLElement>('[data-unlink]')?.focus()); }}>{t.popover.cancel}</button>
           {:else}
-            <button type="button" class="link-button" data-unlink onclick={() => { confirmUnlink = true; void tick().then(() => panelEl?.querySelector<HTMLElement>('[data-unlink-cancel]')?.focus()); }}>Desligar</button>
+            <button type="button" class="link-button" data-unlink onclick={() => { confirmUnlink = true; void tick().then(() => panelEl?.querySelector<HTMLElement>('[data-unlink-cancel]')?.focus()); }}>{t.popover.unlink}</button>
           {/if}
         </div>
       </div>

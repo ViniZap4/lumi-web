@@ -157,7 +157,7 @@ describe('offline editing in the view', () => {
     expect(s.restored).toBe(true);
     s.ytext.insert(BODY.length, '!');
     await settle();
-    expect(target.querySelector('[data-testid="editor-sync-state"]')!.textContent!.trim()).toBe('Pending sync…');
+    expect(target.querySelector('[data-testid="editor-sync-state"]')!.textContent!.trim()).toBe('Sincronização pendente…');
     expect(sync.statusOf(books.active!).pending).toBe(true);
     expect(fakeServer.text('n1/sync')).toBe(BODY); // nothing sent while offline
   });

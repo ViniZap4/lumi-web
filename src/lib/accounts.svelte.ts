@@ -22,6 +22,7 @@
 import { ApiClient, createClient, type RestOutcome } from './api.ts';
 import { ApiError, type SessionUser } from './types.ts';
 import { accountKey } from './books-model.ts';
+import t from './i18n/catalog/auth.ts';
 import {
   getDeviceKey,
   openDurableStore,
@@ -136,7 +137,7 @@ export class AccountRegistry {
           // Device key rotated / profile copied: the token is unusable.
         }
       }
-      loaded.push({ ...s.meta, key, status, statusReason: status === 'ok' ? null : 'entre novamente' });
+      loaded.push({ ...s.meta, key, status, statusReason: status === 'ok' ? null : t.reason.signInAgain });
     };
 
     try {
@@ -196,7 +197,7 @@ export class AccountRegistry {
     const serverUrl = a?.server_url ?? key.slice(0, key.lastIndexOf('#'));
     c = createClient(serverUrl, () => this.tokens.get(key) ?? null, {
       fetch: this.deps.fetch,
-      onUnauthorized: () => this.markNeedsLogin(key, 'sessão expirada'),
+      onUnauthorized: () => this.markNeedsLogin(key, t.reason.sessionExpired),
       onOutcome: (o, e) => this.hooks.onOutcome?.(key, o, e),
     });
     this.clients.set(key, c);
@@ -233,7 +234,7 @@ export class AccountRegistry {
 
   /** 401 / session.ended / editor auth failure. Idempotent. Only this
    *  account is affected. */
-  markNeedsLogin(key: string, reason = 'sessão expirada'): void {
+  markNeedsLogin(key: string, reason: string = t.reason.sessionExpired): void {
     const a = this.get(key);
     if (!a) return;
     const had = this.tokens.delete(key);

@@ -39,6 +39,7 @@
 
 import type { LineageStamp } from './offline-store.ts';
 import type { NoteSnapshot, NoteStateVector, NoteSummary } from './types.ts';
+import t from './i18n/catalog/sync.ts';
 
 export type StateVector = Map<number, number>;
 
@@ -89,10 +90,11 @@ export function checkLineage(local: LocalLineage, server: ServerLineage): Lineag
   return { ok: true, basis: 'unverifiable' };
 }
 
-export const LINEAGE_REASON: Record<'epoch' | 'history' | 'recreated', string> = {
-  epoch: 'o servidor recomeçou o histórico desta nota',
-  history: 'o servidor não tem mais o histórico desta cópia (nota recriada ou estado redefinido)',
-  recreated: 'a nota foi apagada e criada de novo com o mesmo nome',
+/** Why a lineage check failed, in the active language (read at use time). */
+export const LINEAGE_REASON: Readonly<Record<'epoch' | 'history' | 'recreated', string>> = {
+  get epoch() { return t.lineage.epoch; },
+  get history() { return t.lineage.history; },
+  get recreated() { return t.lineage.recreated; },
 };
 
 /** A usable `crdt_epoch` value, or null (absent, empty, not a string). */

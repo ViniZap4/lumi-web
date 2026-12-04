@@ -144,7 +144,7 @@ describe('FederationStore.createInvite', () => {
       new ApiError(403, { error: 'capability_missing', capability: 'vault.federate' }),
     );
     await expect(federation.createInvite({})).rejects.toBeInstanceOf(ApiError);
-    expect(federation.lastError).toBe('Missing capability: vault.federate');
+    expect(federation.lastError).toBe('Falta a permissão: vault.federate');
   });
 });
 
@@ -206,7 +206,7 @@ describe('FederationStore.revokeFederation', () => {
 
     await expect(federation.revokeFederation('fed-1')).rejects.toBeInstanceOf(ApiError);
     expect(federation.federations[0].status).toBe('active');
-    expect(federation.lastError).toBe('Missing capability: vault.federate');
+    expect(federation.lastError).toBe('Falta a permissão: vault.federate');
   });
 });
 

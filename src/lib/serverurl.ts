@@ -10,6 +10,8 @@
 // (`server_url`, `username`), so every place that builds an account
 // key MUST go through `normalizeServerUrl`.
 
+import t from './i18n/catalog/auth.ts';
+
 export class ServerUrlError extends Error {
   constructor(message: string) {
     super(message);
@@ -38,31 +40,29 @@ export function isPrivateHost(hostname: string): boolean {
 
 /**
  * Normalise user input into a canonical `server_url`. Input without a
- * scheme is treated as https. Throws ServerUrlError with a pt-BR
+ * scheme is treated as https. Throws ServerUrlError with a localized
  * message the form can show verbatim.
  */
 export function normalizeServerUrl(input: string): string {
   let raw = (input ?? '').trim();
-  if (!raw) throw new ServerUrlError('Informe a URL do servidor.');
+  if (!raw) throw new ServerUrlError(t.url.empty);
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = 'https://' + raw;
   let u: URL;
   try {
     u = new URL(raw);
   } catch {
-    throw new ServerUrlError('URL inválida.');
+    throw new ServerUrlError(t.url.invalid);
   }
   const scheme = u.protocol.toLowerCase();
   if (scheme !== 'https:' && scheme !== 'http:') {
-    throw new ServerUrlError('Use uma URL http(s).');
+    throw new ServerUrlError(t.url.scheme);
   }
   if (u.username || u.password) {
-    throw new ServerUrlError('A URL não pode conter usuário ou senha.');
+    throw new ServerUrlError(t.url.credentials);
   }
-  if (!u.hostname) throw new ServerUrlError('URL sem host.');
+  if (!u.hostname) throw new ServerUrlError(t.url.noHost);
   if (scheme === 'http:' && !isPrivateHost(u.hostname)) {
-    throw new ServerUrlError(
-      'http:// só é aceito para localhost, IPs privados e *.local. Use https://.',
-    );
+    throw new ServerUrlError(t.url.insecureHttp);
   }
   // URL already lowercases scheme/host and drops default ports.
   const path = u.pathname.replace(/\/+$/, '');

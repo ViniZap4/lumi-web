@@ -4,23 +4,22 @@
   // discard it. Closing the tab discards it too.
   import { offline, bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
 
-  const REASON: Record<string, string> = {
-    session_ended: 'A sessão foi encerrada pelo servidor',
-    revoked: 'O acesso a um livro foi revogado',
-    signed_out: 'Você saiu da conta',
-  };
+  import { plural } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/sync.ts';
+
+  function reason(r: string): string {
+    return r === 'session_ended' || r === 'revoked' || r === 'signed_out' ? t.rescue[r] : t.rescue.erased;
+  }
 </script>
 
 {#each offline.rescues as r (r.id)}
   <div class="rescue" role="alert" data-testid="offline-rescue">
     <span>
-      {REASON[r.reason] ?? 'Os dados offline foram apagados'}. {r.items.length}
-      {r.items.length === 1 ? 'nota tinha alterações que não chegaram' : 'notas tinham alterações que não chegaram'} ao servidor;
-      as cópias deste navegador foram apagadas e o texto está só nesta aba.
+      {reason(r.reason)}. {plural(t.rescue.lost, r.items.length)}
     </span>
     <span class="actions">
-      <button type="button" class="link-button" onclick={() => downloadText(exportFilename(r.items), bundleMarkdown(r.items))}>Baixar</button>
-      <button type="button" class="link-button" onclick={() => offline.dismissRescue(r.id)}>Descartar</button>
+      <button type="button" class="link-button" onclick={() => downloadText(exportFilename(r.items), bundleMarkdown(r.items))}>{t.rescue.download}</button>
+      <button type="button" class="link-button" onclick={() => offline.dismissRescue(r.id)}>{t.rescue.discard}</button>
     </span>
   </div>
 {/each}

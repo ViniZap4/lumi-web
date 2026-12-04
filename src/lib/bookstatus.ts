@@ -8,6 +8,8 @@
 //   → Somente leitura → Atualizado.
 
 import type { FeedState } from './feed.ts';
+import t from './i18n/catalog/sync.ts';
+import { fmt } from './i18n/core.svelte.ts';
 
 export type BookSyncState =
   | 'not_bound'
@@ -72,11 +74,11 @@ export interface BookStatus {
 /** Failures in a row before a book shows "Erro" (§4.1). */
 export const ERROR_THRESHOLD = 3;
 
-const REVOKED_REASON: Record<string, string> = {
-  removed: 'você foi removido deste livro',
-  deleted: 'o livro foi excluído no servidor',
-  severed_unreadable: 'este servidor perdeu a réplica do livro',
-};
+function revokedReason(why: string): string {
+  const r = t.reason;
+  if (why === 'removed' || why === 'deleted' || why === 'severed_unreadable') return r[why];
+  return fmt(r.revoked, { reason: why });
+}
 
 export function bookStatus(
   book: BookInput,
@@ -101,34 +103,34 @@ function bookState(
   if (book.kind === 'local') return { state: 'not_bound', reason: null };
 
   // 2. Precisa entrar: no account/token here, 401, session.ended.
-  if (accountFeed == null) return { state: 'needs_login', reason: 'sem sessão neste aparelho' };
+  if (accountFeed == null) return { state: 'needs_login', reason: t.reason.noSession };
   if (accountFeed.state === 'auth_dead' || restHealth.last === 'auth') {
-    return { state: 'needs_login', reason: 'sessão expirada ou encerrada' };
+    return { state: 'needs_login', reason: t.reason.sessionDead };
   }
 
   // 3. Erro: null vault_id / revoked are immediate; transport errors
   //    after ERROR_THRESHOLD consecutive non-transient failures.
-  if (book.vault_id == null) return { state: 'error', reason: 'ligação incompleta' };
+  if (book.vault_id == null) return { state: 'error', reason: t.reason.incomplete };
   if (book.revoked != null) {
-    return { state: 'error', reason: REVOKED_REASON[book.revoked] ?? `acesso revogado (${book.revoked})` };
+    return { state: 'error', reason: revokedReason(book.revoked) };
   }
   if (catchUp.state === 'failed' && catchUp.failures >= ERROR_THRESHOLD) {
-    return { state: 'error', reason: catchUp.reason ?? 'falha ao buscar mudanças' };
+    return { state: 'error', reason: catchUp.reason ?? t.reason.changesFailed };
   }
   if (restHealth.nonTransientFailures >= ERROR_THRESHOLD) {
-    return { state: 'error', reason: restHealth.reason ?? 'o servidor respondeu com erro' };
+    return { state: 'error', reason: restHealth.reason ?? t.reason.serverError };
   }
 
   // 4. Offline: feed not open (connecting, backoff, disabled) or a
   //    network error on REST — no need to wait for the feed.
-  if (restHealth.last === 'network') return { state: 'offline', reason: 'rede indisponível' };
+  if (restHealth.last === 'network') return { state: 'offline', reason: t.reason.network };
   if (accountFeed.state !== 'open') {
     const reason =
       accountFeed.state === 'disabled'
-        ? 'feed indisponível neste servidor'
+        ? t.reason.feedDisabled
         : accountFeed.state === 'connecting'
-          ? 'conectando'
-          : 'reconectando';
+          ? t.reason.connecting
+          : t.reason.reconnecting;
     return { state: 'offline', reason };
   }
 
@@ -144,7 +146,17 @@ function bookState(
   return { state: 'up_to_date', reason: null };
 }
 
-/** Qualifier label for `pending` (pt-BR / en). */
+/** The state's label in the active language (STATE_LABEL keeps the spec's pt/en pair). */
+export function stateLabel(s: BookSyncState): string {
+  return t.state[s];
+}
+
+/** The "Pendente" qualifier in the active language. */
+export function pendingLabel(): string {
+  return t.pending;
+}
+
+/** Qualifier label for `pending` (pt-BR / en), as in the spec. */
 export const PENDING_LABEL = { pt: 'Pendente', en: 'Pending' };
 
 /** UI labels (pt-BR / en), §4.1. */

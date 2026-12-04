@@ -38,6 +38,8 @@ import type { RestOutcome } from './api.ts';
 import { ApiError } from './types.ts';
 import type { EditorSession } from './editor-session.svelte.ts';
 import { offline as defaultOffline, type OfflineCoordinator } from './offline.svelte.ts';
+import t from './i18n/catalog/sync.ts';
+import { fmt } from './i18n/core.svelte.ts';
 
 export const POLL_MS = 60_000;
 const MAX_ERRORS = 5;
@@ -94,7 +96,7 @@ export class SyncCoordinator {
   private stopEffects: (() => void) | null = null;
   private onOnline = () => this.retryAll();
   private onOffline = () => {
-    for (const a of this.accounts.list) this.setHealth(a.key, 'network', undefined, 'navegador offline');
+    for (const a of this.accounts.list) this.setHealth(a.key, 'network', undefined, t.reason.browserOffline);
   };
 
   constructor(deps: SyncDeps = {}) {
@@ -115,7 +117,7 @@ export class SyncCoordinator {
         if (a?.user_id) this.offline.allowAccount(a);
         this.restartFeed(k);
       },
-      onNeedsLogin: (k) => this.stopFeed(k, 'auth_dead', 'precisa entrar'),
+      onNeedsLogin: (k) => this.stopFeed(k, 'auth_dead', t.reason.needsLogin),
       onRemoved: (k, acct) => {
         this.stopFeed(k);
         this.forgetAccount(k);
@@ -128,7 +130,7 @@ export class SyncCoordinator {
     });
     for (const a of this.accounts.list) {
       if (a.status === 'ok') this.restartFeed(a.key);
-      else this.setFeed(a.key, 'auth_dead', { reason: a.statusReason ?? 'precisa entrar' });
+      else this.setFeed(a.key, 'auth_dead', { reason: a.statusReason ?? t.reason.needsLogin });
     }
     if (this.deps.headless) return;
     if (typeof window !== 'undefined') {
@@ -282,7 +284,7 @@ export class SyncCoordinator {
 
   private onFeedState(key: string, s: FeedState, info: FeedStateInfo): void {
     this.setFeed(key, s, info);
-    if (s === 'auth_dead') this.accounts.markNeedsLogin(key, info.reason ?? 'sessão encerrada');
+    if (s === 'auth_dead') this.accounts.markNeedsLogin(key, info.reason ?? t.reason.sessionEnded);
   }
 
   private setHealth(key: string, o: RestOutcome, err?: ApiError, reason?: string): void {
@@ -381,7 +383,7 @@ export class SyncCoordinator {
             this.books.pushBanner({
               kind: 'severed',
               vault_id: ev.vault_id,
-              text: `Este livro deixou de sincronizar com ${v.federation.home_url ?? 'a origem'}.`,
+              text: fmt(t.reason.severedBanner, { home: v.federation.home_url ?? t.reason.theHome }),
             });
           }
         } catch (e) {
@@ -393,14 +395,14 @@ export class SyncCoordinator {
         const b = this.boundBook(key, ev.vault_id);
         if (!b) return;
         this.books.markRevoked(ev.vault_id, key, ev.reason);
-        this.logError(b.id, `acesso revogado (${ev.reason})`);
+        this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
         const acct = this.accounts.get(key);
         if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id);
         return;
       }
       case 'session.ended': {
         const acct = this.accounts.get(key);
-        this.accounts.markNeedsLogin(key, `sessão encerrada (${ev.reason})`);
+        this.accounts.markNeedsLogin(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
         if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
         return;
       }

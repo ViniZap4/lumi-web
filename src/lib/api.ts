@@ -45,6 +45,7 @@ import {
 } from './types.ts';
 import type { WsTicket } from './ws-ticket.ts';
 import { ulid, type OpCallWire, type OpsRequestBody, type OpsResponse } from './ops-wire.ts';
+import te from './i18n/catalog/errors.ts';
 
 export type { OpCallWire, OpsRequestBody, OpsResponse } from './ops-wire.ts';
 
@@ -281,7 +282,7 @@ export class ApiClient {
       throw err;
     }
     if (malformed) {
-      const err = new ApiError(res.status, { error: 'invalid_json', detail: 'Resposta JSON inválida.' });
+      const err = new ApiError(res.status, { error: 'invalid_json', detail: te.code.invalid_json });
       report('parse', err);
       throw err;
     }
@@ -693,7 +694,7 @@ export function setClientResolver(r: ClientResolver | null): void {
 function noAccount(): ApiError {
   return new ApiError(0, {
     error: 'no_account',
-    detail: 'Nenhuma conta deste aparelho está ligada a este livro.',
+    detail: te.code.no_account,
   });
 }
 

@@ -2,7 +2,7 @@
   import { springIn } from '../lib/motion.ts';
   // Sync state dot (SPEC-LIVROS §4.1 "Indicador"). Shape differs per
   // state, not only colour, so it is legible without colour vision; the
-  // pt-BR label is always available to assistive tech.
+  // localized label is always available to assistive tech.
   //
   // Alive (SPEC-PARTE2 §1): the dot breathes while syncing and sends a
   // one-shot ring when a change from elsewhere lands — either the
@@ -10,7 +10,7 @@
   // remoteActivity counter does. Both are off under reduced motion
   // (app.css kill-switch).
   import { untrack } from 'svelte';
-  import { STATE_LABEL, PENDING_LABEL, type BookSyncState } from '../lib/bookstatus.ts';
+  import { stateLabel, pendingLabel, type BookSyncState } from '../lib/bookstatus.ts';
   import { remoteActivity } from '../lib/remote-activity.svelte.ts';
 
   interface Props {
@@ -44,7 +44,7 @@
       seen = s;
     });
   });
-  const text = $derived(STATE_LABEL[st].pt + (pending ? ` · ${PENDING_LABEL.pt}` : ''));
+  const text = $derived(stateLabel(st) + (pending ? ` · ${pendingLabel()}` : ''));
 </script>
 
 <span class="sync-dot-wrap" bind:this={wrapEl} data-state={st} data-pending={pending ? 'true' : undefined} title={text}>

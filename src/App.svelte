@@ -26,6 +26,7 @@
   import { editorSettings } from './lib/editor-settings.svelte.ts';
   import { setMotionLevel } from './lib/motion.ts';
   import { setLanguage } from './lib/i18n/core.svelte.ts';
+  import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
   import { appRoute, launchesHome } from './lib/home/route.ts';
@@ -134,7 +135,7 @@
       class="modal-panel"
       role="dialog"
       aria-modal="true"
-      aria-label={uiState.accountModal.username ? 'Entrar' : 'Adicionar servidor'}
+      aria-label={uiState.accountModal.username ? tAuth.login.signInTitle : tAuth.login.addServer}
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
       onkeydown={(e) => { if (e.key === 'Escape') uiState.closeAccountModal(); e.stopPropagation(); }}

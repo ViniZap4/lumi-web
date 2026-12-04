@@ -9,6 +9,9 @@
   import CommandLegend from '../../components/CommandLegend.svelte';
   import { vimModeLabel } from './edit.svelte.ts';
   import { useWorkspace } from './context.ts';
+  import { fmt, plural, formatDate } from '../../lib/i18n/core.svelte.ts';
+  import t from '../../lib/i18n/catalog/sync.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
 
   const ws = useWorkspace();
   const { cmd, edit: ed } = ws;
@@ -28,32 +31,30 @@
       <ModePill mode={ed.vimState.mode} label={vimModeLabel(ed.vimState.mode, ed.vimState.sub)} />
       {#if ed.vimState.pending && !editorSettings.value.legend}<span class="sb-pending">{ed.vimState.pending}</span>{/if}
     {/if}
-    {#if ws.panes.zoomed}<button type="button" class="sb-zoom" onclick={() => ws.panes.toggleZoom()} title="Zoomed pane — ⌃w z or :zoom restores the layout" data-testid="status-zoom">zoomed</button>{/if}
+    {#if ws.panes.zoomed}<button type="button" class="sb-zoom" onclick={() => ws.panes.toggleZoom()} title={t.status.zoomTitle} data-testid="status-zoom">{t.status.zoomed}</button>{/if}
     {#if !ed.mode}
-      <span class="sb-item" aria-live="off" title={path}>{notes.list.length} {notes.list.length === 1 ? 'nota' : 'notas'}{notes.loadingMore ? '…' : ''}</span>
-      {#if notes.stale}<span class="sb-item stale" data-testid="list-stale" title="Última lista conhecida; atualiza quando a conexão voltar.">lista offline{notes.staleAt ? ` de ${new Date(notes.staleAt).toLocaleString()}` : ''}</span>{/if}
-      {#if ws.explorer.yanked}<span class="sb-item">yanked {ws.explorer.yanked.name}</span>{/if}
+      <span class="sb-item" aria-live="off" title={path}>{plural(tc.count.notes, notes.list.length)}{notes.loadingMore ? '…' : ''}</span>
+      {#if notes.stale}<span class="sb-item stale" data-testid="list-stale" title={t.status.staleTitle}>{notes.staleAt ? fmt(t.status.staleListAt, { at: formatDate(notes.staleAt, { dateStyle: 'short', timeStyle: 'medium' }) }) : t.status.staleList}</span>{/if}
+      {#if ws.explorer.yanked}<span class="sb-item">{fmt(t.status.yanked, { name: ws.explorer.yanked.name })}</span>{/if}
     {/if}
     {#if ed.mode && ed.session}
       {@const s = ed.session}
       {#if ed.stats}
-        <span class="sb-item" title="Ln {ed.stats.line}, Col {ed.stats.col}">{ed.stats.words} {ed.stats.words === 1 ? 'word' : 'words'}</span>
+        <span class="sb-item" title={fmt(t.status.lnCol, { line: ed.stats.line, col: ed.stats.col })}>{plural(t.status.words, ed.stats.words)}</span>
         <span class="sb-item">{ed.stats.line}:{ed.stats.col}</span>
       {/if}
-      <span class="sb-item sync" class:pending={s.pending} class:offline={!s.pending && !s.liveSynced} data-testid="editor-sync-state" title={s.persistence
-        ? 'Edits sync live; offline they are kept in this browser and sent when the connection returns.'
-        : 'Edits sync live; the file on disk follows within ~500 ms.'}>
+      <span class="sb-item sync" class:pending={s.pending} class:offline={!s.pending && !s.liveSynced} data-testid="editor-sync-state" title={s.persistence ? t.status.liveTitleOffline : t.status.liveTitle}>
         {s.pending
-          ? 'Pending sync…'
+          ? t.status.pendingSync
           : s.liveSynced
-            ? 'Saved live'
+            ? t.status.savedLive
             : s.persistence
-              ? 'Offline — kept on this device'
-              : 'Offline — kept in this tab'}
+              ? t.status.offlineDevice
+              : t.status.offlineTab}
       </span>
     {/if}
   </span>
-  <button class="sb-help" type="button" onclick={() => (uiState.helpOpen = true)} title="Keyboard shortcuts (?)">?</button>
+  <button class="sb-help" type="button" onclick={() => (uiState.helpOpen = true)} title={t.status.help}>?</button>
 </footer>
 
 <style>

@@ -7,6 +7,8 @@ import { rememberNoteCount } from './book-counts.ts';
 import { ApiError, type NoteSummary, type NoteContent } from './types.ts';
 import * as api from './api.ts';
 import { isNetworkError } from './api.ts';
+import t from './i18n/catalog/sync.ts';
+import { errorMessage } from './error-message.ts';
 
 /** Offline hooks (lib/offline.svelte.ts). Injected so this store keeps
  *  no dependency on the books/accounts graph. */
@@ -265,7 +267,7 @@ class NotesStore {
           this.contentStale = true;
           return;
         }
-        this.contentError = 'Offline — esta nota ainda não foi aberta para edição neste aparelho, então não há cópia local.';
+        this.contentError = t.note.offlineNoCopy;
         return;
       }
       this.contentError = describeError(e);
@@ -496,9 +498,7 @@ function isAbort(err: unknown): boolean {
 }
 
 function describeError(err: unknown): string {
-  if (err instanceof ApiError) return err.detail ?? err.code;
-  if (err instanceof Error) return err.message;
-  return 'Unknown error';
+  return errorMessage(err);
 }
 
 export const notes = new NotesStore();

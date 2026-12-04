@@ -24,6 +24,8 @@ import {
 import { accounts as defaultAccounts, type AccountRegistry } from './accounts.svelte.ts';
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import t from './i18n/catalog/sync.ts';
 
 export interface AccountLike {
   server_url: string;
@@ -278,13 +280,13 @@ export class OfflineCoordinator {
 export function bundleMarkdown(items: RescuedText[]): string {
   if (items.length === 1) return items[0].text;
   return items
-    .map((i) => `<!-- lumi: livro ${i.vaultID}, nota ${i.noteID} -->\n# ${i.title || i.noteID}\n\n${i.text}\n`)
+    .map((i) => `<!-- ${fmt(t.rescue.bundleHeader, { vault: i.vaultID, note: i.noteID })} -->\n# ${i.title || i.noteID}\n\n${i.text}\n`)
     .join('\n---\n\n');
 }
 
 export function exportFilename(items: RescuedText[], now = new Date()): string {
   if (items.length === 1) return `${items[0].noteID.replace(/[^\w.-]+/g, '_')}.local.md`;
-  return `lumi-pendentes-${now.toISOString().slice(0, 10)}.md`;
+  return fmt(t.rescue.bundleFile, { date: now.toISOString().slice(0, 10) });
 }
 
 /** Hand a text file to the browser (no network, blob: URL). */

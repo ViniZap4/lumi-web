@@ -7,6 +7,15 @@
 import { revertChangeset } from './api.ts';
 import { ApiError } from './types.ts';
 import { toasts } from './toasts.svelte.ts';
+import t from './i18n/catalog/sync.ts';
+import te from './i18n/catalog/errors.ts';
+import { locale } from './i18n/core.svelte.ts';
+
+/** The server's own message in the active language (pt-BR `message_pt`, else `message`). */
+function serverMessage(e: { message?: string; message_pt?: string } | null | undefined): string | null {
+  if (!e) return null;
+  return (locale() === 'pt-BR' ? e.message_pt : e.message) ?? e.message_pt ?? null;
+}
 
 /** Toast lifetime with an undo button (longer than a plain info toast). */
 export const UNDO_TOAST_MS = 8000;
@@ -19,7 +28,7 @@ export const UNDO_TOAST_MS = 8000;
 export function offerUndo(vaultID: string, changesetID: string | undefined, text: string, onReverted?: () => void): void {
   if (!changesetID) return;
   toasts.push(text, 'info', UNDO_TOAST_MS, {
-    label: 'Desfazer',
+    label: t.undo.action,
     run: () => void undoChangeset(vaultID, changesetID, onReverted),
   });
 }
@@ -29,17 +38,15 @@ export async function undoChangeset(vaultID: string, changesetID: string, onReve
     const r = await revertChangeset(vaultID, changesetID);
     const failed = r.results.find((x) => !x.ok);
     if (failed) {
-      toasts.push(failed.error?.message_pt ?? 'Não foi possível desfazer.', 'warn');
+      toasts.push(serverMessage(failed.error) ?? t.undo.failed, 'warn');
       if (!r.partial) return false;
     }
     onReverted?.();
     return true;
   } catch (e) {
     const msg = e instanceof ApiError && e.code === 'stale_address'
-      ? 'A nota mudou desde então: nada foi desfeito.'
-      : e instanceof ApiError && e.body.message_pt
-        ? e.body.message_pt
-        : 'Não foi possível desfazer.';
+      ? te.code.stale_address
+      : (e instanceof ApiError ? serverMessage(e.body) : null) ?? t.undo.failed;
     toasts.push(msg, 'warn');
     return false;
   }

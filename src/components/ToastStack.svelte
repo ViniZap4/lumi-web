@@ -6,6 +6,7 @@
   import { flip as flipAnim } from 'svelte/animate';
   import { toasts } from '../lib/toasts.svelte.ts';
   import DateIcon from './DateIcon.svelte';
+  import tSync from '../lib/i18n/catalog/sync.ts';
   import { motionAllowed, SPRING, springEase as ease } from '../lib/motion.ts';
 
   interface Props {
@@ -49,7 +50,7 @@
                 toasts.dismiss(t.id);
                 a.run();
               }}
-            >{a.label}</button>{/each}<button type="button" class="toast-action ghost" onclick={() => toasts.dismiss(t.id)} aria-label="Dispensar">×</button></span></div>
+            >{a.label}</button>{/each}<button type="button" class="toast-action ghost" onclick={() => toasts.dismiss(t.id)} aria-label={tSync.toast.dismiss}>×</button></span></div>
       {:else if t.action}
         {@const action = t.action}
         <!-- A toast with an action ("Desfazer") is not itself a button. -->
@@ -68,7 +69,7 @@
           class="toast {t.tone}"
           data-testid="toast"
           onclick={() => toasts.dismiss(t.id)}
-          title="Dismiss"
+          title={tSync.toast.dismiss}
         ><span class="tone-dot" aria-hidden="true"></span>{t.text}</button>
       {/if}
     </div>

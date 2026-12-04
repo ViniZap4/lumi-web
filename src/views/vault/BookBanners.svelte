@@ -10,6 +10,8 @@
   import { offline } from '../../lib/offline.svelte.ts';
   import { exportAllConflicts } from './conflicts.ts';
   import { useWorkspace } from './context.ts';
+  import { plural } from '../../lib/i18n/core.svelte.ts';
+  import t from '../../lib/i18n/catalog/sync.ts';
 
   const ws = useWorkspace();
   const orphans = $derived(ws.orphanConflicts);
@@ -31,12 +33,11 @@
 {#if orphans.length > 0}
   <div class="banner conflict" role="status" data-testid="orphan-conflicts">
     <span>
-      {orphans.length} {orphans.length === 1 ? 'cópia local' : 'cópias locais'} de notas apagadas no servidor
-      ({orphans.map((c) => c.title || c.noteID).join(', ')}) não {orphans.length === 1 ? 'foi mesclada' : 'foram mescladas'}.
+      {plural(t.conflict.orphans, orphans.length, { titles: orphans.map((c) => c.title || c.noteID).join(', ') })}
     </span>
     <span class="banner-actions">
-      <button class="ui-btn sm" type="button" onclick={() => exportAllConflicts(orphans)}>Baixar</button>
-      <button class="ui-btn sm ghost" type="button" onclick={() => { for (const c of orphans) void offline.discardConflict(c.id); }}>Descartar</button>
+      <button class="ui-btn sm" type="button" onclick={() => exportAllConflicts(orphans)}>{t.conflict.download}</button>
+      <button class="ui-btn sm ghost" type="button" onclick={() => { for (const c of orphans) void offline.discardConflict(c.id); }}>{t.conflict.discard}</button>
     </span>
   </div>
 {/if}
@@ -44,15 +45,15 @@
   <div class="banner" role="status" data-testid="ai-banner">
     <span>{aiBanner}</span>
     <span class="banner-actions">
-      <button class="ui-btn sm ghost" type="button" onclick={openAISettings}>Ajustes do livro</button>
-      <button class="ui-btn sm ghost" type="button" aria-label="Ocultar aviso da IA nesta aba" onclick={() => vaults.selectedID && aiShell.dismiss(vaults.selectedID)}>ok</button>
+      <button class="ui-btn sm ghost" type="button" onclick={openAISettings}>{t.banner.bookSettings}</button>
+      <button class="ui-btn sm ghost" type="button" aria-label={t.banner.hideAi} onclick={() => vaults.selectedID && aiShell.dismiss(vaults.selectedID)}>{t.banner.ok}</button>
     </span>
   </div>
 {/if}
 {#each books.banners as b (b.id)}
   <div class="banner" role="status">
     <span>{b.text}</span>
-    <button class="ui-btn sm ghost" type="button" onclick={() => books.dismissBanner(b.id)}>{b.kind === 'dedupe' ? 'Manter' : 'ok'}</button>
+    <button class="ui-btn sm ghost" type="button" onclick={() => books.dismissBanner(b.id)}>{b.kind === 'dedupe' ? t.banner.keep : t.banner.ok}</button>
   </div>
 {/each}
 

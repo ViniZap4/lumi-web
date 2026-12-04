@@ -18,6 +18,8 @@
 
 import { SSEParser } from './sse.ts';
 import type { ChangesResponse } from './types.ts';
+import t from './i18n/catalog/sync.ts';
+import { fmt } from './i18n/core.svelte.ts';
 
 export type FeedState = 'connecting' | 'open' | 'backoff' | 'auth_dead' | 'disabled';
 
@@ -296,7 +298,7 @@ export class FeedConnection {
     this.watchdog = this.o.timers.setTimeout(() => {
       this.watchdog = null;
       if (gen !== this.gen) return;
-      this.backoff(gen, `sem dados há ${Math.round(this.o.pingTimeoutMs / 1000)} s`);
+      this.backoff(gen, fmt(t.feed.silent, { s: Math.round(this.o.pingTimeoutMs / 1000) }));
     }, this.o.pingTimeoutMs);
   }
 
@@ -310,12 +312,12 @@ export class FeedConnection {
         signal,
       });
     } catch {
-      this.backoff(gen, 'servidor inacessível');
+      this.backoff(gen, t.feed.unreachable);
       return false;
     }
     if (gen !== this.gen) return false;
     if (DISABLED_STATUSES.has(res.status)) {
-      this.disable(gen, 'este servidor ainda não oferece o feed de eventos', res.status);
+      this.disable(gen, t.feed.unsupported, res.status);
       return false;
     }
     if (!res.ok) {
@@ -330,7 +332,7 @@ export class FeedConnection {
     }
     if (gen !== this.gen) return false;
     if (!info || typeof info.protocol !== 'number' || info.protocol < 1) {
-      this.disable(gen, 'este servidor ainda não oferece o feed de eventos');
+      this.disable(gen, t.feed.unsupported);
       return false;
     }
     this.probed = true;
@@ -350,7 +352,7 @@ export class FeedConnection {
 
     const token = this.o.getToken();
     if (!token) {
-      this.authDead(gen, 'sem token');
+      this.authDead(gen, t.feed.noToken);
       return;
     }
 
@@ -363,20 +365,20 @@ export class FeedConnection {
         signal: ctrl.signal,
       });
     } catch {
-      this.backoff(gen, 'servidor inacessível');
+      this.backoff(gen, t.feed.unreachable);
       return;
     }
     if (gen !== this.gen) return;
     if (res.status === 401) {
-      this.authDead(gen, 'sessão inválida (401)');
+      this.authDead(gen, t.feed.invalidSession);
       return;
     }
     if (DISABLED_STATUSES.has(res.status)) {
-      this.disable(gen, 'este servidor ainda não oferece o feed de eventos', res.status);
+      this.disable(gen, t.feed.unsupported, res.status);
       return;
     }
     if (res.status === 429) {
-      this.backoff(gen, 'muitas conexões (429)', parseRetryAfter(res.headers.get('retry-after')), 429);
+      this.backoff(gen, t.feed.tooMany, parseRetryAfter(res.headers.get('retry-after')), 429);
       return;
     }
     if (!res.ok) {
@@ -385,7 +387,7 @@ export class FeedConnection {
     }
     const ct = res.headers.get('content-type') ?? '';
     if (!ct.includes('text/event-stream') || !res.body) {
-      this.disable(gen, 'resposta não é text/event-stream');
+      this.disable(gen, t.feed.notEventStream);
       return;
     }
     await this.read(gen, res.body);
@@ -418,7 +420,7 @@ export class FeedConnection {
           }
           if (ev.type === 'session.ended') {
             try { this.o.onEvent(ev); } catch {}
-            this.authDead(gen, `sessão encerrada (${ev.reason})`);
+            this.authDead(gen, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
             return;
           }
           if (ev.type === 'reconnect') {
@@ -426,7 +428,7 @@ export class FeedConnection {
             this.teardown();
             this.attempt = 0;
             const ms = ev.after_ms + this.o.random() * 1000;
-            this.setState('connecting', { reason: 'o servidor pediu reconexão', retryInMs: ms });
+            this.setState('connecting', { reason: t.feed.reconnectAsked, retryInMs: ms });
             this.schedule(ms, g, () => void this.connect());
             return;
           }
@@ -439,10 +441,10 @@ export class FeedConnection {
         }
       }
       parser.end();
-      this.backoff(gen, 'conexão encerrada pelo servidor');
+      this.backoff(gen, t.feed.closedByServer);
     } catch {
       if (gen !== this.gen) return; // we aborted it ourselves
-      this.backoff(gen, 'conexão perdida');
+      this.backoff(gen, t.feed.lost);
     } finally {
       try {
         reader.releaseLock();

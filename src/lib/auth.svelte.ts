@@ -13,6 +13,10 @@ import { createClient, type RegisterInput } from './api.ts';
 import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { normalizeServerUrl } from './serverurl.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import t from './i18n/catalog/auth.ts';
+import te from './i18n/catalog/errors.ts';
+import { errorMessage, lockedMessage as lockedMsg } from './error-message.ts';
 import type { ServerInfo } from './types.ts';
 
 export interface SignInInput {
@@ -57,8 +61,8 @@ class AuthStore {
    *  Only that account is affected. */
   handleSessionLost(key: string | null = this.accountKey): void {
     if (!key) return;
-    accounts.markNeedsLogin(key, 'sessão expirada');
-    this.lastError = 'Sua sessão expirou. Entre novamente.';
+    accounts.markNeedsLogin(key, t.reason.sessionExpired);
+    this.lastError = te.code.session_expired;
   }
 
   /**
@@ -78,8 +82,7 @@ class AuthStore {
     if (pageOrigin.startsWith('https:') && serverUrl.startsWith('http:')) {
       return {
         ok: false,
-        error:
-          'Esta página é HTTPS e o navegador bloqueia acesso a servidores http:// (conteúdo misto). Use https:// no servidor.',
+        error: t.probe.mixedContent,
       };
     }
     try {
@@ -91,7 +94,7 @@ class AuthStore {
         info,
         duplicateOf: dup ? dup.server_url : null,
         warning: dup
-          ? `Este é o mesmo servidor já cadastrado como ${dup.server_url}; vamos usar essa URL.`
+          ? fmt(t.probe.duplicate, { url: dup.server_url })
           : null,
       };
     } catch (e) {
@@ -99,10 +102,10 @@ class AuthStore {
         return { ok: true, serverUrl, info: null, duplicateOf: null, warning: null };
       }
       if (e instanceof ApiError && e.status === 0) {
-        const origin = pageOrigin || 'esta página';
+        const origin = pageOrigin || t.probe.thisPage;
         return {
           ok: false,
-          error: `Não foi possível falar com o servidor. Se ele estiver no ar, ele não aceita acesso a partir de ${origin}: peça ao administrador para incluir ${origin} em LUMI_ALLOWED_ORIGINS.`,
+          error: fmt(t.probe.unreachable, { origin }),
         };
       }
       return { ok: false, error: describeError(e) };
@@ -163,7 +166,7 @@ class AuthStore {
   async acceptInvite(inviteToken: string, key: string | null = this.accountKey): Promise<{ vaultID: string }> {
     this.lastError = null;
     try {
-      if (!key) throw new ApiError(0, { error: 'no_account', detail: 'Entre numa conta primeiro.' });
+      if (!key) throw new ApiError(0, { error: 'no_account', detail: te.code.sign_in_first });
       const resp = await accounts.client(key).acceptInviteAsCurrentUser(inviteToken);
       await books.refreshAccount(key);
       return { vaultID: resp.vault.id };
@@ -212,51 +215,14 @@ function fetchMe(serverUrl: string, token: string): Promise<SessionUser> {
   return createClient(serverUrl, () => token).me();
 }
 
-/** 423 account_locked (the password was right, the account is locked
- *  after too many wrong ones): whole minutes, rounded up, at least 1. */
+/** 423 account_locked: "Conta bloqueada — tente de novo em N min" (lib/error-message.ts). */
 export function lockedMessage(retryAfterSeconds: number | undefined): string {
-  if (retryAfterSeconds == null || !Number.isFinite(retryAfterSeconds)) return 'Conta bloqueada — tente de novo mais tarde.';
-  const min = Math.max(1, Math.ceil(retryAfterSeconds / 60));
-  return `Conta bloqueada — tente de novo em ${min} min`;
+  return lockedMsg(retryAfterSeconds);
 }
 
+/** One line for the user: server codes map to localized copy (lib/error-message.ts). */
 export function describeError(err: unknown): string {
-  if (err instanceof ApiError) {
-    switch (err.code) {
-      case 'invalid_credentials':
-        return 'Usuário ou senha inválidos.';
-      case 'registration_closed':
-        return 'Este servidor não aceita cadastros. Peça um convite a um administrador.';
-      case 'consent_required':
-        return 'Você precisa aceitar os Termos de Uso e a Política de Privacidade.';
-      case 'username_taken':
-        return 'Esse nome de usuário já está em uso.';
-      case 'validation_failed':
-        return err.detail ?? 'O formulário tem campos inválidos.';
-      case 'rate_limited':
-        return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
-      case 'account_locked':
-        return lockedMessage(err.retryAfter);
-      case 'token_expired':
-      case 'unauthorized':
-        return 'Sua sessão expirou. Entre novamente.';
-      case 'invite_expired':
-        return 'Este convite expirou. Peça um novo.';
-      case 'invite_revoked':
-        return 'Este convite foi revogado.';
-      case 'invite_exhausted':
-        return 'Este convite já foi usado.';
-      case 'missing_token':
-      case 'token_invalid':
-        return 'Este link de convite é inválido.';
-      case 'network_error':
-        return 'Não foi possível falar com o servidor.';
-      default:
-        return err.detail ?? err.code;
-    }
-  }
-  if (err instanceof Error) return err.message;
-  return 'Erro desconhecido.';
+  return errorMessage(err);
 }
 
 export const auth = new AuthStore();

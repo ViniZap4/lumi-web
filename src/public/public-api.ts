@@ -5,6 +5,9 @@
 // and the /p/ route is mounted before the app boots (main.ts), so the
 // logged-in token can never reach a public endpoint.
 
+import { fmt } from '../lib/i18n/core.svelte.ts';
+import t from '../lib/i18n/catalog/publicReader.ts';
+
 export interface PublicNoteRef {
   id: string;
   path: string;
@@ -54,11 +57,12 @@ export function publicNotePath(slug: string, noteID: string): string {
 }
 
 function message(status: number, retry: number | null): string {
-  if (status === 404) return 'Livro ou nota não encontrado.';
-  if (status === 410) return 'Este livro não é mais público.';
-  if (status === 429) return retry ? `Muitas leituras seguidas. Tente de novo em ${retry} s.` : 'Muitas leituras seguidas. Aguarde um pouco.';
-  if (status === 0) return 'Não foi possível falar com o servidor.';
-  return `O servidor respondeu ${status}.`;
+  const e = t.error;
+  if (status === 404) return e.notFound;
+  if (status === 410) return e.gone;
+  if (status === 429) return retry ? fmt(e.rateLimitedRetry, { s: retry }) : e.rateLimited;
+  if (status === 0) return e.network;
+  return fmt(e.status, { status });
 }
 
 /** The only fetch the public reader makes: anonymous by construction. */

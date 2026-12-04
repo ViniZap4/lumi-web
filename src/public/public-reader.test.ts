@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import PublicReader from './PublicReader.svelte';
+import { setLocale } from '../lib/i18n/core.svelte.ts';
 import { parsePublicPath, publicNotePath, publicServer, getPublicBook, PublicError } from './public-api.ts';
 
 const S = 'https://mirror.example';
@@ -84,6 +85,29 @@ describe('public reader', () => {
     routes[`${S}/api/public/books/busy`] = () => json(429, { error: 'rate_limited', retry_after: 30 }, { 'Retry-After': '30' });
     await expect(getPublicBook(S, 'busy', fakeFetch)).rejects.toMatchObject({ status: 429, message: 'Muitas leituras seguidas. Tente de novo em 30 s.' });
     await expect(getPublicBook(S, 'nope', fakeFetch)).rejects.toBeInstanceOf(PublicError);
+  });
+});
+
+describe('public reader in English', () => {
+  afterEach(async () => {
+    await setLocale('pt-BR');
+  });
+  it('chrome and refusals follow the active language', async () => {
+    await setLocale('en');
+    routes[`${S}/api/public/books/gone`] = () => json(410, { error: 'gone' });
+    cmp = mount(PublicReader, { target, props: { slug: 'gone', noteID: null, server: S, fetchImpl: fakeFetch } });
+    await settle();
+    expect(target.querySelector('.pub-note')?.textContent).toBe('Public reading · read-only');
+    expect(target.querySelector('[data-testid="public-error"]')?.textContent).toBe('This book is no longer public.');
+    routes[`${S}/api/public/books/busy`] = () => json(429, { error: 'rate_limited', retry_after: 30 }, { 'Retry-After': '30' });
+    await expect(getPublicBook(S, 'busy', fakeFetch)).rejects.toMatchObject({ status: 429, message: 'Too many reads in a row. Try again in 30 s.' });
+  });
+  it('lists the book with English chrome', async () => {
+    await setLocale('en');
+    cmp = mount(PublicReader, { target, props: { slug: 'blog', noteID: null, server: S, fetchImpl: fakeFetch } });
+    await settle();
+    expect(target.querySelector('nav')?.getAttribute('aria-label')).toBe('Published notes');
+    expect(target.textContent).toContain('Pick a note.');
   });
 });
 

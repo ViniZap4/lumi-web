@@ -115,7 +115,7 @@ describe('VaultCreateModal', () => {
     await settle();
     const dialog = target.querySelector('[role="dialog"]')!;
     expect(dialog.getAttribute('aria-labelledby')).toBe('new-book-title');
-    const name = target.querySelector<HTMLInputElement>('input[aria-label="Name"]')!;
+    const name = target.querySelector<HTMLInputElement>('input[aria-label="Nome"]')!;
     name.focus();
     key('q', name);
     expect(onclose).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe('VaultCreateModal', () => {
     key('Escape', name);
     expect(onclose).toHaveBeenCalledTimes(1);
 
-    const cancel = [...target.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!;
+    const cancel = [...target.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancelar')!;
     cancel.focus();
     key('q', cancel);
     expect(onclose).toHaveBeenCalledTimes(2);
@@ -141,7 +141,7 @@ describe('VaultCreateModal', () => {
     const onclose = vi.fn();
     open(VaultCreateModal, { onclose });
     await settle();
-    const ev = key('Enter', target.querySelector('input[aria-label="Name"]'));
+    const ev = key('Enter', target.querySelector('input[aria-label="Nome"]'));
     expect(ev.defaultPrevented).toBe(false);
     expect(onclose).not.toHaveBeenCalled();
   });

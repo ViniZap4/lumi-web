@@ -14,6 +14,8 @@
   import { exportConflict, copyConflict } from './conflicts.ts';
   import { useWorkspace } from './context.ts';
   import { lazyComponent } from './lazy.svelte.ts';
+  import { fmt, formatDate } from '../../lib/i18n/core.svelte.ts';
+  import t from '../../lib/i18n/catalog/sync.ts';
 
   const AppPane = lazyComponent(() => import('../../components/AppPane.svelte'));
 
@@ -36,7 +38,7 @@
 {:else if ws.primaryApp}
   <div class="reader-skel editor-skel" aria-busy="true">{#each [60, 90, 80] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}</div>
 {:else if !notes.selectedID}
-  <div class="placeholder">No note open</div>
+  <div class="placeholder">{t.note.noneOpen}</div>
 {:else if notes.loadingContent && !notes.content}
   <!-- Skeleton shimmer while the body loads. -->
   <article class="rendered lumi-prose" aria-busy="true" data-testid="reader-skeleton">
@@ -51,13 +53,15 @@
   {#each ws.noteConflicts as c (c.id)}
     <div class="banner conflict" role="status" data-testid="conflict-copy">
       <span>
-        Cópia local em conflito ({c.reason === 'deleted' ? 'a nota foi apagada no servidor' : c.reason === 'lineage' ? 'outra versão da nota' : 'acesso revogado'}),
-        salva em {new Date(c.at).toLocaleString()}. Ela não foi mesclada.
+        {fmt(t.conflict.copy, {
+          why: c.reason === 'deleted' ? t.conflict.deleted : c.reason === 'lineage' ? t.conflict.lineage : t.conflict.revoked,
+          at: formatDate(c.at, { dateStyle: 'short', timeStyle: 'medium' }),
+        })}
       </span>
       <span class="banner-actions">
-        <button class="ui-btn sm" type="button" onclick={() => exportConflict(c)}>Baixar</button>
-        <button class="ui-btn sm" type="button" onclick={() => void copyConflict(c)}>Copiar</button>
-        <button class="ui-btn sm ghost" type="button" onclick={() => void offline.discardConflict(c.id)}>Descartar</button>
+        <button class="ui-btn sm" type="button" onclick={() => exportConflict(c)}>{t.conflict.download}</button>
+        <button class="ui-btn sm" type="button" onclick={() => void copyConflict(c)}>{t.conflict.copyText}</button>
+        <button class="ui-btn sm ghost" type="button" onclick={() => void offline.discardConflict(c.id)}>{t.conflict.discard}</button>
       </span>
     </div>
   {/each}

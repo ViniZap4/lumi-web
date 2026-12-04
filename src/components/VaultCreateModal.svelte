@@ -11,10 +11,11 @@
   import { onMount, onDestroy } from 'svelte';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
-  import { ApiError } from '../lib/types.ts';
   import { accounts } from '../lib/accounts.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
+  import { errorMessage } from '../lib/error-message.ts';
+  import t from '../lib/i18n/catalog/sync.ts';
 
   interface Props {
     onclose: () => void;
@@ -49,7 +50,7 @@
     } catch (e) {
       // The store already surfaced lastError; keep the modal open so
       // the user can correct the slug / name and try again.
-      localError = e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
+      localError = errorMessage(e);
     } finally {
       submitting = false;
     }
@@ -96,9 +97,9 @@
     onkeydown={onPanelKey}
   >
     <form class="form" onsubmit={submit}>
-      <h2 id="new-book-title">Novo livro</h2>
+      <h2 id="new-book-title">{t.newBook.title}</h2>
       {#if usable.length > 1}
-        <label class="hint" for="new-book-account">onde</label>
+        <label class="hint" for="new-book-account">{t.newBook.where}</label>
         <select id="new-book-account" class="input" bind:value={accountKey} disabled={submitting}>
           {#each usable as a (a.key)}
             <option value={a.key}>{serverLabel(a.server_url)} · {a.username}</option>
@@ -109,8 +110,8 @@
       <input
         class="input"
         type="text"
-        placeholder="Name (e.g. Personal notes)"
-        aria-label="Name"
+        placeholder={t.newBook.namePlaceholder}
+        aria-label={t.newBook.name}
         bind:value={name}
         disabled={submitting}
         autofocus
@@ -119,23 +120,20 @@
       <input
         class="input"
         type="text"
-        placeholder="Slug (optional — auto-generated)"
-        aria-label="Slug"
+        placeholder={t.newBook.slugPlaceholder}
+        aria-label={t.newBook.slug}
         bind:value={slug}
         disabled={submitting}
         pattern="[a-z0-9-]*"
-        title="Lowercase letters, digits, and hyphens only"
+        title={t.newBook.slugTitle}
       />
-      <p class="hint">
-        Slug becomes part of paths and URLs. Leave blank to derive from
-        the name.
-      </p>
+      <p class="hint">{t.newBook.slugHint}</p>
       {#if localError}<div class="error">{localError}</div>{/if}
       <div class="actions">
         <button class="primary" type="submit" disabled={submitting || !name.trim()}>
-          {submitting ? '…' : 'Create'}
+          {submitting ? '…' : t.newBook.create}
         </button>
-        <button class="link" type="button" onclick={onclose} disabled={submitting}>Cancel</button>
+        <button class="link" type="button" onclick={onclose} disabled={submitting}>{t.newBook.cancel}</button>
       </div>
     </form>
   </div>

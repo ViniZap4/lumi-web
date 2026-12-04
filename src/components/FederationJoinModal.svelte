@@ -11,6 +11,9 @@
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import { federation } from '../lib/federation.svelte.ts';
   import { ApiError } from '../lib/types.ts';
+  import { errorMessage } from '../lib/error-message.ts';
+  import t from '../lib/i18n/catalog/sync.ts';
+  import te from '../lib/i18n/catalog/errors.ts';
 
   interface Props {
     onclose: () => void;
@@ -26,11 +29,8 @@
   let localError = $state<string | null>(null);
 
   function errorText(e: unknown): string {
-    if (e instanceof ApiError) {
-      if (e.status === 403) return 'You don’t have permission to join federations on this server.';
-      return e.detail ?? e.code;
-    }
-    return (e as Error).message;
+    if (e instanceof ApiError && e.status === 403) return te.code.federation_join_forbidden;
+    return errorMessage(e);
   }
 
   async function submit(e: Event): Promise<void> {
@@ -40,7 +40,7 @@
     const tok = token.trim();
     if (!home || !tok) return;
     if (!/^https?:\/\//.test(home)) {
-      localError = 'Home server must be a full URL (https://…).';
+      localError = t.join.homeMustBeUrl;
       return;
     }
     submitting = true;
@@ -101,17 +101,14 @@
     onkeydown={onPanelKey}
   >
     <form class="form" onsubmit={submit}>
-      <h2 id="fed-join-title">Join federated vault</h2>
-      <p class="hint">
-        Link this server to a vault hosted elsewhere. You need a
-        federation-invite token from the home vault’s operator; this
-        server then keeps a live, full replica of the vault.
-      </p>
+      <h2 id="fed-join-title">{t.join.title}</h2>
+      <p class="hint">{t.join.hint}</p>
       <!-- svelte-ignore a11y_autofocus -->
       <input
         class="input"
         type="url"
-        placeholder="Home server URL (https://…)"
+        placeholder={t.join.homeUrl}
+        aria-label={t.join.homeUrl}
         bind:value={homeURL}
         disabled={submitting}
         autofocus
@@ -120,7 +117,8 @@
       <input
         class="input"
         type="text"
-        placeholder="Federation invite token"
+        placeholder={t.join.token}
+        aria-label={t.join.token}
         bind:value={token}
         disabled={submitting}
         required
@@ -128,20 +126,18 @@
       <input
         class="input"
         type="text"
-        placeholder="Jurisdiction (optional, e.g. BR)"
+        placeholder={t.join.jurisdiction}
+        aria-label={t.join.jurisdiction}
         bind:value={jurisdiction}
         disabled={submitting}
       />
-      <p class="hint">
-        Jurisdiction declares where this server stores data; it’s shown
-        to the vault’s owner on the home server (residency notice).
-      </p>
+      <p class="hint">{t.join.jurisdictionHint}</p>
       {#if localError}<div class="error">{localError}</div>{/if}
       <div class="actions">
         <button class="primary" type="submit" disabled={submitting || !homeURL.trim() || !token.trim()}>
-          {submitting ? '…' : 'Join'}
+          {submitting ? '…' : t.join.submit}
         </button>
-        <button class="link" type="button" onclick={onclose} disabled={submitting}>Cancel</button>
+        <button class="link" type="button" onclick={onclose} disabled={submitting}>{t.join.cancel}</button>
       </div>
     </form>
   </div>

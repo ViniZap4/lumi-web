@@ -17,6 +17,9 @@ import {
   type FederatedMember,
 } from './types.ts';
 import * as api from './api.ts';
+import t from './i18n/catalog/sync.ts';
+import te from './i18n/catalog/errors.ts';
+import { errorMessage } from './error-message.ts';
 
 // Re-export so callers can import the shapes from one place.
 export type CreateFederationInviteInput = api.CreateFederationInviteInput;
@@ -32,23 +35,24 @@ export type JoinFederationInput = api.JoinFederationInput;
  */
 export function validateMemberKey(key: string): string | null {
   const trimmed = key.trim();
-  if (!trimmed) return 'Enter a member key.';
+  const mk = t.federation.memberKey;
+  if (!trimmed) return mk.empty;
   const at = trimmed.indexOf('@');
-  if (at <= 0) return 'Member key must look like username@https://server.';
+  if (at <= 0) return mk.shape;
   const username = trimmed.slice(0, at);
   const server = trimmed.slice(at + 1);
   if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
-    return 'The username part contains invalid characters.';
+    return mk.username;
   }
   if (!/^https?:\/\//.test(server)) {
-    return 'The server part must be a full URL (https://…).';
+    return mk.fullUrl;
   }
   try {
     // Structural URL check — catches `https://` with nothing after it.
     const u = new URL(server);
-    if (!u.host) return 'The server part must be a valid URL.';
+    if (!u.host) return mk.validUrl;
   } catch {
-    return 'The server part must be a valid URL.';
+    return mk.validUrl;
   }
   return null;
 }
@@ -274,24 +278,8 @@ function swallowForbidden<T>(e: unknown): T[] {
 }
 
 function describeError(err: unknown): string {
-  if (err instanceof ApiError) {
-    switch (err.code) {
-      case 'capability_missing':
-        return err.capability
-          ? `Missing capability: ${err.capability}`
-          : 'You don’t have permission for that action.';
-      case 'forbidden':
-        return 'You don’t have permission for that action.';
-      case 'conflict':
-        return 'That federation link was already revoked.';
-      case 'validation':
-        return err.detail ?? 'The form has invalid fields.';
-      default:
-        return err.detail ?? err.code;
-    }
-  }
-  if (err instanceof Error) return err.message;
-  return 'Unknown error';
+  if (err instanceof ApiError && err.code === 'conflict') return te.code.federation_conflict;
+  return errorMessage(err);
 }
 
 export const federation = new FederationStore();

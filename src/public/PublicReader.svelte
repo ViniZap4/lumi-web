@@ -12,6 +12,7 @@
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import type { TranscludeHost, TNote } from '../lib/transclusion/transclude.ts';
   import { tick } from 'svelte';
+  import t from '../lib/i18n/catalog/publicReader.ts';
 
   interface Props {
     slug: string;
@@ -68,7 +69,7 @@
   const canvasDoc = $derived(note && note.kind === 'canvas' ? memoryLiveText(note.body, false) : null);
 
   function errText(e: unknown): string {
-    return e instanceof PublicError ? e.message : 'Não foi possível carregar.';
+    return e instanceof PublicError ? e.message : t.loadFailed;
   }
 
   async function open(id: string, push = true): Promise<void> {
@@ -173,16 +174,16 @@
 <div class="pub" data-testid="public-reader">
   <header class="pub-bar">
     <span class="pub-name">{book?.name ?? slug}</span>
-    <span class="pub-note">Leitura pública · somente leitura</span>
+    <span class="pub-note">{t.badge}</span>
   </header>
   {#if bookError}
     <p class="pub-error" role="alert" data-testid="public-error">{bookError}</p>
   {:else if !book}
-    <p class="pub-muted">Carregando…</p>
+    <p class="pub-muted">{t.loading}</p>
   {:else}
     <div class="pub-body">
-      <nav class="pub-list" aria-label="Notas publicadas">
-        {#if book.notes.length === 0}<p class="pub-muted">Nenhuma nota publicada.</p>{/if}
+      <nav class="pub-list" aria-label={t.notesLabel}>
+        {#if book.notes.length === 0}<p class="pub-muted">{t.empty}</p>{/if}
         <ul>
           {#each book.notes as n (n.id)}
             <li><a href={publicNotePath(slug, n.id)} class:active={n.id === currentID} onclick={(e) => { e.preventDefault(); void open(n.id); }}>{n.title || n.path}</a></li>
@@ -194,7 +195,7 @@
         {#if noteError}
           <p class="pub-error" role="alert">{noteError}</p>
         {:else if loading && !note}
-          <p class="pub-muted">Carregando…</p>
+          <p class="pub-muted">{t.loading}</p>
         {:else if note?.kind === 'canvas' && Canvas && canvasDoc}
           <div class="pub-canvas"><Canvas doc={canvasDoc} title={note.title} mode="read" autofocus={false} loadNote={loadCanvasFile} /></div>
         {:else if note}
@@ -203,7 +204,7 @@
             <MarkdownView {blocks} self={selfNote} />
           </article>
         {:else}
-          <p class="pub-muted">Escolha uma nota.</p>
+          <p class="pub-muted">{t.pick}</p>
         {/if}
       </main>
     </div>

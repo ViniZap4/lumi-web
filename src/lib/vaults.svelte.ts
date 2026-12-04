@@ -9,6 +9,7 @@
 
 import { ApiError, type Vault } from './types.ts';
 import * as api from './api.ts';
+import te from './i18n/catalog/errors.ts';
 
 export interface VaultStoreHooks {
   load?: () => Promise<void>;
@@ -54,7 +55,7 @@ class VaultStore {
       } else if (e instanceof Error) {
         this.lastError = e.message;
       } else {
-        this.lastError = 'Unknown error';
+        this.lastError = te.unknown;
       }
     } finally {
       this.loading = false;
@@ -97,7 +98,7 @@ class VaultStore {
       } else if (e instanceof Error) {
         this.lastError = e.message;
       } else {
-        this.lastError = 'Unknown error';
+        this.lastError = te.unknown;
       }
       throw e;
     }
@@ -121,7 +122,7 @@ class VaultStore {
       } else if (e instanceof Error) {
         this.lastError = e.message;
       } else {
-        this.lastError = 'Unknown error';
+        this.lastError = te.unknown;
       }
       throw e;
     }
@@ -143,7 +144,7 @@ class VaultStore {
       } else if (e instanceof Error) {
         this.lastError = e.message;
       } else {
-        this.lastError = 'Unknown error';
+        this.lastError = te.unknown;
       }
       throw e;
     }

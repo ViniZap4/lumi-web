@@ -13,6 +13,9 @@ import { offerUndo, undoChangeset } from '../headless-undo.ts';
 import type { UndoFn } from '../verb-history.ts';
 import type { AgendaItem, AgendaResult } from '../ops/dates-ops.ts';
 import { addDays, todayLocal } from './when.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import t from '../i18n/catalog/dates.ts';
+import { serverText } from './server-text.ts';
 
 export type { AgendaItem, AgendaResult };
 
@@ -30,7 +33,7 @@ export interface AgendaArgs {
 export async function readAgenda(vaultID: string, args: AgendaArgs, signal?: AbortSignal): Promise<AgendaResult> {
   const r = await opsCall(vaultID, [{ op: 'agenda.read', args }], { signal });
   const res = r.results[0];
-  if (!res?.ok) throw new ApiError(422, { error: res?.error?.code ?? 'internal', message_pt: res?.error?.message_pt ?? 'Não foi possível ler a agenda.' } as never);
+  if (!res?.ok) throw new ApiError(422, { error: res?.error?.code ?? 'internal', message_pt: res?.error?.message_pt ?? t.err.readAgenda } as never);
   return res.result as AgendaResult;
 }
 
@@ -44,12 +47,12 @@ export function linkedNoteID(it: AgendaItem, list?: readonly { id: string; path:
 
 /** A user-facing message for a failed read. */
 export function agendaError(e: unknown): string {
-  if (isNetworkError(e)) return 'Sem conexão: a agenda precisa do servidor.';
+  if (isNetworkError(e)) return t.err.offlineAgenda;
   if (e instanceof ApiError) {
-    if (e.status === 404 || e.status === 501) return 'Este servidor ainda não tem a agenda (lumi-ops 1.2).';
-    if (e.body?.message_pt) return e.body.message_pt;
+    if (e.status === 404 || e.status === 501) return t.err.noAgenda;
+    if (e.body?.message_pt) return serverText(e.body.message_pt, t.err.readAgenda);
   }
-  return 'Não foi possível ler a agenda.';
+  return t.err.readAgenda;
 }
 
 /** A reactive agenda window for one book: load(), reload on demand. */
@@ -112,7 +115,7 @@ function liveUndo(s: { undoManager: { undoStack: unknown[]; undo(): unknown }; i
     const st = s.undoManager.undoStack;
     if (s.isDestroyed || !item || st[st.length - 1] !== item) {
       const { toasts } = await import('../toasts.svelte.ts');
-      toasts.push('A nota mudou desde então: desfaça no editor.', 'warn');
+      toasts.push(t.err.noteChanged, 'warn');
       return false;
     }
     s.undoManager.undo();
@@ -140,34 +143,34 @@ async function viaLive(vaultID: string, it: AgendaItem, op: string, args: Record
   if (!live || !live.editable || live.isDestroyed) return null;
   const { runOp } = await import('../ops/run.ts');
   const r = runOp(op, live.ytext.toString(), args, { kind: kindOf(it), today: todayLocal() });
-  if (!r.ok) return { ok: false, error: r.error.message_pt };
+  if (!r.ok) return { ok: false, error: serverText(r.error.message_pt, t.err.opFailed) };
   boot.applyAsOp(live, r.out.edits);
   return { ok: true, undo: liveUndo(live) };
 }
 
 /** Runs one op on an agenda item's note (live session or executor). */
 export async function runItemOp(vaultID: string, it: AgendaItem, op: string, args: Record<string, unknown>, undoText: string, onUndone?: () => void): Promise<WriteResult> {
-  if (books.isReadOnly(vaultID)) return { ok: false, error: 'Somente leitura: você não pode alterar este livro.' };
-  if (!it.note_id) return { ok: false, error: 'Nota não encontrada.' };
+  if (books.isReadOnly(vaultID)) return { ok: false, error: t.err.readOnlyBook };
+  if (!it.note_id) return { ok: false, error: t.err.noteNotFound };
   const live = await viaLive(vaultID, it, op, args);
   if (live) return live;
   try {
     const r = await opsCall(vaultID, [{ op, note: it.note_id, args }]);
     const res = r.results[0];
-    if (!res?.ok) return { ok: false, error: res?.error?.message_pt ?? 'A operação falhou.' };
+    if (!res?.ok) return { ok: false, error: serverText(res?.error?.message_pt, t.err.opFailed) };
     offerUndo(vaultID, r.changeset_id, undoText, onUndone);
     const cs = r.changeset_id;
     return { ok: true, undo: cs ? () => undoChangeset(vaultID, cs, onUndone) : undefined };
   } catch (e) {
-    if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
-    return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'A operação falhou.' };
+    if (isNetworkError(e)) return { ok: false, error: t.err.offlineRetry };
+    return { ok: false, error: e instanceof ApiError ? serverText(e.body?.message_pt ?? e.message, t.err.opFailed) : t.err.opFailed };
   }
 }
 
 /** Conclude / reopen an item (task.toggle, card.toggle; a note's status). */
 export function toggleItem(vaultID: string, it: AgendaItem, onUndone?: () => void): Promise<WriteResult> {
   const checked = !it.done;
-  const text = checked ? 'Concluído.' : 'Reaberto.';
+  const text = checked ? t.done.completed : t.done.reopened;
   switch (it.kind) {
     case 'task':
       return runItemOp(vaultID, it, 'task.toggle', { task: it.addr, checked }, text, onUndone);
@@ -176,14 +179,14 @@ export function toggleItem(vaultID: string, it: AgendaItem, onUndone?: () => voi
     case 'note':
       return runItemOp(vaultID, it, 'note.meta.set', checked ? { set: { status: 'done' } } : { unset: ['status'] }, text, onUndone);
     default:
-      return Promise.resolve({ ok: false, error: 'Este item não tem caixa de seleção.' });
+      return Promise.resolve({ ok: false, error: t.err.noCheckbox });
   }
 }
 
 /** Reschedule an item to `date` (keeps its time; date.set due, or the
  *  field it is filed under). */
 export function rescheduleItem(vaultID: string, it: AgendaItem, date: string | null, onUndone?: () => void): Promise<WriteResult> {
-  if (it.kind === 'daily') return Promise.resolve({ ok: false, error: 'A nota diária fica no dia dela.' });
+  if (it.kind === 'daily') return Promise.resolve({ ok: false, error: t.err.dailyStays });
   let field = 'due';
   if (!it.due) {
     if (it.scheduled) field = 'scheduled';
@@ -194,17 +197,17 @@ export function rescheduleItem(vaultID: string, it: AgendaItem, date: string | n
   let value: string | null = date;
   // A note's datetime keeps its time.
   if (date && it.kind === 'note' && it.time && field === 'due') value = `${date}T${it.time}`;
-  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field, value }, date ? `Reagendado para ${date.split('-').reverse().join('/')}.` : 'Data removida.', onUndone);
+  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field, value }, date ? fmt(t.done.rescheduled, { date: date.split('-').reverse().join('/') }) : t.done.dateRemoved, onUndone);
 }
 
 /** Sets an item's time (card `@@{}`, a task's reminder time). */
 export function setTime(vaultID: string, it: AgendaItem, time: string | null): Promise<WriteResult> {
-  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field: 'time', value: time }, time ? `Horário: ${time}.` : 'Horário removido.');
+  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field: 'time', value: time }, time ? fmt(t.done.time, { time }) : t.done.timeRemoved);
 }
 
 /** Sets (or clears) an item's reminder `YYYY-MM-DD[ HH:MM]`. */
 export function setRemind(vaultID: string, it: AgendaItem, remind: string | null, onUndone?: () => void): Promise<WriteResult> {
-  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field: 'remind', value: remind }, remind ? 'Lembrete ajustado.' : 'Lembrete removido.', onUndone);
+  return runItemOp(vaultID, it, 'date.set', { target: dateTarget(it), field: 'remind', value: remind }, remind ? t.done.remindSet : t.done.remindRemoved, onUndone);
 }
 
 // ---- daily notes ----------------------------------------------------------------------
@@ -214,7 +217,7 @@ export async function openDaily(vaultID: string, date: string): Promise<{ id: st
   try {
     const r = await opsCall(vaultID, [{ op: 'daily.open', args: { date } }]);
     const res = r.results[0];
-    if (!res?.ok) return { error: res?.error?.message_pt ?? 'Não foi possível abrir a nota do dia.' };
+    if (!res?.ok) return { error: serverText(res?.error?.message_pt, t.err.openDaily) };
     const out = res.result as { path: string; created: boolean };
     const step = res.steps?.find((s) => s.note === out.path || s.create);
     if (step?.id) return { id: step.id, created: out.created };
@@ -226,10 +229,10 @@ export async function openDaily(vaultID: string, date: string): Promise<{ id: st
       await notes.refresh();
       n = notes.list.find((x) => x.path === out.path);
     }
-    return n ? { id: n.id, created: out.created } : { error: `Nota do dia não encontrada (${out.path}).` };
+    return n ? { id: n.id, created: out.created } : { error: fmt(t.err.dailyNotFound, { path: out.path }) };
   } catch (e) {
-    if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: este livro não aceita novas notas.' };
-    return { error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'Não foi possível abrir a nota do dia.' };
+    if (books.isReadOnly(vaultID)) return { error: t.err.readOnlyNoNotes };
+    return { error: e instanceof ApiError ? serverText(e.body?.message_pt ?? e.message, t.err.openDaily) : t.err.openDaily };
   }
 }
 
@@ -248,19 +251,19 @@ export function quickTaskText(title: string, date: string, time?: string | null)
 /** Calendar quick add: a task in the day's daily note (created on
  *  demand), dated (and timed) — one `task.add` through the executor. */
 export async function quickAdd(vaultID: string, date: string, title: string, time?: string | null, onUndone?: () => void): Promise<WriteResult> {
-  if (books.isReadOnly(vaultID)) return { ok: false, error: 'Somente leitura: você não pode alterar este livro.' };
-  if (!title.trim()) return { ok: false, error: 'Escreva um título.' };
+  if (books.isReadOnly(vaultID)) return { ok: false, error: t.err.readOnlyBook };
+  if (!title.trim()) return { ok: false, error: t.err.writeTitle };
   const d = await openDaily(vaultID, date);
   if ('error' in d) return { ok: false, error: d.error };
   try {
     const r = await opsCall(vaultID, [{ op: 'task.add', note: d.id, args: { text: quickTaskText(title, date, time) } }]);
     const res = r.results[0];
-    if (!res?.ok) return { ok: false, error: res?.error?.message_pt ?? 'Não foi possível criar a tarefa.' };
-    offerUndo(vaultID, r.changeset_id, 'Tarefa criada.', onUndone);
+    if (!res?.ok) return { ok: false, error: serverText(res?.error?.message_pt, t.err.createTask) };
+    offerUndo(vaultID, r.changeset_id, t.done.taskCreated, onUndone);
     const cs = r.changeset_id;
     return { ok: true, undo: cs ? () => undoChangeset(vaultID, cs, onUndone) : undefined };
   } catch (e) {
-    if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
-    return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'Não foi possível criar a tarefa.' };
+    if (isNetworkError(e)) return { ok: false, error: t.err.offlineRetry };
+    return { ok: false, error: e instanceof ApiError ? serverText(e.body?.message_pt ?? e.message, t.err.createTask) : t.err.createTask };
   }
 }

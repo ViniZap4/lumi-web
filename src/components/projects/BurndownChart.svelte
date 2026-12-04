@@ -4,6 +4,8 @@
   // for ≥ 2 series, a crosshair + readout on hover, a table view).
   // `spark` draws the one-line sparkline of the Projeto card.
   import { actualUpTo, burnUp, idealLine, linear, niceTicks, pathOf, shortDate, todayIndex, fmtEst, type BurnPoint, type CardStamp } from '../../lib/projects/charts.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     points: BurnPoint[];
@@ -53,18 +55,18 @@
       <span class="bd-title">{label}</span>
       <span class="bd-legend" aria-hidden="true">
         {#if mode === 'down'}
-          <span><i class="sw sw-main"></i>Restante</span><span><i class="sw sw-ideal"></i>Ideal</span>
+          <span><i class="sw sw-main"></i>{tp.chart.remaining}</span><span><i class="sw sw-ideal"></i>{tp.chart.ideal}</span>
         {:else}
-          <span><i class="sw sw-done"></i>Concluído</span><span><i class="sw sw-scope"></i>Escopo</span>
+          <span><i class="sw sw-done"></i>{tp.chart.done}</span><span><i class="sw sw-scope"></i>{tp.chart.scope}</span>
         {/if}
       </span>
-      <button type="button" class="ui-btn ghost sm bd-tab" onclick={() => (table = !table)} aria-pressed={table}>{table ? 'Gráfico' : 'Tabela'}</button>
+      <button type="button" class="ui-btn ghost sm bd-tab" onclick={() => (table = !table)} aria-pressed={table}>{table ? tp.chart.chart : tp.chart.table}</button>
     </figcaption>
   {/if}
   {#if table && !spark}
     <div class="bd-table-wrap">
       <table class="bd-table">
-        <thead><tr><th>Dia</th>{#if mode === 'down'}<th>Restante</th><th>Ideal</th>{:else}<th>Concluído</th><th>Escopo</th>{/if}</tr></thead>
+        <thead><tr><th>{tp.chart.day}</th>{#if mode === 'down'}<th>{tp.chart.remaining}</th><th>{tp.chart.ideal}</th>{:else}<th>{tp.chart.done}</th><th>{tp.chart.scope}</th>{/if}</tr></thead>
         <tbody>
           {#each points as p, i (p.date)}
             <tr class:today={p.date === today}>
@@ -78,7 +80,7 @@
   {:else}
     <div class="bd-plot" bind:clientWidth={width} style:height="{height}px">
       {#if width > 0 && n > 0}
-        <svg width={width} {height} role="img" aria-label={`${label}: ${fmtEst(lastV)} ${mode === 'down' ? 'restante' : 'concluído'} em ${shortDate(today)}`} onpointermove={spark ? undefined : onmove} onpointerleave={() => (hover = null)}>
+        <svg width={width} {height} role="img" aria-label={fmt(mode === 'down' ? tp.chart.ariaDown : tp.chart.ariaUp, { label, n: fmtEst(lastV), date: shortDate(today) })} onpointermove={spark ? undefined : onmove} onpointerleave={() => (hover = null)}>
           {#if !spark}
             {#each ticks as t (t)}
               <line class="grid" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -92,7 +94,7 @@
           {/if}
           {#if ti >= 0 && ti < n}
             <line class="today" x1={x(ti)} x2={x(ti)} y1={pad.t} y2={height - pad.b} />
-            {#if !spark}<text class="tick today-l" x={x(ti) + 4} y={height - pad.b - 4}>hoje</text>{/if}
+            {#if !spark}<text class="tick today-l" x={x(ti) + 4} y={height - pad.b - 4}>{tp.chart.today}</text>{/if}
           {/if}
           {#if mode === 'down'}
             <path class="ideal" d={idealPath} />
@@ -113,14 +115,14 @@
           <div class="bd-tip" style:left="{Math.min(width - 150, Math.max(0, x(hover) + 10))}px" role="status">
             <strong>{shortDate(p.date)}</strong>
             {#if mode === 'down'}
-              <span>Restante {p.date <= today ? fmtEst(p.remaining) : '–'}</span><span>Ideal {fmtEst(ideal[hover])}</span>
+              <span>{tp.chart.remaining} {p.date <= today ? fmtEst(p.remaining) : '–'}</span><span>{tp.chart.ideal} {fmtEst(ideal[hover])}</span>
             {:else}
-              <span>Concluído {p.date <= today ? fmtEst(up[hover].done) : '–'}</span><span>Escopo {fmtEst(up[hover].scope)}</span>
+              <span>{tp.chart.done} {p.date <= today ? fmtEst(up[hover].done) : '–'}</span><span>{tp.chart.scope} {fmtEst(up[hover].scope)}</span>
             {/if}
           </div>
         {/if}
       {:else if n === 0}
-        <p class="bd-empty">Sem datas de início e fim neste sprint.</p>
+        <p class="bd-empty">{tp.chart.noDates}</p>
       {/if}
     </div>
   {/if}

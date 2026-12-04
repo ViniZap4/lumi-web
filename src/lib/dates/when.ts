@@ -1,6 +1,11 @@
 // Pure date helpers of the agenda, calendar and reminders (SPEC-DATES §0:
 // times are floating, read in the device's zone). Dates are YYYY-MM-DD
 // strings; arithmetic goes through UTC epoch days so DST never shifts a day.
+// Labels read the active locale's catalogs at call time (i18n).
+
+import { fmt } from '../i18n/core.svelte.ts';
+import tc from '../i18n/catalog/common.ts';
+import t from '../i18n/catalog/dates.ts';
 
 export const DAY_MS = 86_400_000;
 
@@ -62,40 +67,44 @@ export function monthGrid(d: string): string[] {
   return out;
 }
 
-export const MONTHS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-export const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-export const WEEKDAYS_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-/** Monday-first header of the calendar. */
-export const WEEK_HEADER = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+/** Short weekday names, Monday first (the calendar's header). */
+export function weekHeader(): string[] {
+  const w = tc.date.weekdaysShort;
+  return [...w.slice(1), w[0]];
+}
 
-/** "hoje", "amanhã", "ontem", "qua, 9 dez" or "9 dez 2027". */
+/** "9 dez" / "Dec 9". */
+export function shortDate(d: string): string {
+  return fmt(tc.date.dayMonth, { d: +d.slice(8, 10), month: tc.date.monthsShort[+d.slice(5, 7) - 1] });
+}
+
+/** "hoje", "amanhã", "ontem", "qua, 9 dez" or "9 dez 2027" (en: "today", …, "Wed, Dec 9", "Dec 9, 2027"). */
 export function dayLabel(today: string, d: string): string {
   const n = diffDays(today, d);
-  if (n === 0) return 'hoje';
-  if (n === 1) return 'amanhã';
-  if (n === -1) return 'ontem';
-  const base = `${+d.slice(8, 10)} ${MONTHS_SHORT[+d.slice(5, 7) - 1]}`;
-  if (d.slice(0, 4) !== today.slice(0, 4)) return `${base} ${d.slice(0, 4)}`;
-  if (n > 0 && n < 7) return `${WEEKDAYS_SHORT[weekday(d)]}, ${base}`;
+  if (n === 0) return t.day.today;
+  if (n === 1) return t.day.tomorrow;
+  if (n === -1) return t.day.yesterday;
+  const month = tc.date.monthsShort[+d.slice(5, 7) - 1];
+  if (d.slice(0, 4) !== today.slice(0, 4)) return fmt(tc.date.dayMonthYear, { d: +d.slice(8, 10), month, y: d.slice(0, 4) });
+  const base = shortDate(d);
+  if (n > 0 && n < 7) return fmt(t.weekdayDay, { weekday: tc.date.weekdaysShort[weekday(d)], date: base });
   return base;
 }
 
 export function monthTitle(d: string): string {
-  return `${MONTHS_PT[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+  return fmt(tc.date.monthYear, { month: tc.date.monthsLong[+d.slice(5, 7) - 1], y: d.slice(0, 4) });
 }
 
 // ---- agenda sections -------------------------------------------------------------
 
 export type SectionId = 'overdue' | 'today' | 'tomorrow' | 'week' | 'later' | 'undated';
 
-export const SECTIONS: { id: SectionId; label: string }[] = [
-  { id: 'overdue', label: 'Atrasadas' },
-  { id: 'today', label: 'Hoje' },
-  { id: 'tomorrow', label: 'Amanhã' },
-  { id: 'week', label: 'Próximos 7 dias' },
-  { id: 'later', label: 'Mais tarde' },
-  { id: 'undated', label: 'Sem data' },
-];
+export const SECTION_IDS: readonly SectionId[] = ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated'];
+
+/** The agenda's sections in order, labelled in the active locale. */
+export function sections(): { id: SectionId; label: string }[] {
+  return SECTION_IDS.map((id) => ({ id, label: t.sections[id] }));
+}
 
 /** The section an item files under (SPEC-DATES / CONTRACT §3). */
 export function sectionOf(it: { date?: string; overdue?: boolean; done?: boolean }, today: string): SectionId {
@@ -127,9 +136,9 @@ export function sectionDate(id: SectionId, today: string): string | null {
 /** Quick reschedule targets (hoje / amanhã / próxima semana). */
 export function quickDates(today: string): { label: string; date: string }[] {
   return [
-    { label: 'Hoje', date: today },
-    { label: 'Amanhã', date: addDays(today, 1) },
-    { label: 'Próxima semana', date: addDays(weekStart(today), 7) },
+    { label: t.quick.today, date: today },
+    { label: t.quick.tomorrow, date: addDays(today, 1) },
+    { label: t.quick.nextWeek, date: addDays(weekStart(today), 7) },
   ];
 }
 

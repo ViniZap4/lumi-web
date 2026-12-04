@@ -26,6 +26,8 @@
     type IssueCol,
     type IssueQuery,
   } from '../../lib/projects/issues-table.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -63,7 +65,7 @@
         error = null;
       },
       (e) => {
-        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler as issues.';
+        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : tp.issues.readFailed;
       },
     );
     return () => ctl.abort();
@@ -130,7 +132,7 @@
     // Links go by file stem (the planner resolves names against the project).
     const r = isLink ? { ok: true as const, value: text ? nameOf(text) : null } : editValue(field, text);
     if (!r.ok) return onflash(r.error, 'warn');
-    if (field === 'title' && !r.value) return onflash('O título não pode ficar vazio.', 'warn');
+    if (field === 'title' && !r.value) return onflash(tp.issues.titleEmpty, 'warn');
     await setCell(issue, ed.col, field as IssueField, r.value, isLink ? text || null : r.value);
   }
 
@@ -156,7 +158,7 @@
       void store.changed();
     } catch (e) {
       all = before;
-      onflash(e instanceof ProjectOpError ? e.message : 'Não foi possível editar a issue.', 'warn');
+      onflash(e instanceof ProjectOpError ? e.message : tp.issues.editFailed, 'warn');
     }
   }
 
@@ -239,7 +241,7 @@
       case 'y':
         if (y && flat[row]) {
           const p = flat[row].path;
-          void navigator.clipboard?.writeText(`[${flat[row].key ? flat[row].key + ' ' : ''}${flat[row].title}](<${p}>)`).then(() => onflash('Link copiado.'), () => {});
+          void navigator.clipboard?.writeText(`[${flat[row].key ? flat[row].key + ' ' : ''}${flat[row].title}](<${p}>)`).then(() => onflash(tp.issues.linkCopied), () => {});
         } else yPending = true;
         break;
       case 'a':
@@ -261,23 +263,23 @@
 
 {#snippet editor(i: Issue, c: IssueCol)}
   {#if c === 'status'}
-    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label="Status">
+    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label={tp.fields.status}>
       {#each statusOptions as s (s)}<option value={s}>{s}</option>{/each}
     </select>
   {:else if c === 'sprint'}
-    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label="Sprint">
-      <option value="">Backlog</option>
-      {#each sprints as s (s.path)}<option value={s.path}>{s.name ?? nameOf(s.path)}{s.current || store.status?.current === s.path ? ' (atual)' : ''}</option>{/each}
+    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label={tp.fields.sprint}>
+      <option value="">{tp.issues.backlog}</option>
+      {#each sprints as s (s.path)}<option value={s.path}>{s.name ?? nameOf(s.path)}{s.current || store.status?.current === s.path ? ' ' + tp.issues.current : ''}</option>{/each}
       {#if i.sprint && !sprints.some((s) => s.path === i.sprint)}<option value={i.sprint}>{nameOf(i.sprint)}</option>{/if}
     </select>
   {:else if c === 'epic'}
-    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label="Épico">
-      <option value="">— nenhum —</option>
+    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label={tp.fields.epic}>
+      <option value="">{tp.issues.none}</option>
       {#each epics as x (x.path)}<option value={x.path}>{x.title}</option>{/each}
     </select>
   {:else if c === 'milestone'}
-    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label="Marco">
-      <option value="">— nenhum —</option>
+    <select data-edit bind:value={draft} onkeydown={onEditKey} onblur={() => void saveEdit()} aria-label={tp.fields.milestone}>
+      <option value="">{tp.issues.none}</option>
       {#each milestones as x (x.path)}<option value={x.path}>{x.title}</option>{/each}
     </select>
   {:else}
@@ -294,46 +296,46 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section class="iv" bind:this={root} tabindex="0" onkeydown={onkey} aria-label="Issues" data-testid="issues-view">
+<section class="iv" bind:this={root} tabindex="0" onkeydown={onkey} aria-label={tp.issues.label} data-testid="issues-view">
   <div class="iv-bar">
-    <div class="ui-seg" role="tablist" aria-label="Estado">
-      {#each [['open', 'Abertas'], ['closed', 'Fechadas'], ['all', 'Todas']] as [v, l] (v)}
+    <div class="ui-seg" role="tablist" aria-label={tp.issues.state}>
+      {#each [['open', tp.issues.open], ['closed', tp.issues.closed], ['all', tp.issues.all]] as [v, l] (v)}
         <button type="button" role="tab" aria-selected={q.state === v} class:active={q.state === v} onclick={() => (q = { ...q, state: v as IssueQuery['state'] })}>{l}</button>
       {/each}
     </div>
-    <input class="iv-search" type="search" placeholder="Filtrar…" value={q.text ?? ''} oninput={(e) => (q = { ...q, text: (e.currentTarget as HTMLInputElement).value })} aria-label="Filtrar issues" />
-    <select aria-label="Responsável" value={q.assignee ?? ''} onchange={(e) => (q = { ...q, assignee: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-      <option value="">Responsável</option>
+    <input class="iv-search" type="search" placeholder={tp.issues.filterPh} value={q.text ?? ''} oninput={(e) => (q = { ...q, text: (e.currentTarget as HTMLInputElement).value })} aria-label={tp.issues.filter} />
+    <select aria-label={tp.fields.assignee} value={q.assignee ?? ''} onchange={(e) => (q = { ...q, assignee: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+      <option value="">{tp.fields.assignee}</option>
       {#each fx.assignees as a (a)}<option value={a}>@{a}</option>{/each}
     </select>
-    <select aria-label="Épico" value={q.epic ?? ''} onchange={(e) => (q = { ...q, epic: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-      <option value="">Épico</option>
+    <select aria-label={tp.fields.epic} value={q.epic ?? ''} onchange={(e) => (q = { ...q, epic: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+      <option value="">{tp.fields.epic}</option>
       {#each epics as x (x.path)}<option value={x.path}>{x.title}</option>{/each}
     </select>
-    <select aria-label="Marco" value={q.milestone ?? ''} onchange={(e) => (q = { ...q, milestone: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-      <option value="">Marco</option>
+    <select aria-label={tp.fields.milestone} value={q.milestone ?? ''} onchange={(e) => (q = { ...q, milestone: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+      <option value="">{tp.fields.milestone}</option>
       {#each milestones as x (x.path)}<option value={x.path}>{x.title}</option>{/each}
     </select>
     {#if fx.labels.length}
-      <select aria-label="Rótulo" value={q.label ?? ''} onchange={(e) => (q = { ...q, label: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-        <option value="">Rótulo</option>
+      <select aria-label={tp.issues.labelField} value={q.label ?? ''} onchange={(e) => (q = { ...q, label: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+        <option value="">{tp.issues.labelField}</option>
         {#each fx.labels as l (l)}<option value={l}>#{l}</option>{/each}
       </select>
     {/if}
     <label class="iv-group">
-      <span>Agrupar</span>
-      <select bind:value={group} aria-label="Agrupar por" data-testid="issues-group">
+      <span>{tp.issues.group}</span>
+      <select bind:value={group} aria-label={tp.issues.groupBy} data-testid="issues-group">
         {#each GROUPS as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
       </select>
     </label>
     <span class="iv-count">{shown.length} · {totalEst} pts</span>
-    {#if !readOnly}<button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('issue')} title="Nova issue (n · Space n i)">Nova issue</button>{/if}
+    {#if !readOnly}<button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('issue')} title={tp.issues.newKey}>{tp.issues.new}</button>{/if}
   </div>
 
   {#if error}<p class="iv-err" role="alert">{error}</p>{/if}
 
   {#if loaded && !shown.length}
-    <p class="iv-empty">{all.length ? 'Nenhuma issue com esses filtros.' : 'Nenhuma issue neste projeto ainda.'}</p>
+    <p class="iv-empty">{all.length ? tp.issues.noMatch : tp.issues.noneYet}</p>
   {:else if loaded}
     <div class="iv-wrap">
       <table class="iv-table">
@@ -349,7 +351,7 @@
         {#each groups as g (g.key)}
           <tbody>
             {#if group !== 'none'}
-              <tr class="g-head"><th colspan={ISSUE_COLUMNS.length} scope="rowgroup">{g.label} <span>{g.issues.length} · {g.est} pts · {g.done} fechadas</span></th></tr>
+              <tr class="g-head"><th colspan={ISSUE_COLUMNS.length} scope="rowgroup">{g.label} <span>{fmt(tp.issues.groupHead, { n: g.issues.length, est: g.est, done: g.done })}</span></th></tr>
             {/if}
             {#each g.issues as i (i.path)}
               {@const r = rowIndex(i)}
@@ -379,21 +381,21 @@
       <!-- Phone width: cards -->
       <div class="iv-cards">
         {#each groups as g (g.key)}
-          {#if group !== 'none'}<h3>{g.label} <span>{g.issues.length} · {g.est} pts</span></h3>{/if}
+          {#if group !== 'none'}<h3>{g.label} <span>{fmt(tp.issues.groupHeadShort, { n: g.issues.length, est: g.est })}</span></h3>{/if}
           {#each g.issues as i (i.path)}
             <button type="button" class="card" class:done={i.done} onclick={() => open(i.path)} data-testid="issue-card">
               <span class="k">{i.key ?? ''}</span>
               <span class="t">{i.title}</span>
               <span class="pill" class:closed={i.done}>{cellText(i, 'status') || '—'}</span>
-              <span class="meta">{[i.assignee ? '@' + i.assignee : '', i.est ? i.est + ' pts' : '', i.due ? 'prazo ' + i.due : '', i.sprint ? nameOf(i.sprint) : '', i.epic ? nameOf(i.epic) : ''].filter(Boolean).join(' · ')}</span>
+              <span class="meta">{[i.assignee ? '@' + i.assignee : '', i.est ? fmt(tp.issues.pts, { n: i.est }) : '', i.due ? fmt(tp.issues.due, { date: i.due }) : '', i.sprint ? nameOf(i.sprint) : '', i.epic ? nameOf(i.epic) : ''].filter(Boolean).join(' · ')}</span>
             </button>
           {/each}
         {/each}
       </div>
     </div>
-    <p class="iv-hint">j/k linhas · h/l colunas · {readOnly ? '' : 'e edita · '}s ordena · ⏎ abre{readOnly ? '' : ' · n nova'}</p>
+    <p class="iv-hint">{tp.issues.hint} {readOnly ? '' : tp.issues.hintEdit + ' '}{tp.issues.hintTail}{readOnly ? '' : ' ' + tp.issues.hintNew}</p>
   {:else if !error}
-    <p class="iv-empty">Carregando…</p>
+    <p class="iv-empty">{tp.issues.loading}</p>
   {/if}
 </section>
 

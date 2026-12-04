@@ -3,6 +3,8 @@
   // with a planned "adding" segment). Status colours always ship with a
   // text label (never colour alone).
   import { capacityState, fmtEst } from '../../lib/projects/charts.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     /** Progress mode: 0–100. */
@@ -24,8 +26,8 @@
   const text = $derived(
     cap
       ? cap.state === 'none'
-        ? `${fmtEst(used + adding)} pontos · sem capacidade definida`
-        : `${fmtEst(used + adding)} de ${fmtEst(capacity ?? 0)} pontos${cap.state === 'over' ? ' · acima da capacidade' : cap.state === 'near' ? ' · no limite' : ''}`
+        ? fmt(tp.chart.points, { n: fmtEst(used + adding) })
+        : `${fmt(tp.chart.pointsOf, { used: fmtEst(used + adding), cap: fmtEst(capacity ?? 0) })}${cap.state === 'over' ? ' ' + tp.chart.over : cap.state === 'near' ? ' ' + tp.chart.near : ''}`
       : `${Math.round(percent ?? 0)}%`,
   );
 </script>

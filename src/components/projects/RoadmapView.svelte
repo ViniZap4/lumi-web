@@ -28,6 +28,8 @@
     type RoadItem,
     type Zoom,
   } from '../../lib/projects/roadmap-scale.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -62,7 +64,7 @@
         error = null;
       },
       (e) => {
-        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler o roadmap.';
+        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : tp.roadmap.readFailed;
       },
     );
     return () => ctl.abort();
@@ -115,7 +117,7 @@
   async function commit(orig: RoadItem, ch: Record<string, string>, days = 0, mode: DragMode = 'move'): Promise<void> {
     if (!Object.keys(ch).length) return;
     const id = paneNotes().find((n) => n.path === orig.path)?.id;
-    if (!id) return onflash('Nota não encontrada neste livro.', 'warn');
+    if (!id) return onflash(tp.roadmap.noteNotFound, 'warn');
     overrides = { ...overrides, [orig.path]: withChange(orig, ch) };
     try {
       await setNoteMeta(store.vaultID, id, ch, (cs) => store.wrote(cs, days ? { tab: 'roadmap', run: () => shiftNow(days, mode) } : null));
@@ -123,7 +125,7 @@
     } catch (e) {
       const { [orig.path]: _drop, ...rest } = overrides;
       overrides = rest;
-      onflash(e instanceof ProjectOpError ? e.message : 'Não foi possível mudar a data.', 'warn');
+      onflash(e instanceof ProjectOpError ? e.message : tp.roadmap.dateFailed, 'warn');
     }
   }
 
@@ -293,8 +295,8 @@
   }
 
   function dateRange(it: RoadItem): string {
-    if (it.start === null) return 'sem data';
-    if (it.kind === 'milestone') return 'prazo ' + shortDate(isoOf(it.start));
+    if (it.start === null) return tp.roadmap.noDate;
+    if (it.kind === 'milestone') return fmt(tp.roadmap.due, { date: shortDate(isoOf(it.start)) });
     return `${shortDate(isoOf(it.start))} → ${shortDate(isoOf(it.end ?? it.start))}`;
   }
 
@@ -304,32 +306,32 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section class="rm" bind:this={root} tabindex="0" onkeydown={onkey} aria-label="Roadmap" data-testid="roadmap-view">
+<section class="rm" bind:this={root} tabindex="0" onkeydown={onkey} aria-label={tp.roadmap.label} data-testid="roadmap-view">
   <div class="rm-bar">
-    <div class="ui-seg" role="tablist" aria-label="Escala">
-      <button type="button" role="tab" aria-selected={zoom === 'weeks'} class:active={zoom === 'weeks'} onclick={() => (zoom = 'weeks')} title="Semanas (w)">Semanas</button>
-      <button type="button" role="tab" aria-selected={zoom === 'months'} class:active={zoom === 'months'} onclick={() => (zoom = 'months')} title="Meses (m)">Meses</button>
+    <div class="ui-seg" role="tablist" aria-label={tp.roadmap.scale}>
+      <button type="button" role="tab" aria-selected={zoom === 'weeks'} class:active={zoom === 'weeks'} onclick={() => (zoom = 'weeks')} title={tp.roadmap.weeksKey}>{tp.roadmap.weeks}</button>
+      <button type="button" role="tab" aria-selected={zoom === 'months'} class:active={zoom === 'months'} onclick={() => (zoom = 'months')} title={tp.roadmap.monthsKey}>{tp.roadmap.months}</button>
     </div>
-    <button type="button" class="ui-btn ghost sm" onclick={toToday} title="Hoje (t)">Hoje</button>
-    <ul class="rm-legend" aria-label="Legenda">
-      <li><span class="lg-band"></span>Sprint</li>
-      <li><span class="lg-dia"></span>Marco</li>
-      <li><span class="lg-bar"></span>Épico</li>
-      <li><span class="lg-today"></span>Hoje</li>
+    <button type="button" class="ui-btn ghost sm" onclick={toToday} title={tp.roadmap.todayKey}>{tp.roadmap.today}</button>
+    <ul class="rm-legend" aria-label={tp.roadmap.legend}>
+      <li><span class="lg-band"></span>{tp.roadmap.sprint}</li>
+      <li><span class="lg-dia"></span>{tp.roadmap.milestone}</li>
+      <li><span class="lg-bar"></span>{tp.roadmap.epic}</li>
+      <li><span class="lg-today"></span>{tp.roadmap.today}</li>
     </ul>
-    <span class="rm-hint">{readOnly ? 'j/k · ⏎ abre' : 'j/k · h/l move um dia (⇧ semana) · arraste para mudar datas · ⏎ abre'}</span>
+    <span class="rm-hint">{readOnly ? tp.roadmap.hintRead : tp.roadmap.hintEdit}</span>
   </div>
 
   {#if error}<p class="rm-err" role="alert">{error}</p>{/if}
 
   {#if data && scale}
     {#if !rows.length && !sprintBands.length}
-      <p class="rm-empty">Nada para mostrar ainda: crie marcos, épicos com datas ou sprints.</p>
+      <p class="rm-empty">{tp.roadmap.empty}</p>
     {:else}
       <div class="rm-wide">
         <div class="rm-labels" style:height="{height}px">
           <div class="rm-lh" style:height="{HEAD}px"></div>
-          <div class="rm-lrow band-label" style:height="{BAND_ROW}px">Sprints</div>
+          <div class="rm-lrow band-label" style:height="{BAND_ROW}px">{tp.roadmap.sprints}</div>
           {#each rows as it, i (it.path)}
             <button
               type="button"
@@ -351,7 +353,7 @@
           {/each}
         </div>
         <div class="rm-scroll" role="presentation" bind:this={scroller} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)}>
-          <svg width={scale.width} height={height} role="img" aria-label="Linha do tempo do projeto" class:dragging={!!drag}>
+          <svg width={scale.width} height={height} role="img" aria-label={tp.roadmap.timeline} class:dragging={!!drag}>
             <!-- grid -->
             {#each axis as t (t.day)}
               <line x1={t.x} x2={t.x} y1={HEAD - 6} y2={height} class="grid" class:major={t.major} />
@@ -382,7 +384,7 @@
                     class:ro={readOnly}
                     role="button"
                     tabindex="-1"
-                    aria-label={`Marco ${it.title}, ${dateRange(it)}, ${stateLabel(it.state)}`}
+                    aria-label={fmt(tp.roadmap.ariaMilestone, { title: it.title, range: dateRange(it), state: stateLabel(it.state) })}
                     onpointerdown={(e) => down(e, it0, i)}
                     onpointerenter={(e) => hover(e, it)}
                     onpointermove={(e) => hover(e, it)}
@@ -403,7 +405,7 @@
                     class:ro={readOnly}
                     role="button"
                     tabindex="-1"
-                    aria-label={`Épico ${it.title}, ${dateRange(it)}, ${it.percent}%`}
+                    aria-label={fmt(tp.roadmap.ariaEpic, { title: it.title, range: dateRange(it), pct: it.percent })}
                     onpointerdown={(e) => down(e, it0, i)}
                     onpointerenter={(e) => hover(e, it)}
                     onpointermove={(e) => hover(e, it)}
@@ -421,14 +423,14 @@
                   </g>
                 {/if}
               {:else}
-                <text x={8} y={cy + 4} class="lbl undated">{it.title} — sem data</text>
+                <text x={8} y={cy + 4} class="lbl undated">{it.title} — {tp.roadmap.noDate}</text>
               {/if}
             {/each}
             <!-- today -->
             {#if today !== null}
               {@const tx = scale.x(today) + scale.pxPerDay / 2}
               <line x1={tx} x2={tx} y1={HEAD - 4} y2={height} class="today" />
-              <text x={tx + 4} y={height - 4} class="today-t">hoje</text>
+              <text x={tx + 4} y={height - 4} class="today-t">{tp.roadmap.todayLower}</text>
             {/if}
           </svg>
         </div>
@@ -437,12 +439,12 @@
       <!-- Phone width: a dated list (the same items, no dragging). -->
       <div class="rm-list">
         {#if sprintBands.length}
-          <h3>Sprints</h3>
+          <h3>{tp.roadmap.sprints}</h3>
           <ul>
             {#each sprintBands as b (b.path)}
               <li>
                 <button type="button" onclick={() => open(b.path)} class:current={b.current}>
-                  <span class="rl-t">{b.name}{b.current ? ' · atual' : ''}</span>
+                  <span class="rl-t">{b.name}{b.current ? ' ' + tp.roadmap.current : ''}</span>
                   <span class="rl-d">{shortDate(isoOf(b.start))} → {shortDate(isoOf(b.end))}</span>
                 </button>
               </li>
@@ -450,7 +452,7 @@
           </ul>
         {/if}
         {#if rows.some((r) => r.kind === 'milestone')}
-          <h3>Marcos</h3>
+          <h3>{tp.roadmap.milestones}</h3>
           <ul>
             {#each rows.filter((r) => r.kind === 'milestone') as it (it.path)}
               <li>
@@ -464,7 +466,7 @@
           </ul>
         {/if}
         {#if rows.some((r) => r.kind === 'epic')}
-          <h3>Épicos</h3>
+          <h3>{tp.roadmap.epics}</h3>
           <ul>
             {#each rows.filter((r) => r.kind === 'epic') as it (it.path)}
               <li>
@@ -480,15 +482,15 @@
       </div>
     {/if}
   {:else if !error}
-    <p class="rm-empty">Carregando…</p>
+    <p class="rm-empty">{tp.roadmap.loading}</p>
   {/if}
 
   {#if tip}
     {@const it = tip.it}
     <div class="rm-tip" style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
       <strong>{it.title}</strong>
-      <span>{it.kind === 'milestone' ? 'Marco' : 'Épico'} · {dateRange(it)}</span>
-      <span>{it.percent}% · {(it.src as { done?: number }).done ?? 0}/{(it.src as { issues?: number }).issues ?? 0} issues · <b style:color={stateTone(it.state)}>{stateLabel(it.state)}</b></span>
+      <span>{it.kind === 'milestone' ? tp.roadmap.milestone : tp.roadmap.epic} · {dateRange(it)}</span>
+      <span>{it.percent}% · {fmt(tp.roadmap.tipIssues, { done: (it.src as { done?: number }).done ?? 0, total: (it.src as { issues?: number }).issues ?? 0 })} · <b style:color={stateTone(it.state)}>{stateLabel(it.state)}</b></span>
     </div>
   {/if}
 </section>

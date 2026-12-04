@@ -14,6 +14,8 @@
   import { todayLocal } from '../../lib/dates/when.ts';
   import { rowNav } from '../../lib/projects/rownav.ts';
   import Meter from './Meter.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -58,7 +60,7 @@
     loading = true;
     const id = noteIDOf(p);
     if (!id) {
-      error = 'Este projeto não tem backlog.md.';
+      error = tp.backlog.noBacklog;
       loading = false;
       return;
     }
@@ -71,7 +73,7 @@
       const keys = new Set(cards.map((c) => c.key));
       selected = new Set([...selected].filter((k) => keys.has(k)));
     } catch (e) {
-      if (!signal.aborted) error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler o backlog.';
+      if (!signal.aborted) error = e instanceof ProjectOpError ? e.message : tp.backlog.readFailed;
     } finally {
       loading = false;
     }
@@ -124,7 +126,7 @@
       if (next) {
         target = next.path;
         void doPlan();
-      } else onflash('Nenhum sprint aberto para planejar.', 'warn');
+      } else onflash(tp.backlog.noOpenSprint, 'warn');
     } else if (e.key === 'a' && !readOnly) {
       e.preventDefault();
       oncreate?.('issue');
@@ -152,11 +154,11 @@
     busy = true;
     try {
       await planSprint(store.vaultID, sprintPlanArgs(cards, selected, target, backlogPath), (cs) => store.wrote(cs));
-      onflash(`${picked.length} cart${picked.length > 1 ? 'ões' : 'ão'} planejado${picked.length > 1 ? 's' : ''} em ${sprintName(target)}.`);
+      onflash(plural(tp.backlog.planned, picked.length, { sprint: sprintName(target) }));
       selected = new Set();
       await store.changed();
     } catch (e) {
-      onflash(e instanceof ProjectOpError ? e.message : 'Não foi possível planejar o sprint.', 'warn');
+      onflash(e instanceof ProjectOpError ? e.message : tp.backlog.planFailed, 'warn');
     } finally {
       busy = false;
     }
@@ -165,48 +167,48 @@
 
 <section class="bl" use:rowNav data-testid="project-backlog" data-plan={planning}>
   <header class="bl-head">
-    <h3>Backlog</h3>
-    <span class="bl-count">{cards.length} cartões · {fmtEst(sumEst(cards))} pontos</span>
+    <h3>{tp.backlog.title}</h3>
+    <span class="bl-count">{fmt(tp.backlog.count, { cards: cards.length, points: fmtEst(sumEst(cards)) })}</span>
     <span class="bl-spacer"></span>
     {#if !readOnly}
-      <button type="button" class="ui-btn sm" class:primary={!planning} aria-pressed={planning} onclick={() => { planning = !planning; selected = new Set(); }} data-testid="backlog-plan-toggle">{planning ? 'Sair do planejamento' : 'Planejar sprint'}</button>
-      <button type="button" class="ui-btn ghost sm" onclick={() => oncreate?.('issue')}>Nova issue</button>
+      <button type="button" class="ui-btn sm" class:primary={!planning} aria-pressed={planning} onclick={() => { planning = !planning; selected = new Set(); }} data-testid="backlog-plan-toggle">{planning ? tp.backlog.exitPlan : tp.backlog.plan}</button>
+      <button type="button" class="ui-btn ghost sm" onclick={() => oncreate?.('issue')}>{tp.backlog.newIssue}</button>
     {/if}
-    <button type="button" class="ui-btn ghost sm" onclick={(e) => open(backlogPath, e.metaKey || e.ctrlKey)}>Abrir quadro</button>
+    <button type="button" class="ui-btn ghost sm" onclick={(e) => open(backlogPath, e.metaKey || e.ctrlKey)}>{tp.backlog.openBoard}</button>
   </header>
 
   {#if planning}
     <div class="bl-plan" data-testid="backlog-plan-bar">
       {#if sprints.length}
         <label class="bl-target">
-          <span>Sprint</span>
+          <span>{tp.backlog.sprint}</span>
           <select bind:value={target} data-testid="backlog-plan-target">
             {#each sprints as s (s.path)}
-              <option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === store.status?.current ? ' (atual)' : ''}</option>
+              <option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === store.status?.current ? ' ' + tp.backlog.current : ''}</option>
             {/each}
           </select>
         </label>
         <div class="bl-meter">
-          <Meter used={targetUsed} adding={pickedEst} capacity={targetData?.capacity ?? null} label={`${picked.length} selecionado${picked.length === 1 ? '' : 's'} · +${fmtEst(pickedEst)} pontos`} testid="capacity-meter" />
+          <Meter used={targetUsed} adding={pickedEst} capacity={targetData?.capacity ?? null} label={plural(tp.backlog.selected, picked.length, { points: fmtEst(pickedEst) })} testid="capacity-meter" />
         </div>
-        <button type="button" class="ui-btn sm primary" disabled={!picked.length || busy} onclick={doPlan} data-testid="backlog-plan-run">Planejar {picked.length ? `(${picked.length})` : ''}</button>
+        <button type="button" class="ui-btn sm primary" disabled={!picked.length || busy} onclick={doPlan} data-testid="backlog-plan-run">{tp.backlog.planRun} {picked.length ? `(${picked.length})` : ''}</button>
       {:else}
-        <p class="bl-hint">Nenhum sprint aberto.</p>
-        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Novo sprint</button>
+        <p class="bl-hint">{tp.backlog.noOpen}</p>
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>{tp.backlog.newSprint}</button>
       {/if}
-      <span class="bl-keys">x marca · p planeja · j/k move</span>
+      <span class="bl-keys">{tp.backlog.keys}</span>
     </div>
   {/if}
 
   {#if error}<p class="bl-err" role="alert">{error}</p>{/if}
-  {#if loading && !cards.length}<p class="bl-hint">Carregando…</p>{/if}
+  {#if loading && !cards.length}<p class="bl-hint">{tp.backlog.loading}</p>{/if}
 
   <div class="bl-lanes">
     {#each lanes as lane (lane)}
       {@const lc = cards.filter((c) => c.lane === lane)}
       <div class="bl-lane">
         <h4><span>{lane}</span><span class="bl-lane-n">{lc.length} · {fmtEst(sumEst(lc))}</span></h4>
-        {#if !lc.length}<p class="bl-hint">Vazio</p>{/if}
+        {#if !lc.length}<p class="bl-hint">{tp.backlog.empty}</p>{/if}
         <ul>
           {#each lc as c (c.key)}
             <li>
@@ -232,7 +234,7 @@
                 {#if planning}<span class="bl-check" aria-hidden="true">{selected.has(c.key) ? '✓' : ''}</span>{/if}
                 <span class="bl-title">{c.title}</span>
                 {#if c.issue?.assignee}<span class="bl-who">@{c.issue.assignee}</span>{/if}
-                <span class="bl-est" class:guess={!c.estKnown} title={c.estKnown ? 'Estimativa' : 'Sem estimativa: conta 1'}>{fmtEst(c.est)}</span>
+                <span class="bl-est" class:guess={!c.estKnown} title={c.estKnown ? tp.backlog.estimate : tp.backlog.noEstimate}>{fmtEst(c.est)}</span>
               </button>
             </li>
           {/each}

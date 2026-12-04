@@ -27,6 +27,8 @@
   import IssuesView from './IssuesView.svelte';
   import ReportsView from './ReportsView.svelte';
   import CreateDialog from './CreateDialog.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -110,7 +112,7 @@
 
   function openPath(path: string | null | undefined, split = false): void {
     const id = path ? paneNotes().find((n) => n.path === path)?.id : null;
-    if (!id) return flash('Nota não encontrada neste livro.', 'warn');
+    if (!id) return flash(tp.pane.noteNotFound, 'warn');
     if (p.opennote) p.opennote(id, split);
     else p.openLink('/' + path!, split ? 'vsplit' : 'current');
   }
@@ -162,13 +164,13 @@
     return itemOf(document.activeElement) ?? itemOf(root?.querySelector('[data-item][data-cur="true"]'));
   }
   async function verb(v: 'toggle' | 'archive' | 'repeat', it: ProjectItem | null): Promise<void> {
-    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (readOnly) return flash(tp.pane.readOnly, 'warn');
     if (v === 'repeat') {
       const err = await actions.repeat(it, tab);
       if (err) flash(err, 'warn');
       return;
     }
-    if (!it) return flash('Nenhum item sob o cursor.', 'warn');
+    if (!it) return flash(tp.pane.noItem, 'warn');
     const err = await actions.run(v, it);
     if (err) flash(err, 'warn');
   }
@@ -208,9 +210,9 @@
       case 'd':
         e.preventDefault();
         if (!d) dPending = true;
-        else if (readOnly) flash('Somente leitura.', 'warn');
+        else if (readOnly) flash(tp.pane.readOnly, 'warn');
         else confirm = current();
-        if (d && !confirm && !readOnly) flash('Nenhum item sob o cursor.', 'warn');
+        if (d && !confirm && !readOnly) flash(tp.pane.noItem, 'warn');
         return;
       case 'u':
         e.preventDefault();
@@ -242,7 +244,7 @@
         if (c.plan) planOnce = true;
         return true;
       case 'issue':
-        if (readOnly) return flash('Somente leitura.', 'warn'), true;
+        if (readOnly) return flash(tp.pane.readOnly, 'warn'), true;
         creating = 'issue';
         return true;
       case 'sprint-new':
@@ -264,23 +266,23 @@
     }
   }
 
-  const legend = $derived({ mode: 'projeto', items: tabKeys(tab), ex });
-  const name = $derived(store.current ? `${store.current.key ? store.current.key + ' · ' : ''}${store.current.title ?? store.dir}` : (p.title ?? 'Projeto'));
+  const legend = $derived({ mode: tp.pane.legendMode, items: tabKeys(tab), ex });
+  const name = $derived(store.current ? `${store.current.key ? store.current.key + ' · ' : ''}${store.current.title ?? store.dir}` : (p.title ?? tp.pane.project));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="pv" data-space-leader onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }} bind:this={root} tabindex="-1" onkeydown={onkey} onkeydowncapture={oncapture} onfocus={(e) => { if (e.target === root) focusTab(); }} use:legendWhileFocused={legend} aria-label="Projeto {name}" data-testid="project-view">
+<section class="pv" data-space-leader onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }} bind:this={root} tabindex="-1" onkeydown={onkey} onkeydowncapture={oncapture} onfocus={(e) => { if (e.target === root) focusTab(); }} use:legendWhileFocused={legend} aria-label={fmt(tp.pane.aria, { name })} data-testid="project-view">
   <header class="pv-bar">
     <span class="pv-name" title={p.notePath}>{name}</span>
-    <div class="ui-seg pv-tabs" role="tablist" aria-label="Visões do projeto">
+    <div class="ui-seg pv-tabs" role="tablist" aria-label={tp.pane.views}>
       {#each PROJECT_TABS as v, i (v.id)}
-        <button type="button" role="tab" aria-selected={tab === v.id} class:active={tab === v.id} onclick={() => setTab(v.id)} title={`${v.label} (${i + 1} · Space P ${v.key})`} data-testid={`project-tab-${v.id}`}>
+        <button type="button" role="tab" aria-selected={tab === v.id} class:active={tab === v.id} onclick={() => setTab(v.id)} title={fmt(tp.pane.tabTitle, { label: v.label, n: i + 1, key: v.key })} data-testid={`project-tab-${v.id}`}>
           <span class="pv-n" aria-hidden="true">{i + 1}</span>{v.label}
         </button>
       {/each}
     </div>
     <span class="pv-spacer"></span>
-    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title="A nota em markdown (Nota)">Nota</button>{/if}
+    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={tp.pane.noteTitle}>{tp.pane.note}</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
   <div class="pv-body">
@@ -307,17 +309,17 @@
       {/key}
     {/if}
     {#if confirm}
-      <div class="pv-confirm" role="alertdialog" aria-label="Arquivar?" data-testid="project-confirm">
-        Arquivar <strong>{confirm.label}</strong>? <kbd>y</kbd> / <kbd>n</kbd>
+      <div class="pv-confirm" role="alertdialog" aria-label={tp.pane.archiveQ} data-testid="project-confirm">
+        {tp.pane.archive} <strong>{confirm.label}</strong>? <kbd>y</kbd> / <kbd>n</kbd>
       </div>
     {/if}
     {#if help}
       <div class="pv-help" role="note" data-testid="project-help">
-        <h4>{PROJECT_TABS[tabIndex(tab)].label} — teclas</h4>
+        <h4>{fmt(tp.pane.keysTitle, { tab: PROJECT_TABS[tabIndex(tab)].label })}</h4>
         <dl>
           {#each tabKeys(tab) as k (k.keys)}<dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd>{/each}
         </dl>
-        <p class="pv-help-foot">? fecha · Esc</p>
+        <p class="pv-help-foot">{tp.pane.helpFoot}</p>
       </div>
     {/if}
   </div>
@@ -332,7 +334,7 @@
       oncreated={(path) => {
         creating = null;
         void store.changed();
-        if (path) flash('Criado: ' + path);
+        if (path) flash(fmt(tp.pane.created, { path }));
         void tick().then(focusTab);
       }}
       onflash={flash}

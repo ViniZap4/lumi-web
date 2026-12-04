@@ -7,6 +7,7 @@
 
 import { notes } from '../notes.svelte.ts';
 import { listProjects, projectStatus, ProjectOpError, type ProjectStatus, type ProjectSummary } from './api.ts';
+import t from '../i18n/catalog/projects.ts';
 
 const LAST_KEY = 'lumi.v2.project.last';
 
@@ -93,7 +94,7 @@ export class ProjectStore {
       const pick = [want, projectOfNote(this.projects, notes.selected?.path), readLast(this.vaultID)].find(has) ?? this.projects[0]?.path ?? null;
       await this.select(pick);
     } catch (e) {
-      this.error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler os projetos.';
+      this.error = e instanceof ProjectOpError ? e.message : t.lib.readProjects;
     } finally {
       this.loading = false;
     }
@@ -119,7 +120,7 @@ export class ProjectStore {
       this.error = null;
     } catch (e) {
       if (ctl.signal.aborted) return;
-      this.error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler o projeto.';
+      this.error = e instanceof ProjectOpError ? e.message : t.lib.readProject;
     }
   }
 

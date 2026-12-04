@@ -13,6 +13,8 @@
   import type { Issue } from '../../lib/projects/api.ts';
   import { issueKey } from '../../lib/projects/board-issues.ts';
   import IssueProps from './IssueProps.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -67,14 +69,14 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="icd" data-space-leader bind:this={root} role="dialog" aria-label="Issue {key ?? ''}" tabindex="-1" onkeydown={onkey} data-testid="issue-card-detail">
+<div class="icd" data-space-leader bind:this={root} role="dialog" aria-label={fmt(tp.issue.aria, { key: key ?? '' })} tabindex="-1" onkeydown={onkey} data-testid="issue-card-detail">
   <header class="icd-head">
     {#if key}<span class="icd-key">{key}</span>{/if}
     <span class="icd-lane">{lane}</span>
     <span class="icd-spacer"></span>
-    <button type="button" class="ui-btn ghost sm" onclick={() => onopen(true, null)} title="Abrir ao lado (o)">ao lado</button>
-    <button type="button" class="ui-btn sm" onclick={() => onopen(false, titleEl)} title="Abrir a nota (O · ⇧⏎)">abrir nota</button>
-    <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
+    <button type="button" class="ui-btn ghost sm" onclick={() => onopen(true, null)} title={tp.issue.besideKey}>{tp.issue.beside}</button>
+    <button type="button" class="ui-btn sm" onclick={() => onopen(false, titleEl)} title={tp.issue.openNoteKey}>{tp.issue.openNote}</button>
+    <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label={tp.issue.close} title={tp.issue.closeKey}>✕</button>
   </header>
   <h3 class="icd-title" bind:this={titleEl} data-morph="1">{String(fm.title ?? issue.title)}</h3>
   {#if noteID}
@@ -82,7 +84,7 @@
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="icd-body rendered lumi-prose compact" onclick={bodyClick}>{@html html}</div>
-  <p class="icd-keys">j/k campo · e edita · o ao lado · ⏎ abre a nota · Esc fecha</p>
+  <p class="icd-keys">{tp.issue.keys}</p>
 </div>
 
 <style>

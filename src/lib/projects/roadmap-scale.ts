@@ -4,6 +4,9 @@
 // (components/projects/RoadmapView.svelte) only draws.
 
 import type { EpicView, MilestoneView, Roadmap, SprintRow } from './api.ts';
+import tp from '../i18n/catalog/projects.ts';
+import tc from '../i18n/catalog/common.ts';
+import { fmt } from '../i18n/core.svelte.ts';
 
 export type Zoom = 'weeks' | 'months';
 
@@ -86,17 +89,17 @@ export interface Tick {
   major: boolean;
 }
 
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 /** Axis ticks: every Monday (weeks) or every 1st (months). */
 export function ticks(s: Scale): Tick[] {
   const out: Tick[] = [];
+  const MONTHS = tc.date.monthsShort;
   for (let d = s.from; d <= s.to; d++) {
     const dt = new Date(d * MS_DAY);
     const dom = dt.getUTCDate();
     const mon = dt.getUTCDay() === 1;
     if (s.zoom === 'weeks' && mon) {
-      out.push({ day: d, x: s.x(d), label: `${dom} ${MONTHS[dt.getUTCMonth()]}`, major: dom <= 7 });
+      out.push({ day: d, x: s.x(d), label: fmt(tc.date.dayMonth, { d: dom, month: MONTHS[dt.getUTCMonth()] }), major: dom <= 7 });
     } else if (s.zoom === 'months' && dom === 1) {
       out.push({ day: d, x: s.x(d), label: dt.getUTCMonth() === 0 ? `${MONTHS[0]} ${dt.getUTCFullYear()}` : MONTHS[dt.getUTCMonth()], major: true });
     }
@@ -218,15 +221,15 @@ export function colorCSS(c: string | undefined, fallback = 'var(--accent)'): str
   return TONES[c] ?? fallback;
 }
 
-/** pt-BR label of a computed state. */
+/** Label of a computed state (active locale). */
 export function stateLabel(s: string): string {
-  return s === 'atrasado' ? 'Atrasado' : s === 'concluído' ? 'Concluído' : 'Aberto';
+  return s === 'atrasado' ? tp.state.late : s === 'concluído' ? tp.state.done : tp.state.open;
 }
 
-/** Short pt-BR date (`3 dez`). */
+/** Short date (`3 dez`, en `Dec 3`). */
 export function shortDate(iso: string | undefined | null): string {
   const d = dayOf(iso);
   if (d === null) return '';
   const dt = new Date(d * MS_DAY);
-  return `${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
+  return fmt(tc.date.dayMonth, { d: dt.getUTCDate(), month: tc.date.monthsShort[dt.getUTCMonth()] });
 }

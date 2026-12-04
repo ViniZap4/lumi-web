@@ -16,6 +16,8 @@
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
   import { issueKeyOf, projectOfIssue } from '../../lib/projects/issue-fields.ts';
   import IssueProps from './IssueProps.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -63,9 +65,9 @@
     const id = project ? paneNotes().find((n) => n.path === project)?.id : null;
     if (id) p.opennote?.(id, false);
   }
-  const legend = { mode: 'issue', items: [
-    { keys: 'j k', label: 'campos' }, { keys: 'e ⏎', label: 'editar' }, { keys: 'gp', label: 'projeto' }, { keys: 'i', label: 'markdown' },
-  ] };
+  const legend = $derived({ mode: 'issue', items: [
+    { keys: 'j k', label: tp.issue.fields }, { keys: 'e ⏎', label: tp.issue.edit }, { keys: 'gp', label: tp.issue.project }, { keys: 'i', label: tp.issue.markdown },
+  ] });
   function bodyClick(e: MouseEvent): void {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
     if (!a) return;
@@ -75,17 +77,17 @@
   const projectName = $derived.by(() => {
     if (!project) return null;
     const t = paneNotes().find((n) => n.path === project)?.title;
-    return t && t !== 'project' ? t : (project.replace(/\/?project\.md$/, '').split('/').pop() ?? 'Projeto');
+    return t && t !== 'project' ? t : (project.replace(/\/?project\.md$/, '').split('/').pop() ?? tp.issue.projectFallback);
   });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-<section class="ip" data-space-leader onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }} bind:this={root} tabindex="0" onkeydown={onkey} use:legendWhileFocused={legend} aria-label="Issue {key ?? ''} {title}" data-testid="issue-view">
+<section class="ip" data-space-leader onkeyupcapture={(e) => { if (e.key === ' ' && (e.target as HTMLElement).matches('button, [role="button"]')) e.preventDefault(); }} bind:this={root} tabindex="0" onkeydown={onkey} use:legendWhileFocused={legend} aria-label={`${fmt(tp.issue.aria, { key: key ?? '' })} ${title}`} data-testid="issue-view">
   <header class="ip-bar">
-    {#if projectName}<button type="button" class="ip-crumb" onclick={openProject} title="Abrir projeto (gp)">{projectName}</button><span class="ip-sep">›</span>{/if}
+    {#if projectName}<button type="button" class="ip-crumb" onclick={openProject} title={tp.issue.openProjectKey}>{projectName}</button><span class="ip-sep">›</span>{/if}
     {#if key}<span class="ip-key">{key}</span>{/if}
     <span class="ip-spacer"></span>
-    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title="Editar o markdown (i)">Nota</button>{/if}
+    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={tp.issue.editMarkdown}>{tp.issue.note}</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
   <div class="ip-scroll">

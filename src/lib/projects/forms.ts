@@ -3,6 +3,8 @@
 // checked first so the dialog can say what is wrong in pt-BR before a
 // round trip (the executor stays the authority). Pure.
 
+import tp from '../i18n/catalog/projects.ts';
+
 export type CreateKind = 'project' | 'sprint' | 'milestone' | 'epic' | 'issue';
 
 export interface CreateForm {
@@ -65,41 +67,41 @@ function num(s: string | undefined): number | undefined | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/** Field → pt-BR error; empty = valid. */
+/** Field → error (active locale); empty = valid. */
 export function validate(kind: CreateKind, f: CreateForm): Record<string, string> {
   const e: Record<string, string> = {};
   const date = (k: keyof CreateForm) => {
     const v = t(f[k]);
-    if (v && !ISO.test(v)) e[k] = 'Use uma data AAAA-MM-DD.';
+    if (v && !ISO.test(v)) e[k] = tp.form.date;
   };
   switch (kind) {
     case 'project':
-      if (!t(f.name)) e.name = 'Dê um nome ao projeto.';
-      if (!PROJECT_KEY.test(t(f.key))) e.key = 'Chave de 2 a 10 maiúsculas ou dígitos, começando por letra (ex.: APP).';
-      if (!t(f.path)) e.path = 'Escolha a pasta do projeto.';
-      else if (BAD_PATH.test(t(f.path))) e.path = 'Pasta inválida.';
-      if (f.cadence && !(CADENCES as readonly string[]).includes(f.cadence)) e.cadence = 'Cadência de 1 a 4 semanas.';
+      if (!t(f.name)) e.name = tp.form.projectName;
+      if (!PROJECT_KEY.test(t(f.key))) e.key = tp.form.projectKey;
+      if (!t(f.path)) e.path = tp.form.projectPath;
+      else if (BAD_PATH.test(t(f.path))) e.path = tp.form.badPath;
+      if (f.cadence && !(CADENCES as readonly string[]).includes(f.cadence)) e.cadence = tp.form.cadence;
       break;
     case 'sprint':
       date('start');
       date('end');
-      if (!e.start && !e.end && t(f.start) && t(f.end) && t(f.end) < t(f.start)) e.end = 'O fim vem depois do início.';
-      if (num(f.capacity) === null) e.capacity = 'Capacidade é um número.';
+      if (!e.start && !e.end && t(f.start) && t(f.end) && t(f.end) < t(f.start)) e.end = tp.form.endAfterStart;
+      if (num(f.capacity) === null) e.capacity = tp.form.capacity;
       break;
     case 'milestone':
-      if (!t(f.name)) e.name = 'Dê um nome ao marco.';
+      if (!t(f.name)) e.name = tp.form.milestoneName;
       date('due');
       break;
     case 'epic':
-      if (!t(f.name)) e.name = 'Dê um nome ao épico.';
+      if (!t(f.name)) e.name = tp.form.epicName;
       date('start');
       date('target');
-      if (!e.start && !e.target && t(f.start) && t(f.target) && t(f.target) < t(f.start)) e.target = 'O alvo vem depois do início.';
-      if (t(f.color) && !COLOR.test(t(f.color))) e.color = 'Cor #rrggbb, 1–6 ou um tom.';
+      if (!e.start && !e.target && t(f.start) && t(f.target) && t(f.target) < t(f.start)) e.target = tp.form.targetAfterStart;
+      if (t(f.color) && !COLOR.test(t(f.color))) e.color = tp.form.color;
       break;
     case 'issue':
-      if (!t(f.title)) e.title = 'Dê um título à issue.';
-      if (num(f.est) === null) e.est = 'Estimativa é um número.';
+      if (!t(f.title)) e.title = tp.form.issueTitle;
+      if (num(f.est) === null) e.est = tp.form.estNumber;
       date('due');
       break;
   }

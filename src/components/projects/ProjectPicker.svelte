@@ -2,6 +2,8 @@
   // Several projects in the book and none current: a quick picker
   // (j/k or ↑/↓, Enter opens, Esc cancels, 1–9 jump).
   import { onMount } from 'svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     projects: { path: string; title: string; key?: string }[];
@@ -36,8 +38,8 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="pp-scrim" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="pp" role="listbox" aria-label="Escolha o projeto" tabindex="-1" bind:this={box} onkeydown={onkey} data-testid="project-picker">
-    <header>Projeto <span>j/k · ⏎ · Esc</span></header>
+  <div class="pp" role="listbox" aria-label={tp.pick.aria} tabindex="-1" bind:this={box} onkeydown={onkey} data-testid="project-picker">
+    <header>{tp.pick.title} <span>j/k · ⏎ · Esc</span></header>
     {#each projects as p, n (p.path)}
       <button type="button" role="option" aria-selected={n === i} class:sel={n === i} onclick={() => onpick(p.path)} onpointerenter={() => (i = n)}>
         <span class="n">{n + 1}</span>

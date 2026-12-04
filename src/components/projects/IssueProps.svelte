@@ -12,6 +12,8 @@
   import { ISSUE_FIELDS, fieldText, parseFieldInput, projectOfIssue, type IssueFieldDef } from '../../lib/projects/issue-fields.ts';
   import { setIssueField } from '../../lib/projects/issue-ops.ts';
   import { listIssues, type Issue } from '../../lib/projects/api.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -78,7 +80,7 @@
     (box?.closest<HTMLElement>('[tabindex]') ?? box)?.focus({ preventScroll: true });
   }
   function startEdit(i: number): void {
-    if (readOnly) return void toasts.push('Somente leitura.', 'warn');
+    if (readOnly) return void toasts.push(tp.issue.readOnly, 'warn');
     const f = ISSUE_FIELDS[i];
     if (!f || f.readonly) return;
     cur = i;
@@ -154,7 +156,7 @@
             {:else if f.kind === 'list'}{#each v.split(', ') as l (l)}<span class="pill lb">{l}</span>{/each}
             {:else if f.kind === 'person'}<span class="who"><span class="av" aria-hidden="true">{v.replace(/^@/, '').slice(0, 1).toUpperCase()}</span>{v.replace(/^@/, '')}</span>
             {:else}<span class="val">{v.replace(/^\[([^\]]+)\]\([^)]*\)$/, '$1').replace(/^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/, (_m, a, b) => b ?? a)}</span>{/if}
-          {:else}<span class="empty">{f.readonly ? '—' : 'vazio'}</span>{/if}
+          {:else}<span class="empty">{f.readonly ? '—' : tp.issue.empty}</span>{/if}
         {/if}
       </dd>
     </div>

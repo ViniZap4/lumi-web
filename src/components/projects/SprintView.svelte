@@ -15,6 +15,9 @@
   import { rowNav } from '../../lib/projects/rownav.ts';
   import BurndownChart from './BurndownChart.svelte';
   import Meter from './Meter.svelte';
+  import t from '../../lib/i18n/catalog/projects.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -54,10 +57,10 @@
         const d = await loadSprint(store.vaultID, p, issues, ctl.signal);
         if (!ctl.signal.aborted) {
           data = d;
-          error = d ? null : 'Sprint não encontrado neste livro.';
+          error = d ? null : t.sprint.notFound;
         }
       } catch (e) {
-        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler o sprint.';
+        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : t.sprint.readFailed;
       }
     });
     return () => ctl.abort();
@@ -82,15 +85,15 @@
     try {
       const args: { sprint: string; carry: 'backlog' | 'next'; next?: string; backlog?: string } = { sprint: chosen, carry };
       if (carry === 'next') {
-        if (!nextPath) throw new ProjectOpError('invalid_args', 'Escolha o próximo sprint.');
+        if (!nextPath) throw new ProjectOpError('invalid_args', t.sprint.chooseNext);
         args.next = nextPath;
       } else args.backlog = (store.dir ? store.dir + '/' : '') + 'backlog.md';
       const r = await closeSprint(store.vaultID, args, (cs) => store.wrote(cs));
-      onflash(r.already_closed ? 'Este sprint já estava fechado.' : `Sprint fechado · ${r.carried} cart${r.carried === 1 ? 'ão levado' : 'ões levados'} para ${carry === 'next' ? sprintName(r.to) : 'o backlog'}.`);
+      onflash(r.already_closed ? t.sprint.alreadyClosed : carry === 'next' ? plural(t.sprint.closedNext, r.carried, { to: sprintName(r.to) }) : plural(t.sprint.closedBacklog, r.carried));
       closing = false;
       await store.changed();
     } catch (e) {
-      onflash(e instanceof ProjectOpError ? e.message : 'Não foi possível fechar o sprint.', 'warn');
+      onflash(e instanceof ProjectOpError ? e.message : t.sprint.closeFailed, 'warn');
     } finally {
       busy = false;
     }
@@ -100,38 +103,38 @@
 <section class="sv" use:rowNav data-testid="project-sprint">
   {#if !all.length}
     <div class="sv-empty">
-      <p>Nenhum sprint neste projeto.</p>
-      {#if !readOnly}<button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('sprint')}>Novo sprint</button>{/if}
+      <p>{t.sprint.none}</p>
+      {#if !readOnly}<button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('sprint')}>{t.sprint.newSprint}</button>{/if}
     </div>
   {:else}
     <header class="sv-head">
       <select class="sv-pick" bind:value={chosen} aria-label="Sprint" data-testid="sprint-select">
         {#each [...all].reverse() as s (s.path)}
-          <option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === store.status?.current ? ' · atual' : s.status === 'closed' ? ' · fechado' : ''}</option>
+          <option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === store.status?.current ? ' ' + t.sprint.current : s.status === 'closed' ? ' ' + t.sprint.closedTag : ''}</option>
         {/each}
       </select>
-      {#if data?.goal}<span class="sv-goal" title="Objetivo">{data.goal}</span>{/if}
+      {#if data?.goal}<span class="sv-goal" title={t.sprint.goal}>{data.goal}</span>{/if}
       <span class="sv-spacer"></span>
       {#if !readOnly}
-        <button type="button" class="ui-btn ghost sm" onclick={() => oncreate?.('sprint')}>Novo sprint</button>
-        {#if !isClosed}<button type="button" class="ui-btn sm" onclick={() => (closing = !closing)} aria-expanded={closing} data-testid="sprint-close-toggle">Fechar sprint</button>{/if}
+        <button type="button" class="ui-btn ghost sm" onclick={() => oncreate?.('sprint')}>{t.sprint.newSprint}</button>
+        {#if !isClosed}<button type="button" class="ui-btn sm" onclick={() => (closing = !closing)} aria-expanded={closing} data-testid="sprint-close-toggle">{t.sprint.close}</button>{/if}
       {/if}
-      <button type="button" class="ui-btn ghost sm" data-row onclick={(e) => open(chosen, e.metaKey || e.ctrlKey)}>Abrir quadro</button>
+      <button type="button" class="ui-btn ghost sm" data-row onclick={(e) => open(chosen, e.metaKey || e.ctrlKey)}>{t.sprint.openBoard}</button>
     </header>
 
     {#if closing && !isClosed && !readOnly}
-      <div class="sv-close" role="group" aria-label="Fechar sprint" data-testid="sprint-close">
-        <p><strong>{openCards.length}</strong> cart{openCards.length === 1 ? 'ão não concluído' : 'ões não concluídos'} ({fmtEst(sumEst(openCards))} pontos). Levar para:</p>
-        <label><input type="radio" bind:group={carry} value="backlog" /> Backlog</label>
-        <label class:off={!nextOptions.length}><input type="radio" bind:group={carry} value="next" disabled={!nextOptions.length} /> Próximo sprint</label>
+      <div class="sv-close" role="group" aria-label={t.sprint.close} data-testid="sprint-close">
+        <p><strong>{openCards.length}</strong> {plural(t.sprint.openCards, openCards.length)} {fmt(t.sprint.openPoints, { n: fmtEst(sumEst(openCards)) })}</p>
+        <label><input type="radio" bind:group={carry} value="backlog" /> {t.sprint.backlog}</label>
+        <label class:off={!nextOptions.length}><input type="radio" bind:group={carry} value="next" disabled={!nextOptions.length} /> {t.sprint.nextSprint}</label>
         {#if carry === 'next' && nextOptions.length}
-          <select bind:value={nextPath} aria-label="Próximo sprint">
+          <select bind:value={nextPath} aria-label={t.sprint.nextSprint}>
             {#each nextOptions as s (s.path)}<option value={s.path}>{s.name ?? sprintName(s.path)}</option>{/each}
           </select>
         {/if}
         <span class="sv-spacer"></span>
-        <button type="button" class="ui-btn ghost sm" onclick={() => (closing = false)}>Cancelar</button>
-        <button type="button" class="ui-btn sm primary" disabled={busy} onclick={doClose} data-testid="sprint-close-run">Fechar sprint</button>
+        <button type="button" class="ui-btn ghost sm" onclick={() => (closing = false)}>{tc.action.cancel}</button>
+        <button type="button" class="ui-btn sm primary" disabled={busy} onclick={doClose} data-testid="sprint-close-run">{t.sprint.close}</button>
       </div>
     {/if}
 
@@ -139,12 +142,12 @@
 
     {#if data}
       <div class="sv-stats">
-        <div class="sv-stat"><span class="sv-k">Datas</span><span class="sv-v">{shortDate(data.status.start)} – {shortDate(data.status.end)}</span></div>
-        <div class="sv-stat"><span class="sv-k">Restam</span><span class="sv-v">{isClosed ? 'fechado' : data.status.days_left !== undefined ? `${data.status.days_left} dias` : '–'}</span></div>
-        <div class="sv-stat"><span class="sv-k">Concluído</span><span class="sv-v"><CountUp value={doneEst} format={(n) => fmtEst(Math.round(n * 10) / 10)} /> / {fmtEst(totalEst)}</span></div>
+        <div class="sv-stat"><span class="sv-k">{t.sprint.dates}</span><span class="sv-v">{shortDate(data.status.start)} – {shortDate(data.status.end)}</span></div>
+        <div class="sv-stat"><span class="sv-k">{t.sprint.left}</span><span class="sv-v">{isClosed ? t.sprint.closed : data.status.days_left !== undefined ? plural(t.sprint.days, data.status.days_left) : '–'}</span></div>
+        <div class="sv-stat"><span class="sv-k">{t.sprint.done}</span><span class="sv-v"><CountUp value={doneEst} format={(n) => fmtEst(Math.round(n * 10) / 10)} /> / {fmtEst(totalEst)}</span></div>
         {#if health}
-          <div class="sv-stat"><span class="sv-k">Ritmo</span><span class="sv-v sv-health" data-state={health.state}><i aria-hidden="true"></i>{healthLabel(health.state)}</span></div>
-          {#if health.scope_added > 0}<div class="sv-stat"><span class="sv-k">Escopo adicionado</span><span class="sv-v">+{fmtEst(health.scope_added)}</span></div>{/if}
+          <div class="sv-stat"><span class="sv-k">{t.sprint.pace}</span><span class="sv-v sv-health" data-state={health.state}><i aria-hidden="true"></i>{healthLabel(health.state)}</span></div>
+          {#if health.scope_added > 0}<div class="sv-stat"><span class="sv-k">{t.sprint.scopeAdded}</span><span class="sv-v">+{fmtEst(health.scope_added)}</span></div>{/if}
         {/if}
       </div>
       <div class="sv-grid">
@@ -152,20 +155,20 @@
           <BurndownChart points={data.status.burndown ?? []} {today} label="Burndown" />
         </div>
         <div class="sv-side">
-          <Meter percent={pct} label="Progresso" />
-          <Meter used={row?.total_est ?? data.status.total_est} capacity={data.capacity} label="Capacidade" testid="sprint-capacity" />
-          <ul class="sv-lanes" aria-label="Colunas">
+          <Meter percent={pct} label={t.sprint.progress} />
+          <Meter used={row?.total_est ?? data.status.total_est} capacity={data.capacity} label={t.sprint.capacity} testid="sprint-capacity" />
+          <ul class="sv-lanes" aria-label={t.sprint.lanes}>
             {#each data.status.lanes as l (l.title)}
               <li class:complete={l.complete}>
-                <span class="sv-lane">{#if l.complete}<span class="sv-ok" aria-label="coluna de concluídos">✓</span> {/if}{l.title}</span>
-                <span class="sv-lane-n">{l.cards} · {fmtEst(l.est)} pt</span>
+                <span class="sv-lane">{#if l.complete}<span class="sv-ok" aria-label={t.sprint.doneLane}>✓</span> {/if}{l.title}</span>
+                <span class="sv-lane-n">{fmt(t.sprint.lanePoints, { cards: l.cards, est: fmtEst(l.est) })}</span>
               </li>
             {/each}
           </ul>
         </div>
       </div>
       <div class="sv-cards">
-        <h4>Cartões</h4>
+        <h4>{t.sprint.cards}</h4>
         <ul>
           {#each data.cards as c (c.key)}
             <li>
@@ -180,7 +183,7 @@
         </ul>
       </div>
     {:else if !error}
-      <p class="sv-hint">Carregando…</p>
+      <p class="sv-hint">{t.sprint.loading}</p>
     {/if}
   {/if}
 </section>

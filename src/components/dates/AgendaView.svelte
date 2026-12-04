@@ -15,9 +15,11 @@
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { AgendaStore, defaultWindow, linkedNoteID, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
   import { VerbHistory } from '../../lib/verb-history.ts';
-  import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
+  import { sections, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
   import { inlineTitle } from '../../lib/dates/inline.ts';
   import DateIcon from '../DateIcon.svelte';
+  import t from '../../lib/i18n/catalog/dates.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import DatePicker from './DatePicker.svelte';
   import ItemMenu, { type ItemAction } from './ItemMenu.svelte';
@@ -35,12 +37,8 @@
   const statusSet = $derived(taskStatuses.set(vaultID));
 
   type Kind = 'tasks' | 'cards' | 'canvas' | 'notes';
-  const KINDS: { id: Kind; label: string }[] = [
-    { id: 'tasks', label: 'Tarefas' },
-    { id: 'cards', label: 'Cartões' },
-    { id: 'canvas', label: 'Canvas' },
-    { id: 'notes', label: 'Notas' },
-  ];
+  const KIND_IDS: Kind[] = ['tasks', 'cards', 'canvas', 'notes'];
+  const KINDS = $derived(KIND_IDS.map((id) => ({ id, label: t.kinds[id] })));
   let kinds = $state<Set<Kind>>(new Set(['tasks', 'cards', 'canvas', 'notes']));
   let tag = $state('');
   let person = $state('');
@@ -73,9 +71,10 @@
     ),
   );
   const groups = $derived.by(() => {
-    const m = new Map<SectionId, AgendaItem[]>(SECTIONS.map((s) => [s.id, []]));
+    const secs = sections();
+    const m = new Map<SectionId, AgendaItem[]>(secs.map((s) => [s.id, []]));
     for (const it of visible) m.get(sectionOf(it, store.today))!.push(it);
-    return SECTIONS.map((s) => ({ ...s, items: m.get(s.id)! }));
+    return secs.map((s) => ({ ...s, items: m.get(s.id)! }));
   });
   let collapsed = $state<Set<SectionId>>(new Set(['undated']));
   /** Rows in display order (collapsed sections hide theirs). */
@@ -93,18 +92,18 @@
   const canPromote = (it: AgendaItem) => (it.kind === 'task' || it.kind === 'card') && !!it.addr && !readOnly;
 
   async function promote(it: AgendaItem): Promise<void> {
-    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (readOnly) return onflash(t.err.readOnly, 'warn');
     const { promoteItemWithToast } = await import('../../lib/templates/templates.ts');
     await promoteItemWithToast(vaultID, it, (id) => onopen(id, false), () => void store.load());
   }
 
   function menuActions(it: AgendaItem): ItemAction[] {
     return [
-      { id: 'open', label: 'Abrir', keys: '⏎', run: () => open(it) },
-      { id: 'split', label: 'Abrir ao lado', keys: 'v', run: () => open(it, true) },
-      ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, bookNotes()), run: () => openLinked(it) }] : []),
-      { id: 'reschedule', label: 'Reagendar…', keys: 'r', disabled: readOnly || it.kind === 'daily', run: () => openPicker(it, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null) },
-      { id: 'promote', label: 'Transformar em nota', disabled: !canPromote(it), run: () => void promote(it) },
+      { id: 'open', label: t.menu.open, keys: '⏎', run: () => open(it) },
+      { id: 'split', label: t.menu.openBeside, keys: 'v', run: () => open(it, true) },
+      ...(it.linked_note ? [{ id: 'linked', label: t.menu.openNote, disabled: !linkedNoteID(it, bookNotes()), run: () => openLinked(it) }] : []),
+      { id: 'reschedule', label: t.menu.reschedule, keys: 'r', disabled: readOnly || it.kind === 'daily', run: () => openPicker(it, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null) },
+      { id: 'promote', label: t.menu.promote, disabled: !canPromote(it), run: () => void promote(it) },
     ];
   }
 
@@ -130,7 +129,7 @@
   const history = new VerbHistory<AgendaItem>();
 
   async function toggle(it: AgendaItem): Promise<void> {
-    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (readOnly) return onflash(t.err.readOnly, 'warn');
     store.patch(it, { done: !it.done });
     const r = await toggleItem(vaultID, it, () => void store.load());
     if (!r.ok) onflash(r.error, 'warn');
@@ -140,7 +139,7 @@
 
   async function reschedule(it: AgendaItem, date: string | null): Promise<void> {
     picker = null;
-    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (readOnly) return onflash(t.err.readOnly, 'warn');
     if (date === (it.due ?? it.date ?? null)) return;
     store.patch(it, { date: date ?? undefined, due: it.due || !it.date ? (date ?? undefined) : it.due, overdue: false });
     const r = await rescheduleItem(vaultID, it, date, () => void store.load());
@@ -151,7 +150,7 @@
   }
 
   function openPicker(it: AgendaItem, anchor: HTMLElement | null): void {
-    if (readOnly) return onflash('Somente leitura.', 'warn');
+    if (readOnly) return onflash(t.err.readOnly, 'warn');
     if (it.kind === 'daily') return;
     const box = root?.getBoundingClientRect();
     const r = anchor?.getBoundingClientRect();
@@ -166,7 +165,7 @@
   function openLinked(it: AgendaItem, split = false): void {
     const id = linkedNoteID(it, bookNotes());
     if (id) onopen(id, split);
-    else onflash('Nota não encontrada.', 'warn');
+    else onflash(t.err.noteNotFound, 'warn');
   }
 
   function moveCursor(n: number): void {
@@ -246,34 +245,34 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="ag" bind:this={root} tabindex="0" onkeydown={onkey} role="region" aria-label="Agenda" data-testid="agenda-view">
-  <div class="ag-filters" role="toolbar" aria-label="Filtros">
-    <div class="ui-seg" role="group" aria-label="Tipo">
+<div class="ag" bind:this={root} tabindex="0" onkeydown={onkey} role="region" aria-label={t.agenda.label} data-testid="agenda-view">
+  <div class="ag-filters" role="toolbar" aria-label={t.agenda.filters}>
+    <div class="ui-seg" role="group" aria-label={t.agenda.kind}>
       {#each KINDS as k (k.id)}
         <button type="button" aria-pressed={kinds.has(k.id)} onclick={() => toggleKind(k.id)}>{k.label}</button>
       {/each}
     </div>
     {#if allTags.length}
-      <select class="ui-input sm" bind:value={tag} aria-label="Tag">
-        <option value="">Todas as tags</option>
-        {#each allTags as t (t)}<option value={t}>#{t}</option>{/each}
+      <select class="ui-input sm" bind:value={tag} aria-label={t.agenda.tag}>
+        <option value="">{t.agenda.allTags}</option>
+        {#each allTags as tg (tg)}<option value={tg}>#{tg}</option>{/each}
       </select>
     {/if}
     {#if allPeople.length}
-      <select class="ui-input sm" bind:value={person} aria-label="Pessoa">
-        <option value="">Todas as pessoas</option>
+      <select class="ui-input sm" bind:value={person} aria-label={t.agenda.person}>
+        <option value="">{t.agenda.allPeople}</option>
         {#each allPeople as p (p)}<option value={p}>@{p}</option>{/each}
       </select>
     {/if}
-    <label class="ag-done"><input type="checkbox" class="ui-switch" bind:checked={showDone} onchange={() => void store.load()} /> Concluídas</label>
+    <label class="ag-done"><input type="checkbox" class="ui-switch" bind:checked={showDone} onchange={() => void store.load()} /> {t.agenda.showDone}</label>
   </div>
 
   {#if store.error}
     <div class="ag-empty warn" role="alert">{store.error}</div>
   {:else if !store.items.length && store.loading}
-    <div class="ag-empty">Carregando a agenda…</div>
+    <div class="ag-empty">{t.agenda.loading}</div>
   {:else if !visible.length}
-    <div class="ag-empty">Nada com data por aqui. Use <code>📅 2026-12-10</code> numa tarefa, <code>@&#123;2026-12-10&#125;</code> num cartão ou <code>due:</code> no cabeçalho de uma nota.</div>
+    <div class="ag-empty">{t.agenda.emptyBefore} <code>📅 2026-12-10</code> {t.agenda.emptyTask} <code>@&#123;2026-12-10&#125;</code> {t.agenda.emptyCard} <code>due:</code> {t.agenda.emptyNote}</div>
   {/if}
 
   {#each groups as g (g.id)}
@@ -314,35 +313,35 @@
                     class:on={it.done}
                     role="checkbox"
                     aria-checked={it.done}
-                    aria-label={it.done ? 'Reabrir' : 'Concluir'}
+                    aria-label={it.done ? t.menu.reopen : t.menu.complete}
                     disabled={readOnly}
                     onclick={() => { cursor = i; void toggle(it); }}
                   ><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
                 {:else}
-                  <span class="ag-kind" title="Nó do canvas" aria-hidden="true">◇</span>
+                  <span class="ag-kind" title={t.agenda.canvasNode} aria-hidden="true">◇</span>
                 {/if}
                 <div class="ag-main">
-                  <span class="ag-title-row"><TaskStatusMark status={it.status} set={statusSet} /><button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button></span>
+                  <span class="ag-title-row"><TaskStatusMark status={it.status} set={statusSet} /><button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title={t.agenda.openSource}>{@html inlineTitle(it.title || t.agenda.untitled)}</button></span>
                   <div class="ag-meta">
                     {#if it.date}
-                      <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">
+                      <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title={t.agenda.rescheduleKey}>
                         <DateIcon kind={it.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} />{dayLabel(store.today, it.date) + (it.end && it.end !== it.date ? ' – ' + dayLabel(store.today, it.end) : '') + (it.time ? ' · ' + it.time : '')}
                       </button>
                     {:else}
-                      <button type="button" class="ag-chip ag-when ghost" onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Dar uma data (r)">+ data</button>
+                      <button type="button" class="ag-chip ag-when ghost" onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title={t.agenda.giveDate}>{t.agenda.addDate}</button>
                     {/if}
-                    {#if it.remind}<span class="ag-chip" title="Lembrete {it.remind}"><DateIcon kind="bell" />{it.remind.length >= 16 ? it.remind.slice(11) : '09:00'}</span>{/if}
-                    {#if it.recurrence}<span class="ag-chip ag-icon" title="Repete: {it.recurrence}" aria-label="Repete: {it.recurrence}"><DateIcon kind="repeat" /></span>{/if}
+                    {#if it.remind}<span class="ag-chip" title={fmt(t.agenda.remind, { when: it.remind })}><DateIcon kind="bell" />{it.remind.length >= 16 ? it.remind.slice(11) : '09:00'}</span>{/if}
+                    {#if it.recurrence}<span class="ag-chip ag-icon" title={fmt(t.agenda.repeats, { rule: it.recurrence })} aria-label={fmt(t.agenda.repeats, { rule: it.recurrence })}><DateIcon kind="repeat" /></span>{/if}
                     {#if it.priority}<span class="ag-chip prio prio-{it.priority}">{prioLabel(it.priority)}</span>{/if}
-                    {#each it.tags ?? [] as t (t)}<span class="ag-chip tag">#{t}</span>{/each}
+                    {#each it.tags ?? [] as tg (tg)}<span class="ag-chip tag">#{tg}</span>{/each}
                     {#each it.assignees ?? [] as p (p)}<span class="ag-chip person">@{p}</span>{/each}
-                    {#if it.linked_note}<button type="button" class="ag-chip ag-linked" onclick={(e) => { cursor = i; openLinked(it, e.metaKey || e.ctrlKey); }} title="Abrir a nota {it.linked_note}" data-testid="agenda-linked-note">↗ abrir nota</button>{/if}
+                    {#if it.linked_note}<button type="button" class="ag-chip ag-linked" onclick={(e) => { cursor = i; openLinked(it, e.metaKey || e.ctrlKey); }} title={fmt(t.agenda.openNoteNamed, { note: it.linked_note })} data-testid="agenda-linked-note">{t.agenda.openNote}</button>{/if}
                     {#if it.board}<span class="ag-chip lane">{it.board + (it.lane ? ' › ' + it.lane : '')}</span>{/if}
                     <span class="ag-crumb" title={it.note}>{crumb(it)}</span>
                   </div>
                 </div>
-                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={() => open(it, true)} aria-label="Abrir ao lado" title="Abrir ao lado (v)">⇥</button>
-                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={(e) => { cursor = i; const r = e.currentTarget.getBoundingClientRect(); openMenu(it, r.left - 180, r.bottom + 4); }} aria-label="Mais ações" title="Mais ações (m)" data-testid="agenda-item-menu">⋯</button>
+                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={() => open(it, true)} aria-label={t.agenda.openBeside} title={t.agenda.openBesideKey}>⇥</button>
+                <button type="button" class="ui-btn ghost sm icon ag-split" onclick={(e) => { cursor = i; const r = e.currentTarget.getBoundingClientRect(); openMenu(it, r.left - 180, r.bottom + 4); }} aria-label={t.agenda.more} title={t.agenda.moreKey} data-testid="agenda-item-menu">⋯</button>
               </li>
             {/each}
           </ul>
@@ -350,7 +349,7 @@
       </section>
     {/if}
   {/each}
-  {#if store.truncated}<p class="ag-empty">Mostrando os primeiros 2000 itens.</p>{/if}
+  {#if store.truncated}<p class="ag-empty">{t.agenda.truncated}</p>{/if}
 
   {#if menu}
     <ItemMenu x={menu.x} y={menu.y} actions={menuActions(menu.item)} onclose={() => { menu = null; root?.focus({ preventScroll: true }); }} />

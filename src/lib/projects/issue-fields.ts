@@ -2,6 +2,7 @@
 // show and how an edit parses into an `issue.set` value. Pure.
 
 import type { IssueField } from './api.ts';
+import tp from '../i18n/catalog/projects.ts';
 
 export type FieldKind = 'text' | 'status' | 'person' | 'number' | 'date' | 'priority' | 'list' | 'link';
 
@@ -14,19 +15,20 @@ export interface IssueFieldDef {
   placeholder?: string;
 }
 
+/** Labels and placeholders are getters: they read the active locale. */
 export const ISSUE_FIELDS: IssueFieldDef[] = [
-  { id: 'status', label: 'Status', kind: 'status' },
-  { id: 'assignee', label: 'Responsável', kind: 'person', placeholder: 'ana' },
-  { id: 'est', label: 'Estimativa', kind: 'number', placeholder: '3' },
-  { id: 'priority', label: 'Prioridade', kind: 'priority' },
-  { id: 'due', label: 'Prazo', kind: 'date' },
-  { id: 'start', label: 'Início', kind: 'date' },
-  { id: 'target', label: 'Alvo', kind: 'date' },
-  { id: 'labels', label: 'Rótulos', kind: 'list', placeholder: 'ui, sync' },
-  { id: 'epic', label: 'Épico', kind: 'link', placeholder: 'nome do épico' },
-  { id: 'milestone', label: 'Marco', kind: 'link', placeholder: 'nome do marco' },
-  { id: 'sprint', label: 'Sprint', kind: 'text', placeholder: 'S2 (vazio = backlog)' },
-  { id: 'lane', label: 'Coluna', kind: 'text', readonly: true },
+  { id: 'status', get label() { return tp.fields.status; }, kind: 'status' },
+  { id: 'assignee', get label() { return tp.fields.assignee; }, kind: 'person', get placeholder() { return tp.fieldPh.assignee; } },
+  { id: 'est', get label() { return tp.fields.est; }, kind: 'number', placeholder: '3' },
+  { id: 'priority', get label() { return tp.fields.priority; }, kind: 'priority' },
+  { id: 'due', get label() { return tp.fields.due; }, kind: 'date' },
+  { id: 'start', get label() { return tp.fields.start; }, kind: 'date' },
+  { id: 'target', get label() { return tp.fields.target; }, kind: 'date' },
+  { id: 'labels', get label() { return tp.fields.labels; }, kind: 'list', get placeholder() { return tp.fieldPh.labels; } },
+  { id: 'epic', get label() { return tp.fields.epic; }, kind: 'link', get placeholder() { return tp.fieldPh.epic; } },
+  { id: 'milestone', get label() { return tp.fields.milestone; }, kind: 'link', get placeholder() { return tp.fieldPh.milestone; } },
+  { id: 'sprint', get label() { return tp.fields.sprint; }, kind: 'text', get placeholder() { return tp.fieldPh.sprint; } },
+  { id: 'lane', get label() { return tp.fields.lane; }, kind: 'text', readonly: true },
 ];
 
 /** A frontmatter value as the header shows it (and as the editor starts). */
@@ -44,12 +46,12 @@ export function parseFieldInput(f: IssueFieldDef, raw: string): { value: unknown
   switch (f.kind) {
     case 'number': {
       const n = Number(s.replace(',', '.'));
-      return Number.isFinite(n) && n >= 0 && n <= 1000 ? { value: n } : { error: 'Estimativa: um número de 0 a 1000.' };
+      return Number.isFinite(n) && n >= 0 && n <= 1000 ? { value: n } : { error: tp.fieldErr.est };
     }
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? { value: s } : { error: 'Data: AAAA-MM-DD.' };
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? { value: s } : { error: tp.fieldErr.date };
     case 'priority':
-      return /^p[123]$/.test(s) ? { value: s } : { error: 'Prioridade: p1, p2 ou p3.' };
+      return /^p[123]$/.test(s) ? { value: s } : { error: tp.fieldErr.priority };
     case 'list':
       return { value: s.split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean) };
     case 'person':

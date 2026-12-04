@@ -23,6 +23,9 @@ import { loadNote } from '../note-content.ts';
 import type { OpCallWire } from '../ops-wire.ts';
 import type { NoteSummary } from '../types.ts';
 import type { ProjectRepeat } from './store.svelte.ts';
+import t from '../i18n/catalog/projects.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import { serverText } from '../dates/server-text.ts';
 
 export type ItemKind = 'issue' | 'card' | 'milestone' | 'epic';
 
@@ -111,21 +114,21 @@ export class ProjectActions {
   /** x / dd on an item; null = done, else the pt-BR error. */
   async run(verb: Verb, it: ProjectItem): Promise<string | null> {
     const call = planVerb(verb, it, await this.statuses(), (p) => this.list().find((n) => n.path === p)?.id ?? null);
-    if (!call) return 'Nada a fazer neste item.';
+    if (!call) return t.lib.nothingToDo;
     try {
       const r = await ops(this.vaultID, [call]);
       const bad = r.results.find((x) => !x?.ok);
-      if (bad) return bad.error?.message_pt ?? 'A operação falhou.';
+      if (bad) return serverText(bad.error?.message_pt, t.lib.opFailed);
       this.lastVerb = verb;
       this.lastTab = null;
       if (r.changeset_id) this.undoStack.push(r.changeset_id);
-      const what = verb === 'archive' ? 'arquivado' : it.done ? 'reaberto' : 'concluído';
-      offerUndo(this.vaultID, r.changeset_id, `${it.label}: ${what} (u desfaz).`, () => this.changed());
+      const what = verb === 'archive' ? t.lib.archived : it.done ? t.lib.reopened : t.lib.completed;
+      offerUndo(this.vaultID, r.changeset_id, fmt(what, { label: it.label }), () => this.changed());
       this.changed();
       return null;
     } catch (e) {
-      if (isNetworkError(e)) return 'Sem conexão: tente de novo.';
-      return e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'A operação falhou.';
+      if (isNetworkError(e)) return t.lib.offline;
+      return e instanceof ApiError ? serverText(e.body?.message_pt ?? e.message, t.lib.opFailed) : t.lib.opFailed;
     }
   }
 
@@ -141,20 +144,20 @@ export class ProjectActions {
    *  that tab only), else the last x / dd on `it`. */
   async repeat(it: ProjectItem | null, tab: string): Promise<string | null> {
     if (this.lastTab) {
-      if (this.lastTab.tab !== tab || (await this.lastTab.run()) === false) return 'Nada para repetir nesta aba.';
+      if (this.lastTab.tab !== tab || (await this.lastTab.run()) === false) return t.lib.nothingRepeatTab;
       return null;
     }
-    if (!this.lastVerb) return 'Nada para repetir.';
-    if (!it) return 'Nenhum item sob o cursor.';
+    if (!this.lastVerb) return t.lib.nothingRepeat;
+    if (!it) return t.lib.noItem;
     return this.run(this.lastVerb, it);
   }
 
   /** `u`: revert the last project change. */
   async undo(): Promise<string | null> {
     const cs = this.undoStack.pop();
-    if (!cs) return 'Nada para desfazer.';
+    if (!cs) return t.lib.nothingUndo;
     const ok = await undoChangeset(this.vaultID, cs, () => this.changed());
-    return ok ? null : 'Não foi possível desfazer.';
+    return ok ? null : t.lib.undoFailed;
   }
 
   get canUndo(): boolean {

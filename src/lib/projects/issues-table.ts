@@ -3,30 +3,31 @@
 // `issue.set`. The view (components/projects/IssuesView.svelte) draws.
 
 import type { Issue, IssueField } from './api.ts';
+import tp from '../i18n/catalog/projects.ts';
 
 export type IssueCol = 'key' | 'title' | 'status' | 'assignee' | 'est' | 'sprint' | 'epic' | 'milestone' | 'due' | 'priority' | 'labels';
 
 export const ISSUE_COLUMNS: { id: IssueCol; label: string; field?: IssueField }[] = [
-  { id: 'key', label: 'KEY' },
-  { id: 'title', label: 'Título', field: 'title' },
-  { id: 'status', label: 'Status', field: 'status' },
-  { id: 'assignee', label: 'Responsável', field: 'assignee' },
-  { id: 'est', label: 'Est', field: 'est' },
-  { id: 'sprint', label: 'Sprint', field: 'sprint' },
-  { id: 'epic', label: 'Épico', field: 'epic' },
-  { id: 'milestone', label: 'Marco', field: 'milestone' },
-  { id: 'due', label: 'Prazo', field: 'due' },
+  { id: 'key', get label() { return tp.cols.key; } },
+  { id: 'title', get label() { return tp.fields.title; }, field: 'title' },
+  { id: 'status', get label() { return tp.fields.status; }, field: 'status' },
+  { id: 'assignee', get label() { return tp.fields.assignee; }, field: 'assignee' },
+  { id: 'est', get label() { return tp.cols.est; }, field: 'est' },
+  { id: 'sprint', get label() { return tp.fields.sprint; }, field: 'sprint' },
+  { id: 'epic', get label() { return tp.fields.epic; }, field: 'epic' },
+  { id: 'milestone', get label() { return tp.fields.milestone; }, field: 'milestone' },
+  { id: 'due', get label() { return tp.fields.due; }, field: 'due' },
 ];
 
 export type GroupBy = 'none' | 'status' | 'sprint' | 'epic' | 'milestone' | 'assignee';
 
 export const GROUPS: { id: GroupBy; label: string }[] = [
-  { id: 'none', label: 'Nenhum' },
-  { id: 'status', label: 'Status' },
-  { id: 'sprint', label: 'Sprint' },
-  { id: 'epic', label: 'Épico' },
-  { id: 'milestone', label: 'Marco' },
-  { id: 'assignee', label: 'Responsável' },
+  { id: 'none', get label() { return tp.group.none; } },
+  { id: 'status', get label() { return tp.fields.status; } },
+  { id: 'sprint', get label() { return tp.fields.sprint; } },
+  { id: 'epic', get label() { return tp.fields.epic; } },
+  { id: 'milestone', get label() { return tp.fields.milestone; } },
+  { id: 'assignee', get label() { return tp.fields.assignee; } },
 ];
 
 export interface IssueQuery {
@@ -64,7 +65,7 @@ export function cellText(i: Issue, c: IssueCol): string {
     case 'est':
       return i.est != null ? String(i.est) : '';
     case 'sprint':
-      return i.sprint ? nameOf(i.sprint) : i.board ? 'Backlog' : '';
+      return i.sprint ? nameOf(i.sprint) : i.board ? tp.group.backlog : '';
     case 'epic':
       return nameOf(i.epic);
     case 'milestone':
@@ -167,8 +168,8 @@ function groupKey(i: Issue, by: GroupBy): string {
 }
 
 function groupLabel(k: string, by: GroupBy): string {
-  if (k === '') return by === 'assignee' ? 'Sem responsável' : by === 'epic' ? 'Sem épico' : by === 'milestone' ? 'Sem marco' : by === 'sprint' ? 'Sem quadro' : 'Sem status';
-  if (k === '\u0000backlog') return 'Backlog';
+  if (k === '') return by === 'assignee' ? tp.group.noAssignee : by === 'epic' ? tp.group.noEpic : by === 'milestone' ? tp.group.noMilestone : by === 'sprint' ? tp.group.noBoard : tp.group.noStatus;
+  if (k === '\u0000backlog') return tp.group.backlog;
   if (by === 'assignee') return '@' + k;
   if (by === 'status') return k;
   return nameOf(k);
@@ -206,13 +207,13 @@ export function editValue(field: IssueField, raw: string | null): { ok: true; va
       return { ok: true, value: v };
     case 'est': {
       const n = Number(v.replace(',', '.'));
-      if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'Estimativa deve ser um número.' };
+      if (!Number.isFinite(n) || n < 0) return { ok: false, error: tp.fieldErr.estNumber };
       return { ok: true, value: n };
     }
     case 'due':
     case 'start':
     case 'target':
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return { ok: false, error: 'Data no formato AAAA-MM-DD.' };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return { ok: false, error: tp.misc.dateFormat };
       return { ok: true, value: v };
     case 'labels':
     case 'tags':

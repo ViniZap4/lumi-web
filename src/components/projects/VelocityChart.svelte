@@ -3,6 +3,8 @@
   // the average as a labelled reference line. Single series: no legend
   // box; values on the caps; per-column hover readout; a table view.
   import { columnPath, fmtEst, linear, niceTicks } from '../../lib/projects/charts.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     sprints: { path: string; name: string; done_est: number }[];
@@ -26,23 +28,23 @@
 
 <figure class="vc" data-testid="chart-velocity">
   <figcaption class="vc-cap">
-    <span class="vc-title">Velocidade (pontos concluídos por sprint)</span>
-    <button type="button" class="ui-btn ghost sm" onclick={() => (table = !table)} aria-pressed={table}>{table ? 'Gráfico' : 'Tabela'}</button>
+    <span class="vc-title">{tp.velocity.title}</span>
+    <button type="button" class="ui-btn ghost sm" onclick={() => (table = !table)} aria-pressed={table}>{table ? tp.chart.chart : tp.chart.table}</button>
   </figcaption>
   {#if !n}
-    <p class="vc-empty">Nenhum sprint fechado ainda. A velocidade aparece quando um sprint é fechado.</p>
+    <p class="vc-empty">{tp.velocity.empty}</p>
   {:else if table}
     <table class="vc-table">
-      <thead><tr><th>Sprint</th><th>Concluído</th></tr></thead>
+      <thead><tr><th>{tp.velocity.sprint}</th><th>{tp.velocity.done}</th></tr></thead>
       <tbody>
         {#each sprints as s (s.path)}<tr><td>{s.name}</td><td>{fmtEst(s.done_est)}</td></tr>{/each}
-        <tr class="avg"><td>Média</td><td>{fmtEst(average)}</td></tr>
+        <tr class="avg"><td>{tp.velocity.average}</td><td>{fmtEst(average)}</td></tr>
       </tbody>
     </table>
   {:else}
     <div class="vc-plot" bind:clientWidth={width} style:height="{height}px">
       {#if width > 0}
-        <svg {width} {height} role="img" aria-label={`Velocidade média ${fmtEst(average)} em ${n} sprints`} onpointerleave={() => (hover = null)}>
+        <svg {width} {height} role="img" aria-label={fmt(tp.velocity.aria, { avg: fmtEst(average), n })} onpointerleave={() => (hover = null)}>
           {#each ticks as t (t)}
             <line class="grid" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
             <text class="tick" x={pad.l - 6} y={y(t)} dy="0.32em" text-anchor="end">{fmtEst(t)}</text>
@@ -54,11 +56,11 @@
             <text class="tick" x={cx(i)} y={height - 8} text-anchor="middle">{s.name.length > 10 ? s.name.slice(-8) : s.name}</text>
           {/each}
           <line class="avg" x1={pad.l} x2={width - pad.r} y1={y(average)} y2={y(average)} />
-          <text class="avg-l" x={width - pad.r} y={y(average) - 4} text-anchor="end">média {fmtEst(average)}</text>
+          <text class="avg-l" x={width - pad.r} y={y(average) - 4} text-anchor="end">{fmt(tp.velocity.avgLine, { n: fmtEst(average) })}</text>
         </svg>
         {#if hover !== null}
           {@const s = sprints[hover]}
-          <div class="vc-tip" style:left="{Math.min(width - 140, Math.max(0, cx(hover) + 14))}px" role="status"><strong>{s.name}</strong><span>{fmtEst(s.done_est)} pontos</span></div>
+          <div class="vc-tip" style:left="{Math.min(width - 140, Math.max(0, cx(hover) + 14))}px" role="status"><strong>{s.name}</strong><span>{fmt(tp.velocity.points, { n: fmtEst(s.done_est) })}</span></div>
         {/if}
       {/if}
     </div>

@@ -8,6 +8,7 @@ import { notes } from '../notes.svelte.ts';
 import { listIssues, projectStatus, sprintStatus, type Issue, type ProjectStatus, type SprintStatus } from './api.ts';
 import { issueOfCard } from './board-issues.ts';
 import { createIssueAt, moveIssueCard, promoteCards } from './issue-ops.ts';
+import t from '../i18n/catalog/projects.ts';
 
 export class ProjectBoardModel {
   issues = $state.raw<Map<string, Issue>>(new Map());
@@ -82,7 +83,7 @@ export class ProjectBoardModel {
   }
 
   async promote(cards: Record<string, unknown>[]): Promise<string | null> {
-    if (!cards.length) return 'Todos os cartões já são issues.';
+    if (!cards.length) return t.lib.allCardsIssues;
     const r = await promoteCards(this.vaultID, this.boardPath, cards, () => void this.load());
     if (!r.ok) return r.error;
     void this.load();

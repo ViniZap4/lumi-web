@@ -21,7 +21,11 @@
   // · u desfaz (the host's journal) · . repete x / > < / + - no item.
   import { tick } from 'svelte';
   import type { AgendaItem } from '../../lib/ops/dates-ops.ts';
-  import { WEEK_HEADER, addDays, addMonths, monthGrid, monthTitle, weekStart, MONTHS_SHORT, MONTHS_PT, weekday } from '../../lib/dates/when.ts';
+  import { weekHeader, addDays, addMonths, monthGrid, monthTitle, weekStart, shortDate, weekday } from '../../lib/dates/when.ts';
+  import t from '../../lib/i18n/catalog/dates.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  const WEEK_HEADER = $derived(weekHeader());
   import { inlineTitle } from '../../lib/dates/inline.ts';
   import { STATUS_ICON_PATH } from '../../lib/task-status-icons.ts';
   import { NOTE_ICON_PATH } from '../../lib/note-icons.ts';
@@ -100,8 +104,8 @@
 
   const title = $derived.by(() => {
     if (mode === 'month') return monthTitle(anchor);
-    if (mode === 'day') return `${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][weekday(anchor)]}, ${+anchor.slice(8)} de ${MONTHS_PT[+anchor.slice(5, 7) - 1]}`;
-    return `${+first.slice(8)} ${MONTHS_SHORT[+first.slice(5, 7) - 1]} – ${+last.slice(8)} ${MONTHS_SHORT[+last.slice(5, 7) - 1]} ${last.slice(0, 4)}`;
+    if (mode === 'day') return fmt(t.weekdayDay, { weekday: t.weekdaysMid[weekday(anchor)], date: fmt(tc.date.dayMonthLong, { d: +anchor.slice(8), month: tc.date.monthsLong[+anchor.slice(5, 7) - 1] }) });
+    return fmt(t.calendar.weekRange, { from: shortDate(first), to: shortDate(last), y: last.slice(0, 4) });
   });
 
   // ---- look ---------------------------------------------------------------------
@@ -134,7 +138,7 @@
     if (it.kind === 'canvas') return NOTE_ICON_PATH.canvas;
     return NOTE_ICON_PATH.markdown;
   }
-  const kindLabel = (it: AgendaItem) => (it.kind === 'task' ? 'tarefa' : it.kind === 'card' ? 'cartão' : it.kind === 'canvas' ? 'canvas' : 'nota');
+  const kindLabel = (it: AgendaItem) => (it.kind === 'task' ? t.kind.task : it.kind === 'card' ? t.kind.card : it.kind === 'canvas' ? t.kind.canvas : t.kind.note);
 
   // ---- cursor, selection, counts ---------------------------------------------------
   let root = $state<HTMLDivElement | null>(null);
@@ -282,7 +286,7 @@
     const a = adding;
     if (!a || a.busy || !onadd) return;
     if (!a.title.trim()) return void (adding = null);
-    if (a.time && minutesOf(a.time) == null) return void (a.error = 'Horário inválido (HH:MM).');
+    if (a.time && minutesOf(a.time) == null) return void (a.error = t.err.badTime);
     a.busy = true;
     const err = await onadd(a.date, a.title, a.time || undefined);
     if (err) {
@@ -459,9 +463,9 @@
     {#if it.time && !compact}<span class="t">{it.time}</span>{/if}
     <span class="st">{@render icon(it)}</span>
     <span class="x">{@html inlineTitle(it.title)}</span>
-    {#if it.recurrence}<span class="ic" aria-label="repete"><DateIcon kind="repeat" size={11} /></span>{/if}
-    {#if it.remind}<span class="ic" aria-label="lembrete"><DateIcon kind="bell" size={11} /></span>{/if}
-    {#if it.linked_note}<span class="ic lk" aria-label="tem nota" title="Nota: {it.linked_note}">↗</span>{/if}
+    {#if it.recurrence}<span class="ic" aria-label={t.calendar.repeats}><DateIcon kind="repeat" size={11} /></span>{/if}
+    {#if it.remind}<span class="ic" aria-label={t.calendar.reminder}><DateIcon kind="bell" size={11} /></span>{/if}
+    {#if it.linked_note}<span class="ic lk" aria-label={t.calendar.hasNote} title={fmt(t.calendar.noteNamed, { note: it.linked_note })}>↗</span>{/if}
   </button>
 {/snippet}
 
@@ -495,9 +499,9 @@
         <div class="hg-col-head" class:today={d === today} class:cur={d === anchor} class:we={weekday(d) === 0 || weekday(d) === 6} data-day={d}>
           <span class="wd">{WEEK_HEADER[(weekday(d) + 6) % 7]}</span>
           {#if daily && onday}
-            <button type="button" class="dn" onclick={() => onday(d)} title="Nota do dia {d}" aria-label="Nota do dia {d}">{+d.slice(8)}</button>
+            <button type="button" class="dn" onclick={() => onday(d)} title={fmt(t.calendar.dailyOf, { date: d })} aria-label={fmt(t.calendar.dailyOf, { date: d })}>{+d.slice(8)}</button>
           {:else}<span class="dn">{+d.slice(8)}</span>{/if}
-          {#if dots.has(d)}<span class="dot" title="Tem nota do dia"></span>{/if}
+          {#if dots.has(d)}<span class="dot" title={t.calendar.hasDaily}></span>{/if}
         </div>
       {/each}
     </div>
@@ -506,7 +510,7 @@
       {@const lanes = cols.map((d) => dayItems(visible, d).filter((it) => !isTimed(it)))}
       {@const allRows = sp.rows + Math.max(0, ...lanes.map((l) => l.length))}
       <div class="hg-allday" style="min-height: {Math.max(1, allRows) * ROW_H + 8}px">
-        <span class="hg-gutter lbl">dia todo</span>
+        <span class="hg-gutter lbl">{t.calendar.allDay}</span>
         <div class="hg-allday-cols">
           {#each cols as d, ci (d)}
             <div class="hg-allday-cell" class:over={over === 'ad' + d} class:today={d === today} ondragover={(e) => dragOver(e, 'ad' + d)} ondrop={(e) => drop(e, d)} role="list" data-day={d} style="padding-top: {sp.rows * ROW_H + 4}px">
@@ -561,7 +565,7 @@
                 data-testid="calendar-item"
               >
                 <span class="bt"><span class="st">{@render icon(b.item)}</span><span class="t">{b.item.time}{#if resizing?.key === itemKey(b.item)}–{hhmm(resizing.end)}{/if}</span></span> <span class="x">{@html inlineTitle(b.item.title)}</span>
-                {#if resizable(b.item)}<span class="blk-rs" role="presentation" title="Arraste para mudar o fim" onpointerdown={(e) => resizeDown(e, b)} data-testid="calendar-resize"></span>{/if}
+                {#if resizable(b.item)}<span class="blk-rs" role="presentation" title={t.calendar.resize} onpointerdown={(e) => resizeDown(e, b)} data-testid="calendar-resize"></span>{/if}
               </button>
             {/each}
             {#if d === today && nowMin >= range[0] * 60 && nowMin <= range[1] * 60}
@@ -575,25 +579,25 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="cal" bind:this={root} bind:clientWidth={width} tabindex="0" onkeydown={onkey} role="region" aria-label="Calendário" data-testid="calendar-view" data-mode={mode} class:narrow>
+<div class="cal" bind:this={root} bind:clientWidth={width} tabindex="0" onkeydown={onkey} role="region" aria-label={t.calendar.label} data-testid="calendar-view" data-mode={mode} class:narrow>
   <div class="cal-bar">
     <div class="nav">
-      <button type="button" class="ui-btn ghost sm icon" onclick={() => shift(-1, mode === 'month' ? 'month' : mode === 'week' ? 'week' : 'day')} aria-label="Anterior" title="Anterior (H)">
+      <button type="button" class="ui-btn ghost sm icon" onclick={() => shift(-1, mode === 'month' ? 'month' : mode === 'week' ? 'week' : 'day')} aria-label={t.calendar.prev} title={t.calendar.prevKey}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
-      <button type="button" class="ui-btn sm today-btn" onclick={() => onanchor(today)} title="Hoje (t)" disabled={days.includes(today) && anchor === today}>Hoje</button>
-      <button type="button" class="ui-btn ghost sm icon" onclick={() => shift(1, mode === 'month' ? 'month' : mode === 'week' ? 'week' : 'day')} aria-label="Próximo" title="Próximo (L)">
+      <button type="button" class="ui-btn sm today-btn" onclick={() => onanchor(today)} title={t.calendar.todayKey} disabled={days.includes(today) && anchor === today}>{t.calendar.today}</button>
+      <button type="button" class="ui-btn ghost sm icon" onclick={() => shift(1, mode === 'month' ? 'month' : mode === 'week' ? 'week' : 'day')} aria-label={t.calendar.next} title={t.calendar.nextKey}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
     </div>
     <h3 class="cal-title" class:cap={mode === 'month'}>{title}</h3>
     {#if !readOnly && onadd}
-      <button type="button" class="ui-btn ghost sm" onclick={() => startAdd(anchor, mode === 'month' ? undefined : hhmm(hour * 60))} title="Nova tarefa (a)">+ Nova</button>
+      <button type="button" class="ui-btn ghost sm" onclick={() => startAdd(anchor, mode === 'month' ? undefined : hhmm(hour * 60))} title={t.calendar.newKey}>{t.calendar.new}</button>
     {/if}
-    <div class="ui-seg" role="group" aria-label="Vista">
-      <button type="button" aria-pressed={mode === 'month'} class:active={mode === 'month'} onclick={() => setMode('month')} title="Mês (m)">Mês</button>
-      <button type="button" aria-pressed={mode === 'week'} class:active={mode === 'week'} onclick={() => setMode('week')} title="Semana (w)">Semana</button>
-      <button type="button" aria-pressed={mode === 'day'} class:active={mode === 'day'} onclick={() => setMode('day')} title="Dia (d)">Dia</button>
+    <div class="ui-seg" role="group" aria-label={t.calendar.view}>
+      <button type="button" aria-pressed={mode === 'month'} class:active={mode === 'month'} onclick={() => setMode('month')} title={t.calendar.monthKey}>{t.calendar.month}</button>
+      <button type="button" aria-pressed={mode === 'week'} class:active={mode === 'week'} onclick={() => setMode('week')} title={t.calendar.weekKey}>{t.calendar.week}</button>
+      <button type="button" aria-pressed={mode === 'day'} class:active={mode === 'day'} onclick={() => setMode('day')} title={t.calendar.dayKey}>{t.calendar.dayMode}</button>
     </div>
   </div>
 
@@ -601,12 +605,12 @@
     <form class="qa" onsubmit={(e) => { e.preventDefault(); void commitAdd(); }} data-testid="calendar-quick-add">
       <span class="qa-when">
         <DateIcon kind="calendar" size={12} />
-        {+adding.date.slice(8)} {MONTHS_SHORT[+adding.date.slice(5, 7) - 1]}
+        {shortDate(adding.date)}
       </span>
-      <input class="qa-title" bind:this={addInput} bind:value={adding.title} onkeydown={onAddKey} placeholder="Nova tarefa…" aria-label="Título" disabled={adding.busy} />
-      <input class="qa-time" bind:value={adding.time} onkeydown={onAddKey} placeholder="HH:MM" aria-label="Horário (opcional)" inputmode="numeric" maxlength="5" disabled={adding.busy} />
-      <button type="submit" class="ui-btn sm primary" disabled={adding.busy || !adding.title.trim()}>Criar</button>
-      <span class="qa-hint">⏎ cria · Tab horário · Esc</span>
+      <input class="qa-title" bind:this={addInput} bind:value={adding.title} onkeydown={onAddKey} placeholder={t.calendar.newTaskPh} aria-label={t.calendar.title} disabled={adding.busy} />
+      <input class="qa-time" bind:value={adding.time} onkeydown={onAddKey} placeholder="HH:MM" aria-label={t.calendar.timeOpt} inputmode="numeric" maxlength="5" disabled={adding.busy} />
+      <button type="submit" class="ui-btn sm primary" disabled={adding.busy || !adding.title.trim()}>{t.calendar.create}</button>
+      <span class="qa-hint">{t.calendar.addHint}</span>
       {#if adding.error}<span class="qa-err" role="alert">{adding.error}</span>{/if}
     </form>
   {/if}
@@ -624,14 +628,14 @@
                 <span class="ml-wd">{WEEK_HEADER[(weekday(d) + 6) % 7]}</span>
               </button>
               <div class="ml-items">
-                {#each list as it, i (itemKey(it))}{@render row(it, i)}{:else}<span class="ml-empty">{d === today ? 'Nada para hoje.' : 'Livre.'}</span>{/each}
+                {#each list as it, i (itemKey(it))}{@render row(it, i)}{:else}<span class="ml-empty">{d === today ? t.calendar.nothingToday : t.calendar.free}</span>{/each}
               </div>
             </li>
           {/each}
         </ol>
       {:else if mode === 'month'}
         <div class="mh" class:wn={weekNumbers}>
-          {#if weekNumbers}<span class="wn-h">sem</span>{/if}
+          {#if weekNumbers}<span class="wn-h">{t.calendar.weekAbbr}</span>{/if}
           {#each WEEK_HEADER as w, i (w)}<span class:we={i >= 5}>{w}</span>{/each}
         </div>
         <div class="mg" bind:clientHeight={gridH} style="grid-template-rows: repeat({weeks.length}, minmax(104px, 1fr))">
@@ -660,11 +664,11 @@
                   >
                     <div class="md-head">
                       {#if daily && onday}
-                        <button type="button" class="dn" onclick={(e) => { e.stopPropagation(); onday(d); }} title="Nota do dia {d}" aria-label="Nota do dia {d}">{+d.slice(8)}</button>
+                        <button type="button" class="dn" onclick={(e) => { e.stopPropagation(); onday(d); }} title={fmt(t.calendar.dailyOf, { date: d })} aria-label={fmt(t.calendar.dailyOf, { date: d })}>{+d.slice(8)}</button>
                       {:else}
                         <span class="dn">{+d.slice(8)}</span>
                       {/if}
-                      {#if dots.has(d)}<span class="dot" title="Tem nota do dia" aria-label="tem nota do dia"></span>{/if}
+                      {#if dots.has(d)}<span class="dot" title={t.calendar.hasDaily} aria-label={t.calendar.hasDailyLower}></span>{/if}
                     </div>
                     <div class="md-items" style="margin-top: {sp.rows * ROW_H}px">
                       {#each list.slice(0, list.length > room ? room - 1 : room) as it, i (itemKey(it))}{@render row(it, i)}{/each}
@@ -687,15 +691,15 @@
             {#if daily}
               <div class="dv-daily" data-testid="calendar-daily">
                 <div class="dv-daily-head">
-                  <span>Nota do dia</span>
-                  {#if onday}<button type="button" class="ui-btn ghost sm" onclick={() => onday(anchor)} title="Abrir nota do dia (⏎ · o ao lado)">abrir nota do dia</button>{/if}
+                  <span>{t.calendar.daily}</span>
+                  {#if onday}<button type="button" class="ui-btn ghost sm" onclick={() => onday(anchor)} title={t.calendar.openDailyKey}>{t.calendar.openDaily}</button>{/if}
                 </div>
-                {#if dailyBody}<pre class="dv-daily-body">{dailyBody.trim().slice(0, 600)}</pre>{:else}<p class="dv-daily-empty">{dots.has(anchor) ? 'Carregando…' : 'Ainda não há nota para este dia.'}</p>{/if}
+                {#if dailyBody}<pre class="dv-daily-body">{dailyBody.trim().slice(0, 600)}</pre>{:else}<p class="dv-daily-empty">{dots.has(anchor) ? t.calendar.loading : t.calendar.noDaily}</p>{/if}
               </div>
             {/if}
-            <h4 class="dv-h">Agenda do dia</h4>
+            <h4 class="dv-h">{t.calendar.dayAgenda}</h4>
             <div class="dv-list">
-              {#each allOfDay(visible, anchor) as it, i (itemKey(it))}{@render row(it, i)}{:else}<p class="dv-empty">Nada marcado. <kbd>a</kbd> adiciona.</p>{/each}
+              {#each allOfDay(visible, anchor) as it, i (itemKey(it))}{@render row(it, i)}{:else}<p class="dv-empty">{t.calendar.nothingSet} <kbd>a</kbd> {t.calendar.addsKey}</p>{/each}
             </div>
           </section>
           <section class="dv-grid">{@render hourGrid([anchor])}</section>
@@ -708,8 +712,8 @@
     {@const list = allOfDay(visible, dayPop)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="pop-scrim" onclick={() => (dayPop = null)}>
-      <div class="pop" role="dialog" aria-label="Itens de {dayPop}" tabindex="-1" onclick={(e) => e.stopPropagation()} data-testid="calendar-day-popover">
-        <header><strong>{+dayPop.slice(8)} {MONTHS_SHORT[+dayPop.slice(5, 7) - 1]}</strong><span>{list.length} itens</span></header>
+      <div class="pop" role="dialog" aria-label={fmt(t.calendar.itemsOf, { date: dayPop })} tabindex="-1" onclick={(e) => e.stopPropagation()} data-testid="calendar-day-popover">
+        <header><strong>{shortDate(dayPop)}</strong><span>{plural(tc.count.items, list.length)}</span></header>
         <div class="pop-list">{#each list as it, i (itemKey(it))}{@render row(it, i)}{/each}</div>
       </div>
     </div>

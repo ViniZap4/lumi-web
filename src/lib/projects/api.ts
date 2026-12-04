@@ -9,6 +9,8 @@
 
 import { ops } from '../api.ts';
 import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
+import t from '../i18n/catalog/projects.ts';
+import { serverText } from '../dates/server-text.ts';
 
 export interface ProjectSummary {
   path: string;
@@ -161,14 +163,14 @@ export interface IssueFilter {
 export class ProjectOpError extends Error {
   readonly code: string;
   constructor(code: string, message_pt: string) {
-    super(message_pt);
+    super(serverText(message_pt, t.lib.opFailed));
     this.code = code;
   }
 }
 
 function unwrap<T>(r: OpResultWire | undefined): T {
-  if (!r) throw new ProjectOpError('internal', 'Resposta vazia do servidor.');
-  if (!r.ok) throw new ProjectOpError(r.error?.code ?? 'internal', r.error?.message_pt ?? 'Erro interno.');
+  if (!r) throw new ProjectOpError('internal', t.lib.emptyResponse);
+  if (!r.ok) throw new ProjectOpError(r.error?.code ?? 'internal', r.error?.message_pt ?? t.lib.internal);
   return r.result as T;
 }
 

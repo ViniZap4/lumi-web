@@ -14,6 +14,8 @@
   import { todayLocal } from '../../lib/dates/when.ts';
   import BurndownChart from './BurndownChart.svelte';
   import VelocityChart from './VelocityChart.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -47,7 +49,7 @@
           error = null;
         }
       } catch (e) {
-        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : 'Não foi possível ler o sprint.';
+        if (!ctl.signal.aborted) error = e instanceof ProjectOpError ? e.message : tp.sprint.readFailed;
       }
     });
     return () => ctl.abort();
@@ -83,9 +85,9 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section class="rv" aria-label="Relatórios" data-testid="project-reports" tabindex="0" bind:this={root} onkeydown={onkey}>
+<section class="rv" aria-label={tp.reports.label} data-testid="project-reports" tabindex="0" bind:this={root} onkeydown={onkey}>
   {#if !st}
-    <p class="rv-hint">Carregando…</p>
+    <p class="rv-hint">{tp.reports.loading}</p>
   {:else}
     <article tabindex="-1" class="rv-card">
       <VelocityChart sprints={st.velocity.sprints} average={st.velocity.average} />
@@ -94,36 +96,36 @@
     {#if all.length}
       <div class="rv-bar">
         <label>
-          <span>Sprint</span>
+          <span>{tp.reports.sprint}</span>
           <select bind:value={chosen} data-testid="reports-sprint">
-            {#each [...all].reverse() as s (s.path)}<option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === st.current ? ' · atual' : ''}</option>{/each}
+            {#each [...all].reverse() as s (s.path)}<option value={s.path}>{s.name ?? sprintName(s.path)}{s.path === st.current ? ' ' + tp.reports.current : ''}</option>{/each}
           </select>
         </label>
         {#if error}<span class="rv-err" role="alert">{error}</span>{/if}
       </div>
       {#if data}
         <div class="rv-grid">
-          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} label={`Burndown · ${data.name}`} /></article>
-          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} mode="up" cards={stamps} label={`Burn-up · ${data.name}`} /></article>
+          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} label={fmt(tp.reports.burndown, { name: data.name })} /></article>
+          <article tabindex="-1" class="rv-card"><BurndownChart points={data.status.burndown ?? []} {today} mode="up" cards={stamps} label={fmt(tp.reports.burnup, { name: data.name })} /></article>
         </div>
         <article tabindex="-1" class="rv-card" data-testid="chart-lanes">
-          <div class="rv-cap"><span class="rv-title">Trabalho por coluna (agora)</span><span class="rv-sub">{fmtEst(laneTotal)} pontos</span></div>
+          <div class="rv-cap"><span class="rv-title">{tp.reports.byLane}</span><span class="rv-sub">{fmt(tp.reports.points, { n: fmtEst(laneTotal) })}</span></div>
           {#if laneTotal > 0}
             <div class="rv-stack" role="img" aria-label={lanes.map((l) => `${l.title} ${fmtEst(l.est)}`).join(', ')}>
               {#each lanes as l, i (l.title)}
-                {#if l.est > 0}<span class="rv-seg" style:flex-grow={l.est} style:background={laneColor(i, l.complete)} title={`${l.title}: ${fmtEst(l.est)} pontos, ${l.cards} cartões`}></span>{/if}
+                {#if l.est > 0}<span class="rv-seg" style:flex-grow={l.est} style:background={laneColor(i, l.complete)} title={fmt(tp.reports.segTitle, { lane: l.title, est: fmtEst(l.est), cards: l.cards })}></span>{/if}
               {/each}
             </div>
           {/if}
           <ul class="rv-legend">
             {#each lanes as l, i (l.title)}
-              <li><i style:background={laneColor(i, l.complete)} aria-hidden="true"></i>{l.title}<span>{fmtEst(l.est)} pt · {l.cards}</span></li>
+              <li><i style:background={laneColor(i, l.complete)} aria-hidden="true"></i>{l.title}<span>{fmt(tp.reports.legend, { est: fmtEst(l.est), cards: l.cards })}</span></li>
             {/each}
           </ul>
         </article>
       {/if}
     {:else}
-      <p class="rv-hint">Nenhum sprint ainda: burndown e burn-up aparecem com o primeiro sprint.</p>
+      <p class="rv-hint">{tp.reports.empty}</p>
     {/if}
   {/if}
 </section>

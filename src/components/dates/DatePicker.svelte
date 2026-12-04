@@ -4,6 +4,8 @@
   // h / a / s pick the quick dates, Enter applies the field, Esc closes.
   import { onMount } from 'svelte';
   import { quickDates } from '../../lib/dates/when.ts';
+  import t from '../../lib/i18n/catalog/dates.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
 
   interface Props {
     value: string | null;
@@ -17,7 +19,7 @@
     onpick: (date: string | null, time?: string | null) => void;
     onclose: () => void;
   }
-  const { value, today, time = null, withTime = false, clearable = true, title = 'Reagendar', onpick, onclose }: Props = $props();
+  const { value, today, time = null, withTime = false, clearable = true, title: titleProp, onpick, onclose }: Props = $props();
 
   let el = $state<HTMLDivElement | null>(null);
   let dateEl = $state<HTMLInputElement | null>(null);
@@ -26,6 +28,7 @@
   // svelte-ignore state_referenced_locally
   let timeDraft = $state(time ?? '');
   const quick = $derived(quickDates(today));
+  const title = $derived(titleProp ?? t.picker.reschedule);
 
   onMount(() => {
     dateEl?.focus();
@@ -71,16 +74,16 @@
     {/each}
   </div>
   <div class="dp-fields">
-    <input class="ui-input" type="date" bind:this={dateEl} bind:value={draft} aria-label="Data" data-testid="date-picker-date" />
+    <input class="ui-input" type="date" bind:this={dateEl} bind:value={draft} aria-label={t.picker.date} data-testid="date-picker-date" />
     {#if withTime}
-      <input class="ui-input dp-time" type="time" bind:value={timeDraft} aria-label="Hora" />
+      <input class="ui-input dp-time" type="time" bind:value={timeDraft} aria-label={t.picker.time} />
     {/if}
   </div>
   <div class="dp-foot">
-    {#if clearable}<button type="button" class="ui-btn ghost sm" onclick={() => pick(null)}>Sem data</button>{/if}
+    {#if clearable}<button type="button" class="ui-btn ghost sm" onclick={() => pick(null)}>{t.picker.noDate}</button>{/if}
     <span class="sp"></span>
-    <button type="button" class="ui-btn ghost sm" onclick={onclose}>Cancelar</button>
-    <button type="button" class="ui-btn primary sm" onclick={() => draft && pick(draft)} disabled={!draft}>Aplicar</button>
+    <button type="button" class="ui-btn ghost sm" onclick={onclose}>{tc.action.cancel}</button>
+    <button type="button" class="ui-btn primary sm" onclick={() => draft && pick(draft)} disabled={!draft}>{t.picker.apply}</button>
   </div>
 </div>
 

@@ -18,6 +18,8 @@
   import { rowNav } from '../../lib/projects/rownav.ts';
   import BurndownChart from './BurndownChart.svelte';
   import Meter from './Meter.svelte';
+  import t from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -85,7 +87,7 @@
     try {
       await fn();
     } catch (e) {
-      onflash((e as Error).message || 'Não foi possível concluir.', 'warn');
+      onflash((e as Error).message || t.home.notDone, 'warn');
     } finally {
       busy = null;
     }
@@ -95,22 +97,22 @@
     run('daily', async () => {
       const r = await openDaily(store);
       if ('error' in r) return onflash(r.error, 'warn');
-      if (r.created) onflash('Daily criada.');
+      if (r.created) onflash(t.home.dailyCreated);
       open(pathOfID(r.id));
     });
   const review = () =>
     run('review', async () => {
       const sp = st?.current ?? [...(st?.sprints ?? [])].reverse().find((s) => s.status === 'closed')?.path;
-      if (!sp) return onflash('Nenhum sprint para revisar.', 'warn');
+      if (!sp) return onflash(t.home.noSprintReview, 'warn');
       const r = await openReview(store, sp);
       if ('error' in r) return onflash(r.error, 'warn');
-      if (r.created) onflash('Revisão criada.');
+      if (r.created) onflash(t.home.reviewCreated);
       open(pathOfID(r.id));
     });
   const templates = () =>
     run('templates', async () => {
       const n = await createDefaultTemplates(store.vaultID);
-      onflash(n ? `${n} modelo${n > 1 ? 's' : ''} criado${n > 1 ? 's' : ''} em Modelos/Projeto.` : 'Os modelos de projeto já existem.');
+      onflash(n ? plural(t.home.templatesCreated, n) : t.home.templatesExist);
     });
   const hasTemplates = $derived(!!noteIDOf('Modelos/Projeto/Daily.md'));
 
@@ -120,47 +122,47 @@
   }
 
   function issueLine(i: Issue): string {
-    return [i.status, i.assignee ? '@' + i.assignee : '', i.est ? fmtEst(i.est) + ' pt' : '', i.due ? 'prazo ' + shortDate(i.due) : ''].filter(Boolean).join(' · ');
+    return [i.status, i.assignee ? '@' + i.assignee : '', i.est ? fmt(t.home.points, { n: fmtEst(i.est) }) : '', i.due ? fmt(t.home.due, { date: shortDate(i.due) }) : ''].filter(Boolean).join(' · ');
   }
 </script>
 
 <section class="ph" use:rowNav data-testid="project-home">
   {#if !st}
-    <p class="ph-loading">Carregando projeto…</p>
+    <p class="ph-loading">{t.home.loading}</p>
   {:else}
     <header class="ph-head">
       <div class="ph-title">
         <h2>{st.title ?? projectMeta?.title ?? store.dir}</h2>
         {#if st.key}<span class="ph-key">{st.key}</span>{/if}
-        {#if st.status}<span class="ph-chip">{st.status === 'active' ? 'ativo' : st.status}</span>{/if}
+        {#if st.status}<span class="ph-chip">{st.status === 'active' ? t.home.active : st.status}</span>{/if}
       </div>
       <p class="ph-meta">
-        {#if projectMeta?.cadence}<span>Cadência {projectMeta.cadence.replace('w', ' sem')}</span>{/if}
-        <span><CountUp value={st.issues.open} /> abertas · <CountUp value={st.issues.closed} /> fechadas</span>
-        {#if st.backlog_cards !== undefined}<span>{st.backlog_cards} no backlog</span>{/if}
-        {#if st.velocity.sprints.length}<span>Velocidade média {fmtEst(st.velocity.average)}</span>{/if}
+        {#if projectMeta?.cadence}<span>{fmt(t.home.cadence, { n: projectMeta.cadence.replace('w', '') })}</span>{/if}
+        <span><CountUp value={st.issues.open} /> {t.home.openClosedA} · <CountUp value={st.issues.closed} /> {t.home.openClosedB}</span>
+        {#if st.backlog_cards !== undefined}<span>{fmt(t.home.inBacklog, { n: st.backlog_cards })}</span>{/if}
+        {#if st.velocity.sprints.length}<span>{fmt(t.home.velocity, { n: fmtEst(st.velocity.average) })}</span>{/if}
       </p>
-      <button type="button" class="ui-btn ghost sm" data-row onclick={(e) => clickOpen(e, st.project)} onkeydown={(e) => keyOpen(e, st.project)}>Abrir project.md</button>
+      <button type="button" class="ui-btn ghost sm" data-row onclick={(e) => clickOpen(e, st.project)} onkeydown={(e) => keyOpen(e, st.project)}>{t.home.openProjectMd}</button>
     </header>
 
     {#if !readOnly}
-      <div class="ph-actions" role="toolbar" aria-label="Ações rápidas">
-        <button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('issue')} data-testid="qa-issue">Nova issue</button>
-        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Novo sprint</button>
-        <button type="button" class="ui-btn sm" onclick={() => { store.intent = 'plan'; onview?.('backlog'); }}>Planejar sprint</button>
-        {#if st.current}<button type="button" class="ui-btn sm" onclick={() => { store.intent = 'close'; onview?.('sprint'); }}>Fechar sprint</button>{/if}
-        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('milestone')}>Novo marco</button>
-        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('epic')}>Novo épico</button>
+      <div class="ph-actions" role="toolbar" aria-label={t.home.quickActions}>
+        <button type="button" class="ui-btn sm primary" onclick={() => oncreate?.('issue')} data-testid="qa-issue">{t.home.newIssue}</button>
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>{t.home.newSprint}</button>
+        <button type="button" class="ui-btn sm" onclick={() => { store.intent = 'plan'; onview?.('backlog'); }}>{t.home.planSprint}</button>
+        {#if st.current}<button type="button" class="ui-btn sm" onclick={() => { store.intent = 'close'; onview?.('sprint'); }}>{t.home.closeSprint}</button>{/if}
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('milestone')}>{t.home.newMilestone}</button>
+        <button type="button" class="ui-btn sm" onclick={() => oncreate?.('epic')}>{t.home.newEpic}</button>
         <span class="ph-sep" aria-hidden="true"></span>
-        <button type="button" class="ui-btn ghost sm" onclick={daily} disabled={!!busy} title="Cria ou abre a daily de hoje do projeto">Daily</button>
-        <button type="button" class="ui-btn ghost sm" onclick={review} disabled={!!busy} title="Nota de revisão e retro do sprint">Revisão/Retro</button>
-        {#if !hasTemplates}<button type="button" class="ui-btn ghost sm" onclick={templates} disabled={!!busy}>Criar modelos de projeto</button>{/if}
+        <button type="button" class="ui-btn ghost sm" onclick={daily} disabled={!!busy} title={t.home.dailyTitle}>{t.home.daily}</button>
+        <button type="button" class="ui-btn ghost sm" onclick={review} disabled={!!busy} title={t.home.reviewTitle}>{t.home.review}</button>
+        {#if !hasTemplates}<button type="button" class="ui-btn ghost sm" onclick={templates} disabled={!!busy}>{t.home.createTemplates}</button>{/if}
       </div>
     {/if}
 
     <div class="ph-grid">
       <article class="ph-card ph-sprint" data-testid="project-sprint-card">
-        <h3>Sprint atual</h3>
+        <h3>{t.home.currentSprint}</h3>
         {#if curRow}
           <button type="button" class="ph-row ph-sprint-head" data-row onclick={() => onview?.('sprint')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), onview?.('sprint'))}>
             <strong>{curRow.name ?? sprintName(curRow.path)}</strong>
@@ -168,23 +170,23 @@
           </button>
           <p class="ph-dates">
             {shortDate(curRow.start)} – {shortDate(curRow.end)}
-            {#if sprint?.status.days_left !== undefined}· {sprint.status.days_left === 1 ? 'último dia' : `${sprint.status.days_left} dias restantes`}{/if}
+            {#if sprint?.status.days_left !== undefined}· {sprint.status.days_left === 1 ? t.home.lastDay : plural(t.home.daysLeft, sprint.status.days_left)}{/if}
             {#if health}<span class="ph-health" data-state={health.state}><i aria-hidden="true"></i>{healthLabel(health.state)}</span>{/if}
           </p>
           {#if sprint?.status.burndown?.length}
             <BurndownChart points={sprint.status.burndown} {today} spark height={48} label="Burndown" />
           {/if}
-          <Meter percent={sprintPct} label={`${fmtEst(curRow.done_est)} de ${fmtEst(curRow.total_est)} pontos concluídos`} />
-          {#if health && health.scope_added > 0}<p class="ph-note">+{fmtEst(health.scope_added)} pontos adicionados após o início</p>{/if}
+          <Meter percent={sprintPct} label={fmt(t.home.pointsDone, { done: fmtEst(curRow.done_est), total: fmtEst(curRow.total_est) })} />
+          {#if health && health.scope_added > 0}<p class="ph-note">{fmt(t.home.scopeAdded, { n: fmtEst(health.scope_added) })}</p>{/if}
         {:else}
-          <p class="ph-empty">Nenhum sprint em andamento.</p>
-          {#if !readOnly}<button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>Começar um sprint</button>{/if}
+          <p class="ph-empty">{t.home.noSprint}</p>
+          {#if !readOnly}<button type="button" class="ui-btn sm" onclick={() => oncreate?.('sprint')}>{t.home.startSprint}</button>{/if}
         {/if}
       </article>
 
       <article class="ph-card" data-testid="project-milestones">
-        <h3>Marcos</h3>
-        {#if !st.milestones.length}<p class="ph-empty">Nenhum marco.</p>{/if}
+        <h3>{t.home.milestones}</h3>
+        {#if !st.milestones.length}<p class="ph-empty">{t.home.noMilestones}</p>{/if}
         <ul class="ph-list">
           {#each st.milestones as m (m.path)}
             <li>
@@ -203,8 +205,8 @@
       </article>
 
       <article class="ph-card" data-testid="project-epics">
-        <h3>Épicos</h3>
-        {#if !st.epics.length}<p class="ph-empty">Nenhum épico.</p>{/if}
+        <h3>{t.home.epics}</h3>
+        {#if !st.epics.length}<p class="ph-empty">{t.home.noEpics}</p>{/if}
         <ul class="ph-list">
           {#each st.epics as ep (ep.path)}
             <li>
@@ -223,12 +225,12 @@
       </article>
 
       <article class="ph-card ph-recent" data-testid="project-recent">
-        <h3>Issues recentes</h3>
-        {#if !st.recent_issues.length}<p class="ph-empty">Nenhuma issue ainda.</p>{/if}
+        <h3>{t.home.recentIssues}</h3>
+        {#if !st.recent_issues.length}<p class="ph-empty">{t.home.noIssues}</p>{/if}
         <ul class="ph-list">
           {#each st.recent_issues as i (i.path)}
             <li>
-              <button type="button" class="ph-row ph-issue" class:done={i.done} data-row data-item="issue" data-path={i.path} data-done={i.done} data-label={i.key ?? i.title} onclick={(e) => clickOpen(e, i.path)} onkeydown={(e) => keyOpen(e, i.path)} title="Enter abre · v ao lado">
+              <button type="button" class="ph-row ph-issue" class:done={i.done} data-row data-item="issue" data-path={i.path} data-done={i.done} data-label={i.key ?? i.title} onclick={(e) => clickOpen(e, i.path)} onkeydown={(e) => keyOpen(e, i.path)} title={t.home.issueRowTitle}>
                 <span class="ph-ikey">{i.key ?? ''}</span>
                 <span class="ph-name">{i.title}</span>
                 <span class="ph-imeta">{issueLine(i)}</span>

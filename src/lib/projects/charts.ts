@@ -8,6 +8,8 @@
 // the start). The scope known on day d is `scope(d)` = Σ est of the
 // sprint's cards whose ➕ is absent or ≤ d (board.read card meta), so the
 // work done by day d is `done(d) = scope(d) − remaining(d)`.
+import t from '../i18n/catalog/projects.ts';
+import { fmt, formatNumber } from '../i18n/core.svelte.ts';
 
 export interface BurnPoint {
   date: string;
@@ -117,28 +119,28 @@ export function columnPath(x: number, y: number, w: number, h: number, r = 4): s
   return `M${x} ${y + h} L${x} ${y + rr} Q${x} ${y} ${x + rr} ${y} L${x + w - rr} ${y} Q${x + w} ${y} ${x + w} ${y + rr} L${x + w} ${y + h} Z`;
 }
 
-/** pt-BR label of a sprint health state. */
+/** Label of a sprint health state (active locale). */
 export function healthLabel(state: string | undefined): string {
   switch (state) {
     case 'on_track':
-      return 'No ritmo';
+      return t.health.on_track;
     case 'at_risk':
-      return 'Em risco';
+      return t.health.at_risk;
     case 'behind':
-      return 'Atrasado';
+      return t.health.behind;
   }
   return '';
 }
 
-/** pt-BR label of a computed milestone / epic state. */
+/** Label of a computed milestone / epic state (active locale). */
 export function stateLabel(state: string | undefined): string {
   switch (state) {
     case 'concluído':
-      return 'Concluído';
+      return t.state.done;
     case 'atrasado':
-      return 'Atrasado';
+      return t.state.late;
     case 'aberto':
-      return 'Aberto';
+      return t.state.open;
   }
   return state ?? '';
 }
@@ -146,11 +148,11 @@ export function stateLabel(state: string | undefined): string {
 /** dd/mm of an ISO date (short axis labels). */
 export function shortDate(d: string | undefined): string {
   if (!d || d.length < 10) return d ?? '';
-  return `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  return fmt(t.misc.dayMonthNum, { d: d.slice(8, 10), m: d.slice(5, 7) });
 }
 
 /** Formats an estimate (no trailing .0). */
 export function fmtEst(n: number | undefined): string {
   if (n === undefined || n === null || Number.isNaN(n)) return '–';
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+  return Number.isInteger(n) ? String(n) : formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
 }

@@ -3,40 +3,49 @@
 
 import type { LegendItem } from '../legend.ts';
 import type { AgendaItem } from '../ops/dates-ops.ts';
+import t from '../i18n/catalog/dates.ts';
 
-export const CAL_KEYS: LegendItem[] = [
-  { keys: 'h l', label: 'dia' },
-  { keys: 'j k', label: 'semana / hora' },
-  { keys: 'H L', label: 'mês / semana' },
-  { keys: 't', label: 'hoje' },
-  { keys: 'm w d', label: 'mês · semana · dia' },
-  { keys: 'Tab', label: 'item' },
-  { keys: '⏎', label: 'abrir' },
-  { keys: 'o', label: 'ao lado' },
-  { keys: 'a', label: 'nova tarefa' },
-  { keys: 'x', label: 'concluir' },
-  { keys: '> <', label: '±1 dia' },
-  { keys: '+ -', label: '±15 min' },
-  { keys: 'u .', label: 'desfazer · repetir' },
-  { keys: '/', label: 'filtros (tipo, tag, pessoa, livro)' },
-  { keys: 'b', label: 'todos os livros' },
-  { keys: 'z', label: '24 h' },
-  { keys: 'q', label: 'fechar' },
-  { keys: '?', label: 'teclas' },
-];
+/** The calendar's keys, labelled in the active locale. */
+export function calKeys(): LegendItem[] {
+  const k = t.calKeys;
+  return [
+    { keys: 'h l', label: k.day },
+    { keys: 'j k', label: k.weekHour },
+    { keys: 'H L', label: k.monthWeek },
+    { keys: 't', label: k.today },
+    { keys: 'm w d', label: k.modes },
+    { keys: 'Tab', label: k.item },
+    { keys: '⏎', label: k.open },
+    { keys: 'o', label: k.beside },
+    { keys: 'a', label: k.newTask },
+    { keys: 'x', label: k.complete },
+    { keys: '> <', label: k.day1 },
+    { keys: '+ -', label: k.min15 },
+    { keys: 'u .', label: k.undoRepeat },
+    { keys: '/', label: k.filters },
+    { keys: 'b', label: k.allBooks },
+    { keys: 'z', label: k.fullDay },
+    { keys: 'q', label: k.close },
+    { keys: '?', label: k.keys },
+  ];
+}
 
-export const AGENDA_KEYS: LegendItem[] = [
-  { keys: 'j k', label: 'itens' },
-  { keys: 'x', label: 'concluir' },
-  { keys: 'r', label: 'reagendar' },
-  { keys: 'u .', label: 'desfazer · repetir' },
-  { keys: '⏎', label: 'abrir' },
-  { keys: 'v', label: 'ao lado' },
-  { keys: 'm', label: 'menu' },
-  { keys: 'z', label: 'dobrar' },
-  { keys: 'q', label: 'fechar' },
-  { keys: '?', label: 'teclas' },
-];
+/** The agenda's keys, labelled in the active locale. */
+export function agendaKeys(): LegendItem[] {
+  const k = t.agendaKeys;
+  return [
+    { keys: 'j k', label: k.items },
+    { keys: 'x', label: k.complete },
+    { keys: 'r', label: k.reschedule },
+    { keys: 'u .', label: k.undoRepeat },
+    { keys: '⏎', label: k.open },
+    { keys: 'v', label: k.beside },
+    { keys: 'm', label: k.menu },
+    { keys: 'z', label: k.fold },
+    { keys: 'q', label: k.close },
+    { keys: '?', label: k.keys },
+  ];
+}
 
 export interface CalFilter {
   kinds: Set<string>;

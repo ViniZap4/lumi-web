@@ -7,6 +7,7 @@
 // (book-relative) overrides it; `folder` is NOT in the ops meta
 // allow-list (SPEC-OPS §4.3), so lumi never writes it — it is only read.
 // Subfolders are included; the view note itself is not a row.
+import tp from '../i18n/catalog/projects.ts';
 
 export interface TableDef {
   folder: string;
@@ -95,10 +96,6 @@ export function sortRows(rows: readonly TableRow[], col: string, dir: 1 | -1): T
 
 /** Column header label (pt-BR for the usual keys). */
 export function columnLabel(c: string): string {
-  const L: Record<string, string> = {
-    title: 'Título', status: 'Status', assignee: 'Responsável', est: 'Est', due: 'Prazo', start: 'Início', target: 'Alvo',
-    priority: 'Prioridade', labels: 'Rótulos', tags: 'Tags', epic: 'Épico', milestone: 'Marco', sprint: 'Sprint',
-    owner: 'Dono', updated_at: 'Atualizada', name: 'Nome', path: 'Caminho',
-  };
+  const L: Record<string, string> = { ...tp.fields, est: tp.cols.est, ...tp.tcols };
   return L[c] ?? c;
 }

@@ -9,6 +9,7 @@ import { createNoteAt, listIssues } from './api.ts';
 import { dailyBlock, defaultTemplates, doneBlock, fillMarker, renderCeremony, TEMPLATE_DIR, DAILY_TEMPLATE, REVIEW_TEMPLATE } from './ceremonies.ts';
 import { loadSprint, sprintName } from './sprint-data.ts';
 import { noteIDOf, type ProjectStore } from './store.svelte.ts';
+import t from '../i18n/catalog/projects.ts';
 
 /** Creates the missing default templates; returns how many were created. */
 export async function createDefaultTemplates(vaultID: string): Promise<number> {
@@ -57,7 +58,7 @@ export async function openDaily(store: ProjectStore): Promise<{ id: string; crea
   await createNoteAt(store.vaultID, path, text);
   await notes.refresh();
   const id = noteIDOf(path);
-  return id ? { id, created: true } : { error: 'A nota foi criada, mas ainda não apareceu na lista.' };
+  return id ? { id, created: true } : { error: t.lib.noteNotListed };
 }
 
 /** Creates (or opens) the review note of a sprint. */
@@ -73,5 +74,5 @@ export async function openReview(store: ProjectStore, sprint: string): Promise<{
   await createNoteAt(store.vaultID, path, text);
   await notes.refresh();
   const id = noteIDOf(path);
-  return id ? { id, created: true } : { error: 'A nota foi criada, mas ainda não apareceu na lista.' };
+  return id ? { id, created: true } : { error: t.lib.noteNotListed };
 }

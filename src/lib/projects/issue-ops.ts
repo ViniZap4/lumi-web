@@ -16,30 +16,30 @@ import { offerUndo } from '../headless-undo.ts';
 import { editorSettings } from '../editor-settings.svelte.ts';
 import type { OpCallWire } from '../ops-wire.ts';
 import type { IssueField } from './api.ts';
+import tp from '../i18n/catalog/projects.ts';
+import { fmt, plural } from '../i18n/core.svelte.ts';
+import { serverText } from '../dates/server-text.ts';
 
 export type IssueWrite = { ok: true; result?: unknown; changeset?: string } | { ok: false; error: string };
 
-const FIELD_PT: Partial<Record<IssueField, string>> = {
-  title: 'Título', status: 'Status', assignee: 'Responsável', est: 'Estimativa', due: 'Prazo', start: 'Início', target: 'Alvo',
-  priority: 'Prioridade', labels: 'Rótulos', epic: 'Épico', milestone: 'Marco', sprint: 'Sprint',
-};
+const fieldName = (f: IssueField): string => (tp.fields as Record<string, string>)[f] ?? f;
 
 async function run(vaultID: string, calls: OpCallWire[], undo: string | null, onUndone?: () => void): Promise<IssueWrite> {
   try {
     const r = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat });
     const bad = r.results.find((x) => !x?.ok);
-    if (bad) return { ok: false, error: bad.error?.message_pt ?? 'A operação falhou.' };
+    if (bad) return { ok: false, error: serverText(bad.error?.message_pt, tp.lib.opFailed) };
     if (undo) offerUndo(vaultID, r.changeset_id, undo, onUndone);
     return { ok: true, result: r.results[r.results.length - 1]?.result, changeset: r.changeset_id };
   } catch (e) {
-    if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
-    return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'A operação falhou.' };
+    if (isNetworkError(e)) return { ok: false, error: tp.lib.offline };
+    return { ok: false, error: e instanceof ApiError ? serverText(e.body?.message_pt ?? e.message, tp.lib.opFailed) : tp.lib.opFailed };
   }
 }
 
 /** `issue.set {issue, field, value}` (null unsets). */
 export function setIssueField(vaultID: string, issue: string, field: IssueField, value: unknown, onUndone?: () => void): Promise<IssueWrite> {
-  return run(vaultID, [{ op: 'issue.set', args: { issue, field, value } }], `${FIELD_PT[field] ?? field} atualizado.`, onUndone);
+  return run(vaultID, [{ op: 'issue.set', args: { issue, field, value } }], fmt(tp.lib.fieldUpdated, { field: fieldName(field) }), onUndone);
 }
 
 /** `issue.create` with its card at `board` / `lane` / `index`. */
@@ -50,7 +50,7 @@ export function createIssueAt(
 ): Promise<IssueWrite> {
   const args: Record<string, unknown> = { project: a.project.replace(/\/?project\.md$/, ''), title: a.title.trim(), board: a.board, lane: a.lane };
   if (a.index != null) args.index = a.index;
-  return run(vaultID, [{ op: 'issue.create', args }], 'Issue criada.', onUndone);
+  return run(vaultID, [{ op: 'issue.create', args }], tp.lib.issueCreated, onUndone);
 }
 
 /** `issue.move` a card (addressed on `from`) to a lane (and index). */
@@ -62,11 +62,11 @@ export function moveIssueCard(
   const args: Record<string, unknown> = { card: a.card, from: a.from, to_lane: a.toLaneIndex != null ? { title: a.toLane, i: a.toLaneIndex } : { title: a.toLane } };
   if (a.toIndex != null) args.to_index = a.toIndex;
   if (a.board) args.board = a.board;
-  return run(vaultID, [{ op: 'issue.move', args }], `Movida para ${a.toLane}.`, onUndone);
+  return run(vaultID, [{ op: 'issue.move', args }], fmt(tp.lib.movedTo, { lane: a.toLane }), onUndone);
 }
 
 /** Batch "Converter cartões em issues": one changeset of card.promote. */
 export function promoteCards(vaultID: string, board: string, cards: Record<string, unknown>[], onUndone?: () => void): Promise<IssueWrite> {
   const calls: OpCallWire[] = cards.map((card) => ({ op: 'card.promote', args: { board, card } }));
-  return run(vaultID, calls, `${cards.length} cartões viraram issues.`, onUndone);
+  return run(vaultID, calls, plural(tp.lib.cardsPromoted, cards.length), onUndone);
 }

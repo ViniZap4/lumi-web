@@ -10,6 +10,8 @@
   import { argsOf, CADENCES, suggestKey, validate, type CreateForm } from '../../lib/projects/forms.ts';
   import { sprintName } from '../../lib/projects/sprint-data.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+  import t from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     store: ProjectStore;
@@ -20,7 +22,7 @@
   }
   const { store, kind, onclose, oncreated }: Props = $props();
 
-  const TITLES: Record<ProjectCreate, string> = { project: 'Novo projeto', sprint: 'Novo sprint', milestone: 'Novo marco', epic: 'Novo épico', issue: 'Nova issue' };
+  const TITLES = $derived<Record<ProjectCreate, string>>({ project: t.create.project, sprint: t.create.sprint, milestone: t.create.milestone, epic: t.create.epic, issue: t.create.issue });
   const f = $state<CreateForm>({ cadence: '2w' });
   let keyTouched = $state(false);
   let pathTouched = $state(false);
@@ -31,7 +33,7 @@
 
   const st = $derived(store.status);
   const openSprints = $derived((st?.sprints ?? []).filter((s) => s.status !== 'closed'));
-  const lanesHint = $derived(kind === 'issue' ? 'Sem sprint: o cartão vai para a primeira coluna do backlog.' : '');
+  const lanesHint = $derived(kind === 'issue' ? t.create.lanesHint : '');
 
   $effect(() => {
     if (kind !== 'project') return;
@@ -52,7 +54,7 @@
       return;
     }
     if (kind !== 'project' && !store.path) {
-      serverError = 'Escolha um projeto primeiro.';
+      serverError = t.create.chooseProject;
       return;
     }
     busy = true;
@@ -84,7 +86,7 @@
       }
       oncreated(created);
     } catch (err) {
-      serverError = err instanceof ProjectOpError ? err.message : 'Não foi possível criar.';
+      serverError = err instanceof ProjectOpError ? err.message : t.create.failed;
     } finally {
       busy = false;
     }
@@ -105,7 +107,7 @@
     <header class="cd-head">
       <h3>{TITLES[kind]}</h3>
       {#if kind !== 'project' && store.current}<span class="cd-ctx">{store.current.key ?? ''} {store.current.title ?? store.dir}</span>{/if}
-      <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label="Cancelar">✕</button>
+      <button type="button" class="ui-btn ghost sm icon" onclick={onclose} aria-label={t.create.cancel}>✕</button>
     </header>
 
     <div class="cd-body">
@@ -118,62 +120,62 @@
       {/snippet}
 
       {#if kind === 'project'}
-        {@render field('name', 'Nome', { placeholder: 'Lumi App', wide: true })}
-        {@render field('key', 'Chave', { placeholder: 'APP', hint: 'Prefixo das issues: APP-1, APP-2…', oninput: () => (keyTouched = true) })}
-        <label class="cd-f"><span>Cadência</span>
-          <select name="cadence" bind:value={f.cadence}>{#each CADENCES as c (c)}<option value={c}>{c.replace('w', '')} semana{c === '1w' ? '' : 's'}</option>{/each}</select>
+        {@render field('name', t.create.name, { placeholder: t.create.namePhProject, wide: true })}
+        {@render field('key', t.create.key, { placeholder: 'APP', hint: t.create.keyHint, oninput: () => (keyTouched = true) })}
+        <label class="cd-f"><span>{t.create.cadence}</span>
+          <select name="cadence" bind:value={f.cadence}>{#each CADENCES as c (c)}<option value={c}>{plural(t.create.weeks, Number(c.replace('w', '')))}</option>{/each}</select>
         </label>
-        {@render field('path', 'Pasta', { wide: true, oninput: () => (pathTouched = true) })}
-        {@render field('owner', 'Responsável', { placeholder: 'ana' })}
+        {@render field('path', t.create.path, { wide: true, oninput: () => (pathTouched = true) })}
+        {@render field('owner', t.create.owner, { placeholder: t.create.ownerPh })}
       {:else if kind === 'sprint'}
-        {@render field('start', 'Início', { type: 'date', hint: 'Vazio = hoje' })}
-        {@render field('end', 'Fim', { type: 'date', hint: 'Vazio = início + cadência' })}
-        {@render field('goal', 'Objetivo', { wide: true, placeholder: 'O que este sprint entrega' })}
-        {@render field('capacity', 'Capacidade (pontos)', { placeholder: '20' })}
-        {@render field('name', 'Nome', { placeholder: 'AAAA-Snn', hint: 'Vazio = semana ISO do início' })}
+        {@render field('start', t.create.start, { type: 'date', hint: t.create.startHint })}
+        {@render field('end', t.create.end, { type: 'date', hint: t.create.endHint })}
+        {@render field('goal', t.create.goal, { wide: true, placeholder: t.create.goalPhSprint })}
+        {@render field('capacity', t.create.capacity, { placeholder: '20' })}
+        {@render field('name', t.create.name, { placeholder: t.create.namePhSprint, hint: t.create.nameHintSprint })}
       {:else if kind === 'milestone'}
-        {@render field('name', 'Nome', { placeholder: 'Beta', wide: true })}
-        {@render field('due', 'Prazo', { type: 'date' })}
-        {@render field('goal', 'Objetivo', { placeholder: 'Testadores usando o app' })}
-        <label class="cd-f wide"><span>Descrição</span><textarea class="ui-input" name="description" rows="3" bind:value={f.description}></textarea></label>
+        {@render field('name', t.create.name, { placeholder: t.create.namePhMilestone, wide: true })}
+        {@render field('due', t.create.due, { type: 'date' })}
+        {@render field('goal', t.create.goal, { placeholder: t.create.goalPhMilestone })}
+        <label class="cd-f wide"><span>{t.create.description}</span><textarea class="ui-input" name="description" rows="3" bind:value={f.description}></textarea></label>
       {:else if kind === 'epic'}
-        {@render field('name', 'Nome', { placeholder: 'Autenticação', wide: true })}
-        <label class="cd-f"><span>Marco</span>
+        {@render field('name', t.create.name, { placeholder: t.create.namePhEpic, wide: true })}
+        <label class="cd-f"><span>{t.create.milestoneField}</span>
           <select name="milestone" bind:value={f.milestone}><option value="">—</option>{#each st?.milestones ?? [] as m (m.path)}<option value={m.title}>{m.title}</option>{/each}</select>
         </label>
-        {@render field('owner', 'Responsável', { placeholder: 'ana' })}
-        {@render field('start', 'Início', { type: 'date' })}
-        {@render field('target', 'Alvo', { type: 'date' })}
-        <label class="cd-f"><span>Cor</span>
-          <select name="color" bind:value={f.color}><option value="">—</option>{#each ['1', '2', '3', '4', '5', '6'] as c (c)}<option value={c}>Cor {c}</option>{/each}</select>
+        {@render field('owner', t.create.owner, { placeholder: t.create.ownerPh })}
+        {@render field('start', t.create.start, { type: 'date' })}
+        {@render field('target', t.create.target, { type: 'date' })}
+        <label class="cd-f"><span>{t.create.color}</span>
+          <select name="color" bind:value={f.color}><option value="">—</option>{#each ['1', '2', '3', '4', '5', '6'] as c (c)}<option value={c}>{fmt(t.create.colorN, { n: c })}</option>{/each}</select>
           {#if errors.color}<em class="cd-err">{errors.color}</em>{/if}
         </label>
       {:else}
-        {@render field('title', 'Título', { placeholder: 'Exportar PDF', wide: true })}
-        {@render field('est', 'Estimativa', { placeholder: '3' })}
-        {@render field('assignee', 'Responsável', { placeholder: 'ana' })}
-        {@render field('due', 'Prazo', { type: 'date' })}
-        <label class="cd-f"><span>Prioridade</span>
+        {@render field('title', t.create.title, { placeholder: t.create.titlePh, wide: true })}
+        {@render field('est', t.create.est, { placeholder: '3' })}
+        {@render field('assignee', t.create.assignee, { placeholder: t.create.ownerPh })}
+        {@render field('due', t.create.due, { type: 'date' })}
+        <label class="cd-f"><span>{t.create.priority}</span>
           <select name="priority" bind:value={f.priority}><option value="">—</option>{#each ['p1', 'p2', 'p3', 'p4'] as p (p)}<option value={p}>{p}</option>{/each}</select>
         </label>
-        <label class="cd-f"><span>Épico</span>
+        <label class="cd-f"><span>{t.create.epicField}</span>
           <select name="epic" bind:value={f.epic}><option value="">—</option>{#each st?.epics ?? [] as ep (ep.path)}<option value={ep.title}>{ep.title}</option>{/each}</select>
         </label>
-        <label class="cd-f"><span>Marco</span>
+        <label class="cd-f"><span>{t.create.milestoneField}</span>
           <select name="milestone" bind:value={f.milestone}><option value="">—</option>{#each st?.milestones ?? [] as m (m.path)}<option value={m.title}>{m.title}</option>{/each}</select>
         </label>
-        <label class="cd-f"><span>Sprint</span>
-          <select name="sprint" bind:value={f.sprint}><option value="">Backlog</option>{#each openSprints as s (s.path)}<option value={s.path}>{s.name ?? sprintName(s.path)}</option>{/each}</select>
-          <small>{f.sprint ? 'Primeira coluna do sprint.' : lanesHint}</small>
+        <label class="cd-f"><span>{t.create.sprintField}</span>
+          <select name="sprint" bind:value={f.sprint}><option value="">{t.create.backlog}</option>{#each openSprints as s (s.path)}<option value={s.path}>{s.name ?? sprintName(s.path)}</option>{/each}</select>
+          <small>{f.sprint ? t.create.sprintLane : lanesHint}</small>
         </label>
-        {@render field('labels', 'Rótulos', { placeholder: 'ui, sync', wide: true, hint: 'Separados por vírgula' })}
+        {@render field('labels', t.create.labels, { placeholder: 'ui, sync', wide: true, hint: t.create.labelsHint })}
       {/if}
     </div>
 
     {#if serverError}<p class="cd-server" role="alert">{serverError}</p>{/if}
     <footer class="cd-foot">
-      <button type="button" class="ui-btn ghost sm" onclick={onclose}>Cancelar</button>
-      <button type="submit" class="ui-btn sm primary" disabled={busy} data-testid="create-submit">{busy ? 'Criando…' : 'Criar'}</button>
+      <button type="button" class="ui-btn ghost sm" onclick={onclose}>{t.create.cancel}</button>
+      <button type="submit" class="ui-btn sm primary" disabled={busy} data-testid="create-submit">{busy ? t.create.creating : t.create.create}</button>
     </footer>
   </form></div>
 </div>

@@ -10,6 +10,7 @@
 import { toasts } from '../toasts.svelte.ts';
 import { readAgenda, setRemind, toggleItem, type AgendaItem } from './agenda.svelte.ts';
 import { addDays, localStamp, remindAt, todayLocal } from './when.ts';
+import t from '../i18n/catalog/dates.ts';
 
 /** Max ms ahead a timer is armed (re-planned well before). */
 export const HORIZON_MS = 24 * 3600_000;
@@ -130,18 +131,18 @@ export class Reminders {
     saveFired(this.fired);
     const it = d.item;
     const when = it.remind && it.remind.length >= 16 ? it.remind.slice(11) : '';
-    const text = `${it.title || 'Lembrete'}${when ? ' · ' + when : ''}`;
+    const text = `${it.title || t.reminder.fallback}${when ? ' · ' + when : ''}`;
     const snooze = (ms: number) => () => void this.snooze(vid, it, localStamp(Date.now() + ms));
     const actions = [
-      ...(it.kind === 'task' || it.kind === 'card' ? [{ label: 'Concluir', run: () => void this.done(vid, it) }] : []),
-      { label: 'Adiar 10 min', run: snooze(10 * 60_000) },
-      { label: 'Adiar 1 h', run: snooze(3600_000) },
-      { label: 'Amanhã', run: () => void this.snooze(vid, it, `${addDays(todayLocal(), 1)} ${when || '09:00'}`) },
+      ...(it.kind === 'task' || it.kind === 'card' ? [{ label: t.reminder.complete, run: () => void this.done(vid, it) }] : []),
+      { label: t.reminder.snooze10, run: snooze(10 * 60_000) },
+      { label: t.reminder.snooze1h, run: snooze(3600_000) },
+      { label: t.reminder.tomorrow, run: () => void this.snooze(vid, it, `${addDays(todayLocal(), 1)} ${when || '09:00'}`) },
     ];
     toasts.push(text, 'info', 0, actions, 'bell');
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-        const n = new Notification(it.title || 'Lembrete', { body: `${when ? when + ' · ' : ''}${it.note.replace(/\.(md|canvas)$/, '')}`, tag: d.key, silent: false });
+        const n = new Notification(it.title || t.reminder.fallback, { body: `${when ? when + ' · ' : ''}${it.note.replace(/\.(md|canvas)$/, '')}`, tag: d.key, silent: false });
         n.onclick = () => {
           window.focus();
           n.close();

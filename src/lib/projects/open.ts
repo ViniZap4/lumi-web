@@ -7,6 +7,7 @@
 
 import { listProjects, ProjectOpError, type ProjectSummary } from './api.ts';
 import { projectOfNote } from './store.svelte.ts';
+import t from '../i18n/catalog/projects.ts';
 
 export type ProjectPick =
   | { path: string }
@@ -25,7 +26,7 @@ export function lastProject(vaultID: string): string | null {
 
 /** Pure choice over a known project list (unit-tested). */
 export function choose(projects: readonly ProjectSummary[], want: string | null, notePath: string, last: string | null): ProjectPick {
-  if (!projects.length) return { error: 'Nenhum projeto neste livro (Space n p cria um).' };
+  if (!projects.length) return { error: t.lib.noProjects };
   const has = (p: string | null | undefined): p is string => !!p && projects.some((x) => x.path === p);
   if (has(want)) return { path: want };
   // A project note itself, or a note inside a project folder.
@@ -43,6 +44,6 @@ export async function pickProject(vaultID: string, want: string | null, notePath
     const projects = await listProjects(vaultID);
     return choose(projects, want, notePath, lastProject(vaultID));
   } catch (e) {
-    return { error: e instanceof ProjectOpError ? e.message : 'Não foi possível ler os projetos.' };
+    return { error: e instanceof ProjectOpError ? e.message : t.lib.readProjects };
   }
 }

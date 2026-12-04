@@ -6,6 +6,8 @@
   import type { ProjectBoardModel } from '../../lib/projects/board-project.svelte.ts';
   import { todayLocal } from '../../lib/dates/when.ts';
   import BurndownChart from './BurndownChart.svelte';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
   const { project, boardName, onopen }: { project: ProjectBoardModel; boardName: string; onopen: () => void } = $props();
   const st = $derived(project.status);
@@ -17,19 +19,19 @@
 </script>
 
 <div class="pbb" data-testid="project-board-bar">
-  <button type="button" class="pbb-crumb" onclick={onopen} title="Abrir projeto (g p)">{name}</button>
+  <button type="button" class="pbb-crumb" onclick={onopen} title={tp.bar.openProjectKey}>{name}</button>
   <span class="pbb-sep" aria-hidden="true">›</span>
-  <span class="pbb-board">{project.kind === 'backlog' ? 'Backlog' : boardName}</span>
-  {#if goal}<span class="pbb-goal" title="Objetivo do sprint">{goal}</span>{/if}
+  <span class="pbb-board">{project.kind === 'backlog' ? tp.bar.backlog : boardName}</span>
+  {#if goal}<span class="pbb-goal" title={tp.bar.sprintGoal}>{goal}</span>{/if}
   <span class="pbb-spacer"></span>
   {#if sp}
-    {#if sp.days_left != null}<span class="pbb-days" class:late={sp.days_left < 0}>{sp.days_left < 0 ? `encerrado há ${-sp.days_left} d` : sp.days_left === 0 ? 'último dia' : `${sp.days_left} ${sp.days_left === 1 ? 'dia' : 'dias'}`}</span>{/if}
-    {#if done != null}<span class="pbb-pct" title="{sp.done_est} de {sp.total_est} pontos"><CountUp value={done} />%</span>{/if}
+    {#if sp.days_left != null}<span class="pbb-days" class:late={sp.days_left < 0}>{sp.days_left < 0 ? fmt(tp.bar.endedAgo, { n: -sp.days_left }) : sp.days_left === 0 ? tp.bar.lastDay : plural(tp.bar.days, sp.days_left)}</span>{/if}
+    {#if done != null}<span class="pbb-pct" title={fmt(tp.bar.pointsTitle, { done: sp.done_est, total: sp.total_est })}><CountUp value={done} />%</span>{/if}
     {#if sp.burndown?.length}<span class="pbb-spark"><BurndownChart points={sp.burndown} {today} spark height={22} label="Burndown" /></span>{/if}
   {:else if st}
-    <span class="pbb-days">{st.issues.open} abertas · {st.issues.closed} fechadas</span>
+    <span class="pbb-days">{fmt(tp.bar.openClosed, { open: st.issues.open, closed: st.issues.closed })}</span>
   {/if}
-  <button type="button" class="ui-btn ghost sm pbb-open" onclick={onopen} title="Abrir projeto (g p)">abrir projeto <kbd>gp</kbd></button>
+  <button type="button" class="ui-btn ghost sm pbb-open" onclick={onopen} title={tp.bar.openProjectKey}>{tp.bar.openProject} <kbd>gp</kbd></button>
 </div>
 
 <style>

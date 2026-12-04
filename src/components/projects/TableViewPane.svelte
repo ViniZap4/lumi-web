@@ -10,6 +10,8 @@
   import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { loadNote } from '../../lib/note-content.ts';
   import { tableDef, tableSources, rowOf, sortRows, columnLabel, type TableRow } from '../../lib/projects/table-view-model.ts';
+  import tp from '../../lib/i18n/catalog/projects.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
 
@@ -99,19 +101,19 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section class="tv" bind:this={root} tabindex="0" onkeydown={onkey} aria-label="Tabela" data-testid="table-view">
+<section class="tv" bind:this={root} tabindex="0" onkeydown={onkey} aria-label={tp.table.aria} data-testid="table-view">
   <header class="tv-head">
     <h2 class="tv-title">{p.title ?? ''}</h2>
-    <span class="tv-src" title="Pasta de origem">{def.folder || 'raiz do livro'} · {shown.length}{rows.length >= MAX ? '+' : ''} notas</span>
+    <span class="tv-src" title={tp.table.source}>{def.folder || tp.table.root} · {plural(tp.table.notes, shown.length, { n: shown.length + (rows.length >= MAX ? '+' : '') })}</span>
     <span class="tv-spacer"></span>
-    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title="Editar a definição (frontmatter)">Fonte</button>{/if}
+    {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={tp.table.editDef}>{tp.table.src}</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
   {#if error}<p class="tv-err" role="alert">{error}</p>{/if}
   {#if loading && !rows.length}
-    <p class="tv-empty">Carregando…</p>
+    <p class="tv-empty">{tp.table.loading}</p>
   {:else if !shown.length}
-    <p class="tv-empty">Nenhuma nota em {def.folder || 'raiz do livro'}.</p>
+    <p class="tv-empty">{fmt(tp.table.noNotes, { folder: def.folder || tp.table.root })}</p>
   {:else}
     <div class="tv-wrap">
       <table>

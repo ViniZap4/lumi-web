@@ -18,7 +18,7 @@
   import { AgendaStore, readAgenda, runItemOp, linkedNoteID, openDaily, quickAdd, rescheduleItem, setTime, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
   import { addDays, monthGrid, todayLocal, weekStart } from '../lib/dates/when.ts';
   import { legendWhileFocused } from '../lib/view-legend.svelte.ts';
-  import { CAL_KEYS, AGENDA_KEYS, calendarFilter, type CalFilter } from '../lib/dates/calendar-keys.ts';
+  import { calKeys, agendaKeys, calendarFilter, type CalFilter } from '../lib/dates/calendar-keys.ts';
   import type { PaneApp } from '../lib/pane-tree.ts';
   import { useWorkspace } from '../views/vault/context.ts';
   import { sync } from '../lib/sync.svelte.ts';
@@ -28,6 +28,8 @@
   import CalendarView from './dates/CalendarView.svelte';
   import type { CalMode } from '../lib/dates/calendar-layout.ts';
   import ItemMenu from './dates/ItemMenu.svelte';
+  import td from '../lib/i18n/catalog/dates.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
   import { VerbHistory, type UndoFn } from '../lib/verb-history.ts';
 
   interface Props {
@@ -179,7 +181,7 @@
     });
     return () => ctl.abort();
   });
-  const thisBook = $derived(books.list.find((b) => b.vault_id === vaultID)?.name ?? 'Este livro');
+  const thisBook = $derived(books.list.find((b) => b.vault_id === vaultID)?.name ?? td.pane.thisBook);
   // Timed notes: their end time from the frontmatter (`end: …THH:MM` on
   // the same day; agenda.read carries `end` as a date). Read once per note.
   let ends = $state<Record<string, string>>({});
@@ -201,10 +203,10 @@
   });
   const withEnds = $derived(cal.items.map((it) => (it.kind === 'note' && ends[it.note] ? { ...it, endTime: ends[it.note] } : it)));
   async function resize(it: CalItem, end: string): Promise<void> {
-    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (readOnly) return flash(td.err.readOnly, 'warn');
     if (!it.date) return;
     ends = { ...ends, [it.note]: end };
-    const r = await runItemOp(vaultOf(it), it, 'date.set', { target: { note: true }, field: 'end', value: `${it.date}T${end}` }, `Termina às ${end}.`, () => {
+    const r = await runItemOp(vaultOf(it), it, 'date.set', { target: { note: true }, field: 'end', value: `${it.date}T${end}` }, fmt(td.done.endsAt, { time: end }), () => {
       endAsked.clear();
       void cal.load();
     });
@@ -240,10 +242,10 @@
   });
 
   async function day(date: string, split = false): Promise<void> {
-    if (readOnly) return flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+    if (readOnly) return flash(td.err.readOnlyNoNotes, 'warn');
     const r = await openDaily(vaultID, date);
     if ('error' in r) return flash(r.error, 'warn');
-    if (r.created) flash('Nota do dia criada.');
+    if (r.created) flash(td.done.dailyCreated);
     open(r.id, split);
   }
   // `u` in the calendar: the writes made from it, newest first (a
@@ -256,7 +258,7 @@
     void cal.load();
   }
   async function move(it: AgendaItem, date: string, time?: string): Promise<void> {
-    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (readOnly) return flash(td.err.readOnly, 'warn');
     cal.patch(it, { date, due: it.due ? date : it.due, ...(time ? { time } : {}) });
     const undos: UndoFn[] = [];
     if (date !== it.date) {
@@ -301,7 +303,7 @@
     }
     if (v !== vaultID) {
       const b = books.bookForVault(v);
-      if (!b || !it.note_id) return flash('Esse livro não está mais neste aparelho.', 'warn');
+      if (!b || !it.note_id) return flash(td.err.bookGone, 'warn');
       // Beside (o, ⌃v, ⌘-click): a cross-book pane next to this one, and
       // this book stays open (SPEC-PARTE2 §3.1). Enter / O: that book opens.
       if (split) return ws.openIn(it.note_id, 'vsplit', leaf, { vault: v });
@@ -315,7 +317,7 @@
 
   let menu = $state<{ item: AgendaItem; x: number; y: number } | null>(null);
   async function promote(it: AgendaItem): Promise<void> {
-    if (readOnly) return flash('Somente leitura.', 'warn');
+    if (readOnly) return flash(td.err.readOnly, 'warn');
     const { promoteItemWithToast } = await import('../lib/templates/templates.ts');
     await promoteItemWithToast(vaultID, it, (id) => open(id, false), () => void cal.load());
   }
@@ -337,11 +339,11 @@
     } else if (e.key === 'b' && app === 'calendar') {
       e.preventDefault();
       allBooks = !allBooks;
-      toasts.push(allBooks ? 'Todos os livros.' : `Só ${thisBook}.`);
+      toasts.push(allBooks ? td.done.allBooks : fmt(td.done.onlyBook, { book: thisBook }));
     }
   }
-  const keys = $derived(app === 'calendar' ? CAL_KEYS : AGENDA_KEYS);
-  const legend = $derived({ mode: app === 'calendar' ? 'calendário' : 'agenda', items: keys });
+  const keys = $derived(app === 'calendar' ? calKeys() : agendaKeys());
+  const legend = $derived({ mode: app === 'calendar' ? td.pane.legendCalendar : td.pane.legendAgenda, items: keys });
 
   onMount(() => {
     if (active) void tick().then(focus);
@@ -368,65 +370,65 @@
   onfocusin={onfocus}
   onpointerdown={onfocus}
   use:legendWhileFocused={legend}
-  aria-label={app === 'calendar' ? 'Calendário' : 'Agenda'}
+  aria-label={app === 'calendar' ? td.calendar.label : td.agenda.label}
 >
   <header class="ap-bar">
     <svg class="ap-ic" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.75 4.75a1.5 1.5 0 0 1 1.5-1.5h7.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7.5a1.5 1.5 0 0 1-1.5-1.5z M5.5 1.75v2.5 M10.5 1.75v2.5 M2.75 6.5h10.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
-    <div class="ui-seg" role="tablist" aria-label="Datas">
-      <button type="button" role="tab" aria-selected={app === 'agenda'} class:active={app === 'agenda'} onclick={() => switchApp('agenda')} title="Agenda (Space d a)">Agenda</button>
-      <button type="button" role="tab" aria-selected={app === 'calendar'} class:active={app === 'calendar'} onclick={() => switchApp('calendar')} title="Calendário (Space d c)">Calendário</button>
+    <div class="ui-seg" role="tablist" aria-label={td.pane.dates}>
+      <button type="button" role="tab" aria-selected={app === 'agenda'} class:active={app === 'agenda'} onclick={() => switchApp('agenda')} title={td.pane.agendaKey}>{td.agenda.label}</button>
+      <button type="button" role="tab" aria-selected={app === 'calendar'} class:active={app === 'calendar'} onclick={() => switchApp('calendar')} title={td.pane.calendarKey}>{td.calendar.label}</button>
     </div>
     {#if app === 'calendar'}
-      <button type="button" class="ui-btn ghost sm ap-filter" class:on={filtering || filtersOpen} onclick={() => (filtersOpen = !filtersOpen)} aria-expanded={filtersOpen} title="Filtros (/)">
+      <button type="button" class="ui-btn ghost sm ap-filter" class:on={filtering || filtersOpen} onclick={() => (filtersOpen = !filtersOpen)} aria-expanded={filtersOpen} title={td.pane.filtersKey}>
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3.5h11l-4.25 5v4l-2.5 1v-5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg>
-        Filtros{#if filtering}<span class="ap-badge"></span>{/if}
+        {td.pane.filters}{#if filtering}<span class="ap-badge"></span>{/if}
       </button>
     {/if}
     {#if app === 'calendar'}
-      <button type="button" class="ui-btn ghost sm ap-all" class:on={allBooks} aria-pressed={allBooks} onclick={() => (allBooks = !allBooks)} title="Agenda de todos os livros deste aparelho (b)" data-testid="calendar-all-books">todos os livros</button>
+      <button type="button" class="ui-btn ghost sm ap-all" class:on={allBooks} aria-pressed={allBooks} onclick={() => (allBooks = !allBooks)} title={td.pane.allBooksTitle} data-testid="calendar-all-books">{td.pane.allBooks}</button>
     {/if}
     <span class="ap-spacer"></span>
-    {#if cal.loading && app === 'calendar'}<span class="ap-sync" aria-label="carregando"></span>{/if}
-    <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>
+    {#if cal.loading && app === 'calendar'}<span class="ap-sync" aria-label={td.pane.loading}></span>{/if}
+    <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title={td.pane.todayKey}>{td.pane.today}</button>
     {#if bookName}
-      <span class="ap-book" data-testid="pane-book-chip" title="Livro {bookName} (outro livro)">
+      <span class="ap-book" data-testid="pane-book-chip" title={fmt(td.pane.bookOther, { book: bookName })}>
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span class="ap-book-name">{bookName}</span>
       </span>
     {/if}
     {#if framed}
-      {#if zoomed}<span class="zoom-badge">zoomed</span>{/if}
-      {#if onzoom}<button class="ui-btn ghost sm icon" type="button" onclick={onzoom} aria-pressed={zoomed} aria-label={zoomed ? 'Unzoom pane' : 'Zoom pane'} title="Zoom (⌃w z)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
-      {#if onclosepane}<button class="ui-btn ghost sm icon" type="button" onclick={onclosepane} aria-label="Close pane" title="Close pane (⌃w q)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>{/if}
+      {#if zoomed}<span class="zoom-badge">{td.pane.zoomed}</span>{/if}
+      {#if onzoom}<button class="ui-btn ghost sm icon" type="button" onclick={onzoom} aria-pressed={zoomed} aria-label={zoomed ? td.pane.unzoom : td.pane.zoom} title={td.pane.zoomKey}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
+      {#if onclosepane}<button class="ui-btn ghost sm icon" type="button" onclick={onclosepane} aria-label={td.pane.closePane} title={td.pane.closePaneKey}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>{/if}
     {:else}
-      <button type="button" class="ui-btn ghost sm icon" onclick={() => ws.closeApp(leaf)} aria-label="Fechar" title="Fechar (q)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <button type="button" class="ui-btn ghost sm icon" onclick={() => ws.closeApp(leaf)} aria-label={td.pane.close} title={td.pane.closeKey}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     {/if}
   </header>
   {#if app === 'calendar' && filtersOpen}
-    <div class="ap-chips" role="group" aria-label="Filtros do calendário" data-testid="calendar-filters">
-      {#each [['task', 'Tarefas'], ['card', 'Cartões'], ['canvas', 'Canvas'], ['note', 'Notas']] as [k, label] (k)}
+    <div class="ap-chips" role="group" aria-label={td.pane.calFilters} data-testid="calendar-filters">
+      {#each [['task', td.kinds.tasks], ['card', td.kinds.cards], ['canvas', td.kinds.canvas], ['note', td.kinds.notes]] as [k, label] (k)}
         <button type="button" class="chip" class:on={filter.kinds.has(k)} aria-pressed={filter.kinds.has(k)} onclick={() => { const s = new Set(filter.kinds); if (s.has(k)) s.delete(k); else s.add(k); filter = { ...filter, kinds: s }; }}>{label}</button>
       {/each}
       {#if allTags.length}
-        <select class="chip-sel" aria-label="Tag" value={filter.tag} onchange={(e) => (filter = { ...filter, tag: (e.currentTarget as HTMLSelectElement).value })}>
+        <select class="chip-sel" aria-label={td.agenda.tag} value={filter.tag} onchange={(e) => (filter = { ...filter, tag: (e.currentTarget as HTMLSelectElement).value })}>
           <option value="">#tag</option>
           {#each allTags as tg (tg)}<option value={tg}>#{tg}</option>{/each}
         </select>
       {/if}
       {#if allPeople.length}
-        <select class="chip-sel" aria-label="Pessoa" value={filter.person} onchange={(e) => (filter = { ...filter, person: (e.currentTarget as HTMLSelectElement).value })}>
-          <option value="">@pessoa</option>
+        <select class="chip-sel" aria-label={td.agenda.person} value={filter.person} onchange={(e) => (filter = { ...filter, person: (e.currentTarget as HTMLSelectElement).value })}>
+          <option value="">{td.pane.personPh}</option>
           {#each allPeople as pp (pp)}<option value={pp}>@{pp}</option>{/each}
         </select>
       {/if}
       {#if bookOptions.length}
-        <select class="chip-sel" aria-label="Livro" value={filter.book ?? ''} onchange={(e) => (filter = { ...filter, book: (e.currentTarget as HTMLSelectElement).value })} data-testid="calendar-book-filter">
-          <option value="">todos os livros</option>
+        <select class="chip-sel" aria-label={td.pane.book} value={filter.book ?? ''} onchange={(e) => (filter = { ...filter, book: (e.currentTarget as HTMLSelectElement).value })} data-testid="calendar-book-filter">
+          <option value="">{td.pane.allBooks}</option>
           {#each bookOptions as b (b.vault)}<option value={b.vault}>{b.name}</option>{/each}
         </select>
       {/if}
-      {#if othersFailed.length}<span class="ap-fail">sem resposta: {othersFailed.join(', ')}</span>{/if}
-      {#if filtering}<button type="button" class="chip clear" onclick={() => (filter = { kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '', book: '' })}>limpar</button>{/if}
+      {#if othersFailed.length}<span class="ap-fail">{fmt(td.pane.noAnswer, { books: othersFailed.join(', ') })}</span>{/if}
+      {#if filtering}<button type="button" class="chip clear" onclick={() => (filter = { kinds: new Set(['task', 'card', 'canvas', 'note']), tag: '', person: '', book: '' })}>{td.pane.clear}</button>{/if}
     </div>
   {/if}
   <div class="ap-body">
@@ -460,12 +462,12 @@
           x={menu.x}
           y={menu.y}
           actions={[
-            { id: 'open', label: 'Abrir', keys: '⏎', disabled: !it.note_id, run: () => openItem(it, false) },
-            { id: 'split', label: 'Abrir ao lado', keys: 'o', disabled: !it.note_id, run: () => openItem(it, true) },
-            ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, bookNotes()), run: () => { const id = linkedNoteID(it, bookNotes()); if (id) open(id, false); } }] : []),
-            { id: 'tomorrow', label: 'Remarcar para amanhã', keys: '>', disabled: readOnly || it.kind === 'daily', run: () => void move(it, addDays(it.date ?? cal.today, 1), it.time) },
-            { id: 'done', label: it.done ? 'Reabrir' : 'Concluir', keys: 'x', disabled: readOnly || !(it.kind === 'task' || it.kind === 'card' || it.kind === 'note'), run: () => void toggle(it) },
-            { id: 'promote', label: 'Transformar em nota', disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
+            { id: 'open', label: td.menu.open, keys: '⏎', disabled: !it.note_id, run: () => openItem(it, false) },
+            { id: 'split', label: td.menu.openBeside, keys: 'o', disabled: !it.note_id, run: () => openItem(it, true) },
+            ...(it.linked_note ? [{ id: 'linked', label: td.menu.openNote, disabled: !linkedNoteID(it, bookNotes()), run: () => { const id = linkedNoteID(it, bookNotes()); if (id) open(id, false); } }] : []),
+            { id: 'tomorrow', label: td.menu.tomorrow, keys: '>', disabled: readOnly || it.kind === 'daily', run: () => void move(it, addDays(it.date ?? cal.today, 1), it.time) },
+            { id: 'done', label: it.done ? td.menu.reopen : td.menu.complete, keys: 'x', disabled: readOnly || !(it.kind === 'task' || it.kind === 'card' || it.kind === 'note'), run: () => void toggle(it) },
+            { id: 'promote', label: td.menu.promote, disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
           ]}
           onclose={() => (menu = null)}
         />
@@ -473,9 +475,9 @@
     {/if}
     {#if help}
       <div class="ap-help" role="note" data-testid="calendar-help">
-        <h4>{app === 'calendar' ? 'Calendário' : 'Agenda'} — teclas</h4>
+        <h4>{fmt(td.pane.keysTitle, { view: app === 'calendar' ? td.calendar.label : td.agenda.label })}</h4>
         <dl>{#each keys as k (k.keys)}<dt><kbd>{k.keys}</kbd></dt><dd>{k.label}</dd>{/each}</dl>
-        <p class="ap-help-foot">? fecha · q fecha a vista</p>
+        <p class="ap-help-foot">{td.pane.helpFoot}</p>
       </div>
     {/if}
   </div>

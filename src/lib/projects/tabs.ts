@@ -2,17 +2,18 @@
 // Pure: the view, the legend and the tests share it.
 
 import type { LegendItem } from '../legend.ts';
+import tp from '../i18n/catalog/projects.ts';
 
 export type ProjectTab = 'home' | 'backlog' | 'sprint' | 'roadmap' | 'issues' | 'reports';
 
 /** Tab order = the 1–6 keys; `key` = the Space P letter. */
-export const PROJECT_TABS: readonly { id: ProjectTab; label: string; key: string }[] = [
-  { id: 'home', label: 'Projeto', key: 'p' },
-  { id: 'backlog', label: 'Backlog', key: 'b' },
-  { id: 'sprint', label: 'Sprint', key: 's' },
-  { id: 'roadmap', label: 'Roadmap', key: 'r' },
-  { id: 'issues', label: 'Issues', key: 'i' },
-  { id: 'reports', label: 'Relatórios', key: 'g' },
+export const PROJECT_TABS: readonly { id: ProjectTab; readonly label: string; key: string }[] = [
+  { id: 'home', get label() { return tp.tabs.home; }, key: 'p' },
+  { id: 'backlog', get label() { return tp.tabs.backlog; }, key: 'b' },
+  { id: 'sprint', get label() { return tp.tabs.sprint; }, key: 's' },
+  { id: 'roadmap', get label() { return tp.tabs.roadmap; }, key: 'r' },
+  { id: 'issues', get label() { return tp.tabs.issues; }, key: 'i' },
+  { id: 'reports', get label() { return tp.tabs.reports; }, key: 'g' },
 ];
 
 export function tabIndex(t: string | null | undefined): number {
@@ -20,62 +21,74 @@ export function tabIndex(t: string | null | undefined): number {
   return i < 0 ? 0 : i;
 }
 
-const COMMON: LegendItem[] = [
-  { keys: 'x', label: 'concluir' },
-  { keys: 'dd', label: 'arquivar' },
-  { keys: 'u', label: 'desfazer' },
-  { keys: '.', label: 'repetir' },
-  { keys: '1–6', label: 'aba' },
-  { keys: '7–9…', label: 'contagem' },
-  { keys: ']v [v', label: 'próx/ant aba' },
-];
+function common(): LegendItem[] {
+  const k = tp.keys;
+  return [
+    { keys: 'x', label: k.complete },
+    { keys: 'dd', label: k.archive },
+    { keys: 'u', label: k.undo },
+    { keys: '.', label: k.repeat },
+    { keys: '1–6', label: k.tab },
+    { keys: '7–9…', label: k.count },
+    { keys: ']v [v', label: k.nextPrevTab },
+  ];
+}
 
-const PER_TAB: Record<ProjectTab, LegendItem[]> = {
-  home: [
-    { keys: 'j k', label: 'linhas' },
-    { keys: '⏎', label: 'abrir' },
-    { keys: 'v', label: 'ao lado' },
-    { keys: 'gg G', label: 'início/fim' },
-  ],
-  backlog: [
-    { keys: 'j k', label: 'cartões' },
-    { keys: '⏎', label: 'abrir issue' },
-    { keys: 'V', label: 'selecionar' },
-    { keys: 'p P', label: 'planejar (atual/próximo)' },
-    { keys: 'a', label: 'nova issue' },
-    { keys: '/', label: 'filtrar' },
-  ],
-  sprint: [
-    { keys: 'j k', label: 'cartões' },
-    { keys: '⏎', label: 'abrir issue' },
-    { keys: 'v', label: 'ao lado' },
-    { keys: ':sprint close', label: 'fechar' },
-  ],
-  roadmap: [
-    { keys: 'J K', label: 'linhas' },
-    { keys: 'h l', label: 'mover (dia)' },
-    { keys: 'H L', label: 'fim' },
-    { keys: '+ -', label: 'zoom' },
-    { keys: 't', label: 'hoje' },
-    { keys: '⏎', label: 'abrir' },
-  ],
-  issues: [
-    { keys: 'h j k l', label: 'célula' },
-    { keys: 'e ⏎', label: 'editar' },
-    { keys: 's S', label: 'ordenar' },
-    { keys: 'gr', label: 'agrupar' },
-    { keys: '/', label: 'filtrar' },
-    { keys: 'a', label: 'nova' },
-  ],
-  reports: [
-    { keys: 'h l', label: 'gráfico' },
-    { keys: 't', label: 'tabela' },
-  ],
-};
+function perTab(t: ProjectTab): LegendItem[] {
+  const k = tp.keys;
+  switch (t) {
+    case 'home':
+      return [
+        { keys: 'j k', label: k.rows },
+        { keys: '⏎', label: k.open },
+        { keys: 'v', label: k.beside },
+        { keys: 'gg G', label: k.topBottom },
+      ];
+    case 'backlog':
+      return [
+        { keys: 'j k', label: k.cards },
+        { keys: '⏎', label: k.openIssue },
+        { keys: 'V', label: k.select },
+        { keys: 'p P', label: k.plan },
+        { keys: 'a', label: k.newIssue },
+        { keys: '/', label: k.filter },
+      ];
+    case 'sprint':
+      return [
+        { keys: 'j k', label: k.cards },
+        { keys: '⏎', label: k.openIssue },
+        { keys: 'v', label: k.beside },
+        { keys: ':sprint close', label: k.close },
+      ];
+    case 'roadmap':
+      return [
+        { keys: 'J K', label: k.rows },
+        { keys: 'h l', label: k.moveDay },
+        { keys: 'H L', label: k.end },
+        { keys: '+ -', label: k.zoom },
+        { keys: 't', label: k.today },
+        { keys: '⏎', label: k.open },
+      ];
+    case 'issues':
+      return [
+        { keys: 'h j k l', label: k.cell },
+        { keys: 'e ⏎', label: k.edit },
+        { keys: 's S', label: k.sort },
+        { keys: 'gr', label: k.group },
+        { keys: '/', label: k.filter },
+        { keys: 'a', label: k.new },
+      ];
+    case 'reports':
+      return [
+        { keys: 'h l', label: k.chart },
+        { keys: 't', label: k.table },
+      ];
+  }
+}
 
 /** The legend line (and the `?` card) of a tab. */
 export function tabKeys(t: ProjectTab): LegendItem[] {
-  return [...PER_TAB[t], ...COMMON, { keys: '?', label: 'teclas' }];
+  return [...perTab(t), ...common(), { keys: '?', label: tp.keys.keys }];
 }
 
 export type ProjectEx =

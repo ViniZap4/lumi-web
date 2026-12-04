@@ -27,6 +27,8 @@
   import { motionAllowed } from '../lib/motion.ts';
   import { focusPane } from '../lib/view-focus.ts';
   import { keyLabel } from '../lib/platform.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/notes.ts';
   import { resolveView, viewsFor, MARKDOWN_VIEW } from '../lib/note-views.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import type { ReaderLive } from '../lib/reader-live.svelte.ts';
@@ -257,7 +259,7 @@
       editorRef?.focus();
     } catch (e) {
       if (my !== editSeq) return;
-      editError = `Failed to load editor: ${(e as Error).message}`;
+      editError = fmt(t.pane.editorLoadFailed, { error: (e as Error).message });
       editing = false;
     }
   }
@@ -361,7 +363,7 @@
     const ch = planEmbedPatch(before, raw, occurrence, patch);
     if (!ch) return;
     content = { ...content, body: before.slice(0, ch.from) + ch.insert + before.slice(ch.to) };
-    const r = await editHeadless(p.vaultID, p.leaf.note, (text) => planEmbedPatch(text, raw, occurrence, patch), 'Mídia não encontrada (a nota mudou?).');
+    const r = await editHeadless(p.vaultID, p.leaf.note, (text) => planEmbedPatch(text, raw, occurrence, patch), t.pane.mediaMissing);
     if (!content || content.id !== p.leaf.note) return;
     content = { ...content, body: 'error' in r ? before : r.text };
   }
@@ -382,25 +384,25 @@
   bind:this={root}
   onfocusin={p.onfocus}
   onpointerdown={p.onfocus}
-  aria-label="Pane: {title}"
+  aria-label={fmt(t.pane.label, { title })}
 >
   {#snippet paneBadges()}
     {#if p.bookName}
-      <span class="book-chip" data-testid="pane-book-chip" title="Nota do livro {p.bookName} (outro livro)">
+      <span class="book-chip" data-testid="pane-book-chip" title={fmt(t.pane.otherBook, { book: p.bookName })}>
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span class="book-chip-name">{p.bookName}</span>
       </span>
     {/if}
-    {#if stale}<span class="pane-stale">offline copy</span>{/if}
-    {#if p.zoomed}<span class="zoom-badge" data-testid="zoom-badge">zoomed</span>{/if}
+    {#if stale}<span class="pane-stale">{t.pane.offlineCopy}</span>{/if}
+    {#if p.zoomed}<span class="zoom-badge" data-testid="zoom-badge">{t.pane.zoomed}</span>{/if}
   {/snippet}
   {#snippet paneTail()}
     {#if p.onzoom}
-      <button class="ui-btn ghost sm icon pane-zoom" class:on={p.zoomed} type="button" onclick={p.onzoom} aria-pressed={!!p.zoomed} aria-label={p.zoomed ? 'Unzoom pane' : 'Zoom pane'} title="{p.zoomed ? 'Unzoom' : 'Zoom'} (⌃w z · :zoom · double-click the header)" data-testid="pane-zoom">
+      <button class="ui-btn ghost sm icon pane-zoom" class:on={p.zoomed} type="button" onclick={p.onzoom} aria-pressed={!!p.zoomed} aria-label={p.zoomed ? t.pane.unzoomPane : t.pane.zoomPane} title={fmt(t.pane.zoomTitle, { action: p.zoomed ? t.pane.unzoom : t.pane.zoom })} data-testid="pane-zoom">
         {#if p.zoomed}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M2.5 2.5l4 4M13.5 13.5l-4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{:else}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
       </button>
     {/if}
-    <button class="ui-btn ghost sm icon pane-close" type="button" onclick={p.onclose} aria-label="Close pane" title="Close pane (⌃w q)">
+    <button class="ui-btn ghost sm icon pane-close" type="button" onclick={p.onclose} aria-label={t.pane.close} title={t.pane.closeTitle}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </button>
   {/snippet}
@@ -416,7 +418,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="pane-bar" ondblclick={(e) => { if (!(e.target as Element).closest('button, input')) p.onzoom?.(); }}>
     {#if editing && session}
-      <span class="conn-dot conn-{session.status}" title="Live sync: {session.status}"></span>
+      <span class="conn-dot conn-{session.status}" title={fmt(t.pane.liveSync, { status: session.status })}></span>
     {/if}
     <span class="pane-title" title={path}>
       {#if folder}<span class="pane-folder">{folder} /</span>{/if}
@@ -426,7 +428,7 @@
     {@render paneBadges()}
     <span class="pane-actions">
       {#if views.length > 1 && view === MARKDOWN_VIEW}
-        <span class="ui-seg pane-seg" role="group" aria-label="View">
+        <span class="ui-seg pane-seg" role="group" aria-label={t.pane.view}>
           {#each views as v (v.id)}
             <button type="button" class:active={view === v.id} aria-pressed={view === v.id} onclick={() => { if (v.id !== MARKDOWN_VIEW && editing) exitEdit(); p.onview(v.id === views[0].id ? null : v.id); }}>{v.label}</button>
           {/each}
@@ -434,14 +436,14 @@
       {/if}
       {#if view === MARKDOWN_VIEW}
         {#if editing && session}
-          <span class="ui-seg pane-seg" role="group" aria-label="Edit mode">
-            <button type="button" class:active={editorSettings.value.editMode === 'live'} aria-pressed={editorSettings.value.editMode === 'live'} onclick={() => setMode('live')}>Live</button>
-            <button type="button" class:active={editorSettings.value.editMode === 'source'} aria-pressed={editorSettings.value.editMode === 'source'} onclick={() => setMode('source')}>Source</button>
+          <span class="ui-seg pane-seg" role="group" aria-label={t.pane.editMode}>
+            <button type="button" class:active={editorSettings.value.editMode === 'live'} aria-pressed={editorSettings.value.editMode === 'live'} onclick={() => setMode('live')}>{t.pane.live}</button>
+            <button type="button" class:active={editorSettings.value.editMode === 'source'} aria-pressed={editorSettings.value.editMode === 'source'} onclick={() => setMode('source')}>{t.pane.source}</button>
           </span>
-          {#if session.readOnly}<span class="ro-chip" data-testid="read-only-live" title="Você vê as edições ao vivo, mas não pode alterar esta nota">Somente leitura</span>{/if}
-          <button class="ui-btn sm pane-btn" type="button" onclick={exitEdit} title="Reading view ({keyLabel('⌘E')}, :q closes the pane)">Done</button>
+          {#if session.readOnly}<span class="ro-chip" data-testid="read-only-live" title={t.pane.readOnlyTitle}>{t.pane.readOnly}</span>{/if}
+          <button class="ui-btn sm pane-btn" type="button" onclick={exitEdit} title={fmt(t.pane.doneTitle, { key: keyLabel('⌘E') })}>{t.pane.done}</button>
         {:else}
-          <button class="ui-btn sm pane-btn" type="button" onclick={() => void enterEdit()} disabled={!content} title={books.isReadOnly(p.vaultID) ? 'Ver ao vivo, somente leitura (e)' : 'Edit (e)'}>{books.isReadOnly(p.vaultID) ? 'Ao vivo' : 'Edit'}</button>
+          <button class="ui-btn sm pane-btn" type="button" onclick={() => void enterEdit()} disabled={!content} title={books.isReadOnly(p.vaultID) ? t.pane.watchLiveTitle : t.pane.editTitle}>{books.isReadOnly(p.vaultID) ? t.pane.watchLive : t.pane.edit}</button>
         {/if}
       {/if}
       {@render paneTail()}
@@ -503,10 +505,10 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="pane-scroll" bind:this={scroller} tabindex="0" data-pane-reader>
       {#if editing}
-        <div class="pane-note">{session?.stopped ? 'Live editing unavailable.' : 'Connecting to live editor… (read-only until synced)'}</div>
+        <div class="pane-note">{session?.stopped ? t.pane.liveUnavailable : t.pane.connecting}</div>
       {/if}
       {#if loading && !content}
-        <div class="pane-skel" aria-busy="true" aria-label="Loading…"><span class="skeleton t"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton short"></span></div>
+        <div class="pane-skel" aria-busy="true" aria-label={t.pane.loading}><span class="skeleton t"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton short"></span></div>
       {:else if error}
         <div class="pane-error" role="alert">{error}</div>
       {:else if content}

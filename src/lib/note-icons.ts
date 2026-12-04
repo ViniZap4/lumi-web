@@ -5,6 +5,7 @@
 // (e.g. a cached body), otherwise a board shows as a note.
 
 import { noteViewKind, type NoteViewKind } from './note-kind.ts';
+import tn from './i18n/catalog/notes.ts';
 
 export type NoteIconKind = NoteViewKind | 'folder';
 
@@ -19,7 +20,11 @@ export const NOTE_ICON_PATH: Record<NoteIconKind, string> = {
   folder: 'M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z',
 };
 
-export const NOTE_KIND_LABEL: Record<NoteViewKind, string> = { markdown: 'note', canvas: 'canvas', kanban: 'board' };
+export const NOTE_KIND_LABEL: Record<NoteViewKind, string> = {
+  get markdown() { return tn.kind.markdown; },
+  get canvas() { return tn.kind.canvas; },
+  get kanban() { return tn.kind.kanban; },
+};
 
 /** Icon kind of a note (summary + optional content for kanban). */
 export function noteIconKind(

@@ -22,6 +22,8 @@ import { isLocalFileRef } from './attachments/ref.ts';
 import { faviconHost } from './favicons.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
 import { tagHue } from './prose-palette.ts';
+import { fmt, locale } from './i18n/core.svelte.ts';
+import te from './i18n/catalog/editor.ts';
 import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-images.ts';
 import {
   cssLength, dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
@@ -380,7 +382,7 @@ markedInstance.use({
         const id = String((tok as unknown as { id: string }).id);
         const n = footnoteOrder.indexOf(id) + 1;
         const safe = escapeHTML(id);
-        return `<sup class="md-fn-ref"><a href="#fn-${safe}" id="fnref-${safe}" aria-label="Footnote ${n}">${n}</a></sup>`;
+        return `<sup class="md-fn-ref"><a href="#fn-${safe}" id="fnref-${safe}" aria-label="${escapeHTML(fmt(te.md.footnote, { n }))}">${n}</a></sup>`;
       },
     },
     {
@@ -421,7 +423,7 @@ markedInstance.use({
     heading(this: Renderer, { tokens, depth }: Tokens.Heading) {
       const inner = this.parser.parseInline(tokens);
       const id = slugify(inner);
-      return `<h${depth} id="${id}" class="md-h">${inner}<a class="md-anchor" href="#${id}" aria-label="Copiar link para este título" title="Copiar link · Alt: transclusão" tabindex="-1">#</a></h${depth}>\n`;
+      return `<h${depth} id="${id}" class="md-h">${inner}<a class="md-anchor" href="#${id}" aria-label="${escapeHTML(te.md.anchorLabel)}" title="${escapeHTML(te.md.anchorTitle)}" tabindex="-1">#</a></h${depth}>\n`;
     },
     code(token: Tokens.Code) {
       return withBlockId(codeHTML(token), blockIdOf(token));
@@ -922,7 +924,7 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   // Incremental lexing only runs without reference definitions, so an
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
-  const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey();
+  const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey() + '\u0002' + locale();
   markStatusItems(tokens as Token[]);
   markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
@@ -963,10 +965,10 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
         const d = fn.defs.get(id)!;
         const safe = escapeHTML(id);
         const body = markedInstance.parseInline(d.text, { async: false }) as string;
-        return `<li id="fn-${safe}">${body} <a href="#fnref-${safe}" class="md-fn-back" aria-label="Back to reference">↩</a></li>`;
+        return `<li id="fn-${safe}">${body} <a href="#fnref-${safe}" class="md-fn-back" aria-label="${escapeHTML(te.md.backToRef)}">↩</a></li>`;
       })
       .join('');
-    const html = sanitize(`<section class="md-footnotes" aria-label="Footnotes"><ol>${items}</ol></section>`);
+    const html = sanitize(`<section class="md-footnotes" aria-label="${escapeHTML(te.md.footnotes)}"><ol>${items}</ol></section>`);
     const firstLine = Math.min(...fn.order.map((id) => fn.defs.get(id)!.line));
     out.push({ key: 'footnotes', line: Math.max(firstLine, out.length ? out[out.length - 1].line : 0), endLine: line + 1, html });
   }
@@ -1154,7 +1156,7 @@ function embedHTML(e: EmbedSpec): string {
     case 'audio':
       // Remote media never loads by itself (WP0.6): a link card instead.
       inner = remote
-        ? mediaLinkCard(e.kind === 'video' ? 'Vídeo externo' : 'Áudio externo', src, alt)
+        ? mediaLinkCard(e.kind === 'video' ? te.lp.remoteVideo : te.lp.remoteAudio, src, alt)
         : `<${e.kind} src="${escapeHTML(src)}" controls preload="metadata"${e.title ? ` title="${escapeHTML(e.title)}"` : ''}${alt ? ` aria-label="${escapeHTML(alt)}"` : ''}></${e.kind}>`;
       break;
     case 'pdf':
@@ -1162,7 +1164,7 @@ function embedHTML(e: EmbedSpec): string {
       // sandboxed frame cannot run the browser's PDF viewer. A sized
       // card that opens the file in a new tab.
       inner = `<a class="md-embed-file" href="${escapeHTML(src)}" ${EXTERNAL}><span class="md-embed-file-kind">PDF</span>`
-        + `<span class="md-embed-file-name">${escapeHTML(alt || fileName(src))}</span><span class="md-embed-file-open">Abrir</span></a>`;
+        + `<span class="md-embed-file-name">${escapeHTML(alt || fileName(src))}</span><span class="md-embed-file-open">${escapeHTML(te.md.open)}</span></a>`;
       break;
     case 'note': {
       const w = e.wiki!;

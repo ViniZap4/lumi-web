@@ -54,6 +54,7 @@
   import { relativeLineNumbers } from '../lib/editor-gutter.ts';
   import { countWords, type EditorStats } from '../lib/textstats.ts';
   import { lumiHighlightStyle } from '../lib/editor-highlight.ts';
+  import te from '../lib/i18n/catalog/editor.ts';
 
   type Props = {
     session: EditorSession;
@@ -151,7 +152,7 @@
     const el = document.createElement('span');
     el.className = 'cm-fold-marker';
     el.dataset.open = String(open);
-    el.title = open ? 'Fold (za)' : 'Unfold (za)';
+    el.title = open ? te.fold : te.unfold;
     el.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M5.5 3.5 10 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return el;
   }
@@ -444,7 +445,7 @@
           return false;
         },
       }),
-      EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'off', 'aria-label': 'Note editor' }),
+      EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'off', 'aria-label': te.ariaLabel }),
       EditorView.theme(EDITOR_THEME),
     ];
 

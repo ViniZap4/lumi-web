@@ -123,9 +123,9 @@ describe('offline editing in the view', () => {
     await settle();
     await notes.select('n1');
     await settle();
-    (await waitFor(() => findButton('Edit'), 'Edit')).click();
+    (await waitFor(() => findButton('Editar'), 'Edit')).click();
     await waitFor(() => target.querySelector('.cm-content'), 'editor online');
-    findButton('Done')!.click();
+    findButton('Concluir')!.click();
     await settle();
     let reps = 0;
     for (let i = 0; i < 50 && reps === 0; i++) {
@@ -145,10 +145,10 @@ describe('offline editing in the view', () => {
     expect(target.querySelector('[data-testid="list-stale"]')).not.toBeNull();
     await notes.select('n1');
     await waitFor(() => target.querySelector('[data-testid="content-stale"]'), 'replica preview');
-    expect(target.querySelector<HTMLButtonElement>('button[aria-label="Delete note"]')!.disabled).toBe(true);
-    expect(target.querySelector<HTMLButtonElement>('button[aria-label="New note"]')!.disabled).toBe(true);
+    expect(target.querySelector<HTMLButtonElement>('button[aria-label="Apagar nota"]')!.disabled).toBe(true);
+    expect(target.querySelector<HTMLButtonElement>('button[aria-label="Nova nota"]')!.disabled).toBe(true);
 
-    (await waitFor(() => findButton('Edit'), 'Edit offline')).click();
+    (await waitFor(() => findButton('Editar'), 'Edit offline')).click();
     const content = await waitFor(() => target.querySelector<HTMLElement>('.cm-content'), 'editor offline');
     expect(content.textContent).toBe(BODY);
     expect(target.querySelector('[data-testid="editor-syncing"]')).toBeNull();

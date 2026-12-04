@@ -70,7 +70,7 @@ async function openNoteAndEdit(): Promise<HTMLElement> {
   await settle();
   await notes.select('n1');
   await settle();
-  const edit = await waitFor(() => findButton('Edit'), 'Edit button');
+  const edit = await waitFor(() => findButton('Editar'), 'Edit button');
   edit.click();
   return waitFor(() => target.querySelector<HTMLElement>('.cm-content'), 'CodeMirror content');
 }
@@ -188,7 +188,7 @@ describe('VaultHomeView editor', () => {
     await openNoteAndEdit();
     await settle();
     expect(target.querySelector('[data-testid="note-editor"]')).not.toBeNull();
-    expect(findButton('Done')).toBeDefined();
+    expect(findButton('Concluir')).toBeDefined();
     expect(fakeServer.providers.filter((p) => !p.destroyed)).toHaveLength(1);
   });
 
@@ -198,7 +198,7 @@ describe('VaultHomeView editor', () => {
     await settle();
     await notes.select('n1');
     await settle();
-    (await waitFor(() => findButton('Edit'), 'Edit button')).click();
+    (await waitFor(() => findButton('Editar'), 'Edit button')).click();
     await waitFor(() => target.querySelector('[data-testid="editor-syncing"]'), 'syncing banner');
     expect(target.querySelector('.cm-content')).toBeNull();
 
@@ -219,7 +219,7 @@ describe('VaultHomeView editor', () => {
     await settle();
     expect(target.querySelector('.cm-content')).not.toBeNull();
 
-    findButton('Done')!.click();
+    findButton('Concluir')!.click();
     await settle();
     expect(target.querySelector('.cm-content')).toBeNull();
     // The reading view may keep (borrow) the note's session live; never more than one.

@@ -11,6 +11,7 @@ import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { classifyLink, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { HoverIntent, inSafeZone, type Box, type HoverTarget, type Pt } from '../../lib/hover-preview.ts';
 import type { Workspace } from './workspace.svelte.ts';
+import tn from '../../lib/i18n/catalog/notes.ts';
 
 export type HoverState = {
   target: HoverTarget;
@@ -91,7 +92,7 @@ export class HoverController {
       this.current = { ...cur, keyboard: true, returnTo: document.activeElement as HTMLElement | null };
       return;
     }
-    if (!l) return this.ws.flash('no link under the cursor', 'warn');
+    if (!l) return this.ws.flash(tn.hover.noLink, 'warn');
     const vault = this.ws.panes.leafVault(leaf);
     const target = hoverTargetFor(this.ws.notesFor(vault), l.href, fromPath, l.wiki);
     if (!target) return;

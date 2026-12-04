@@ -5,6 +5,8 @@
 import type { BookFile } from '../api.ts';
 import { listFiles, getFile, putFile } from './files-api.ts';
 import { resolveLinkPath } from '../link-resolve.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import te from '../i18n/catalog/editor.ts';
 import { takeStale, takeStalePaths, filesChanged } from './host.ts';
 
 export interface FilesApi {
@@ -39,15 +41,15 @@ export class FileError extends Error {
 /** pt-BR reason for a failed upload / download status. */
 export function fileErrorText(status: number): string {
   switch (status) {
-    case 0: return 'sem conexão com o servidor';
-    case 400: return 'nome de arquivo inválido';
-    case 401: return 'sessão expirada';
-    case 403: return 'sem permissão neste livro';
-    case 404: return 'arquivo não encontrado';
-    case 413: return 'arquivo maior que 25 MB';
-    case 415: return 'tipo não suportado';
-    case 507: return 'servidor sem espaço';
-    default: return status >= 500 ? 'erro no servidor' : `erro ${status}`;
+    case 0: return te.files.err.offline;
+    case 400: return te.files.err.badName;
+    case 401: return te.files.err.session;
+    case 403: return te.files.err.forbidden;
+    case 404: return te.files.err.notFound;
+    case 413: return fmt(te.files.err.tooLarge, { mb: 25 });
+    case 415: return te.files.err.badType;
+    case 507: return te.files.err.noSpace;
+    default: return status >= 500 ? te.files.err.server : fmt(te.files.err.status, { status });
   }
 }
 
@@ -57,9 +59,9 @@ export async function uploadErrorText(res: Response): Promise<string> {
   type ErrBody = { error?: string; max_bytes?: number };
   const body = (await res.json().catch(() => null)) as ErrBody | null;
   if (res.status === 413 && typeof body?.max_bytes === 'number' && body.max_bytes > 0) {
-    return `arquivo maior que ${Math.floor(body.max_bytes / (1024 * 1024))} MB`;
+    return fmt(te.files.err.tooLarge, { mb: Math.floor(body.max_bytes / (1024 * 1024)) });
   }
-  if (res.status === 403 && body?.error === 'mirror_read_only') return 'livro somente leitura';
+  if (res.status === 403 && body?.error === 'mirror_read_only') return te.files.err.readOnly;
   return fileErrorText(res.status);
 }
 
@@ -217,7 +219,7 @@ export class FileStore {
       }
       return path;
     }
-    throw new FileError(412, 'nomes em uso demais');
+    throw new FileError(412, te.files.err.namesTaken);
   }
 }
 

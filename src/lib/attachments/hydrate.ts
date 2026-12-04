@@ -9,6 +9,8 @@
 import { fileHost, vaultForElement } from './host.ts';
 import { fileStore, type FileStore, FileError } from './store.ts';
 import { decodeTarget, linkTargetPath } from '../link-resolve.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import te from '../i18n/catalog/editor.ts';
 
 const PENDING = '[data-lumi-src]:not([data-lumi-state="ok"]):not([data-lumi-state="loading"])';
 
@@ -45,13 +47,13 @@ async function one(el: HTMLElement, store: FileStore, vaultID: string | null, no
   try {
     const file = await store.resolve(vaultID, from, raw);
     if (!file) {
-      missing(el, raw, 'não encontrado');
+      missing(el, raw, te.files.notFound);
       return;
     }
     apply(el, await store.url(vaultID, file), file.path);
   } catch (e) {
     const status = (e as { status?: unknown } | null)?.status;
-    missing(el, raw, status === 0 ? 'offline' : e instanceof FileError ? e.message : 'indisponível');
+    missing(el, raw, status === 0 ? te.files.offline : e instanceof FileError ? e.message : te.files.unavailable);
   }
 }
 
@@ -107,7 +109,7 @@ function missing(el: HTMLElement, raw: string, why: string): void {
   }
   if (el.tagName === 'A') chip.dataset.lumiInner = el.innerHTML;
   chip.setAttribute('role', 'img');
-  chip.setAttribute('aria-label', `Arquivo ${why}: ${name}`);
+  chip.setAttribute('aria-label', fmt(te.files.chipLabel, { why, name }));
   chip.title = raw;
   const icon = doc.createElement('span');
   icon.className = 'md-file-missing-icon';

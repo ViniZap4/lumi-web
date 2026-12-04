@@ -6,6 +6,7 @@
 
 import type { NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
+import tl from '../../lib/i18n/catalog/links.ts';
 
 type UI = typeof import('./links-ui.ts');
 let ui: Promise<UI> | null = null;
@@ -78,7 +79,7 @@ export class LinksController {
   /** `:links convert [book]`. */
   runEx = (arg: string): void => {
     const a = arg.trim().split(/\s+/);
-    if (a[0] !== 'convert') return void this.ws.flash('uso: :links convert [book]', 'warn');
+    if (a[0] !== 'convert') return void this.ws.flash(tl.usage, 'warn');
     void this.convert(a[1] === 'book' || a[1] === 'livro' ? 'book' : 'note');
   };
 

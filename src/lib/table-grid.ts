@@ -19,6 +19,8 @@
 
 import '../styles/table-grid.css';
 import { escapeCellText, invertEdits, linesEdits, moveCell, parseTable, planCommand, setCell, TABLE_MENU, type TableCommand, type TableModel, type TablePlan } from './table-ops.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import te from './i18n/catalog/editor.ts';
 
 export interface GridHost {
   /** Typing reaches the source on every input (Live) or when the caret
@@ -110,7 +112,7 @@ export class TableGrid {
     input.className = 'md-grid-input';
     input.value = src;
     input.spellcheck = true;
-    input.setAttribute('aria-label', `Célula ${row === 0 ? 'do cabeçalho' : `linha ${row}`}, coluna ${col + 1}`);
+    input.setAttribute('aria-label', row === 0 ? fmt(te.table.cellHeader, { col: col + 1 }) : fmt(te.table.cell, { row, col: col + 1 }));
     const saved = cell.innerHTML;
     cell.classList.add('md-grid-active');
     cell.textContent = '';
@@ -429,8 +431,8 @@ export class TableGrid {
       b.type = 'button';
       b.className = 'md-grid-handle';
       b.textContent = '⋯';
-      b.title = 'Linha e coluna';
-      b.setAttribute('aria-label', 'Ações da linha e da coluna');
+      b.title = te.table.handleTitle;
+      b.setAttribute('aria-label', te.table.handleLabel);
       b.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -453,7 +455,7 @@ export class TableGrid {
     const m = document.createElement('div');
     m.className = 'md-grid-menu';
     m.setAttribute('role', 'menu');
-    m.setAttribute('aria-label', 'Tabela');
+    m.setAttribute('aria-label', te.table.menu);
     let group = '';
     const items: HTMLButtonElement[] = [];
     for (const it of TABLE_MENU) {
@@ -461,7 +463,7 @@ export class TableGrid {
         group = it.group;
         const g = document.createElement('div');
         g.className = 'md-grid-menu-group';
-        g.textContent = group === 'linha' ? 'Linha' : group === 'coluna' ? 'Coluna' : 'Tabela';
+        g.textContent = group === 'linha' ? te.table.groupRow : group === 'coluna' ? te.table.groupCol : te.table.menu;
         m.append(g);
       }
       if (row === 0 && (it.cmd.id === 'table.row.delete' || it.cmd.id === 'table.row.move' || it.cmd.id === 'table.row.duplicate')) continue;
@@ -485,7 +487,7 @@ export class TableGrid {
       b.type = 'button';
       b.setAttribute('role', 'menuitem');
       b.className = 'md-grid-menu-item';
-      b.textContent = 'Editar o código';
+      b.textContent = te.table.editSource;
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => {
         this.closeMenu();

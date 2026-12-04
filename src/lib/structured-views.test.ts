@@ -9,14 +9,14 @@ registerStructuredViews();
 describe('structured views in the pane registry', () => {
   it('kanban notes default to the Board with a Note switch', () => {
     const m = { path: 'boards/q3.md', frontmatter: { 'kanban-plugin': 'board' } };
-    expect(viewsFor(m).map((v) => v.label)).toEqual(['Board', 'Note']);
+    expect(viewsFor(m).map((v) => v.label)).toEqual(['Quadro', 'Nota']);
     expect(resolveView(m)).toBe('kanban');
     expect(resolveView(m, 'markdown')).toBe('markdown');
   });
   it('canvases (by kind or .canvas path) default to the Canvas with a Source switch', () => {
     expect(resolveView({ path: 'map.canvas' })).toBe('canvas');
     expect(resolveView({ path: 'map', kind: 'canvas' })).toBe('canvas');
-    expect(viewsFor({ path: 'map.canvas' }).map((v) => v.label)).toEqual(['Canvas', 'Source']);
+    expect(viewsFor({ path: 'map.canvas' }).map((v) => v.label)).toEqual(['Canvas', 'Fonte']);
   });
   it('plain notes stay markdown; an unknown override falls back', () => {
     expect(viewsFor({ path: 'a.md', frontmatter: {} }).map((v) => v.id)).toEqual(['markdown']);

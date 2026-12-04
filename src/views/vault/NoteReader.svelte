@@ -10,6 +10,8 @@
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  import t from '../../lib/i18n/catalog/notes.ts';
   import { renderBlocks, createDocRenderCache, startsWithTitle } from '../../lib/markdown.ts';
   import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
@@ -86,9 +88,9 @@
         else delete fm.publish;
         notes.content = { ...notes.content, frontmatter: fm };
       }
-      toasts.push(next ? 'Nota marcada para publicação.' : 'Nota despublicada.', 'info');
+      toasts.push(next ? t.reader.publishOn : t.reader.publishOff, 'info');
     } catch (e) {
-      toasts.push(e instanceof ApiError && e.status === 403 ? 'Sem permissão para publicar esta nota.' : `Não foi possível mudar a publicação: ${(e as Error).message}`, 'error');
+      toasts.push(e instanceof ApiError && e.status === 403 ? t.reader.publishForbidden : fmt(t.reader.publishFailed, { error: (e as Error).message }), 'error');
     } finally {
       publishBusy = false;
     }
@@ -154,7 +156,7 @@
     const ch = planEmbedPatch(body, raw, occurrence, patch);
     if (!ch) return;
     notes.applyLocalBody(id, body.slice(0, ch.from) + ch.insert + body.slice(ch.to));
-    const r = await editHeadless(vid, id, (text) => planEmbedPatch(text, raw, occurrence, patch), 'Mídia não encontrada (a nota mudou?).');
+    const r = await editHeadless(vid, id, (text) => planEmbedPatch(text, raw, occurrence, patch), t.pane.mediaMissing);
     if ('error' in r) {
       if (notes.selectedID === id) notes.applyLocalBody(id, body);
       ws.flash(r.error, 'warn');
@@ -173,31 +175,31 @@
   <header class="reading-head" ondblclick={zoomOnDblClick} use:portal={pn.multi ? null : TOPBAR_NOTE_SLOT}>
     {#if pn.zoomed === pn.primaryLeaf}<ZoomBadge />{/if}
     {#if ws.noteCrumbs.length > 0}
-      <nav class="note-crumbs" aria-label="Note location">
+      <nav class="note-crumbs" aria-label={t.reader.location}>
         {#each ws.noteCrumbs as c, i (i)}{#if i > 0}<span class="crumb-sep" aria-hidden="true">/</span>{/if}<span class="crumb-part">{c}</span>{/each}
       </nav>
     {/if}
     <div class="rendered-actions">
       {#if ws.primaryViews.length > 1}
-        <div class="ui-seg nb-seg" role="group" aria-label="View">
+        <div class="ui-seg nb-seg" role="group" aria-label={t.pane.view}>
           {#each ws.primaryViews as v (v.id)}
             <button type="button" class:active={ws.primaryView === v.id} aria-pressed={ws.primaryView === v.id} onclick={() => pn.setPrimaryView(v.id === ws.primaryViews[0].id ? null : v.id)}>{v.label}</button>
           {/each}
         </div>
       {/if}
-      {#if notes.contentStale}<span class="stale" data-testid="content-stale">cópia local (offline)</span>{/if}
-      <span class="reading-meta">{readingWords} {readingWords === 1 ? 'word' : 'words'} · {readingMinutes} min</span>
-      <button class="ui-btn ghost sm icon" type="button" onclick={() => void pn.splitWith('row', null, pn.primaryLeaf)} aria-label="Split right" title="Split right (⌃w v · :vsplit)">
+      {#if notes.contentStale}<span class="stale" data-testid="content-stale">{t.reader.localCopy}</span>{/if}
+      <span class="reading-meta">{plural(t.reader.words, readingWords)} · {fmt(t.reader.minutes, { n: readingMinutes })}</span>
+      <button class="ui-btn ghost sm icon" type="button" onclick={() => void pn.splitWith('row', null, pn.primaryLeaf)} aria-label={t.reader.splitRight} title={t.reader.splitRightTitle}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/></svg>
       </button>
       {#if pn.multi}<ZoomButton />{/if}
       {#if showPublish}
         <button class="ui-btn ghost sm nb-publish" class:on={published} type="button" aria-pressed={published} disabled={publishBusy || ws.structuralOffline} onclick={() => void togglePublish()} data-testid="note-publish"
-          title={published ? 'Publicada: o espelho pode mostrá-la a qualquer pessoa. Clique para despublicar.' : 'Publicar: o espelho com publicação poderá mostrá-la a qualquer pessoa, sem login.'}>{published ? 'Publicada' : 'Publicar'}</button>
+          title={published ? t.reader.publishedTitle : t.reader.publishTitle}>{published ? t.reader.published : t.reader.publish}</button>
       {/if}
-      <button class="ui-btn sm nb-edit" onclick={() => void ed.enter()} disabled={ed.loading} type="button" title={ws.readOnlyBook ? 'Ver ao vivo, somente leitura (e)' : `Edit (e · ${keyLabel('⌘E')})`}>{ed.loading ? 'Loading…' : ws.readOnlyBook ? 'Ao vivo' : 'Edit'}</button>
-      <button class="ui-btn ghost sm icon danger-hover" onclick={ex.beginDelete} type="button" aria-label="Delete note"
-        disabled={ws.structuralOffline} title={ws.structuralOffline ? OFFLINE_HINT : 'Delete (d)'}>
+      <button class="ui-btn sm nb-edit" onclick={() => void ed.enter()} disabled={ed.loading} type="button" title={ws.readOnlyBook ? t.pane.watchLiveTitle : fmt(t.reader.editTitle, { key: keyLabel('⌘E') })}>{ed.loading ? t.pane.loading : ws.readOnlyBook ? t.pane.watchLive : t.pane.edit}</button>
+      <button class="ui-btn ghost sm icon danger-hover" onclick={ex.beginDelete} type="button" aria-label={t.reader.delete}
+        disabled={ws.structuralOffline} title={ws.structuralOffline ? OFFLINE_HINT : t.reader.deleteTitle}>
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>

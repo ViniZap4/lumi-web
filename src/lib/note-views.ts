@@ -26,6 +26,7 @@ import type { Snippet } from 'svelte';
 import type { Component } from 'svelte';
 import type { EditorSession } from './editor-session.svelte.ts';
 import type { OpenWhere } from './link-open.ts';
+import tn from './i18n/catalog/notes.ts';
 
 export const MARKDOWN_VIEW = 'markdown';
 
@@ -111,7 +112,7 @@ export function viewsFor(n: NoteViewMatch): Array<{ id: string; label: string }>
       }
     })
     .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  const md = { id: MARKDOWN_VIEW, label: /\.md$/i.test(n.path) || !/\.[a-z0-9]+$/i.test(n.path) ? 'Note' : 'Source' };
+  const md = { id: MARKDOWN_VIEW, label: /\.md$/i.test(n.path) || !/\.[a-z0-9]+$/i.test(n.path) ? tn.views.note : tn.views.source };
   const out = custom.map((s) => ({ id: s.id, label: s.label, p: s.priority ?? 0 }));
   const i = out.findIndex((s) => s.p <= 0);
   out.splice(i < 0 ? out.length : i, 0, { ...md, p: 0 });

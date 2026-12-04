@@ -197,7 +197,7 @@ describe('auth failure', () => {
     p.serverClose(1006, false);
     await flushMicrotasks();
     expect(s.stopped).toBe(false);
-    expect(s.lastError).toMatch(/retrying/i);
+    expect(s.lastError).toMatch(/tentando de novo/i);
     s.destroy();
   });
 });

@@ -3,6 +3,8 @@
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { undoUnit } from '../undo-unit.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import te from '../i18n/catalog/editor.ts';
 import type { UploadDeps } from './editor.ts';
 
 export const addPending = StateEffect.define<{ id: number; pos: number; label: string }>({
@@ -21,7 +23,7 @@ class PendingWidget extends WidgetType {
     const s = document.createElement('span');
     s.className = 'cm-upload-pending';
     s.setAttribute('aria-live', 'polite');
-    s.textContent = `enviando ${this.label}…`;
+    s.textContent = fmt(te.files.uploading, { name: this.label });
     return s;
   }
   ignoreEvent() {
@@ -98,7 +100,7 @@ export async function uploadAt(view: EditorView, pos: number, files: readonly Fi
         });
       } catch (e) {
         if (view.state.field(pendingUploads, false)) view.dispatch({ effects: removePending.of(j.id) });
-        deps.notify?.(`${j.name}: ${e instanceof Error ? e.message : 'falha no envio'}`);
+        deps.notify?.(`${j.name}: ${e instanceof Error ? e.message : te.files.uploadFailed}`);
       }
     }),
   );

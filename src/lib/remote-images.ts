@@ -10,8 +10,11 @@
 // placeholder becomes a link that opens the image in a new tab.
 // A per-book image proxy (opt-in, server side) is a later step.
 
+import te from './i18n/catalog/editor.ts';
+
 export const REMOTE_IMG_CLASS = 'md-remote-img';
-export const REMOTE_IMG_LABEL = 'Imagem externa — clique para carregar';
+/** The placeholder's label (follows the language). */
+export const remoteImgLabel = (): string => te.remote.imageLabel;
 const MAX_BYTES = 15 * 1024 * 1024;
 
 /** An absolute http(s) or protocol-relative URL: fetched from another
@@ -37,7 +40,7 @@ function esc(s: string): string {
 export function remoteImageHTML(src: string, alt: string): string {
   const host = hostOf(src);
   return `<span class="${REMOTE_IMG_CLASS}" role="button" tabindex="0" data-remote-src="${esc(src)}" data-alt="${esc(alt)}" title="${esc(src)}">`
-    + `<span class="md-remote-img-label">${REMOTE_IMG_LABEL}</span>`
+    + `<span class="md-remote-img-label">${remoteImgLabel()}</span>`
     + (host ? `<span class="md-remote-img-host">${esc(host)}</span>` : '')
     + (alt ? `<span class="md-remote-img-alt">${esc(alt)}</span>` : '')
     + '</span>';
@@ -54,7 +57,7 @@ export function remoteImageElement(doc: Document, src: string, alt: string): HTM
   el.title = src;
   const label = doc.createElement('span');
   label.className = 'md-remote-img-label';
-  label.textContent = REMOTE_IMG_LABEL;
+  label.textContent = remoteImgLabel();
   el.append(label);
   const host = hostOf(src);
   if (host) {
@@ -112,7 +115,7 @@ export async function loadRemoteImage(el: HTMLElement, fetchImpl: typeof fetch =
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     a.referrerPolicy = 'no-referrer';
-    a.textContent = 'Não foi possível carregar aqui — abrir a imagem em nova aba';
+    a.textContent = te.remote.imageFailed;
     a.title = src;
     el.replaceWith(a);
     return 'link';

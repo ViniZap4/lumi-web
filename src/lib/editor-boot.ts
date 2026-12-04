@@ -22,6 +22,8 @@ import type {
   ServerProbe,
 } from './editor-session.svelte.ts';
 import type { SessionUser } from './types.ts';
+import { fmt, locale } from './i18n/core.svelte.ts';
+import te from './i18n/catalog/editor.ts';
 
 type SessionCtor = typeof import('./editor-session.svelte.ts').EditorSession;
 
@@ -56,9 +58,9 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   const key = book ? books.accountKeyOf(book) : null;
   const acct = key ? accounts.get(key) : null;
   const user = key ? accounts.user(key) : null;
-  if (!book || !key || !acct || !user) return 'Nenhuma conta deste aparelho está ligada a este livro.';
+  if (!book || !key || !acct || !user) return te.headless.noAccount;
   const token = accounts.tokenFor(key);
-  if (!token) return `Entre em ${serverLabel(acct.server_url)} para editar.`;
+  if (!token) return fmt(te.headless.signIn, { server: serverLabel(acct.server_url) });
   const client = accounts.client(key);
   // Viewers and mirror books get a read-only live view (mode "read").
   const readOnly = books.isReadOnly(vaultID);
@@ -96,7 +98,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
       }
     },
     onAuthFailure: () => {
-      accounts.markNeedsLogin(key, 'sessão expirada');
+      accounts.markNeedsLogin(key, te.headless.sessionExpired);
       o.onAuthFailure?.();
     },
     // Fresh single-use ticket per (re)connect; 404 → ?token= fallback.
@@ -198,10 +200,10 @@ export async function editHeadless(
   vaultID: string,
   noteID: string,
   plan: (text: string) => HeadlessEdit | HeadlessEdit[] | null | string,
-  missing = 'A nota mudou: tente de novo.',
+  missing: string = te.headless.noteChanged,
 ): Promise<{ text: string } | { error: string }> {
   // Viewer / mirror book: an edit — never mint a ticket.
-  if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
+  if (books.isReadOnly(vaultID)) return { error: te.headless.readOnly };
   const apply = (s: EditorSession): { text: string } | { error: string } => {
     const planned = plan(s.ytext.toString());
     if (typeof planned === 'string') return { error: planned };
@@ -226,8 +228,8 @@ export async function editHeadless(
     while (!s.editable && !s.stopped && !s.isDestroyed && Date.now() - started < TOGGLE_JOIN_MS) {
       await new Promise((r) => setTimeout(r, 80));
     }
-    if (!s.editable || s.isDestroyed) return { error: 'Sem conexão com o editor ao vivo — tente de novo.' };
-    if (s.emptyAtSync) return { error: 'Abra a nota no editor para inicializar a edição ao vivo.' };
+    if (!s.editable || s.isDestroyed) return { error: te.headless.noLive };
+    if (s.emptyAtSync) return { error: te.headless.uninitialised };
     const r = apply(s);
     if ('error' in r) return r;
     // Let the update reach the server (or the offline replica).
@@ -246,7 +248,7 @@ export async function editHeadless(
  *  with when the executor wrote it (SPEC-OPS §12). */
 export type HeadlessWrite = { text: string; changesetID?: string } | { error: string };
 
-const TASK_GONE = 'Tarefa não encontrada (a nota mudou?).';
+const taskGone = (): string => te.headless.taskGone;
 
 /** Applies planned op edits to a live session: ONE transaction with the
  *  tracked origin `lumi:op`, one undo step (SPEC-OPS §11). */
@@ -284,7 +286,7 @@ function opsUnsupported(e: unknown): boolean {
  *    pending): the minimal character change through a headless session.
  */
 export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
-  if (books.isReadOnly(vaultID)) return { error: 'Somente leitura: você não pode alterar esta nota.' };
+  if (books.isReadOnly(vaultID)) return { error: te.headless.readOnly };
   const [{ taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
   const set = taskStatuses.set(vaultID);
   const ctx = { task_statuses: taskStatuses.ctx(vaultID) };
@@ -296,7 +298,7 @@ export async function toggleTaskHeadless(vaultID: string, noteID: string, index:
   if (live && live.editable && !live.isDestroyed) {
     const text = live.ytext.toString();
     const r = taskStatusChanges(text, index, change, set);
-    if (!r) return { error: TASK_GONE };
+    if (!r) return { error: taskGone() };
     const planned = tasks.taskStatusEditsAt(text, r.marker.box, change, ctx) ?? r.changes;
     if (planned.length) applyAsOp(live, planned);
     return { text: live.ytext.toString() };
@@ -311,18 +313,18 @@ export async function toggleTaskHeadless(vaultID: string, noteID: string, index:
     try {
       const res0 = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
       const res = res0.results[0];
-      if (!res?.ok) return { error: res?.error?.message_pt ?? TASK_GONE };
+      if (!res?.ok) return { error: (locale() === 'pt-BR' ? res?.error?.message_pt : null) ?? taskGone() };
       const planned = tasks.planTaskStatus(body, call, ctx);
       const text = planned.ok ? planned.edits.reduceRight((t, e) => t.slice(0, e.from) + e.insert + t.slice(e.to), body) : body;
       return res0.changeset_id ? { text, changesetID: res0.changeset_id } : { text };
     } catch (e) {
       if (!(isNetworkError(e) || opsUnsupported(e))) {
-        return { error: e instanceof ApiError ? (e.body.message_pt ?? e.message) : 'A tarefa não foi alterada.' };
+        return { error: e instanceof ApiError ? ((locale() === 'pt-BR' ? e.body.message_pt : null) ?? e.message) : te.headless.taskUnchanged };
       }
       // offline / older server: the headless session below
     }
   }
-  return editHeadless(vaultID, noteID, local, TASK_GONE);
+  return editHeadless(vaultID, noteID, local, taskGone());
 }
 
 let tableChain: Promise<unknown> = Promise.resolve();
@@ -331,7 +333,7 @@ let tableChain: Promise<unknown> = Promise.resolve();
 export function editTableHeadless(vaultID: string, noteID: string, req: import('./table-reader.ts').TableEditRequest): Promise<{ text: string } | { error: string }> {
   const run = async () => {
     const { planOnText } = await import('./table-reader.ts');
-    return editHeadless(vaultID, noteID, (text) => planOnText(text, req), 'A tabela mudou: tente de novo.');
+    return editHeadless(vaultID, noteID, (text) => planOnText(text, req), te.headless.tableChanged);
   };
   const next = tableChain.then(run, run);
   tableChain = next.catch(() => {});

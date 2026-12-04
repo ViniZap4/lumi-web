@@ -10,7 +10,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { renderMarkdown } from './markdown.ts';
 import { livePreview } from './live-preview.ts';
-import { loadRemoteImage, isRemoteURL, REMOTE_IMG_LABEL } from './remote-images.ts';
+import { loadRemoteImage, isRemoteURL, remoteImgLabel } from './remote-images.ts';
 import indexHtml from '../../index.html?raw';
 import nginxConf from '../../nginx.conf?raw';
 
@@ -73,7 +73,7 @@ describe('remote content is never auto-loaded', () => {
     const holders = host.querySelectorAll<HTMLElement>('.md-remote-img');
     expect(holders.length).toBeGreaterThanOrEqual(9);
     expect(holders[0].dataset.remoteSrc).toBe('https://evil.test/p.png?q=SECRET');
-    expect(holders[0].textContent).toContain(REMOTE_IMG_LABEL);
+    expect(holders[0].textContent).toContain(remoteImgLabel());
     expect(holders[0].getAttribute('role')).toBe('button');
     // Links stay links (they only navigate on a click).
     expect(host.querySelector('a[href="https://evil.test/page"]')).not.toBeNull();

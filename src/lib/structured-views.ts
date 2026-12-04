@@ -7,6 +7,7 @@
 
 import { registerNoteView } from './note-views.ts';
 import { noteViewKind } from './note-kind.ts';
+import tn from './i18n/catalog/notes.ts';
 
 let done = false;
 
@@ -16,14 +17,14 @@ export function registerStructuredViews(): void {
   const load = () => import('../components/StructuredPaneView.svelte').then((m) => m.default);
   registerNoteView({
     id: 'kanban',
-    label: 'Board',
+    get label() { return tn.views.board; },
     priority: 10,
     match: (n) => noteViewKind({ path: n.path, kind: n.kind, frontmatter: n.frontmatter ?? null }) === 'kanban',
     load,
   });
   registerNoteView({
     id: 'canvas',
-    label: 'Canvas',
+    get label() { return tn.views.canvas; },
     priority: 10,
     match: (n) => noteViewKind({ path: n.path, kind: n.kind }) === 'canvas',
     load,
@@ -32,7 +33,7 @@ export function registerStructuredViews(): void {
   // folder's notes as a table (lazy chunk; Tabela ⇄ Note switch).
   registerNoteView({
     id: 'table',
-    label: 'Tabela',
+    get label() { return tn.views.table; },
     priority: 10,
     match: (n) => /\.md$/i.test(n.path) && String(n.frontmatter?.['lumi-view'] ?? '').trim().toLowerCase() === 'table',
     load: () => import('../components/projects/TableViewPane.svelte').then((m) => m.default),
@@ -41,7 +42,7 @@ export function registerStructuredViews(): void {
   // the project view with its six tabs (Projeto ⇄ Nota switch).
   registerNoteView({
     id: 'project',
-    label: 'Projeto',
+    get label() { return tn.views.project; },
     priority: 20,
     match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'project',
     load: () => import('../components/projects/ProjectPaneView.svelte').then((m) => m.default),
@@ -50,7 +51,7 @@ export function registerStructuredViews(): void {
   // above the body (Issue ⇄ Nota switch).
   registerNoteView({
     id: 'issue',
-    label: 'Issue',
+    get label() { return tn.views.issue; },
     priority: 15,
     match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'issue',
     load: () => import('../components/projects/IssuePaneView.svelte').then((m) => m.default),

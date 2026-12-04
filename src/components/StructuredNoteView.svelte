@@ -26,6 +26,8 @@
   import { noteLink } from '../lib/link-format.ts';
   import { openingStructuredMode, structuredFocus, type StructuredMode } from '../lib/structured-mode.svelte.ts';
   import { projectOfBoard } from '../lib/projects/issue-fields.ts';
+  import { fmt, plural, locale } from '../lib/i18n/core.svelte.ts';
+  import tn from '../lib/i18n/catalog/notes.ts';
 
   interface Props {
     vaultID: string;
@@ -195,7 +197,7 @@
         const s = mine;
         live = ymod.yLiveText(s.ytext, { undoManager: s.undoManager, editable: () => s.editable && !s.stopped && !s.lineageConflict && !s.readOnly });
       } catch (e) {
-        if (!cancelled) error = `Failed to load the ${k === 'kanban' ? 'board' : 'canvas'}: ${(e as Error).message}`;
+        if (!cancelled) error = fmt(k === 'kanban' ? tn.structured.loadBoardFailed : tn.structured.loadCanvasFailed, { error: (e as Error).message });
       }
     })();
     return () => {
@@ -219,16 +221,17 @@
   const editableLive = $derived(!!session && session.editable && !(session.emptyAtSync && body !== ''));
   const doc = $derived(live && editableLive ? live : preview);
   const status = $derived.by(() => {
-    if (readonly) return 'read-only';
+    const st = tn.structured.status;
+    if (readonly) return st.readOnly;
     if (error) return null;
     const s = session;
-    if (!s) return 'loading…';
-    if (s.lineageConflict) return 'conflict copy saved';
-    if (s.stopped) return 'live editing unavailable';
-    if (s.readOnly) return s.editable ? 'somente leitura · ao vivo' : 'conectando… (somente leitura)';
-    if (!s.editable) return 'connecting… (read-only)';
-    if (s.status !== 'connected') return 'offline';
-    return s.peers.length ? `${s.peers.length + 1} editing` : null;
+    if (!s) return st.loading;
+    if (s.lineageConflict) return st.conflict;
+    if (s.stopped) return st.stopped;
+    if (s.readOnly) return s.editable ? st.readOnlyLive : st.connectingReadOnly;
+    if (!s.editable) return st.connectingReadOnly;
+    if (s.status !== 'connected') return st.offline;
+    return s.peers.length ? plural(st.editing, s.peers.length + 1) : null;
   });
 
   // Canvas: notes for the picker and file previews.
@@ -272,7 +275,7 @@
     return out;
   });
   function opError(e: unknown, fallback: string): string {
-    return e instanceof ApiError ? (e.body?.message_pt ?? e.message) : fallback;
+    return e instanceof ApiError ? ((locale() === 'pt-BR' ? e.body?.message_pt : null) ?? e.message) : fallback;
   }
   async function setWip(lane: string, limit: number | null): Promise<string | null> {
     const v = vaultID;
@@ -280,11 +283,11 @@
     try {
       const r = await runOps(v, [{ op: 'lane.setWip', note: n, args: { lane: { title: lane }, limit } }]);
       const res = r.results[0];
-      if (res && !res.ok) return res.error?.message_pt ?? 'Não foi possível salvar o limite.';
+      if (res && !res.ok) return (locale() === 'pt-BR' ? res.error?.message_pt : null) ?? tn.structured.wipFailed;
       await refreshFrontmatter(v, n);
       return null;
     } catch (e) {
-      return opError(e, 'Não foi possível salvar o limite (sem conexão?).');
+      return opError(e, tn.structured.wipOffline);
     }
   }
   /** `card.promote` (multi-note): the executor creates the note and
@@ -293,18 +296,18 @@
     const { liveCardAddr } = await import('../lib/ops/board.ts');
     const addr = live ? liveCardAddr(live.read(), card.lane, card.index) : null;
     const path = bookList.find((x) => x.id === noteID)?.path;
-    if (!addr || !path) return 'O cartão mudou: tente de novo.';
+    if (!addr || !path) return tn.structured.cardChanged;
     const { at: _at, ...wire } = addr;
     // Template choice (SPEC-TEMPLATES §4.6): "Padrão da pasta" = the rule.
     const { chooseTemplate } = await import('../lib/templates/chooser.ts');
-    const tpl = await chooseTemplate('Promover cartão a nota');
+    const tpl = await chooseTemplate(tn.structured.promoteTitle);
     if (tpl === undefined) return null;
     try {
       const r = await runOps(vaultID, [{ op: 'card.promote', args: { board: path, card: wire, ...(tpl ? { template: tpl.path } : {}) } }], { linkStyle: editorSettings.value.linkFormat });
       const res = r.results[0];
-      return res && !res.ok ? (res.error?.message_pt ?? 'Não foi possível promover o cartão.') : null;
+      return res && !res.ok ? ((locale() === 'pt-BR' ? res.error?.message_pt : null) ?? tn.structured.promoteFailed) : null;
     } catch (e) {
-      return opError(e, 'Não foi possível promover o cartão (sem conexão?).');
+      return opError(e, tn.structured.promoteOffline);
     }
   }
 
@@ -328,8 +331,8 @@
   {#if session?.lastError}<div class="error snv-error">{session.lastError}</div>{/if}
   {#if session?.editable && session.emptyAtSync && body !== ''}
     <div class="error snv-error" data-testid="structured-uninitialised">
-      The server has no live-editing state for this {kind === 'kanban' ? 'board' : 'canvas'} yet.
-      <button class="ui-btn sm" type="button" onclick={() => session?.initialiseFromFile(body)}>Load file contents</button>
+      {kind === 'kanban' ? tn.structured.noStateBoard : tn.structured.noStateCanvas}
+      <button class="ui-btn sm" type="button" onclick={() => session?.initialiseFromFile(body)}>{tn.structured.loadFile}</button>
     </div>
   {/if}
   {#if View}
@@ -340,7 +343,7 @@
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
     {/if}
   {:else}
-    <div class="placeholder"><span class="spinner" aria-hidden="true"></span>Loading…</div>
+    <div class="placeholder"><span class="spinner" aria-hidden="true"></span>{tn.pane.loading}</div>
   {/if}
 </div>
 

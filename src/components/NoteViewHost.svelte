@@ -3,6 +3,8 @@
   // loads its component on first use and passes the NoteViewProps.
   import type { Component } from 'svelte';
   import { noteViewSpec, type NoteViewProps } from '../lib/note-views.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/notes.ts';
 
   const props: NoteViewProps = $props();
   const view = $derived(props.view);
@@ -15,13 +17,13 @@
     Comp = null;
     error = null;
     if (!spec) {
-      error = `Unknown view “${view}”.`;
+      error = fmt(t.view.unknown, { view });
       return;
     }
     let live = true;
     spec.load().then(
       (c) => { if (live) Comp = c; },
-      (e) => { if (live) error = `Failed to load the ${spec.label} view: ${(e as Error).message}`; },
+      (e) => { if (live) error = fmt(t.view.loadFailed, { view: spec.label, error: (e as Error).message }); },
     );
     return () => { live = false; };
   });
@@ -32,7 +34,7 @@
 {:else if error}
   <div class="nv-state error" role="alert">{error}</div>
 {:else}
-  <div class="nv-state"><span class="spinner" aria-hidden="true"></span>Loading view…</div>
+  <div class="nv-state"><span class="spinner" aria-hidden="true"></span>{t.view.loading}</div>
 {/if}
 
 <style>

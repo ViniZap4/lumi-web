@@ -3,6 +3,7 @@
 // ranged ops, never replace-all). Kept out of embed-params.ts so the
 // renderer's chunk carries only the parser.
 
+import te from './i18n/catalog/editor.ts';
 import { parseAlign, parseImageAlt, parseSize, parseWikiEmbed, imageDestKind, wikiKind, PX_MAX, type Align, type EmbedKind, type EmbedParams } from './embed-params.ts';
 
 
@@ -189,11 +190,11 @@ export function planEmbedPatch(src: string, raw: string, occurrence: number, pat
 
 /** Size presets of the editing toolbar (px, or the measure). */
 export const SIZE_PRESETS: readonly { id: string; label: string; size: string | null }[] = [
-  { id: 's', label: 'P', size: '240' },
+  { id: 's', get label() { return te.embed.small; }, size: '240' },
   { id: 'm', label: 'M', size: '400' },
-  { id: 'l', label: 'G', size: '640' },
+  { id: 'l', get label() { return te.embed.large; }, size: '640' },
   { id: 'full', label: '100%', size: '100%' },
-  { id: 'orig', label: 'Original', size: null },
+  { id: 'orig', get label() { return te.embed.original; }, size: null },
 ];
 
 /** `:imgsize` argument → a size patch value (`null` = original), or

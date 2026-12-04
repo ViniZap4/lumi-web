@@ -32,8 +32,8 @@ describe('kind icons', () => {
         { name: 'dup', kind: 'markdown' },
         { name: 'test', kind: null }, // folders keep their name
       ]),
-    ).toEqual(['test · canvas', 'Test · note', 'solo', 'dup', 'dup', 'test']);
-    expect(disambiguateTitles([{ name: 'b', kind: 'kanban' }, { name: 'b', kind: 'markdown' }])[0]).toBe('b · board');
+    ).toEqual(['test · canvas', 'Test · nota', 'solo', 'dup', 'dup', 'test']);
+    expect(disambiguateTitles([{ name: 'b', kind: 'kanban' }, { name: 'b', kind: 'markdown' }])[0]).toBe('b · quadro');
   });
 });
 

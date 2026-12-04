@@ -53,6 +53,7 @@ import { ApiError } from './types.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord } from './offline-store.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
+import te from './i18n/catalog/editor.ts';
 
 function probeSV(p: ServerProbe): StateVector | null {
   if (p.sv) return p.sv;
@@ -87,18 +88,19 @@ export const ORIGIN_INIT_FROM_FILE = 'lumi:init-from-file';
  * backs off for 30–60 s and retries, see TOO_MANY_CLOSE_CODE.)
  */
 export const FATAL_CLOSE_CODES: Record<number, string> = {
-  4401: 'Your session expired. Sign in again.',
-  4403: 'You no longer have permission to edit this note.',
-  4404: 'This note no longer exists.',
+  // Getters: the notice follows the active language.
+  get 4401() { return te.session.expired; },
+  get 4403() { return te.session.forbidden; },
+  get 4404() { return te.session.gone; },
   // Client-side only (never sent by the server): the lineage gate
   // refused to merge a persisted replica into another CRDT history.
-  4409: 'Esta cópia local pertence a outra versão da nota; ela foi guardada como cópia em conflito.',
+  get 4409() { return te.session.lineage; },
 };
 /** Policy violation: the server's per-user concurrent-socket cap. Not
  *  final: back off for a long while and retry (other tabs or panes may
  *  close meanwhile), with a calm notice instead of a dead view. */
 export const TOO_MANY_CLOSE_CODE = 1008;
-export const TOO_MANY_NOTICE = 'Muitas conexões abertas neste servidor; tentando de novo em instantes.';
+export const tooManyNotice = (): string => te.session.tooMany;
 /** Backoff after a 1008: 30 s, then 60 s, plus up to 5 s of jitter. */
 export function tooManyBackoffMs(attempt: number, rand: () => number = Math.random): number {
   return (attempt <= 0 ? 30_000 : 60_000) + Math.floor(rand() * 5_000);
@@ -108,7 +110,7 @@ export const LINEAGE_CLOSE_CODE = 4409;
 const NOTE_GONE_CLOSE_CODE = 4404;
 /** Server restart/rebuild ("mirror_rebuild" on a read-only view). */
 export const MIRROR_REBUILD_CLOSE_CODE = 1012;
-export const READ_ONLY_REFUSED = 'Somente leitura: o servidor recusou esta conexão (4403). Recarregue a nota para tentar de novo.';
+export const readOnlyRefused = (): string => te.session.readOnlyRefused;
 const AUTH_CLOSE_CODE = 4401;
 
 /** Minimal surface of y-websocket's provider that the session uses.
@@ -384,7 +386,7 @@ export class EditorSession {
       return;
     }
     if (this.readOnly && code === 4403) {
-      this.stop(READ_ONLY_REFUSED);
+      this.stop(readOnlyRefused());
       return;
     }
     if (code === AUTH_CLOSE_CODE && this.authMode === 'ticket' && !this.authRetryUsed) {
@@ -421,7 +423,7 @@ export class EditorSession {
       // Never sent (the provider's update handler is detached), but the
       // doc now differs from the server's: stop rather than offer it
       // on the next handshake (the server would close with 4403).
-      this.stop('Somente leitura: uma alteração local foi bloqueada. Recarregue a nota.');
+      this.stop(te.session.localBlocked);
       return;
     }
     if (this.offline) {
@@ -756,7 +758,7 @@ export class EditorSession {
 
   /** 1008: stop y-websocket's short backoff, wait 30–60 s, retry. */
   private backOffTooMany(): void {
-    this.lastError = TOO_MANY_NOTICE;
+    this.lastError = tooManyNotice();
     this.status = 'disconnected';
     this.openedThisAttempt = false;
     try { this.provider.disconnect(); } catch {}
@@ -792,7 +794,7 @@ export class EditorSession {
         // Session is valid but the upgrade keeps failing (403 on
         // note.edit, server down, ...). Keep retrying with backoff but
         // tell the user.
-        this.lastError = 'Cannot reach the live editing service; retrying…';
+        this.lastError = te.session.unreachable;
       }
     } finally {
       this.probing = false;

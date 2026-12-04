@@ -1,7 +1,10 @@
-// pt-BR copy shared by the links dialog and the converter (tiny, eager-safe).
+// Copy shared by the links dialog and the converter (tiny, eager-safe).
 
-export const SKIP_REASON: Record<'missing' | 'ambiguous' | 'unsupported', string> = {
-  missing: 'nota não encontrada',
-  ambiguous: 'ambíguo (várias notas com este nome)',
-  unsupported: 'não dá para escrever como link',
-};
+import tl from '../../lib/i18n/catalog/links.ts';
+
+export type SkipReason = 'missing' | 'ambiguous' | 'unsupported';
+
+/** Why a link stays as it is (read at call time: follows the language). */
+export function skipReason(r: SkipReason): string {
+  return tl.skip[r];
+}

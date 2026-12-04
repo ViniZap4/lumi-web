@@ -3,6 +3,8 @@
 // No DOM, no mermaid import: markdown.ts and the Live Preview builder
 // use these on every render, so they must stay cheap.
 
+import te from './i18n/catalog/editor.ts';
+
 /** Fence info strings that mean "mermaid diagram". */
 export function isMermaidLang(lang: string | null | undefined): boolean {
   return (lang ?? '').trim().split(/\s+/)[0].toLowerCase() === 'mermaid';
@@ -52,33 +54,8 @@ const KINDS: Record<string, string> = {
   'venn-beta': 'venn',
 };
 
-/** Human names for the aria-label ("Sequence diagram: …"). */
-const KIND_NAMES: Record<string, string> = {
-  flowchart: 'Flowchart',
-  sequence: 'Sequence diagram',
-  class: 'Class diagram',
-  state: 'State diagram',
-  er: 'Entity relationship diagram',
-  gantt: 'Gantt chart',
-  pie: 'Pie chart',
-  mindmap: 'Mind map',
-  journey: 'User journey',
-  git: 'Git graph',
-  timeline: 'Timeline',
-  quadrant: 'Quadrant chart',
-  requirement: 'Requirement diagram',
-  c4: 'C4 diagram',
-  sankey: 'Sankey diagram',
-  xychart: 'XY chart',
-  block: 'Block diagram',
-  packet: 'Packet diagram',
-  architecture: 'Architecture diagram',
-  kanban: 'Kanban diagram',
-  radar: 'Radar chart',
-  treemap: 'Treemap',
-  zenuml: 'ZenUML diagram',
-  venn: 'Venn diagram',
-};
+/** Human names for the aria-label ("Diagrama de sequência: …"), per language. */
+const kindName = (kind: string): string | undefined => (te.mermaid.kinds as Record<string, string>)[kind];
 
 export interface MermaidInfo {
   /** Short kind (`flowchart`, `sequence`, …) or `diagram` when unknown. */
@@ -167,7 +144,7 @@ export function mermaidKind(src: string): string {
 /** Accessible name: the title, else the kind plus its first statement. */
 export function mermaidLabel(src: string): string {
   const info = mermaidInfo(src);
-  const name = KIND_NAMES[info.kind] ?? 'Mermaid diagram';
+  const name = (Object.hasOwn(te.mermaid.kinds, info.kind) ? kindName(info.kind) : undefined) ?? te.mermaid.diagram;
   if (info.title) return `${name}: ${info.title}`;
   return info.firstLine ? `${name}: ${info.firstLine}` : name;
 }

@@ -10,6 +10,7 @@
 
 import { dimFromAttr, type Align, type EmbedParams } from './embed-params.ts';
 import { SIZE_PRESETS, draggedSize, snapWidth, type ParamPatch } from './embed-edit.ts';
+import te from './i18n/catalog/editor.ts';
 
 export interface EmbedToolsHost {
   /** Apply one gesture's patch to the embed `el` stands for. */
@@ -17,9 +18,9 @@ export interface EmbedToolsHost {
 }
 
 const ALIGN_BUTTONS: readonly { align: Align; label: string; glyph: string }[] = [
-  { align: 'left', label: 'Alinhar à esquerda', glyph: '⇤' },
-  { align: 'center', label: 'Centralizar', glyph: '↔' },
-  { align: 'right', label: 'Alinhar à direita', glyph: '⇥' },
+  { align: 'left', get label() { return te.table.alignLeft; }, glyph: '⇤' },
+  { align: 'center', get label() { return te.table.alignCenter; }, glyph: '↔' },
+  { align: 'right', get label() { return te.table.alignRight; }, glyph: '⇥' },
 ];
 
 /** The params an embed element was rendered with (data-w / data-h /
@@ -55,7 +56,7 @@ export function attachEmbedTools(el: HTMLElement, host: EmbedToolsHost): void {
   const bar = document.createElement('span');
   bar.className = 'md-embed-tools';
   bar.setAttribute('role', 'toolbar');
-  bar.setAttribute('aria-label', 'Tamanho e alinhamento');
+  bar.setAttribute('aria-label', te.embed.toolbar);
   for (const a of ALIGN_BUTTONS) {
     const b = button('md-embed-tool', a.label, a.glyph);
     b.dataset.align = a.align;
@@ -86,7 +87,7 @@ export function attachEmbedTools(el: HTMLElement, host: EmbedToolsHost): void {
   const handle = document.createElement('span');
   handle.className = 'md-embed-handle';
   handle.setAttribute('aria-hidden', 'true');
-  handle.title = 'Arraste para redimensionar';
+  handle.title = te.embed.resize;
   const badge = document.createElement('span');
   badge.className = 'md-embed-width';
   badge.setAttribute('aria-live', 'polite');

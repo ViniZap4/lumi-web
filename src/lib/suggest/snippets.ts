@@ -2,6 +2,8 @@
 // offers a table, `/hoje` anywhere today's date. Pure; the table and
 // the rules are pinned in spec/vectors/suggest (README + cases.json).
 
+import te from '../i18n/catalog/editor.ts';
+
 export interface Snippet {
   keyword: string;
   label: string;
@@ -13,24 +15,24 @@ export interface Snippet {
 }
 
 export const SNIPPETS: readonly Snippet[] = [
-  { keyword: 'table', label: 'Tabela', aliases: ['tabela', 'grid'], body: '| Coluna 1 | Coluna 2 |\n| -------- | -------- |\n| $0         |          |', lineStart: true },
-  { keyword: 'callout', label: 'Callout', aliases: ['destaque', 'admonition'], body: '> [!note] $0', lineStart: true },
-  { keyword: 'code', label: 'Bloco de código', aliases: ['codigo', 'bloco', 'fence'], body: '```$0\n\n```', lineStart: true },
-  { keyword: 'task', label: 'Tarefa', aliases: ['tarefa', 'todo', 'checkbox'], body: '- [ ] $0', lineStart: true },
-  { keyword: 'heading1', label: 'Título 1', aliases: ['h1'], body: '# $0', lineStart: true },
-  { keyword: 'heading2', label: 'Título 2', aliases: ['h2'], body: '## $0', lineStart: true },
-  { keyword: 'heading3', label: 'Título 3', aliases: ['h3'], body: '### $0', lineStart: true },
-  { keyword: 'quote', label: 'Citação', aliases: ['citacao', 'blockquote'], body: '> $0', lineStart: true },
-  { keyword: 'divider', label: 'Divisor', aliases: ['hr', 'linha', 'separador'], body: '---\n$0', lineStart: true },
-  { keyword: 'link', label: 'Link', aliases: [], body: '[$0]()', lineStart: false },
-  { keyword: 'wikilink', label: 'Link para nota', aliases: ['nota', 'wiki'], body: '[[$0', lineStart: false },
-  { keyword: 'image', label: 'Imagem / embed', aliases: ['imagem', 'embed', 'midia'], body: '![[$0', lineStart: false },
-  { keyword: 'date', label: 'Data de hoje', aliases: ['data', 'hoje', 'today'], body: '{{date}}', lineStart: false },
-  { keyword: 'time', label: 'Hora', aliases: ['hora'], body: '{{time}}', lineStart: false },
-  { keyword: 'now', label: 'Data e hora', aliases: ['agora', 'datetime'], body: '{{date}} {{time}}', lineStart: false },
-  { keyword: 'math', label: 'Bloco de matemática', aliases: ['matematica', 'latex', 'formula'], body: '$$\n$0\n$$', lineStart: true },
-  { keyword: 'mermaid', label: 'Diagrama mermaid', aliases: ['diagrama'], body: '```mermaid\n$0\n```', lineStart: true },
-  { keyword: 'footnote', label: 'Nota de rodapé', aliases: ['rodape'], body: '[^$0]', lineStart: false },
+  { keyword: 'table', get label() { return te.snippet.table; }, aliases: ['tabela', 'grid'], body: '| Coluna 1 | Coluna 2 |\n| -------- | -------- |\n| $0         |          |', lineStart: true },
+  { keyword: 'callout', get label() { return te.snippet.callout; }, aliases: ['destaque', 'admonition'], body: '> [!note] $0', lineStart: true },
+  { keyword: 'code', get label() { return te.snippet.code; }, aliases: ['codigo', 'bloco', 'fence'], body: '```$0\n\n```', lineStart: true },
+  { keyword: 'task', get label() { return te.snippet.task; }, aliases: ['tarefa', 'todo', 'checkbox'], body: '- [ ] $0', lineStart: true },
+  { keyword: 'heading1', get label() { return te.snippet.heading1; }, aliases: ['h1'], body: '# $0', lineStart: true },
+  { keyword: 'heading2', get label() { return te.snippet.heading2; }, aliases: ['h2'], body: '## $0', lineStart: true },
+  { keyword: 'heading3', get label() { return te.snippet.heading3; }, aliases: ['h3'], body: '### $0', lineStart: true },
+  { keyword: 'quote', get label() { return te.snippet.quote; }, aliases: ['citacao', 'blockquote'], body: '> $0', lineStart: true },
+  { keyword: 'divider', get label() { return te.snippet.divider; }, aliases: ['hr', 'linha', 'separador'], body: '---\n$0', lineStart: true },
+  { keyword: 'link', get label() { return te.snippet.link; }, aliases: [], body: '[$0]()', lineStart: false },
+  { keyword: 'wikilink', get label() { return te.snippet.wikilink; }, aliases: ['nota', 'wiki'], body: '[[$0', lineStart: false },
+  { keyword: 'image', get label() { return te.snippet.image; }, aliases: ['imagem', 'embed', 'midia'], body: '![[$0', lineStart: false },
+  { keyword: 'date', get label() { return te.snippet.date; }, aliases: ['data', 'hoje', 'today'], body: '{{date}}', lineStart: false },
+  { keyword: 'time', get label() { return te.snippet.time; }, aliases: ['hora'], body: '{{time}}', lineStart: false },
+  { keyword: 'now', get label() { return te.snippet.now; }, aliases: ['agora', 'datetime'], body: '{{date}} {{time}}', lineStart: false },
+  { keyword: 'math', get label() { return te.snippet.math; }, aliases: ['matematica', 'latex', 'formula'], body: '$$\n$0\n$$', lineStart: true },
+  { keyword: 'mermaid', get label() { return te.snippet.mermaid; }, aliases: ['diagrama'], body: '```mermaid\n$0\n```', lineStart: true },
+  { keyword: 'footnote', get label() { return te.snippet.footnote; }, aliases: ['rodape'], body: '[^$0]', lineStart: false },
 ];
 
 /** Snippets whose accept hands over to another provider. */

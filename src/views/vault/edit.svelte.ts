@@ -10,6 +10,9 @@ import { sync } from '../../lib/sync.svelte.ts';
 import { acquireEditorSession, editorPool } from '../../lib/editor-boot.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { withViewTransition } from '../../lib/motion.ts';
+import { fmt } from '../../lib/i18n/core.svelte.ts';
+import tn from '../../lib/i18n/catalog/notes.ts';
+import te from '../../lib/i18n/catalog/editor.ts';
 import type { EditorStats } from '../../lib/textstats.ts';
 import type { PreviewAction } from '../../lib/preview-keys.ts';
 import type { EditorSession } from '../../lib/editor-session.svelte.ts';
@@ -130,7 +133,7 @@ export class EditingController {
       this.vimState = { mode: 'normal', pending: null };
       this.ws.pane = 'note';
     } catch (e) {
-      if (my === this.enterSeq) this.error = `Failed to load editor: ${(e as Error).message}`;
+      if (my === this.enterSeq) this.error = fmt(tn.pane.editorLoadFailed, { error: (e as Error).message });
     } finally {
       if (my === this.enterSeq) {
         this.loading = false;
@@ -196,7 +199,7 @@ export class EditingController {
     const sess = this.session;
     if (this.saving || !sess) return;
     if (!sess.editable || !sess.liveSynced) {
-      this.error = 'Offline — your edits are kept locally and will sync when the connection returns.';
+      this.error = te.offlineSave;
       return;
     }
     this.saving = true;
@@ -218,7 +221,7 @@ export class EditingController {
     const s = editorSettings.value;
     if (s.editMode !== 'source') {
       editorSettings.update({ editMode: 'source', previewSplit: true });
-      this.ws.flash('Source mode + preview');
+      this.ws.flash(te.split.sourcePlusPreview);
       return;
     }
     editorSettings.update({ previewSplit: !s.previewSplit });

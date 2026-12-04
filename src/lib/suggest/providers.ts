@@ -18,6 +18,9 @@ import { matchSnippets, expandSnippet, REOPEN } from './snippets.ts';
 import { closerAt } from './closers.ts';
 import { markdownNoteLink, wikiPathName, type LinkFormat } from '../link-format.ts';
 import { wordPrefix, wordItems, type WordTable } from './words.ts';
+import { fmt, plural } from '../i18n/core.svelte.ts';
+import te from '../i18n/catalog/editor.ts';
+import tc from '../i18n/catalog/common.ts';
 
 export type SuggestKind = 'note' | 'heading' | 'block' | 'media' | 'tag' | 'callout' | 'lang' | 'key' | 'snippet' | 'closer' | 'word';
 
@@ -218,7 +221,7 @@ const TAG_TRIGGER = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)$/u;
 function tagItems(q: string, idx: IndexView): SuggestItem[] {
   return rank(idx.tags(), q, (t) => [t.name], true).map((t) => ({
     label: '#' + t.name,
-    detail: t.count === 1 ? '1 nota' : `${t.count} notas`,
+    detail: plural(tc.count.notes, t.count),
     kind: 'tag',
     insert: t.name,
   }));
@@ -240,17 +243,17 @@ function tags(inp: SuggestInput, idx: IndexView): SuggestResult | null {
 // ---- callouts ------------------------------------------------------------------
 
 export const CALLOUTS: ReadonlyArray<{ kind: string; label: string; aliases: readonly string[] }> = [
-  { kind: 'note', label: 'Nota', aliases: [] },
-  { kind: 'abstract', label: 'Resumo', aliases: ['summary', 'tldr'] },
-  { kind: 'info', label: 'Informação', aliases: [] },
-  { kind: 'todo', label: 'Tarefa', aliases: [] },
-  { kind: 'tip', label: 'Dica', aliases: ['hint', 'important'] },
-  { kind: 'success', label: 'Sucesso', aliases: ['check', 'done'] },
-  { kind: 'question', label: 'Pergunta', aliases: ['help', 'faq'] },
-  { kind: 'warning', label: 'Aviso', aliases: ['caution', 'attention'] },
-  { kind: 'danger', label: 'Perigo', aliases: ['fail', 'failure', 'missing', 'error', 'bug'] },
-  { kind: 'example', label: 'Exemplo', aliases: [] },
-  { kind: 'quote', label: 'Citação', aliases: ['cite'] },
+  { kind: 'note', get label() { return te.callout.note; }, aliases: [] },
+  { kind: 'abstract', get label() { return te.callout.abstract; }, aliases: ['summary', 'tldr'] },
+  { kind: 'info', get label() { return te.callout.info; }, aliases: [] },
+  { kind: 'todo', get label() { return te.callout.todo; }, aliases: [] },
+  { kind: 'tip', get label() { return te.callout.tip; }, aliases: ['hint', 'important'] },
+  { kind: 'success', get label() { return te.callout.success; }, aliases: ['check', 'done'] },
+  { kind: 'question', get label() { return te.callout.question; }, aliases: ['help', 'faq'] },
+  { kind: 'warning', get label() { return te.callout.warning; }, aliases: ['caution', 'attention'] },
+  { kind: 'danger', get label() { return te.callout.danger; }, aliases: ['fail', 'failure', 'missing', 'error', 'bug'] },
+  { kind: 'example', get label() { return te.callout.example; }, aliases: [] },
+  { kind: 'quote', get label() { return te.callout.quote; }, aliases: ['cite'] },
 ];
 
 const CALLOUT_TRIGGER = /^\s*(?:>\s*)+\[!([A-Za-z][\w-]*)?$/;
@@ -267,15 +270,15 @@ function callouts(inp: SuggestInput): SuggestResult | null {
     kind: 'callout',
     insert: c.kind + ']',
   }));
-  return items.length ? { from: inp.pos - (m[1]?.length ?? 0), to, items, section: 'Callout · ]+ aberto, ]- fechado' } : null;
+  return items.length ? { from: inp.pos - (m[1]?.length ?? 0), to, items, section: te.suggest.calloutSection } : null;
 }
 
 // ---- code fences ---------------------------------------------------------------
 
 const FENCE_TRIGGER = /^\s{0,3}(?:`{3,}|~{3,})([\w+#.-]*)$/;
 const SPECIAL: readonly LangInfo[] = [
-  { token: 'mermaid', name: 'Diagrama (Mermaid)', ids: ['mermaid', 'diagrama'] },
-  { token: 'math', name: 'Fórmula (LaTeX)', ids: ['math', 'latex', 'tex', 'formula'] },
+  { token: 'mermaid', get name() { return te.suggest.mermaid; }, ids: ['mermaid', 'diagrama'] },
+  { token: 'math', get name() { return te.suggest.math; }, ids: ['math', 'latex', 'tex', 'formula'] },
 ];
 
 function fences(inp: SuggestInput, idx: IndexView): SuggestResult | null {
@@ -337,7 +340,7 @@ function frontmatter(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   const colon = /^\s*:/.test(inp.after) ? '' : ': ';
   const items = rank(keys, q, ([key]) => [key], true).map<SuggestItem>(([key, n]) => ({
     label: key,
-    detail: n ? (n === 1 ? '1 nota' : `${n} notas`) : undefined,
+    detail: n ? plural(tc.count.notes, n) : undefined,
     kind: 'key',
     insert: key + colon,
   }));
@@ -365,7 +368,7 @@ export function snippets(inp: SuggestInput): SuggestResult | null {
 export function closers(inp: SuggestInput): SuggestResult | null {
   const c = closerAt(inp.before, inp.after);
   if (!c) return null;
-  const item: SuggestItem = { label: 'Fechar ' + c.insert, detail: c.detail, kind: 'closer', insert: c.insert, caret: c.caret, id: c.insert };
+  const item: SuggestItem = { label: fmt(te.suggest.close, { marker: c.insert }), detail: c.detail, kind: 'closer', insert: c.insert, caret: c.caret, id: c.insert };
   return { from: inp.pos, to: inp.pos, items: [item], anchor: lineStartOf(inp) + c.at };
 }
 

@@ -12,38 +12,40 @@ import { offerUndo } from '../../lib/headless-undo.ts';
 import * as m from '../../lib/links-convert.ts';
 import type { NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
-import { SKIP_REASON } from './links-copy.ts';
+import { skipReason } from './links-copy.ts';
+import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+import tl from '../../lib/i18n/catalog/links.ts';
+import tc from '../../lib/i18n/catalog/common.ts';
 
 type Plan = Awaited<ReturnType<typeof m.planConvert>>;
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export async function convert(ws: Workspace, scope: 'note' | 'book', o: { noteID?: string | null; targets?: m.ConvertTarget[] } = {}): Promise<void> {
   const vid = vaults.selectedID;
   if (!vid) return;
-  if (ws.readOnlyBook) return void ws.flash('Livro somente leitura: nada a converter.', 'warn');
+  if (ws.readOnlyBook) return void ws.flash(tl.convert.readOnly, 'warn');
   const id = scope === 'note' ? (o.noteID ?? ws.noteUnderFocus()) : null;
   const note = id ? notes.list.find((n) => n.id === id) : null;
-  if (scope === 'note' && !note) return void ws.flash('Abra uma nota para converter os links dela.', 'warn');
-  if (note && !/\.md$/i.test(m.notePath(note))) return void ws.flash('Só notas markdown têm wikilinks para converter.', 'warn');
-  if (scope === 'book' && ws.structuralOffline) return void ws.flash('Sem conexão: o livro todo só converte online.', 'warn');
+  if (scope === 'note' && !note) return void ws.flash(tl.convert.openNote, 'warn');
+  if (note && !/\.md$/i.test(m.notePath(note))) return void ws.flash(tl.convert.markdownOnly, 'warn');
+  if (scope === 'book' && ws.structuralOffline) return void ws.flash(tl.convert.bookOffline, 'warn');
   const live = note ? editorPool.peek(vid, note.id) : null;
   let plan: Plan;
   try {
     plan = await m.planConvert(vid, notes.list, { scope, ...(note ? { note: m.notePath(note) } : {}), ...(o.targets ? { targets: o.targets } : {}) }, live);
   } catch (e) {
-    return void ws.flash(m.opsErrorText(e, 'Não foi possível ler os links.'), 'warn');
+    return void ws.flash(m.opsErrorText(e, tl.convert.readFailed), 'warn');
   }
   if (o.targets) {
     const r = plan.result;
     if (r.converted === 0) {
-      const why = r.skipped[0] ? SKIP_REASON[r.skipped[0].reason] : 'já é um link explícito';
-      return void ws.flash(`Link não convertido: ${why}.`, 'warn');
+      const why = r.skipped[0] ? skipReason(r.skipped[0].reason) : tl.convert.alreadyExplicit;
+      return void ws.flash(fmt(tl.convert.notConverted, { why }), 'warn');
     }
     await apply(ws, plan, vid);
     return;
   }
-  const title = note ? note.title?.trim() || m.notePath(note).split('/').pop()!.replace(/\.md$/i, '') : (vaults.selected?.name ?? 'livro');
+  const title = note ? note.title?.trim() || m.notePath(note).split('/').pop()!.replace(/\.md$/i, '') : (vaults.selected?.name ?? tl.convert.book);
   const L = ws.links;
   L.dialog = {
     kind: 'convert',
@@ -71,14 +73,14 @@ async function apply(ws: Workspace, plan: Plan, vid: string, fail?: (msg: string
   try {
     const out = await plan.apply();
     const n = out.result.converted;
-    const text = n === 0 ? 'Nenhum link para converter.' : `${plural(n, 'link convertido', 'links convertidos')}${plan.scope === 'book' ? ` em ${plural(out.result.notes_changed, 'nota', 'notas')}` : ''}`;
+    const text = n === 0 ? tl.convert.none : plan.scope === 'book' ? fmt(tl.convert.doneInNotes, { links: plural(tl.convert.converted, n), notes: plural(tc.count.notes, out.result.notes_changed) }) : plural(tl.convert.converted, n);
     if (out.changesetID) {
       offerUndo(vid, out.changesetID, text, () => void notes.refresh());
       void notes.refresh();
-    } else toasts.push(text + (n ? ' (u desfaz)' : ''), 'info');
+    } else toasts.push(n ? fmt(tl.convert.withUndo, { text }) : text, 'info');
     return true;
   } catch (e) {
-    const msg = m.opsErrorText(e, 'Não foi possível converter os links.');
+    const msg = m.opsErrorText(e, tl.convert.failed);
     if (fail) fail(msg);
     else ws.flash(msg, 'warn');
     return false;
@@ -97,11 +99,11 @@ export async function convertOne(ws: Workspace, raw: string, fromPath: string): 
     try {
       text = (await getNoteContent(vid, note.id)).body ?? '';
     } catch {
-      return void ws.flash('Não foi possível ler a nota.', 'warn');
+      return void ws.flash(tl.convert.readNoteFailed, 'warn');
     }
   }
   const targets = m.wikiTargetsFor(text, raw);
-  if (!targets.length) return void ws.flash('Link não encontrado no texto da nota.', 'warn');
+  if (!targets.length) return void ws.flash(tl.convert.notFound, 'warn');
   await convert(ws, 'note', { noteID: note.id, targets });
 }
 
@@ -114,10 +116,10 @@ export async function pickTarget(ws: Workspace, raw: string, fromPath: string, t
   if (!vid || !note || !to) return;
   const r = await editHeadless(vid, note.id, (text) => {
     const es = m.explicitLinkEdits(text, raw, fromPath, { path: m.notePath(to), title: to.title });
-    return es.length ? es : 'Link não encontrado no texto da nota.';
+    return es.length ? es : tl.convert.notFound;
   });
   if ('error' in r) ws.flash(r.error, 'warn');
-  else ws.flash(`Link agora aponta para ${toPath}`);
+  else ws.flash(fmt(tl.convert.pointsTo, { path: toPath }));
 }
 
 /**
@@ -135,7 +137,7 @@ export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSumm
     plan = await m.planMoves(vid, moves.map((x) => ({ path: m.notePath(x.note), to: x.to })));
   } catch (e) {
     if (m.moveUnsupported(e)) return 'fallback';
-    throw new Error(m.opsErrorText(e, 'Não foi possível mover a nota.'));
+    throw new Error(m.opsErrorText(e, tl.convert.moveNoteFailed));
   }
   const choice = await ws.links.confirmMove(label, plan.counts);
   if (choice === null) return 'cancel';
@@ -143,8 +145,8 @@ export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSumm
   const r = await plan.apply();
   await notes.refresh();
   const { links } = plan.counts;
-  const what = moves.length === 1 ? 'Nota movida' : `${moves.length} notas movidas`;
-  const text = links ? `${what} · ${links} ${links === 1 ? 'link atualizado' : 'links atualizados'}` : what;
+  const what = plural(tl.move.moved, moves.length);
+  const text = links ? `${what} · ${plural(tl.move.updated, links)}` : what;
   if (r.changesetID) offerUndo(vid, r.changesetID, text, () => void notes.refresh());
   else ws.flash(text);
   return 'done';

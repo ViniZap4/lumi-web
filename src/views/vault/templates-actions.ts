@@ -11,6 +11,9 @@ import { toasts } from '../../lib/toasts.svelte.ts';
 import * as L from '../../lib/templates/templates.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { TemplateEntry } from '../../lib/templates/templates.ts';
+import { fmt, locale } from '../../lib/i18n/core.svelte.ts';
+import tt from '../../lib/i18n/catalog/templates.ts';
+import tc from '../../lib/i18n/catalog/common.ts';
 
 export async function create(ws: Workspace, vid: string, folder: string, name: string, t: TemplateEntry | null): Promise<string | null> {
   const path = (folder ? folder.replace(/\/+$/, '') + '/' : '') + name;
@@ -19,15 +22,15 @@ export async function create(ws: Workspace, vid: string, folder: string, name: s
     await notes.refresh();
     const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id ?? null;
     if (!id) {
-      ws.flash(`Nota criada: ${c.path}`);
+      ws.flash(fmt(tt.created, { path: c.path }));
       return null;
     }
-    ws.flash(c.rule != null ? `Nota criada em ${c.path} (regra da pasta ${c.rule || 'raiz'}).` : `Nota criada: ${c.path}`);
+    ws.flash(c.rule != null ? fmt(tt.createdByRule, { path: c.path, folder: c.rule || tt.root }) : fmt(tt.created, { path: c.path }));
     if (c.cursor != null && c.cursor >= 0 && (c.kind ?? 'markdown') === 'markdown') void editAt(ws, id, c.cursor);
     else ws.openNote(id);
     return null;
   } catch (e) {
-    return L.opMessage(e, 'Não foi possível criar a nota.');
+    return L.opMessage(e, tt.err.create);
   }
 }
 
@@ -51,10 +54,10 @@ async function editAt(ws: Workspace, id: string, cursor: number): Promise<void> 
 export async function insert(ws: Workspace, vid: string, t: TemplateEntry): Promise<string | null> {
   const s = ws.edit.session;
   const view = ws.edit.editorRef?.editorView();
-  if (!s || !s.editable || !view) return 'O editor fechou: abra a nota de novo.';
+  if (!s || !s.editable || !view) return tt.editorClosed;
   const note = notes.list.find((n) => n.id === s.noteID);
   const tplNote = notes.list.find((n) => (n.path || n.id + '.md') === t.path);
-  if (!tplNote) return `Modelo não encontrado: ${t.path}`;
+  if (!tplNote) return fmt(tt.notFound, { path: t.path });
   const cfg = await L.templateConfig(vid);
   const meta = notes.selectedID === s.noteID && notes.content?.id === s.noteID ? notes.content.frontmatter : null;
   try {
@@ -71,7 +74,7 @@ export async function insert(ws: Workspace, vid: string, t: TemplateEntry): Prom
       template: t,
     });
     const { applyAsOp } = await import('../../lib/editor-boot.ts');
-    if (s.isDestroyed || !s.editable) return 'O editor fechou: abra a nota de novo.';
+    if (s.isDestroyed || !s.editable) return tt.editorClosed;
     applyAsOp(s, plan.edits);
     await tick();
     if (plan.cursor != null) {
@@ -85,13 +88,13 @@ export async function insert(ws: Workspace, vid: string, t: TemplateEntry): Prom
       try {
         await L.sendMeta(vid, s.noteID, plan.meta);
       } catch (e) {
-        ws.flash(L.opMessage(e, 'O cabeçalho do modelo não foi gravado.'), 'warn');
+        ws.flash(L.opMessage(e, tt.err.metaNotWritten), 'warn');
       }
     }
-    ws.flash(`Modelo inserido: ${t.name}`);
+    ws.flash(fmt(tt.inserted, { name: t.name }));
     return null;
   } catch (e) {
-    return L.opMessage(e, 'Não foi possível inserir o modelo.');
+    return L.opMessage(e, tt.err.insert);
   }
 }
 
@@ -100,7 +103,7 @@ function caret(ws: Workspace): { text: string; at: number; noteID: string; path:
   const s = ws.edit.session;
   const v = ws.edit.editorRef?.editorView();
   if (!ws.edit.mode || !s || !v) {
-    ws.flash('Abra a nota no editor e ponha o cursor numa tarefa.', 'warn');
+    ws.flash(tt.openOnTask, 'warn');
     return null;
   }
   const n = notes.list.find((x) => x.id === s.noteID);
@@ -112,14 +115,14 @@ export async function promoteAtCursor(ws: Workspace, vid: string): Promise<void>
   const c = caret(ws);
   if (!c) return;
   const addr = await L.taskAddrAt(c.text, c.at);
-  if (!addr) return ws.flash('O cursor não está numa tarefa (- [ ] …).', 'warn');
+  if (!addr) return ws.flash(tt.notOnTaskHint, 'warn');
   await promote(ws, vid, c.path, addr);
 }
 
 /** task.promote of a task anywhere (agenda, Início, calendar). */
 export async function promote(ws: Workspace, vid: string, notePath: string, addr: unknown, opts: { title?: string; template?: string } = {}): Promise<boolean> {
   if (books.isReadOnly(vid)) {
-    ws.flash('Somente leitura: você não pode alterar este livro.', 'warn');
+    ws.flash(tt.readOnlyBook, 'warn');
     return false;
   }
   try {
@@ -127,7 +130,7 @@ export async function promote(ws: Workspace, vid: string, notePath: string, addr
     announce(ws, vid, p);
     return true;
   } catch (e) {
-    ws.flash(L.opMessage(e, 'Não foi possível transformar a tarefa em nota.'), 'warn');
+    ws.flash(L.opMessage(e, tt.err.promoteTask), 'warn');
     return false;
   }
 }
@@ -138,12 +141,12 @@ function announce(ws: Workspace, vid: string, p: { id: string | null; path: stri
     const id = p.id ?? notes.list.find((x) => x.path === p.path)?.id;
     if (id && vaults.selectedID === vid) ws.openNote(id);
   };
-  const actions = [{ label: 'Abrir', run: open }];
+  const actions = [{ label: tc.action.open, run: open }];
   if (p.changeset) {
     const cs = p.changeset;
-    actions.push({ label: 'Desfazer', run: () => void import('../../lib/headless-undo.ts').then((h) => h.undoChangeset(vid, cs)) });
+    actions.push({ label: tc.action.undo, run: () => void import('../../lib/headless-undo.ts').then((h) => h.undoChangeset(vid, cs)) });
   }
-  toasts.push(`Virou nota: ${p.path}`, 'info', 8000, actions);
+  toasts.push(fmt(tt.became, { path: p.path }), 'info', 8000, actions);
 }
 
 /** `Space t t`: toggle the task under the caret (one undo). */
@@ -152,9 +155,9 @@ export async function toggleAtCursor(ws: Workspace): Promise<void> {
   const s = ws.edit.session;
   if (!c || !s?.editable) return;
   const addr = await L.taskAddrAt(c.text, c.at);
-  if (!addr) return ws.flash('O cursor não está numa tarefa.', 'warn');
+  if (!addr) return ws.flash(tt.notOnTask, 'warn');
   const [{ runOp }, { applyAsOp }, { todayLocal }, { taskStatuses }] = await Promise.all([import('../../lib/ops/run.ts'), import('../../lib/editor-boot.ts'), import('../../lib/dates/when.ts'), import('../../lib/task-statuses.svelte.ts')]);
   const r = runOp('task.toggle', s.ytext.toString(), { task: addr }, { kind: 'markdown', today: todayLocal(), task_statuses: taskStatuses.ctx(s.vaultID) });
-  if (!r.ok) return ws.flash(r.error.message_pt, 'warn');
+  if (!r.ok) return ws.flash(locale() === 'pt-BR' ? r.error.message_pt : tt.err.toggle, 'warn');
   applyAsOp(s, r.out.edits);
 }

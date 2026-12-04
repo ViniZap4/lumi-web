@@ -21,6 +21,8 @@ import { scanLinks } from './ops/links.ts';
 import { markdownNoteLink } from './link-format.ts';
 import type { OpResultWire, OpsResponse } from './ops-wire.ts';
 import type { MultiOutput } from './ops/plan.ts';
+import { locale } from './i18n/core.svelte.ts';
+import tl from './i18n/catalog/links.ts';
 
 export interface SkippedLink {
   note: string;
@@ -62,16 +64,17 @@ export const notePath = (n: Pick<NoteSummary, 'id' | 'path'>): string => n.path 
 /** pt-BR text of an executor failure. */
 export function opsErrorText(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
-    if (e.status === 404 || e.status === 405 || e.status === 501 || e.code === 'unknown_op') return 'Este servidor ainda não tem o conversor de links (atualize o lumi-server).';
-    return e.body?.message_pt || fallback;
+    if (e.status === 404 || e.status === 405 || e.status === 501 || e.code === 'unknown_op') return tl.convert.unsupported;
+    // message_pt is the server's pt-BR copy: English shows the client's own message.
+    return (locale() === 'pt-BR' ? e.body?.message_pt : '') || fallback;
   }
   return fallback;
 }
 
 function firstResult(r: OpsResponse): OpResultWire {
   const res = r.results[0];
-  if (!res) throw new Error('resposta vazia do servidor');
-  if (!res.ok) throw new ApiError(422, { error: res.error?.code ?? 'failed', message_pt: res.error?.message_pt ?? 'A operação falhou.' } as never);
+  if (!res) throw new Error(tl.convert.emptyResponse);
+  if (!res.ok) throw new ApiError(422, { error: res.error?.code ?? 'failed', message_pt: res.error?.message_pt ?? tl.convert.opFailed } as never);
   return res;
 }
 
@@ -175,7 +178,7 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
   const calls = moves.map((m) => ({ op: 'note.move', args: { path: m.path, to: m.to } }));
   const dry = await runOps(vaultID, calls, { dryRun: true });
   const previews = dry.results.map((res) => {
-    if (!res.ok) throw new ApiError(422, { error: res.error?.code ?? 'failed', message_pt: res.error?.message_pt ?? 'Não foi possível mover.' } as never);
+    if (!res.ok) throw new ApiError(422, { error: res.error?.code ?? 'failed', message_pt: res.error?.message_pt ?? tl.convert.moveFailed } as never);
     return res.result as MovePreview;
   });
   return {
@@ -184,7 +187,7 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
     apply: async () => {
       const r = await runOps(vaultID, calls);
       const bad = r.results.find((x) => !x.ok);
-      if (bad) throw new ApiError(422, { error: bad.error?.code ?? 'failed', message_pt: bad.error?.message_pt ?? 'Não foi possível mover.' } as never);
+      if (bad) throw new ApiError(422, { error: bad.error?.code ?? 'failed', message_pt: bad.error?.message_pt ?? tl.convert.moveFailed } as never);
       return { changesetID: r.changeset_id };
     },
   };

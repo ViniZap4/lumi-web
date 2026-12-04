@@ -126,7 +126,7 @@ describe('floating explorer', () => {
   it('Esc and q close; / filters and Esc clears the filter first', async () => {
     await open('w');
     await key('/');
-    const input = target.querySelector<HTMLInputElement>('input[aria-label="Filter folder"]')!;
+    const input = target.querySelector<HTMLInputElement>('input[aria-label="Filtrar pasta"]')!;
     expect(document.activeElement).toBe(input);
     input.value = 'tr';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -174,10 +174,10 @@ describe('floating explorer', () => {
     (mini as HTMLElement).click();
     expect(onopen).toHaveBeenCalledWith('map', 'current', expect.anything());
     // Rows: the canvas and the note both titled "Plan" are told apart.
-    expect(rows()).toEqual(expect.arrayContaining(['Plan · canvas', 'Plan · note']));
+    expect(rows()).toEqual(expect.arrayContaining(['Plan · canvas', 'Plan · nota']));
     const icon = (name: string) => Array.from(target.querySelectorAll('[data-testid="col-fx-cur"] [role="option"]')).find((r) => r.querySelector('.name')?.textContent === name)?.querySelector('svg')?.getAttribute('data-kind');
     expect(icon('Plan · canvas')).toBe('canvas');
-    expect(icon('Plan · note')).toBe('markdown');
+    expect(icon('Plan · nota')).toBe('markdown');
   });
 
   it('a kanban note previews as a mini board', async () => {
@@ -192,7 +192,7 @@ describe('floating explorer', () => {
   it('a / d run the file operations through the view', async () => {
     await open('sites');
     await key('d');
-    expect(target.textContent).toContain('Delete');
+    expect(target.textContent).toContain('Apagar');
     await key('y');
     expect(ops.remove).toHaveBeenCalledTimes(1);
     await key('a');
@@ -219,7 +219,7 @@ describe('floating explorer', () => {
     await key('F10', { shiftKey: true });
     const menu = document.querySelector('[role="menu"]');
     expect(menu).not.toBeNull();
-    expect(menu!.textContent).toContain('Rename / move');
+    expect(menu!.textContent).toContain('Renomear / mover');
     (document.activeElement ?? menu!).dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
     await settle();
     expect(document.querySelector('[role="menu"]')).toBeNull();
@@ -253,7 +253,7 @@ describe('floating explorer', () => {
   it('y yanks; a yank handed in by the view (an earlier opening) pastes with p', async () => {
     await open('sites');
     await key('y');
-    expect(target.querySelector('.fx-status')?.textContent).toContain('yanked Sites');
+    expect(target.querySelector('.fx-status')?.textContent).toContain('copiado: Sites');
     unmount(cmp!);
     const plan = { kind: 'note', key: 'n:plan', name: 'Plan', path: 'trip/plan.md', note: notes.list[0] };
     await open('w', { yanked: plan });

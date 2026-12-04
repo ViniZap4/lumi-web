@@ -12,6 +12,8 @@
 import { renderBlocks, blocksToHTML, escapeHTML, wikiRaw } from '../markdown.ts';
 import { fragment } from './fragment.ts';
 import { TransclusionBudget, chainKey } from './expand.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import tl from '../i18n/catalog/links.ts';
 
 export interface TNote {
   id: string;
@@ -73,7 +75,7 @@ function linkAttrs(host: TranscludeHost, note: TNote | null, target: string, sub
 
 function chip(host: TranscludeHost, kind: 'cycle' | 'depth' | 'missing' | 'limit', target: string, sub: string | undefined, note: TNote | null): string {
   const text = kind === 'missing'
-    ? `não encontrado: ${target}${sub ? '#' + sub : ''}`
+    ? fmt(tl.embed.missing, { target: target + (sub ? '#' + sub : '') })
     : kind === 'limit' ? label(target, sub, note) : `⟲ ${label(target, sub, note)}`;
   const attrs = linkAttrs(host, kind === 'missing' && !note ? null : note, target, sub);
   const tag = attrs ? 'a' : 'span';

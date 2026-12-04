@@ -3,6 +3,8 @@
 // from the planner (lib/table-ops.ts) so the shell's keymap code can
 // list them without pulling the planner into the shell bundle.
 
+import te from './i18n/catalog/editor.ts';
+
 export type Align = 'none' | 'left' | 'center' | 'right';
 
 export type TableCommand =
@@ -38,25 +40,25 @@ export const TABLE_CHORDS: Readonly<Record<string, TableCommand>> = {
   f: { id: 'table.format' },
 };
 
-/** pt-BR menu entries (grid menu, palette, legend). */
+/** Menu entries (grid menu, palette, legend); labels follow the language. */
 export const TABLE_MENU: ReadonlyArray<{ key: string; label: string; cmd: TableCommand; group: 'linha' | 'coluna' | 'tabela' }> = [
-  { key: 'O', label: 'Linha acima', cmd: TABLE_CHORDS.O, group: 'linha' },
-  { key: 'o', label: 'Linha abaixo', cmd: TABLE_CHORDS.o, group: 'linha' },
-  { key: 'y', label: 'Duplicar linha', cmd: TABLE_CHORDS.y, group: 'linha' },
-  { key: 'k', label: 'Mover linha para cima', cmd: TABLE_CHORDS.k, group: 'linha' },
-  { key: 'j', label: 'Mover linha para baixo', cmd: TABLE_CHORDS.j, group: 'linha' },
-  { key: 'd', label: 'Apagar linha', cmd: TABLE_CHORDS.d, group: 'linha' },
-  { key: 'i', label: 'Coluna à esquerda', cmd: TABLE_CHORDS.i, group: 'coluna' },
-  { key: 'a', label: 'Coluna à direita', cmd: TABLE_CHORDS.a, group: 'coluna' },
-  { key: 'h', label: 'Mover coluna para a esquerda', cmd: TABLE_CHORDS.h, group: 'coluna' },
-  { key: 'l', label: 'Mover coluna para a direita', cmd: TABLE_CHORDS.l, group: 'coluna' },
-  { key: 'D', label: 'Apagar coluna', cmd: TABLE_CHORDS.D, group: 'coluna' },
-  { key: '<', label: 'Alinhar à esquerda', cmd: TABLE_CHORDS['<'], group: 'coluna' },
-  { key: '=', label: 'Centralizar', cmd: TABLE_CHORDS['='], group: 'coluna' },
-  { key: '>', label: 'Alinhar à direita', cmd: TABLE_CHORDS['>'], group: 'coluna' },
-  { key: 's', label: 'Ordenar A→Z', cmd: TABLE_CHORDS.s, group: 'tabela' },
-  { key: 'S', label: 'Ordenar Z→A', cmd: TABLE_CHORDS.S, group: 'tabela' },
-  { key: 'f', label: 'Formatar tabela', cmd: TABLE_CHORDS.f, group: 'tabela' },
+  { key: 'O', get label() { return te.table.rowAbove; }, cmd: TABLE_CHORDS.O, group: 'linha' },
+  { key: 'o', get label() { return te.table.rowBelow; }, cmd: TABLE_CHORDS.o, group: 'linha' },
+  { key: 'y', get label() { return te.table.rowDuplicate; }, cmd: TABLE_CHORDS.y, group: 'linha' },
+  { key: 'k', get label() { return te.table.rowUp; }, cmd: TABLE_CHORDS.k, group: 'linha' },
+  { key: 'j', get label() { return te.table.rowDown; }, cmd: TABLE_CHORDS.j, group: 'linha' },
+  { key: 'd', get label() { return te.table.rowDelete; }, cmd: TABLE_CHORDS.d, group: 'linha' },
+  { key: 'i', get label() { return te.table.colLeft; }, cmd: TABLE_CHORDS.i, group: 'coluna' },
+  { key: 'a', get label() { return te.table.colRight; }, cmd: TABLE_CHORDS.a, group: 'coluna' },
+  { key: 'h', get label() { return te.table.colMoveLeft; }, cmd: TABLE_CHORDS.h, group: 'coluna' },
+  { key: 'l', get label() { return te.table.colMoveRight; }, cmd: TABLE_CHORDS.l, group: 'coluna' },
+  { key: 'D', get label() { return te.table.colDelete; }, cmd: TABLE_CHORDS.D, group: 'coluna' },
+  { key: '<', get label() { return te.table.alignLeft; }, cmd: TABLE_CHORDS['<'], group: 'coluna' },
+  { key: '=', get label() { return te.table.alignCenter; }, cmd: TABLE_CHORDS['='], group: 'coluna' },
+  { key: '>', get label() { return te.table.alignRight; }, cmd: TABLE_CHORDS['>'], group: 'coluna' },
+  { key: 's', get label() { return te.table.sortAsc; }, cmd: TABLE_CHORDS.s, group: 'tabela' },
+  { key: 'S', get label() { return te.table.sortDesc; }, cmd: TABLE_CHORDS.S, group: 'tabela' },
+  { key: 'f', get label() { return te.table.format; }, cmd: TABLE_CHORDS.f, group: 'tabela' },
 ];
 
 /** Ex form `:table <id> [arg]` → command (null: unknown). */

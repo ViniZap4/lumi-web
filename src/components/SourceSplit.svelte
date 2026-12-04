@@ -22,6 +22,7 @@
   import { headingTarget, findRanges, nextMatchIndex, type PreviewAction } from '../lib/preview-keys.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { clearFindHighlights, paintFindHighlights } from '../lib/find-highlight.ts';
+  import te from '../lib/i18n/catalog/editor.ts';
 
   interface Props {
     /** Preview showing. Off → the editor alone, full width (the editor
@@ -331,7 +332,7 @@
 
   function paint(): void {
     paintFindHighlights(ranges, matchIdx);
-    findInfo = findQuery ? (ranges.length ? `${matchIdx + 1}/${ranges.length}` : 'no match') : '';
+    findInfo = findQuery ? (ranges.length ? `${matchIdx + 1}/${ranges.length}` : te.split.noMatch) : '';
   }
 
   function reveal(r: Range): void {
@@ -421,11 +422,11 @@
   data-testid="source-split"
 >
   {#if enabled && narrow}
-    <div class="tabs" role="tablist" aria-label="Source or preview">
+    <div class="tabs" role="tablist" aria-label={te.split.tabs}>
       <button type="button" role="tab" data-tab="source" aria-selected={tab === 'source'} tabindex={tab === 'source' ? 0 : -1}
-        aria-controls="split-src" onclick={() => (tab = 'source')} onkeydown={onTabKey}>Source</button>
+        aria-controls="split-src" onclick={() => (tab = 'source')} onkeydown={onTabKey}>{te.split.source}</button>
       <button type="button" role="tab" data-tab="preview" aria-selected={tab === 'preview'} tabindex={tab === 'preview' ? 0 : -1}
-        aria-controls="split-preview" onclick={() => { tab = 'preview'; requestAnimationFrame(remeasure); }} onkeydown={onTabKey}>Preview</button>
+        aria-controls="split-preview" onclick={() => { tab = 'preview'; requestAnimationFrame(remeasure); }} onkeydown={onTabKey}>{te.split.preview}</button>
     </div>
   {/if}
   <div
@@ -449,12 +450,12 @@
       class="divider"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize source and preview"
+      aria-label={te.split.resize}
       aria-valuemin={PREVIEW_RATIO_MIN * 100}
       aria-valuemax={PREVIEW_RATIO_MAX * 100}
       aria-valuenow={Math.round(live * 100)}
       tabindex="0"
-      title="Drag to resize · ←/→ · Enter resets"
+      title={te.split.resizeTitle}
       onpointerdown={onDividerDown}
       onpointermove={onDividerMove}
       onpointerup={onDividerUp}
@@ -471,7 +472,7 @@
     data-pane="split"
     id="split-preview"
     role={narrow ? 'tabpanel' : 'region'}
-    aria-label="Rendered preview"
+    aria-label={te.split.rendered}
     hidden={narrow && tab !== 'preview'}
     tabindex="0"
     bind:this={scroller}
@@ -485,7 +486,7 @@
     {#if findOpen}
       <div class="find-bar" data-testid="preview-find">
         <span class="find-slash" aria-hidden="true">/</span>
-        <input class="find-input" type="search" aria-label="Find in preview" placeholder="find in preview"
+        <input class="find-input" type="search" aria-label={te.split.find} placeholder={te.split.findPlaceholder}
           bind:this={findInput} bind:value={findQuery} oninput={search} onkeydown={onFindKey}
           onblur={() => (findOpen = false)} autocomplete="off" spellcheck="false" />
         <span class="find-info">{findInfo}</span>

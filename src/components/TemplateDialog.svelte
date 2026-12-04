@@ -22,6 +22,9 @@
     type TemplateEntry,
   } from '../lib/templates/templates.ts';
   import type { TemplateDialogState } from '../views/vault/templates.svelte.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
+  import tt from '../lib/i18n/catalog/templates.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
 
   interface Props {
     state: TemplateDialogState;
@@ -51,10 +54,10 @@
 
   const readOnly = $derived(books.isReadOnly(vid));
   const title = $derived(
-    dlg.mode === 'new' ? 'Nova nota a partir de modelo' : dlg.mode === 'insert' ? 'Inserir modelo' : dlg.title,
+    dlg.mode === 'new' ? tt.dialog.titleNew : dlg.mode === 'insert' ? tt.dialog.titleInsert : dlg.title,
   );
   /** "Sem modelo" (new) / "Padrão da pasta" (choose) is row 0. */
-  const noneLabel = $derived(dlg.mode === 'new' ? 'Sem modelo (regra da pasta)' : dlg.mode === 'choose' ? 'Padrão da pasta' : null);
+  const noneLabel = $derived(dlg.mode === 'new' ? tt.dialog.noneNew : dlg.mode === 'choose' ? tt.dialog.noneChoose : null);
 
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -74,7 +77,7 @@
       cfg = c;
       error = null;
     } catch (e) {
-      error = opMessage(e, 'Não foi possível listar os modelos.');
+      error = opMessage(e, tt.err.list);
     } finally {
       loading = false;
     }
@@ -83,18 +86,18 @@
 
   const today = localNow();
   const vars = $derived({
-    title: name.trim() || 'Título',
+    title: name.trim() || tt.dialog.sampleTitle,
     date: today.slice(0, 10),
     time: today.slice(11),
     book: vaults.list.find((v) => v.id === vid)?.name ?? '',
     folder,
-    source: dlg.mode === 'choose' ? '[Origem](<origem.md#^ab12cd>)' : '',
-    task: dlg.mode === 'choose' ? 'Texto da tarefa' : '',
+    source: dlg.mode === 'choose' ? tt.dialog.sampleSource : '',
+    task: dlg.mode === 'choose' ? tt.dialog.sampleTask : '',
   });
   const preview = $derived.by(() => {
     const t = cur?.t;
     if (!t) return null;
-    if (t.kind === 'canvas') return '(canvas — sem prévia de texto)';
+    if (t.kind === 'canvas') return tt.dialog.canvasNoPreview;
     return renderTemplate(t.preview ?? '', vars).text;
   });
   /** The rule that names a new note in `folder`. */
@@ -122,9 +125,9 @@
     try {
       const n = await createExampleTemplates(vid, tplFolder, new Set(list.map((t) => t.path)));
       await load();
-      error = n ? null : 'Os modelos de exemplo já existem.';
+      error = n ? null : tt.dialog.examplesExist;
     } catch (e) {
-      error = opMessage(e, 'Não foi possível criar os modelos de exemplo.');
+      error = opMessage(e, tt.dialog.examplesFailed);
     } finally {
       busy = false;
     }
@@ -182,18 +185,18 @@
     <h2 id="tpl-dlg-title">{title}</h2>
     {#if dlg.mode === 'new'}
       <div class="fields">
-        <label class="grow"><span>Nome</span><input class="ui-input" bind:this={nameEl} bind:value={name} placeholder="Nome da nota" data-testid="template-name" /></label>
-        <label><span>Pasta</span><input class="ui-input" bind:value={folder} placeholder="(raiz)" /></label>
+        <label class="grow"><span>{tt.dialog.name}</span><input class="ui-input" bind:this={nameEl} bind:value={name} placeholder={tt.dialog.namePlaceholder} data-testid="template-name" /></label>
+        <label><span>{tt.dialog.folder}</span><input class="ui-input" bind:value={folder} placeholder={tt.dialog.folderPlaceholder} /></label>
       </div>
       {#if finalPath}
-        <p class="path" data-testid="template-path">→ <code>{finalPath}</code>{#if rule}<span class="rule"> · regra da pasta {rule.folder || 'raiz'}</span>{/if}</p>
+        <p class="path" data-testid="template-path">→ <code>{finalPath}</code>{#if rule}<span class="rule"> · {fmt(tt.dialog.rule, { folder: rule.folder || tt.root })}</span>{/if}</p>
       {/if}
     {/if}
-    <input class="ui-input filter" bind:this={filterEl} bind:value={filter} placeholder="Filtrar modelos em {tplFolder}/ (/)" aria-label="Filtrar modelos" />
+    <input class="ui-input filter" bind:this={filterEl} bind:value={filter} placeholder={fmt(tt.dialog.filterPlaceholder, { folder: tplFolder })} aria-label={tt.dialog.filter} />
     <div class="body">
-      <ul class="list" role="listbox" aria-label="Modelos">
+      <ul class="list" role="listbox" aria-label={tt.dialog.list}>
         {#if loading}
-          <li class="empty">Carregando…</li>
+          <li class="empty">{tt.dialog.loading}</li>
         {:else}
           {#each rows as r, i (r.t?.path ?? '∅')}
             <li
@@ -206,15 +209,15 @@
               data-testid="template-row"
             >
               <span class="name">{r.label}</span>
-              {#if r.t && r.t.kind !== 'markdown'}<span class="kind">{r.t.kind === 'board' ? 'quadro' : 'canvas'}</span>{/if}
+              {#if r.t && r.t.kind !== 'markdown'}<span class="kind">{r.t.kind === 'board' ? tt.dialog.kindBoard : tt.dialog.kindCanvas}</span>{/if}
             </li>
           {/each}
           {#if !shown.length}
             <li class="empty">
-              {filter.trim() ? 'Nenhum modelo com esse nome.' : `Nenhum modelo em ${tplFolder}/.`}
+              {filter.trim() ? tt.dialog.noMatch : fmt(tt.dialog.empty, { folder: tplFolder })}
               {#if !filter.trim() && !readOnly}
-                <button class="ui-btn sm" type="button" onclick={examples} disabled={busy} data-testid="template-examples">Criar modelos de exemplo</button>
-                <small>Diário, Reunião, Projeto e Issue.</small>
+                <button class="ui-btn sm" type="button" onclick={examples} disabled={busy} data-testid="template-examples">{tt.dialog.examples}</button>
+                <small>{tt.dialog.examplesList}</small>
               {/if}
             </li>
           {/if}
@@ -224,18 +227,18 @@
         {#if preview != null}
           <pre>{preview}</pre>
         {:else if cur && !cur.t}
-          <p class="hint">{dlg.mode === 'new' ? 'Nota em branco; se a pasta tiver uma regra, o modelo dela é usado.' : 'O modelo da regra da pasta de destino, se houver.'}</p>
+          <p class="hint">{dlg.mode === 'new' ? tt.dialog.noneNewHint : tt.dialog.noneChooseHint}</p>
         {:else}
-          <p class="hint">Escolha um modelo para ver a prévia.</p>
+          <p class="hint">{tt.dialog.pickHint}</p>
         {/if}
       </div>
     </div>
-    <p class="hint small"><code>{'{{title}}'}</code> <code>{'{{date}}'}</code> <code>{'{{date:DD/MM}}'}</code> <code>{'{{time}}'}</code> <code>{'{{cursor}}'}</code> são trocados ao criar.</p>
+    <p class="hint small"><code>{'{{title}}'}</code> <code>{'{{date}}'}</code> <code>{'{{date:DD/MM}}'}</code> <code>{'{{time}}'}</code> <code>{'{{cursor}}'}</code> {tt.dialog.placeholdersHint}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
-      <button class="ui-btn ghost sm" type="button" onclick={onclose}>Cancelar</button>
+      <button class="ui-btn ghost sm" type="button" onclick={onclose}>{tc.action.cancel}</button>
       <button class="ui-btn primary sm" type="button" onclick={() => void pick()} disabled={busy || !cur || (dlg.mode === 'insert' && !cur?.t) || (dlg.mode === 'new' && !name.trim())} data-testid="template-ok">
-        {dlg.mode === 'new' ? 'Criar' : dlg.mode === 'insert' ? 'Inserir' : 'Promover'}
+        {dlg.mode === 'new' ? tc.action.create : dlg.mode === 'insert' ? tt.dialog.insert : tt.dialog.promote}
       </button>
     </div>
   </div>

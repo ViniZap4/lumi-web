@@ -25,6 +25,8 @@
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { keyLabel } from '../lib/platform.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import t from '../lib/i18n/catalog/notes.ts';
   import MarkdownView from './MarkdownView.svelte';
   import CanvasMini from './CanvasMini.svelte';
   import KanbanMini from './KanbanMini.svelte';
@@ -211,7 +213,7 @@
   class:above={pos.above}
   class:ext={target.kind !== 'note'}
   role="dialog"
-  aria-label={note ? `Prévia de ${title}` : 'Link'}
+  aria-label={note ? fmt(t.hover.previewOf, { title }) : t.hover.link}
   tabindex="-1"
   style="left: {pos.left}px; top: {pos.top}px; width: {pos.w}px; --ox: {pos.ox}px; {target.kind === 'note' ? `max-height: ${pos.h}px` : ''}"
   data-vt-target="hover-card"
@@ -229,7 +231,7 @@
           <span class="hc-title">{title}</span>
         </div>
         {#if crumbs.length || sub}
-          <nav class="hc-crumbs" aria-label="Caminho">
+          <nav class="hc-crumbs" aria-label={t.hover.path}>
             {#each crumbs as c, i (i)}<span class="hc-crumb">{c}</span><span class="hc-sep" aria-hidden="true">›</span>{/each}
             <span class="hc-crumb cur">{title}</span>
             {#if sub}<span class="hc-sep" aria-hidden="true">#</span><span class="hc-crumb frag">{sub}</span>{/if}
@@ -237,22 +239,22 @@
         {/if}
       </div>
       <div class="hc-actions">
-        <button class="hc-act" type="button" onclick={() => onopen('current')} title="Abrir (Enter)">abrir</button>
-        <button class="hc-act" type="button" onclick={() => onopen('vsplit')} title="Abrir ao lado ({keyLabel('⌘')}-clique, ⌃w f)">abrir ao lado</button>
+        <button class="hc-act" type="button" onclick={() => onopen('current')} title={t.hover.openTitle}>{t.hover.open}</button>
+        <button class="hc-act" type="button" onclick={() => onopen('vsplit')} title={fmt(t.hover.openBesideTitle, { key: keyLabel('⌘') })}>{t.hover.openBeside}</button>
       </div>
     </header>
     {#if target.kind === 'note' && target.ambiguous && target.ambiguous.length > 1}
       <div class="hc-ambig" data-testid="hover-ambiguous" role="note">
-        <div class="hc-ambig-text"><span class="hc-ambig-icon" aria-hidden="true">≈</span> Ambíguo: {target.ambiguous.length} notas com este nome. Abrindo <span class="mono">{note.path}</span>.</div>
+        <div class="hc-ambig-text"><span class="hc-ambig-icon" aria-hidden="true">≈</span> {plural(t.hover.ambiguous, target.ambiguous.length)} <span class="mono">{note.path}</span>.</div>
         {#if onpick && target.convertible}
           <div class="hc-ambig-picks">
-            <span class="hc-ambig-lead">Converter em link explícito para</span>
+            <span class="hc-ambig-lead">{t.hover.convertTo}</span>
             {#each target.ambiguous as p (p)}<button class="hc-pick" type="button" onclick={() => onpick?.(p)} data-testid="hover-pick">{p}</button>{/each}
           </div>
         {/if}
       </div>
     {:else if onconvert && target.kind === 'note' && target.convertible}
-      <div class="hc-ambig quiet"><span class="hc-ambig-text">Wikilink</span><button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">Converter em link markdown</button></div>
+      <div class="hc-ambig quiet"><span class="hc-ambig-text">Wikilink</span><button class="hc-act" type="button" onclick={onconvert} data-testid="hover-convert">{t.hover.convertMarkdown}</button></div>
     {/if}
     <div class="hc-scroll" bind:this={scroller}>
       {#if kind === 'canvas' && content}
@@ -272,17 +274,17 @@
     </div>
   {:else if target.kind === 'missing'}
     <div class="hc-url">
-      <span class="hc-url-host">Nenhuma nota aqui ainda</span>
+      <span class="hc-url-host">{t.hover.missing}</span>
       <span class="hc-url-path mono">{target.path}</span>
     </div>
   {:else}
     <div class="hc-url">
       <span class="hc-url-host">
         {#if ext?.secure}<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>{/if}
-        {ext ? ext.host : 'Link'}
+        {ext ? ext.host : t.hover.link}
       </span>
       {#if ext?.path}<span class="hc-url-path mono">{ext.path}</span>{/if}
-      <span class="hc-url-note">Link externo · abre em nova aba</span>
+      <span class="hc-url-note">{t.hover.external}</span>
     </div>
   {/if}
 </div>

@@ -9,7 +9,10 @@
   import { onMount, onDestroy } from 'svelte';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import type { LinksDialog } from '../views/vault/links.svelte.ts';
-  import { SKIP_REASON } from '../views/vault/links-copy.ts';
+  import { skipReason } from '../views/vault/links-copy.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import tl from '../lib/i18n/catalog/links.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
 
   interface Props {
     dialog: LinksDialog;
@@ -21,7 +24,7 @@
   let okEl = $state<HTMLButtonElement | null>(null);
   const restoreFocus = captureFocus();
 
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const d = $derived(tl.dialog);
 
   function confirm(): void {
     if (dialog.busy) return;
@@ -69,45 +72,45 @@
     data-testid="links-dialog"
   >
     {#if dialog.kind === 'convert'}
-      <h2 id="links-dlg-title">Converter wikilinks em links markdown</h2>
-      <p class="scope">{dialog.scope === 'book' ? `Livro todo · ${dialog.title}` : `Nota · ${dialog.title}`}</p>
+      <h2 id="links-dlg-title">{d.convertTitle}</h2>
+      <p class="scope">{fmt(dialog.scope === 'book' ? d.scopeBook : d.scopeNote, { title: dialog.title })}</p>
       {#if dialog.converted > 0}
         <p class="summary" data-testid="links-count">
-          <strong>{plural(dialog.converted, 'link', 'links')}</strong>
-          {dialog.converted === 1 ? 'vira' : 'viram'} <code>[Título](&lt;caminho.md&gt;)</code>{#if dialog.scope === 'book'} em <strong>{plural(dialog.notesChanged, 'nota', 'notas')}</strong>{/if}.
+          <strong>{plural(d.links, dialog.converted)}</strong>
+          {plural(d.becomes, dialog.converted)} <code>{d.sample}</code>{#if dialog.scope === 'book'} {d.inNotes} <strong>{plural(tc.count.notes, dialog.notesChanged)}</strong>{/if}.
         </p>
-        <p class="hint">Caminho explícito: abre sempre a mesma nota, em qualquer leitor de markdown. Uma única alteração{dialog.scope === 'book' ? ' (Desfazer no aviso)' : ' (u desfaz)'}.</p>
+        <p class="hint">{dialog.scope === 'book' ? d.hintBook : d.hintNote}</p>
       {:else}
-        <p class="summary" data-testid="links-count">Nenhum wikilink para converter{dialog.skipped.length ? ' com segurança' : ''}.</p>
+        <p class="summary" data-testid="links-count">{dialog.skipped.length ? d.noneSafe : d.none}</p>
       {/if}
       {#if dialog.skipped.length}
         <details class="skipped" open={dialog.skipped.length <= 6}>
-          <summary>{plural(dialog.skipped.length, 'link fica como está', 'links ficam como estão')}</summary>
+          <summary>{plural(d.skipped, dialog.skipped.length)}</summary>
           <ul data-testid="links-skipped">
             {#each dialog.skipped.slice(0, 200) as s, i (i)}
               <li>
                 <code class="src">{s.text}</code>
-                <span class="why">{SKIP_REASON[s.reason]}</span>
-                {#if dialog.scope === 'book'}<span class="where">{s.note}:{s.line}</span>{:else}<span class="where">linha {s.line}</span>{/if}
+                <span class="why">{skipReason(s.reason)}</span>
+                {#if dialog.scope === 'book'}<span class="where">{s.note}:{s.line}</span>{:else}<span class="where">{fmt(d.line, { n: s.line })}</span>{/if}
               </li>
             {/each}
           </ul>
         </details>
       {/if}
     {:else}
-      <h2 id="links-dlg-title">Atualizar {plural(dialog.links, 'link', 'links')} em {plural(dialog.notes, 'nota', 'notas')}</h2>
+      <h2 id="links-dlg-title">{fmt(d.moveTitle, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</h2>
       <p class="scope mono">{dialog.label}</p>
-      <p class="hint">Os links que apontam para esta nota (e os dela, se mudou de pasta) são reescritos junto com a mudança, numa única alteração que dá para desfazer.</p>
+      <p class="hint">{d.moveHint}</p>
       <label class="check">
         <input type="checkbox" checked={dialog.rewrite} onchange={(e) => { if (dialog.kind === 'move') dialog.rewrite = (e.currentTarget as HTMLInputElement).checked; }} data-testid="links-move-rewrite" />
-        Atualizar os links
+        {d.rewrite}
       </label>
     {/if}
     {#if dialog.error}<div class="error" role="alert">{dialog.error}</div>{/if}
     <div class="actions">
-      <button class="ui-btn ghost" type="button" onclick={onclose} disabled={dialog.busy}>Cancelar</button>
+      <button class="ui-btn ghost" type="button" onclick={onclose} disabled={dialog.busy}>{tc.action.cancel}</button>
       <button class="ui-btn primary" type="button" bind:this={okEl} onclick={confirm} disabled={dialog.busy} data-testid="links-confirm">
-        {#if dialog.busy}…{:else if dialog.kind === 'convert'}{dialog.converted > 0 ? 'Converter' : 'Fechar'}{:else}{dialog.rewrite ? 'Mover e atualizar' : 'Só mover'}{/if}
+        {#if dialog.busy}…{:else if dialog.kind === 'convert'}{dialog.converted > 0 ? d.convert : tc.action.close}{:else}{dialog.rewrite ? d.moveAndUpdate : d.moveOnly}{/if}
       </button>
     </div>
   </div>

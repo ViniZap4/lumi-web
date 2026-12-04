@@ -4,12 +4,14 @@
 // parentheses. One left-to-right scan of the text before the caret;
 // pure. The algorithm is pinned in spec/vectors/suggest/README.md.
 
+import te from '../i18n/catalog/editor.ts';
+
 export interface Closer {
   /** Text inserted at the caret. */
   insert: string;
   /** Caret after accepting, as an offset into `insert`. */
   caret: number;
-  /** pt-BR name of the opener. */
+  /** Name of the opener (in the active language). */
   detail: string;
   /** Line offset where the opener starts (Esc suppression anchor). */
   at: number;
@@ -215,8 +217,8 @@ export function openers(before: string): Opener[] {
   return stack;
 }
 
-const EMPH_NAME: Record<string, string> = {
-  '**': 'negrito', __: 'negrito', '*': 'itálico', _: 'itálico', '==': 'marcado', '~~': 'riscado',
+const EMPH_NAME: Record<string, () => string> = {
+  '**': () => te.closer.bold, __: () => te.closer.bold, '*': () => te.closer.italic, _: () => te.closer.italic, '==': () => te.closer.mark, '~~': () => te.closer.strike,
 };
 
 /** The closer for the caret, or null. */
@@ -231,27 +233,27 @@ export function closerAt(before: string, after: string): Closer | null {
   switch (top.kind) {
     case 'emph':
       insert = top.marker;
-      detail = EMPH_NAME[top.marker];
+      detail = EMPH_NAME[top.marker]();
       break;
     case 'code':
       insert = top.marker;
-      detail = 'código';
+      detail = te.closer.code;
       break;
     case 'math':
       insert = '$';
-      detail = 'matemática';
+      detail = te.closer.math;
       break;
     case 'label':
       insert = ']()';
-      detail = 'link';
+      detail = te.closer.link;
       break;
     case 'dest':
       insert = ')';
-      detail = 'link';
+      detail = te.closer.link;
       break;
     case 'foot':
       insert = ']';
-      detail = 'nota de rodapé';
+      detail = te.closer.footnote;
       break;
     default:
       return null;

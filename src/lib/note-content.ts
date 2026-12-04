@@ -12,6 +12,8 @@ import { isNetworkError } from './api.ts';
 import { notes } from './notes.svelte.ts';
 import { foreignNotes } from './foreign-notes.svelte.ts';
 import { ApiError, type NoteContent } from './types.ts';
+import tn from './i18n/catalog/notes.ts';
+import { errorMessage } from './error-message.ts';
 
 export interface LoadedNote {
   content: NoteContent;
@@ -63,9 +65,9 @@ export async function loadNote(vaultID: string, noteID: string, signal?: AbortSi
         const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
         return { content: { id: noteID, vault_id: vaultID, path: meta?.path ?? `${noteID}.md`, frontmatter: {}, body: text }, stale: true };
       }
-      throw new Error('Offline — no local copy of this note on this device.');
+      throw new Error(tn.noLocalCopy);
     }
-    if (e instanceof ApiError) throw new Error(e.detail ?? e.code);
+    if (e instanceof ApiError) throw new Error(errorMessage(e));
     throw e;
   }
 }

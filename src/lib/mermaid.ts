@@ -23,6 +23,8 @@ import { FORBID_ATTR, FORBID_TAGS } from './markdown.ts';
 import { mermaidInfo, mermaidLabel } from './mermaid-detect.ts';
 import type { MermaidThemeVars, RenderedSvg } from './mermaid-render.ts';
 import { openMermaidLightbox } from './mermaid-lightbox.ts';
+import { fmt, formatNumber } from './i18n/core.svelte.ts';
+import te from './i18n/catalog/editor.ts';
 import '../styles/mermaid.css';
 
 export const MAX_SOURCE = 50_000;
@@ -359,9 +361,9 @@ function cacheSet(k: string, v: MermaidResult): void {
 
 /** Friendly one-paragraph version of a mermaid error. */
 export function errorText(e: unknown): string {
-  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : (e as { str?: string })?.str ?? 'Unknown error';
+  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : (e as { str?: string })?.str ?? te.mermaid.unknownError;
   const lines = String(raw).split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim());
-  return lines.slice(0, 6).join('\n').slice(0, 600) || 'Unknown error';
+  return lines.slice(0, 6).join('\n').slice(0, 600) || te.mermaid.unknownError;
 }
 
 /** Cached result for (source, theme), if any. Synchronous. */
@@ -377,21 +379,21 @@ export function renderMermaidCached(source: string, theme = currentMermaidTheme(
   const pending = inflight.get(k);
   if (pending) return pending;
   const p = (async (): Promise<MermaidResult> => {
-    if (!source.trim()) return { ok: false, error: 'This diagram is empty.' };
-    if (source.length > MAX_SOURCE) return { ok: false, error: `This diagram is too large to draw (over ${MAX_SOURCE.toLocaleString('en')} characters).` };
+    if (!source.trim()) return { ok: false, error: te.mermaid.empty };
+    if (source.length > MAX_SOURCE) return { ok: false, error: fmt(te.mermaid.tooLarge, { n: formatNumber(MAX_SOURCE) }) };
     let render: RenderFn;
     try {
       render = await loadRenderer();
     } catch {
       // Not cached: the next attempt retries the chunk.
-      return { ok: false, error: 'The diagram renderer could not be loaded (offline?).' };
+      return { ok: false, error: te.mermaid.loadFailed };
     }
     renders++;
     let res: MermaidResult;
     try {
       const out = await render(source, theme);
       const svg = sanitizeMermaidSvg(out.svg, out.id);
-      res = svg ? { ok: true, svg, id: out.id } : { ok: false, error: 'The diagram produced no drawable output.' };
+      res = svg ? { ok: true, svg, id: out.id } : { ok: false, error: te.mermaid.noOutput };
     } catch (e) {
       res = { ok: false, error: errorText(e) };
     }
@@ -459,12 +461,12 @@ function ensureChrome(block: HTMLElement): void {
   head.className = 'md-code-head md-mermaid-head';
   const lang = document.createElement('span');
   lang.className = 'md-code-lang';
-  lang.textContent = `◇ mermaid · ${block.dataset.kind || 'diagram'}`;
+  lang.textContent = `◇ mermaid · ${block.dataset.kind || te.mermaid.diagramKind}`;
   const tools = document.createElement('span');
   tools.className = 'md-code-tools';
-  const src = button('source', 'Source', 'Show diagram source');
+  const src = button('source', te.mermaid.source, te.mermaid.sourceLabel);
   src.setAttribute('aria-pressed', 'false');
-  tools.append(src, button('copy-svg', 'Copy SVG', 'Copy diagram as SVG'), button('copy-source', 'Copy source', 'Copy diagram source'), button('expand', 'Expand', 'Open diagram full screen'));
+  tools.append(src, button('copy-svg', te.mermaid.copySvg, te.mermaid.copySvgLabel), button('copy-source', te.mermaid.copySource, te.mermaid.copySourceLabel), button('expand', te.mermaid.expand, te.mermaid.expandLabel));
   head.append(lang, tools);
   const fig = document.createElement('div');
   fig.className = 'md-mermaid-fig';
@@ -496,8 +498,8 @@ function flash(b: HTMLButtonElement, text: string): void {
 
 export function copyText(text: string, b?: HTMLButtonElement): void {
   void navigator.clipboard?.writeText(text).then(
-    () => b && flash(b, 'Copied'),
-    () => b && flash(b, 'Failed'),
+    () => b && flash(b, te.mermaid.copied),
+    () => b && flash(b, te.mermaid.failed),
   );
 }
 
@@ -565,7 +567,7 @@ function apply(block: HTMLElement, r: MermaidResult, key: string): void {
     if (fig) {
       fig.innerHTML = svgInstance(r); // sanitised by sanitizeMermaidSvg
       fig.setAttribute('aria-label', mermaidLabel(src));
-      if (block.dataset.surface !== 'editor') fig.title = 'Click to expand';
+      if (block.dataset.surface !== 'editor') fig.title = te.mermaid.clickExpand;
     }
     return;
   }
@@ -579,13 +581,13 @@ function apply(block: HTMLElement, r: MermaidResult, key: string): void {
   card.setAttribute('role', 'note');
   const title = document.createElement('p');
   title.className = 'md-mermaid-error-title';
-  title.textContent = "Couldn't draw this diagram";
+  title.textContent = te.mermaid.errorTitle;
   const msg = document.createElement('pre');
   msg.className = 'md-mermaid-error-msg';
   msg.textContent = r.error;
   const hint = document.createElement('p');
   hint.className = 'md-mermaid-error-hint';
-  hint.textContent = 'The source is shown below. See mermaid.js.org for the syntax.';
+  hint.textContent = te.mermaid.errorHint;
   card.append(title, msg, hint);
   block.querySelector(':scope > .md-mermaid-head')?.after(card);
 }

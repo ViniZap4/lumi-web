@@ -47,6 +47,8 @@ import {
 } from './embed-params.ts';
 import { embedPatchAt, type ParamPatch } from './embed-edit.ts';
 import { attachEmbedTools } from './embed-tools.ts';
+import { fmt } from './i18n/core.svelte.ts';
+import te from './i18n/catalog/editor.ts';
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -601,7 +603,7 @@ class CheckboxWidget extends WidgetType {
       box.classList.add('md-st', `md-st-i-${/^[a-z0-9-]{1,32}$/.test(st.icon ?? '') ? st.icon : 'circle'}`, `md-st-t-${/^[a-z0-9-]{1,32}$/.test(st.tone ?? '') ? st.tone : 'muted'}`);
       void import('./task-status-icons.ts').then((m) => m.ensureStatusStyles());
     }
-    box.setAttribute('aria-label', st && !plainSym ? `${st.name} (clique avança, botão direito escolhe)` : this.checked ? 'Mark task as not done' : 'Mark task as done');
+    box.setAttribute('aria-label', st && !plainSym ? fmt(te.lp.statusTask, { name: st.name }) : this.checked ? te.lp.markUndone : te.lp.markDone);
     if (!tasksModule) void loadTasks().catch(() => {});
     let pressed: ReturnType<typeof setTimeout> | null = null;
     let longFired = false;
@@ -741,7 +743,7 @@ class ImageWidget extends WidgetType {
         const open = document.createElement('a');
         open.className = 'md-embed-file cm-lp-file-open';
         open.dataset.lumiSrc = this.src;
-        open.textContent = 'abrir';
+        open.textContent = te.lp.open;
         card.append(open);
         hydrateSoon(card);
       }
@@ -751,7 +753,7 @@ class ImageWidget extends WidgetType {
     if (!this.src) {
       const s = document.createElement('span');
       s.className = 'cm-lp-image-blocked';
-      s.textContent = `[image: ${this.alt || 'blocked source'}]`;
+      s.textContent = fmt(te.lp.imageBlocked, { alt: this.alt || te.lp.blockedSource });
       return s;
     }
     if (isRemoteURL(this.src)) {
@@ -759,7 +761,7 @@ class ImageWidget extends WidgetType {
         // Remote media never loads by itself (WP0.6).
         const s = document.createElement('span');
         s.className = 'cm-lp-embed-card cm-lp-embed-remote';
-        s.textContent = `${media === 'video' ? 'Vídeo externo' : 'Áudio externo'} · ${this.src}`;
+        s.textContent = `${media === 'video' ? te.lp.remoteVideo : te.lp.remoteAudio} · ${this.src}`;
         return s;
       }
       // Click-to-load (lib/remote-images.ts): never fetched on render.
@@ -975,14 +977,14 @@ function specsToRanges(specs: LPSpec[], doc?: Text): Range<Decoration>[] {
         if (s.to <= s.from) break;
         const attributes: Record<string, string> = {};
         if (s.href) attributes['data-lp-href'] = s.href;
-        if (s.href) attributes.title = `${s.href} (${modName()}-click to open)`;
+        if (s.href) attributes.title = fmt(te.lp.clickOpen, { target: s.href, key: modName() });
         if (s.note) {
           attributes['data-lp-note'] = s.note;
-          attributes.title = `${s.note} (${modName()}-click to open the note)`;
+          attributes.title = fmt(te.lp.clickOpenNote, { target: s.note, key: modName() });
         }
         if (s.wiki) {
           attributes['data-wiki-link'] = s.wiki;
-          attributes.title = s.ambiguous ? ambiguousTitle(s.ambiguous) : `${s.wiki} (${modName()}-click to open the note)`;
+          attributes.title = s.ambiguous ? ambiguousTitle(s.ambiguous) : fmt(te.lp.clickOpenNote, { target: s.wiki, key: modName() });
         }
         ranges.push(Decoration.mark({ class: s.cls, attributes }).range(s.from, s.to));
         break;

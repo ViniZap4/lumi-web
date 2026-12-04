@@ -18,6 +18,10 @@
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import type { TNote } from '../lib/transclusion/transclude.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
+  import tl from '../lib/i18n/catalog/links.ts';
+  import te from '../lib/i18n/catalog/editor.ts';
+  import tn from '../lib/i18n/catalog/notes.ts';
+  import tc from '../lib/i18n/catalog/common.ts';
   import { ambiguousTitle } from '../lib/link-ambiguous.ts';
   import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
   import type { StatusChange } from '../lib/task-status-edit.ts';
@@ -100,8 +104,8 @@
     void Promise.resolve(tx.copyLink(note, headingTitle(h), embed)).then((link) => {
       if (!link) return;
       void navigator.clipboard?.writeText(link).then(
-        () => toasts.push('Link copiado', 'info'),
-        () => toasts.push('Área de transferência indisponível', 'warn'),
+        () => toasts.push(tl.copied, 'info'),
+        () => toasts.push(tl.clipboardUnavailable, 'warn'),
       );
     });
     return true;
@@ -214,8 +218,8 @@
     if (copy) {
       e.preventDefault();
       void navigator.clipboard?.writeText(codeTextFor(copy)).then(
-        () => flashButton(copy, 'Copied'),
-        () => flashButton(copy, 'Failed'),
+        () => flashButton(copy, te.mermaid.copied),
+        () => flashButton(copy, te.mermaid.failed),
       );
       return;
     }
@@ -346,7 +350,7 @@
     b.textContent = text;
     b.classList.add('done');
     setTimeout(() => {
-      b.textContent = 'Copy';
+      b.textContent = te.md.copy;
       b.classList.remove('done');
     }, 1200);
   }
@@ -382,9 +386,9 @@
 
 {#if zoom}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="ui-scrim md-zoom" onclick={closeZoom} onkeydown={onZoomKey} role="dialog" aria-modal="true" aria-label="Image" tabindex="-1">
+  <div class="ui-scrim md-zoom" onclick={closeZoom} onkeydown={onZoomKey} role="dialog" aria-modal="true" aria-label={tn.image} tabindex="-1">
     <img src={zoom.src} alt={zoom.alt} />
-    <button class="ui-btn sm md-zoom-close" type="button" bind:this={zoomClose} onclick={closeZoom}>Close <kbd>Esc</kbd></button>
+    <button class="ui-btn sm md-zoom-close" type="button" bind:this={zoomClose} onclick={closeZoom}>{tc.action.close} <kbd>Esc</kbd></button>
   </div>
 {/if}
 

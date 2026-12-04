@@ -10,6 +10,12 @@ import { ApiError } from '../types.ts';
 import { getBookSettings } from '../dates/settings-api.ts';
 import { DEFAULT_TEMPLATES_FOLDER, localNow, matchRule, templatesFolderOf, type FolderRule } from '../ops/template-render.ts';
 import type { OpsResponse } from '../ops-wire.ts';
+import { fmt, locale } from '../i18n/core.svelte.ts';
+import tt from '../i18n/catalog/templates.ts';
+import tc from '../i18n/catalog/common.ts';
+
+/** The server's pt-BR message, only while pt-BR is the language. */
+const serverPt = (m: string | undefined | null): string | null => (locale() === 'pt-BR' && m ? m : null);
 
 export interface TemplateEntry {
   path: string;
@@ -71,12 +77,12 @@ export function folderHasRule(cfg: TemplateConfig, folder: string): boolean {
   return matchRule(cfg.rules, folder, cfg.folder) >= 0;
 }
 
-/** The pt-BR message of a failed op call. */
+/** The localized message of a failed op call. */
 export function opMessage(e: unknown, fallback: string): string {
-  if (isNetworkError(e)) return 'Sem conexão: tente de novo.';
+  if (isNetworkError(e)) return tt.err.offline;
   if (e instanceof ApiError) {
-    if (e.status === 404 || e.status === 501) return 'Este servidor ainda não tem modelos (lumi-ops 1.4).';
-    return e.body?.message_pt ?? e.message;
+    if (e.status === 404 || e.status === 501) return tt.err.unsupported;
+    return serverPt(e.body?.message_pt) ?? e.message;
   }
   return e instanceof Error && e.message ? e.message : fallback;
 }
@@ -84,7 +90,7 @@ export function opMessage(e: unknown, fallback: string): string {
 function firstResult(r: OpsResponse, fallback: string): { result: unknown; steps: NonNullable<OpsResponse['results'][number]['steps']> } {
   const res = r.results[0];
   if (!res?.ok) {
-    const err = new Error(res?.error?.message_pt ?? fallback) as Error & { code?: string };
+    const err = new Error(serverPt(res?.error?.message_pt) ?? fallback) as Error & { code?: string };
     err.code = res?.error?.code;
     throw err;
   }
@@ -94,7 +100,7 @@ function firstResult(r: OpsResponse, fallback: string): { result: unknown; steps
 /** `template.list` on the executor. */
 export async function listTemplates(vaultID: string, signal?: AbortSignal): Promise<TemplateList> {
   const r = await opsCall(vaultID, [{ op: 'template.list', args: {} }], { signal });
-  return firstResult(r, 'Não foi possível listar os modelos.').result as TemplateList;
+  return firstResult(r, tt.err.list).result as TemplateList;
 }
 
 export interface Created {
@@ -120,7 +126,7 @@ export interface NoteCreateArgs {
 /** `note.create` on the executor (folder rules apply server-side). */
 export async function createNote(vaultID: string, args: NoteCreateArgs): Promise<Created> {
   const r = await opsCall(vaultID, [{ op: 'note.create', args }]);
-  const { result, steps } = firstResult(r, 'Não foi possível criar a nota.');
+  const { result, steps } = firstResult(r, tt.err.create);
   const res = result as Omit<Created, 'id'>;
   const st = steps.find((s) => s.create) ?? steps[0];
   return { ...res, id: st?.id ?? null };
@@ -160,13 +166,13 @@ const clean = (o: PromoteOpts) => {
  *  book path) becomes a note. */
 export async function promoteTask(vaultID: string, note: string, task: unknown, o: PromoteOpts = {}): Promise<Promoted> {
   const r = await opsCall(vaultID, [{ op: 'task.promote', args: { note, task, ...clean(o) } }], { linkStyle: o.linkStyle });
-  return promoted(r, 'Não foi possível transformar a tarefa em nota.');
+  return promoted(r, tt.err.promoteTask);
 }
 
 /** `card.promote` with an optional template. */
 export async function promoteCard(vaultID: string, board: string, card: unknown, o: PromoteOpts = {}): Promise<Promoted> {
   const r = await opsCall(vaultID, [{ op: 'card.promote', args: { board, card, ...clean(o) } }], { linkStyle: o.linkStyle });
-  return promoted(r, 'Não foi possível promover o cartão.');
+  return promoted(r, tt.err.promoteCard);
 }
 
 /** The task line address under `offset` in `text`, or null. */
@@ -227,7 +233,7 @@ export async function planInsert(t: InsertTarget): Promise<InsertPlan> {
 /** Sends template frontmatter keys the note lacked (`note.meta.set`). */
 export async function sendMeta(vaultID: string, noteID: string, set: Record<string, unknown>): Promise<void> {
   const r = await opsCall(vaultID, [{ op: 'note.meta.set', note: noteID, args: { set } }]);
-  firstResult(r, 'Não foi possível gravar o cabeçalho do modelo.');
+  firstResult(r, tt.err.meta);
 }
 
 // ---- example templates ----------------------------------------------------------
@@ -286,7 +292,7 @@ export async function promoteAgendaItem(
 ): Promise<Promoted> {
   if (it.kind === 'task') return promoteTask(vaultID, it.note, it.addr, { linkStyle });
   if (it.kind === 'card') return promoteCard(vaultID, it.note, it.addr, { linkStyle });
-  throw new Error('Só tarefas e cartões viram nota.');
+  throw new Error(tt.err.onlyTasks);
 }
 
 /** Whether an agenda item can become a note. */
@@ -309,7 +315,7 @@ export async function promoteItemWithToast(
     import('../editor-settings.svelte.ts'),
   ]);
   if (books.isReadOnly(vaultID)) {
-    toasts.push('Somente leitura: você não pode alterar este livro.', 'warn');
+    toasts.push(tt.readOnlyBook, 'warn');
     return false;
   }
   try {
@@ -317,7 +323,7 @@ export async function promoteItemWithToast(
     onChanged?.();
     const actions = [
       {
-        label: 'Abrir',
+        label: tc.action.open,
         run: () => {
           const go = (id: string | undefined | null) => id && open(id);
           if (p.id) return go(p.id);
@@ -327,12 +333,12 @@ export async function promoteItemWithToast(
     ];
     if (p.changeset) {
       const cs = p.changeset;
-      actions.push({ label: 'Desfazer', run: () => void import('../headless-undo.ts').then((h) => h.undoChangeset(vaultID, cs, onChanged)) });
+      actions.push({ label: tc.action.undo, run: () => void import('../headless-undo.ts').then((h) => h.undoChangeset(vaultID, cs, onChanged)) });
     }
-    toasts.push(`Virou nota: ${p.path}`, 'info', 8000, actions);
+    toasts.push(fmt(tt.became, { path: p.path }), 'info', 8000, actions);
     return true;
   } catch (e) {
-    toasts.push(opMessage(e, 'Não foi possível transformar em nota.'), 'warn');
+    toasts.push(opMessage(e, tt.err.promote), 'warn');
     return false;
   }
 }

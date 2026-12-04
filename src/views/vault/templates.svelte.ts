@@ -13,6 +13,7 @@
 import { vaults } from '../../lib/vaults.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { TemplateEntry } from '../../lib/templates/templates.ts';
+import tt from '../../lib/i18n/catalog/templates.ts';
 
 export type TemplateDialogState =
   | { mode: 'new'; folder: string; vaultID: string }
@@ -45,7 +46,7 @@ export class TemplatesController {
     const vid = vaults.selectedID;
     if (!vid) return null;
     if (this.ws.readOnlyBook) {
-      this.ws.flash('Somente leitura: este livro não aceita novas notas.', 'warn');
+      this.ws.flash(tt.readOnlyNew, 'warn');
       return null;
     }
     return vid;
@@ -69,7 +70,7 @@ export class TemplatesController {
     if (!vid) return;
     const s = this.ws.edit.session;
     if (!this.ws.edit.mode || !s?.editable) {
-      this.ws.flash('Abra a nota no editor para inserir um modelo.', 'warn');
+      this.ws.flash(tt.openToInsert, 'warn');
       return;
     }
     this.dialog = { mode: 'insert', vaultID: vid };
@@ -108,7 +109,7 @@ export class TemplatesController {
       return err;
     }
     const n = name.trim();
-    if (!n) return 'Digite um nome para a nota.';
+    if (!n) return tt.nameRequired;
     const err = await A.create(this.ws, d.vaultID, folder, n, t);
     if (!err) this.dialog = null;
     return err;

@@ -12,6 +12,7 @@ export interface EnhanceOptions {
 import { enhanceMermaid } from './mermaid.ts';
 import { hydrateAttachments } from './attachments/ref.ts';
 import { hydrateFavicons } from './favicons.ts';
+import te from './i18n/catalog/editor.ts';
 
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
@@ -25,12 +26,12 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
     box.tabIndex = opts.canToggle ? 0 : -1;
     const label = (box.parentElement?.textContent ?? '').trim().slice(0, 80);
     if (box.tagName === 'SPAN') {
-      box.setAttribute('aria-label', `${box.getAttribute('aria-label')?.split(':')[0] ?? 'Marcador'}: ${label}`);
+      box.setAttribute('aria-label', `${box.getAttribute('aria-label')?.split(':')[0] ?? te.md.marker}: ${label}`);
       return;
     }
     if (opts.canToggle) box.removeAttribute('disabled');
     else box.setAttribute('disabled', '');
-    box.setAttribute('aria-label', `${box.checked ? 'Done' : 'To do'}: ${label}`);
+    box.setAttribute('aria-label', `${box.checked ? te.md.taskDone : te.md.taskTodo}: ${label}`);
   });
 
   // Duplicate heading ids get a numeric suffix (anchor follows).
@@ -57,16 +58,16 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
       btn.type = 'button';
       btn.className = 'md-copy';
       btn.dataset.action = 'copy-code';
-      btn.textContent = 'Copy';
-      btn.setAttribute('aria-label', 'Copy code');
+      btn.textContent = te.md.copy;
+      btn.setAttribute('aria-label', te.md.copyCode);
       btn.setAttribute('data-hint-target', '');
       // Soft-wrap toggle for long lines (view-only state).
       const wrap = document.createElement('button');
       wrap.type = 'button';
       wrap.className = 'md-wrap';
       wrap.dataset.action = 'wrap-code';
-      wrap.textContent = 'Wrap';
-      wrap.title = 'Wrap long lines';
+      wrap.textContent = te.md.wrap;
+      wrap.title = te.md.wrapTitle;
       wrap.setAttribute('aria-pressed', 'false');
       wrap.setAttribute('data-hint-target', '');
       const tools = document.createElement('span');
@@ -98,7 +99,7 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
     if (!t.hasAttribute('tabindex') && t.scrollWidth > t.clientWidth) {
       t.tabIndex = 0;
       t.setAttribute('role', 'region');
-      t.setAttribute('aria-label', 'Table (scrolls horizontally)');
+      t.setAttribute('aria-label', te.md.tableScroll);
     }
   });
 

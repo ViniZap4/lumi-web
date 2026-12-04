@@ -59,12 +59,12 @@ describe('detection', () => {
   });
 
   it('labels from the title, else the first statement', () => {
-    expect(mermaidLabel('pie title Pets adopted\n"Dogs": 3')).toBe('Pie chart: Pets adopted');
-    expect(mermaidLabel('gantt\n  title Release plan\n  section A')).toBe('Gantt chart: Release plan');
-    expect(mermaidLabel('flowchart TD\n  accTitle: Login\n  A-->B')).toBe('Flowchart: Login');
-    expect(mermaidLabel('flowchart TD\n  A[Start] --> B')).toBe('Flowchart: A[Start] --> B');
-    expect(mermaidLabel('mindmap')).toBe('Mind map');
-    expect(mermaidLabel('nonsense')).toBe('Mermaid diagram');
+    expect(mermaidLabel('pie title Pets adopted\n"Dogs": 3')).toBe('Gráfico de pizza: Pets adopted');
+    expect(mermaidLabel('gantt\n  title Release plan\n  section A')).toBe('Gráfico de Gantt: Release plan');
+    expect(mermaidLabel('flowchart TD\n  accTitle: Login\n  A-->B')).toBe('Fluxograma: Login');
+    expect(mermaidLabel('flowchart TD\n  A[Start] --> B')).toBe('Fluxograma: A[Start] --> B');
+    expect(mermaidLabel('mindmap')).toBe('Mapa mental');
+    expect(mermaidLabel('nonsense')).toBe('Diagrama Mermaid');
   });
 });
 
@@ -238,7 +238,7 @@ describe('painting, cache and errors', () => {
     expect(block.dataset.state).toBe('done');
     const fig = block.querySelector('.md-mermaid-fig')!;
     expect(fig.getAttribute('role')).toBe('img');
-    expect(fig.getAttribute('aria-label')).toBe('Flowchart: A[Start] --> B');
+    expect(fig.getAttribute('aria-label')).toBe('Fluxograma: A[Start] --> B');
     expect(fig.querySelector('svg')).not.toBeNull();
     expect(block.querySelector('.md-mermaid-head .md-code-lang')!.textContent).toBe('◇ mermaid · flowchart');
     expect(block.querySelectorAll('button[data-mmd]').length).toBe(4);
@@ -256,7 +256,7 @@ describe('painting, cache and errors', () => {
     expect(block.dataset.state).toBe('error');
     const card = block.querySelector('.md-mermaid-error')!;
     expect(card.getAttribute('role')).toBe('note');
-    expect(card.textContent).toContain("Couldn't draw this diagram");
+    expect(card.textContent).toContain('Não foi possível desenhar este diagrama');
     expect(card.querySelector('.md-mermaid-error-msg')!.textContent).toContain('Parse error on line 2');
     expect(block.querySelector('.md-mermaid-src code')!.textContent).toBe('flowchart TD\n  A-->');
     expect(block.querySelector('.md-mermaid-fig svg')).toBeNull();
@@ -322,7 +322,7 @@ describe('painting, cache and errors', () => {
     await flush();
     expect(renderMermaid).not.toHaveBeenCalled();
     expect(e.dataset.state).toBe('error');
-    expect(big.querySelector('.md-mermaid-error')!.textContent).toContain('too large');
+    expect(big.querySelector('.md-mermaid-error')!.textContent).toContain('grande demais');
   });
 
   it('debounces repaints and keeps the old drawing meanwhile', async () => {
@@ -378,7 +378,7 @@ describe('painting, cache and errors', () => {
     await flush();
     const block = root.querySelector<HTMLElement>('.md-mermaid')!;
     expect(block.dataset.state).toBe('done');
-    expect(block.querySelector('.md-mermaid-fig')!.getAttribute('aria-label')).toBe('Pie chart: P');
+    expect(block.querySelector('.md-mermaid-fig')!.getAttribute('aria-label')).toBe('Gráfico de pizza: P');
     // No generic code-block chrome on a diagram.
     expect(root.querySelector('.md-mermaid button[data-action="copy-code"]')).toBeNull();
   });
@@ -414,7 +414,7 @@ describe('painting, cache and errors', () => {
     const dlg = document.querySelector<HTMLElement>('.mmd-lightbox')!;
     expect(dlg).not.toBeNull();
     expect(dlg.getAttribute('aria-modal')).toBe('true');
-    expect(dlg.getAttribute('aria-label')).toBe('Flowchart: A-->B');
+    expect(dlg.getAttribute('aria-label')).toBe('Fluxograma: A-->B');
     // A different id from the inline copy.
     expect(dlg.querySelector('svg')!.id).not.toBe(fig.querySelector('svg')!.id);
     const outer = vi.fn();

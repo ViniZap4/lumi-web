@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
-import { EditorSession, READ_ONLY_REFUSED } from './editor-session.svelte.ts';
+import { EditorSession, readOnlyRefused } from './editor-session.svelte.ts';
 import { fakeServer, fakeProviderFactory, type FakeProvider } from '../test/fake-provider.ts';
 import { deltaToChanges, readOnlyYSync } from './read-only-sync.ts';
 import { ApiClient } from './api.ts';
@@ -65,7 +65,7 @@ describe('read-only EditorSession', () => {
     const p = providerOf(s);
     p.serverClose(4403);
     expect(s.stopped).toBe(true);
-    expect(s.lastError).toBe(READ_ONLY_REFUSED);
+    expect(s.lastError).toBe(readOnlyRefused());
     expect(p.shouldConnect).toBe(false);
     expect(s.rejoin).toBe(false);
     s.destroy();

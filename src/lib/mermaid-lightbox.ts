@@ -4,6 +4,8 @@
 // widget share it. The SVG passed in is already sanitised.
 
 import { motionAllowed } from './motion.ts';
+import te from './i18n/catalog/editor.ts';
+import tc from './i18n/catalog/common.ts';
 
 export interface LightboxOptions {
   svg: string;
@@ -40,8 +42,8 @@ function flash(b: HTMLButtonElement, text: string): void {
 
 function copy(text: string, b: HTMLButtonElement): void {
   void navigator.clipboard?.writeText(text).then(
-    () => flash(b, 'Copied'),
-    () => flash(b, 'Failed'),
+    () => flash(b, te.mermaid.copied),
+    () => flash(b, te.mermaid.failed),
   );
 }
 
@@ -116,18 +118,18 @@ export function openMermaidLightbox(o: LightboxOptions): void {
   const title = document.createElement('span');
   title.className = 'mmd-lb-title';
   title.textContent = o.label;
-  const closeBtn = btn('Close', 'Close (Esc)', () => close());
+  const closeBtn = btn(tc.action.close, te.mermaid.closeLabel, () => close());
   const kbd = document.createElement('kbd');
   kbd.textContent = 'Esc';
   closeBtn.append(' ', kbd);
   bar.append(
     title,
-    btn('−', 'Zoom out (-)', () => zoomAt(1 / 1.25)),
+    btn('−', te.mermaid.zoomOut, () => zoomAt(1 / 1.25)),
     pct,
-    btn('+', 'Zoom in (+)', () => zoomAt(1.25)),
-    btn('Fit', 'Fit to screen (0)', () => fit()),
-    btn('Copy SVG', 'Copy diagram as SVG', (b) => copy(o.copySvg(), b)),
-    btn('Copy source', 'Copy diagram source', (b) => copy(o.copySource(), b)),
+    btn('+', te.mermaid.zoomIn, () => zoomAt(1.25)),
+    btn(te.mermaid.fit, te.mermaid.fitLabel, () => fit()),
+    btn(te.mermaid.copySvg, te.mermaid.copySvgLabel, (b) => copy(o.copySvg(), b)),
+    btn(te.mermaid.copySource, te.mermaid.copySourceLabel, (b) => copy(o.copySource(), b)),
     closeBtn,
   );
   root.append(stage, bar);

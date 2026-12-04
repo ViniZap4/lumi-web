@@ -39,6 +39,7 @@
   const INDEX: Record<string, [SettingsSection, string]> = {
     onLaunch: ['general', 'ao abrir o lumi inicio início home launch startup start abertura última nota'],
     onBookOpen: ['general', 'ao abrir um livro book open raiz root pasta folder última nota last note navegação explorer restaurar restore'],
+    language: ['general', 'idioma language língua lingua português portugues english inglês ingles automático automatic locale'],
     editMode: ['editor', 'editing mode live preview source markdown'],
     previewSplit: ['editor', 'preview beside source split side by side rendered result pane'],
     linkFormat: ['editor', 'formato dos links link format markdown wikilink obsidian caminho explícito'],

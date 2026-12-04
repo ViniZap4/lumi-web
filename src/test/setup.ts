@@ -48,3 +48,17 @@ if (typeof (globalThis as any).ResizeObserver === 'undefined') {
     disconnect(): void {}
   };
 }
+
+// i18n: existing suites assert pt-BR copy. jsdom reports `en-US`, so
+// pin the browser language to pt-BR; "Automático" then resolves to
+// pt-BR exactly like a Brazilian browser. English tests switch with
+// `setLocale('en')` (and reset to pt-BR afterwards).
+if (typeof navigator !== 'undefined') {
+  for (const [k, v] of [['language', 'pt-BR'], ['languages', ['pt-BR', 'pt']]] as const) {
+    try {
+      Object.defineProperty(navigator, k, { configurable: true, get: () => v });
+    } catch {
+      /* read-only navigator: resolution falls back to the default pt-BR */
+    }
+  }
+}

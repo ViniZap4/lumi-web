@@ -25,11 +25,14 @@
   import OfflineRescueBanner from './components/OfflineRescueBanner.svelte';
   import { editorSettings } from './lib/editor-settings.svelte.ts';
   import { setMotionLevel } from './lib/motion.ts';
+  import { setLanguage } from './lib/i18n/core.svelte.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
   import { appRoute, launchesHome } from './lib/home/route.ts';
   import { vaults } from './lib/vaults.svelte.ts';
 
+  // Settings → Geral → Idioma: applies live (the en catalog loads on demand).
+  $effect(() => void setLanguage(editorSettings.value.language));
   // Settings → Reduce motion (on top of prefers-reduced-motion).
   $effect(() => setMotionLevel(editorSettings.value.motion));
   // Settings → reading width + density: one attribute each on <html>;

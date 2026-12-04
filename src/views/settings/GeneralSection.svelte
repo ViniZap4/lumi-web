@@ -5,6 +5,8 @@
   import type { OnLaunch } from '../../lib/editor-settings.ts';
   import type { BookOpenMode } from '../../lib/book-home.ts';
   import type { ShowRow } from './form.ts';
+  import type { LanguagePref } from '../../lib/i18n/locale.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
 
   const { show }: { show: ShowRow } = $props();
   const s = $derived(editorSettings.value);
@@ -19,6 +21,12 @@
     ['last_folder', 'Pasta da última nota', 'Navegação na pasta da última nota'],
     ['last_note', 'Última nota', 'Última nota, no mesmo estado'],
   ];
+  // "Idioma / Language" (i18n glossary): applies live through App's effect.
+  const LANGS = $derived<[LanguagePref, string][]>([
+    ['auto', tc.language.auto],
+    ['pt-BR', tc.language.ptBR],
+    ['en', tc.language.en],
+  ]);
 </script>
 
 <section class="group" aria-labelledby="sec-general">
@@ -45,6 +53,19 @@
       <div class="ui-seg" data-testid="on-book-open">
         {#each BOOK as [v, label, full] (v)}
           <button type="button" title={full} aria-pressed={s.onBookOpen === v} onclick={() => editorSettings.update({ onBookOpen: v })}>{label}</button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+  {#if show('language')}
+    <div class="row">
+      <div class="row-text">
+        <span class="row-title">{tc.language.title}</span>
+        <span class="row-desc">{tc.language.desc}</span>
+      </div>
+      <div class="ui-seg" data-testid="language">
+        {#each LANGS as [v, label] (v)}
+          <button type="button" lang={v === 'auto' ? undefined : v} aria-pressed={s.language === v} onclick={() => editorSettings.update({ language: v })}>{label}</button>
         {/each}
       </div>
     </div>

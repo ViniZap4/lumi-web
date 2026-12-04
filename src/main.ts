@@ -1,6 +1,7 @@
 import { mount } from 'svelte'
 import './app.css'
 import { parsePublicPath, publicServer } from './public/public-api.ts'
+import { initI18n } from './lib/i18n/core.svelte.ts'
 
 const target = document.getElementById('app')!
 
@@ -9,8 +10,13 @@ const target = document.getElementById('app')!
 // can never reach a public endpoint.
 const pub = typeof location !== 'undefined' ? parsePublicPath(location.pathname) : null
 
+// The language (Settings → Geral → Idioma) resolves first, so an English
+// reader never sees a flash of pt-BR: the en catalog chunk loads in
+// parallel with the view chunk.
+const i18nReady = initI18n()
+
 const app = pub
-  ? import('./public/PublicReader.svelte').then((m) =>
+  ? Promise.all([import('./public/PublicReader.svelte'), i18nReady]).then(([m]) =>
       mount(m.default, {
         target,
         props: {
@@ -19,6 +25,6 @@ const app = pub
         },
       }),
     )
-  : import('./App.svelte').then((m) => mount(m.default, { target }))
+  : Promise.all([import('./App.svelte'), i18nReady]).then(([m]) => mount(m.default, { target }))
 
 export default app

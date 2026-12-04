@@ -11,6 +11,7 @@
 
 import { sanitizeVimrc } from './vimrc.ts';
 import { BOOK_OPEN_MODES, type BookOpenMode } from './book-home.ts';
+import { isLanguagePref, type LanguagePref } from './i18n/locale.ts';
 
 export type EditMode = 'live' | 'source';
 export type OpenIn = 'reading' | 'editing';
@@ -114,6 +115,9 @@ export interface EditorSettings {
    *  `root` (default) explorer at the book root, `last_folder` explorer
    *  in the last note's folder, `last_note` full restore. */
   onBookOpen: BookOpenMode;
+  /** "Idioma / Language" (Configurações → Geral; i18n 2026-12-04):
+   *  `auto` follows the browser (`pt*` → pt-BR, else English). */
+  language: LanguagePref;
 }
 
 export type OnLaunch = 'home' | 'last';
@@ -181,6 +185,7 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   linkFavicons: true,
   onLaunch: 'home',
   onBookOpen: 'root',
+  language: 'auto',
 });
 
 export const PREVIEW_RATIO_MIN = 0.25;
@@ -294,6 +299,7 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     reminders: bool(o.reminders, d.reminders),
     linkFavicons: bool(o.linkFavicons, d.linkFavicons),
     onBookOpen: (BOOK_OPEN_MODES as readonly unknown[]).includes(o.onBookOpen) ? (o.onBookOpen as BookOpenMode) : d.onBookOpen,
+    language: isLanguagePref(o.language) ? o.language : d.language,
     onLaunch: (ON_LAUNCH_OPTIONS as readonly unknown[]).includes(o.onLaunch) ? (o.onLaunch as OnLaunch) : d.onLaunch,
     readingWidth: (READING_WIDTHS as readonly unknown[]).includes(o.readingWidth) ? (o.readingWidth as ReadingWidth) : d.readingWidth,
     density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as Density) : d.density,

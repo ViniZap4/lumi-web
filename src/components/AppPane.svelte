@@ -259,10 +259,12 @@
   function openItem(it: CalItem, split: boolean): void {
     const v = vaultOf(it);
     if (v !== vaultID) {
-      // Another book: it opens there (like Início's Hoje).
       const b = books.bookForVault(v);
       if (!b || !it.note_id) return flash('Esse livro não está mais neste aparelho.', 'warn');
-      uiState.pendingNote = split ? { vault: v, note: it.note_id, split: true } : { vault: v, note: it.note_id };
+      // Beside (o, ⌃v, ⌘-click): a cross-book pane next to this one, and
+      // this book stays open (SPEC-PARTE2 §3.1). Enter / O: that book opens.
+      if (split) return ws.openIn(it.note_id, 'vsplit', leaf, { vault: v });
+      uiState.pendingNote = { vault: v, note: it.note_id };
       books.setActive(b.id);
       return;
     }

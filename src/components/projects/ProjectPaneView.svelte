@@ -11,7 +11,7 @@
   // :plan, :roadmap months|weeks. Space and the pane keys reach the shell.
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { NoteViewProps } from '../../lib/note-views.ts';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { ProjectStore } from '../../lib/projects/store.svelte.ts';
@@ -27,6 +27,8 @@
   import IssuesView from './IssuesView.svelte';
   import ReportsView from './ReportsView.svelte';
   import CreateDialog from './CreateDialog.svelte';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   const p: NoteViewProps = $props();
   const readOnly = $derived(books.isReadOnly(p.vaultID));
@@ -76,7 +78,7 @@
   let t: ReturnType<typeof setTimeout> | null = null;
   let seen = false;
   $effect(() => {
-    void notes.list.map((n) => n.updated_at).join('|');
+    void paneNotes().map((n) => n.updated_at).join('|');
     if (!untrack(() => seen)) {
       seen = true;
       return;
@@ -107,7 +109,7 @@
   }
 
   function openPath(path: string | null | undefined, split = false): void {
-    const id = path ? notes.list.find((n) => n.path === path)?.id : null;
+    const id = path ? paneNotes().find((n) => n.path === path)?.id : null;
     if (!id) return flash('Nota não encontrada neste livro.', 'warn');
     if (p.opennote) p.opennote(id, split);
     else p.openLink('/' + path!, split ? 'vsplit' : 'current');

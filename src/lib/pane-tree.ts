@@ -27,6 +27,11 @@ export interface PaneLeaf {
   /** An app view shown in this pane instead of its note (the calendar,
    *  the agenda); the note stays underneath and `q` reveals it. */
   app?: PaneApp | null;
+  /** Cross-book pane (SPEC-PARTE2 §3.1): the vault of `note` when it is
+   *  NOT the open book's. Absent / null = the open book. Sessions,
+   *  presence, link resolution and the note list inside the pane use
+   *  this vault; it is saved with the layout. */
+  vault?: string | null;
 }
 
 /** App views a pane can show (SPEC-DATES calendar redesign 2026-12-03). */
@@ -191,12 +196,12 @@ function normalize(sizes: number[]): number[] {
  * a sibling and the two share the old pane's space. Returns null when
  * the pane cap is reached or `at` is unknown.
  */
-export function splitPane(s: PaneState, at: string, dir: SplitDir, note: string, id: string = newPaneId(), before = false): PaneState | null {
+export function splitPane(s: PaneState, at: string, dir: SplitDir, note: string, id: string = newPaneId(), before = false, vault: string | null = null): PaneState | null {
   if (!findLeaf(s.root, at) || paneCount(s) >= MAX_PANES) return null;
   const path = pathTo(s.root, at) ?? [];
   if (path.length >= MAX_DEPTH) return null;
   const parent = path[path.length - 1];
-  const fresh: PaneLeaf = { kind: 'leaf', id, note };
+  const fresh: PaneLeaf = vault ? { kind: 'leaf', id, note, vault } : { kind: 'leaf', id, note };
   if (parent && parent.dir === dir) {
     const i = parent.children.findIndex((c) => c.id === at);
     const half = parent.sizes[i] / 2;
@@ -270,8 +275,23 @@ export function equalize(s: PaneState): PaneState {
   return { ...s, root: eq(s.root) };
 }
 
-export function setNote(s: PaneState, id: string, note: string): PaneState {
-  return { ...s, root: mapNode(s.root, id, (n) => (n.kind === 'leaf' ? { kind: 'leaf', id: n.id, note, view: null } : n)) };
+/** Show `note` in leaf `id`. The leaf keeps its vault (a link followed
+ *  inside a cross-book pane stays in that book) unless `vault` is given
+ *  (null = the open book). */
+export function setNote(s: PaneState, id: string, note: string, vault?: string | null): PaneState {
+  return {
+    ...s,
+    root: mapNode(s.root, id, (n) => {
+      if (n.kind !== 'leaf') return n;
+      const v = vault === undefined ? (n.vault ?? null) : vault;
+      return v ? { kind: 'leaf', id: n.id, note, view: null, vault: v } : { kind: 'leaf', id: n.id, note, view: null };
+    }),
+  };
+}
+
+/** Whether leaf `l` holds a note of another book than the open one. */
+export function isForeign(l: PaneLeaf | null | undefined, home: string | null | undefined): boolean {
+  return !!l?.vault && l.vault !== home;
 }
 
 export function setView(s: PaneState, id: string, view: string | null): PaneState {
@@ -338,12 +358,15 @@ export function nudgePane(s: PaneState, id: string, axis: SplitDir, delta: numbe
   return s;
 }
 
-/** Close every leaf whose note no longer exists. null when none is left. */
-export function pruneNotes(s: PaneState, exists: (note: string) => boolean): PaneState | null {
+/** Close every leaf whose note no longer exists. `exists` gets the
+ *  leaf's vault (null = the open book) and answers undefined when it
+ *  cannot tell (a cross-book list not loaded yet): the leaf stays.
+ *  null when none is left. */
+export function pruneNotes(s: PaneState, exists: (note: string, vault: string | null) => boolean | undefined): PaneState | null {
   let cur: PaneState | null = s;
   for (const l of leaves(s.root)) {
     if (!cur) break;
-    if (!exists(l.note)) cur = closePane(cur, l.id);
+    if (exists(l.note, l.vault ?? null) === false) cur = closePane(cur, l.id);
   }
   return cur;
 }
@@ -363,7 +386,9 @@ function parseNode(v: unknown, depth: number, ids: Set<string>): PaneNode | null
     const view = typeof o.view === 'string' && ID_RE.test(o.view) ? o.view : null;
     const tab = typeof o.tab === 'string' && ID_RE.test(o.tab) ? o.tab : null;
     const app = (PANE_APPS as readonly unknown[]).includes(o.app) ? (o.app as PaneApp) : null;
+    const vault = typeof o.vault === 'string' && ID_RE.test(o.vault) ? o.vault : null;
     const leaf: PaneLeaf = { kind: 'leaf', id: o.id, note: o.note };
+    if (vault) leaf.vault = vault;
     if (view) leaf.view = view;
     if (tab) leaf.tab = tab;
     if (app) leaf.app = app;

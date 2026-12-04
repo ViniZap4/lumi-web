@@ -13,11 +13,13 @@
   import { loadSprint, sprintName, type SprintData } from '../../lib/projects/sprint-data.ts';
   import { createDefaultTemplates, openDaily, openReview } from '../../lib/projects/ceremony-actions.ts';
   import { noteIDOf } from '../../lib/projects/store.svelte.ts';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { todayLocal } from '../../lib/dates/when.ts';
   import { rowNav } from '../../lib/projects/rownav.ts';
   import BurndownChart from './BurndownChart.svelte';
   import Meter from './Meter.svelte';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   interface Props {
     store: ProjectStore;
@@ -114,7 +116,7 @@
 
   /** open() takes a path; the sheet resolves it back to the id. */
   function pathOfID(id: string): string | undefined {
-    return notes.list.find((n) => n.id === id)?.path;
+    return paneNotes().find((n) => n.id === id)?.path;
   }
 
   function issueLine(i: Issue): string {

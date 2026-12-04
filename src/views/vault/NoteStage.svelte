@@ -7,6 +7,7 @@
   import { onMount, untrack } from 'svelte';
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { notes } from '../../lib/notes.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import { springTo, motionAllowed } from '../../lib/motion.ts';
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { PaneLeaf } from '../../lib/pane-tree.ts';
@@ -83,7 +84,7 @@
       <div class="pane-tabs" role="tablist" aria-label="Panes">
         {#each pn.leafList as l (l.id)}
           <button type="button" role="tab" class="pane-tab" class:active={l.id === pn.activeLeafId} aria-selected={l.id === pn.activeLeafId}
-            onclick={() => pn.focusLeaf(l.id)}>{l.app === 'calendar' ? 'Calendário' : l.app === 'agenda' ? 'Agenda' : (notes.list.find((n) => n.id === l.note)?.title ?? l.note)}</button>
+            onclick={() => pn.focusLeaf(l.id)}>{l.app === 'calendar' ? 'Calendário' : l.app === 'agenda' ? 'Agenda' : (ws.notesFor(pn.leafVault(l.id)).find((n) => n.id === l.note)?.title ?? l.note)}</button>
         {/each}
       </div>
       <div class="pane-stack">
@@ -165,10 +166,14 @@
       onclosepane={() => pn.closeLeaf(l.id)}
     />
   {:else if vaults.selectedID && NotePane.current}
+    <!-- A cross-book pane (§3.1) remounts when its book changes: its
+         note list, transclusion host and sessions belong to that book. -->
+    {#key l.vault ?? ''}
     <NotePane.current
       bind:this={pn.refs[l.id]}
       leaf={l}
-      vaultID={vaults.selectedID}
+      vaultID={pn.isForeignVault(l.vault) ? l.vault! : vaults.selectedID}
+      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? 'outro livro') : null}
       active={pn.activeLeafId === l.id}
       onfocus={() => { pn.markActive(l.id); pn.focusedPane = 'leaf'; }}
       onclose={() => pn.closeLeaf(l.id)}
@@ -186,8 +191,9 @@
       onstate={(st) => (pn.info = { ...pn.info, [l.id]: st })}
       onview={(v) => pn.setLeafView(l.id, v)}
       ontab={(t) => pn.setLeafTab(l.id, t)}
-      onopennote={(id, split, from) => ws.openIn(id, split ? 'vsplit' : 'current', l.id, { from })}
+      onopennote={(id, split, from) => ws.openIn(id, split ? 'vsplit' : 'current', l.id, { from, vault: pn.leafVault(l.id) })}
     />
+    {/key}
   {/if}
 {/snippet}
 

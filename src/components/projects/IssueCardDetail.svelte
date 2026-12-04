@@ -6,11 +6,13 @@
   // (the card morphs into its header), o beside; j/k/e the fields (e
   // edits, ⏎ commits); Esc closes. Lazy chunk.
   import { onMount, tick } from 'svelte';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import type { Issue } from '../../lib/projects/api.ts';
   import { issueKey } from '../../lib/projects/board-issues.ts';
   import IssueProps from './IssueProps.svelte';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   interface Props {
     vaultID: string;
@@ -22,7 +24,7 @@
     onlink?: (href: string, e: MouseEvent) => void;
   }
   const { vaultID, issue, lane, readOnly = false, onopen, onclose, onlink }: Props = $props();
-  const noteID = $derived(notes.list.find((n) => n.path === issue.path)?.id ?? '');
+  const noteID = $derived(paneNotes().find((n) => n.path === issue.path)?.id ?? '');
   let fm = $state<Record<string, unknown>>({});
   let body = $state('');
   let root = $state<HTMLElement | null>(null);

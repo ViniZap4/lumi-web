@@ -239,6 +239,24 @@ describe('Início', () => {
     expect(books.activeID).toBe('b');
   });
 
+  it('o on another book’s note keeps the current book: a cross-book pane beside it (SPEC-PARTE2 §3.1)', () => {
+    books.activeID = 'a';
+    key('Tab');
+    expect(cursorText()).toContain('Mapa');
+    key('o');
+    expect(uiState.pendingNote).toEqual({ vault: 'v-a', beside: { vault: 'v-b', note: 'mapa' } });
+    expect(books.activeID).toBe('a');
+    expect(books.homeOpen).toBe(false);
+  });
+
+  it('Enter on another book’s note still opens that book', () => {
+    books.activeID = 'a';
+    key('Tab');
+    key('Enter');
+    expect(uiState.pendingNote).toEqual({ vault: 'v-b', note: 'mapa' });
+    expect(books.activeID).toBe('b');
+  });
+
   it('a task standing for a promoted note offers "abrir nota" (linked_note)', () => {
     const links = [...target.querySelectorAll<HTMLButtonElement>('[data-testid=home-today-linked]')];
     expect(links).toHaveLength(1);

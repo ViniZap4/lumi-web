@@ -6,12 +6,14 @@
   // the card detail panel of project boards. The host feeds keys through
   // `key(e)` (j/k field, e/⏎ edit, ⏎ commits, Esc cancels).
   import { onMount, tick, untrack } from 'svelte';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { loadNote } from '../../lib/note-content.ts';
   import { ISSUE_FIELDS, fieldText, parseFieldInput, projectOfIssue, type IssueFieldDef } from '../../lib/projects/issue-fields.ts';
   import { setIssueField } from '../../lib/projects/issue-ops.ts';
   import { listIssues, type Issue } from '../../lib/projects/api.ts';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   interface Props {
     vaultID: string;
@@ -30,8 +32,8 @@
   let loaded = $state(false);
   let info = $state<Issue | null>(null);
   let statuses = $state<string[]>([]);
-  const meta = $derived(notes.list.find((n) => n.id === noteID) ?? null);
-  const project = $derived(projectOfIssue(notePath, notes.list));
+  const meta = $derived(paneNotes().find((n) => n.id === noteID) ?? null);
+  const project = $derived(projectOfIssue(notePath, paneNotes()));
 
   async function reload(): Promise<void> {
     try {

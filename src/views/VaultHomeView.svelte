@@ -204,7 +204,7 @@
   {#if hv.current && vaults.selectedID && HoverCard.current}
     <HoverCard.current
       target={hv.current.target}
-      vaultID={vaults.selectedID}
+      vaultID={hv.current.vault ?? vaults.selectedID}
       anchor={hv.current.anchor}
       keyboard={hv.current.keyboard}
       onopen={hv.openFrom}

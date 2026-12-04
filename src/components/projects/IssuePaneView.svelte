@@ -10,19 +10,21 @@
   // project · i the markdown (Nota) · the body's links as usual.
   import { onMount, tick } from 'svelte';
   import type { NoteViewProps } from '../../lib/note-views.ts';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
   import { issueKeyOf, projectOfIssue } from '../../lib/projects/issue-fields.ts';
   import IssueProps from './IssueProps.svelte';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   const p: NoteViewProps = $props();
   const readOnly = $derived(books.isReadOnly(p.vaultID));
 
   let fm = $state<Record<string, unknown>>({});
   let propsRef = $state<{ key(e: KeyboardEvent, n?: number): boolean; isEditing(): boolean } | null>(null);
-  const project = $derived(projectOfIssue(p.notePath, notes.list));
+  const project = $derived(projectOfIssue(p.notePath, paneNotes()));
   const key = $derived(issueKeyOf(p.notePath));
   onMount(() => {
     if (p.active) void tick().then(() => root?.focus({ preventScroll: true }));
@@ -58,7 +60,7 @@
     e.preventDefault();
   }
   function openProject(): void {
-    const id = project ? notes.list.find((n) => n.path === project)?.id : null;
+    const id = project ? paneNotes().find((n) => n.path === project)?.id : null;
     if (id) p.opennote?.(id, false);
   }
   const legend = { mode: 'issue', items: [
@@ -72,7 +74,7 @@
   }
   const projectName = $derived.by(() => {
     if (!project) return null;
-    const t = notes.list.find((n) => n.path === project)?.title;
+    const t = paneNotes().find((n) => n.path === project)?.title;
     return t && t !== 'project' ? t : (project.replace(/\/?project\.md$/, '').split('/').pop() ?? 'Projeto');
   });
 </script>

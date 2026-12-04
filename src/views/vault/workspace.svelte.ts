@@ -41,6 +41,8 @@ import { focusPane } from '../../lib/view-focus.ts';
 import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, animate } from '../../lib/motion.ts';
 import { armRise } from '../../lib/motion-actions.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
+import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
+import type { NoteSummary } from '../../lib/types.ts';
 import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
 import { HoverController } from './hover.svelte.ts';
@@ -60,6 +62,9 @@ export type OpenOpts = {
   closeFx?: boolean;
   /** The note view's tab to show (a project's `roadmap`, …). */
   tab?: string | null;
+  /** The note's book when it is not the open one (a cross-book pane,
+   *  SPEC-PARTE2 §3.1). Omitted / null = the open book. */
+  vault?: string | null;
 };
 
 /** The views of the project sheet (SPEC-PROJECTS §4). */
@@ -534,6 +539,27 @@ export class Workspace {
       untrack(() => {
         uiState.pendingNote = null;
         this.plannedFor = vid;
+        // Início / the calendar `o` on another book's note (§3.1): this
+        // book opens as it would, and that note joins it in a
+        // cross-book pane. No note to sit beside: its own book opens.
+        if (want.beside) {
+          const base = this.splitBase(vid, '');
+          const far = want.beside;
+          if (!base) {
+            const b = books.bookForVault(far.vault);
+            if (b) {
+              uiState.pendingNote = { vault: far.vault, note: far.note };
+              books.setActive(b.id);
+            }
+            return;
+          }
+          this.explorer.fx = null;
+          this.noteHistory.visit(base);
+          this.pane = 'note';
+          void notes.select(base);
+          void this.panes.splitWith('row', far.note, this.panes.primaryLeaf, false, far.vault);
+          return;
+        }
         const n = want.note
           ? notes.list.find((x) => x.id === want.note)
           : notes.list.find((x) => normalizePath(x.path) === normalizePath(want.path ?? ''));
@@ -624,7 +650,12 @@ export class Workspace {
     if (id === this.panes.primaryLeaf) return notes.selected?.path ?? notes.content?.path ?? '';
     const t = this.panes.state;
     const l = t ? findLeaf(t.root, id) : null;
-    return (l && notes.list.find((n) => n.id === l.note)?.path) ?? this.panes.refs[id]?.notePath() ?? '';
+    return (l && this.notesFor(this.panes.leafVault(id)).find((n) => n.id === l.note)?.path) ?? this.panes.refs[id]?.notePath() ?? '';
+  }
+
+  /** The note list of `vault`: the open book's, or a cross-book pane's. */
+  notesFor(vault: string | null | undefined): readonly NoteSummary[] {
+    return !vault || vault === notes.vaultID ? notes.list : foreignNotes.list(vault);
   }
 
   /** The note an action applies to: the open note, if any. */
@@ -687,15 +718,28 @@ export class Workspace {
     this.hover.quiet(700);
     if (where === 'current') armRise();
     this.hover.intent.hide();
+    const vault = o.vault ?? vaults.selectedID;
+    const foreign = this.panes.isForeignVault(vault);
     if (where !== 'current') {
       if (o.closeFx) this.explorer.fx = null;
-      void this.panes.splitWith(where === 'vsplit' ? 'row' : 'col', id, leaf);
+      void this.panes.splitWith(where === 'vsplit' ? 'row' : 'col', id, leaf, false, foreign ? vault : null).then(() => {
+        if (o.tab) this.panes.setLeafTab(this.panes.activeLeafId, o.tab);
+      });
       return;
     }
     if (this.panes.multi && leaf !== this.panes.primaryLeaf && this.panes.state) {
       if (o.closeFx) this.explorer.fx = null;
-      this.panes.setLeafNote(leaf, id);
+      this.panes.setLeafNote(leaf, id, foreign ? vault : null);
       if (o.tab) this.panes.setLeafTab(leaf, o.tab);
+      return;
+    }
+    if (foreign) {
+      // Another book's note in the primary pane: that book opens (the
+      // primary always shows the open book's note).
+      const b = vault ? books.bookForVault(vault) : null;
+      if (!b) return this.flash('Esse livro não está mais neste aparelho.', 'warn');
+      uiState.pendingNote = { vault: vault!, note: id, ...(o.tab ? { view: o.tab } : {}) };
+      books.setActive(b.id);
       return;
     }
     // The primary pane: an app view (calendar) gives way to the note,
@@ -729,14 +773,15 @@ export class Workspace {
 
   /** Follow an href found in the note at `fromPath`. */
   followLink(href: string, where: OpenWhere, fromPath: string, wiki = false, leaf: string = this.panes.activeLeafId): void {
-    const t = classifyLink(notes.list, fromPath, href, wiki);
+    // A cross-book pane resolves its links in its own book.
+    const t = classifyLink(this.notesFor(this.panes.leafVault(leaf)), fromPath, href, wiki);
     switch (t.kind) {
       case 'note':
         if (t.anchor && where === 'current' && t.note.id === this.leafNoteID(leaf)) {
           this.revealAnchor(t.note.id, t.anchor, leaf);
           return;
         }
-        this.openIn(t.note.id, where, leaf);
+        this.openIn(t.note.id, where, leaf, { vault: this.panes.leafVault(leaf) });
         if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
         return;
       case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
@@ -751,9 +796,10 @@ export class Workspace {
    *  (SPEC-TEMPLATES §3). A bare wikilink name lands beside the note it
    *  was written in. */
   private offerCreate(target: string, fromPath: string, wiki: boolean, where: OpenWhere, leaf: string): void {
-    const vid = vaults.selectedID;
+    const vid = this.panes.leafVault(leaf);
+    const home = vid === vaults.selectedID;
     let p = target.split('|')[0].split('#')[0].trim().replace(/^\/+/, '').replace(/\.md$/i, '');
-    if (!vid || !p || this.readOnlyBook || /(^|\/)\.\.?(\/|$)/.test(p)) {
+    if (!vid || !p || books.isReadOnly(vid) || /(^|\/)\.\.?(\/|$)/.test(p)) {
       this.flash(`nenhuma nota em ${target}`, 'warn');
       return;
     }
@@ -769,9 +815,10 @@ export class Workspace {
           const L = await import('../../lib/templates/templates.ts');
           try {
             const c = await L.createNote(vid, { path });
-            await notes.refresh();
-            const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id;
-            if (id && vaults.selectedID === vid) this.openIn(id, where, leaf);
+            if (home) await notes.refresh();
+            else await foreignNotes.refresh(vid);
+            const id = c.id ?? this.notesFor(vid).find((x) => x.path === c.path)?.id;
+            if (id && (home ? vaults.selectedID === vid : this.panes.leafVault(leaf) === vid)) this.openIn(id, where, leaf, { vault: vid });
             this.flash(c.rule != null ? `Nota criada em ${c.path} (regra da pasta ${c.rule || 'raiz'}).` : `Nota criada: ${c.path}`);
           } catch (e) {
             this.flash(L.opMessage(e, 'Não foi possível criar a nota.'), 'warn');

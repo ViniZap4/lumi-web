@@ -417,14 +417,28 @@
     const b = books.bookForVault(r.vault);
     if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
     const p: { vault: string; note?: string; path?: string; split?: boolean } = it.linked_note_id ? { vault: r.vault, note: it.linked_note_id } : { vault: r.vault, path: it.linked_note };
+    if (split && it.linked_note_id && besideCurrent(r.vault, it.linked_note_id)) return;
     if (split) p.split = true;
     uiState.pendingNote = p;
     openBook(b);
   }
 
+  /** `o` / ⌘-click on another book's note (SPEC-PARTE2 §3.1): the current
+   *  book (the last one open) opens as it would, with that note in a
+   *  cross-book pane beside it — the app does not move to the other
+   *  book. False when there is no other current book (today's `o`). */
+  function besideCurrent(vault: string, note: string): boolean {
+    const host = books.active;
+    if (!host || host.vault_id === vault || sync.statusOf(host).state === 'needs_login') return false;
+    uiState.pendingNote = { vault: host.vault_id, beside: { vault, note } };
+    openBook(host);
+    return true;
+  }
+
   function openNote(vault: string, note: string | undefined, split = false): void {
     const b = books.bookForVault(vault);
     if (!b) return flash('Esse livro não está mais neste aparelho.', 'warn');
+    if (split && note && besideCurrent(vault, note)) return;
     if (note) uiState.pendingNote = split ? { vault, note, split: true } : { vault, note };
     openBook(b);
   }

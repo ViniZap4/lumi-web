@@ -6,7 +6,7 @@
 // card) keeps restarting, so travelling to the card never closes it.
 // The card is interactive: links inside route through the workspace.
 
-import { notes } from '../../lib/notes.svelte.ts';
+import type { NoteSummary } from '../../lib/types.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { classifyLink, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { HoverIntent, inSafeZone, type Box, type HoverTarget, type Pt } from '../../lib/hover-preview.ts';
@@ -17,6 +17,8 @@ export type HoverState = {
   anchor: { left: number; top: number; bottom: number; right?: number };
   keyboard: boolean;
   leaf: string;
+  /** The book the link resolved in (a cross-book pane's, §3.1). */
+  vault: string | null;
   returnTo: HTMLElement | null;
   /** A hovered wikilink: its routed text and the note it is written in
    *  (the card's "Converter em link markdown"). */
@@ -26,7 +28,7 @@ export type HoverState = {
 type HoverReq = { href: string; fromPath: string; leaf: string; el: HTMLElement; wiki: boolean };
 
 /** The hover card's target for a link, or null for anchors / unsafe. */
-export function hoverTargetFor(list: typeof notes.list, href: string, fromPath: string, wiki: boolean): HoverTarget | null {
+export function hoverTargetFor(list: readonly NoteSummary[], href: string, fromPath: string, wiki: boolean): HoverTarget | null {
   const t = classifyLink(list, fromPath, href, wiki);
   if (t.kind === 'note') {
     return {
@@ -69,14 +71,15 @@ export class HoverController {
   }
 
   private show(r: HoverReq, keyboard: boolean): void {
-    const target = hoverTargetFor(notes.list, r.href, r.fromPath, r.wiki);
+    const vault = this.ws.panes.leafVault(r.leaf);
+    const target = hoverTargetFor(this.ws.notesFor(vault), r.href, r.fromPath, r.wiki);
     if (!target || !r.el.isConnected) {
       this.intent.hide();
       return;
     }
     const b = r.el.getBoundingClientRect();
     this.linkBox = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom, right: b.right }, keyboard, leaf: r.leaf, returnTo: keyboard ? (document.activeElement as HTMLElement | null) : null, ...(r.wiki ? { src: { raw: r.href, fromPath: r.fromPath } } : {}) };
+    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom, right: b.right }, keyboard, leaf: r.leaf, vault, returnTo: keyboard ? (document.activeElement as HTMLElement | null) : null, ...(r.wiki && !this.ws.panes.isForeignVault(vault) ? { src: { raw: r.href, fromPath: r.fromPath } } : {}) };
   }
 
   /** `K`: the card for a link, without the hover delay. */
@@ -89,13 +92,14 @@ export class HoverController {
       return;
     }
     if (!l) return this.ws.flash('no link under the cursor', 'warn');
-    const target = hoverTargetFor(notes.list, l.href, fromPath, l.wiki);
+    const vault = this.ws.panes.leafVault(leaf);
+    const target = hoverTargetFor(this.ws.notesFor(vault), l.href, fromPath, l.wiki);
     if (!target) return;
     const el = rect ? null : linkElFor(this.ws.activeReaderRoot(), l.href);
     const b = rect ?? el?.getBoundingClientRect() ?? { left: 80, top: 80, bottom: 96 };
     this.intent.showNow({ href: l.href, fromPath, leaf, el: el ?? this.ws.rootEl!, wiki: l.wiki }, 'k:' + l.href);
     this.linkBox = { left: b.left, top: b.top, right: b.left + 1, bottom: b.bottom };
-    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom }, keyboard: true, leaf, returnTo: document.activeElement as HTMLElement | null, ...(l.wiki ? { src: { raw: l.href, fromPath } } : {}) };
+    this.current = { target, anchor: { left: b.left, top: b.top, bottom: b.bottom }, keyboard: true, leaf, vault, returnTo: document.activeElement as HTMLElement | null, ...(l.wiki && !this.ws.panes.isForeignVault(vault) ? { src: { raw: l.href, fromPath } } : {}) };
   };
 
   close = (): void => {
@@ -110,7 +114,7 @@ export class HoverController {
     if (!h) return;
     this.close();
     if (h.target.kind === 'note') {
-      this.ws.openIn(h.target.note.id, where, h.leaf);
+      this.ws.openIn(h.target.note.id, where, h.leaf, { vault: h.vault });
       if (h.target.anchor) this.ws.revealAnchor(h.target.note.id, h.target.anchor, where === 'current' ? h.leaf : null);
     }
     else if (h.target.kind === 'external') window.open(h.target.url, '_blank', 'noopener,noreferrer');

@@ -8,6 +8,10 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import type { PaneLeaf, SplitDir } from '../lib/pane-tree.ts';
   import { notes } from '../lib/notes.svelte.ts';
+  import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
+  import { setPaneNotes } from '../lib/pane-notes.ts';
+  import { BookTranscludeHost, setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import { findNoteByWiki, wikiDetail } from '../lib/link-open.ts';
   import { books } from '../lib/books.svelte.ts';
   import { loadNote, peekNote } from '../lib/note-content.ts';
   import { renderBlocks, startsWithTitle, createDocRenderCache } from '../lib/markdown.ts';
@@ -39,6 +43,9 @@
   interface Props {
     leaf: PaneLeaf;
     vaultID: string;
+    /** A cross-book pane (SPEC-PARTE2 §3.1): the name of the note's book,
+     *  shown as a chip in the pane header. null = the open book. */
+    bookName?: string | null;
     active: boolean;
     /** Several panes on screen (closing returns to the others). */
     onfocus: () => void;
@@ -83,7 +90,27 @@
   let NoteEditor = $state<NoteEditorComp | null>(null);
   let editorRef = $state<{ focus(): void; gotoLine(n: number): void; linkUnderCursor(): LinkAt | null } | null>(null);
 
-  const meta = $derived(notes.list.find((n) => n.id === p.leaf.note) ?? null);
+  // The pane's book's notes: the open book's, or (cross-book pane) the
+  // other book's list — links, titles and transclusions resolve there.
+  const bookNotes = (): readonly import('../lib/types.ts').NoteSummary[] => (p.vaultID === notes.vaultID ? notes.list : foreignNotes.list(p.vaultID));
+  setPaneNotes(bookNotes);
+  if (untrack(() => p.vaultID !== notes.vaultID)) {
+    // A cross-book pane is keyed by its leaf AND book (NoteStage), so its
+    // vault never changes under this component.
+    const vid = untrack(() => p.vaultID);
+    void taskStatuses.load(vid);
+    setTranscludeHost(new BookTranscludeHost({
+      notes: () => foreignNotes.list(vid),
+      find: (target, fromPath) => findNoteByWiki(foreignNotes.list(vid), target, fromPath ?? ''),
+      candidates: (target, fromPath) => wikiDetail(foreignNotes.list(vid), target, fromPath).ambiguous?.length ?? 1,
+      live: (id) => {
+        const s = editorPool.peek(vid, id);
+        return s && s.synced && s.protocolState !== 'closed' ? s.ytext : null;
+      },
+      fetch: async (id) => (await loadNote(vid, id)).content.body ?? '',
+    }));
+  }
+  const meta = $derived(bookNotes().find((n) => n.id === p.leaf.note) ?? null);
   const path = $derived(meta?.path ?? content?.path ?? '');
   const title = $derived(meta?.title ?? content?.id ?? p.leaf.note);
   const folder = $derived(path ? dirOf(path) : '');
@@ -348,6 +375,12 @@
   aria-label="Pane: {title}"
 >
   {#snippet paneBadges()}
+    {#if p.bookName}
+      <span class="book-chip" data-testid="pane-book-chip" title="Nota do livro {p.bookName} (outro livro)">
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <span class="book-chip-name">{p.bookName}</span>
+      </span>
+    {/if}
     {#if stale}<span class="pane-stale">offline copy</span>{/if}
     {#if p.zoomed}<span class="zoom-badge" data-testid="zoom-badge">zoomed</span>{/if}
   {/snippet}
@@ -442,7 +475,7 @@
         onquit={p.onclose}
         onopensettings={() => {}}
         ontogglemode={() => editorSettings.toggleEditMode()}
-        notes={() => notes.list}
+        notes={bookNotes}
         notePath={() => path}
         onfollow={(l, where) => p.onfollow(l.href, where, path, l.wiki)}
         onhover={(l, r) => p.onhover(l, r, path)}
@@ -476,6 +509,22 @@
 </section>
 
 <style>
+  .book-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 14em;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--ink-2);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .book-chip-name { overflow: hidden; text-overflow: ellipsis; }
   .note-pane {
     display: flex;
     flex-direction: column;

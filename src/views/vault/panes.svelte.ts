@@ -11,6 +11,10 @@
 import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
+import { books } from '../../lib/books.svelte.ts';
+import { uiState } from '../../lib/uistate.svelte.ts';
+import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
+import { remoteActivity } from '../../lib/remote-activity.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { linkCandidates } from '../../lib/links.ts';
 import { withViewTransition, animate, SPRING, motionAllowed, springIn, exitGhost } from '../../lib/motion.ts';
@@ -18,8 +22,8 @@ import { dropSide, noteIdOfKey, NOTE_DRAG_TYPE, type DropTarget } from '../../li
 import { paneLayout, paneTarget, panesOf, type PaneId, type PaneDir, type WinCmd } from '../../lib/pane-nav.ts';
 import {
   single, splitPane, closePane, equalize, setNote, setView, setTab, setApp, focus as focusLeafState, resizeSplit, nudgePane,
-  neighbor, cycle, leaves, findLeaf, paneCount, parsePaneState, pruneNotes, newPaneId,
-  type PaneState, type SplitDir, type PaneApp,
+  neighbor, cycle, leaves, findLeaf, paneCount, parsePaneState, pruneNotes, newPaneId, isForeign,
+  type PaneState, type SplitDir, type PaneApp, type PaneLeaf,
 } from '../../lib/pane-tree.ts';
 import type { LinkAt } from '../../lib/link-open.ts';
 import type { Workspace, ScrollBy } from './workspace.svelte.ts';
@@ -40,8 +44,12 @@ export type DropAt = { leaf: string; t: DropTarget; rect: { left: number; top: n
 export const PANES_KEY = 'lumi.panes.v1:';
 
 /** The saved split layout of a book (only multi-pane layouts are kept),
- *  pruned to the notes that still exist; null when nothing usable. */
-export function readSavedLayout(raw: string | null, noteIds: Set<string>): { state: PaneState; primary: string } | null {
+ *  pruned to the notes that still exist; null when nothing usable.
+ *  Cross-book panes (PaneLeaf.vault) stay while `canOpen(vault)` (the
+ *  book is still on this device); their notes are checked once that
+ *  book's list is in (the live prune). The primary pane is always the
+ *  open book's own. */
+export function readSavedLayout(raw: string | null, noteIds: Set<string>, canOpen: (vault: string) => boolean = () => false, home: string | null = null): { state: PaneState; primary: string } | null {
   let o: { state?: unknown; primary?: unknown } | null = null;
   try {
     o = JSON.parse(raw ?? 'null');
@@ -50,9 +58,14 @@ export function readSavedLayout(raw: string | null, noteIds: Set<string>): { sta
   }
   const parsed = o ? parsePaneState(o.state) : null;
   if (!parsed) return null;
-  const pruned = pruneNotes(parsed, (n) => noteIds.has(n));
+  const pruned = pruneNotes(parsed, (n, v) => (v && v !== home ? canOpen(v) : noteIds.has(n)));
   if (!pruned || paneCount(pruned) < 2) return null;
-  const prim = typeof o?.primary === 'string' && findLeaf(pruned.root, o.primary) ? o.primary : pruned.active;
+  const own = (id: unknown) => {
+    const l = typeof id === 'string' ? findLeaf(pruned.root, id) : null;
+    return l && !isForeign(l, home) ? l.id : null;
+  };
+  const prim = own(o?.primary) ?? own(pruned.active) ?? leaves(pruned.root).find((l) => !isForeign(l, home))?.id ?? null;
+  if (!prim) return null;
   return { state: pruned, primary: prim };
 }
 
@@ -126,13 +139,49 @@ export class PanesController {
         const ids = new Set(list.map((n) => n.id));
         this.ws.noteHistory.prune((n) => ids.has(n));
         if (!this.state) return;
-        const pruned = pruneNotes(this.state, (n) => ids.has(n));
+        const pruned = pruneNotes(this.state, (n, v) => (this.isForeignVault(v) ? undefined : ids.has(n)));
         if (pruned === this.state) return;
         if (!pruned || paneCount(pruned) < 2) this.state = null;
         else {
           if (!findLeaf(pruned.root, this.primaryLeaf)) this.promote(pruned.active);
           this.state = pruned;
         }
+      });
+    });
+
+    // Cross-book panes (§3.1): their books' note lists load while a pane
+    // needs them, follow the feed, and their deleted notes (or books no
+    // longer on this device) close the pane.
+    $effect(() => {
+      const vs = this.foreignVaults;
+      for (const v of vs) {
+        void remoteActivity.tick(v);
+        untrack(() => {
+          if (!books.bookForVault(v)) return;
+          if (foreignNotes.get(v).loaded) void foreignNotes.refresh(v);
+          else void foreignNotes.ensure(v);
+        });
+      }
+      untrack(() => foreignNotes.retain(vs));
+    });
+    $effect(() => {
+      const vs = this.foreignVaults;
+      const lists = vs.map((v) => [v, foreignNotes.get(v)] as const);
+      void books.list;
+      untrack(() => {
+        if (!this.state || vs.length === 0) return;
+        const by = new Map(lists);
+        const pruned = pruneNotes(this.state, (n, v) => {
+          if (!this.isForeignVault(v)) return undefined;
+          if (!books.bookForVault(v!)) return false;
+          const l = by.get(v!);
+          return l?.loaded && !l.error ? l.list.some((x) => x.id === n) : undefined;
+        });
+        if (pruned === this.state) return;
+        if (!pruned || paneCount(pruned) < 2) {
+          if (pruned && findLeaf(pruned.root, this.primaryLeaf)) this.collapsed(this.primaryLeaf, pruned);
+          this.state = null;
+        } else this.state = pruned;
       });
     });
 
@@ -161,7 +210,37 @@ export class PanesController {
     } catch {
       raw = null;
     }
-    return readSavedLayout(raw, new Set(notes.list.map((n) => n.id)));
+    return readSavedLayout(raw, new Set(notes.list.map((n) => n.id)), (v) => !!books.bookForVault(v), vid);
+  }
+
+  /** The books of the cross-book panes on screen (sorted, unique). */
+  readonly foreignVaults = $derived.by(() => {
+    const home = vaults.selectedID;
+    const out = new Set<string>();
+    for (const l of this.leafList) if (isForeign(l, home)) out.add(l.vault!);
+    return [...out].sort();
+  });
+
+  /** `v` is a vault other than the open book's. */
+  isForeignVault(v: string | null | undefined): boolean {
+    return !!v && v !== vaults.selectedID;
+  }
+
+  /** The vault of the note in leaf `id` (the open book unless it is a
+   *  cross-book pane). */
+  leafVault(id: string = this.activeLeafId): string | null {
+    const l = this.state ? findLeaf(this.state.root, id) : null;
+    return l?.vault ?? vaults.selectedID;
+  }
+
+  /** A cross-book pane cannot become the primary one (the primary shows
+   *  the open book's note): the note's own book opens instead, as Enter
+   *  / O would (SPEC-PARTE2 §3.1). */
+  private openOwnBook(l: PaneLeaf): void {
+    const b = l.vault ? books.bookForVault(l.vault) : null;
+    if (!b) return this.ws.flash('Esse livro não está mais neste aparelho.', 'warn');
+    uiState.pendingNote = { vault: l.vault!, note: l.note };
+    books.setActive(b.id);
   }
 
   /** A focusin anywhere in the view: track the pane that holds focus. */
@@ -187,8 +266,11 @@ export class PanesController {
     if (this.state && this.state.active !== id) this.state = focusLeafState(this.state, id);
   }
 
-  setLeafNote(leaf: string, id: string): void {
-    if (this.state) this.state = setNote(this.state, leaf, id);
+  /** Show note `id` in `leaf`; `vault` moves the pane to another book
+   *  (null = the open book; undefined = the pane keeps its book). */
+  setLeafNote(leaf: string, id: string, vault?: string | null): void {
+    if (vault !== undefined && !this.isForeignVault(vault)) vault = null;
+    if (this.state) this.state = setNote(this.state, leaf, id, vault);
   }
 
   setLeafView(leaf: string, view: string | null): void {
@@ -393,21 +475,27 @@ export class PanesController {
     void this.setZoom(this.zoomed ? null : id);
   };
 
-  /** Open `note` in a new pane beside (`row`) or below (`col`) leaf `at`. */
-  async splitWith(dir: SplitDir, note: string | null, at: string = this.activeLeafId, before = false): Promise<void> {
+  /** Open `note` in a new pane beside (`row`) or below (`col`) leaf `at`.
+   *  `vault`: a note of another book (a cross-book pane, §3.1); without
+   *  a note, the new pane repeats leaf `at` (and its book). */
+  async splitWith(dir: SplitDir, note: string | null, at: string = this.activeLeafId, before = false, vault: string | null = null): Promise<void> {
     // Opening a split unzooms first.
     if (this.zoomed) this.zoomed = null;
     // From the home, the first note simply opens.
     if (this.ws.pane === 'home' || !notes.selectedID) {
+      // Nothing to sit beside: another book's note opens in its book.
+      if (note && this.isForeignVault(vault)) return this.openOwnBook({ kind: 'leaf', id: '', note, vault });
       if (note) this.ws.openNote(note);
       else this.ws.flash('open a note first', 'warn');
       return;
     }
     const base = this.ensureTree();
     if (!base) return this.ws.flash('open a note first', 'warn');
-    const target = note ?? findLeaf(base.root, at)?.note ?? notes.selectedID;
+    const from = findLeaf(base.root, at);
+    const target = note ?? from?.note ?? notes.selectedID;
     if (!target) return;
-    const next = splitPane(base, findLeaf(base.root, at) ? at : base.active, dir, target, undefined, before);
+    const v = note ? vault : (from?.vault ?? null);
+    const next = splitPane(base, from ? at : base.active, dir, target, undefined, before, this.isForeignVault(v) ? v : null);
     if (!next) return this.ws.flash('too many panes — close one first (⌃w q)', 'warn');
     // FLIP: remember where every existing pane was.
     const firsts = new Map<string, DOMRect>();
@@ -441,11 +529,12 @@ export class PanesController {
     }, 450);
   }
 
-  /** Make leaf `id` the primary one (it shows notes.selected). */
+  /** Make leaf `id` the primary one (it shows notes.selected). A
+   *  cross-book leaf never becomes primary. */
   promote(id: string): void {
     if (!this.state || id === this.primaryLeaf) return;
     const l = findLeaf(this.state.root, id);
-    if (!l) return;
+    if (!l || isForeign(l, vaults.selectedID)) return;
     const wasEditing = this.refs[id]?.isEditing() ?? false;
     if (this.ws.edit.session) this.ws.edit.exit();
     this.primaryLeaf = id;
@@ -464,8 +553,18 @@ export class PanesController {
     }
     const next = closePane(this.state, id);
     if (!next) return;
+    const home = vaults.selectedID;
+    if (id === this.primaryLeaf) {
+      // The primary goes: its heir is the nearest pane of this book. Only
+      // cross-book panes left: the book of the focused one opens.
+      const own = leaves(next.root).filter((l) => !isForeign(l, home));
+      if (own.length === 0) return this.openOwnBook(findLeaf(next.root, next.active) ?? leaves(next.root)[0]);
+    }
     void withViewTransition(async () => {
-      if (id === this.primaryLeaf) this.promote(next.active === id ? leaves(next.root)[0].id : next.active);
+      if (id === this.primaryLeaf) {
+        const act = findLeaf(next.root, next.active);
+        this.promote(act && !isForeign(act, home) ? act.id : leaves(next.root).find((l) => !isForeign(l, home))!.id);
+      }
       this.state = paneCount(next) > 1 ? next : null;
       if (!this.state) {
         this.primaryLeaf = leaves(next.root)[0].id;
@@ -483,6 +582,9 @@ export class PanesController {
 
   onlyLeaf(id: string = this.activeLeafId): void {
     if (!this.state) return;
+    const l = findLeaf(this.state.root, id);
+    // `Ctrl-w o` on a cross-book pane: that note alone means its book.
+    if (l && isForeign(l, vaults.selectedID)) return this.openOwnBook(l);
     if (id !== this.primaryLeaf) this.promote(id);
     const from = this.state;
     void withViewTransition(async () => {
@@ -504,12 +606,14 @@ export class PanesController {
       case 'vsplit':
       case 'split': {
         let note: string | null = null;
+        // `:vsplit name` from a cross-book pane looks in that pane's book.
+        const v = this.leafVault();
         if (o.arg) {
-          const hit = linkCandidates(notes.list, o.arg, { limit: 1 })[0];
+          const hit = linkCandidates(foreignNotes.list(v), o.arg, { limit: 1 })[0];
           if (!hit) return this.ws.flash(`no note matches “${o.arg}”`, 'warn');
           note = hit.id;
         }
-        void this.splitWith(cmd === 'vsplit' ? 'row' : 'col', note);
+        void this.splitWith(cmd === 'vsplit' ? 'row' : 'col', note, this.activeLeafId, false, v);
         return;
       }
       case 'close': this.closeLeaf(); return;

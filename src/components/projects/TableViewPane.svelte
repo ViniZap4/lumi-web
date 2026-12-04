@@ -7,9 +7,11 @@
   // j/k + Enter) opens a row, Ctrl/⌘-click in a split.
   import { untrack } from 'svelte';
   import type { NoteViewProps } from '../../lib/note-views.ts';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { loadNote } from '../../lib/note-content.ts';
   import { tableDef, tableSources, rowOf, sortRows, columnLabel, type TableRow } from '../../lib/projects/table-view-model.ts';
+  // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
+  const paneNotes = usePaneNotes();
 
   const p: NoteViewProps = $props();
 
@@ -35,7 +37,7 @@
   });
 
   const def = $derived(tableDef(fm, p.notePath));
-  const listSig = $derived(notes.list.map((n) => n.path + '\u0000' + n.updated_at).join('|'));
+  const listSig = $derived(paneNotes().map((n) => n.path + '\u0000' + n.updated_at).join('|'));
 
   // Rows: the frontmatter of every note of the folder (bounded, 6 at a time).
   $effect(() => {
@@ -43,7 +45,7 @@
     const d = def;
     if (!fm) return;
     const ctl = new AbortController();
-    const metas = untrack(() => notes.list);
+    const metas = untrack(() => paneNotes());
     const paths = tableSources(metas.map((n) => n.path), d, p.notePath).slice(0, MAX);
     const byPath = new Map(metas.map((n) => [n.path, n]));
     loading = true;

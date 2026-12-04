@@ -576,6 +576,7 @@ const server = http.createServer((req, res) => {
   if (p === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
     res.write(': hello\n\n');
+    if (process.env.MOCK_BOOKS) res.write(`event: hello\ndata: ${JSON.stringify({ protocol: 2, user_id: 'u1', vaults: ['v1', 'v2', 'v3', 'v4', 'v5'].map((vault_id) => ({ vault_id, seq: 1, role: 'Admin', can_edit: true })) })}\n\n`);
     const t = setInterval(() => res.write(': ping\n\n'), 15000);
     req.on('close', () => clearInterval(t));
     return;
@@ -609,6 +610,22 @@ const server = http.createServer((req, res) => {
         { kind: 'task', note: 'Casa.md', note_id: 'casa', order: 2, title: 'Comprar pão', date: d(0), due: d(0), time: '08:30', done: false, addr: { h: 'b', n: 0 } },
       ];
       return json(res, 200, { results: [{ ok: true, result: { from: d(0), to: d(0), today: d(0), items } }] });
+    }
+  }
+  // MOCK_BOOKS=1 (book switcher screenshots): a handful of empty books
+  // beside the perf book, so the switcher has a list to show.
+  if (process.env.MOCK_BOOKS) {
+    const extra = [['v2', 'Pessoal'], ['v3', 'Anotações de estudo'], ['v4', 'Receitas'], ['v5', 'Viagem 2027']].map(([id, name]) => ({ ...vault, id, slug: id, name, head: 1 }));
+    if (p === '/api/vaults') return json(res, 200, { vaults: [vault, ...extra] });
+    const m = /^\/api\/vaults\/(v[2-5])(\/.*)?$/.exec(p);
+    if (m) {
+      const v = extra.find((x) => x.id === m[1]);
+      if (!m[2]) return json(res, 200, v);
+      if (m[2] === '/changes') return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
+      if (m[2] === '/notes' && req.method === 'GET') return json(res, 200, { notes: [], limit: 50, offset: 0 });
+      if (m[2] === '/members') return json(res, 200, { members: [] });
+      if (m[2] === '/roles') return json(res, 200, { roles: [] });
+      return json(res, 200, {});
     }
   }
   // Site icons (GET /api/favicons/:host, MOCK_DATES): a flat 32 px tile

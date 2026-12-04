@@ -292,7 +292,8 @@
     max-height: min(72vh, 600px);
     display: flex;
     flex-direction: column;
-    background: var(--glass-bg);
+    /* Nearly opaque: the shell's text must not read through the filter. */
+    background: color-mix(in oklch, var(--surface-1) 96%, transparent);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     border: 1px solid var(--hairline);

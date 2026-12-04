@@ -116,7 +116,9 @@
   }
 
   // ---- vim verbs and counts (keymap `project`, E12) --------------------------
-  const actions = new ProjectActions(untrack(() => p.vaultID), untrack(() => p.notePath), () => void store.changed());
+  const actions = new ProjectActions(untrack(() => p.vaultID), untrack(() => p.notePath), () => void store.changed(), paneNotes);
+  // The tabs' own writes (dates, cells, plans) join the view's `u` / `.`.
+  store.onWrite = (cs, rep) => actions.record(cs, rep);
   /** `dd` asked: the item waiting for y / n. */
   let confirm = $state<ProjectItem | null>(null);
   let dPending = false;
@@ -161,8 +163,13 @@
   }
   async function verb(v: 'toggle' | 'archive' | 'repeat', it: ProjectItem | null): Promise<void> {
     if (readOnly) return flash('Somente leitura.', 'warn');
+    if (v === 'repeat') {
+      const err = await actions.repeat(it, tab);
+      if (err) flash(err, 'warn');
+      return;
+    }
     if (!it) return flash('Nenhum item sob o cursor.', 'warn');
-    const err = v === 'repeat' ? await actions.repeat(it) : await actions.run(v, it);
+    const err = await actions.run(v, it);
     if (err) flash(err, 'warn');
   }
 

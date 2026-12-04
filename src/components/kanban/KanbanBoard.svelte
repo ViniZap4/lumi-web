@@ -219,8 +219,33 @@
     const op = build(b);
     if (!op) return null;
     const edits = planKanban(b, op);
-    if (edits.length) doc.apply(edits);
+    if (edits.length) {
+      doc.apply(edits);
+      docSteps++;
+    }
     return b;
+  }
+
+  // `u` / `⌃r` on a project board (keymap history.undo): issue moves
+  // across lanes are executor changesets, not steps of the note's undo
+  // history, so the board keeps them in order with its own gestures. A
+  // changeset is undone when no board gesture came after it; else the
+  // CRDT undo runs (and a changeset behind it comes next).
+  let docSteps = 0;
+  let moves: Array<{ cs: string; at: number }> = [];
+  function undo(): void {
+    const top = moves[moves.length - 1];
+    if (top && top.at >= docSteps && project) {
+      moves = moves.slice(0, -1);
+      void project.revert(top.cs);
+      return;
+    }
+    doc.undo?.();
+    docSteps = Math.max(0, docSteps - 1);
+  }
+  function redo(): void {
+    doc.redo?.();
+    docSteps++;
   }
 
   function findByKey(b: KanbanBoard, key: string): KanbanCard | null {
@@ -283,6 +308,7 @@
     const { at: _at, ...wire } = addr;
     const err = await project.move(wire, lane.title, toLane, toIndex);
     if (err) flash(err);
+    else if (project.lastChangeset) moves = [...moves, { cs: project.lastChangeset, at: docSteps }];
     return !err;
   }
   $effect(() => {
@@ -393,7 +419,10 @@
   function calMove(it: { addr?: Record<string, unknown>; time?: string }, date: string, time?: string): void {
     if (!movable) return flash(lockedMsg);
     const edits = calMod?.planReschedule(doc.read(), it.addr ?? {}, date, time) ?? [];
-    if (edits.length) doc.apply(edits);
+    if (edits.length) {
+      doc.apply(edits);
+      docSteps++;
+    }
   }
   function calOpen(it: { line?: number }): void {
     calendarOn = false;
@@ -896,11 +925,11 @@
         moveLane(cur.lane, a.toIndex);
         break;
       case 'undo':
-        if (editable) doc.undo?.();
+        if (editable) undo();
         else flash(lockedMsg);
         break;
       case 'redo':
-        if (editable) doc.redo?.();
+        if (editable) redo();
         else flash(lockedMsg);
         break;
       case 'escape':
@@ -1610,7 +1639,7 @@
   {#if calendarOn}
     <div class="kb-cal" data-testid="kanban-calendar">
       {#if Cal}
-        <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week' | 'day') => (calMode = m)} onmove={calMove} onopen={calOpen} />
+        <Cal items={calItems} {today} anchor={calAnchor} mode={calMode} daily={false} readOnly={!movable} onanchor={(d: string) => (calAnchor = d)} onmode={(m: 'month' | 'week' | 'day') => (calMode = m)} onmove={calMove} onopen={calOpen} onundo={() => (movable ? undo() : flash(lockedMsg))} />
       {:else}
         <p class="kb-empty">Carregando o calendário…</p>
       {/if}

@@ -9,7 +9,8 @@
   // At phone width the timeline becomes a dated list.
   import { untrack } from 'svelte';
   import { roadmap as readRoadmap, setNoteMeta, ProjectOpError, type Roadmap } from '../../lib/projects/api.ts';
-  import { noteIDOf, type ProjectStore } from '../../lib/projects/store.svelte.ts';
+  import type { ProjectStore } from '../../lib/projects/store.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
   import type { ProjectCreate, ProjectView } from '../../views/vault/workspace.svelte.ts';
   import {
     bands as bandsOf,
@@ -38,6 +39,7 @@
     onflash: (text: string, tone?: 'info' | 'warn' | 'error') => void;
   }
   const { store, readOnly = false, open, onflash }: Props = $props();
+  const paneNotes = usePaneNotes();
 
   let data = $state.raw<Roadmap | null>(null);
   let error = $state<string | null>(null);
@@ -108,13 +110,15 @@
 
   // ---- writes --------------------------------------------------------------------------
 
-  async function commit(orig: RoadItem, ch: Record<string, string>): Promise<void> {
+  /** One date change = one note.meta.set = one `u`; `.` moves the row
+   *  under the cursor by the same days on the same edge(s). */
+  async function commit(orig: RoadItem, ch: Record<string, string>, days = 0, mode: DragMode = 'move'): Promise<void> {
     if (!Object.keys(ch).length) return;
-    const id = noteIDOf(orig.path);
+    const id = paneNotes().find((n) => n.path === orig.path)?.id;
     if (!id) return onflash('Nota não encontrada neste livro.', 'warn');
     overrides = { ...overrides, [orig.path]: withChange(orig, ch) };
     try {
-      await setNoteMeta(store.vaultID, id, ch);
+      await setNoteMeta(store.vaultID, id, ch, (cs) => store.wrote(cs, days ? { tab: 'roadmap', run: () => shiftNow(days, mode) } : null));
       void store.changed();
     } catch (e) {
       const { [orig.path]: _drop, ...rest } = overrides;
@@ -162,10 +166,24 @@
     drag = null;
     if (!d) return;
     if (!d.moved) return open(d.it.path);
-    if (d.days) void commit(d.it, dragChange(d.it, d.mode, d.days));
+    if (d.days) void commit(d.it, dragChange(d.it, d.mode, d.days), d.days, d.mode);
   }
 
   // ---- keys -----------------------------------------------------------------------------
+
+  /** `.` reaches this tab only while it is on screen (the view re-mounts
+   *  a tab on every switch). */
+  let alive = true;
+  $effect(() => () => (alive = false));
+  /** `.`: the cursor row's dates move by `days` on `mode`'s edge(s) at once. */
+  function shiftNow(days: number, mode: DragMode): boolean {
+    const it = rows[sel];
+    if (!alive) return false;
+    if (!it || readOnly || it.start === null) return true;
+    flushNudge();
+    void commit(it, dragChange(it, it.kind === 'milestone' ? 'move' : mode, days), days, mode);
+    return true;
+  }
 
   let nudge: { it: RoadItem; days: number; mode: 'move' | 'end'; t: ReturnType<typeof setTimeout> } | null = null;
   function shiftSel(days: number, mode: 'move' | 'end' = 'move'): void {
@@ -185,7 +203,7 @@
     if (!n) return;
     clearTimeout(n.t);
     const ch = dragChange(n.it, n.mode, n.days);
-    if (Object.keys(ch).length) void commit(n.it, ch);
+    if (Object.keys(ch).length) void commit(n.it, ch, n.days, n.mode);
     else {
       const { [n.it.path]: _drop, ...rest } = overrides;
       overrides = rest;

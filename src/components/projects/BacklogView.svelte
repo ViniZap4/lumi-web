@@ -151,7 +151,7 @@
     if (!target || !picked.length || busy) return;
     busy = true;
     try {
-      await planSprint(store.vaultID, sprintPlanArgs(cards, selected, target, backlogPath));
+      await planSprint(store.vaultID, sprintPlanArgs(cards, selected, target, backlogPath), (cs) => store.wrote(cs));
       onflash(`${picked.length} cart${picked.length > 1 ? 'ões' : 'ão'} planejado${picked.length > 1 ? 's' : ''} em ${sprintName(target)}.`);
       selected = new Set();
       await store.changed();

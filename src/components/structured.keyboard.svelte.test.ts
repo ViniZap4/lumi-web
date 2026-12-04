@@ -4,7 +4,7 @@
 // every key maps to a minimal ranged edit, remote edits keep focus,
 // and keys the views do not own reach the shell (not defaultPrevented).
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import KanbanBoard from './kanban/KanbanBoard.svelte';
 import CanvasView from './canvas/CanvasView.svelte';
@@ -116,6 +116,57 @@ describe('KanbanBoard keys', () => {
     key(root, 'x');
     key(root, 'J');
     expect(doc.read()).toBe(BOARD);
+  });
+});
+
+describe('board `u` and `.` (history.undo / history.repeat)', () => {
+  it('. repeats the last change at the cursor: x, then L', async () => {
+    const { doc, root } = await mountBoard();
+    key(root, 'x');
+    await settle();
+    expect(doc.read()).toContain('- [x] alpha');
+    key(root, 'j');
+    key(root, '.');
+    await settle();
+    expect(doc.read()).toContain('- [x] beta');
+    key(root, 'u');
+    await settle();
+    expect(doc.read()).toContain('- [ ] beta');
+    expect(doc.read()).toContain('- [x] alpha');
+  });
+
+  it('a project issue move (an executor changeset) is undone in order with the board gestures', async () => {
+    target = document.createElement('div');
+    document.body.appendChild(target);
+    const doc = memoryLiveText(BOARD);
+    let n = 0;
+    const issue = { path: 'P/notas/APP-1 alpha.md', key: 'APP-1', title: 'alpha', status: 'Todo' };
+    const project = {
+      vaultID: 'v', boardPath: 'P/backlog.md', issues: new Map([[issue.path, issue]]), lastChangeset: null as string | null,
+      issueOf: (t: string) => (t.includes('alpha') ? issue : null),
+      move: vi.fn(async function (this: { lastChangeset: string | null }) { project.lastChangeset = 'cs-' + ++n; return null; }),
+      revert: vi.fn(async () => true),
+      add: vi.fn(async () => null),
+      promote: vi.fn(async () => null),
+    };
+    cmp = mount(KanbanBoard, { target, props: { doc, project: project as any } });
+    await settle();
+    const root = target.querySelector('[data-testid="kanban-board"]')!;
+    key(root, 'L'); // alpha → Done: issue.move, not a CRDT step
+    await settle();
+    expect(project.move).toHaveBeenCalledTimes(1);
+    key(root, 'h');
+    key(root, 'j');
+    key(root, 'x'); // beta, a board gesture after the move
+    await settle();
+    expect(doc.read()).toContain('- [x] beta');
+    key(root, 'u'); // the toggle first
+    await settle();
+    expect(doc.read()).toContain('- [ ] beta');
+    expect(project.revert).not.toHaveBeenCalled();
+    key(root, 'u'); // then the move's changeset
+    await settle();
+    expect(project.revert).toHaveBeenCalledWith('cs-1');
   });
 });
 

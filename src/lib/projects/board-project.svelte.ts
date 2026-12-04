@@ -60,12 +60,25 @@ export class ProjectBoardModel {
     return null;
   }
 
+  /** The changeset of the last successful move (the board's `u`). */
+  lastChangeset: string | null = null;
+
   /** Card move across lanes = issue.move (card + status, one changeset). */
   async move(card: Record<string, unknown>, toLane: string, toLaneIndex: number, toIndex: number): Promise<string | null> {
+    this.lastChangeset = null;
     const r = await moveIssueCard(this.vaultID, { from: this.boardPath, card, toLane, toLaneIndex, toIndex }, () => void this.load());
     if (!r.ok) return r.error;
+    this.lastChangeset = r.changeset ?? null;
     void this.load();
     return null;
+  }
+
+  /** Revert a move's changeset (the board's `u`). */
+  async revert(changeset: string): Promise<boolean> {
+    const { undoChangeset } = await import('../headless-undo.ts');
+    const ok = await undoChangeset(this.vaultID, changeset, () => void this.load());
+    if (ok) void this.load();
+    return ok;
   }
 
   async promote(cards: Record<string, unknown>[]): Promise<string | null> {

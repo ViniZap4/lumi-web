@@ -5,8 +5,11 @@
 //       toggles (card.toggle), a milestone / epic is concluído / aberto
 //   dd  archive (after an inline y/n): issue / milestone / epic get the
 //       closing status `arquivado`, a plain card card.archive
-//   u   undo the last project change (its changeset is reverted)
-//   .   repeat the last x / dd on the item under the cursor
+//   u   undo the last project change (its changeset is reverted): x / dd,
+//       and the tabs' own writes (roadmap date moves, issue cell edits,
+//       sprint plans and closes) reported through ProjectStore.wrote
+//   .   repeat the last change: x / dd on the item under the cursor, or
+//       the tab's own verb at its cursor (a date move, the same cell value)
 //
 // Every write is ONE op through the executor = one changeset. Each tab
 // marks its rows with data attributes (itemOf reads them), so the verbs
@@ -18,6 +21,8 @@ import { offerUndo, undoChangeset } from '../headless-undo.ts';
 import { notes } from '../notes.svelte.ts';
 import { loadNote } from '../note-content.ts';
 import type { OpCallWire } from '../ops-wire.ts';
+import type { NoteSummary } from '../types.ts';
+import type { ProjectRepeat } from './store.svelte.ts';
 
 export type ItemKind = 'issue' | 'card' | 'milestone' | 'epic';
 
@@ -77,17 +82,21 @@ export function planVerb(verb: Verb, it: ProjectItem, st: { open: string; close:
 export class ProjectActions {
   private undoStack: string[] = [];
   private lastVerb: Verb | null = null;
+  /** A tab's own last change (wins over lastVerb while it is newer). */
+  private lastTab: ProjectRepeat | null = null;
   private st: { open: string; close: string } | null = null;
 
   constructor(
     readonly vaultID: string,
     readonly projectPath: string,
     private readonly changed: () => void,
+    /** The book's notes (a cross-book pane's own list, SPEC-PARTE2 §3.1). */
+    private readonly list: () => readonly NoteSummary[] = () => notes.list,
   ) {}
 
   private async statuses(): Promise<{ open: string; close: string }> {
     if (this.st) return this.st;
-    const id = notes.list.find((n) => n.path === this.projectPath)?.id;
+    const id = this.list().find((n) => n.path === this.projectPath)?.id;
     let fm: Record<string, unknown> | null = null;
     if (id) {
       try {
@@ -101,13 +110,14 @@ export class ProjectActions {
 
   /** x / dd on an item; null = done, else the pt-BR error. */
   async run(verb: Verb, it: ProjectItem): Promise<string | null> {
-    const call = planVerb(verb, it, await this.statuses(), (p) => notes.list.find((n) => n.path === p)?.id ?? null);
+    const call = planVerb(verb, it, await this.statuses(), (p) => this.list().find((n) => n.path === p)?.id ?? null);
     if (!call) return 'Nada a fazer neste item.';
     try {
       const r = await ops(this.vaultID, [call]);
       const bad = r.results.find((x) => !x?.ok);
       if (bad) return bad.error?.message_pt ?? 'A operação falhou.';
       this.lastVerb = verb;
+      this.lastTab = null;
       if (r.changeset_id) this.undoStack.push(r.changeset_id);
       const what = verb === 'archive' ? 'arquivado' : it.done ? 'reaberto' : 'concluído';
       offerUndo(this.vaultID, r.changeset_id, `${it.label}: ${what} (u desfaz).`, () => this.changed());
@@ -119,14 +129,23 @@ export class ProjectActions {
     }
   }
 
-  /** Record a changeset written elsewhere in the view (field edits, moves). */
-  record(changeset: string | undefined): void {
+  /** Record a changeset written elsewhere in the view (field edits,
+   *  moves); `repeat` is the tab's verb for `.` (null: not repeatable). */
+  record(changeset: string | undefined, repeat: ProjectRepeat | null = null): void {
     if (changeset) this.undoStack.push(changeset);
+    this.lastTab = repeat;
+    if (!repeat) this.lastVerb = null;
   }
 
-  /** `.`: the last verb on another item. */
-  async repeat(it: ProjectItem): Promise<string | null> {
+  /** `.`: the last change again — a tab's own verb at its cursor (on
+   *  that tab only), else the last x / dd on `it`. */
+  async repeat(it: ProjectItem | null, tab: string): Promise<string | null> {
+    if (this.lastTab) {
+      if (this.lastTab.tab !== tab || (await this.lastTab.run()) === false) return 'Nada para repetir nesta aba.';
+      return null;
+    }
     if (!this.lastVerb) return 'Nada para repetir.';
+    if (!it) return 'Nenhum item sob o cursor.';
     return this.run(this.lastVerb, it);
   }
 

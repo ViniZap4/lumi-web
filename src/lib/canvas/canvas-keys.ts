@@ -11,6 +11,7 @@
 //   d, Backspace, Delete  delete selection
 //   c 1..6 / c 0    color / clear color   (Enter on a selected edge edits its label)
 //   u / C-r         undo / redo           Esc      clear selection
+//   .               repeat the last change (nudge, delete, color) on the selection
 
 export type CanvasKeyAction =
   | { kind: 'cycle'; dir: 1 | -1 }
@@ -41,6 +42,8 @@ export const NUDGE_STEP = 20;
 
 export class CanvasKeys {
   pending: string | null = null;
+  /** The last change `.` repeats (nudge, delete, color). */
+  private last: CanvasKeyAction | null = null;
 
   private zoomed(factor: number): CanvasKeyAction {
     this.pending = null;
@@ -55,7 +58,14 @@ export class CanvasKeys {
    *  §5a): only navigation (cycle, open, pan, zoom, fit, Esc) — the keys
    *  that would change the canvas are not owned (they reach the shell). */
   feed(e: CanvasKeyLike, hasSelection: boolean, reading = false): CanvasKeyAction | null {
-    const a = this.feedAny(e, hasSelection);
+    let a: CanvasKeyAction | null;
+    if (e.key === '.' && !this.pending && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // `.`: the last change again, on what is selected now.
+      a = hasSelection ? this.last : null;
+    } else {
+      a = this.feedAny(e, hasSelection);
+      if (a && !reading && (a.kind === 'nudge' || a.kind === 'delete' || a.kind === 'color')) this.last = a;
+    }
     if (!reading || !a) return a;
     switch (a.kind) {
       case 'cycle':

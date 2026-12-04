@@ -13,6 +13,7 @@
 //   r         rename column             < / >    move column left/right
 //   u / C-r   undo / redo               Esc      clear pending / filter
 //   gt        toggle done (as x)        gS       status picker        md       card metadata: due date
+//   .         repeat the last change (H/L/J/K, x / gt, dd, < / >) at the cursor
 
 export interface KanbanCursor {
   lane: number;
@@ -57,15 +58,40 @@ export function clampCursor(c: KanbanCursor, shape: readonly number[]): KanbanCu
   return { lane, card: n === 0 ? -1 : Math.max(0, Math.min(c.card < 0 ? 0 : c.card, n - 1)) };
 }
 
+/** Actions `.` repeats (vim's last change). */
+const REPEATABLE = new Set<KanbanKeyAction['kind']>(['moveCard', 'toggle', 'delete', 'moveLane']);
+
 export class KanbanKeys {
   /** Pending prefix (`d`, `g`) or null. */
   pending: string | null = null;
+  /** The keys of the last change (`.` replays them at the cursor). */
+  private last: KeyLike[] | null = null;
+  /** Keys fed since the pending prefix began (`d` of `dd`, `g` of `gt`). */
+  private prefix: KeyLike[] = [];
 
   reset(): void {
     this.pending = null;
+    this.prefix = [];
   }
 
   feed(e: KeyLike, cursor: KanbanCursor, shape: readonly number[]): KanbanKeyAction | null {
+    if (e.key === '.' && !this.pending && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // `.`: the last change again, from the cursor as it is now.
+      const keys = this.last;
+      if (!keys) return null;
+      let a: KanbanKeyAction | null = null;
+      for (const k of keys) a = this.step(k, cursor, shape);
+      this.reset();
+      return a && REPEATABLE.has(a.kind) ? a : null;
+    }
+    const before = this.prefix;
+    const a = this.step(e, cursor, shape);
+    this.prefix = this.pending ? [...before, e] : [];
+    if (a && REPEATABLE.has(a.kind)) this.last = [...before, e].map(({ key, shiftKey }) => ({ key, shiftKey }));
+    return a;
+  }
+
+  private step(e: KeyLike, cursor: KanbanCursor, shape: readonly number[]): KanbanKeyAction | null {
     if (e.metaKey || e.altKey) return null;
     const cur = clampCursor(cursor, shape);
     const lanes = shape.length;

@@ -9,7 +9,8 @@
 import { ops as opsCall, isNetworkError } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { books } from '../books.svelte.ts';
-import { offerUndo } from '../headless-undo.ts';
+import { offerUndo, undoChangeset } from '../headless-undo.ts';
+import type { UndoFn } from '../verb-history.ts';
 import type { AgendaItem, AgendaResult } from '../ops/dates-ops.ts';
 import { addDays, todayLocal } from './when.ts';
 
@@ -99,7 +100,25 @@ export class AgendaStore {
 
 // ---- writes -------------------------------------------------------------------------
 
-export type WriteResult = { ok: true } | { ok: false; error: string };
+/** `undo` reverts the write (`u` in the calendar, the agenda, Início):
+ *  the changeset, or the live session's undo step while it is the top one. */
+export type WriteResult = { ok: true; undo?: UndoFn } | { ok: false; error: string };
+
+/** Undo of a write applied to a live session: only while it is still the
+ *  session's newest undo step (else the user has edited since). */
+function liveUndo(s: { undoManager: { undoStack: unknown[]; undo(): unknown }; isDestroyed: boolean }): UndoFn {
+  const item = s.undoManager.undoStack[s.undoManager.undoStack.length - 1];
+  return async () => {
+    const st = s.undoManager.undoStack;
+    if (s.isDestroyed || !item || st[st.length - 1] !== item) {
+      const { toasts } = await import('../toasts.svelte.ts');
+      toasts.push('A nota mudou desde então: desfaça no editor.', 'warn');
+      return false;
+    }
+    s.undoManager.undo();
+    return true;
+  };
+}
 
 /** The note kind the planners need for an item. */
 function kindOf(it: AgendaItem): string {
@@ -123,7 +142,7 @@ async function viaLive(vaultID: string, it: AgendaItem, op: string, args: Record
   const r = runOp(op, live.ytext.toString(), args, { kind: kindOf(it), today: todayLocal() });
   if (!r.ok) return { ok: false, error: r.error.message_pt };
   boot.applyAsOp(live, r.out.edits);
-  return { ok: true };
+  return { ok: true, undo: liveUndo(live) };
 }
 
 /** Runs one op on an agenda item's note (live session or executor). */
@@ -137,7 +156,8 @@ export async function runItemOp(vaultID: string, it: AgendaItem, op: string, arg
     const res = r.results[0];
     if (!res?.ok) return { ok: false, error: res?.error?.message_pt ?? 'A operação falhou.' };
     offerUndo(vaultID, r.changeset_id, undoText, onUndone);
-    return { ok: true };
+    const cs = r.changeset_id;
+    return { ok: true, undo: cs ? () => undoChangeset(vaultID, cs, onUndone) : undefined };
   } catch (e) {
     if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
     return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'A operação falhou.' };
@@ -237,7 +257,8 @@ export async function quickAdd(vaultID: string, date: string, title: string, tim
     const res = r.results[0];
     if (!res?.ok) return { ok: false, error: res?.error?.message_pt ?? 'Não foi possível criar a tarefa.' };
     offerUndo(vaultID, r.changeset_id, 'Tarefa criada.', onUndone);
-    return { ok: true };
+    const cs = r.changeset_id;
+    return { ok: true, undo: cs ? () => undoChangeset(vaultID, cs, onUndone) : undefined };
   } catch (e) {
     if (isNetworkError(e)) return { ok: false, error: 'Sem conexão: tente de novo.' };
     return { ok: false, error: e instanceof ApiError ? (e.body?.message_pt ?? e.message) : 'Não foi possível criar a tarefa.' };

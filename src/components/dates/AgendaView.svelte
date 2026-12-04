@@ -13,6 +13,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { notes } from '../../lib/notes.svelte.ts';
   import { AgendaStore, defaultWindow, linkedNoteID, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
+  import { VerbHistory } from '../../lib/verb-history.ts';
   import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
   import { inlineTitle } from '../../lib/dates/inline.ts';
   import DateIcon from '../DateIcon.svelte';
@@ -119,11 +120,16 @@
     void store.load();
   }
 
+  /** `u` undoes the agenda's writes (x, r, drags), newest first; `.`
+   *  repeats the last one (x, or the same new date) on the cursor row. */
+  const history = new VerbHistory<AgendaItem>();
+
   async function toggle(it: AgendaItem): Promise<void> {
     if (readOnly) return onflash('Somente leitura.', 'warn');
     store.patch(it, { done: !it.done });
     const r = await toggleItem(vaultID, it, () => void store.load());
     if (!r.ok) onflash(r.error, 'warn');
+    else history.record(r.undo, (x) => toggle(x));
     void store.load();
   }
 
@@ -134,6 +140,7 @@
     store.patch(it, { date: date ?? undefined, due: it.due || !it.date ? (date ?? undefined) : it.due, overdue: false });
     const r = await rescheduleItem(vaultID, it, date, () => void store.load());
     if (!r.ok) onflash(r.error, 'warn');
+    else history.record(r.undo, (x) => reschedule(x, date));
     void store.load();
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
@@ -184,6 +191,11 @@
     else if (k === 'g' && g) moveCursor(-rows.length);
     else if (k === 'g') pendingG = true;
     else if (k === 'x' && cur) void toggle(cur);
+    else if (k === 'u' && !readOnly) void history.undo().then((err) => { if (err) onflash(err, 'warn'); void store.load(); });
+    else if (k === '.' && !readOnly) {
+      const err = history.repeat(cur);
+      if (err) onflash(err, 'warn');
+    }
     else if (k === 'r' && cur) openPicker(cur, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null);
     else if (k === 'Enter' && cur) open(cur);
     else if (k === 'v' && cur) open(cur, true);

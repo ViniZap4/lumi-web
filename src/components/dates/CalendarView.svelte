@@ -17,7 +17,8 @@
   //
   // Keys: h/l dia · j/k semana (mês) / hora (semana, dia) · H/L mês /
   // semana · t hoje · m/w/d vista · Tab item · ⏎ abre (dia → vista do dia)
-  // · o ao lado · a novo · x conclui · > < ±1 dia · + - ±15 min · counts.
+  // · o ao lado · a novo · x conclui · > < ±1 dia · + - ±15 min · counts
+  // · u desfaz (the host's journal) · . repete x / > < / + - no item.
   import { tick } from 'svelte';
   import type { AgendaItem } from '../../lib/ops/dates-ops.ts';
   import { WEEK_HEADER, addDays, addMonths, monthGrid, monthTitle, weekStart, MONTHS_SHORT, MONTHS_PT, weekday } from '../../lib/dates/when.ts';
@@ -63,10 +64,12 @@
     onresize?: (item: AgendaItem, end: string) => void;
     /** A tint for an item (another book's hue), else the kind's. */
     bookTint?: (it: AgendaItem) => string | null;
+    /** `u`: undo the host's last write from this calendar. */
+    onundo?: () => void;
   }
   const {
     items, today, anchor, mode, readOnly = false, dailyDays, daily = true, weekNumbers = false, dailyBody = null,
-    onanchor, onmode, onday, onmove, onopen, onmenu, onadd, ontoggle, onfilter, bookTint, onresize,
+    onanchor, onmode, onday, onmove, onopen, onmenu, onadd, ontoggle, onfilter, bookTint, onresize, onundo,
   }: Props = $props();
 
   // ---- what is on screen -------------------------------------------------------
@@ -140,6 +143,8 @@
   /** Week / day: the cursor hour. */
   let hour = $state(9);
   let count = '';
+  /** `.`: the last change verb (x, >, <, +, -) and its count. */
+  let lastChange: { key: string; n: number } | null = null;
   const selItem = $derived(sel ? (visible.find((it) => itemKey(it) === sel) ?? null) : null);
 
   function shift(n: number, unit: 'day' | 'week' | 'month'): void {
@@ -166,6 +171,30 @@
     onmode(m);
   }
 
+  /** A change verb on the focused item: x conclui, > < ±n dias, + - ±n×15
+   *  min. False when it did not apply (no item, read-only, a span). */
+  function change(key: string, n: number): boolean {
+    if (!selItem || readOnly) return false;
+    if (key === 'x') {
+      if (!ontoggle) return false;
+      ontoggle(selItem);
+      return true;
+    }
+    if (!onmove) return false;
+    if (key === '>' || key === '<') {
+      // Multi-day spans keep their length: they move in their note.
+      if (itemSpan(selItem)) return false;
+      const d = addDays(selItem.date ?? anchor, key === '>' ? n : -n);
+      onmove(selItem, d, selItem.time);
+      onanchor(d);
+      return true;
+    }
+    const m0 = minutesOf(selItem.time) ?? hour * 60;
+    const m = Math.max(0, Math.min(24 * 60 - SNAP_MINUTES, m0 + (key === '-' ? -SNAP_MINUTES : SNAP_MINUTES) * n));
+    onmove(selItem, selItem.date ?? anchor, hhmm(m));
+    return true;
+  }
+
   function onkey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
@@ -175,6 +204,7 @@
       e.preventDefault();
       return;
     }
+    const count0 = count;
     const n = Math.max(1, Math.min(999, Number(count || '1')));
     count = '';
     let done = true;
@@ -207,22 +237,15 @@
         else if (daily && onday) onday(anchor, true);
         break;
       case 'a': startAdd(anchor, mode === 'month' ? undefined : hhmm(hour * 60)); break;
-      case 'x': if (selItem && !readOnly) ontoggle?.(selItem); break;
-      case '>': case '<':
-        // Multi-day spans keep their length: they move in their note.
-        if (selItem && onmove && !readOnly && !itemSpan(selItem)) {
-          const d = addDays(selItem.date ?? anchor, e.key === '>' ? n : -n);
-          onmove(selItem, d, selItem.time);
-          onanchor(d);
-        }
+      case 'x': case '>': case '<': case '+': case '=': case '-':
+        if (change(e.key, n)) lastChange = { key: e.key, n };
         break;
-      case '+': case '=': case '-': {
-        if (!selItem || !onmove || readOnly) break;
-        const m0 = minutesOf(selItem.time) ?? hour * 60;
-        const m = Math.max(0, Math.min(24 * 60 - SNAP_MINUTES, m0 + (e.key === '-' ? -SNAP_MINUTES : SNAP_MINUTES) * n));
-        onmove(selItem, selItem.date ?? anchor, hhmm(m));
+      case '.':
+        // Repeat the last change on the item under the cursor; a count
+        // replaces the old one (vim).
+        if (lastChange) change(lastChange.key, count0 ? n : lastChange.n);
         break;
-      }
+      case 'u': if (onundo && !readOnly) onundo(); else done = false; break;
       case '/': if (onfilter) onfilter(); else done = false; break;
       case 'Escape':
         if (dayPop) dayPop = null;

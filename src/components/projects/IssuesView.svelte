@@ -131,10 +131,28 @@
     const r = isLink ? { ok: true as const, value: text ? nameOf(text) : null } : editValue(field, text);
     if (!r.ok) return onflash(r.error, 'warn');
     if (field === 'title' && !r.value) return onflash('O título não pode ficar vazio.', 'warn');
+    await setCell(issue, ed.col, field as IssueField, r.value, isLink ? text || null : r.value);
+  }
+
+  /** One cell = one issue.set = one `u`. `.` sets the same value in the
+   *  same column of the issue under the cursor (not the title: a title is
+   *  never copied onto another issue). */
+  let alive = true;
+  $effect(() => () => (alive = false));
+  async function setCell(issue: Issue, c: IssueCol, field: IssueField, value: unknown, shownValue: unknown): Promise<void> {
     const before = all;
-    all = all.map((i) => (i.path === issue.path ? patchIssue(i, field, isLink ? text || null : r.value) : i));
+    all = all.map((i) => (i.path === issue.path ? patchIssue(i, field, shownValue) : i));
+    const again = field === 'title' ? null : {
+      tab: 'issues',
+      run: () => {
+        if (!alive) return false;
+        const target = flat[row];
+        if (target && !readOnly) void setCell(target, c, field, value, shownValue);
+        return true;
+      },
+    };
     try {
-      await setIssue(store.vaultID, issue.path, field as IssueField, r.value);
+      await setIssue(store.vaultID, issue.path, field, value, undefined, (cs) => store.wrote(cs, again));
       void store.changed();
     } catch (e) {
       all = before;

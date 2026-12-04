@@ -32,6 +32,7 @@
   import { serverLabel } from '../lib/serverurl.ts';
   import { isEditableTarget } from '../lib/shortcuts.ts';
   import { HomeKeymap, type HomeAction } from '../lib/home/home-keymap.ts';
+  import { VerbHistory } from '../lib/verb-history.ts';
   import { cursorAt, cursorIndex, rememberCursor, rememberedCursor, sectionJump, type HomeCursor, type HomeSection } from '../lib/home/home-cursor.ts';
   import { homeMenu, type HomeMenuID } from '../lib/home/home-menu.ts';
   import { matches, nextMatch, stepCursor } from '../lib/list-motion.ts';
@@ -373,9 +374,19 @@
     }
   }
   const reloadBook = (vault: string) => () => void agg.load(todayBooks, today, { only: vault });
+  /** `u` / `.` on Início: its writes (x, status, reagendar), newest first;
+   *  `.` runs the last one again on the cursor's Hoje item. */
+  const history = new VerbHistory<TodayRow>();
+  async function undoLast(): Promise<void> {
+    const err = await history.undo();
+    if (err) flash(err, 'warn');
+    void agg.load(todayBooks, today, { force: true });
+  }
   async function reschedule(r: TodayRow, date: string): Promise<void> {
+    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
     const res = await rescheduleItem(r.vault, r.item, date, reloadBook(r.vault));
     if (!res.ok) flash(res.error, 'warn');
+    else history.record(res.undo, (x) => reschedule(x, date));
     void agg.load(todayBooks, today, { only: r.vault, force: true });
   }
   /** `gS` / the menu's "Mudar status…": the status picker at the row,
@@ -399,9 +410,16 @@
       returnFocus: el,
     });
     if (!change) return;
+    await setStatus(r, statusArgs(change));
+  }
+  async function setStatus(r: TodayRow, args: Record<string, unknown>): Promise<void> {
+    const it = r.item;
+    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash('Só tarefas e cartões têm status.', 'warn');
+    if (books.isReadOnly(r.vault)) return flash('Somente leitura: você não pode alterar este livro.', 'warn');
     const op = it.kind === 'card' ? 'card.setStatus' : 'task.setStatus';
-    const res = await runItemOp(r.vault, it, op, { [it.kind === 'card' ? 'card' : 'task']: it.addr, ...statusArgs(change) }, 'Status alterado.', reloadBook(r.vault));
+    const res = await runItemOp(r.vault, it, op, { [it.kind === 'card' ? 'card' : 'task']: it.addr, ...args }, 'Status alterado.', reloadBook(r.vault));
     if (!res.ok) flash(res.error, 'warn');
+    else history.record(res.undo, (x) => setStatus(x, args));
     void agg.load(todayBooks, today, { only: r.vault, force: true });
   }
   async function promoteRow(r: TodayRow): Promise<void> {
@@ -466,7 +484,7 @@
     if (!res.ok) {
       agg.markDone(r.vault, { ...it, done: true } as AgendaItem, false);
       flash(res.error, 'warn');
-    }
+    } else history.record(res.undo, (x) => toggle(x));
     setTimeout(() => void agg.load(todayBooks, today, { only: r.vault }), 600);
   }
 
@@ -553,7 +571,7 @@
 
   /** One key's action on Início. */
   function run(a: HomeAction): void {
-    const to = a.kind === 'section' || a.kind === 'toggle' || a.kind === 'split' || a.kind === 'recentsBook' || a.kind === 'statusPick' ? null : stepCursor(a, cursor, nav.length, pageRows());
+    const to = a.kind === 'section' || a.kind === 'toggle' || a.kind === 'split' || a.kind === 'recentsBook' || a.kind === 'statusPick' || a.kind === 'undo' || a.kind === 'repeat' ? null : stepCursor(a, cursor, nav.length, pageRows());
     if (to != null) return setCursor(to);
     switch (a.kind) {
       case 'section': return jumpSection(a.dir);
@@ -565,6 +583,12 @@
         if (cur?.sec === 'hoje') void pickStatus(cur.row);
         else flash('gS muda o status dos itens de Hoje.');
         return;
+      case 'undo': return void undoLast();
+      case 'repeat': {
+        const err = history.repeat(cur?.sec === 'hoje' ? cur.row : null);
+        if (err) flash(err === 'Nenhum item sob o cursor.' ? '. repete nos itens de Hoje.' : err, 'warn');
+        return;
+      }
       // Opening counts as standing on the row: Space g h comes back to it.
       case 'split': setCursor(cursor); return runNav(cursor, cur?.sec !== 'livros');
       case 'recentsBook': return cycleRecents(1);
@@ -666,7 +690,7 @@
   const legend = $derived<LegendItem[]>([
     ...legendBase,
     ...(curSec === 'hoje'
-      ? [{ keys: 'x', label: 'concluir' }, { keys: 'm', label: 'menu' }, { keys: 'gS', label: 'status' }, { keys: 'o', label: 'ao lado' }]
+      ? [{ keys: 'x', label: 'concluir' }, { keys: 'm', label: 'menu' }, { keys: 'gS', label: 'status' }, { keys: 'o', label: 'ao lado' }, { keys: 'u .', label: 'desfazer · repetir' }]
       : curSec === 'recentes'
         ? [{ keys: 'o', label: 'ao lado' }, { keys: 'b', label: 'recentes por livro' }, { keys: 'm', label: 'menu' }]
         : curSec === 'livros'

@@ -25,6 +25,7 @@
   import CalendarView from './dates/CalendarView.svelte';
   import type { CalMode } from '../lib/dates/calendar-layout.ts';
   import ItemMenu from './dates/ItemMenu.svelte';
+  import { VerbHistory, type UndoFn } from '../lib/verb-history.ts';
 
   interface Props {
     app: PaneApp;
@@ -195,6 +196,7 @@
       void cal.load();
     });
     if (!r.ok) flash(r.error, 'warn');
+    else history.record(r.undo);
     void cal.load();
   }
   const merged = $derived<CalItem[]>(allBooks ? [...tagItems(withEnds, { vault: vaultID, name: thisBook }), ...others] : withEnds);
@@ -231,28 +233,48 @@
     if (r.created) flash('Nota do dia criada.');
     open(r.id, split);
   }
+  // `u` in the calendar: the writes made from it, newest first (a
+  // changeset revert, or the live session's undo step). `.` lives in
+  // CalendarView (it replays its own verb on the focused item).
+  const history = new VerbHistory<never>();
+  async function undo(): Promise<void> {
+    const err = await history.undo();
+    if (err) flash(err, 'warn');
+    void cal.load();
+  }
   async function move(it: AgendaItem, date: string, time?: string): Promise<void> {
     if (readOnly) return flash('Somente leitura.', 'warn');
     cal.patch(it, { date, due: it.due ? date : it.due, ...(time ? { time } : {}) });
+    const undos: UndoFn[] = [];
     if (date !== it.date) {
       const r = await rescheduleItem(vaultOf(it), it, date, () => void cal.load());
       if (!r.ok) flash(r.error, 'warn');
+      else if (r.undo) undos.push(r.undo);
     }
     if (time && time !== it.time && it.kind !== 'note') {
       const r2 = await setTime(vaultOf(it), { ...it, date, due: it.due ? date : it.due }, time);
       if (!r2.ok) flash(r2.error, 'warn');
+      else if (r2.undo) undos.push(r2.undo);
     }
+    // A move that changed the day and the time is ONE `u` (newest first).
+    if (undos.length) history.record(async () => {
+      let ok = true;
+      for (const u of undos.reverse()) ok = (await u()) && ok;
+      return ok;
+    });
     void cal.load();
   }
   async function toggle(it: AgendaItem): Promise<void> {
     cal.patch(it, { done: !it.done });
     const r = await toggleItem(vaultOf(it), it, () => void cal.load());
     if (!r.ok) flash(r.error, 'warn');
+    else history.record(r.undo);
     void cal.load();
   }
   async function add(date: string, title: string, time?: string): Promise<string | null> {
     const r = await quickAdd(vaultID, date, title, time, () => void cal.load());
     if (!r.ok) return r.error;
+    history.record(r.undo);
     void cal.load();
     return null;
   }
@@ -404,6 +426,7 @@
         onmenu={(it, x, y) => (menu = { item: it, x, y })}
         onadd={add}
         ontoggle={(it) => void toggle(it)}
+        onundo={() => void undo()}
         onfilter={() => (filtersOpen = !filtersOpen)}
       />
       {#if menu}

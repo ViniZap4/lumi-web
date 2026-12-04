@@ -173,10 +173,16 @@ function unwrap<T>(r: OpResultWire | undefined): T {
 }
 
 /** Runs one op and returns its result (throws ProjectOpError). */
-export async function runOne<T>(vaultID: string, call: OpCallWire, o: { signal?: AbortSignal; linkStyle?: 'markdown' | 'wiki' } = {}): Promise<T> {
-  const res = await ops(vaultID, [call], o);
-  return unwrap<T>(res.results[0]);
+export async function runOne<T>(vaultID: string, call: OpCallWire, o: { signal?: AbortSignal; linkStyle?: 'markdown' | 'wiki'; onChangeset?: Wrote } = {}): Promise<T> {
+  const { onChangeset, ...wire } = o;
+  const res = await ops(vaultID, [call], wire);
+  const out = unwrap<T>(res.results[0]);
+  onChangeset?.(res.changeset_id);
+  return out;
 }
+
+/** Told the changeset of a successful write (the project view's `u`). */
+export type Wrote = (changesetID: string | undefined) => void;
 
 /** Project folder of a project.md path (`a/b/project.md` → `a/b`). */
 export function projectDir(p: string): string {
@@ -208,8 +214,8 @@ export function sprintStatus(vaultID: string, noteID: string, signal?: AbortSign
 
 export type IssueField = 'title' | 'status' | 'assignee' | 'est' | 'due' | 'start' | 'target' | 'priority' | 'labels' | 'tags' | 'epic' | 'milestone' | 'sprint';
 
-export function setIssue(vaultID: string, issue: string, field: IssueField, value: unknown, linkStyle?: 'markdown' | 'wiki'): Promise<unknown> {
-  return runOne(vaultID, { op: 'issue.set', args: { issue, field, value } }, { linkStyle });
+export function setIssue(vaultID: string, issue: string, field: IssueField, value: unknown, linkStyle?: 'markdown' | 'wiki', onChangeset?: Wrote): Promise<unknown> {
+  return runOne(vaultID, { op: 'issue.set', args: { issue, field, value } }, { linkStyle, onChangeset });
 }
 
 export interface IssueCreateArgs {
@@ -250,18 +256,18 @@ export function createProject(vaultID: string, a: { path: string; key: string; n
   return runOne(vaultID, { op: 'project.create', args: a });
 }
 
-export function planSprint(vaultID: string, a: { sprint: string; cards: unknown[]; backlog?: string; lane?: string }): Promise<{ cards: unknown[] }> {
-  return runOne(vaultID, { op: 'sprint.plan', args: a });
+export function planSprint(vaultID: string, a: { sprint: string; cards: unknown[]; backlog?: string; lane?: string }, onChangeset?: Wrote): Promise<{ cards: unknown[] }> {
+  return runOne(vaultID, { op: 'sprint.plan', args: a }, { onChangeset });
 }
 
-export function closeSprint(vaultID: string, a: { sprint: string; carry?: 'backlog' | 'next'; next?: string; backlog?: string }): Promise<{ carried: number; to: string; already_closed?: boolean }> {
-  return runOne(vaultID, { op: 'sprint.close', args: a });
+export function closeSprint(vaultID: string, a: { sprint: string; carry?: 'backlog' | 'next'; next?: string; backlog?: string }, onChangeset?: Wrote): Promise<{ carried: number; to: string; already_closed?: boolean }> {
+  return runOne(vaultID, { op: 'sprint.close', args: a }, { onChangeset });
 }
 
 /** Sets one frontmatter key on a note (`note.meta.set`): roadmap drags of
  *  milestone `due` and epic `start`/`target`. */
-export function setNoteMeta(vaultID: string, noteID: string, set: Record<string, unknown>): Promise<unknown> {
-  return runOne(vaultID, { op: 'note.meta.set', note: noteID, args: { set } });
+export function setNoteMeta(vaultID: string, noteID: string, set: Record<string, unknown>, onChangeset?: Wrote): Promise<unknown> {
+  return runOne(vaultID, { op: 'note.meta.set', note: noteID, args: { set } }, { onChangeset });
 }
 
 // ---- views (fork C1) ---------------------------------------------------------

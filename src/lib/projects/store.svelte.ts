@@ -46,6 +46,13 @@ export function noteIDOf(path: string | null | undefined): string | null {
   return notes.list.find((n) => n.path === path)?.id ?? null;
 }
 
+/** `.` on a project tab: the tab's own verb again, at its cursor. */
+export interface ProjectRepeat {
+  tab: string;
+  /** false: the tab that recorded it is gone (nothing repeated). */
+  run: () => boolean | void | Promise<boolean | void>;
+}
+
 export class ProjectStore {
   readonly vaultID: string;
   projects = $state.raw<ProjectSummary[]>([]);
@@ -61,9 +68,18 @@ export class ProjectStore {
    *  ("Fechar sprint"). The view clears it once it has acted. */
   intent = $state<'plan' | 'close' | null>(null);
   private ctl: AbortController | null = null;
+  /** The project view's journal (`u` / `.`, ProjectActions.record): set
+   *  by the view; tabs report their writes through `wrote`. */
+  onWrite: ((changeset: string | undefined, repeat: ProjectRepeat | null) => void) | null = null;
 
   constructor(vaultID: string) {
     this.vaultID = vaultID;
+  }
+
+  /** A tab wrote (one changeset): `u` can revert it; `repeat` is what `.`
+   *  runs on that tab's cursor row (null: `.` has nothing). */
+  wrote(changeset: string | undefined, repeat: ProjectRepeat | null = null): void {
+    this.onWrite?.(changeset, repeat);
   }
 
   /** Loads the project list and picks `want`, else the project of the

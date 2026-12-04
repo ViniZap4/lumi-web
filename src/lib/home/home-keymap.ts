@@ -7,6 +7,8 @@
 // motion e controle só com o keyboard"): `f`/`F` hint mode, `m` (and the
 // menu key, ⇧F10) the item menu of the cursor row, `gS` the status
 // picker of a Hoje task, `e`/`i` open like ⏎ (the explorer's edit key).
+// `u` undoes Início's last write and `.` repeats it on the cursor's Hoje
+// item (x, status, reagendar; SPEC-KEYMAP history.undo / history.repeat).
 
 import { ShellKeymap, type KeyLike, type ShellAction } from '../shell-keymap.ts';
 
@@ -21,7 +23,11 @@ export type HomeAction =
   /** `b`: Recentes → the next book (or all). */
   | { kind: 'recentsBook' }
   /** `gS`: the status picker of the Hoje task / card. */
-  | { kind: 'statusPick' };
+  | { kind: 'statusPick' }
+  /** `u`: undo Início's last write (x, status, reagendar). */
+  | { kind: 'undo' }
+  /** `.`: repeat the last write on the cursor's Hoje item. */
+  | { kind: 'repeat' };
 
 export class HomeKeymap {
   private readonly km: ShellKeymap;
@@ -60,6 +66,8 @@ export class HomeKeymap {
       case 'r': return { kind: 'refresh' };
       case 'f': return { kind: 'hints' };
       case 'm': return { kind: 'menu' };
+      case 'u': return { kind: 'undo' };
+      case '.': return { kind: 'repeat' };
       default: return null;
     }
   }

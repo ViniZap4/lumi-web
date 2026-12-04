@@ -12,6 +12,7 @@ const agenda = vi.hoisted(() => ({
   toggles: [] as string[],
   ops: [] as { vault: string; op: string; args: Record<string, unknown> }[],
   moves: [] as string[],
+  undos: [] as string[],
 }));
 vi.mock('../lib/status-picker.ts', () => ({
   openStatusPicker: async () => ({ symbol: '/' }),
@@ -31,15 +32,15 @@ vi.mock('../lib/dates/agenda.svelte.ts', () => ({
   },
   toggleItem: async (vault: string, it: { title: string }) => {
     agenda.toggles.push(vault + ':' + it.title);
-    return { ok: true };
+    return { ok: true, undo: async () => (agenda.undos.push('toggle:' + it.title), true) };
   },
   rescheduleItem: async (vault: string, it: { title: string }, date: string) => {
     agenda.moves.push(`${vault}:${it.title}:${date}`);
     return { ok: true };
   },
-  runItemOp: async (vault: string, _it: unknown, op: string, args: Record<string, unknown>) => {
+  runItemOp: async (vault: string, it: { title: string }, op: string, args: Record<string, unknown>) => {
     agenda.ops.push({ vault, op, args });
-    return { ok: true };
+    return { ok: true, undo: async () => (agenda.undos.push(op + ':' + it.title), true) };
   },
 }));
 
@@ -88,6 +89,7 @@ beforeEach(async () => {
   agenda.toggles.length = 0;
   agenda.ops.length = 0;
   agenda.moves.length = 0;
+  agenda.undos.length = 0;
   accounts.list = [acct(A, 'ana'), acct(B, 'bia')];
   books.list = [book('a', A, 'ana', 10), book('b', B, 'bia', 20)];
   books.homeOpen = true;
@@ -145,6 +147,42 @@ describe('Início', () => {
     expect(agenda.toggles).toEqual(['v-b:Pagar conta']);
     const today = [...target.querySelectorAll('[data-testid=home-today-item]')].map((e) => e.querySelector('.row-title')?.textContent);
     expect(today).toEqual(['Revisar plano']);
+  });
+
+  it('u undoes the last write (x, status); . repeats it on the cursor’s Hoje item', async () => {
+    // gS on Revisar plano (the picker answers `/`), then . on Pagar conta.
+    key('j');
+    expect(cursorText()).toContain('Revisar plano');
+    key('g');
+    key('S');
+    await until(() => agenda.ops.length === 1);
+    expect(agenda.ops[0]).toMatchObject({ op: 'task.setStatus', args: { symbol: '/' } });
+    key('k');
+    expect(cursorText()).toContain('Pagar conta');
+    key('.');
+    await until(() => agenda.ops.length === 2);
+    expect(agenda.ops[1]).toMatchObject({ vault: 'v-b', op: 'card.setStatus', args: { symbol: '/' } });
+    key('u');
+    await until(() => agenda.undos.length === 1);
+    expect(agenda.undos).toEqual(['card.setStatus:Pagar conta']);
+    key('u');
+    await until(() => agenda.undos.length === 2);
+    expect(agenda.undos[1]).toBe('task.setStatus:Revisar plano');
+    // Nothing left: a quiet warning, no call.
+    key('u');
+    await settle();
+    expect(agenda.undos).toHaveLength(2);
+    // x then . concludes the next row too; u reopens the last one.
+    key('x');
+    await settle();
+    expect(agenda.toggles).toEqual(['v-b:Pagar conta']);
+    expect(cursorText()).toContain('Revisar plano');
+    key('.');
+    await settle();
+    expect(agenda.toggles).toEqual(['v-b:Pagar conta', 'v-a:Revisar plano']);
+    key('u');
+    await until(() => agenda.undos.length === 3);
+    expect(agenda.undos[2]).toBe('toggle:Revisar plano');
   });
 
   it('gb jumps to Livros; g2 opens the second book', () => {

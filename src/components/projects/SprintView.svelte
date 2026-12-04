@@ -85,7 +85,7 @@
         if (!nextPath) throw new ProjectOpError('invalid_args', 'Escolha o próximo sprint.');
         args.next = nextPath;
       } else args.backlog = (store.dir ? store.dir + '/' : '') + 'backlog.md';
-      const r = await closeSprint(store.vaultID, args);
+      const r = await closeSprint(store.vaultID, args, (cs) => store.wrote(cs));
       onflash(r.already_closed ? 'Este sprint já estava fechado.' : `Sprint fechado · ${r.carried} cart${r.carried === 1 ? 'ão levado' : 'ões levados'} para ${carry === 'next' ? sprintName(r.to) : 'o backlog'}.`);
       closing = false;
       await store.changed();

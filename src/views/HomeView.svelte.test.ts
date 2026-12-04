@@ -81,6 +81,13 @@ async function until(f: () => boolean, ms = 2000): Promise<void> {
 }
 const cursorText = () => target.querySelector('.cursor')?.textContent ?? '';
 
+// jsdom has no Web Animations API; Svelte transitions call element.animate.
+if (typeof Element !== 'undefined' && !('animate' in Element.prototype)) {
+  (Element.prototype as unknown as { animate: () => unknown }).animate = () => ({
+    cancel() {}, finish() {}, onfinish: null, currentTime: 0, effect: null, play() {}, pause() {},
+  });
+}
+
 beforeEach(async () => {
   localStorage.clear();
   clearTodayCache();

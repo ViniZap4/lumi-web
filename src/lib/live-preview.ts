@@ -29,8 +29,8 @@ import { EditorState, StateField, Facet, Range, type Extension, type Text, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
-import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskStatusesCtx } from './markdown.ts';
-import { parseCheckbox, statusDone } from './ops/status.ts';
+import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskStatusesCtx, withRenderTaskStatuses } from './markdown.ts';
+import { parseCheckbox, statusDone, type TaskStatus } from './ops/status.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { ambiguousTitle } from './link-ambiguous.ts';
 import { hydrateAttachments, isLocalFileRef } from './attachments/ref.ts';
@@ -95,6 +95,17 @@ export interface LiveTransclusion {
   copyHeading?(title: string, embed: boolean): void;
 }
 export const liveTransclusion = Facet.define<LiveTransclusion, LiveTransclusion | null>({ combine: (v) => v[0] ?? null });
+
+/** The task status registry of the note's book when it is not the open
+ *  book (a cross-book pane, SPEC-PARTE2 §3.1). Absent: the open book's
+ *  registry (task-status-current) drives the glyphs and toggles. */
+export const liveTaskStatuses = Facet.define<() => readonly TaskStatus[] | null, (() => readonly TaskStatus[] | null) | null>({ combine: (v) => v[0] ?? null });
+
+/** Runs `fn` with the editor's book's status registry on screen. */
+function withLiveStatuses<T>(state: EditorState, fn: () => T): T {
+  const get = state.facet(liveTaskStatuses);
+  return get ? withRenderTaskStatuses(get(), fn) : fn();
+}
 
 /** Image source safe to show. Remote (http/https) sources are returned
  *  too, but the widget shows them as click-to-load (CSP img-src is
@@ -548,7 +559,7 @@ function changeStatus(view: EditorView, pos: number, change: StatusChange): void
   const doc = view.state.doc;
   const run = (m: TasksModule | null) => {
     if (view.state.doc !== doc) return;
-    const ch = statusEditsFor(m, doc.toString(), pos, change);
+    const ch = withLiveStatuses(view.state, () => statusEditsFor(m, doc.toString(), pos, change));
     if (ch && (!Array.isArray(ch) || ch.length)) view.dispatch({ changes: ch, userEvent: 'input.toggle-task' });
   };
   if (tasksModule) run(tasksModule);
@@ -569,7 +580,7 @@ export async function pickStatusAt(view: EditorView, pos: number, x: number, y: 
   const cb = parseCheckbox(view.state.doc.sliceString(pos, Math.min(view.state.doc.length, pos + 8)), 0);
   if (!cb || view.state.readOnly) return;
   const { openStatusPicker } = await import('./status-picker.ts');
-  const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: { symbol: cb.symbol, modifier: cb.modifier }, returnFocus: view.contentDOM });
+  const change = await openStatusPicker({ x, y, set: withLiveStatuses(view.state, renderTaskStatuses), current: { symbol: cb.symbol, modifier: cb.modifier }, returnFocus: view.contentDOM });
   if (change) changeStatus(view, pos, change);
 }
 
@@ -577,7 +588,7 @@ class CheckboxWidget extends WidgetType {
   constructor(readonly checked: boolean, readonly status?: string, readonly mod?: string) { super(); }
   eq(o: CheckboxWidget) { return o.checked === this.checked && o.status === this.status && o.mod === this.mod; }
   toDOM(view: EditorView): HTMLElement {
-    const st = this.status !== undefined ? renderTaskStatuses().of(this.status) : null;
+    const st = this.status !== undefined ? withLiveStatuses(view.state, renderTaskStatuses).of(this.status) : null;
     const plainSym = this.status === undefined || this.status === ' ' || this.status === 'x' || this.status === 'X';
     const nonTask = st?.type === 'NON_TASK';
     const box: HTMLElement = nonTask ? document.createElement('span') : document.createElement('input');
@@ -1291,9 +1302,9 @@ export function stepLayerTr(kind: LayerKind, value: Layer, tr: Transaction, forc
 const blockLayerField = StateField.define<Layer>({
   create(state) {
     const active = activeLines(state);
-    return freshLayer(blockKind, state, active, linesKey(active));
+    return withLiveStatuses(state, () => freshLayer(blockKind, state, active, linesKey(active)));
   },
-  update: (value, tr) => stepLayerTr(blockKind, value, tr),
+  update: (value, tr) => withLiveStatuses(tr.state, () => stepLayerTr(blockKind, value, tr)),
   provide: (f) => EditorView.decorations.from(f, (v) => v.decos),
 });
 
@@ -1310,12 +1321,12 @@ const inlineLayer = ViewPlugin.fromClass(
     constructor(view: EditorView) {
       this.kind = inlineKind(view);
       const active = activeLines(view.state);
-      this.layer = freshLayer(this.kind, view.state, active, linesKey(active));
+      this.layer = withLiveStatuses(view.state, () => freshLayer(this.kind, view.state, active, linesKey(active)));
     }
     update(u: ViewUpdate) {
       // A new viewport rebuilds it whole (O(viewport)); edits inside the
       // same viewport only touch their lines.
-      this.layer = stepLayer(this.kind, this.layer, u, u.viewportChanged);
+      this.layer = withLiveStatuses(u.state, () => stepLayer(this.kind, this.layer, u, u.viewportChanged));
     }
     get decos() { return this.layer.decos; }
   },

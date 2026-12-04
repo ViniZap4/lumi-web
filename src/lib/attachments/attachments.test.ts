@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { FileStore, fileErrorText, withSuffix, safeFileName, pastedName, nameFor, type FilesApi } from './store.ts';
 import { hydrateFiles, fileLabel } from './hydrate.ts';
-import { filesChanged, setFileHost, isLocalFileRef } from './host.ts';
+import { filesChanged, setFileHost, isLocalFileRef, vaultForElement } from './host.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { createClient, type BookFile } from '../api.ts';
 import { filePathURL, putFileWith } from './files-api.ts';
@@ -191,6 +191,30 @@ describe('rendering: parked sources and the hydrate pass', () => {
     const root = render('![[foto.png]]');
     await hydrateFiles(root, { store: new FileStore(api, urls()), vaultID: 'v' });
     expect(root.querySelector('.md-file-missing-why')?.textContent).toBe('offline');
+    root.remove();
+  });
+  it('a cross-book pane resolves its files in its own book, the rest in the open book', async () => {
+    setFileHost({ vaultID: () => 'open', notePath: () => '' });
+    const asked: string[] = [];
+    const api = fakeApi([f('foto.png')]);
+    const list = api.listFiles;
+    api.listFiles = (async (v: string) => {
+      asked.push(v);
+      return list(v);
+    }) as typeof api.listFiles;
+    const pane = document.createElement('section');
+    pane.dataset.lumiVault = 'other';
+    pane.dataset.notePath = 'n.md';
+    pane.innerHTML = renderMarkdown('![[foto.png]]');
+    const home = document.createElement('div');
+    home.innerHTML = renderMarkdown('![[foto.png]]');
+    const root = document.createElement('div');
+    root.append(home, pane);
+    document.body.appendChild(root);
+    await hydrateFiles(root, { store: new FileStore(api, urls()) });
+    expect(asked.sort()).toEqual(['open', 'other']);
+    expect(vaultForElement(pane.querySelector('img'))).toBe('other');
+    expect(vaultForElement(home.querySelector('img'))).toBe('open');
     root.remove();
   });
   it('labels decode', () => {

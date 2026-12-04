@@ -153,10 +153,13 @@
       {@render primaryContent()}
     </div>
   {:else if l.app && vaults.selectedID && AppPane.current}
+    <!-- The calendar / agenda of a cross-book leaf is its book's (§3.1). -->
+    {#key l.vault ?? ''}
     <AppPane.current
       bind:this={pn.refs[l.id]}
       app={l.app}
-      vaultID={vaults.selectedID}
+      vaultID={pn.isForeignVault(l.vault) ? l.vault! : vaults.selectedID}
+      bookName={pn.isForeignVault(l.vault) ? (books.bookForVault(l.vault!)?.name ?? 'outro livro') : null}
       leaf={l.id}
       active={pn.activeLeafId === l.id}
       framed
@@ -165,6 +168,7 @@
       onzoom={() => pn.toggleZoom(l.id)}
       onclosepane={() => pn.closeLeaf(l.id)}
     />
+    {/key}
   {:else if vaults.selectedID && NotePane.current}
     <!-- A cross-book pane (§3.1) remounts when its book changes: its
          note list, transclusion host and sessions belong to that book. -->

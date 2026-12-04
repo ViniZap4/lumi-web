@@ -9,6 +9,9 @@
   // the view mode (mês / semana / dia) is remembered per device.
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { notes } from '../lib/notes.svelte.ts';
+  import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
+  import { setPaneNotes } from '../lib/pane-notes.ts';
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import { loadNote } from '../lib/note-content.ts';
@@ -38,10 +41,20 @@
     zoomed?: boolean;
     onzoom?: () => void;
     onclosepane?: () => void;
+    /** A cross-book pane (SPEC-PARTE2 §3.1): the name of its book, shown
+     *  as a chip in the header. null = the open book. */
+    bookName?: string | null;
   }
-  const { app, vaultID, leaf, active, framed = false, onfocus, zoomed = false, onzoom, onclosepane }: Props = $props();
+  const { app, vaultID, leaf, active, framed = false, onfocus, zoomed = false, onzoom, onclosepane, bookName = null }: Props = $props();
   const ws = useWorkspace();
   const readOnly = $derived(books.isReadOnly(vaultID));
+
+  // The pane's book (a cross-book leaf shows ITS calendar / agenda; the
+  // shell keys this component by book, so the vault never changes here).
+  const crossBook = untrack(() => vaultID !== notes.vaultID);
+  const bookNotes = (): readonly import('../lib/types.ts').NoteSummary[] => foreignNotes.list(vaultID);
+  setPaneNotes(bookNotes);
+  if (crossBook) void taskStatuses.load(untrack(() => vaultID));
 
   let root = $state<HTMLElement | null>(null);
 
@@ -66,7 +79,7 @@
     toasts.push(text, tone);
   }
   function open(id: string, split: boolean): void {
-    ws.openIn(id, split ? 'vsplit' : 'current', leaf);
+    ws.openIn(id, split ? 'vsplit' : 'current', leaf, crossBook ? { vault: vaultID } : {});
   }
   function switchApp(a: PaneApp): void {
     ws.panes.setLeafApp(leaf, a);
@@ -113,7 +126,7 @@
   let t: ReturnType<typeof setTimeout> | null = null;
   let seen = false;
   $effect(() => {
-    void notes.list.map((n) => n.updated_at).join('|');
+    void bookNotes().map((n) => n.updated_at).join('|');
     if (!untrack(() => seen)) {
       seen = true;
       return;
@@ -175,7 +188,7 @@
     if (app !== 'calendar') return;
     for (const it of cal.items) {
       if (it.kind !== 'note' || !it.time || !it.date) continue;
-      const id = it.note_id ?? notes.list.find((n) => n.path === it.note)?.id;
+      const id = it.note_id ?? bookNotes().find((n) => n.path === it.note)?.id;
       if (!id || endAsked.has(id + it.date)) continue;
       endAsked.add(id + it.date);
       const day = it.date;
@@ -215,7 +228,7 @@
     if (app !== 'calendar' || mode !== 'day') return;
     const d = anchor;
     const it = cal.items.find((i) => i.kind === 'daily' && i.date === d);
-    const id = it?.note_id ?? (it ? notes.list.find((n) => n.path === it.note)?.id : null);
+    const id = it?.note_id ?? (it ? bookNotes().find((n) => n.path === it.note)?.id : null);
     dailyBody = null;
     if (!id) return;
     let live = true;
@@ -280,6 +293,12 @@
   }
   function openItem(it: CalItem, split: boolean): void {
     const v = vaultOf(it);
+    if (v !== vaultID && v === notes.vaultID) {
+      // The open book's item seen from a cross-book calendar: it opens
+      // here (or beside) as an ordinary pane of the open book.
+      if (it.note_id) ws.openIn(it.note_id, split ? 'vsplit' : 'current', leaf, { vault: v });
+      return;
+    }
     if (v !== vaultID) {
       const b = books.bookForVault(v);
       if (!b || !it.note_id) return flash('Esse livro não está mais neste aparelho.', 'warn');
@@ -290,7 +309,7 @@
       books.setActive(b.id);
       return;
     }
-    const id = it.note_id ?? notes.list.find((n) => n.path === it.note)?.id;
+    const id = it.note_id ?? bookNotes().find((n) => n.path === it.note)?.id;
     if (id) open(id, split);
   }
 
@@ -369,6 +388,12 @@
     <span class="ap-spacer"></span>
     {#if cal.loading && app === 'calendar'}<span class="ap-sync" aria-label="carregando"></span>{/if}
     <button type="button" class="ui-btn ghost sm" onclick={() => void day(todayLocal())} disabled={readOnly} title="Nota de hoje (Space d h)">Hoje</button>
+    {#if bookName}
+      <span class="ap-book" data-testid="pane-book-chip" title="Livro {bookName} (outro livro)">
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <span class="ap-book-name">{bookName}</span>
+      </span>
+    {/if}
     {#if framed}
       {#if zoomed}<span class="zoom-badge">zoomed</span>{/if}
       {#if onzoom}<button class="ui-btn ghost sm icon" type="button" onclick={onzoom} aria-pressed={zoomed} aria-label={zoomed ? 'Unzoom pane' : 'Zoom pane'} title="Zoom (⌃w z)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
@@ -437,7 +462,7 @@
           actions={[
             { id: 'open', label: 'Abrir', keys: '⏎', disabled: !it.note_id, run: () => openItem(it, false) },
             { id: 'split', label: 'Abrir ao lado', keys: 'o', disabled: !it.note_id, run: () => openItem(it, true) },
-            ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, notes.list), run: () => { const id = linkedNoteID(it, notes.list); if (id) open(id, false); } }] : []),
+            ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, bookNotes()), run: () => { const id = linkedNoteID(it, bookNotes()); if (id) open(id, false); } }] : []),
             { id: 'tomorrow', label: 'Remarcar para amanhã', keys: '>', disabled: readOnly || it.kind === 'daily', run: () => void move(it, addDays(it.date ?? cal.today, 1), it.time) },
             { id: 'done', label: it.done ? 'Reabrir' : 'Concluir', keys: 'x', disabled: readOnly || !(it.kind === 'task' || it.kind === 'card' || it.kind === 'note'), run: () => void toggle(it) },
             { id: 'promote', label: 'Transformar em nota', disabled: readOnly || !((it.kind === 'task' || it.kind === 'card') && it.addr), run: () => void promote(it) },
@@ -477,6 +502,22 @@
   .chip-sel { font: inherit; font-size: var(--text-xs); color: var(--ink-2); background: transparent; border: 1px solid var(--hairline); border-radius: 999px; padding: 2px 8px; }
   .ap-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; position: relative; }
   .ap-err { color: var(--color-warning); font-size: var(--text-sm); margin: var(--sp-2) var(--sp-4) 0; }
+  .ap-book {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 14em;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--ink-2);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ap-book-name { overflow: hidden; text-overflow: ellipsis; }
   .zoom-badge { font-size: 10px; color: var(--accent-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.06em; }
   .ap-help {
     position: absolute; right: var(--sp-3); top: var(--sp-3); z-index: 30;

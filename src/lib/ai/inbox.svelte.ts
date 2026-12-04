@@ -17,7 +17,7 @@ import type { AIChangesetEvent, AIConfirmEvent } from '../feed.ts';
 import { ApiError } from '../types.ts';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
-import { notes } from '../notes.svelte.ts';
+import { foreignNotes } from '../foreign-notes.svelte.ts';
 import { vaults } from '../vaults.svelte.ts';
 import { toasts, type ToastAction } from '../toasts.svelte.ts';
 import { undoChangeset, UNDO_TOAST_MS } from '../headless-undo.ts';
@@ -69,7 +69,8 @@ export const MAX_ACTIVITY = 30;
 const defaultDeps: InboxDeps = {
   client: (k) => (accounts.get(k) ? accounts.client(k) : null),
   userID: (k) => accounts.get(k)?.user_id ?? null,
-  noteTitle: (v, id) => (notes.vaultID === v ? notes.list.find((n) => n.id === id)?.title : undefined) || id,
+  // The open book's list, or a cross-book pane's (SPEC-PARTE2 §3.1).
+  noteTitle: (v, id) => foreignNotes.list(v).find((n) => n.id === id)?.title || id,
   bookName: (v) => books.bookForVault(v)?.name ?? vaults.list.find((x) => x.id === v)?.name ?? 'livro',
   toast: (text, ms, action) => void toasts.push(text, 'info', ms, action),
   undo: (v, id) => undoChangeset(v, id),

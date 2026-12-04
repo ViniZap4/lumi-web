@@ -16,8 +16,8 @@
 
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
-import { parseCheckbox, statusDone, type StatusSet } from './ops/status.ts';
-import { renderTaskStatuses, renderTaskStatusesKey } from './task-status-current.ts';
+import { parseCheckbox, statusDone, type StatusSet, type TaskStatus } from './ops/status.ts';
+import { renderTaskStatuses, renderTaskStatusesKey, withRenderTaskStatuses } from './task-status-current.ts';
 import { isLocalFileRef } from './attachments/ref.ts';
 import { faviconHost } from './favicons.ts';
 import { isMermaidLang, mermaidKind } from './mermaid-detect.ts';
@@ -247,7 +247,7 @@ const TASK_PREFIX = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[/;
 // The book's status registry (SPEC-PROJECTS §2.1) the renderer and the
 // task helpers read: set by the open book (lib/task-statuses.svelte.ts).
 // Part of every block cache key, so a registry change re-renders.
-export { setRenderTaskStatuses, renderTaskStatuses, renderTaskStatusesCtx } from './task-status-current.ts';
+export { setRenderTaskStatuses, renderTaskStatuses, renderTaskStatusesCtx, withRenderTaskStatuses } from './task-status-current.ts';
 
 /** A task marker in the source: the status character's offset, the
  *  status and the modifier (`[x!]` → x, !). */
@@ -717,6 +717,9 @@ export interface RenderOptions {
   /** Per-document state for a view that keeps re-rendering one note
    *  (see DocRenderCache). Without it, blocks go through a shared LRU. */
   cache?: DocRenderCache;
+  /** The task status registry to render with (a cross-book pane's book,
+   *  SPEC-PARTE2 §3.1). Absent: the open book's (task-status-current). */
+  taskStatuses?: readonly TaskStatus[] | null;
 }
 
 export interface MdBlock {
@@ -906,6 +909,10 @@ function countNL(s: string): number {
  */
 export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   if (!src) return [];
+  if (opts.taskStatuses !== undefined) {
+    const { taskStatuses, ...rest } = opts;
+    return withRenderTaskStatuses(taskStatuses, () => renderBlocks(src, rest));
+  }
   const text = src.replace(/\r\n?/g, '\n');
   const fn = scanFootnotes(text);
   footnoteOrder = fn.order;

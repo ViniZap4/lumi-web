@@ -10,6 +10,7 @@
 import * as api from './api.ts';
 import { isNetworkError } from './api.ts';
 import { notes } from './notes.svelte.ts';
+import { foreignNotes } from './foreign-notes.svelte.ts';
 import { ApiError, type NoteContent } from './types.ts';
 
 export interface LoadedNote {
@@ -22,7 +23,9 @@ const CAP = 40;
 const cache = new Map<string, LoadedNote>();
 
 function cacheKey(vaultID: string, noteID: string): string {
-  const meta = notes.vaultID === vaultID ? notes.list.find((n) => n.id === noteID) : undefined;
+  // The open book's list, or a cross-book pane's (SPEC-PARTE2 §3.1):
+  // a remote change there misses the cache too.
+  const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
   return `${vaultID}\u0000${noteID}\u0000${meta?.updated_at ?? ''}`;
 }
 
@@ -57,7 +60,7 @@ export async function loadNote(vaultID: string, noteID: string, signal?: AbortSi
     if (isNetworkError(e)) {
       const text = await notes.offlineHooks?.replicaText(vaultID, noteID).catch(() => null);
       if (text != null) {
-        const meta = notes.list.find((n) => n.id === noteID);
+        const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
         return { content: { id: noteID, vault_id: vaultID, path: meta?.path ?? `${noteID}.md`, frontmatter: {}, body: text }, stale: true };
       }
       throw new Error('Offline — no local copy of this note on this device.');

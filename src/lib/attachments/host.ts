@@ -27,6 +27,14 @@ export function fileHost(): FileHost | null {
   return host;
 }
 
+/** The book whose files an element resolves against: the nearest
+ *  `[data-lumi-vault]` ancestor (a cross-book pane or its hover card,
+ *  SPEC-PARTE2 §3.1), else the open book. */
+export function vaultForElement(el: Element | null | undefined): string | null {
+  const own = el?.closest?.<HTMLElement>('[data-lumi-vault]')?.dataset.lumiVault;
+  return own || (host?.vaultID() ?? null);
+}
+
 const stalePaths = new Map<string, Set<string>>();
 
 /** The book's files changed (`/changes` file entries, an upload): the
@@ -39,9 +47,9 @@ export function filesChanged(vaultID: string, paths: readonly string[] = []): vo
     const set = stalePaths.get(vaultID) ?? new Set<string>();
     for (const p of paths) set.add(p.normalize('NFC'));
     stalePaths.set(vaultID, set);
-    if (typeof document !== 'undefined' && host?.vaultID() === vaultID) {
+    if (typeof document !== 'undefined') {
       for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-lumi-path][data-lumi-state="ok"]'))) {
-        if (set.has((el.dataset.lumiPath ?? '').normalize('NFC'))) delete el.dataset.lumiState;
+        if (set.has((el.dataset.lumiPath ?? '').normalize('NFC')) && vaultForElement(el) === vaultID) delete el.dataset.lumiState;
       }
     }
   }

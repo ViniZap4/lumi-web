@@ -17,6 +17,7 @@
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
+  import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
   import { getNoteContent, ops as runOps } from '../lib/api.ts';
   import { ApiError } from '../lib/types.ts';
   import { normalizePath } from '../lib/notetree.ts';
@@ -50,11 +51,15 @@
   }
   let { vaultID, noteID, kind, body, title = '', readonly = false, onsource, onopenfile, onlink, acquireSession, releaseSession, paneControls, onopennote }: Props = $props();
 
+  // The note's book's list: the open book's, or a cross-book pane's
+  // (SPEC-PARTE2 §3.1) — boards, canvases and links resolve there.
+  const bookList = $derived(foreignNotes.list(vaultID));
+
   // ---- project boards (projects v2 §2) -------------------------------------
-  const boardPath = $derived(notes.list.find((x) => x.id === noteID)?.path ?? '');
+  const boardPath = $derived(bookList.find((x) => x.id === noteID)?.path ?? '');
   const projKey = $derived.by(() => {
     if (kind !== 'kanban' || !boardPath) return '';
-    const pi = projectOfBoard(boardPath, notes.list);
+    const pi = projectOfBoard(boardPath, bookList);
     return pi ? `${pi.kind}\u0001${pi.project}\u0001${boardPath}` : '';
   });
   let project = $state<import('../lib/projects/board-project.svelte.ts').ProjectBoardModel | null>(null);
@@ -82,21 +87,21 @@
   // Any note of the book changed (an issue's frontmatter, a collaborator): re-read.
   let projTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
-    void notes.list.map((n) => n.updated_at).join('|');
+    void bookList.map((n) => n.updated_at).join('|');
     const pm = untrack(() => project);
     if (!pm) return;
     if (projTimer) clearTimeout(projTimer);
     projTimer = setTimeout(() => void pm.load(), 500);
   });
   function openIssue(path: string, split: boolean, from?: HTMLElement | null): void {
-    const id = notes.list.find((x) => x.path === path)?.id;
+    const id = bookList.find((x) => x.path === path)?.id;
     if (!id) return;
     if (onopennote) onopennote(id, split, from);
     else onopenfile?.(path, { split });
   }
   function openProject(): void {
     const p = project?.projectPath;
-    const id = p ? notes.list.find((x) => x.path === p)?.id : null;
+    const id = p ? bookList.find((x) => x.path === p)?.id : null;
     if (id && onopennote) onopennote(id, false);
     else if (p) onopenfile?.(p, { split: false });
   }
@@ -228,13 +233,12 @@
 
   // Canvas: notes for the picker and file previews.
   const noteRefs = $derived<CanvasNoteRef[]>(
-    notes.vaultID === vaultID ? notes.list.filter((n) => !/\.canvas$/i.test(n.path)).map((n) => ({ path: normalizePath(n.path || n.id + '.md'), title: n.title })) : [],
+    bookList.filter((n) => !/\.canvas$/i.test(n.path)).map((n) => ({ path: normalizePath(n.path || n.id + '.md'), title: n.title })),
   );
   function findByPath(path: string) {
-    if (notes.vaultID !== vaultID) return null;
     const want = normalizePath(path);
     const norm = (p: string) => normalizePath(p);
-    return notes.list.find((n) => norm(n.path) === want) ?? notes.list.find((n) => norm(n.path).toLowerCase() === want.toLowerCase()) ?? null;
+    return bookList.find((n) => norm(n.path) === want) ?? bookList.find((n) => norm(n.path).toLowerCase() === want.toLowerCase()) ?? null;
   }
   async function loadNote(path: string): Promise<string | null> {
     const n = findByPath(path);
@@ -288,7 +292,7 @@
   async function promoteCard(card: { lane: number; index: number; text: string }): Promise<string | null> {
     const { liveCardAddr } = await import('../lib/ops/board.ts');
     const addr = live ? liveCardAddr(live.read(), card.lane, card.index) : null;
-    const path = notes.list.find((x) => x.id === noteID)?.path;
+    const path = bookList.find((x) => x.id === noteID)?.path;
     if (!addr || !path) return 'O cartão mudou: tente de novo.';
     const { at: _at, ...wire } = addr;
     // Template choice (SPEC-TEMPLATES §4.6): "Padrão da pasta" = the rule.
@@ -306,16 +310,16 @@
 
   /** A link to note `id` written in this note (links contract §2). */
   function linkFor(id: string): string | null {
-    const to = notes.list.find((x) => x.id === id);
-    const self = notes.list.find((x) => x.id === noteID);
+    const to = bookList.find((x) => x.id === id);
+    const self = bookList.find((x) => x.id === noteID);
     if (!to || !self) return null;
-    return noteLink(editorSettings.value.linkFormat, notes.list, self.path, { path: to.path || to.id + '.md', title: to.title });
+    return noteLink(editorSettings.value.linkFormat, bookList, self.path, { path: to.path || to.id + '.md', title: to.title });
   }
 
   function openFile(path: string, opts: { split: boolean }): void {
     if (onopenfile) return onopenfile(path, opts);
     const n = findByPath(path.replace(/#.*$/, ''));
-    if (n) void notes.select(n.id);
+    if (n && notes.vaultID === vaultID) void notes.select(n.id);
   }
 </script>
 

@@ -10,7 +10,11 @@
   // router (⌘/Ctrl-click: split), header actions "abrir" / "abrir ao
   // lado". `K` focuses it: j/k scroll, d/u half a page, Enter opens,
   // Ctrl-w f (or v) vertical split, Ctrl-w F (or s) horizontal, Esc/q close.
-  import { tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { notes } from '../lib/notes.svelte.ts';
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
+  import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import { crossBookTranscludeHost } from '../lib/transclusion/cross-book-host.ts';
   import { loadNote, peekNote } from '../lib/note-content.ts';
   import { previewExcerpt, stripFrontmatter, type HoverTarget } from '../lib/hover-preview.ts';
   import { fragment } from '../lib/transclusion/fragment.ts';
@@ -50,6 +54,18 @@
   }
   let { target, vaultID, anchor, keyboard = false, onopen, onclose, onlink, onhold, onleave, element = $bindable(null), onconvert, onpick }: Props = $props();
 
+  // A link inside a cross-book pane (SPEC-PARTE2 §3.1): the card shows a
+  // note of that book — its transclusions, task statuses and files
+  // resolve there. The shell keys the card by book, so this is fixed.
+  const crossBook = untrack(() => !!vaultID && notes.vaultID !== null && vaultID !== notes.vaultID);
+  if (crossBook) {
+    const vid = untrack(() => vaultID);
+    void taskStatuses.load(vid);
+    const host = crossBookTranscludeHost(vid);
+    setTranscludeHost(host);
+    onDestroy(() => host.dispose());
+  }
+
   const W = 420;
   const H = 360;
   /** Lines rendered around a heading / block target before falling back to the bare fragment. */
@@ -67,7 +83,7 @@
   const note = $derived(target.kind === 'note' ? target.note : null);
   const ext = $derived(target.kind === 'external' ? urlCard(target.url) : null);
   const kind = $derived(note ? previewKindFor(note, content) : 'markdown');
-  const blocks = $derived(body != null && kind === 'markdown' ? renderBlocks(body) : []);
+  const blocks = $derived(body != null && kind === 'markdown' ? renderBlocks(body, crossBook ? { taskStatuses: taskStatuses.forRender(vaultID) } : {}) : []);
   /** Path breadcrumb: folders of the note, then the fragment. */
   const crumbs = $derived.by(() => {
     if (!note) return [] as string[];
@@ -244,7 +260,7 @@
       {:else if kind === 'kanban' && content}
         <KanbanMini text={content.body ?? ''} onopen={() => onopen('current')} />
       {:else if body != null}
-        <div class="lumi-prose compact hc-prose" data-prose={editorSettings.value.proseFont}>
+        <div class="lumi-prose compact hc-prose" data-prose={editorSettings.value.proseFont} data-note-path={note.path} data-lumi-vault={crossBook ? vaultID : undefined}>
           <MarkdownView {blocks} rise={false} self={note} {onlink} onrendered={revealFragment} />
         </div>
         {#if truncated}<div class="hc-more" aria-hidden="true">…</div>{/if}

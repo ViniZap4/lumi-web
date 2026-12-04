@@ -8,7 +8,7 @@
 // data: blob:). With no open book (the anonymous public reader), or
 // with "Mostrar ícones de sites nos links" off, the globe stays.
 
-import { fileHost } from './attachments/host.ts';
+import { vaultForElement } from './attachments/host.ts';
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -57,7 +57,8 @@ let loadMod: Promise<typeof import('./favicons-load.ts')> | null = null;
  *  book's server. No-op without a book or with the setting off. */
 export function hydrateFavicons(root: ParentNode): void {
   if (!enabled) return;
-  const vaultID = fileHost()?.vaultID() ?? null;
+  // The server of the book the links sit in (a cross-book pane's own).
+  const vaultID = vaultForElement(root instanceof Element ? root : null);
   if (!vaultID) return;
   const self = root instanceof Element && root.matches(FAV_PENDING);
   if (!self && !root.querySelector(FAV_PENDING)) return;

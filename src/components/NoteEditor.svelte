@@ -45,7 +45,8 @@
   let yArmed = false;
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler, liveTransclusion, tableGridUndo, wikiCandidates, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
+  import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
+  import type { TaskStatus } from '../lib/ops/status.ts';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { attachmentUploads } from '../lib/attachments/editor.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
@@ -99,9 +100,12 @@
     /** 1-based line for the cursor when the view mounts (e.g. the line
      *  of a canvas JSON error). */
     initialLine?: number | null;
+    /** The note's book's task status registry when it is not the open
+     *  book (a cross-book pane, SPEC-PARTE2 §3.1). */
+    taskStatuses?: () => readonly TaskStatus[] | null;
   };
 
-  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, onlinks, initialLine = null }: Props = $props();
+  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, onlinks, initialLine = null, taskStatuses }: Props = $props();
   const paneKeys = new PaneKeys();
 
   // The vimrc's `set` options override the device settings while vim
@@ -426,6 +430,7 @@
           );
         },
       }),
+      ...(taskStatuses ? [liveTaskStatuses.of(taskStatuses)] : []),
       wikiCandidates.of((target) => wikiDetail(notes?.() ?? [], target, notePath?.() ?? '').ambiguous?.length ?? 1),
       noteLinkHandler.of((href, ev, wiki = false) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).

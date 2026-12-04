@@ -17,7 +17,7 @@
   import { filesIn } from '../../lib/attachments/action.ts';
   import { faviconHost } from '../../lib/favicons.ts';
   import DateIcon from '../DateIcon.svelte';
-  import { fileHost } from '../../lib/attachments/host.ts';
+  import { vaultForElement } from '../../lib/attachments/host.ts';
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
@@ -583,7 +583,7 @@
   // ---- dropped files (attachments) → file nodes -------------------------------------
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
   function onFileDragOver(e: DragEvent): void {
-    if (!hasFiles(e) || !editable || !fileHost()?.vaultID()) return;
+    if (!hasFiles(e) || !editable || !vaultForElement(root)) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
   }
@@ -592,7 +592,8 @@
   function onFileDrop(e: DragEvent): void {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    const vaultID = fileHost()?.vaultID();
+    // Uploads go to the canvas's book (a cross-book pane's, §3.1).
+    const vaultID = vaultForElement(root);
     if (!editable || !vaultID) return flash(lockedMsg);
     const at = worldPoint(e);
     const files = Array.from(e.dataTransfer?.files ?? []);

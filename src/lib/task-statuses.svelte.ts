@@ -28,6 +28,12 @@ class TaskStatusRegistry {
     return statusSetOf(vaultID ? this.byVault[vaultID] : null);
   }
 
+  /** The registry to render `vaultID` with (null = the defaults):
+   *  renderBlocks' `taskStatuses` in a cross-book pane. Reactive. */
+  forRender(vaultID: string | null | undefined): readonly TaskStatus[] | null {
+    return (vaultID && this.byVault[vaultID]) || null;
+  }
+
   /** ctx.task_statuses for local planning (undefined = the defaults). */
   ctx(vaultID: string | null | undefined): TaskStatus[] | undefined {
     return (vaultID && this.byVault[vaultID]) || undefined;

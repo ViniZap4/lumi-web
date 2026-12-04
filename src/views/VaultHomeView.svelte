@@ -202,6 +202,9 @@
   {/if}
 
   {#if hv.current && vaults.selectedID && HoverCard.current}
+    <!-- Keyed by book: a card of a cross-book pane's link resolves its
+         transclusions and statuses in that book (SPEC-PARTE2 §3.1). -->
+    {#key hv.current.vault ?? ''}
     <HoverCard.current
       target={hv.current.target}
       vaultID={hv.current.vault ?? vaults.selectedID}
@@ -216,6 +219,7 @@
       onconvert={hv.current.src && !ws.readOnlyBook ? hv.convertFrom : undefined}
       onpick={hv.current.src && !ws.readOnlyBook ? hv.pickFrom : undefined}
     />
+    {/key}
   {/if}
 
   {#if ws.links.dialog && LinksDialog.current}

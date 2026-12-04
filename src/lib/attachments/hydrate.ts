@@ -6,7 +6,7 @@
 // already loaded or loading are skipped; missing chips keep their
 // `data-lumi-src`, so a later pass (files changed) retries them.
 
-import { fileHost } from './host.ts';
+import { fileHost, vaultForElement } from './host.ts';
 import { fileStore, type FileStore, FileError } from './store.ts';
 import { decodeTarget, linkTargetPath } from '../link-resolve.ts';
 
@@ -27,10 +27,10 @@ export function fileLabel(raw: string): string {
 export function hydrateFiles(root: ParentNode, deps: HydrateDeps = {}): Promise<void> {
   const els = Array.from(root.querySelectorAll<HTMLElement>(PENDING));
   if (!els.length) return Promise.resolve();
-  const host = fileHost();
-  const vaultID = deps.vaultID !== undefined ? deps.vaultID : (host?.vaultID() ?? null);
   const store = deps.store ?? fileStore();
-  return Promise.all(els.map((el) => one(el, store, vaultID, deps.notePath ?? null))).then(() => undefined);
+  // Each element in its own book: a cross-book pane's files come from
+  // that book (SPEC-PARTE2 §3.1), never the open one.
+  return Promise.all(els.map((el) => one(el, store, deps.vaultID !== undefined ? deps.vaultID : vaultForElement(el), deps.notePath ?? null))).then(() => undefined);
 }
 
 async function one(el: HTMLElement, store: FileStore, vaultID: string | null, notePath: string | null): Promise<void> {

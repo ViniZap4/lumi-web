@@ -7,6 +7,7 @@ import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { notes } from './notes.svelte.ts';
+import { foreignNotes } from './foreign-notes.svelte.ts';
 import { isAuthFailure, isNetworkError, createNoteWsTicket, getNoteSnapshot, getNoteStateVector, getNote, ops as opsCall } from './api.ts';
 import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
@@ -71,7 +72,9 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
       initial = null;
     }
   }
-  const meta = notes.vaultID === vaultID ? notes.list.find((n) => n.id === noteID) : undefined;
+  // The note's book's list (a cross-book pane's too, SPEC-PARTE2 §3.1):
+  // its crdt_epoch gates the replica's lineage.
+  const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
 
   // Full probe (lineage gate): /snapshot + metadata. Ack confirmation:
   // GET /state-vector only (falls back to /snapshot on older servers).
@@ -111,7 +114,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
             void offline.reloadConflicts();
             o.onConflict?.(c);
           },
-          title: () => (notes.vaultID === vaultID ? (notes.list.find((n) => n.id === noteID)?.title ?? null) : null),
+          title: () => foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? null,
         }
       : undefined,
   };

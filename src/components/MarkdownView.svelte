@@ -21,6 +21,7 @@
   import { ambiguousTitle } from '../lib/link-ambiguous.ts';
   import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
   import type { StatusChange } from '../lib/task-status-edit.ts';
+  import type { StatusSet } from '../lib/ops/status.ts';
 
   interface Props {
     blocks: readonly MdBlock[];
@@ -48,8 +49,11 @@
     /** The note rendered here (same-note `![[#h]]`, copy-link). Absent:
      *  the nearest `[data-note-path]` ancestor names it. */
     self?: TNote | null;
+    /** The status registry the blocks were rendered with (a cross-book
+     *  pane's book, SPEC-PARTE2 §3.1). Absent: the open book's. */
+    statusSet?: StatusSet | null;
   }
-  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null }: Props = $props();
+  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null, statusSet = null }: Props = $props();
 
   // ---- transclusion (SPEC-LFM 1.2 §3.16; lazy chunk) ----------------------
   const tx = getTranscludeHost();
@@ -296,7 +300,7 @@
     const fn = ontoggletask;
     if (!fn) return;
     const [{ openStatusPicker }, { renderTaskStatuses }] = await Promise.all([import('../lib/status-picker.ts'), import('../lib/markdown.ts')]);
-    const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: renderedMarkerState(box), returnFocus: box });
+    const change = await openStatusPicker({ x, y, set: statusSet ?? renderTaskStatuses(), current: renderedMarkerState(box), returnFocus: box });
     if (change) fn(Number(box.dataset.task), change);
   }
 

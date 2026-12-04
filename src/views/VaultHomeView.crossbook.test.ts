@@ -9,13 +9,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
+// v2 has its own task status registry: `[/]` is "Revisão" (eye icon)
+// there, the default "Em andamento" (half icon) in v1.
+const V2_STATUSES = [
+  { symbol: ' ', name: 'A fazer', type: 'TODO', next: 'x', icon: 'circle', tone: 'muted' },
+  { symbol: 'x', name: 'Feito', type: 'DONE', next: ' ', icon: 'check', tone: 'success' },
+  { symbol: '/', name: 'Revisão', type: 'IN_PROGRESS', next: 'x', icon: 'eye', tone: 'info' },
+];
 vi.mock('../lib/dates/settings-api.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/dates/settings-api.ts')>()),
-  getBookSettings: vi.fn(async () => ({})),
+  getBookSettings: vi.fn(async (_c: unknown, v: string) => (v === 'v2' ? { task_statuses: V2_STATUSES, task_statuses_custom: true } : {})),
 }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
-  return { ...actual, listNotes: vi.fn(), getNoteContent: vi.fn() };
+  return { ...actual, listNotes: vi.fn(), getNoteContent: vi.fn(), ops: vi.fn() };
 });
 
 import VaultHomeView from './VaultHomeView.svelte';
@@ -29,10 +36,20 @@ import { toasts } from '../lib/toasts.svelte.ts';
 import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
 import { LAST_NOTE_KEY } from '../lib/book-home.ts';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
+import { taskStatuses } from '../lib/task-statuses.svelte.ts';
+import { todayLocal } from '../lib/dates/when.ts';
 import type { NoteSummary } from '../lib/types.ts';
 
 const proto = Element.prototype as unknown as Record<string, unknown>;
 proto.getAnimations ??= () => [];
+// jsdom has no CSS.escape (the calendar scrolls its selection into view).
+const g = globalThis as unknown as { CSS?: { escape?: (s: string) => string } };
+g.CSS ??= {};
+g.CSS.escape ??= (v: string) => v.replace(/[^a-zA-Z0-9_-]/g, (c) => '\\' + c);
+// jsdom has no Web Animations: transitions get a finished stub.
+proto.animate ??= function () {
+  return { finished: Promise.resolve(), cancel() {}, finish() {}, play() {}, pause() {}, onfinish: null, oncancel: null, playState: 'finished' };
+};
 
 const note = (vault: string, id: string, path: string, title = id): NoteSummary => ({
   id, vault_id: vault, path, title, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
@@ -45,9 +62,9 @@ const LISTS: Record<string, NoteSummary[]> = {
   v2: [note('v2', 'far', 'far.md', 'Far'), note('v2', 'sib', 'two.md', 'Sibling')],
 };
 const BODIES: Record<string, string> = {
-  'v1/one': '# One\n\nhome',
+  'v1/one': '# One\n\nhome\n\n- [/] fazendo',
   'v1/two': '# Two\n\nhome two',
-  'v2/far': '# Far\n\nsee [the sibling](two.md)',
+  'v2/far': '# Far\n\nsee [the sibling](two.md)\n\n- [/] revisar',
   'v2/sib': '# Sibling\n\nother book',
 };
 
@@ -96,6 +113,15 @@ beforeEach(async () => {
     { server_url: 'https://lumi.work.com', username: 'ana', user_id: 'u1', display_name: 'Ana', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false },
     'tk',
   );
+  // agenda.read per book: one task of today in each.
+  vi.mocked(api.ops).mockImplementation(async (v: string, actions: Array<{ op: string }>) => {
+    if (actions[0]?.op !== 'agenda.read') return { results: [{ ok: false }] } as never;
+    const today = todayLocal();
+    const items = v === 'v2'
+      ? [{ kind: 'task', note: 'far.md', note_id: 'far', order: 0, title: 'Tarefa do trabalho', date: today, done: false, addr: { h: 'x', n: 0 } }]
+      : [{ kind: 'task', note: 'two.md', note_id: 'two', order: 0, title: 'Tarefa de casa', date: today, done: false, addr: { h: 'y', n: 0 } }];
+    return { results: [{ ok: true, result: { items, today } }] } as never;
+  });
   books.addCreated({ id: 'v1', name: 'Casa', slug: 'casa', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
   books.addCreated({ id: 'v2', name: 'Trabalho', slug: 'trabalho', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
   books.setActive(books.bookForVault('v1')!.id);
@@ -118,6 +144,9 @@ afterEach(async () => {
   uiState.pendingDates = null;
   books.homeOpen = false;
   editorSettings.update({ onBookOpen: 'root' });
+  taskStatuses.byVault = {};
+  taskStatuses.custom = {};
+  taskStatuses.activate(null);
 });
 
 async function openBeside(): Promise<void> {
@@ -170,5 +199,52 @@ describe('cross-book panes (SPEC-PARTE2 §3.1)', () => {
     await press('o');
     await waitFor(() => books.active?.vault_id === 'v2', 'other book active');
     await waitFor(() => vaults.selectedID === 'v2' && notes.selectedID === 'far', 'far open in its book');
+  });
+
+  it('task statuses in the pane use its book’s registry; the open book keeps its own', async () => {
+    await openBeside();
+    const paneBox = await waitFor(() => panes()[0].querySelector<HTMLElement>('.md-body .md-st'), 'pane status');
+    await waitFor(() => panes()[0].querySelector('.md-body .md-st')?.classList.contains('md-st-i-eye'), 'v2 registry');
+    expect(paneBox).toBeTruthy();
+    const primary = await waitFor(() => target.querySelector<HTMLElement>('[data-testid="primary-pane"] .md-st'), 'primary status');
+    expect(primary.classList.contains('md-st-i-half')).toBe(true);
+    expect(primary.classList.contains('md-st-i-eye')).toBe(false);
+    // The pane marks its book: files and favicons resolve there.
+    expect(panes()[0].dataset.lumiVault).toBe('v2');
+  });
+
+  it('the calendar opened in a cross-book pane shows that book', async () => {
+    try { localStorage.setItem('lumi.calendar.mode', 'day'); localStorage.setItem('lumi.calendar.allBooks', '0'); } catch { /* none */ }
+    await openBeside();
+    uiState.pendingDates = { vault: 'v1', what: 'calendar' };
+    const app = await waitFor(() => target.querySelector<HTMLElement>('[data-testid="app-pane"][data-leaf]'), 'calendar in the pane');
+    await waitFor(() => app.textContent?.includes('Tarefa do trabalho'), 'v2 agenda');
+    expect(app.textContent).not.toContain('Tarefa de casa');
+    expect(app.querySelector('[data-testid="pane-book-chip"]')?.textContent?.trim()).toBe('Trabalho');
+    const reads = vi.mocked(api.ops).mock.calls.filter((c) => (c[1] as Array<{ op: string }>)[0]?.op === 'agenda.read').map((c) => c[0]);
+    expect(reads).toContain('v2');
+    expect(vaults.selectedID).toBe('v1');
+  });
+
+  it('calendar `o` on another book’s item (Todos os livros) opens a cross-book pane beside it', async () => {
+    try { localStorage.setItem('lumi.calendar.mode', 'day'); localStorage.setItem('lumi.calendar.allBooks', '1'); } catch { /* none */ }
+    uiState.pendingNote = { vault: 'v1', note: 'one' };
+    cmp = mount(VaultHomeView, { target });
+    await waitFor(() => notes.selectedID === 'one', 'one open');
+    uiState.pendingDates = { vault: 'v1', what: 'calendar' };
+    const cal = await waitFor(() => target.querySelector<HTMLElement>('[data-testid="calendar-view"]'), 'calendar');
+    await waitFor(() => cal.textContent?.includes('Tarefa do trabalho') && cal.textContent?.includes('Tarefa de casa'), 'both books');
+    cal.focus();
+    // Walk the items until the other book's is selected, then `o`.
+    for (let i = 0; i < 4; i++) {
+      cal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      await settle();
+      if (cal.querySelector('[aria-selected="true"], .sel, [data-sel="true"]')?.textContent?.includes('Tarefa do trabalho')) break;
+    }
+    cal.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', bubbles: true, cancelable: true }));
+    await waitFor(() => panes().length === 1 && paneName() === 'Far', 'cross-book pane beside');
+    expect(chip()).toBe('Trabalho');
+    expect(vaults.selectedID).toBe('v1');
+    expect(books.active?.vault_id).toBe('v1');
   });
 });

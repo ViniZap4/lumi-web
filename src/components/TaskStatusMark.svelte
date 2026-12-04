@@ -5,13 +5,16 @@
   // carry `status` only for non-GFM markers). The icon rules load on
   // first use (lib/task-status-icons.ts).
   import { renderTaskStatuses } from '../lib/task-status-current.ts';
+  import type { StatusSet } from '../lib/ops/status.ts';
 
   interface Props {
     status?: { symbol: string; type: string; modifier?: string } | null;
+    /** The item's book's registry (absent: the open book's). */
+    set?: StatusSet | null;
   }
-  const { status = null }: Props = $props();
+  const { status = null, set = null }: Props = $props();
 
-  const st = $derived(status ? renderTaskStatuses().of(status.symbol) : null);
+  const st = $derived(status ? (set ?? renderTaskStatuses()).of(status.symbol) : null);
   const token = (t: string | undefined, d: string) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : d);
   const plain = $derived(!status || ((status.symbol === ' ' || status.symbol === 'x' || status.symbol === 'X') && !status.modifier));
   const MOD: Record<string, string> = { '!': 'importante', '?': 'dúvida', '*': 'destaque' };

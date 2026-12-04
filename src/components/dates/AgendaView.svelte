@@ -11,7 +11,8 @@
   // (… Transformar em nota: task.promote / card.promote, SPEC-TEMPLATES).
   import TaskStatusMark from '../TaskStatusMark.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { notes } from '../../lib/notes.svelte.ts';
+  import { usePaneNotes } from '../../lib/pane-notes.ts';
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { AgendaStore, defaultWindow, linkedNoteID, rescheduleItem, toggleItem, type AgendaItem } from '../../lib/dates/agenda.svelte.ts';
   import { VerbHistory } from '../../lib/verb-history.ts';
   import { SECTIONS, dayLabel, sectionDate, sectionOf, type SectionId } from '../../lib/dates/when.ts';
@@ -28,6 +29,10 @@
     onflash: (text: string, tone?: 'info' | 'warn' | 'error') => void;
   }
   const { vaultID, readOnly = false, onopen, onflash }: Props = $props();
+  // The pane's book (a cross-book pane's, SPEC-PARTE2 §3.1): its notes
+  // and its task status registry.
+  const bookNotes = usePaneNotes();
+  const statusSet = $derived(taskStatuses.set(vaultID));
 
   type Kind = 'tasks' | 'cards' | 'canvas' | 'notes';
   const KINDS: { id: Kind; label: string }[] = [
@@ -49,7 +54,7 @@
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   $effect(() => {
-    void notes.list.map((n) => n.updated_at).join('|');
+    void bookNotes().map((n) => n.updated_at).join('|');
     if (untrack(() => first)) {
       first = false;
       return;
@@ -97,7 +102,7 @@
     return [
       { id: 'open', label: 'Abrir', keys: '⏎', run: () => open(it) },
       { id: 'split', label: 'Abrir ao lado', keys: 'v', run: () => open(it, true) },
-      ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, notes.list), run: () => openLinked(it) }] : []),
+      ...(it.linked_note ? [{ id: 'linked', label: 'Abrir nota', disabled: !linkedNoteID(it, bookNotes()), run: () => openLinked(it) }] : []),
       { id: 'reschedule', label: 'Reagendar…', keys: 'r', disabled: readOnly || it.kind === 'daily', run: () => openPicker(it, root?.querySelector<HTMLElement>('[aria-current="true"] .ag-when') ?? null) },
       { id: 'promote', label: 'Transformar em nota', disabled: !canPromote(it), run: () => void promote(it) },
     ];
@@ -159,7 +164,7 @@
 
   /** The promoted note a task or card stands for (linked_note). */
   function openLinked(it: AgendaItem, split = false): void {
-    const id = linkedNoteID(it, notes.list);
+    const id = linkedNoteID(it, bookNotes());
     if (id) onopen(id, split);
     else onflash('Nota não encontrada.', 'warn');
   }
@@ -317,7 +322,7 @@
                   <span class="ag-kind" title="Nó do canvas" aria-hidden="true">◇</span>
                 {/if}
                 <div class="ag-main">
-                  <span class="ag-title-row"><TaskStatusMark status={it.status} /><button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button></span>
+                  <span class="ag-title-row"><TaskStatusMark status={it.status} set={statusSet} /><button type="button" class="ag-title" onclick={() => { cursor = i; open(it); }} title="Abrir a origem (Enter)">{@html inlineTitle(it.title || '(sem título)')}</button></span>
                   <div class="ag-meta">
                     {#if it.date}
                       <button type="button" class="ag-chip ag-when" class:overdue={it.overdue} onclick={(e) => { cursor = i; openPicker(it, e.currentTarget); }} title="Reagendar (r)">

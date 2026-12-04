@@ -10,10 +10,10 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { history, undo } from '@codemirror/commands';
 import { STATUS_ICON_PATH, STATUS_TONE_VAR, iconToken, toneToken, statusCSS, iconDataURI } from './task-status-icons.ts';
 import { DEFAULT_TASK_STATUSES, DEFAULT_STATUS_SET, StatusSet } from './ops/status.ts';
-import { renderMarkdown, taskMarkerInfo, taskToggle, taskCycle, setRenderTaskStatuses } from './markdown.ts';
+import { renderMarkdown, renderBlocks, taskMarkerInfo, taskToggle, taskCycle, setRenderTaskStatuses, renderTaskStatuses } from './markdown.ts';
 import { applyChanges, markerChanges, taskStatusChanges, statusToast } from './task-status-edit.ts';
 import { openStatusPicker, isStatusPickerOpen } from './status-picker.ts';
-import { livePreview, loadTasks, taskMarkerOnLine } from './live-preview.ts';
+import { livePreview, liveTaskStatuses, loadTasks, taskMarkerOnLine } from './live-preview.ts';
 
 afterEach(() => setRenderTaskStatuses(null));
 
@@ -93,6 +93,17 @@ describe('renderer', () => {
     expect(before).toContain('<input');
     expect(after).toContain('md-st-bullet');
   });
+  it('a cross-book pane renders with its book’s registry; the open book’s stays on screen', () => {
+    const other = DEFAULT_TASK_STATUSES.map((s) => (s.symbol === '/' ? { ...s, name: 'Revisão', icon: 'eye' } : s));
+    const html = (bs: { html: string }[]) => bs.map((b) => b.html).join('');
+    const pane = html(renderBlocks('- [/] wip\n', { taskStatuses: other }));
+    const home = html(renderBlocks('- [/] wip\n'));
+    expect(pane).toContain('md-st-i-eye');
+    expect(home).toContain('md-st-i-half');
+    expect(renderTaskStatuses().of('/').icon).toBe('half');
+    // The same registry keeps its cache key: swapping back and forth re-renders nothing new.
+    expect(html(renderBlocks('- [/] wip\n', { taskStatuses: other }))).toBe(pane);
+  });
 });
 
 describe('status picker', () => {
@@ -159,6 +170,20 @@ describe('Live Preview marker', () => {
     undo(v);
     expect(v.state.doc.toString()).toBe(doc);
     v.destroy();
+  });
+
+  it('a cross-book editor draws its book’s registry (liveTaskStatuses)', () => {
+    const other = DEFAULT_TASK_STATUSES.map((s) => (s.symbol === '/' ? { ...s, icon: 'eye' } : s));
+    const doc = '- [/] wip\n\nend';
+    const view = new EditorView({
+      state: EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage }), livePreview(), liveTaskStatuses.of(() => other), history()] }),
+      parent: document.body,
+    });
+    ensureSyntaxTree(view.state, view.state.doc.length, 5000);
+    view.dispatch({ selection: { anchor: doc.length } });
+    expect(view.dom.querySelector('.cm-lp-checkbox.md-st')?.className).toContain('md-st-i-eye');
+    expect(renderTaskStatuses().of('/').icon).toBe('half');
+    view.destroy();
   });
 
   it('gS finds the marker of the caret line', () => {

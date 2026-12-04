@@ -10,8 +10,9 @@
   import { notes } from '../lib/notes.svelte.ts';
   import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
   import { setPaneNotes } from '../lib/pane-notes.ts';
-  import { BookTranscludeHost, setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
-  import { findNoteByWiki, wikiDetail } from '../lib/link-open.ts';
+  import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
+  import { crossBookTranscludeHost } from '../lib/transclusion/cross-book-host.ts';
+  import { onFilesChanged } from '../lib/attachments/host.ts';
   import { books } from '../lib/books.svelte.ts';
   import { loadNote, peekNote } from '../lib/note-content.ts';
   import { renderBlocks, startsWithTitle, createDocRenderCache } from '../lib/markdown.ts';
@@ -94,21 +95,29 @@
   // other book's list — links, titles and transclusions resolve there.
   const bookNotes = (): readonly import('../lib/types.ts').NoteSummary[] => (p.vaultID === notes.vaultID ? notes.list : foreignNotes.list(p.vaultID));
   setPaneNotes(bookNotes);
-  if (untrack(() => p.vaultID !== notes.vaultID)) {
+  // A cross-book pane renders with its book's task statuses (§3.1).
+  const crossBook = untrack(() => p.vaultID !== notes.vaultID);
+  const paneStatuses = crossBook ? () => taskStatuses.forRender(p.vaultID) : undefined;
+  if (crossBook) {
     // A cross-book pane is keyed by its leaf AND book (NoteStage), so its
     // vault never changes under this component.
     const vid = untrack(() => p.vaultID);
     void taskStatuses.load(vid);
-    setTranscludeHost(new BookTranscludeHost({
-      notes: () => foreignNotes.list(vid),
-      find: (target, fromPath) => findNoteByWiki(foreignNotes.list(vid), target, fromPath ?? ''),
-      candidates: (target, fromPath) => wikiDetail(foreignNotes.list(vid), target, fromPath).ambiguous?.length ?? 1,
-      live: (id) => {
-        const s = editorPool.peek(vid, id);
-        return s && s.synced && s.protocolState !== 'closed' ? s.ytext : null;
-      },
-      fetch: async (id) => (await loadNote(vid, id)).content.body ?? '',
-    }));
+    const host = crossBookTranscludeHost(vid);
+    setTranscludeHost(host);
+    // That book's list or files changed: transclusions and missing file
+    // chips re-run (the open book's host does this for its own panes).
+    $effect(() => {
+      void foreignNotes.list(vid).map((n) => n.id + (n.updated_at ?? '')).join('|');
+      untrack(() => host.bump());
+    });
+    const offFiles = onFilesChanged((v) => {
+      if (v === vid) host.bump();
+    });
+    onDestroy(() => {
+      offFiles();
+      host.dispose();
+    });
   }
   const meta = $derived(bookNotes().find((n) => n.id === p.leaf.note) ?? null);
   const path = $derived(meta?.path ?? content?.path ?? '');
@@ -132,7 +141,7 @@
   });
   const body = $derived((live && !editing && live.noteID === content?.id ? live.text : null) ?? content?.body ?? '');
   const docCache = createDocRenderCache();
-  const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(body, { cache: docCache }) : []);
+  const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(body, paneStatuses ? { cache: docCache, taskStatuses: paneStatuses() } : { cache: docCache }) : []);
   const titleInBody = $derived(!!content && startsWithTitle(body, title));
   const match = $derived({ path, kind: content?.kind ?? meta?.kind ?? null, frontmatter: content?.frontmatter ?? null, body });
   const views = $derived(viewsFor(match));
@@ -368,6 +377,7 @@
   class:active={p.active}
   data-leaf={p.leaf.id}
   data-note-path={path}
+  data-lumi-vault={crossBook ? p.vaultID : undefined}
   data-testid="note-pane"
   bind:this={root}
   onfocusin={p.onfocus}
@@ -476,6 +486,7 @@
         onopensettings={() => {}}
         ontogglemode={() => editorSettings.toggleEditMode()}
         notes={bookNotes}
+        taskStatuses={paneStatuses}
         notePath={() => path}
         onfollow={(l, where) => p.onfollow(l.href, where, path, l.wiki)}
         onhover={(l, r) => p.onhover(l, r, path)}
@@ -501,7 +512,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

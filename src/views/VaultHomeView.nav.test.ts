@@ -4,7 +4,8 @@
 // (SPEC-PARTE2 §2, owner decision 2026-11-24): a book opens on its last
 // note (per book, per device) or on a calm empty home with the explorer
 // floating on top; `-`, the top-bar button, the palette and `:explore`
-// open it; `gb` opens it at the books level; `[`/`]` still cycle books;
+// open it; `gb` and the book chip drop the book switcher under the chip
+// (`h` at the explorer's book root too); `[`/`]` still cycle books;
 // file operations run inside it; splits, deep links and a 10k-note book
 // keep working.
 
@@ -110,6 +111,7 @@ async function ctrl(key: string): Promise<void> {
 }
 
 const fx = () => target.querySelector<HTMLElement>('[data-testid="floating-explorer"]');
+const sw = () => target.querySelector<HTMLElement>('[data-testid="book-switcher"]');
 const fxRows = () => Array.from(target.querySelectorAll('[data-testid="col-fx-cur"] [role="option"] .name')).map((e) => e.textContent);
 const fxCursor = () => target.querySelector('[data-testid="col-fx-cur"] [aria-selected="true"] .name')?.textContent ?? null;
 const home = () => target.querySelector<HTMLElement>('[data-testid="book-home"]');
@@ -460,7 +462,7 @@ describe('the floating explorer is the only navigation', () => {
     await waitFor(() => openTitle() === 'Two', 'forward');
   });
 
-  it('the legend follows: home, explorer, books level', async () => {
+  it('the legend follows: home, explorer, book switcher', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
     expect(legend()).toMatch(/right/);
@@ -470,7 +472,7 @@ describe('the floating explorer is the only navigation', () => {
     expect(legend()).toMatch(/nova nota/);
     expect(legend()).toMatch(/início/);
     await press('g', 'b');
-    await waitFor(() => fx()?.getAttribute('data-level') === 'books', 'books');
+    await waitFor(sw, 'switcher');
     expect(legend()).toMatch(/abrir livro/);
   });
 
@@ -494,25 +496,45 @@ describe('books float too', () => {
     books.setActive('v1');
   });
 
-  it('gb opens the explorer at the books level; Enter switches the book', async () => {
+  it('gb drops the switcher under the chip; j Enter switches the book', async () => {
     await mountView();
     await openThroughExplorer('One');
     await press('g', 'b');
-    await waitFor(() => fx()?.getAttribute('data-level') === 'books', 'books level');
-    const names = Array.from(target.querySelectorAll('[data-testid="fx-books-list"] .br-name')).map((e) => e.textContent);
+    await waitFor(sw, 'switcher');
+    expect(fx()).toBeNull();
+    // The filter has the keyboard, empty.
+    expect(document.activeElement).toBe(target.querySelector('[data-testid="book-switcher-filter"]'));
+    const names = Array.from(target.querySelectorAll('[data-testid="book-switcher-list"] .br-name')).map((e) => e.textContent);
     expect(names).toEqual(['Vault', 'Other']);
+    expect(target.querySelector('[data-testid="book-chip"]')!.getAttribute('aria-expanded')).toBe('true');
     await press('j', 'Enter');
     await waitFor(() => books.activeID === 'v2', 'switched');
     expect(books.pickerOpen).toBe(false);
+    await waitFor(() => !sw(), 'switcher closed');
   });
 
-  it('the book button opens the books level; [ and ] still cycle', async () => {
+  it('h at the explorer\'s book root opens the switcher; Esc closes it', async () => {
+    await mountView();
+    await waitFor(fx, 'explorer');
+    await press('g', 'h', 'h');
+    await waitFor(sw, 'switcher');
+    expect(fx()).toBeNull();
+    await press('Escape');
+    await waitFor(() => !sw(), 'closed');
+    expect(books.activeID).toBe('v1');
+  });
+
+  it('the book chip shows the book, its account and opens the switcher; [ and ] still cycle', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
     await press('Escape');
-    target.querySelector<HTMLButtonElement>('[data-testid="book-switcher"]')!.click();
-    await waitFor(() => fx()?.getAttribute('data-level') === 'books', 'books level');
+    const chip = target.querySelector<HTMLButtonElement>('[data-testid="book-chip"]')!;
+    expect(chip.querySelector('.book-name')?.textContent).toBe('Vault');
+    expect(chip.querySelector('.book-acct')?.textContent).toBe('ana@lumi.work.com');
+    chip.click();
+    await waitFor(sw, 'switcher');
     await press('Escape');
+    await waitFor(() => !sw(), 'closed');
     await press(']');
     expect(books.activeID).toBe('v2');
     await press('[');

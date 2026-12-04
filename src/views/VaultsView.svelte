@@ -291,7 +291,7 @@
     </ul>
   </main>
   {#if editorSettings.value.legend}
-    <CommandLegend items={legendFor('books')} mode="books" />
+    <CommandLegend items={legendFor('books').filter((i) => i.keys !== 'o' && i.keys !== 'Tab')} mode="books" />
   {/if}
 </div>
 

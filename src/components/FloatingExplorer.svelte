@@ -1,8 +1,8 @@
 <script lang="ts" module>
   import type { Entry } from '../lib/notetree.ts';
   import type { ShellAction } from '../lib/shell-keymap.ts';
-  import type { FxPrompt, FxPlan, FxLevel, FxInitial, FxOps } from './explorer/fx-types.ts';
-  export type { FxPrompt, FxPlan, FxLevel, FxInitial, FxOps };
+  import type { FxPrompt, FxPlan, FxInitial, FxOps } from './explorer/fx-types.ts';
+  export type { FxPrompt, FxPlan, FxInitial, FxOps };
 
   // Survives closing and reopening the overlay (yazi keeps it too).
   let rememberedHidden = false;
@@ -12,8 +12,9 @@
   // Floating explorer (SPEC-PARTE2 §2) — the only navigation. A centred
   // overlay (a full-height sheet on narrow screens) with Miller columns
   // and a preview. Files level: the book's folders and notes, starting
-  // at the current note's folder. Books level (`gb`, `h` at the book
-  // root): accounts → books, so switching books floats too.
+  // at the current note's folder. It only navigates inside the book:
+  // `h` at the book root (and `gb`) open the book switcher under the
+  // top bar's book chip.
   //
   // The usual explorer keymap (lib/shell-keymap.ts) drives it; Enter
   // opens in the current pane, Ctrl-v in a vertical split, Ctrl-s in a
@@ -23,7 +24,6 @@
   // live in explorer/fx-controller.svelte.ts.
   import { onMount, onDestroy, untrack } from 'svelte';
   import { notes } from '../lib/notes.svelte.ts';
-  import { books } from '../lib/books.svelte.ts';
   import { breadcrumb } from '../lib/notetree.ts';
   import { captureFocus } from '../lib/list-keys.ts';
   import { plural } from '../lib/books-nav.ts';
@@ -34,16 +34,13 @@
   import HintOverlay from './HintOverlay.svelte';
   import CommandLegend from './CommandLegend.svelte';
   import FxHead from './explorer/FxHead.svelte';
-  import FxBookList from './explorer/FxBookList.svelte';
   import FxPromptBar from './explorer/FxPromptBar.svelte';
   import { FxController } from './explorer/fx-controller.svelte.ts';
   import { lazyComponent } from '../views/vault/lazy.svelte.ts';
-  import { loadFxNotePreview, loadFxBookCard } from '../views/vault/chunks.ts';
+  import { loadFxNotePreview } from '../views/vault/chunks.ts';
 
   // The note preview renders markdown / mini canvases: a lazy chunk.
   const FxNotePreview = lazyComponent(loadFxNotePreview);
-  // The books level's big focused-book column: its own small chunk.
-  const FxBookCard = lazyComponent(loadFxBookCard);
 
   interface Props {
     vaultID: string;
@@ -52,8 +49,6 @@
     startNote: string | null;
     /** Start folder when there is no note. */
     startDir?: string;
-    /** Start at the books level (`gb`, "Switch book"). */
-    level?: FxLevel;
     initial?: FxInitial;
     /** Force the narrow sheet (tests); else it follows ≤720px. */
     narrow?: boolean;
@@ -67,15 +62,9 @@
     ondragnote?: (on: boolean) => void;
     /** Open a note straight in the editor (`e`). */
     onedit?: (noteID: string) => void;
-    /** Switch to another book (books level). */
-    onbook?: (bookID: string) => void;
-    /** App keys that leave the overlay (palette, help, settings…). */
+    /** App keys that leave the overlay (palette, help, settings, and
+     *  `gb` / `h` at the book root → the book switcher). */
     onapp?: (a: ShellAction) => void;
-    /** Books level footer / `a`: new book; manage books (full list). */
-    onnewbook?: () => void;
-    onmanage?: () => void;
-    /** The level changed (h at the book root → books). */
-    onlevel?: (l: FxLevel) => void;
     /** Closed; `dir` is the folder it was showing. */
     onclose: (dir?: string) => void;
   }
@@ -84,7 +73,6 @@
     bookName,
     startNote,
     startDir = '',
-    level: startLevel = 'files',
     initial = null,
     narrow: narrowProp,
     ops,
@@ -92,11 +80,7 @@
     onopen,
     ondragnote,
     onedit,
-    onbook,
     onapp,
-    onnewbook,
-    onmanage,
-    onlevel,
     onclose,
   }: Props = $props();
 
@@ -108,9 +92,9 @@
 
   const restoreFocus = captureFocus();
   const c = new FxController(
-    () => ({ bookName, initial, ops, yanked, sheet, onopen, ondragnote, onedit, onbook, onapp, onnewbook, onmanage, onlevel, onclose }),
+    () => ({ bookName, initial, ops, yanked, sheet, onopen, ondragnote, onedit, onapp, onclose }),
     (e) => (yanked = e),
-    untrack(() => ({ level: startLevel, note: startNote, dir: startDir, showHidden: rememberedHidden })),
+    untrack(() => ({ note: startNote, dir: startDir, showHidden: rememberedHidden })),
   );
   c.install();
   const nav = c.nav;
@@ -118,11 +102,7 @@
   const crumbs = $derived(breadcrumb(nav.dir));
   const cur = $derived(nav.current);
   const curNote = $derived(cur?.kind === 'note' ? cur.note : null);
-  const liveMsg = $derived(
-    c.level === 'books'
-      ? `Livros, ${plural(books.list.length, 'livro', 'livros')}` + (c.booksFilter ? `, filtrados por “${c.booksFilter}”` : '')
-      : `${nav.dir === '' ? bookName + ' root' : nav.dir}, ${nav.entries.length} items` + (nav.filter ? `, filtered by “${nav.filter}”` : ''),
-  );
+  const liveMsg = $derived(`${nav.dir === '' ? bookName + ' root' : nav.dir}, ${nav.entries.length} items` + (nav.filter ? `, filtered by “${nav.filter}”` : ''));
 
   onMount(() => {
     let mq: MediaQueryList | null = null;
@@ -153,152 +133,109 @@
     class:no-preview={!c.showPreview}
     role="dialog"
     aria-modal="true"
-    aria-label={c.level === 'books' ? 'Livros' : 'Explorer'}
+    aria-label="Explorer"
     tabindex="-1"
     bind:this={c.rootEl}
     onclick={(e) => e.stopPropagation()}
     onkeydown={c.onKey}
     data-testid="floating-explorer"
-    data-level={c.level}
+    data-level="files"
   >
     {#if sheet}<div class="fx-grab" aria-hidden="true"></div>{/if}
     <FxHead
-      level={c.level}
       {sheet}
-      atAccounts={c.atAccounts}
-      accountsLayer={c.accountsLayer}
-      account={c.accountUnder}
       {crumbs}
       dir={nav.dir}
       {bookName}
       pending={c.pending}
       onup={c.up}
-      onaccounts={() => c.booksKey({ kind: 'parent' })}
-      onshelf={() => void c.setLevel('books')}
+      onshelf={c.books}
       oncrumb={c.crumb}
       onclose={c.close}
     />
 
-    {#if c.level === 'books'}
-      <!-- The books level (owner 2026-12-03): the focused book large on
-           the left, a dense list on the right. -->
-      <div class="fx-cols shelf" data-testid="fx-books" data-layer={c.atAccounts ? 'accounts' : 'books'}>
-        <section class="fx-col fx-preview fx-shelf-focus" aria-label={c.atAccounts ? 'Conta' : 'Livro'}>
-          {#if FxBookCard.current}<FxBookCard.current book={c.bookUnder} account={c.accountUnder} />{/if}
-        </section>
-        <section class="fx-col fx-current" aria-label={c.atAccounts ? 'Contas e servidores' : 'Livros'}>
-          {#if !c.atAccounts && (c.filterOpen || c.booksFilter)}
-            <div class="fx-filter">
-              <span class="fx-slash" aria-hidden="true">/</span>
-              <input
-                class="fx-filter-input"
-                type="search"
-                placeholder="filtrar livros"
-                aria-label="Filtrar livros"
-                value={c.booksFilter}
-                bind:this={c.filterInput}
-                oninput={(e) => c.setBooksFilter(e.currentTarget.value)}
-                onfocus={() => (c.filterFocused = true)}
-                onblur={() => (c.filterFocused = false)}
-                onkeydown={c.onFilterKey}
-              />
-              <span class="fx-count mono">{c.groups.reduce((n, g) => n + g.books.length, 0)}</span>
-            </div>
-          {/if}
-          <FxBookList groups={c.groups} bind:bc={c.bc} atAccounts={c.atAccounts} {sheet} filtered={!!c.booksFilter} bind:listEl={c.booksEl} onchoose={c.chooseBook} onpickaccount={c.pickAccount} />
-        </section>
-      </div>
-      <footer class="fx-status" data-testid="fx-footer">
-        <CommandLegend embedded items={c.legendItems} onaction={c.legendAction} onmore={() => c.appKey({ kind: 'help' })} />
-        {#if c.flashMsg}<span class="fx-flash" role="status">{c.flashMsg}</span>{/if}
-        <button type="button" class="fx-link" onclick={c.newBook}>Novo livro…</button>
-        <button type="button" class="fx-link" onclick={c.manageBooks}>Gerenciar…</button>
-        <span class="fx-stat mono" data-testid="fx-stat">{plural(books.list.length, 'livro', 'livros')} · {plural(c.groups.length, 'conta', 'contas')}</span>
-      </footer>
-    {:else}
-      <div class="fx-cols">
-        <section class="fx-col fx-parent" aria-label="Parent folder">
-          {#if nav.parent != null}
-            <MillerColumn entries={nav.parentEntries} cursor={nav.parentCursor} label="Parent folder" idPrefix="fx-parent" rowHeight={rowH} onpick={c.pickParent} ondropnote={(k, t) => void c.dropNote(k, t)} />
+    <div class="fx-cols">
+      <section class="fx-col fx-parent" aria-label="Parent folder">
+        {#if nav.parent != null}
+          <MillerColumn entries={nav.parentEntries} cursor={nav.parentCursor} label="Parent folder" idPrefix="fx-parent" rowHeight={rowH} onpick={c.pickParent} ondropnote={(k, t) => void c.dropNote(k, t)} />
+        {:else}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div class="fx-book" role="button" tabindex="-1" onclick={c.books} data-hint-target title="Trocar de livro (h, gb)">
+            <span class="ui-eyebrow">livro</span><span class="fx-book-name">{bookName}</span><span class="fx-book-meta">{plural(notes.list.length, 'nota', 'notas')} · h: trocar de livro</span>
+          </div>
+        {/if}
+      </section>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <section class="fx-col fx-current" aria-label="Current folder" oncontextmenu={c.onColumnContext}>
+        {#if c.filterOpen || nav.filter}
+          <div class="fx-filter">
+            <span class="fx-slash" aria-hidden="true">/</span>
+            <input
+              class="fx-filter-input"
+              type="search"
+              placeholder="filter"
+              aria-label="Filter folder"
+              value={nav.filter}
+              bind:this={c.filterInput}
+              oninput={(e) => nav.setFilter(e.currentTarget.value)}
+              onfocus={() => (c.filterFocused = true)}
+              onblur={() => (c.filterFocused = false)}
+              onkeydown={c.onFilterKey}
+            />
+            <span class="fx-count mono">{nav.entries.length}</span>
+          </div>
+        {/if}
+        <MillerColumn
+          bind:this={c.col}
+          bind:element={c.colEl}
+          entries={nav.entries}
+          cursor={nav.cursor}
+          label="Folder {nav.dir || bookName}"
+          idPrefix="fx-cur"
+          active
+          rowHeight={rowH}
+          openKey={startNote ? 'n:' + startNote : null}
+          yankedKey={yanked?.key ?? null}
+          emptyText={nav.filter ? 'No matches' : 'Empty folder — a to create'}
+          onpick={c.pickCurrent}
+          onopen={c.openCurrent}
+          onrowaction={sheet ? undefined : c.rowAction}
+          ondragnote={sheet ? undefined : c.dragNote}
+          oncontext={c.onRowContext}
+          ondropnote={(k, t) => void c.dropNote(k, t)}
+        />
+      </section>
+      <section class="fx-col fx-preview" aria-label="Preview">
+        {#if cur?.kind === 'folder' && nav.previewEntries}
+          <MillerColumn entries={nav.previewEntries} cursor={nav.previewCursor} label="Contents of {cur.path}" idPrefix="fx-preview" emptyText={cur.virtual ? 'New folder — a to create a note in it' : 'Empty folder'} onpick={c.pickPreview} ondropnote={(k, t) => void c.dropNote(k, t)} />
+        {:else if curNote}
+          {#if FxNotePreview.current}
+            <FxNotePreview.current {vaultID} note={curNote} onopen={c.openPreviewed} />
           {:else}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <div class="fx-book" role="button" tabindex="-1" onclick={() => void c.setLevel('books')} data-hint-target>
-              <span class="ui-eyebrow">livro</span><span class="fx-book-name">{bookName}</span><span class="fx-book-meta">{plural(notes.list.length, 'nota', 'notas')} · h: livros</span>
-            </div>
+            <div class="fx-skel" aria-hidden="true"><span class="skeleton"></span><span class="skeleton short"></span><span class="skeleton"></span><span class="skeleton mid"></span></div>
           {/if}
-        </section>
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <section class="fx-col fx-current" aria-label="Current folder" oncontextmenu={c.onColumnContext}>
-          {#if c.filterOpen || nav.filter}
-            <div class="fx-filter">
-              <span class="fx-slash" aria-hidden="true">/</span>
-              <input
-                class="fx-filter-input"
-                type="search"
-                placeholder="filter"
-                aria-label="Filter folder"
-                value={nav.filter}
-                bind:this={c.filterInput}
-                oninput={(e) => nav.setFilter(e.currentTarget.value)}
-                onfocus={() => (c.filterFocused = true)}
-                onblur={() => (c.filterFocused = false)}
-                onkeydown={c.onFilterKey}
-              />
-              <span class="fx-count mono">{nav.entries.length}</span>
-            </div>
-          {/if}
-          <MillerColumn
-            bind:this={c.col}
-            bind:element={c.colEl}
-            entries={nav.entries}
-            cursor={nav.cursor}
-            label="Folder {nav.dir || bookName}"
-            idPrefix="fx-cur"
-            active
-            rowHeight={rowH}
-            openKey={startNote ? 'n:' + startNote : null}
-            yankedKey={yanked?.key ?? null}
-            emptyText={nav.filter ? 'No matches' : 'Empty folder — a to create'}
-            onpick={c.pickCurrent}
-            onopen={c.openCurrent}
-            onrowaction={sheet ? undefined : c.rowAction}
-            ondragnote={sheet ? undefined : c.dragNote}
-            oncontext={c.onRowContext}
-            ondropnote={(k, t) => void c.dropNote(k, t)}
-          />
-        </section>
-        <section class="fx-col fx-preview" aria-label="Preview">
-          {#if cur?.kind === 'folder' && nav.previewEntries}
-            <MillerColumn entries={nav.previewEntries} cursor={nav.previewCursor} label="Contents of {cur.path}" idPrefix="fx-preview" emptyText={cur.virtual ? 'New folder — a to create a note in it' : 'Empty folder'} onpick={c.pickPreview} ondropnote={(k, t) => void c.dropNote(k, t)} />
-          {:else if curNote}
-            {#if FxNotePreview.current}
-              <FxNotePreview.current {vaultID} note={curNote} onopen={c.openPreviewed} />
-            {:else}
-              <div class="fx-skel" aria-hidden="true"><span class="skeleton"></span><span class="skeleton short"></span><span class="skeleton"></span><span class="skeleton mid"></span></div>
-            {/if}
-          {:else}
-            <div class="fx-empty">Nothing here</div>
-          {/if}
-        </section>
-      </div>
+        {:else}
+          <div class="fx-empty">Nothing here</div>
+        {/if}
+      </section>
+    </div>
 
-      <FxPromptBar bind:this={c.promptBar} bind:prompt={c.prompt} bind:busy={c.busy} dir={nav.dir} run={(p, plan) => ops.run(p, plan, nav)} ondone={() => void c.focusCol()} />
-      {#if !c.prompt && c.pendingDelete}
-        <div class="fx-bar danger" role="alertdialog" aria-label="Confirm delete" data-testid="delete-confirm">
-          <span>Delete <strong>{c.pendingDelete.name}</strong>? The markdown file is removed from the book.</span>
-          <span class="fx-spacer"></span>
-          <button class="ui-btn sm ghost" type="button" onclick={() => (c.pendingDelete = null)}>Cancel <kbd>n</kbd></button>
-          <button class="ui-btn sm danger solid" type="button" onclick={() => void c.confirmDelete()}>Delete <kbd>y</kbd></button>
-        </div>
-      {/if}
-      <!-- The footer is the explorer's command legend (context-aware,
-           fitted to the width, clickable) plus a small item count. -->
-      <footer class="fx-status" data-testid="fx-footer">
-        <CommandLegend embedded items={c.legendItems} onaction={c.legendAction} onmore={() => c.appKey({ kind: 'help' })} />
-        {#if c.flashMsg}<span class="fx-flash" role="status">{c.flashMsg}</span>{/if}
-        <span class="fx-stat mono" data-testid="fx-stat">{nav.entries.length} {nav.entries.length === 1 ? 'item' : 'items'}{nav.filter ? ` · “${nav.filter}”` : ''}{nav.showHidden ? ' · hidden shown' : ''}{yanked ? ` · yanked ${yanked.name}` : ''}</span>
-      </footer>
+    <FxPromptBar bind:this={c.promptBar} bind:prompt={c.prompt} bind:busy={c.busy} dir={nav.dir} run={(p, plan) => ops.run(p, plan, nav)} ondone={() => void c.focusCol()} />
+    {#if !c.prompt && c.pendingDelete}
+      <div class="fx-bar danger" role="alertdialog" aria-label="Confirm delete" data-testid="delete-confirm">
+        <span>Delete <strong>{c.pendingDelete.name}</strong>? The markdown file is removed from the book.</span>
+        <span class="fx-spacer"></span>
+        <button class="ui-btn sm ghost" type="button" onclick={() => (c.pendingDelete = null)}>Cancel <kbd>n</kbd></button>
+        <button class="ui-btn sm danger solid" type="button" onclick={() => void c.confirmDelete()}>Delete <kbd>y</kbd></button>
+      </div>
     {/if}
+    <!-- The footer is the explorer's command legend (context-aware,
+         fitted to the width, clickable) plus a small item count. -->
+    <footer class="fx-status" data-testid="fx-footer">
+      <CommandLegend embedded items={c.legendItems} onaction={c.legendAction} onmore={() => c.appKey({ kind: 'help' })} />
+      {#if c.flashMsg}<span class="fx-flash" role="status">{c.flashMsg}</span>{/if}
+      <span class="fx-stat mono" data-testid="fx-stat">{nav.entries.length} {nav.entries.length === 1 ? 'item' : 'items'}{nav.filter ? ` · “${nav.filter}”` : ''}{nav.showHidden ? ' · hidden shown' : ''}{yanked ? ` · yanked ${yanked.name}` : ''}</span>
+    </footer>
     <div class="ui-sr-only" aria-live="polite" data-testid="nav-live">{liveMsg}</div>
   </div>
 </div>
@@ -407,8 +344,6 @@
   .fx-stat { flex: none; color: var(--ink-4); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
   .fx-flash { flex: none; color: var(--color-text); background: var(--accent-soft); padding: 1px 8px; border-radius: var(--radius-xs); font-size: var(--text-2xs); animation: badge-pop var(--spring-bouncy-ms) var(--spring-bouncy) both; }
   @keyframes badge-pop { from { opacity: 0; transform: scale(0.85) translateY(3px); } }
-  .fx-link { flex: none; border: none; background: transparent; color: var(--ink-3); font: inherit; font-size: var(--text-2xs); cursor: pointer; padding: 2px 6px; border-radius: var(--radius-sm); }
-  .fx-link:hover { color: var(--color-text); background: var(--tint-hover); }
   .mono { font-family: var(--font-mono); }
 
   /* ── narrow: a full-height sheet, one column, touch-sized rows ── */
@@ -428,9 +363,4 @@
   .fx.sheet .fx-parent, .fx.sheet .fx-preview { display: none; }
   .fx.sheet .fx-current { border-right: none; }
   .fx.sheet .fx-current :global(.row) { font-size: var(--text-md); }
-  .fx-cols.shelf { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr); transform-origin: 50% 40%; }
-  .fx-cols.shelf .fx-shelf-focus { border-right: 1px solid var(--hairline-soft); background: transparent; }
-  .fx-cols.shelf .fx-current { border-right: none; }
-  .fx.sheet .fx-cols.shelf { grid-template-columns: minmax(0, 1fr); }
-  .fx.sheet .fx-cols.shelf .fx-shelf-focus { display: none; }
 </style>

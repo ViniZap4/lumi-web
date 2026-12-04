@@ -262,145 +262,31 @@ describe('floating explorer', () => {
   });
 });
 
-describe('floating explorer — books level (switching books floats too)', () => {
-  beforeEach(async () => {
-    const { books } = await import('../lib/books.svelte.ts');
-    const { accounts } = await import('../lib/accounts.svelte.ts');
-    await accounts.add({ server_url: 'https://a.example', username: 'ana', user_id: 'u1', display_name: 'Ana', added_at: '', expires_at: null, remember: false }, 'tk');
-    await accounts.add({ server_url: 'https://b.example', username: 'bo', user_id: 'u2', display_name: 'Bo', added_at: '', expires_at: null, remember: false }, 'tk2');
-    books.addCreated({ id: 'v1', name: 'Work', slug: 'work', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://a.example#ana');
-    books.addCreated({ id: 'v2', name: 'Notes', slug: 'notes', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://a.example#ana');
-    books.addCreated({ id: 'v3', name: 'Home', slug: 'home', created_by: 'u2', created_at: '', owner_user_id: 'u2' }, 'https://b.example#bo');
-    books.setActive('v1');
-  });
-  afterEach(async () => {
-    const { books } = await import('../lib/books.svelte.ts');
-    const { accounts } = await import('../lib/accounts.svelte.ts');
-    books.clear();
-    for (const a of [...accounts.list]) await accounts.forget(a.key);
-  });
-
-  const NAME = '.fx-row-name, .br-name';
-  const bookRows = () => Array.from(target.querySelectorAll('[data-testid="fx-books-list"] [role="option"]')).map((e) => e.querySelector(NAME)?.textContent);
-  const bookCursor = () => target.querySelector('[data-testid="fx-books-list"] [aria-selected="true"]')?.querySelector(NAME)?.textContent ?? null;
-
-  it('opens on the Livros shelf: one list grouped by account, cursor on the active book; Enter switches', async () => {
-    const onbook = vi.fn();
-    await open('sites', { level: 'books', onbook });
-    expect(target.querySelector('[data-testid="floating-explorer"]')!.getAttribute('data-level')).toBe('books');
-    // Two accounts: no accounts layer, every book in one list.
-    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
-    // Account headers are section headers, not rows (not options, no chevron).
-    const heads = Array.from(target.querySelectorAll('[data-testid="fx-books-list"] .fx-acct'));
-    expect(heads.map((h) => h.querySelector('.fx-acct-name')?.textContent)).toEqual(['ana', 'bo']);
-    expect(heads.every((h) => !h.closest('[role="option"]'))).toBe(true);
-    expect(target.querySelector('[data-testid="fx-books-list"] .chev')).toBeNull();
-    expect(bookCursor()).toBe('Work');
-    await key('j');
-    expect(bookCursor()).toBe('Notes');
-    await key('j'); // crosses into bo's group
-    expect(bookCursor()).toBe('Home');
-    await key('Enter');
-    expect(onbook).toHaveBeenCalledWith('v3');
-  });
-
-  it('vim motions on Livros: counts, G / gg, / filter with n N, Esc clears then closes', async () => {
-    await open('sites', { level: 'books' });
-    await key('2');
-    await key('j');
-    expect(bookCursor()).toBe('Home');
-    await key('g');
-    await key('g');
-    expect(bookCursor()).toBe('Work');
-    await key('G');
-    expect(bookCursor()).toBe('Home');
-    // The focused book is shown large on the left (its own lazy chunk).
-    expect((await waitForEl('[data-testid="book-focus"] .bf-title'))?.textContent).toBe('Home');
-    await key('/');
-    const input = target.querySelector<HTMLInputElement>('input[aria-label="Filtrar livros"]')!;
-    expect(document.activeElement).toBe(input);
-    input.value = 'o';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await settle();
-    // "o" matches Work, Notes, Home (and bo's account): all of them.
-    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
-    input.value = 'wor';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await settle();
-    expect(bookRows()).toEqual(['Work']);
-    expect(bookCursor()).toBe('Work');
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    await settle();
-    // Filter kept; Esc clears it (the list is back), a second Esc leaves.
-    await key('Escape');
-    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
-    expect(onclose).not.toHaveBeenCalled();
-    // n walks matches of the last query with the filter cleared.
-    await key('j');
-    await key('n');
-    expect(bookCursor()).toBe('Work');
-    await key('Escape');
-    expect(onclose).toHaveBeenCalledTimes(1);
-  });
-
-  it('breadcrumb names the scope with its own icon; pt-BR plurals in the footer', async () => {
-    await open('sites', { level: 'books' });
+describe('floating explorer — no books level (the switcher lives under the book chip)', () => {
+  it('h at the book root, gb and the Livros crumb hand over to the book switcher', async () => {
+    const onapp = vi.fn();
+    await open('w', { onapp });
     const crumbs = target.querySelector('[data-testid="fx-crumbs"]')!;
-    expect(crumbs.textContent?.trim()).toBe('Livros');
-    expect(crumbs.querySelector('[aria-current="location"] .lv-shelf')).not.toBeNull();
-    expect(target.querySelector('[data-testid="fx-stat"]')!.textContent).toBe('3 livros · 2 contas');
-    expect(target.querySelector('[data-testid="floating-explorer"]')!.getAttribute('aria-label')).toBe('Livros');
-  });
-
-  it('h climbs from the book root to Livros; with few accounts h stays there (no accounts layer)', async () => {
-    const onlevel = vi.fn();
-    await open('w', { onlevel });
-    const files = target.querySelector('[data-testid="fx-crumbs"]')!;
-    expect(files.querySelector('[data-level="shelf"]')?.textContent).toBe('Livros');
-    expect(files.querySelector('[data-level="book"] .lv-book')).not.toBeNull();
-    await key('h'); // book root → Livros
-    expect(onlevel).toHaveBeenLastCalledWith('books');
-    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
-    await key('h');
-    expect(bookRows()).toEqual(['Work', 'Notes', 'Home']);
-    expect(target.querySelector('[data-testid="fx-books"]')!.getAttribute('data-layer')).toBe('books');
-    expect(target.querySelector('.fx-flash')?.textContent).toContain('Livros é o topo');
-  });
-
-  it('many accounts: h opens "Contas e servidores" (cards, no chevron); breadcrumb Contas › user@host › Livros', async () => {
-    const { books } = await import('../lib/books.svelte.ts');
-    const { accounts } = await import('../lib/accounts.svelte.ts');
-    await accounts.add({ server_url: 'https://c.example', username: 'cy', user_id: 'u3', display_name: 'Cy', added_at: '', expires_at: null, remember: false }, 'tk3');
-    books.addCreated({ id: 'v4', name: 'Lab', slug: 'lab', created_by: 'u3', created_at: '', owner_user_id: 'u3' }, 'https://c.example#cy');
-    const onbook = vi.fn();
-    await open('sites', { level: 'books', onbook });
-    const crumbText = () => Array.from(target.querySelectorAll('[data-testid="fx-crumbs"] .fx-crumb')).map((c) => c.textContent?.trim());
-    expect(crumbText()).toEqual(['Contas', 'ana@a.example', 'Livros']);
-    await key('h');
-    expect(target.querySelector('[data-testid="fx-books"]')!.getAttribute('data-layer')).toBe('accounts');
-    expect(crumbText()).toEqual(['Contas e servidores']);
-    expect(bookRows()).toEqual(['ana', 'bo', 'cy']);
-    expect(target.querySelector('[data-testid="fx-books-list"] .chev')).toBeNull();
-    expect(target.querySelectorAll('[data-testid="fx-books-list"] .fx-acct-row').length).toBe(3);
-    await key('j');
-    await key('l'); // bo → Livros, cursor on bo's first book
-    expect(target.querySelector('[data-testid="fx-books"]')!.getAttribute('data-layer')).toBe('books');
-    expect(bookCursor()).toBe('Home');
-    expect(crumbText()).toEqual(['Contas', 'bo@b.example', 'Livros']);
-  });
-
-  it('Enter on the open book goes back to its files; g2 opens book 2', async () => {
-    const onbook = vi.fn();
-    await open('sites', { level: 'books', onbook });
-    await key('Enter');
+    expect(crumbs.querySelector('[data-level="shelf"]')?.textContent).toBe('Livros');
     expect(target.querySelector('[data-testid="floating-explorer"]')!.getAttribute('data-level')).toBe('files');
-    expect(rows()).toEqual(['Plan', 'Sites']);
+    await key('h'); // at the root: nothing above inside the book
+    expect(onapp).toHaveBeenLastCalledWith({ kind: 'picker' });
+    expect(rows()).toEqual(['ref', 'trip', 'Welcome']);
     await key('g');
     await key('b');
-    expect(target.querySelector('[data-testid="floating-explorer"]')!.getAttribute('data-level')).toBe('books');
-    await key('g');
-    await key('2');
-    expect(onbook).toHaveBeenCalledWith('v2');
+    expect(onapp).toHaveBeenCalledTimes(2);
+    crumbs.querySelector<HTMLElement>('[data-level="shelf"]')!.click();
+    await settle();
+    expect(onapp).toHaveBeenCalledTimes(3);
+    expect(target.querySelector('[data-testid="fx-books"]')).toBeNull();
+  });
+
+  it('h inside a folder still climbs folders', async () => {
+    const onapp = vi.fn();
+    await open('sites', { onapp });
+    await key('h');
+    expect(onapp).not.toHaveBeenCalled();
+    expect(cursor()).toBe('trip');
   });
 });
 

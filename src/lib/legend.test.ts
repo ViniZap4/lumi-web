@@ -9,13 +9,13 @@ describe('legendFor', () => {
     expect(legendFor('home')[0].do).toBe('app:explorer');
     expect(keys(legendFor('reader'))).toEqual(expect.arrayContaining(['j k', 'e i', '- h', 'q']));
     expect(keys(legendFor('float'))).toEqual(expect.arrayContaining(['j k', 'h l', '⏎', '⌃v', '⌃s', 'a', 'r', 'd', 'y p', '/', '.', 'zp', 'H L', 'gb', '?', 'Esc']));
-    expect(keys(legendFor('books'))).toEqual(expect.arrayContaining(['⏎ l', 'h', 'g1–9', 'a']));
+    expect(keys(legendFor('books'))).toEqual(expect.arrayContaining(['⏎ l', 'o', 'Tab', 'g1–9', 'a']));
+    expect(keys(legendFor('books'))).not.toContain('h');
   });
   it('explorer footer legend: one set per state, core first, every key clickable', () => {
     const files = explorerLegend('files');
     expect(keys(files).slice(0, 6)).toEqual(['j k', 'h l', '⏎', '⌃v', '⌃s', 'Esc']);
     expect(files.every((i) => !!i.do)).toBe(true);
-    expect(explorerLegend('books')).toBe(legendFor('books'));
     expect(keys(explorerLegend('filter'))).toEqual(expect.arrayContaining(['⏎', 'Esc']));
     expect(keys(explorerLegend('prompt'))).toEqual(expect.arrayContaining(['⏎', 'Esc']));
     expect(keys(explorerLegend('confirm'))).toEqual(['y ⏎', 'n Esc']);

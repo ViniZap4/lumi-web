@@ -4,8 +4,9 @@
   // book opens per "Ao abrir um livro": its last note, or the explorer
   // floating over a quiet backdrop (no note open; Esc on the backdrop
   // goes back to Início — HOME2 2026-12-03); `-`, <leader>e,
-  // :explore, the top bar's Explorer button and the palette open it;
-  // `gb` / the book button open it at the books level.
+  // :explore, the top bar's Explorer button and the palette open it.
+  // `gb`, the book chip and `h` at the explorer's book root drop the
+  // book switcher under the chip (lazy chunk).
   //
   // State and behaviour live in the workspace controllers
   // (views/vault/*.svelte.ts); this file wires them to the window and
@@ -25,7 +26,7 @@
   import { provideWorkspace } from './vault/context.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
-  import { loadHoverCard, preloadBookChunks } from './vault/chunks.ts';
+  import { loadHoverCard, loadBookSwitcher, preloadBookChunks } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
   import BookBanners from './vault/BookBanners.svelte';
   import BookHome from './vault/BookHome.svelte';
@@ -45,6 +46,7 @@
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
+  const BookSwitcher = lazyComponent(loadBookSwitcher);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
   const ProjectPicker = lazyComponent(() => import('../components/projects/ProjectPicker.svelte'));
@@ -184,21 +186,27 @@
         bookName={vaults.selected?.name ?? books.active?.name ?? 'Book'}
         startNote={ex.fx.startNote}
         startDir={ex.fx.startDir}
-        level={ex.fx.level}
         initial={ex.fx.initial}
         ops={ex.ops}
         bind:yanked={ex.yanked}
         onopen={ex.openNote}
         ondragnote={(on) => { pn.noteDragging = on; if (!on) pn.dropAt = null; }}
         onedit={(id) => { ex.close(); void ed.editNote(id); }}
-        onbook={ex.pickBook}
         onapp={ex.app}
-        onlevel={(l) => (ex.level = l)}
-        onnewbook={() => (uiState.createBookOpen = true)}
-        onmanage={() => books.openPicker()}
         onclose={ex.close}
       />
     {/key}
+  {/if}
+
+  {#if ex.switcher && BookSwitcher.current}
+    <BookSwitcher.current
+      anchor={ex.chipEl}
+      onclose={ex.closeSwitcher}
+      onbook={ex.switchTo}
+      onsplit={ex.splitBook}
+      onaction={ex.switcherAction}
+      onapp={(a) => { ex.closeSwitcher(); cmd.runAction(a); }}
+    />
   {/if}
 
   {#if hv.current && vaults.selectedID && HoverCard.current}

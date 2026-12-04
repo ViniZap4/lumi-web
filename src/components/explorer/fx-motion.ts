@@ -42,22 +42,6 @@ export function flyOut(root: HTMLElement | null, to?: Element | null): void {
   exitGhost(root, { scale: to ? 0.5 : 0.86, opacity: 0 }, { spring: 'snappy', origin: `${ox.toFixed(0)}px ${oy.toFixed(0)}px` });
 }
 
-/** Books ⇄ files is a change of SCOPE, not a folder step: the camera
- *  pulls back to the shelf (content arrives from further away, the panel
- *  dips and settles) or dives into a book. */
-export function scopeChange(root: HTMLElement | null, dir: 'out' | 'in', sheet: boolean): void {
-  if (!motionAllowed() || !root) return;
-  const cols = root.querySelector<HTMLElement>('.fx-cols');
-  springIn(cols, { scale: dir === 'out' ? 1.1 : 0.88, opacity: 0 }, { spring: 'gentle' });
-  if (!sheet) springIn(root, { scale: dir === 'out' ? 0.94 : 1.03 }, { spring: 'bouncy' });
-}
-
-/** Account level (only with many accounts) ⇄ Livros: same zoom, smaller. */
-export function layerChange(list: HTMLElement | null, dir: 'out' | 'in'): void {
-  if (!motionAllowed() || !list) return;
-  springIn(list, { scale: dir === 'out' ? 1.06 : 0.94, opacity: 0 }, { spring: 'gentle' });
-}
-
 /** Folder travel (l / h): a carousel with momentum — the columns are
  *  pushed one column-width-ish toward where you came from and spring
  *  home (glide, 6 % overshoot); repeated l / h ADD to the motion in

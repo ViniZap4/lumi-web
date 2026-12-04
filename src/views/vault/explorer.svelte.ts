@@ -1,6 +1,8 @@
 // The floating explorer (SPEC-PARTE2 §2) — the only navigation — and
 // the file operations it runs (create, rename/move, delete, paste,
-// drag a note onto a folder).
+// drag a note onto a folder). Also the book switcher's open state (the
+// dropdown under the top bar's book chip: `gb`, the chip, `h` at the
+// explorer's book root).
 
 import { tick } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
@@ -8,7 +10,10 @@ import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import * as api from '../../lib/api.ts';
 import { ApiError } from '../../lib/types.ts';
-import { rememberLastNote } from '../../lib/book-home.ts';
+import { rememberLastNote, lastNote } from '../../lib/book-home.ts';
+import { uiState } from '../../lib/uistate.svelte.ts';
+import type { Book } from '../../lib/books-model.ts';
+import type { SwitcherActionId } from '../../lib/book-switcher.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
 import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/kanban.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
@@ -18,14 +23,14 @@ import { freshStructured } from '../../lib/structured-mode.svelte.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
 import type { ShellAction } from '../../lib/shell-keymap.ts';
 import type { OpenWhere } from '../../lib/link-open.ts';
-import type { FxOps, FxPrompt, FxPlan, FxLevel, FxInitial } from '../../components/explorer/fx-types.ts';
+import type { FxOps, FxPrompt, FxPlan, FxInitial } from '../../components/explorer/fx-types.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { NoteSummary } from '../../lib/types.ts';
 
 export const OFFLINE_HINT = 'Indisponível offline: criar, renomear e apagar notas precisam do servidor.';
 
-export type FxState = { startNote: string | null; startDir: string; level: FxLevel; initial: FxInitial; key: number };
-export type FxOpen = { level?: FxLevel; initial?: FxInitial; root?: boolean; dir?: string; auto?: boolean; /** Start in this note's folder with its row selected. */ note?: string };
+export type FxState = { startNote: string | null; startDir: string; initial: FxInitial; key: number };
+export type FxOpen = { initial?: FxInitial; root?: boolean; dir?: string; auto?: boolean; /** Start in this note's folder with its row selected. */ note?: string };
 
 export function errText(e: unknown): string {
   return e instanceof ApiError ? (e.detail ?? e.code) : (e as Error).message;
@@ -33,8 +38,10 @@ export function errText(e: unknown): string {
 
 export class ExplorerController {
   fx = $state<FxState | null>(null);
-  /** The overlay's level as it walks (h at the book root → books). */
-  level = $state<FxLevel>('files');
+  /** The book switcher is open (under the book chip). */
+  switcher = $state(false);
+  /** The top bar's book chip (the switcher's anchor). */
+  chipEl = $state<HTMLElement | null>(null);
   yanked = $state<Entry | null>(null);
   /** Transient hint for actions that need the network. */
   offlineHint = $state<string | null>(null);
@@ -49,6 +56,7 @@ export class ExplorerController {
   /** The book changed: forget the overlay and the yank. */
   reset(): void {
     this.fx = null;
+    this.switcher = false;
     this.dir = '';
     this.yanked = null;
   }
@@ -58,29 +66,58 @@ export class ExplorerController {
   }
 
   /** Open the floating explorer: at the open note's folder, the last
-   *  folder it showed, or the book root (`root`); at the books level
-   *  with `level: 'books'`; running `initial` (a prompt) once open. */
+   *  folder it showed, or the book root (`root`); running `initial` (a
+   *  prompt) once open. */
   open = (o: FxOpen = {}): void => {
     const ws = this.ws;
     ws.hover.intent.hide();
+    this.switcher = false;
     this.leaf = ws.panes.activeLeafId;
     const t = ws.panes.state;
     const l = t ? findLeaf(t.root, ws.panes.activeLeafId) : null;
     const at = o.note ? notes.list.find((n) => n.id === o.note) : null;
     const note = at ? at.id : o.root || o.dir != null || ws.pane !== 'note' ? null : (l?.note ?? notes.selectedID);
-    this.level = o.level ?? 'files';
-    this.fx = { startNote: note, startDir: at ? dirOf(at.path) : o.root ? '' : (o.dir ?? this.dir), level: this.level, initial: o.initial ?? null, key: ++this.key };
+    this.fx = { startNote: note, startDir: at ? dirOf(at.path) : o.root ? '' : (o.dir ?? this.dir), initial: o.initial ?? null, key: ++this.key };
   };
 
-  /** `gb`, the book button, palette "Switch book": books level. */
+  /** `gb`, the book chip, palette "Trocar de livro", `h` at the
+   *  explorer's book root: the book switcher. */
   openBooks = (): void => {
-    this.open({ level: 'books' });
+    this.ws.hover.intent.hide();
+    if (this.fx) this.close();
+    this.switcher = true;
+  };
+
+  /** The switcher closed (Esc, q, a click outside, a book opened). */
+  closeSwitcher = (): void => {
+    this.switcher = false;
+  };
+
+  /** The switcher picked a book: it opens per "Ao abrir um livro". */
+  switchTo = (id: string): void => {
+    this.switcher = false;
+    if (id !== books.activeID) books.setActive(id);
+  };
+
+  /** Switcher `o`: the book's last note in a cross-book pane. */
+  splitBook = (b: Book): void => {
+    const note = lastNote(b.vault_id);
+    if (!note) return void this.ws.flash(`Nenhuma nota recente em ${b.name}`, 'warn');
+    this.switcher = false;
+    void this.ws.panes.splitWith('row', note, this.ws.panes.activeLeafId, false, b.vault_id === vaults.selectedID ? null : b.vault_id);
+  };
+
+  /** A switcher action row. */
+  switcherAction = (id: SwitcherActionId): void => {
+    this.switcher = false;
+    if (id === 'new') uiState.createBookOpen = true;
+    else if (id === 'link') uiState.openAddServer();
+    else books.openPicker();
   };
 
   close = (dir?: string): void => {
     if (dir != null) this.dir = dir;
     this.fx = null;
-    this.level = 'files';
     // Focus returns to the note, or to the home.
     void tick().then(() => {
       const a = document.activeElement;
@@ -287,10 +324,4 @@ export class ExplorerController {
   private moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
     return this.ws.links.moveWithLinks(moves, label);
   }
-
-  /** The overlay picked another book. */
-  pickBook = (id: string): void => {
-    this.fx = null;
-    books.setActive(id);
-  };
 }

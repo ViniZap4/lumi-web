@@ -16,7 +16,6 @@ import { PaneKeys, fallsThroughWithoutTarget, PANE_CHORD_MS } from '../../lib/pa
 import { PreviewKeymap, type PreviewAction } from '../../lib/preview-keys.ts';
 import { legendFor, contextForVimMode, type LegendContext, type LegendItem } from '../../lib/legend.ts';
 import { effectiveSettings, appliedMappings, LEADER_TOKEN } from '../../lib/vim-config.ts';
-import { accountGroups, hasAccountsLayer } from '../../lib/books-nav.ts';
 import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
 import { normalizePath, type Entry, type NoteEntry } from '../../lib/notetree.ts';
 import type { NoteSummary } from '../../lib/types.ts';
@@ -74,7 +73,8 @@ export class CommandController {
     const ws = this.ws;
     const ed = ws.edit;
     if (this.paletteMode) return 'palette';
-    if (ws.explorer.fx) return ws.explorer.level === 'books' ? 'books' : 'float';
+    if (ws.explorer.switcher) return 'books';
+    if (ws.explorer.fx) return 'float';
     if (ws.hover.current?.keyboard) return 'hover';
     if (ws.pane === 'home') return 'home';
     // A canvas / board has the keyboard: its own keys (Reading or Edit).
@@ -110,7 +110,7 @@ export class CommandController {
             .filter((m) => m.lhs.startsWith(LEADER_TOKEN))
             .map((m) => ({ keys: m.lhs.slice(LEADER_TOKEN.length), rhs: m.rhs }))
         : [],
-    }).filter((it) => !(this.legendCtx === 'books' && it.keys === 'h' && !hasAccountsLayer(accountGroups(books.list)))),
+    }),
   );
 
   readonly legendMode = $derived.by(() => {
@@ -168,7 +168,7 @@ export class CommandController {
   }
 
   overlayOpen(): boolean {
-    return this.layerOpen() || !!this.ws.explorer.fx;
+    return this.layerOpen() || !!this.ws.explorer.fx || this.ws.explorer.switcher;
   }
 
   /** A layer other than the explorer has the keyboard (the empty-book

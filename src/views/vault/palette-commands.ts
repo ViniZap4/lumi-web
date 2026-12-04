@@ -47,7 +47,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
   return [
     ...structuredCommands(),
     { id: 'explorer', title: 'Open explorer', keys: '-', group: 'files browse yazi floating overlay open navigate', run: () => ex.open() },
-    { id: 'books', title: 'Switch book…', keys: 'gb', group: 'navigate books vault accounts floating', run: ex.openBooks },
+    { id: 'books', title: 'Trocar de livro…', keys: 'gb', group: 'livros trocar de livro navigate books switch vault accounts contas', run: ex.openBooks },
     { id: 'root', title: 'Explorer at book root', keys: 'gh', group: 'navigate home files', run: () => ex.open({ root: true }) },
     { id: 'filter', title: 'Filter a folder…', keys: '- /', group: 'search files explorer', run: () => ex.open({ initial: 'filter' }) },
     { id: 'new', title: 'New note…', keys: 'a ␣nn', leader: 'nn', group: 'create file nova nota', run: ex.beginCreate },

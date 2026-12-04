@@ -164,22 +164,19 @@ export const FLOAT_ITEMS: LegendItem[] = [
   { keys: 'R', label: 'refresh', do: 'shell:refresh' },
 ];
 
-/** Floating explorer, books level ("Livros": a scope, not a folder).
- *  `h` (Contas e servidores) only applies with many accounts; the
- *  explorer drops it otherwise. pt-BR like the rest of this level. */
+/** The book switcher (the dropdown under the book chip; also the full
+ *  books manager). pt-BR like the rest of the books surfaces. */
 export const BOOKS_ITEMS: LegendItem[] = [
-  { keys: 'j k', label: 'mover', do: 'fx:down', tip: 'j / k (com contagem: 3j) · gg G topo / fim · ⌃d ⌃u meia página' },
-  { keys: '⏎ l', label: 'abrir livro', do: 'shell:open' },
-  { keys: '/', label: 'filtrar', do: 'shell:filter', tip: '/ filtra os livros · n N próximo / anterior' },
-  { keys: 'h', label: 'contas', do: 'shell:parent', tip: 'Contas e servidores (com 3 ou mais contas)' },
-  { keys: 'Esc', label: 'voltar', do: 'shell:close', tip: 'Esc limpa o filtro; sem filtro, fecha o explorador' },
+  { keys: 'j k', label: 'mover', tip: 'Setas e ⌃n ⌃p sempre; j / k com o filtro vazio ou depois de Tab' },
+  { keys: '⏎ l', label: 'abrir livro' },
+  { keys: 'o', label: 'ao lado', tip: 'A última nota do livro num painel ao lado' },
+  { keys: 'Tab', label: 'lista', tip: 'Sai do filtro para a lista (/ volta ao filtro)' },
+  { keys: 'Esc', label: 'fechar', tip: 'Esc limpa o filtro; sem filtro, fecha' },
   { keys: 'g1–9', label: 'livro n' },
-  { keys: 'a', label: 'novo livro', do: 'shell:create' },
-  { keys: 'gh', label: 'este livro', do: 'shell:home' },
-  { keys: 'n N', label: 'resultados', do: 'shell:nextMatch' },
-  { keys: 'f', label: 'dicas', do: 'shell:hints' },
-  { keys: 'R', label: 'atualizar', do: 'shell:refresh' },
-  { keys: '?', label: 'atalhos', do: 'shell:help' },
+  { keys: '[ ]', label: 'anterior/próximo' },
+  { keys: 'a', label: 'novo livro' },
+  { keys: 'f', label: 'dicas' },
+  { keys: 'q', label: 'fechar' },
 ];
 
 /** The explorer's filter field is focused (files or books). */
@@ -206,12 +203,11 @@ export const CONFIRM_ITEMS: LegendItem[] = [
   { keys: 'n Esc', label: 'keep', do: 'fx:confirmNo' },
 ];
 
-export type ExplorerLegendState = 'files' | 'books' | 'filter' | 'prompt' | 'confirm';
+export type ExplorerLegendState = 'files' | 'filter' | 'prompt' | 'confirm';
 
 /** Footer legend of the floating explorer for its current state. */
 export function explorerLegend(state: ExplorerLegendState): LegendItem[] {
   switch (state) {
-    case 'books': return BOOKS_ITEMS;
     case 'filter': return FILTER_ITEMS;
     case 'prompt': return PROMPT_ITEMS;
     case 'confirm': return CONFIRM_ITEMS;

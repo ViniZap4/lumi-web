@@ -182,7 +182,10 @@ describe('workspace commands', () => {
     ws.showSettings = true;
     expect(ws.cmd.overlayOpen()).toBe(true);
     ws.showSettings = false;
-    ws.explorer.fx = { startNote: null, startDir: '', level: 'files', initial: null, key: 1 };
+    ws.explorer.fx = { startNote: null, startDir: '', initial: null, key: 1 };
+    expect(ws.cmd.overlayOpen()).toBe(true);
+    ws.explorer.fx = null;
+    ws.explorer.switcher = true;
     expect(ws.cmd.overlayOpen()).toBe(true);
   });
 });

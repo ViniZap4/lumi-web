@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The book shell's top row: the book button (books level), the open
+  // The book shell's top row: the book chip (book switcher), the open
   // note's breadcrumb, and the explorer / sync / new / palette /
   // settings buttons.
   import { vaults } from '../../lib/vaults.svelte.ts';
@@ -14,6 +14,7 @@
   import SyncStatusPopover from '../../components/SyncStatusPopover.svelte';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { zen } from '../../lib/zen.svelte.ts';
+  import { serverLabel } from '../../lib/serverurl.ts';
   import { OFFLINE_HINT } from './explorer.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import { useWorkspace } from './context.ts';
@@ -21,6 +22,7 @@
   const ws = useWorkspace();
   const ex = ws.explorer;
   const ed = ws.edit;
+  const bookName = $derived(books.active?.name ?? vaults.selected?.name ?? 'Livros');
 
   // Modo zen hides the note bar, so the revealed top bar carries what the
   // writer reaches for: the view mode, the split preview and the way out.
@@ -40,10 +42,23 @@
 
 <header class="topbar">
   <div class="top-left">
-    <button class="book-btn" type="button" onclick={ex.openBooks} title="Switch book (gb)" aria-label="Switch book: {books.active?.name ?? 'Book'}" data-testid="book-switcher">
+    <!-- The book chip (SPEC-PARTE2 §2): the open book, its account and
+         sync dot; a click (or gb) drops the book switcher under it. -->
+    <button
+      class="book-btn"
+      type="button"
+      bind:this={ex.chipEl}
+      onclick={ex.openBooks}
+      title="Trocar de livro (gb)"
+      aria-label="Livro: {bookName}. Trocar de livro"
+      aria-haspopup="dialog"
+      aria-expanded={ex.switcher}
+      data-testid="book-chip"
+    >
       <span class="ui-wordmark alive"><span class="mark"></span></span>
       {#if ws.activeStatus}<SyncDot state={ws.activeStatus.state} pending={ws.activeStatus.pending} vaultID={vaults.selectedID ?? undefined} />{/if}
-      <span class="book-name">{books.active?.name ?? vaults.selected?.name ?? 'Book'}</span>
+      <span class="book-name">{bookName}</span>
+      {#if books.active}<span class="book-acct">{books.active.account}@{serverLabel(books.active.server_url)}</span>{/if}
       <svg class="caret" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {#if ws.pane === 'note' && notes.selected}
@@ -115,7 +130,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    max-width: 260px;
+    max-width: 380px;
     height: 28px;
     padding: 0 10px 0 7px;
     border: 1px solid transparent;
@@ -129,11 +144,13 @@
     cursor: pointer;
     transition: background var(--dur-tap) var(--ease), border-color var(--dur-fade) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
-  .book-btn:hover { background: var(--tint-hover); border-color: var(--hairline-soft); }
+  .book-btn:hover, .book-btn[aria-expanded='true'] { background: var(--tint-hover); border-color: var(--hairline-soft); }
+  .book-acct { min-width: 0; flex: 0 3 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: 400; color: var(--ink-3); }
   .book-btn:active { transform: scale(0.97); }
   .book-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .book-btn .caret { flex: none; color: var(--ink-3); transition: transform var(--spring-snappy-ms) var(--spring-snappy); }
   .book-btn:hover .caret { transform: translateY(1px); }
+  .book-btn[aria-expanded='true'] .caret { transform: rotate(180deg); }
   .explorer-btn { gap: 6px; }
   .explorer-btn[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent-ink); }
   .explorer-btn kbd { margin-left: 2px; }
@@ -195,7 +212,7 @@
 
   @media (max-width: 720px) {
     .book-btn { max-width: 46vw; }
-    .book-btn .ui-wordmark { display: none; }
+    .book-btn .ui-wordmark, .book-acct { display: none; }
     .breadcrumb .crumb { display: none; }
     .breadcrumb .sep { display: none; }
     .palette-btn { min-width: 0; background: transparent; box-shadow: none; border-color: transparent; }

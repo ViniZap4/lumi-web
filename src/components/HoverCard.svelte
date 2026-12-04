@@ -258,7 +258,7 @@
       {#if kind === 'canvas' && content}
         <CanvasMini text={content.body ?? ''} onopen={() => onopen('current')} />
       {:else if kind === 'kanban' && content}
-        <KanbanMini text={content.body ?? ''} onopen={() => onopen('current')} />
+        <KanbanMini text={content.body ?? ''} onopen={() => onopen('current')} statuses={crossBook ? taskStatuses.forRender(vaultID) : undefined} />
       {:else if body != null}
         <div class="lumi-prose compact hc-prose" data-prose={editorSettings.value.proseFont} data-note-path={note.path} data-lumi-vault={crossBook ? vaultID : undefined}>
           <MarkdownView {blocks} rise={false} self={note} {onlink} onrendered={revealFragment} />

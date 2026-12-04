@@ -2,9 +2,13 @@
   // Read-only mini board (explorer preview, hover card): columns with
   // their first cards (lib/preview/structured-preview.ts). Click opens.
   import { miniBoard } from '../lib/preview/structured-preview.ts';
+  import { withRenderTaskStatuses } from '../lib/task-status-current.ts';
+  import type { TaskStatus } from '../lib/ops/status.ts';
 
-  const { text, onopen }: { text: string; onopen?: () => void } = $props();
-  const lanes = $derived(miniBoard(text));
+  // `statuses`: the board's book's registry when it is not the open book
+  // (a cross-book pane's hover card, SPEC-PARTE2 §3.1).
+  const { text, onopen, statuses = undefined }: { text: string; onopen?: () => void; statuses?: readonly TaskStatus[] | null } = $props();
+  const lanes = $derived(statuses !== undefined ? withRenderTaskStatuses(statuses, () => miniBoard(text)) : miniBoard(text));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

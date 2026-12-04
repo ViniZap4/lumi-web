@@ -8,6 +8,8 @@
   import { onMount, tick } from 'svelte';
   import { usePaneNotes } from '../../lib/pane-notes.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
+  import { notes } from '../../lib/notes.svelte.ts';
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import type { Issue } from '../../lib/projects/api.ts';
   import { issueKey } from '../../lib/projects/board-issues.ts';
   import IssueProps from './IssueProps.svelte';
@@ -30,7 +32,8 @@
   let root = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
   let propsRef = $state<{ key(e: KeyboardEvent, n?: number): boolean; isEditing(): boolean } | null>(null);
-  const html = $derived(renderMarkdown(body.replace(/^\s*#\s[^\n]*\n+/, '')));
+  // A cross-book board's issue renders with its book's statuses (§3.1).
+  const html = $derived(renderMarkdown(body.replace(/^\s*#\s[^\n]*\n+/, ''), vaultID !== notes.vaultID ? { taskStatuses: taskStatuses.forRender(vaultID) } : {}));
   const key = $derived(issueKey(issue));
 
   onMount(() => void tick().then(() => root?.focus({ preventScroll: true })));

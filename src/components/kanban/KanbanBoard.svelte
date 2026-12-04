@@ -23,7 +23,8 @@
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, chipIcon, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import DateIcon from '../DateIcon.svelte';
-  import { renderTaskStatuses } from '../../lib/task-status-current.ts';
+  import { renderTaskStatuses, withRenderTaskStatuses } from '../../lib/task-status-current.ts';
+  import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { ensureStatusStyles, iconSVG } from '../../lib/task-status-icons.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
@@ -65,8 +66,25 @@
     onissue?: (path: string, split: boolean, from?: HTMLElement | null) => void;
     /** `g p`: the project of this board. */
     onproject?: () => void;
+    /** The board's book: its task status registry drives the card glyphs,
+     *  done-ness and status gestures (a cross-book pane's book, SPEC-PARTE2
+     *  §3.1). Absent: the open book's registry. */
+    vaultID?: string | null;
   }
-  let { doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject }: Props = $props();
+  let { doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject, vaultID = null }: Props = $props();
+
+  // ---- the book's task statuses ---------------------------------------------
+  /** The registry of the board's book (undefined: the open book's, read
+   *  from task-status-current). Reactive: a registry that loads later
+   *  re-parses the board. */
+  const statusList = $derived<readonly TaskStatus[] | null | undefined>(vaultID ? taskStatuses.forRender(vaultID) : (void taskStatuses.rev, undefined));
+  const statusSet = $derived(statusList !== undefined ? statusSetOf(statusList) : (void taskStatuses.rev, renderTaskStatuses()));
+  /** Runs `fn` with the board's registry on screen (parse, plan, render). */
+  function withBook<T>(fn: () => T): T {
+    const l = statusList;
+    return l !== undefined ? withRenderTaskStatuses(l, fn) : fn();
+  }
+  const parse = (t: string): KanbanBoard => withBook(() => parseKanban(t));
 
   // ---- text → board ---------------------------------------------------------
   let text = $state('');
@@ -77,7 +95,7 @@
       text = d.read();
     });
   });
-  const board = $derived(parseKanban(text));
+  const board = $derived(parse(text));
   /** The card checkbox is hidden unless the board's own settings turn it
    *  on (`"show-checkboxes": true`, owner 2026-12-03): done is the
    *  `**Complete**` lane. `x`/`gt` and the detail panel still toggle. */
@@ -136,12 +154,15 @@
   let cardHTML = new Map<string, string>();
   const lanesVM = $derived.by((): LaneVM[] => {
     const keys = keysOf(board);
+    // A registry change re-renders every card (the memo is per registry).
+    const sk = statusList === undefined ? '' : JSON.stringify(statusList);
     const prev = cardHTML;
     const next = new Map<string, string>();
     const html = (md: string): string => {
-      let h = next.get(md) ?? prev.get(md);
-      if (h === undefined) h = renderMarkdown(md);
-      next.set(md, h);
+      const k = sk + '\u0000' + md;
+      let h = next.get(k) ?? prev.get(k);
+      if (h === undefined) h = withBook(() => renderMarkdown(md));
+      next.set(k, h);
       return h;
     };
     const vm = board.lanes.map((lane, li) => ({
@@ -215,10 +236,11 @@
       flash(lockedMsg);
       return null;
     }
-    const b = parseKanban(doc.read());
+    const b = parse(doc.read());
     const op = build(b);
     if (!op) return null;
-    const edits = planKanban(b, op);
+    const l = statusList;
+    const edits = withBook(() => planKanban(b, op, l ? { task_statuses: [...l] } : {}));
     if (edits.length) {
       doc.apply(edits);
       docSteps++;
@@ -257,7 +279,7 @@
     return null;
   }
   function keyAt(lane: number, index: number): string | null {
-    const b = parseKanban(doc.read());
+    const b = parse(doc.read());
     const keys = keysOf(b);
     return keys.cards[lane]?.[index] ?? null;
   }
@@ -342,8 +364,7 @@
     return on;
   }
   function statusOf(c: KanbanCard) {
-    void taskStatuses.rev;
-    return renderTaskStatuses().of(c.checkChar);
+    return statusSet.of(c.checkChar);
   }
   function setCardStatus(vm: CardVM, change: { cycle?: boolean; symbol?: string; modifier?: string }): void {
     exec((b) => {
@@ -355,7 +376,7 @@
   async function pickCardStatus(vm: CardVM, x: number, y: number, el: HTMLElement | null): Promise<void> {
     if (!movable) return flash(lockedMsg);
     const { openStatusPicker } = await import('../../lib/status-picker.ts');
-    const change = await openStatusPicker({ x, y, set: renderTaskStatuses(), current: { symbol: vm.card.hasCheckbox ? vm.card.checkChar : ' ', modifier: vm.card.checkMod }, returnFocus: el });
+    const change = await openStatusPicker({ x, y, set: statusSet, current: { symbol: vm.card.hasCheckbox ? vm.card.checkChar : ' ', modifier: vm.card.checkMod }, returnFocus: el });
     if (change) setCardStatus(vm, change);
   }
   let stPress: ReturnType<typeof setTimeout> | null = null;
@@ -583,7 +604,7 @@
       // A project board: the card IS a new issue note (issue.create puts
       // the card exactly where it was typed).
       if (!draft.trim()) return;
-      const l = laneByAnchor(parseKanban(doc.read()), e.laneAnchor, e.lane);
+      const l = laneByAnchor(parse(doc.read()), e.laneAnchor, e.lane);
       if (!l) return;
       const at = Math.min(e.index, l.cards.length);
       flash('Criando issue…');
@@ -610,9 +631,9 @@
         return { type: 'addCard', lane: l.index, index: e.index, text: draft };
       });
       if (li >= 0) {
-        focusAfter(li, Math.min(e.index, (parseKanban(doc.read()).lanes[li]?.cards.length ?? 1) - 1));
+        focusAfter(li, Math.min(e.index, (parse(doc.read()).lanes[li]?.cards.length ?? 1) - 1));
         if (keepOpen) {
-          const l = parseKanban(doc.read()).lanes[li];
+          const l = parse(doc.read()).lanes[li];
           if (l) {
             // The composer moves one slot down (a DOM move blurs it):
             // ignore that blur and give it the focus back.
@@ -1843,6 +1864,7 @@
   {#if Detail && detail && detailCard}
     {#key detail.seq}
       <Detail
+        statuses={statusList}
         view={detailCard?.view}
         text={detailCard?.card.text ?? ''}
         checked={detailCard?.card.checked ?? false}

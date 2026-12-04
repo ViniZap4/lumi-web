@@ -34,8 +34,10 @@
     onpromote?: () => void;
     onclose: () => void;
     onlink?: (href: string, e: MouseEvent) => void;
+    /** The board's book's status registry (undefined: the open book's). */
+    statuses?: readonly import('../../lib/ops/status.ts').TaskStatus[] | null;
   }
-  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink }: Props = $props();
+  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink, statuses = undefined }: Props = $props();
 
   // ---- title -------------------------------------------------------------
   let titleEl = $state<HTMLTextAreaElement | null>(null);
@@ -171,7 +173,7 @@
       .join('\n')
       .trim(),
   );
-  const descHTML = $derived(descMd ? renderMarkdown(descMd) : '');
+  const descHTML = $derived(descMd ? renderMarkdown(descMd, statuses !== undefined ? { taskStatuses: statuses } : {}) : '');
   let descEditing = $state(false);
   let descDraft = $state('');
   function editDesc(): void {

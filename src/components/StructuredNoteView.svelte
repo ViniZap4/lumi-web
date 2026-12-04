@@ -335,7 +335,7 @@
   {#if View}
     {#if kind === 'kanban'}
       {#if project && Bar}<Bar {project} boardName={title || boardPath.split('/').pop()?.replace(/\.md$/, '')} onopen={openProject} />{/if}
-      <View {project} onissue={openIssue} onproject={openProject} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
+      <View {vaultID} {project} onissue={openIssue} onproject={openProject} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} />
     {:else}
       <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
     {/if}

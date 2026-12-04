@@ -85,7 +85,6 @@ export const messages = {
     missing: 'não encontrado: {target}',
   },
   ambiguousTitle: 'Ambíguo: {n} notas com este nome — converter em link explícito',
-  usage: 'uso: :links convert [book]',
 };
 
 export default namespace('links', messages);

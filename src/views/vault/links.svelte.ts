@@ -6,7 +6,7 @@
 
 import type { NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
-import tl from '../../lib/i18n/catalog/links.ts';
+import tl from '../../lib/i18n/catalog/linksShell.ts';
 
 type UI = typeof import('./links-ui.ts');
 let ui: Promise<UI> | null = null;

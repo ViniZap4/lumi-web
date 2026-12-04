@@ -2,7 +2,7 @@
 // labels are the vectors' labels verbatim, every command id has an English
 // label. Skips without the spec submodule.
 import { describe, it, expect, afterEach } from 'vitest';
-import { messages, commandLabel } from './catalog/keymap.ts';
+import { messages, commandLabel } from './catalog/commands.ts';
 import { setLocale } from './core.svelte.ts';
 
 const fromSubmodule = import.meta.glob('/spec/vectors/keymap/bindings.json', { eager: true, import: 'default' }) as Record<string, unknown>;
@@ -16,7 +16,7 @@ afterEach(async () => {
 describe('keymap command labels', () => {
   it.skipIf(!doc)('pt-BR labels are the spec vectors verbatim', () => {
     const want = Object.fromEntries(doc!.commands.map((c) => [c.id, c.label]));
-    expect(messages.command).toEqual(want);
+    expect(messages).toEqual(want);
   });
   it('translates at display time', async () => {
     expect(commandLabel('file.create')).toBe('nova nota');

@@ -27,9 +27,6 @@ export const messages = {
   openOnTask: 'Abra a nota no editor e ponha o cursor numa tarefa.',
   notOnTaskHint: 'O cursor não está numa tarefa (- [ ] …).',
   notOnTask: 'O cursor não está numa tarefa.',
-  readOnlyNew: 'Somente leitura: este livro não aceita novas notas.',
-  openToInsert: 'Abra a nota no editor para inserir um modelo.',
-  nameRequired: 'Digite um nome para a nota.',
   dialog: {
     titleNew: 'Nova nota a partir de modelo',
     titleInsert: 'Inserir modelo',

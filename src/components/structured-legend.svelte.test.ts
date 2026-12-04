@@ -49,7 +49,7 @@ describe('structured view → markdown: the legend follows', () => {
     (target.querySelector('[data-testid=focus-view]') as HTMLElement).focus();
     flushSync();
     expect(structuredFocus.current?.kind).toBe('canvas');
-    expect(labels(target)).toContain('pan');
+    expect(labels(target)).toContain('mover a vista');
 
     props.open = 'markdown';
     expect(() => flushSync()).not.toThrow();
@@ -58,7 +58,7 @@ describe('structured view → markdown: the legend follows', () => {
     flushSync();
     expect(structuredFocus.current).toBeNull();
     expect(structuredFocus.last).toBeNull();
-    expect(labels(target)).toContain('scroll');
-    expect(labels(target)).not.toContain('pan');
+    expect(labels(target)).toContain('rolar');
+    expect(labels(target)).not.toContain('mover a vista');
   });
 });

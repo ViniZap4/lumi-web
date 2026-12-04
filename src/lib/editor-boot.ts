@@ -23,7 +23,7 @@ import type {
 } from './editor-session.svelte.ts';
 import type { SessionUser } from './types.ts';
 import { fmt, locale } from './i18n/core.svelte.ts';
-import te from './i18n/catalog/editor.ts';
+import te from './i18n/catalog/editorShell.ts';
 
 type SessionCtor = typeof import('./editor-session.svelte.ts').EditorSession;
 

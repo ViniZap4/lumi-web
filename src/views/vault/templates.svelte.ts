@@ -13,7 +13,7 @@
 import { vaults } from '../../lib/vaults.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import type { TemplateEntry } from '../../lib/templates/templates.ts';
-import tt from '../../lib/i18n/catalog/templates.ts';
+import tt from '../../lib/i18n/catalog/templatesShell.ts';
 
 export type TemplateDialogState =
   | { mode: 'new'; folder: string; vaultID: string }

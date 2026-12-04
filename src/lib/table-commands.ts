@@ -3,7 +3,7 @@
 // from the planner (lib/table-ops.ts) so the shell's keymap code can
 // list them without pulling the planner into the shell bundle.
 
-import te from './i18n/catalog/editor.ts';
+import te from './i18n/catalog/editorShell.ts';
 
 export type Align = 'none' | 'left' | 'center' | 'right';
 

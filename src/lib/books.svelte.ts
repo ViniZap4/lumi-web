@@ -29,7 +29,7 @@ import { openDurableStore, type DurableStore } from './storage.ts';
 import { offlineStore as defaultOfflineStore, scopeKey, type OfflineStore } from './offline-store.ts';
 import { serverLabel } from './serverurl.ts';
 import { fmt, plural } from './i18n/core.svelte.ts';
-import t from './i18n/catalog/books.ts';
+import t from './i18n/catalog/booksShell.ts';
 import { errorMessage } from './error-message.ts';
 import { vaults } from './vaults.svelte.ts';
 import type { Vault } from './types.ts';

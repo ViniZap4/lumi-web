@@ -81,7 +81,7 @@ describe('ThemePickerModal', () => {
     expect(document.activeElement).toBe(rows[0]);
 
     // Second dark-theme row: Enter applies it.
-    const darkRows = [...target.querySelectorAll<HTMLElement>('[aria-label="Dark themes"] .theme-row')];
+    const darkRows = [...target.querySelectorAll<HTMLElement>('[aria-label="Temas escuros"] .theme-row')];
     darkRows[1].focus();
     key('Enter');
     await settle();

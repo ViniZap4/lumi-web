@@ -27,9 +27,6 @@ export default {
   openOnTask: 'Open the note in the editor and put the cursor on a task.',
   notOnTaskHint: 'The cursor isn\'t on a task (- [ ] …).',
   notOnTask: 'The cursor isn\'t on a task.',
-  readOnlyNew: 'Read-only: this book doesn\'t take new notes.',
-  openToInsert: 'Open the note in the editor to insert a template.',
-  nameRequired: 'Type a name for the note.',
   dialog: {
     titleNew: 'New note from a template',
     titleInsert: 'Insert template',

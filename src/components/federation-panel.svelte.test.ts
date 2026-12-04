@@ -54,7 +54,7 @@ beforeEach(async () => {
   document.body.appendChild(target);
   cmp = mount(VaultSettingsModal, { target, props: { onclose: () => {} } });
   await settle();
-  btn('Federation').click();
+  btn('Federação').click();
   await settle();
 });
 afterEach(async () => {
@@ -76,7 +76,7 @@ describe('federations panel', () => {
   });
 
   it('mirror invite with publish: consent required, index off by default, payload', async () => {
-    btn('+ New federation invite').click();
+    btn('+ Novo convite de federação').click();
     flushSync();
     check(q('fed-mode-mirror'));
     check(q('fed-publish-allow'));

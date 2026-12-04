@@ -62,3 +62,18 @@ if (typeof navigator !== 'undefined') {
     }
   }
 }
+
+// jsdom has no Web Animations: Svelte transitions (toasts) call
+// element.animate / getAnimations. A finished no-op animation keeps
+// them from throwing after a test ends.
+if (typeof Element !== 'undefined') {
+  const proto = Element.prototype as any;
+  if (typeof proto.getAnimations !== 'function') proto.getAnimations = () => [];
+  if (typeof proto.animate !== 'function') {
+    proto.animate = () => {
+      const a: any = { finished: Promise.resolve(), cancel() {}, finish() {}, play() {}, pause() {}, reverse() {}, onfinish: null, oncancel: null, currentTime: 0, playState: 'finished', effect: null };
+      queueMicrotask(() => a.onfinish?.());
+      return a;
+    };
+  }
+}

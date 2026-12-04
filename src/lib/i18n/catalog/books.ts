@@ -6,10 +6,6 @@ export const messages = {
   thisDevice: 'Este aparelho',
   open: 'aberto',
   recentInBook: 'recentes neste livro',
-  banner: {
-    dedupe: 'Este livro também está em {others}. Ele sincroniza por {bound}.',
-    added: { one: '{n} livro adicionado de {server}', other: '{n} livros adicionados de {server}' },
-  },
   switcher: {
     label: 'Trocar de livro',
     filterLabel: 'Filtrar livros',

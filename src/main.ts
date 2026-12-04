@@ -1,6 +1,6 @@
 import { mount } from 'svelte'
 import './app.css'
-import { parsePublicPath, publicServer } from './public/public-api.ts'
+import { parsePublicPath, publicServer } from './public/public-path.ts'
 import { initI18n } from './lib/i18n/core.svelte.ts'
 
 const target = document.getElementById('app')!

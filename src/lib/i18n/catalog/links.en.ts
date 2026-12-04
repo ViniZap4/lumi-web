@@ -85,5 +85,4 @@ export default {
     missing: 'not found: {target}',
   },
   ambiguousTitle: 'Ambiguous: {n} notes with this name — convert to an explicit link',
-  usage: 'usage: :links convert [book]',
 } satisfies Catalog<typeof messages>;

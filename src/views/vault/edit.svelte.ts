@@ -12,7 +12,7 @@ import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { withViewTransition } from '../../lib/motion.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import tn from '../../lib/i18n/catalog/notes.ts';
-import te from '../../lib/i18n/catalog/editor.ts';
+import te from '../../lib/i18n/catalog/editorShell.ts';
 import type { EditorStats } from '../../lib/textstats.ts';
 import type { PreviewAction } from '../../lib/preview-keys.ts';
 import type { EditorSession } from '../../lib/editor-session.svelte.ts';
@@ -221,7 +221,7 @@ export class EditingController {
     const s = editorSettings.value;
     if (s.editMode !== 'source') {
       editorSettings.update({ editMode: 'source', previewSplit: true });
-      this.ws.flash(te.split.sourcePlusPreview);
+      this.ws.flash(te.sourcePlusPreview);
       return;
     }
     editorSettings.update({ previewSplit: !s.previewSplit });

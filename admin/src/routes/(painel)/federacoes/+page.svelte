@@ -60,7 +60,7 @@
 				<tbody>
 					{#each data.items as fd (fd.id)}
 						{@const l = lag(fd)}
-						<tr class:dim={fd.status !== 'active'}>
+						<tr class:dim={fd.status !== 'active'} data-copy={fd.id}>
 							<td class="primary"><a class="row-link" href="/cofres/{fd.vault.id}"><span class="mono">{fd.vault.slug}</span></a></td>
 							<td data-label={t.cols.peer} class="url wide">{fd.peerUrl}</td>
 							<td data-label={t.cols.role}>{roles[fd.role]}</td>
@@ -74,7 +74,7 @@
 							<td data-label={t.cols.created} class="muted">{f.formatDate(fd.createdAt)}</td>
 							<td class="actions">
 								{#if fd.status === 'active'}
-									<button class="btn small danger" type="button" onclick={() => { target = fd; open = true; }}>{t.revoke}</button>
+									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = fd; open = true; }}>{t.revoke}</button>
 								{/if}
 							</td>
 						</tr>

@@ -39,7 +39,7 @@
 
 <PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		<a class="btn" href={exportHref} download><Icon name="download" size={16} /> {t.exportCsv}</a>
+		<a class="btn" href={exportHref} download data-key="x" data-safe><Icon name="download" size={16} /> {t.exportCsv}</a>
 	{/snippet}
 </PageHeader>
 

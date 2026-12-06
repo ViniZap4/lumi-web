@@ -45,7 +45,7 @@
 				<tbody>
 					{#each data.items as tk (tk.id)}
 						{@const soon = tk.state === 'active' && daysUntil(tk.expiresAt) < 7}
-						<tr class:dim={tk.state !== 'active'}>
+						<tr class:dim={tk.state !== 'active'} data-copy={tk.id}>
 							<td class="primary">
 								{#if tk.kind === 'session'}
 									<span class="name"><Icon name="users" size={15} /> <strong>{tk.user?.username ?? '—'}</strong> <span class="muted">{t.session}</span></span>
@@ -64,7 +64,7 @@
 							<td data-label={t.cols.created} class="muted">{f.formatDate(tk.createdAt)}</td>
 							<td class="actions">
 								{#if tk.state === 'active'}
-									<button class="btn small danger" type="button" onclick={() => { target = tk; open = true; }}>{t.revoke}</button>
+									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = tk; open = true; }}>{t.revoke}</button>
 								{/if}
 							</td>
 						</tr>

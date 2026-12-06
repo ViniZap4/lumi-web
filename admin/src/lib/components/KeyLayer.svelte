@@ -1,0 +1,430 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import HelpSheet from './HelpSheet.svelte';
+	import HintOverlay, { type Hint } from './HintOverlay.svelte';
+	import KeyConfirm from './KeyConfirm.svelte';
+	import Legend, { type LegendItem } from './Legend.svelte';
+	import Palette, { type PaletteItem } from './Palette.svelte';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { i18n } from '#lib/i18n/use.ts';
+	import {
+		actionLetters,
+		clearFilter,
+		contextOf,
+		copyValue,
+		cursorRow,
+		filterRows,
+		findAction,
+		moveIndex,
+		parentPath,
+		rowSubject,
+		rowsOf,
+		searchInput,
+		setCursor,
+		textOf
+	} from '#lib/keys/dom.ts';
+	import { collectHintTargets, filterHints, hintLabels } from '#lib/keys/hints.ts';
+	import { AdminKeymap, bindings, showKeys, type Binding } from '#lib/keys/keymap.ts';
+	import { NAV, isCurrent, isTyping } from '#lib/nav.ts';
+	import { toast } from '#lib/toast.svelte.ts';
+
+	// The keyboard layer (SPEC-ADMIN §6): one window listener, one keymap, DOM-driven rows and actions. It never
+	// submits anything itself: an action key finds a control the page marked (`data-key`) and either clicks it to open
+	// the page's own confirm dialog or asks first in KeyConfirm; only then does the control run.
+
+	const L = i18n();
+	const t = $derived(L.t);
+	const k = $derived(L.t.keys);
+
+	const table = bindings(NAV.map((n) => ({ key: n.key, id: n.id })));
+	const km = new AdminKeymap(table);
+	const ctx = $derived(contextOf(page.url.pathname));
+	$effect(() => {
+		km.context = ctx;
+		km.reset();
+		pending = null;
+	});
+
+	let pending = $state<string | null>(null);
+	let helpOpen = $state(false);
+	let paletteOpen = $state(false);
+	let hintState = $state<{ mode: 'click' | 'focus'; targets: HTMLElement[]; labels: string[]; typed: string; rects: { top: number; left: number }[] } | null>(null);
+	let filter = $state<{ q: string; shown: number; total: number } | null>(null);
+	let filterInput: HTMLInputElement | undefined = $state();
+	let confirmReq = $state<{ action: string; subject: string; el: HTMLElement } | null>(null);
+	let confirmOpen = $state(false);
+	let notice = $state('');
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	let letters = $state<string[]>([]);
+	let hasRows = $state(false);
+
+	const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const labelOf = (b: Binding): string => (b.command === 'admin.goto' ? `${k.cmd['admin.goto']} ${t.nav.items[b.args?.section as keyof typeof t.nav.items]}` : k.cmd[b.command as keyof typeof k.cmd]);
+	const visible = $derived(table.filter((b) => b.contexts.includes(ctx)));
+
+	function say(text: string) {
+		notice = text;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ''), 2800);
+	}
+
+	function refresh() {
+		hasRows = rowsOf().length > 0;
+		letters = actionLetters(document, cursorRow());
+	}
+	onMount(() => {
+		refresh();
+		const main = document.getElementById('conteudo');
+		let frame = 0;
+		const obs = new MutationObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(refresh);
+		});
+		if (main) obs.observe(main, { childList: true, subtree: true });
+		return () => {
+			obs.disconnect();
+			cancelAnimationFrame(frame);
+			clearTimeout(noticeTimer);
+		};
+	});
+	afterNavigate(() => {
+		setCursor(document, null);
+		clearFilter(document);
+		filter = null;
+		hintState = null;
+		void tick().then(refresh);
+	});
+
+	// ---- cursor ----
+	function land(row: HTMLElement | undefined) {
+		if (!row) return;
+		setCursor(document, row);
+		row.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+		refresh();
+	}
+	function move(delta: number) {
+		const rows = rowsOf();
+		if (!rows.length) return void window.scrollBy({ top: delta * 48, behavior: 'auto' });
+		const cur = cursorRow();
+		const from = cur ? rows.indexOf(cur) : null;
+		land(rows[moveIndex(from === -1 ? null : from, delta, rows.length)]);
+	}
+	function edge(end: boolean) {
+		const rows = rowsOf();
+		if (!rows.length) return void window.scrollTo({ top: end ? document.body.scrollHeight : 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+		land(end ? rows[rows.length - 1] : rows[0]);
+	}
+	function step(dir: 1 | -1) {
+		const rows = rowsOf();
+		if (!rows.length) return say(k.notice.noRows);
+		const cur = cursorRow();
+		const i = cur ? rows.indexOf(cur) : -1;
+		land(rows[(i + dir + rows.length) % rows.length]);
+	}
+
+	// ---- filter ----
+	function openFilter() {
+		const server = searchInput();
+		if (server) {
+			server.focus();
+			server.select();
+			return;
+		}
+		if (!rowsOf().length && !filter) return say(k.notice.noRows);
+		filter = filter ?? { q: '', shown: rowsOf().length, total: rowsOf().length };
+		void tick().then(() => filterInput?.focus());
+	}
+	function closeFilter(clear: boolean) {
+		if (clear) {
+			clearFilter(document);
+			setCursor(document, null);
+			filter = null;
+		} else {
+			land(rowsOf()[0]);
+			if (filter && !filter.q) filter = null;
+		}
+		filterInput?.blur();
+		refresh();
+	}
+
+	// ---- actions (always behind a confirm) ----
+	function ask(el: HTMLElement) {
+		const row = el.closest<HTMLElement>('tbody tr');
+		confirmReq = { action: textOf(el), subject: rowSubject(row), el };
+		confirmOpen = true;
+	}
+	/** Row or page action by letter. Control kinds: asks first (`data-confirm`), opens the page's dialog, or is read-only. */
+	function act(letter: string, name: string) {
+		const found = findAction(document, cursorRow(), letter);
+		if (!found) return say(fmt(k.notice.none, { action: name }));
+		if (found.mode === 'confirm') ask(found.el);
+		else found.el.click();
+	}
+	async function copyId() {
+		const v = copyValue(cursorRow(), page.url.pathname);
+		if (!v) return say(k.notice.noRows);
+		try {
+			await navigator.clipboard.writeText(v);
+			say(k.notice.copied);
+		} catch {
+			toast(k.notice.copyFailed, 'warn');
+		}
+	}
+
+	// ---- hints ----
+	function startHints(mode: 'click' | 'focus') {
+		const targets = collectHintTargets();
+		if (!targets.length) return say(k.hints.none);
+		hintState = {
+			mode,
+			targets,
+			labels: hintLabels(targets.length),
+			typed: '',
+			rects: targets.map((el) => {
+				const r = el.getBoundingClientRect();
+				return { top: Math.max(0, r.top), left: Math.max(0, r.left) };
+			})
+		};
+	}
+	function pickHint(i: number) {
+		const h = hintState;
+		hintState = null;
+		const el = h?.targets[i];
+		if (!el) return;
+		if (h.mode === 'focus' || el instanceof HTMLInputElement || el instanceof HTMLSelectElement) return void el.focus();
+		if (el.hasAttribute('data-confirm')) return ask(el);
+		el.click();
+	}
+	function hintKey(e: KeyboardEvent) {
+		const h = hintState;
+		if (!h) return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (e.key === 'Escape') return void (hintState = null);
+		if (e.key === 'Backspace') return void (h.typed = h.typed.slice(0, -1));
+		if (e.key.length !== 1) return;
+		const typed = h.typed + e.key.toLowerCase();
+		const { live, hit } = filterHints(h.labels, typed);
+		if (!live.length) return void (hintState = null);
+		if (hit !== null && live.length === 1) return pickHint(hit);
+		h.typed = typed;
+	}
+
+	// ---- settings (theme and language live in the rail) ----
+	function openSettings() {
+		const pick = Array.from(document.querySelectorAll<HTMLSelectElement>('select[name="tema"]')).find((s) => s.offsetParent !== null);
+		if (pick) return void pick.focus();
+		document.querySelector<HTMLButtonElement>('.topbar button')?.click();
+		void tick().then(() => Array.from(document.querySelectorAll<HTMLSelectElement>('select[name="tema"]')).find((s) => s.offsetParent !== null)?.focus());
+	}
+
+	function back() {
+		if (filter) return closeFilter(true);
+		const up = parentPath(page.url.pathname);
+		if (up) return void goto(up);
+		if (cursorRow()) {
+			setCursor(document, null);
+			refresh();
+		}
+	}
+	function openRow() {
+		const row = cursorRow();
+		const link = row?.querySelector<HTMLElement>('a[href]');
+		if (link) link.click();
+		else say(k.notice.noRows);
+	}
+	function focusRail() {
+		const rail = Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
+		(rail.find((a) => a.getAttribute('aria-current') === 'page') ?? rail[0])?.focus();
+	}
+
+	function run(command: string, args: Record<string, unknown> | undefined, key: string) {
+		const n = typeof args?.n === 'number' ? args.n : 1;
+		switch (command) {
+			case 'cursor.down': return move(n);
+			case 'cursor.up': return move(-n);
+			case 'cursor.top': return edge(false);
+			case 'cursor.bottom': return edge(true);
+			case 'scroll.page': return void window.scrollBy({ top: n * window.innerHeight * 0.85, behavior: reduceMotion() ? 'auto' : 'smooth' });
+			case 'explorer.filter': return openFilter();
+			case 'explorer.match.next': return step(1);
+			case 'explorer.match.prev': return step(-1);
+			case 'admin.row.open': return openRow();
+			case 'admin.back': return back();
+			case 'admin.rail.focus': return focusRail();
+			case 'admin.content.focus': return void document.getElementById('conteudo')?.focus();
+			case 'admin.goto': {
+				const to = NAV.find((x) => x.id === args?.section);
+				if (to && !isCurrent(to.href, page.url.pathname)) void goto(to.href);
+				return;
+			}
+			case 'palette.open':
+			case 'cmdline.open': return void (paletteOpen = true);
+			case 'hints.start': return startHints(key === 'F' ? 'focus' : 'click');
+			case 'help.open': return void (helpOpen = true);
+			case 'settings.open': return openSettings();
+			case 'admin.row.delete': return act('d', k.cmd['admin.row.delete']);
+			case 'admin.row.reset': return act('r', k.cmd['admin.row.reset']);
+			case 'admin.row.enable': return act('e', k.cmd['admin.row.enable']);
+			case 'admin.row.unlock': return act('u', k.cmd['admin.row.unlock']);
+			case 'admin.audit.export': return act('x', k.cmd['admin.audit.export']);
+			case 'admin.row.copy': return void copyId();
+		}
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		if (hintState) return hintKey(e);
+		if (e.defaultPrevented || isTyping(e.target)) return;
+		// Enter on a focused link or button keeps its own meaning; the row cursor only answers when nothing else has focus.
+		if (e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('a[href], button, summary, [role="button"]')) return;
+		const r = km.feed(e);
+		pending = km.pending;
+		if (r.command === null) return;
+		e.preventDefault();
+		if (r.command === 'pending') return;
+		run(r.command, r.args, e.key);
+	}
+
+	// ---- derived UI ----
+	const gotoItems = $derived(visible.filter((b) => b.command === 'admin.goto'));
+	const items = $derived.by((): LegendItem[] => {
+		const lg = k.legend;
+		if (confirmOpen) return [{ keys: 'y', label: lg.confirm }, { keys: 'n', label: lg.cancel }];
+		if (hintState) return [{ keys: 'a-z', label: lg.hintMode }, { keys: 'Esc', label: lg.hintCancel }];
+		if (pending === 'g') return gotoItems.map((b) => ({ keys: b.keys[1], label: t.nav.items[b.args?.section as keyof typeof t.nav.items] }));
+		if (pending === 'Space') return [{ keys: 'Space', label: lg.palette }];
+		const out: LegendItem[] = [];
+		if (hasRows) out.push({ keys: 'j k', label: lg.move }, { keys: '/', label: lg.filter }, { keys: 'Enter', label: lg.open });
+		for (const l of letters) out.push({ keys: l, label: k.cmd[(visible.find((b) => b.keys[0] === l)?.command ?? 'admin.row.open') as keyof typeof k.cmd] });
+		if (ctx === 'admin.detail') out.push({ keys: 'Esc', label: lg.back });
+		out.push({ keys: 'g', label: lg.go }, { keys: 'f', label: lg.hints }, { keys: 'Space Space', label: lg.palette }, { keys: '?', label: lg.help });
+		return out;
+	});
+
+	const paletteItems = $derived.by((): PaletteItem[] => {
+		const out: PaletteItem[] = [];
+		for (const b of visible) {
+			if (b.command === 'palette.open' || b.command === 'cmdline.open' || b.command === 'cursor.down' || b.command === 'cursor.up') continue;
+			if (b.keys[0] === 'F' || b.command === 'scroll.page' || b.command === 'admin.row.open' || b.command === 'cursor.top' || b.command === 'cursor.bottom') continue;
+			const letter = b.keys[0];
+			const rowAction = ['admin.row.delete', 'admin.row.reset', 'admin.row.enable', 'admin.row.unlock', 'admin.audit.export'].includes(b.command);
+			out.push({
+				id: `${b.command}:${b.keys.join('')}`,
+				label: labelOf(b),
+				keys: showKeys(b.keys),
+				available: rowAction ? letters.includes(letter) : b.command === 'admin.goto' ? !isCurrent(NAV.find((x) => x.id === b.args?.section)?.href ?? '', page.url.pathname) : true,
+				run: () => run(b.command, b.args, b.keys[b.keys.length - 1])
+			});
+		}
+		return out;
+	});
+
+	const hints = $derived.by((): Hint[] => {
+		const h = hintState;
+		if (!h) return [];
+		const live = new Set(filterHints(h.labels, h.typed).live);
+		return h.labels.map((label, i) => ({ label, live: live.has(i), ...h.rects[i] }));
+	});
+</script>
+
+<svelte:window {onkeydown} />
+
+<Legend items={items} label={k.legend.label} {notice} />
+
+{#if hintState}<HintOverlay {hints} typed={hintState.typed} />{/if}
+
+{#if filter}
+	<div class="filterbar" data-hint-skip role="search" aria-label={k.filter.label}>
+		<input
+			bind:this={filterInput}
+			bind:value={filter.q}
+			type="text"
+			placeholder={k.filter.placeholder}
+			aria-label={k.filter.label}
+			autocomplete="off"
+			spellcheck="false"
+			oninput={() => {
+				if (!filter) return;
+				const c = filterRows(document, filter.q);
+				filter.shown = c.shown;
+				filter.total = c.total;
+				setCursor(document, null);
+			}}
+			onkeydown={(e) => {
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					closeFilter(true);
+				} else if (e.key === 'Enter') {
+					e.preventDefault();
+					closeFilter(false);
+				}
+			}}
+		/>
+		<span class="count" aria-live="polite">{filter.shown ? fmt(k.filter.count, { shown: filter.shown, total: filter.total }) : k.filter.none}</span>
+	</div>
+{/if}
+
+<HelpSheet bind:open={helpOpen} rows={visible} {labelOf} />
+<Palette bind:open={paletteOpen} items={paletteItems} />
+{#if confirmReq}
+	<KeyConfirm
+		bind:open={confirmOpen}
+		action={confirmReq.action}
+		subject={confirmReq.subject}
+		onconfirm={() => {
+			const el = confirmReq?.el;
+			confirmReq = null;
+			el?.click();
+		}}
+		oncancel={() => (confirmReq = null)}
+	/>
+{/if}
+
+<style>
+	.filterbar {
+		position: fixed;
+		left: var(--sidebar-width);
+		right: 0;
+		bottom: 2rem;
+		z-index: 31;
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		padding: 0.4rem 1rem;
+		border-top: 1px solid var(--color-border);
+		background: var(--color-surface);
+	}
+	.filterbar input {
+		flex: 1;
+		min-height: 32px;
+		padding: 0 0.6rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-background);
+		color: var(--color-text);
+		font: inherit;
+	}
+	.filterbar input:focus-visible {
+		outline: none;
+		box-shadow: var(--focus-ring);
+	}
+	.count {
+		font-size: 0.78rem;
+		color: var(--color-text-dim);
+	}
+	@media (max-width: 899px) {
+		.filterbar {
+			left: 0;
+			bottom: 0;
+		}
+	}
+	:global(#conteudo tr[data-cursor]) {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+		background: var(--color-selected-bg);
+		scroll-margin-bottom: 5rem;
+	}
+</style>

@@ -87,10 +87,10 @@
 		</p>
 	</div>
 	<div class="row actions">
-		<button class="btn" type="button" onclick={() => (passwordOpen = true)}><Icon name="key" size={16} /> {t.resetPassword}</button>
+		<button class="btn" type="button" data-key="r" data-opens-confirm onclick={() => (passwordOpen = true)}><Icon name="key" size={16} /> {t.resetPassword}</button>
 		{#if user.state === 'locked' || user.failedLogins > 0}
 			<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
-				<button class="btn" type="submit" disabled={busy === 'unlock'}><Icon name="unlock" size={16} /> {t.unlock}</button>
+				<button class="btn" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}><Icon name="unlock" size={16} /> {t.unlock}</button>
 			</form>
 		{/if}
 		<button class="btn" type="button" onclick={() => (adminOpen = true)} aria-pressed={user.serverAdmin}>
@@ -101,10 +101,10 @@
 		{/if}
 		{#if user.state === 'disabled'}
 			<form method="POST" action="?/enable" use:enhance={track('enable')}>
-				<button class="btn" type="submit" disabled={busy === 'enable'}><Icon name="check" size={16} /> {t.enable}</button>
+				<button class="btn" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}><Icon name="check" size={16} /> {t.enable}</button>
 			</form>
 		{:else}
-			<button class="btn danger" type="button" onclick={() => (disableOpen = true)}><Icon name="ban" size={16} /> {t.disable}</button>
+			<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (disableOpen = true)}><Icon name="ban" size={16} /> {t.disable}</button>
 		{/if}
 		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.delete}</button>
 	</div>
@@ -147,7 +147,7 @@
 									<td data-label={t.sessions.lastUsed} title={f.formatDateTime(s.lastUsedAt)}>{f.formatRelative(s.lastUsedAt)}</td>
 									<td data-label={t.sessions.expires}>{f.formatDate(s.expiresAt)}</td>
 									<td class="actions">
-										<button class="btn small danger" type="button"
+										<button class="btn small danger" type="button" data-key="d" data-opens-confirm 
 											onclick={() => { revoking = { id: s.id, label: shortId(s.id) }; revokeOpen = true; }}>{t.sessions.end}</button>
 									</td>
 								</tr>

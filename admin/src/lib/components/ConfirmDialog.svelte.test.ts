@@ -51,4 +51,34 @@ describe('ConfirmDialog', () => {
 		flushSync();
 		expect(document.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
 	});
+
+	it('y confirms and n cancels from the buttons', () => {
+		app = mount(ConfirmDialog, {
+			target: document.body,
+			props: { open: true, title: 'x', action: '?/x', confirmLabel: 'Ok', danger: true }
+		});
+		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		let submitted = 0;
+		dialog.querySelector('form')!.requestSubmit = () => void submitted++;
+		const cancel = dialog.querySelector<HTMLButtonElement>('button[type=button]')!;
+		cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', bubbles: true, cancelable: true }));
+		expect(submitted).toBe(1);
+		cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }));
+		flushSync();
+		expect(dialog.hasAttribute('open')).toBe(false);
+	});
+
+	it('does not confirm on y when a name must be typed', () => {
+		app = mount(ConfirmDialog, {
+			target: document.body,
+			props: { open: true, title: 'x', action: '?/x', confirmLabel: 'Ok', danger: true, requireText: 'ana' }
+		});
+		flushSync();
+		const dialog = document.querySelector('dialog')!;
+		let submitted = 0;
+		dialog.querySelector('form')!.requestSubmit = () => void submitted++;
+		dialog.querySelector('button[type=button]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', bubbles: true, cancelable: true }));
+		expect(submitted).toBe(0);
+	});
 });

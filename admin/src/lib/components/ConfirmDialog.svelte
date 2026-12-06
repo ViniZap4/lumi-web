@@ -48,6 +48,22 @@
 	let error = $state('');
 	const matches = $derived(!requireText || confirmed(typed, requireText));
 
+	let form: HTMLFormElement | undefined = $state();
+
+	/** Keyboard layer: `y` confirms and `n` cancels from the buttons, but never when a typed name is required. */
+	function onkeydown(e: KeyboardEvent) {
+		if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+		const target = e.target as HTMLElement | null;
+		if (target && target !== dialog && target.tagName !== 'BUTTON') return;
+		if (e.key === 'n') {
+			e.preventDefault();
+			open = false;
+		} else if (e.key === 'y' && !requireText && ready && !pending) {
+			e.preventDefault();
+			form?.requestSubmit();
+		}
+	}
+
 	$effect(() => {
 		if (!dialog) return;
 		if (open && !dialog.open) {
@@ -68,8 +84,10 @@
 	aria-describedby="{uid}-body"
 	role={danger ? 'alertdialog' : 'dialog'}
 	onclose={() => (open = false)}
+	{onkeydown}
 >
 	<form
+		bind:this={form}
 		method="POST"
 		{action}
 		use:enhance={withToast({

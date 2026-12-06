@@ -15,7 +15,8 @@ afterEach(async () => {
 
 describe('keymap command labels', () => {
   it.skipIf(!doc)('pt-BR labels are the spec vectors verbatim', () => {
-    const want = Object.fromEntries(doc!.commands.map((c) => [c.id, c.label]));
+    // `admin.*` commands belong to the admin panel (web-client/admin has its own catalog).
+    const want = Object.fromEntries(doc!.commands.filter((c) => !c.id.startsWith('admin.')).map((c) => [c.id, c.label]));
     expect(messages).toEqual(want);
   });
   it('translates at display time', async () => {

@@ -7,6 +7,7 @@ import { messages as components } from './catalog/components.ts';
 import { messages as errors } from './catalog/errors.ts';
 import { messages as federations } from './catalog/federations.ts';
 import { messages as invites } from './catalog/invites.ts';
+import { messages as keys } from './catalog/keys.ts';
 import { messages as login } from './catalog/login.ts';
 import { messages as nav } from './catalog/nav.ts';
 import { messages as overview } from './catalog/overview.ts';
@@ -25,6 +26,7 @@ export const pt = {
 	errors,
 	federations,
 	invites,
+	keys,
 	login,
 	nav,
 	overview,

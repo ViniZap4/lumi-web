@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { navigating as pending, page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import KeyLayer from '#lib/components/KeyLayer.svelte';
 	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { daysUntil } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { LANGUAGE_PREFS, type LanguagePref } from '#lib/i18n/locale.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { GoShortcut, SECTIONS, isCurrent, isTyping } from '#lib/nav.ts';
+	import { SECTIONS, isCurrent } from '#lib/nav.ts';
 	import { THEMES, type ThemeChoice } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
@@ -19,7 +20,6 @@
 	const c = $derived(i.t.common);
 	const f = $derived(i.f);
 
-	const go = new GoShortcut();
 	const days = $derived(data.token ? daysUntil(new Date(data.token.expiresAt).toISOString()) : 0);
 	let drawer: HTMLDialogElement | undefined = $state();
 	// svelte-ignore state_referenced_locally
@@ -27,19 +27,8 @@
 	const themeLabel = (v: ThemeChoice) => (v === 'auto' || v === 'light' || v === 'dark' ? c.theme[v] : v);
 	const langLabel = (v: LanguagePref) => (v === 'pt-BR' ? c.language.ptBR : v === 'en' ? c.language.en : c.language.auto);
 
-	function onkeydown(e: KeyboardEvent) {
-		if (e.defaultPrevented || isTyping(e.target)) return;
-		const href = go.press(e.key, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
-		if (href) {
-			e.preventDefault();
-			void goto(href);
-		}
-	}
-
 	afterNavigate(() => drawer?.close());
 </script>
-
-<svelte:window {onkeydown} />
 
 <a class="skip" href="#conteudo">{c.a11y.skip}</a>
 
@@ -167,6 +156,7 @@
 </dialog>
 
 <Toaster />
+<KeyLayer />
 
 <style>
 	.skip {

@@ -61,7 +61,7 @@
 				</thead>
 				<tbody>
 					{#each data.items as i (i.id)}
-						<tr class:dim={i.state !== 'active'}>
+						<tr class:dim={i.state !== 'active'} data-copy={i.id}>
 							<td class="primary">
 								<a class="row-link" href="/cofres/{i.vault.id}">
 									<span class="mono">{i.vault.slug}</span>
@@ -76,7 +76,7 @@
 							<td data-label={t.cols.created} class="muted">{f.formatDate(i.createdAt)}</td>
 							<td class="actions">
 								{#if i.state === 'active'}
-									<button class="btn small danger" type="button" onclick={() => { target = i; open = true; }}>{t.revoke}</button>
+									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = i; open = true; }}>{t.revoke}</button>
 								{/if}
 							</td>
 						</tr>

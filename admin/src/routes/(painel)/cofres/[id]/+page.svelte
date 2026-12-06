@@ -47,7 +47,7 @@
 			{#if v.federation}<StatePill state="active" label={fmt(t.federated, { role: roles[v.federation.role] })} />{/if}
 		</p>
 	</div>
-	<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.deleteBtn}</button>
+	<button class="btn danger solid" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.deleteBtn}</button>
 </header>
 
 <div class="facts-grid">
@@ -122,7 +122,7 @@
 									<td data-label={t.invites.expires} title={f.formatDateTime(i.expiresAt)}>{f.formatRelative(i.expiresAt)}</td>
 									<td class="actions">
 										{#if i.state === 'active'}
-											<button class="btn small danger" type="button" onclick={() => { invite = i; inviteOpen = true; }}>{t.invites.revoke}</button>
+											<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { invite = i; inviteOpen = true; }}>{t.invites.revoke}</button>
 										{/if}
 									</td>
 								</tr>
@@ -148,7 +148,7 @@
 									<td data-label={t.federations.seq} class="num">{f.formatInt(fl.lastAckedSeq)}{fl.controlSeq !== null ? ` / ${f.formatInt(fl.controlSeq)}` : ''}</td>
 									<td class="actions">
 										{#if fl.status === 'active'}
-											<button class="btn small danger" type="button" onclick={() => { fed = fl; fedOpen = true; }}>{t.federations.revoke}</button>
+											<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { fed = fl; fedOpen = true; }}>{t.federations.revoke}</button>
 										{/if}
 									</td>
 								</tr>

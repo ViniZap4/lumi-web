@@ -55,7 +55,7 @@
 				</thead>
 				<tbody>
 					{#each data.items as v (v.id)}
-						<tr>
+						<tr data-copy={v.id}>
 							<td class="primary">
 								<a class="row-link" href="/cofres/{v.id}">
 									<span class="mono">{v.slug}</span>{#if v.name}<span class="sub">{v.name}</span>{/if}

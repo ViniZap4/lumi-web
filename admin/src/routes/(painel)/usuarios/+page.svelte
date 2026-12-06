@@ -112,7 +112,7 @@
 				</thead>
 				<tbody>
 					{#each data.items as u (u.id)}
-						<tr>
+						<tr data-copy={u.id}>
 							<td class="primary">
 								<a class="row-link" href="/usuarios/{u.id}">
 									<Avatar name={u.displayName || u.username} />

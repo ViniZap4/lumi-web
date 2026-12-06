@@ -53,7 +53,7 @@
 				<tbody>
 					{#each data.items as s (s.id)}
 						{@const idle = now - Date.parse(s.lastUsedAt) > 7 * 24 * 3600_000}
-						<tr>
+						<tr data-copy={s.id}>
 							<td class="primary">
 								<a class="row-link" href="/usuarios/{s.userId}"><Avatar name={s.username} size={26} /> {s.username}</a>
 							</td>
@@ -62,7 +62,7 @@
 							<td data-label={t.cols.lastUsed} title={f.formatDateTime(s.lastUsedAt)} class:muted={idle}>{f.formatRelative(s.lastUsedAt)}</td>
 							<td data-label={t.cols.expires} title={f.formatDateTime(s.expiresAt)}>{f.formatRelative(s.expiresAt)}</td>
 							<td class="actions">
-								<button class="btn small danger" type="button" onclick={() => { target = { id: s.id, username: s.username }; open = true; }}>
+								<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = { id: s.id, username: s.username }; open = true; }}>
 									{t.end}
 								</button>
 							</td>

@@ -38,6 +38,7 @@
   import ContextMenu from '../components/ContextMenu.svelte';
   import HintOverlay from '../components/HintOverlay.svelte';
   import FloatingExplorer from '../components/FloatingExplorer.svelte';
+  import { readingUi } from '../lib/reading/entry.svelte.ts';
   import t from '../lib/i18n/catalog/shell.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
 
@@ -48,6 +49,7 @@
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
+  const ReadingPill = lazyComponent(() => import('../components/ReadingPill.svelte'));
   const BookSwitcher = lazyComponent(loadBookSwitcher);
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
@@ -271,6 +273,10 @@
       onpick={(path) => { const then = ws.projectPick?.then; ws.projectPick = null; then?.(path); }}
       onclose={() => { ws.projectPick = null; ws.focusReader(); }}
     />
+  {/if}
+
+  {#if readingUi.active && ReadingPill.current}
+    <ReadingPill.current />
   {/if}
 
   {#if cmd.hintsOpen}

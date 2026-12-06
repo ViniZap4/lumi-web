@@ -1,0 +1,29 @@
+/* Assisted reading, Paced mode (docs/SPEC-LEITURA.md §7). Global on purpose:
+   the pacer is a plain DOM node the engine puts inside the reader's scroller.
+   Compositor-only motion: the pacer moves with `transform` on the snappy
+   spring and fades with `opacity`; under Reduce Motion the engine places it
+   with left/top and there is no transition at all. */
+.lumi-pacer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 4;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--accent, #7dcfff) 22%, transparent);
+  box-shadow: 0 2px 0 0 var(--accent, #7dcfff);
+  opacity: 0;
+  transition: opacity var(--dur-fast, 140ms) var(--ease, ease);
+  will-change: transform;
+}
+.lumi-pacer[data-on] { opacity: 1; }
+.lumi-pacer[data-paused] { opacity: 0.62; }
+/* A unit (code, table, image): the block is lit whole. */
+.lumi-pacer[data-whole] {
+  background: color-mix(in oklch, var(--accent, #7dcfff) 10%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent, #7dcfff) 70%, transparent);
+  border-radius: 8px;
+}
+[data-motion='reduce'] .lumi-pacer { transition: none; will-change: auto; }

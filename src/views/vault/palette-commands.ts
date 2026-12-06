@@ -8,6 +8,7 @@ import { uiState } from '../../lib/uistate.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
+import { READING_LEADER, readingEnabled } from '../../lib/reading/entry.svelte.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
 import { settingsPaletteCommands } from '../../lib/settings/palette-hook.svelte.ts';
 import t from '../../lib/i18n/catalog/palette.ts';
@@ -55,6 +56,10 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'filter', title: t.cmd.filter, keys: '- /', group: 'search files explorer', run: () => ex.open({ initial: 'filter' }) },
     { id: 'new', title: t.cmd.new, keys: 'a ␣nn', leader: 'nn', group: 'create file nova nota', run: ex.beginCreate },
     { id: 'new-canvas', title: t.cmd.newCanvas, keys: 'a name.canvas ␣nc', leader: 'nc', group: 'create canvas json novo', run: ex.beginCreateCanvas },
+    // SPEC-LEITURA §6: `Space v r`, `:ler` (behind appearance.reading.enabled)
+    ...(readingEnabled() && ws.pane === 'note'
+      ? [{ id: 'read', title: t.cmd.read, keys: '␣vr :ler', leader: READING_LEADER, group: 'ler leitura reading focus foco ritmo paced pacer rsvp ppm', run: () => ws.cmd.startReading() }]
+      : []),
     { id: 'new-board', title: t.cmd.newBoard, keys: '␣nk', leader: 'nk', group: 'create new board kanban obsidian lanes cards novo', run: ex.beginCreateBoard },
     { id: 'home', title: t.cmd.home, keys: '␣gh :inicio', leader: 'gh', group: 'inicio início home começo hoje recentes livros books start', run: () => books.openHome() },
     // Calendar / agenda redesign (2026-12-03): app views in the active

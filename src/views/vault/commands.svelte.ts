@@ -2,6 +2,7 @@
 // of the book shell. One `runAction` table serves the keymap, the
 // legend, the palette, the context menu and the explorer's app keys.
 
+import { untrack } from 'svelte';
 import { viewLegend } from '../../lib/view-legend.svelte.ts';
 import { setCmdlineOpener, setCommandRunner } from '../../lib/cmdline.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
@@ -21,6 +22,7 @@ import { normalizePath, type Entry, type NoteEntry } from '../../lib/notetree.ts
 import type { NoteSummary } from '../../lib/types.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
 import { zen } from '../../lib/zen.svelte.ts';
+import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
 import type { Workspace } from './workspace.svelte.ts';
@@ -153,6 +155,16 @@ export class CommandController {
     $effect(() => {
       this.keymap.leader = this.eff.leader;
     });
+    // Assisted reading (SPEC-LEITURA): another layer taking the keyboard
+    // pauses the pacer; leaving the note (or editing it) ends the session.
+    $effect(() => {
+      if (readingUi.active && this.layerOpen()) reading.pause?.();
+    });
+    $effect(() => {
+      void notes.selectedID;
+      const leave = this.ws.pane !== 'note' || this.ws.edit.mode;
+      if (readingUi.active && leave && !this.ws.edit.splitOn) untrack(() => reading.exit?.());
+    });
     // The Ctrl-w prefix expires like vim's other pending keys.
     $effect(() => {
       if (!this.panePending) return;
@@ -232,6 +244,10 @@ export class CommandController {
     // the reader keys keep working around it.
     const taskBox = (e.target as HTMLElement | null)?.matches?.('input[type="checkbox"][data-task]') ?? false;
     if (isEditableTarget(e.target) && !taskBox) return;
+
+    // Assisted reading owns the keyboard while a mode is open: the leader is
+    // suspended (exception E13) and every key it does not name falls through.
+    if (readingUi.active && reading.key?.(e)) return;
 
     // Pane navigation: Ctrl-h/j/k/l, Ctrl-w h/j/k/l/w/p. (The editor
     // routes its own, vim-mode aware, see NoteEditor.)
@@ -349,6 +365,13 @@ export class CommandController {
         ws.edit.splitRef?.run(a);
     }
   }
+
+  /** `Space v r`, `:ler`, the palette: open assisted reading on the note
+   *  in view (lazy: lib/reading/launch.ts). */
+  startReading = (): void => {
+    if (!readingEnabled() || readingUi.active) return;
+    void import('../../lib/reading/launch.ts').then((m) => m.launch(this.ws, () => this.openHints(null)));
+  };
 
   openHints(root: (() => HTMLElement | null) | null = null): void {
     this.hintRoot = root;
@@ -564,6 +587,11 @@ export class CommandController {
     if (viewLegend.runEx(line)) return true;
     if (/^\s*zen\s*$/.test(line)) {
       zen.toggle();
+      return true;
+    }
+    // SPEC-LEITURA §6: :ler / :read [mode], :ppm N (behind appearance.reading.enabled; lazy)
+    if (readingEnabled() && /^\s*(?:ler|read|ppm)(?:\s|$)/.test(line)) {
+      void import('../../lib/reading/ex.ts').then((m) => m.runReadingEx(line, this.startReading));
       return true;
     }
     // SPEC-SETTINGS §7.8: :settings [section | id | unique id suffix]

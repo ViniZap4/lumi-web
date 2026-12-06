@@ -26,6 +26,8 @@ import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/sync.ts';
+/** Reading positions live in a lazy chunk (SPEC-LEITURA §5); wipes load it on demand. */
+const readingPositions = () => import('./reading/positions.ts').then((m) => m.positions);
 
 export interface AccountLike {
   server_url: string;
@@ -239,12 +241,14 @@ export class OfflineCoordinator {
    *  memory for export; for a sign-out the caller already offered it. */
   async wipeAccount(a: AccountLike, reason: Rescue['reason']): Promise<RescuedText[]> {
     const items = await this.store.wipeScope(this.scopeOfAccount(a));
+    await (await readingPositions()).wipeScope(this.scopeOfAccount(a)); // reading positions go with the replicas (SPEC-LEITURA §5)
     if (items.length && reason !== 'signed_out') this.pushRescue(reason, items);
     return items;
   }
 
   async wipeVault(a: AccountLike, vaultID: string): Promise<RescuedText[]> {
     const items = await this.store.wipeVault(this.scopeOfAccount(a), vaultID);
+    await (await readingPositions()).wipeVault(this.scopeOfAccount(a), vaultID);
     if (items.length) this.pushRescue('revoked', items);
     return items;
   }
@@ -259,6 +263,7 @@ export class OfflineCoordinator {
     const known = new Set(this.accounts.list.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
     try {
       await this.store.sweepOrphans(known);
+      await (await readingPositions()).sweepOrphans(known);
       await this.refreshAllDirty();
     } catch (e) {
       console.warn('offline: sweep failed', e);

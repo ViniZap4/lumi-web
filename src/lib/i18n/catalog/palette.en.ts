@@ -27,6 +27,7 @@ export default {
     new: "New note…",
     newCanvas: "New canvas…",
     newBoard: "New board (kanban)…",
+    read: "Read with focus",
     home: "Home",
     agenda: "Agenda",
     agendaSplit: "Agenda beside",

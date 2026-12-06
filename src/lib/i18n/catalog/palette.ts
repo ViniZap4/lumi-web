@@ -28,6 +28,7 @@ export const messages = {
     new: "Nova nota…",
     newCanvas: "Novo canvas…",
     newBoard: "Novo quadro (kanban)…",
+    read: "Ler com foco",
     home: "Início",
     agenda: "Agenda",
     agendaSplit: "Agenda ao lado",

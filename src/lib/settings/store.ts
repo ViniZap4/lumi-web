@@ -79,8 +79,7 @@ export function syncFromLegacy(kv: KV | null = defaultKV(), reg: SettingsRegistr
       raw = null;
     }
     if (raw === null) continue;
-    // lumi.v2.zen is written as '1' (not JSON `true`); read it as the bool it means.
-    legacy[box] = box === 'lumi.v2.zen' && raw === '1' ? 'true' : raw;
+    legacy[box] = raw; // lumi.v2.zen '1' maps through the registry's legacy_map
   }
   for (const r of reg.rows) if (r.web) delete file.settings[r.id];
   const { file: next } = migrateWeb(reg, legacy, file, true);

@@ -106,7 +106,10 @@ export function migrateWeb(
       if (!Object.prototype.hasOwnProperty.call(obj, field)) continue;
       val = obj[field];
     } else val = p;
-    if (typeof val === 'string' && row.webMap && Object.prototype.hasOwnProperty.call(row.webMap, val)) val = row.webMap[val];
+    // legacy_map keys are text: a scalar that JSON-parsed to a number or bool
+    // (lumi.v2.zen '1') is looked up by its text.
+    const mapKey = typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean' ? String(val) : null;
+    if (mapKey !== null && row.webMap && Object.prototype.hasOwnProperty.call(row.webMap, mapKey)) val = row.webMap[mapKey];
     if (!validValue(row, val)) {
       out.legacy[lkey] = val;
       continue;

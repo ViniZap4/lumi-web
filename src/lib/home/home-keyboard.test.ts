@@ -4,9 +4,8 @@
 // for Space g h) and the row menus.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { HomeKeymap, type HomeAction } from './home-keymap.ts';
-import { HOME_CURSOR_START, cursorAt, cursorIndex, forgetCursor, rememberCursor, rememberedCursor, sectionJump, type HomeSection } from './home-cursor.ts';
+import { HOME_CURSOR_START, cursorAt, cursorIndex, forgetCursor, rememberCursor, rememberedCursor } from './home-cursor.ts';
 import { homeMenu } from './home-menu.ts';
-import type { AgendaItem } from '../dates/agenda.svelte.ts';
 
 const k = (key: string, o: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o });
 
@@ -27,11 +26,17 @@ describe('HomeKeymap: the keyboard pass keys', () => {
     expect(feed('ContextMenu')).toEqual({ kind: 'menu' });
     expect(feed(k('F10', { shiftKey: true }))).toEqual({ kind: 'menu' });
   });
-  it('gS is the status picker; g then another key keeps its meaning; gs stays unbound here', () => {
-    expect(feed('g', 'S')).toEqual({ kind: 'statusPick' });
+  it('t opens the agenda, a creates a book, o splits (HOME3)', () => {
+    expect(feed('t')).toEqual({ kind: 'agenda' });
+    expect(feed('a')).toEqual({ kind: 'newBook' });
+    expect(feed('o')).toEqual({ kind: 'split' });
     expect(feed('g', 'g')).toEqual({ kind: 'top' });
-    expect(feed('S')).toBeNull();
-    expect(feed('g', 's')).toBeNull();
+  });
+  it('HOME3 dropped Tab, S-Tab, b, x, gS, u and .', () => {
+    for (const key of ['b', 'x', 'u', '.', 'S']) expect(feed(key)).toBeNull();
+    expect(feed('Tab')).toBeNull();
+    expect(feed(k('Tab', { shiftKey: true }))).toBeNull();
+    expect(feed('g', 'S')).toBeNull();
   });
   it('e and i open like ⏎ (the explorer’s edit key)', () => {
     expect(feed('e')).toEqual({ kind: 'open' });
@@ -52,7 +57,7 @@ describe('Início cursor', () => {
 
   it('stays on the first row until moved, even when Hoje fills in above it', () => {
     expect(cursorIndex(['r:1', 'b:1'], HOME_CURSOR_START)).toBe(0);
-    expect(cursorIndex(['h:1', 'h:2', 'r:1', 'b:1'], HOME_CURSOR_START)).toBe(0);
+    expect(cursorIndex(['b:0', 'b:2', 'r:1', 'b:1'], HOME_CURSOR_START)).toBe(0);
   });
   it('once moved, follows its item; a vanished item leaves it on the same row', () => {
     const c = cursorAt(['h:1', 'r:1', 'b:1'], 1);
@@ -61,16 +66,6 @@ describe('Início cursor', () => {
     expect(cursorIndex(['h:1', 'b:1', 'b:2'], c)).toBe(1);
     expect(cursorIndex(['h:1'], c)).toBe(0);
     expect(cursorIndex([], c)).toBe(0);
-  });
-  it('Tab / Shift-Tab: first row of the next non-empty section, wrapping through Ações', () => {
-    const secs: HomeSection[] = ['hoje', 'hoje', 'recentes', 'books', 'acoes', 'acoes'];
-    expect(sectionJump(secs, 0, 1)).toBe(2);
-    expect(sectionJump(secs, 3, 1)).toBe(4);
-    expect(sectionJump(secs, 5, 1)).toBe(0);
-    expect(sectionJump(secs, 0, -1)).toBe(4);
-    // Recentes empty: Hoje → Livros.
-    expect(sectionJump(['hoje', 'books', 'acoes'], 0, 1)).toBe(1);
-    expect(sectionJump([], 0, 1)).toBeNull();
   });
   it('is remembered for the session (Space g h comes back to it)', () => {
     expect(rememberedCursor()).toEqual(HOME_CURSOR_START);
@@ -82,35 +77,8 @@ describe('Início cursor', () => {
 });
 
 describe('Início row menus', () => {
-  const task = (o: Partial<AgendaItem> = {}): AgendaItem => ({ kind: 'task', note: 'a.md', order: 1, title: 'T', done: false, addr: { h: 'x', n: 0 }, date: '2026-12-03', ...o });
-  const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
-
-  it('a Hoje task: open, split, conclude, status, reschedule, promote — letters unique', () => {
-    const m = homeMenu('hoje', { item: task(), today: '2026-12-03' });
-    expect(ids(m)).toEqual(['open', 'split', 'toggle', 'status', 'tomorrow', 'nextWeek', 'promote']);
-    const keys = m.map((x) => x.keys);
-    expect(new Set(keys).size).toBe(keys.length);
-    // j / k / q move and close the menu: never an accelerator.
-    expect(keys.some((x) => ['j', 'k', 'q'].includes(x))).toBe(false);
-  });
-  it('an overdue item also offers "Reagendar para hoje"; a linked one "Abrir nota"', () => {
-    const m = homeMenu('hoje', { item: task({ date: '2026-12-01', linked_note: 'n.md' }), today: '2026-12-03' });
-    expect(ids(m)).toContain('today');
-    expect(ids(m)).toContain('linked');
-  });
-  it('read-only books disable every write', () => {
-    const m = homeMenu('hoje', { item: task(), readOnly: true, today: '2026-12-03' });
-    expect(m.filter((x) => x.disabled).map((x) => x.id)).toEqual(['toggle', 'status', 'tomorrow', 'nextWeek', 'promote']);
-  });
-  it('a canvas node has no status / promote; a daily note is not rescheduled', () => {
-    const c = homeMenu('hoje', { item: task({ kind: 'canvas', addr: undefined }) });
-    expect(ids(c)).not.toContain('status');
-    expect(c.find((x) => x.id === 'promote')?.disabled).toBe(true);
-    expect(ids(homeMenu('hoje', { item: task({ kind: 'daily' }) }))).not.toContain('tomorrow');
-  });
-  it('Recentes and Livros have their own; Ações has none', () => {
-    expect(ids(homeMenu('recentes'))).toEqual(['open', 'split', 'recentsBook']);
-    expect(ids(homeMenu('books'))).toEqual(['open', 'recentsBook']);
-    expect(homeMenu('acoes')).toEqual([]);
+  it('a book opens; a recent note also opens beside', () => {
+    expect(homeMenu('books').map((x) => x.id)).toEqual(['open']);
+    expect(homeMenu('recentes').map((x) => x.id)).toEqual(['open', 'split']);
   });
 });

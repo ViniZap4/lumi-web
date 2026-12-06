@@ -114,14 +114,6 @@ describe('canvas `.` (canvas-keys)', () => {
   });
 });
 
-describe('Início keys', () => {
-  it('u undoes, . repeats', () => {
-    const k = new HomeKeymap();
-    expect(k.feed({ key: 'u', metaKey: false, ctrlKey: false, altKey: false })).toEqual({ kind: 'undo' });
-    expect(k.feed({ key: '.', metaKey: false, ctrlKey: false, altKey: false })).toEqual({ kind: 'repeat' });
-  });
-});
-
 describe('project view journal (ProjectActions)', () => {
   const list: NoteSummary[] = [{ id: 'b1', vault_id: 'v', path: 'P/backlog.md', title: 'b', created_at: '', updated_at: '' }];
   const okOps = (cs: string) => ({ results: [{ ok: true }], changeset_id: cs });

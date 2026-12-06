@@ -23,8 +23,11 @@ const fromSubmodule = import.meta.glob('/spec/vectors/keymap/keymap.cases.json',
 const fromUmbrella = import.meta.glob('../../../../spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 const doc = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0]) as { cases: Case[] } | undefined;
 
+// HOME3 (2026-12-06) removed these Início keys; the shared vectors still
+// carry them until spec/ catches up, so the web side skips them.
+const REMOVED_BY_HOME3 = new Set(['km.home._3c_Tab_3e_', 'km.home._3c_S_2d_Tab_3e_', 'km.home.x', 'km.home.b', 'km.home.gS', 'km.home.u', 'km.home..']);
 const cases = (doc?.cases ?? []).filter(
-  (c) => (c.context === 'home' || c.context === 'books') && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>',
+  (c) => (c.context === 'home' || c.context === 'books') && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>' && !REMOVED_BY_HOME3.has(c.id),
 );
 
 function toKey(k: string): KeyLike {
@@ -61,13 +64,11 @@ function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
     case 'palette': return { command: 'palette.open' };
     case 'settings': return { command: 'settings.open' };
     case 'help': return { command: 'help.open' };
-    case 'section': return { command: a.dir > 0 ? 'home.section.next' : 'home.section.prev' };
-    case 'toggle': return { command: 'task.toggle' };
     case 'split': return { command: 'explorer.open.split', args: { dir: 'vertical' } };
-    case 'recentsBook': return { command: 'home.recents.book' };
+    case 'agenda': return { command: 'agenda.open' };
+    case 'newBook': return { command: 'books.create' };
     case 'hints': return { command: 'hints.start' };
     case 'menu': return { command: 'menu.open' };
-    case 'statusPick': return { command: 'task.status.pick' };
     case 'prevBook': return { command: 'books.prev' };
     case 'nextBook': return { command: 'books.next' };
     default: return { command: `web:${a.kind}` };

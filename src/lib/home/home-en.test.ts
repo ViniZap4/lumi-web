@@ -2,7 +2,6 @@
 // (i18n, 2026-12-04): the pure surfaces switch with the locale.
 import { describe, it, expect, afterEach } from 'vitest';
 import { setLocale } from '../i18n/core.svelte.ts';
-import { greeting, longDate } from './today.ts';
 import { homeMenu } from './home-menu.ts';
 import { planCreate, planFolderRename, pathError, copyTitle } from '../fileops.ts';
 import { switcherModel, groupLabel } from '../book-switcher.ts';
@@ -11,28 +10,12 @@ afterEach(async () => {
   await setLocale('pt-BR');
 });
 
-const wed = new Date(2026, 11, 2, 9, 30);
-
-describe('Início header', () => {
-  it('pt-BR', () => {
-    expect(greeting(wed)).toBe('Bom dia');
-    expect(longDate(wed)).toBe('quarta-feira, 2 de dezembro de 2026');
-  });
-  it('English', async () => {
-    await setLocale('en');
-    expect(greeting(wed)).toBe('Good morning');
-    expect(greeting(new Date(2026, 11, 2, 15))).toBe('Good afternoon');
-    expect(greeting(new Date(2026, 11, 2, 22))).toBe('Good evening');
-    expect(longDate(wed)).toBe('Wednesday, December 2, 2026');
-  });
-});
-
-describe('Início item menu', () => {
+describe('Início row menu', () => {
   it('English labels, same ids and keys', async () => {
     await setLocale('en');
-    const m = homeMenu('hoje', { item: { kind: 'task', title: 'x', date: '2026-12-01', addr: { line: 1 }, done: false } as never, today: '2026-12-02' });
-    expect(m.map((e) => e.label)).toEqual(['Open', 'Open beside', 'Complete', 'Change status…', 'Reschedule for today', 'Reschedule for tomorrow', 'Reschedule for next week', 'Turn into a note']);
-    expect(m.map((e) => e.keys)).toEqual(['⏎', 'o', 'x', 's', 'h', 'a', 'w', 't']);
+    expect(homeMenu('recentes').map((e) => e.label)).toEqual(['Open', 'Open beside']);
+    expect(homeMenu('books').map((e) => e.label)).toEqual(['Open the book']);
+    expect(homeMenu('recentes').map((e) => e.keys)).toEqual(['⏎', 'o']);
   });
 });
 

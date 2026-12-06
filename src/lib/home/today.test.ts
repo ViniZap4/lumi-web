@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { accountState, cacheFresh, greeting, longDate, mergeToday, relTime, runPool, todayQuery, TODAY_MAX_AGE_MS, TODAY_NO_HEAD_AGE_MS } from './today.ts';
+import { accountState, cacheFresh, mergeToday, relTime, runPool, todayQuery, TODAY_MAX_AGE_MS, TODAY_NO_HEAD_AGE_MS } from './today.ts';
 import { TodayAggregator, clearTodayCache, type TodayBook } from './today.svelte.ts';
 import type { AgendaItem } from '../ops/dates-ops.ts';
 
@@ -65,15 +65,6 @@ describe('mergeToday', () => {
 });
 
 describe('header text (pt-BR)', () => {
-  it('greets by time of day', () => {
-    expect(greeting(new Date(2026, 11, 2, 7))).toBe('Bom dia');
-    expect(greeting(new Date(2026, 11, 2, 14))).toBe('Boa tarde');
-    expect(greeting(new Date(2026, 11, 2, 22))).toBe('Boa noite');
-    expect(greeting(new Date(2026, 11, 2, 3))).toBe('Boa noite');
-  });
-  it('long date', () => {
-    expect(longDate(new Date(2026, 11, 2))).toBe('quarta-feira, 2 de dezembro de 2026');
-  });
   it('relative time', () => {
     const now = Date.parse('2026-12-02T12:00:00Z');
     expect(relTime('2026-12-02T11:59:50Z', now)).toBe('agora');

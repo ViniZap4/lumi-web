@@ -1,27 +1,22 @@
 <script lang="ts">
-  // Início (HOME.md + HOME2.md, owner decisions 2026-12-03): the launch
-  // view, and where an empty book returns to (Esc). A calm page over
-  // every account on this device:
-  //   header      greeting + today's date, one sync dot per account
-  //   ações       Nova nota · Agenda · Calendário · Hoje · Paleta · Buscar
-  //   Hoje        today + overdue across all books (agenda.read per book,
-  //               bounded concurrency, cached; sections fill in)
-  //   Recentes    the last notes opened on this device (local only);
-  //               `b` narrows them to one book
-  //   Livros      the focused book large on the left (state, notes,
-  //               account, its recents), a dense list on the right;
-  //               open → the book's own opening rule (SPEC-PARTE2 §2)
-  //   Ações       the quick actions, the cursor's last stop (Apple order)
+  // Início (HOME3, owner decision 2026-12-06: minimal, like the quiet
+  // book backdrop). The launch view, and where an empty book returns to
+  // (Esc). Over every account on this device:
+  //   title    "Início"
+  //   status   overall sync dot + label · N livros · N tarefas hoje
+  //            (only when > 0; click or `t` opens the agenda)
+  //   list     ONE list: the books, last opened first. Recent notes show
+  //            only under the `/` filter, indented under the books.
+  //   ways out the backdrop's line (WaysOut)
   // Keys: the explorer's motions (lib/shell-keymap 'list' context +
   // lib/list-motion): j/k with counts, gg/G, ⌃d/⌃u, / filter with n/N,
-  // h back (clears a filter), l/Enter open, o open in a split, Tab /
-  // Shift-Tab sections, x concludes a Hoje item, gS its status, m the
-  // row's menu, f hint mode, b the Recentes book, gb Livros, g1–g9 open
-  // a book, r refreshes, Space the palette, Esc back to the open book.
-  // Keyboard pass (owner 2026-12-03): the cursor is always visible and
-  // focused, survives toasts / menus / overlays and returning from a book
-  // (lib/home/home-cursor). Own lazy chunk (App.svelte).
-  import TaskStatusMark from '../components/TaskStatusMark.svelte';
+  // h/Esc/q back (clears a filter), l/Enter open, o open a note in a
+  // split, t agenda, a new book, m the row menu, f hint mode, gb Livros,
+  // g1–g9 open a book, [ ] cycle, r refresh, Space the palette.
+  // The count comes from bounded, cached agenda reads (lib/home/today).
+  // The cursor is always visible and focused, survives toasts / menus /
+  // overlays and returning from a book (lib/home/home-cursor). Own lazy
+  // chunk (App.svelte).
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
@@ -32,20 +27,18 @@
   import { serverLabel } from '../lib/serverurl.ts';
   import { isEditableTarget } from '../lib/shortcuts.ts';
   import { HomeKeymap, type HomeAction } from '../lib/home/home-keymap.ts';
-  import { VerbHistory } from '../lib/verb-history.ts';
-  import { cursorAt, cursorIndex, rememberCursor, rememberedCursor, sectionJump, type HomeCursor, type HomeSection } from '../lib/home/home-cursor.ts';
+  import { cursorAt, cursorIndex, rememberCursor, rememberedCursor, type HomeCursor } from '../lib/home/home-cursor.ts';
   import { homeMenu, type HomeMenuID } from '../lib/home/home-menu.ts';
   import { matches, nextMatch, stepCursor } from '../lib/list-motion.ts';
   import { motionAllowed } from '../lib/motion.ts';
-  import { readAgenda, rescheduleItem, runItemOp, toggleItem, type AgendaItem } from '../lib/dates/agenda.svelte.ts';
-  import { todayLocal, dayLabel, quickDates } from '../lib/dates/when.ts';
+  import { readAgenda } from '../lib/dates/agenda.svelte.ts';
+  import { todayLocal } from '../lib/dates/when.ts';
   import HintOverlay from '../components/HintOverlay.svelte';
-  import { inlineTitle } from '../lib/dates/inline.ts';
-  import DateIcon from '../components/DateIcon.svelte';
-  import { RECENTS_SHOWN, cycleFilter, recentsOfBook, type RecentRow } from '../lib/home/recents.ts';
+  import { type RecentRow } from '../lib/home/recents.ts';
   import { loadRecentRows } from '../lib/home/recents-live.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
-  import { TODAY_SHOWN, accountState, greeting, longDate, relTime, type TodayRow } from '../lib/home/today.ts';
+  import { accountState, relTime } from '../lib/home/today.ts';
+  import { stateLabel } from '../lib/bookstatus.ts';
   import type { Book } from '../lib/books-model.ts';
   import type { PaletteCommand } from '../lib/palette.ts';
   import type { NoteSummary } from '../lib/types.ts';
@@ -54,12 +47,13 @@
   import NoteIcon from '../components/NoteIcon.svelte';
   import ToastStack from '../components/ToastStack.svelte';
   import CommandLegend from '../components/CommandLegend.svelte';
-  import BookFocus from '../components/books/BookFocus.svelte';
+  import WaysOut from '../components/WaysOut.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
-  import { fmt } from '../lib/i18n/core.svelte.ts';
-  // The Hoje item menu (right click: … Transformar em nota) loads on use.
+  import tc from '../lib/i18n/catalog/common.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
+  // The row menu (right click / `m`) loads on use.
   const ItemMenu = lazyComponent(() => import('../components/dates/ItemMenu.svelte'));
 
   const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
@@ -73,22 +67,30 @@
   onDestroy(() => clearInterval(clock));
 
   // ---- books -----------------------------------------------------------------
+  /** Selector order: what g1–g9 and [ ] mean everywhere. */
   const order = $derived(books.ordered);
-  /** The book Agenda / Calendário / Hoje / Nova nota act on. */
+  /** The book the agenda opens in. */
   const defaultBook = $derived<Book | null>(books.active ?? order[0] ?? null);
-  const groups = $derived(
-    accounts.list
-      .map((a) => ({ account: a, books: order.filter((b) => books.accountKeyOf(b) === a.key) }))
-      .filter((g) => g.books.length > 0 || g.account.status === 'needs_login'),
+  /** The one list: last opened first (never opened keep selector order). */
+  const byOpened = $derived(
+    order
+      .map((b, i) => ({ b, i }))
+      .sort((x, y) => (y.b.last_opened_at ?? '').localeCompare(x.b.last_opened_at ?? '') || x.i - y.i)
+      .map((x) => x.b),
   );
+  const multiAccount = $derived(accounts.list.length > 1);
+  /** An account whose session ended and that has no book to show. */
+  const reauth = $derived(accounts.list.filter((a) => a.status === 'needs_login' && !order.some((b) => books.accountKeyOf(b) === a.key)));
   function accountDot(a: Account): 'needs_login' | 'error' | 'offline' | 'syncing' | 'up_to_date' | 'read_only' | 'not_bound' {
     const own = order.filter((b) => books.accountKeyOf(b) === a.key).map((b) => sync.statusOf(b).state);
     if (a.status === 'needs_login') return 'needs_login';
     const feed = sync.feedOf(a.key)?.state;
     return accountState(own, feed === 'open' ? 'up_to_date' : feed === 'backoff' ? 'offline' : 'syncing');
   }
+  /** The most urgent state over every account. */
+  const overall = $derived(accounts.list.length === 0 ? 'up_to_date' : accountState(accounts.list.map(accountDot), 'up_to_date'));
 
-  // ---- Hoje ------------------------------------------------------------------
+  // ---- tarefas hoje (the count only; bounded, cached agenda reads) --------------
   const agg = new TodayAggregator((v, args, signal) => readAgenda(v, args, signal));
   onDestroy(() => agg.destroy());
   const todayBooks = $derived<TodayBook[]>(
@@ -123,10 +125,9 @@
     });
   });
   onDestroy(() => loadTimer && clearTimeout(loadTimer));
-  const hoje = $derived(agg.rows.slice(0, TODAY_SHOWN));
-  const hojeMore = $derived(Math.max(0, agg.rows.length - TODAY_SHOWN));
+  const taskCount = $derived(agg.rows.length);
 
-  // ---- Recentes (every account; `b` narrows them to one book) -------------------
+  // ---- recents (only ever shown under the `/` filter) ---------------------------
   let allRecents = $state.raw<RecentRow[]>(loadRecentRows());
   $effect(() => {
     void books.list.length;
@@ -134,29 +135,8 @@
     allRecents = untrack(() => loadRecentRows());
   });
   const bookName = (vault: string) => books.bookForVault(vault)?.name ?? '';
-  const isOf = (r: RecentRow, b: Book) => r.vault === b.vault_id && r.account === books.accountKeyOf(b);
-  const recentsOf = (b: Book, n = RECENTS_SHOWN) => recentsOfBook(allRecents, b.vault_id, books.accountKeyOf(b), n);
-  /** Books `b` cycles through: the ones with something to show. */
-  const recentBookIDs = $derived(order.filter((b) => allRecents.some((r) => isOf(r, b))).map((b) => b.id));
-  let recentsBookID = $state<string | null>(null);
-  const recentsBook = $derived(recentsBookID ? (books.list.find((b) => b.id === recentsBookID) ?? null) : null);
-  const recents = $derived(recentsBook ? recentsOf(recentsBook) : allRecents.slice(0, RECENTS_SHOWN));
-  function cycleRecents(dir: 1 | -1 = 1): void {
-    // On a Livros row: that book's recents (Apple parity).
-    if (cur?.sec === 'books') return pinRecents(cur.book);
-    const inRecents = cur?.sec === 'recentes';
-    recentsBookID = cycleFilter(recentBookIDs, recentsBookID, dir);
-    if (inRecents) void tick().then(() => jumpTo('recentes'));
-  }
-  /** Recentes narrowed to `b`, cursor on its first row. */
-  function pinRecents(b: Book | null): void {
-    if (!b) return;
-    if (!allRecents.some((r) => isOf(r, b))) return flash(fmt(t.recents.noneInBook, { book: b.name }));
-    recentsBookID = b.id;
-    void tick().then(() => jumpTo('recentes'));
-  }
 
-  // ---- `/` filter (all three sections; n / N walk the matches) -------------------
+  // ---- `/` filter (books and recent notes; n / N walk the matches) --------------
   let query = $state('');
   let lastQuery = $state('');
   let filterOpen = $state(false);
@@ -190,50 +170,21 @@
     }
   }
 
-  // ---- what each section shows -------------------------------------------------
-  const hojeRows = $derived(hoje.filter((r) => matches(`${r.item.title} ${r.book}`, query)));
-  const recRows = $derived(recents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)));
-  const bookGroups = $derived(
-    groups
-      .map((g) => ({ ...g, books: g.books.filter((b) => matches(`${b.name} ${g.account.username}`, query)) }))
-      .filter((g) => g.books.length > 0 || (!query.trim() && g.account.status === 'needs_login')),
-  );
-
-  // ---- Ações (the quick actions: the last section, Apple's order) ---------------
-  type QuickID = 'new' | 'agenda' | 'calendar' | 'today' | 'palette' | 'filter';
-  const QUICK: ReadonlyArray<{ id: QuickID; keys: string; book: boolean }> = [
-    { id: 'new', keys: '␣nn', book: true },
-    { id: 'agenda', keys: '␣da', book: true },
-    { id: 'calendar', keys: '␣dc', book: true },
-    { id: 'today', keys: '␣dh', book: true },
-    { id: 'palette', keys: '␣␣', book: false },
-    { id: 'filter', keys: '/', book: false },
-  ];
-  function runQuick(id: QuickID): void {
-    if (id === 'palette') paletteMode = 'all';
-    else if (id === 'filter') void openFilter();
-    else inBook(id);
-  }
-
-  // ---- navigation: one cursor over the sections, kept on its item ---------------
+  // ---- navigation: one cursor over the list, kept on its item -------------------
   type NavItem =
-    | { sec: 'hoje'; key: string; label: string; row: TodayRow }
-    | { sec: 'recentes'; key: string; label: string; row: RecentRow }
     | { sec: 'books'; key: string; label: string; book: Book }
-    | { sec: 'acoes'; key: string; label: string; action: QuickID };
+    | { sec: 'recentes'; key: string; label: string; row: RecentRow };
+  const bookRows = $derived(byOpened.filter((b) => matches(`${b.name} ${b.account}`, query)));
+  const recRows = $derived(query.trim() ? allRecents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)) : []);
   const nav = $derived<NavItem[]>([
-    ...hojeRows.map((r): NavItem => ({ sec: 'hoje', key: 'h:' + r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.title, label: `${r.item.title} ${r.book}`, row: r })),
+    ...bookRows.map((b): NavItem => ({ sec: 'books', key: 'b:' + b.id, label: `${b.name} ${b.account}`, book: b })),
     ...recRows.map((r): NavItem => ({ sec: 'recentes', key: 'r:' + r.account + ':' + r.vault + ':' + r.note, label: `${r.title} ${bookName(r.vault)}`, row: r })),
-    ...bookGroups.flatMap((g) => g.books.map((b): NavItem => ({ sec: 'books', key: 'b:' + b.id, label: `${b.name} ${g.account.username}`, book: b }))),
-    // Ações sit out a filter (they match nothing); a book action needs a book.
-    ...(query.trim() ? [] : QUICK.filter((q) => !q.book || defaultBook)).map((q): NavItem => ({ sec: 'acoes', key: 'a:' + q.id, label: t.quick[q.id], action: q.id })),
   ]);
   const navKeys = $derived(nav.map((n) => n.key));
   const navAt = $derived(new Map(nav.map((n, i) => [n.key, i])));
-  /** The cursor follows its item when lists change around it (a filter,
-   *  Hoje filling in); a vanished item leaves it at the same row; until
-   *  the user moves it, it stays on the first row (Hoje's late rows do
-   *  not push it into Recentes). Remembered for `Space g h`. */
+  /** The cursor follows its item when the list changes around it (a
+   *  filter); a vanished item leaves it at the same row; until the user
+   *  moves it, it stays on the first row. Remembered for `Space g h`. */
   let cursorState = $state<HomeCursor>(rememberedCursor());
   const cursor = $derived(cursorIndex(navKeys, cursorState));
   function setCursor(i: number): void {
@@ -247,10 +198,6 @@
     if (i !== cursor) setCursor(i);
   }
   const cur = $derived<NavItem | undefined>(nav[cursor]);
-  const curSec = $derived<HomeSection | null>(cur?.sec ?? null);
-  /** The book the Livros column shows large: the one under the cursor,
-   *  else the open book, else the first. */
-  const focusBook = $derived<Book | null>(cur?.sec === 'books' ? cur.book : (books.active ?? bookGroups[0]?.books[0] ?? order[0] ?? null));
 
   let root = $state<HTMLElement | null>(null);
   let viewEl = $state<HTMLElement | null>(null);
@@ -279,17 +226,16 @@
     if (a?.getAttribute?.('data-nav') === String(cursor) && a.isConnected) return;
     if (a?.hasAttribute?.('data-nav') || keyboardFirst) focusCursor();
   }
-  // The cursor moved, or the rows moved under it (Hoje filling in, a
-  // filter): focus follows the cursor row.
+  // The cursor moved, or the rows moved under it (a filter): focus
+  // follows the cursor row.
   $effect(() => {
     void cursor;
     void navKeys;
     void followFocus();
   });
-  // Never lose focus to <body>: a concluded row leaving Hoje, a toast, a
-  // menu / palette / help / hint mode / modal closing, the filter
-  // closing — the cursor row takes it back (on the next frame, once the
-  // overlay's own focus restore has run).
+  // Never lose focus to <body>: a toast, a menu / palette / help / hint
+  // mode / modal closing, the filter closing: the cursor row takes it
+  // back (on the next frame, once the overlay's own focus restore ran).
   $effect(() => {
     void nav.length;
     void cursor;
@@ -301,16 +247,6 @@
       });
     });
   });
-
-  function jumpTo(sec: HomeSection): boolean {
-    const at = nav.findIndex((x) => x.sec === sec);
-    if (at >= 0) setCursor(at);
-    return at >= 0;
-  }
-  function jumpSection(dir: 1 | -1): void {
-    const at = sectionJump(nav.map((n) => n.sec), cursor, dir);
-    if (at != null) setCursor(at);
-  }
 
   // ---- actions -------------------------------------------------------------------
   function flash(text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
@@ -325,7 +261,7 @@
     books.setActive(b.id);
   }
 
-  /** The item menu (`m`, the menu key, right click) of a row. */
+  /** The row menu (`m`, the menu key, right click) of a row. */
   let itemMenu = $state<{ item: NavItem; x: number; y: number } | null>(null);
   let hintsOpen = $state(false);
   // Leaving Início (a book opened, Esc): remember a moved cursor.
@@ -335,7 +271,6 @@
   function openMenu(i: number, at?: { x: number; y: number }): void {
     const n = nav[i];
     if (!n) return;
-    if (n.sec === 'acoes') return flash(t.flash.actionsNoMenu);
     setCursor(i);
     let p = at;
     if (!p) {
@@ -347,105 +282,16 @@
   const menuActions = $derived.by(() => {
     const m = itemMenu?.item;
     if (!m) return [];
-    const spec = homeMenu(m.sec, m.sec === 'hoje' ? { item: m.row.item, readOnly: books.isReadOnly(m.row.vault), today } : {});
-    return spec.map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
+    return homeMenu(m.sec).map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
   });
   function runMenu(m: NavItem, id: HomeMenuID): void {
     const i = navAt.get(m.key) ?? cursor;
-    switch (id) {
-      case 'open': return runNav(i);
-      case 'split': return runNav(i, m.sec !== 'books');
-      case 'recentsBook':
-        if (m.sec === 'books') return pinRecents(m.book);
-        if (m.sec === 'recentes') return pinRecents(books.bookForVault(m.row.vault));
-        return;
-    }
-    if (m.sec !== 'hoje') return;
-    const r = m.row;
-    switch (id) {
-      case 'linked': return openLinked(r);
-      case 'toggle': return void toggle(r);
-      case 'status': return void pickStatus(r);
-      case 'promote': return void promoteRow(r);
-      case 'today':
-      case 'tomorrow':
-      case 'nextWeek': {
-        const q = quickDates(today);
-        return void reschedule(r, id === 'today' ? q[0].date : id === 'tomorrow' ? q[1].date : q[2].date);
-      }
-    }
-  }
-  const reloadBook = (vault: string) => () => void agg.load(todayBooks, today, { only: vault });
-  /** `u` / `.` on Início: its writes (x, status, reagendar), newest first;
-   *  `.` runs the last one again on the cursor's Hoje item. */
-  const history = new VerbHistory<TodayRow>();
-  async function undoLast(): Promise<void> {
-    const err = await history.undo();
-    if (err) flash(err, 'warn');
-    void agg.load(todayBooks, today, { force: true });
-  }
-  async function reschedule(r: TodayRow, date: string): Promise<void> {
-    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
-    const res = await rescheduleItem(r.vault, r.item, date, reloadBook(r.vault));
-    if (!res.ok) flash(res.error, 'warn');
-    else history.record(res.undo, (x) => reschedule(x, date));
-    void agg.load(todayBooks, today, { only: r.vault, force: true });
-  }
-  /** `gS` / the menu's "Mudar status…": the status picker at the row,
-   *  then task.setStatus / card.setStatus (one undoable op). */
-  async function pickStatus(r: TodayRow): Promise<void> {
-    const it = r.item;
-    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash(t.flash.statusOnly, 'warn');
-    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
-    const el = cursorEl();
-    const box = el?.getBoundingClientRect();
-    const [{ openStatusPicker }, { renderTaskStatuses }, { statusArgs }] = await Promise.all([
-      import('../lib/status-picker.ts'),
-      import('../lib/task-status-current.ts'),
-      import('../lib/task-status-edit.ts'),
-    ]);
-    const change = await openStatusPicker({
-      x: (box?.left ?? 40) + 24,
-      y: (box?.bottom ?? 80) + 2,
-      set: renderTaskStatuses(),
-      current: { symbol: it.status?.symbol ?? (it.done ? 'x' : ' '), modifier: it.status?.modifier ?? '' },
-      returnFocus: el,
-    });
-    if (!change) return;
-    await setStatus(r, statusArgs(change));
-  }
-  async function setStatus(r: TodayRow, args: Record<string, unknown>): Promise<void> {
-    const it = r.item;
-    if (!((it.kind === 'task' || it.kind === 'card') && it.addr)) return flash(t.flash.statusOnly, 'warn');
-    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
-    const op = it.kind === 'card' ? 'card.setStatus' : 'task.setStatus';
-    const res = await runItemOp(r.vault, it, op, { [it.kind === 'card' ? 'card' : 'task']: it.addr, ...args }, t.flash.statusChanged, reloadBook(r.vault));
-    if (!res.ok) flash(res.error, 'warn');
-    else history.record(res.undo, (x) => setStatus(x, args));
-    void agg.load(todayBooks, today, { only: r.vault, force: true });
-  }
-  async function promoteRow(r: TodayRow): Promise<void> {
-    const { promoteItemWithToast } = await import('../lib/templates/templates.ts');
-    await promoteItemWithToast(r.vault, r.item, (id) => openNote(r.vault, id), () => void agg.load(todayBooks, today, { only: r.vault }));
-  }
-
-  /** The promoted note a task or card stands for (agenda linked_note):
-   *  by id from the server, else by path. */
-  function openLinked(r: TodayRow, split = false): void {
-    const it = r.item;
-    if (!it.linked_note) return;
-    const b = books.bookForVault(r.vault);
-    if (!b) return flash(t.flash.bookGone, 'warn');
-    const p: { vault: string; note?: string; path?: string; split?: boolean } = it.linked_note_id ? { vault: r.vault, note: it.linked_note_id } : { vault: r.vault, path: it.linked_note };
-    if (split && it.linked_note_id && besideCurrent(r.vault, it.linked_note_id)) return;
-    if (split) p.split = true;
-    uiState.pendingNote = p;
-    openBook(b);
+    runNav(i, id === 'split');
   }
 
   /** `o` / ⌘-click on another book's note (SPEC-PARTE2 §3.1): the current
    *  book (the last one open) opens as it would, with that note in a
-   *  cross-book pane beside it — the app does not move to the other
+   *  cross-book pane beside it; the app does not move to the other
    *  book. False when there is no other current book (today's `o`). */
   function besideCurrent(vault: string, note: string): boolean {
     const host = books.active;
@@ -463,52 +309,33 @@
     openBook(b);
   }
 
-  function inBook(what: 'agenda' | 'calendar' | 'today' | 'new', vault?: string): void {
-    const b = vault ? books.bookForVault(vault) : defaultBook;
-    if (!b) {
-      flash(t.flash.needBook, 'warn');
-      return;
-    }
-    if (what !== 'agenda' && what !== 'calendar' && books.isReadOnly(b.vault_id)) {
-      flash(t.flash.readOnlyNew, 'warn');
-      return;
-    }
+  /** `t` and the tasks segment: the agenda of the default book. */
+  function openAgenda(): void {
+    const b = defaultBook;
+    if (!b) return flash(t.flash.needBook, 'warn');
+    uiState.pendingDates = { vault: b.vault_id, what: 'agenda' };
+    openBook(b);
+  }
+  function inBook(what: 'agenda' | 'calendar' | 'today' | 'new'): void {
+    const b = defaultBook;
+    if (!b) return flash(t.flash.needBook, 'warn');
     uiState.pendingDates = { vault: b.vault_id, what };
     openBook(b);
   }
 
-  async function toggle(r: TodayRow): Promise<void> {
-    const it = r.item;
-    if (it.kind !== 'task' && it.kind !== 'card' && it.kind !== 'note') return flash(t.flash.noCheckbox, 'warn');
-    if (books.isReadOnly(r.vault)) return flash(t.flash.readOnly, 'warn');
-    agg.markDone(r.vault, it, true);
-    const res = await toggleItem(r.vault, it, () => void agg.load(todayBooks, today, { only: r.vault }));
-    if (!res.ok) {
-      agg.markDone(r.vault, { ...it, done: true } as AgendaItem, false);
-      flash(res.error, 'warn');
-    } else history.record(res.undo, (x) => toggle(x));
-    setTimeout(() => void agg.load(todayBooks, today, { only: r.vault }), 600);
-  }
-
-  /** Open the item at `i` (`split`: a note beside the book's last one). */
+  /** Open the row at `i` (`split`: a note beside the book's last one). */
   function runNav(i: number, split = false): void {
     const n = nav[i];
     if (!n) return;
-    if (n.sec === 'hoje') openNote(n.row.vault, n.row.item.note_id, split);
-    else if (n.sec === 'recentes') openNote(n.row.vault, n.row.note, split);
-    else if (n.sec === 'acoes') runQuick(n.action);
+    if (n.sec === 'recentes') openNote(n.row.vault, n.row.note, split);
     else openBook(n.book);
   }
 
-  /** `h` / Esc / q: one level back — the filter, then the Recentes book.
-   *  False when there was nothing to clear. */
+  /** `h` / Esc / q: the filter, one level back. False when there was
+   *  nothing to clear. */
   function back(): boolean {
     if (query || filterOpen) {
       closeFilter(true);
-      return true;
-    }
-    if (recentsBookID) {
-      recentsBookID = null;
       return true;
     }
     return false;
@@ -537,9 +364,8 @@
     { id: 'new', title: t.palette.new, keys: '␣nn', leader: 'nn', group: 'create nova nota', run: () => inBook('new') },
     { id: 'new-daily', title: t.palette.newDaily, keys: '␣nd', leader: 'nd', group: 'daily diário hoje', run: () => inBook('today') },
     ...order.map((b, i) => ({ id: 'book:' + b.id, title: fmt(t.palette.openBook, { name: b.name }), keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
-    { id: 'recents-filter', title: t.palette.recentsNext, keys: 'b', group: 'recentes filtro livro filter', run: () => cycleRecents(1) },
     { id: 'manage', title: t.palette.manage, group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
-    { id: 'new-book', title: t.palette.newBook, group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
+    { id: 'new-book', title: t.palette.newBook, keys: 'a', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
     { id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
@@ -573,30 +399,14 @@
 
   /** One key's action on Início. */
   function run(a: HomeAction): void {
-    const to = a.kind === 'section' || a.kind === 'toggle' || a.kind === 'split' || a.kind === 'recentsBook' || a.kind === 'statusPick' || a.kind === 'undo' || a.kind === 'repeat' ? null : stepCursor(a, cursor, nav.length, pageRows());
+    const to = a.kind === 'split' || a.kind === 'agenda' || a.kind === 'newBook' ? null : stepCursor(a, cursor, nav.length, pageRows());
     if (to != null) return setCursor(to);
     switch (a.kind) {
-      case 'section': return jumpSection(a.dir);
-      case 'toggle':
-        if (cur?.sec === 'hoje') void toggle(cur.row);
-        else flash(t.flash.toggleHint);
-        return;
-      case 'statusPick':
-        if (cur?.sec === 'hoje') void pickStatus(cur.row);
-        else flash(t.flash.statusHint);
-        return;
-      case 'undo': return void undoLast();
-      case 'repeat': {
-        const target = cur?.sec === 'hoje' ? cur.row : null;
-        if (history.canRepeat && target == null) return flash(t.flash.repeatHint, 'warn');
-        const err = history.repeat(target);
-        if (err) flash(err, 'warn');
-        return;
-      }
       // Opening counts as standing on the row: Space g h comes back to it.
-      case 'split': setCursor(cursor); return runNav(cursor, cur?.sec !== 'books');
-      case 'recentsBook': return cycleRecents(1);
+      case 'split': setCursor(cursor); return runNav(cursor, cur?.sec === 'recentes');
       case 'open': setCursor(cursor); return runNav(cursor);
+      case 'agenda': return openAgenda();
+      case 'newBook': uiState.createBookOpen = true; return;
       case 'menu': return openMenu(cursor);
       case 'hints': hintsOpen = true; return;
       case 'prevBook': return stepBook(-1);
@@ -620,8 +430,8 @@
         if (b) openBook(b);
         return;
       }
-      // `gb`: the books level here is the Livros section.
-      case 'picker': jumpTo('books'); return;
+      // `gb`: the list is the books level; go back to its top.
+      case 'picker':
       case 'home': setCursor(0); return;
       case 'refresh': return refresh();
       case 'palette': paletteMode = 'all'; return;
@@ -673,36 +483,31 @@
     return () => window.removeEventListener('keydown', handleKey);
   });
 
-  // The legend follows the cursor's section: what the keys do HERE.
   const L = $derived(t.legend);
   const legend = $derived<LegendItem[]>([
     { keys: 'j k', label: L.move },
     { keys: '⏎ l', label: L.open },
-    { keys: 'Tab', label: L.section },
-    ...(curSec === 'hoje'
-      ? [{ keys: 'x', label: L.complete }, { keys: 'm', label: L.menu }, { keys: 'gS', label: L.status }, { keys: 'o', label: L.beside }, { keys: 'u .', label: L.undoRepeat }]
-      : curSec === 'recentes'
-        ? [{ keys: 'o', label: L.beside }, { keys: 'b', label: L.recentsByBook }, { keys: 'm', label: L.menu }]
-        : curSec === 'books'
-          ? [{ keys: 'b', label: L.bookRecents }, { keys: 'm', label: L.menu }]
-          : []),
-    ...(recentsBookID || query ? [{ keys: 'Esc', label: L.clear }] : books.active ? [{ keys: 'Esc', label: L.backToBook }] : []),
+    ...(cur?.sec === 'recentes' ? [{ keys: 'o', label: L.beside }] : []),
+    { keys: 't', label: L.agenda },
+    { keys: 'a', label: L.newBook },
+    ...(query ? [{ keys: 'Esc', label: L.clear }] : books.active ? [{ keys: 'Esc', label: L.backToBook }] : []),
     { keys: '/', label: L.filter },
+    { keys: 'm', label: L.menu },
     { keys: 'f', label: L.hints },
     { keys: 'gb', label: L.books },
     { keys: '␣', label: L.commands },
     { keys: 'gg G', label: L.topBottom },
     { keys: 'n N', label: L.matches },
-    { keys: '␣dh', label: L.dailyNote },
     { keys: 'r', label: L.refresh },
     { keys: ',', label: L.settings },
     { keys: '?', label: L.keys },
   ]);
-  const focusHints = $derived<ReadonlyArray<readonly [string, string]>>([
-    ['⏎', L.openBook],
-    ['gb', L.books],
-    ['␣', L.commands],
-    ['?', L.keys],
+  const ways = $derived([
+    { keys: '-', label: t.ways.explorer, run: () => defaultBook && books.setActive(defaultBook.id) },
+    { keys: 'gb', label: t.ways.books, run: () => books.openPicker() },
+    { keys: '␣', label: t.ways.commands, run: () => (paletteMode = 'all') },
+    { keys: '/', label: t.ways.search, run: () => void openFilter() },
+    { keys: '?', label: t.ways.keys, run: () => (uiState.helpOpen = true) },
   ]);
 </script>
 
@@ -721,21 +526,17 @@
   </header>
 
   <main class="content" bind:this={root} aria-label={t.title}>
-    <section class="head" style="--i: 0">
-      <p class="ui-eyebrow">{t.eyebrow}</p>
-      <h1 class="greet">{greeting(now)}</h1>
-      <p class="date" data-testid="home-date">{longDate(now)}</p>
-      {#if accounts.list.length > 0}
-        <ul class="acct-dots" aria-label={t.accounts}>
-          {#each accounts.list as a (a.key)}
-            <li title={`${a.username} @ ${serverLabel(a.server_url)}`}>
-              <SyncDot state={accountDot(a)} />
-              <span class="acct-name">{a.display_name || a.username}</span><span class="acct-host">@{serverLabel(a.server_url)}</span>
-            </li>
-          {/each}
-        </ul>
+    <h1 class="q-name" data-testid="home-title">{t.title}</h1>
+    <p class="q-status" aria-label={t.status.aria} data-testid="home-status">
+      <SyncDot state={overall} />
+      <span data-testid="home-state">{stateLabel(overall).toLowerCase()}</span>
+      <span class="q-sep" aria-hidden="true">·</span>
+      <span data-testid="home-count">{plural(tc.count.books, order.length)}</span>
+      {#if taskCount > 0}
+        <span class="q-sep" aria-hidden="true">·</span>
+        <button type="button" class="q-tasks" onclick={openAgenda} title={t.status.tasksTitle} data-testid="home-tasks">{plural(t.status.tasks, taskCount)}</button>
       {/if}
-    </section>
+    </p>
 
     {#each books.banners as b (b.id)}
       <div class="banner" role="status">
@@ -743,24 +544,6 @@
         <button class="ui-link" type="button" aria-label={t.dismissBanner} onclick={() => books.dismissBanner(b.id)}>ok</button>
       </div>
     {/each}
-
-    <div class="quick" class:on={curSec === 'acoes'} role="toolbar" aria-label={t.quickActions} style="--i: 1" data-testid="home-actions">
-      {#each QUICK as q (q.id)}
-        {@const i = navAt.get('a:' + q.id) ?? -1}
-        <button
-          class="ui-btn sm"
-          class:ghost={!q.book}
-          class:cursor={i >= 0 && cursor === i}
-          type="button"
-          data-nav={i >= 0 ? i : undefined}
-          data-testid="home-action"
-          tabindex={i >= 0 && cursor === i ? 0 : -1}
-          disabled={q.book && !defaultBook}
-          onclick={() => { if (i >= 0) setCursor(i); runQuick(q.id); }}
-          onfocus={() => i >= 0 && onRowFocus(i)}
-        >{t.quick[q.id]} <kbd>{q.keys}</kbd></button>
-      {/each}
-    </div>
 
     {#if filterOpen || query}
       <div class="filter" data-testid="home-filter">
@@ -780,134 +563,42 @@
     {/if}
 
     {#if order.length === 0 && !books.loading}
-      <section class="empty-books" data-testid="home-no-books" style="--i: 2">
-        <span class="ui-wordmark lit"><span class="mark"></span>lumi</span>
-        <p>{t.noBooks}</p>
-        <div class="empty-actions">
-          <button class="ui-btn primary" type="button" onclick={() => (uiState.createBookOpen = true)}>{t.createBook}</button>
-          <button class="ui-btn" type="button" onclick={() => uiState.openAddServer()}>{t.signInServer}</button>
-        </div>
+      <section class="empty-books" data-testid="home-no-books">
+        <p>{t.noBooks} · <button class="ui-link" type="button" onclick={() => (uiState.createBookOpen = true)}><kbd>a</kbd> {t.createBookKey}</button></p>
+        <button class="ui-link" type="button" onclick={() => uiState.openAddServer()}>{t.signInServer}</button>
       </section>
     {:else}
-      <div class="cols">
-        <section class="sec" aria-labelledby="h-hoje" data-testid="home-today" style="--i: 2">
-          <div class="sec-head">
-            <h2 id="h-hoje" class:on={curSec === 'hoje'}>{t.today.title}</h2>
-            <span class="sec-actions">
-              <button class="ui-link" type="button" onclick={() => inBook('today', cur?.sec === 'hoje' ? cur.row.vault : undefined)} data-testid="home-daily">{t.today.dailyNote}</button>
-              <button class="ui-link" type="button" onclick={() => inBook('agenda', cur?.sec === 'hoje' ? cur.row.vault : undefined)}>{t.today.seeAgenda}</button>
-            </span>
-          </div>
-          {#if hojeRows.length > 0}
-            <ul class="rows">
-              {#each hojeRows as r, i (r.vault + ':' + (r.item.note_id ?? r.item.note) + ':' + r.item.order + ':' + r.item.line + ':' + r.item.title)}
-                {@const it = r.item}
-                <li class="row" class:cursor={cursor === i} style="--j: {i}">
-                  <input
-                    type="checkbox"
-                    class="check"
-                    checked={it.done}
-                    disabled={it.kind === 'canvas' || books.isReadOnly(r.vault)}
-                    aria-label={fmt(t.today.complete, { title: it.title })}
-                    tabindex="-1"
-                    onchange={() => void toggle(r)}
-                  />
-                  <button type="button" class="row-main" data-nav={i} data-testid="home-today-item" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                    <span class="row-title"><TaskStatusMark status={it.status} />{@html inlineTitle(it.title || t.today.untitled)}</span>
-                    <span class="row-meta">
-                      <span class="chip" class:late={r.overdue}><DateIcon kind={r.overdue ? 'overdue' : it.time ? 'clock' : 'calendar'} size={11} />{r.overdue ? dayLabel(today, it.date ?? today) : t.today.chipToday}{it.time ? ` · ${it.time}` : ''}{#if it.remind}<DateIcon kind="bell" size={11} />{/if}{#if it.recurrence}<DateIcon kind="repeat" size={11} />{/if}</span>
-                      {#if it.board}<span class="mono">{it.board}{it.lane ? ` › ${it.lane}` : ''}</span>{/if}
-                      <span class="book-tag">{r.book}</span>
-                    </span>
-                  </button>
-                  {#if it.linked_note}<button type="button" class="linked" tabindex="-1" onclick={(e) => { setCursor(i); openLinked(r, e.metaKey || e.ctrlKey); }} title={fmt(t.today.openLinked, { note: it.linked_note })} data-testid="home-today-linked">{t.today.openLinkedShort}</button>{/if}
-                </li>
-              {/each}
-            </ul>
-            {#if hojeMore > 0 && !query}<p class="more">{fmt(t.today.more, { n: hojeMore })}</p>{/if}
-          {:else if query && hoje.length > 0}
-            <p class="calm">{fmt(t.today.noMatch, { q: query })}</p>
-          {:else if agg.pending}
-            <div class="skel" aria-hidden="true" data-testid="home-today-skeleton">
-              {#each [0, 1, 2] as k (k)}<span class="skeleton" style="width: {82 - k * 14}%"></span>{/each}
-            </div>
-          {:else}
-            <p class="calm" data-testid="home-today-empty">{t.today.empty}</p>
-          {/if}
-          {#if agg.failed.length > 0}
-            <p class="calm small">{fmt(t.today.noAnswer, { books: agg.failed.join(', ') })}</p>
-          {/if}
-        </section>
-
-        <section class="sec" aria-labelledby="h-rec" data-testid="home-recents" style="--i: 3">
-          <div class="sec-head">
-            <h2 id="h-rec" class:on={curSec === 'recentes'}>{t.recents.title}</h2>
-            {#if recentBookIDs.length > 0 || recentsBookID}
-              <button class="filter-chip" class:on={!!recentsBook} type="button" onclick={() => cycleRecents(1)} title={t.recents.nextBook} data-testid="home-recents-filter">
-                {recentsBook ? recentsBook.name : t.recents.allBooks} <kbd>b</kbd>
+      <section class="list" data-testid="home-books" aria-label={t.books.list}>
+        <ul class="book-rows">
+          {#each bookRows as b (b.id)}
+            {@const i = navAt.get('b:' + b.id) ?? -1}
+            <li>
+              <button type="button" class="book-row" class:cursor={cursor === i} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); openBook(b); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
+                <BookRowContent book={b} n={order.indexOf(b) + 1} active={b.id === books.activeID} now={now.getTime()} />
+                {#if multiAccount}<span class="acct" title={`${b.account} @ ${serverLabel(b.server_url)}`}>{b.account}@{serverLabel(b.server_url)}</span>{/if}
               </button>
-            {/if}
-          </div>
-          {#if recRows.length > 0}
-            <ul class="rows dense">
-              {#each recRows as r, k (r.account + r.vault + r.note)}
-                {@const i = hojeRows.length + k}
-                <li class="row" class:cursor={cursor === i} style="--j: {k}">
-                  <button type="button" class="row-main line" data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                    <span class="row-ic"><NoteIcon kind={r.kind} /></span>
-                    <span class="row-title">{r.title}</span>
-                    {#if !recentsBook}<span class="row-book">{bookName(r.vault)}</span>{/if}
-                    <span class="row-when">{relTime(r.at, now.getTime())}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else if query && recents.length > 0}
-            <p class="calm">{fmt(t.recents.noMatch, { q: query })}</p>
-          {:else if recentsBook}
-            <p class="calm">{fmt(t.recents.noneInBook, { book: recentsBook.name })}</p>
-          {:else}
-            <p class="calm">{t.recents.empty}</p>
-          {/if}
-        </section>
-      </div>
-
-      <section class="sec books" aria-labelledby="h-books" data-testid="home-books" style="--i: 4">
-        <div class="sec-head">
-          <h2 id="h-books" class:on={curSec === 'books'}>{t.books.title}</h2>
-          <span class="sec-actions">
-            <button class="ui-link" type="button" onclick={() => (uiState.createBookOpen = true)}>{t.books.newBook}</button>
-            <button class="ui-link" type="button" onclick={() => uiState.openAddServer()}>{t.books.link}</button>
-          </span>
-        </div>
-        <div class="shelf">
-          <div class="shelf-focus">
-            {#if focusBook}
-              <BookFocus book={focusBook} recents={recentsOf(focusBook, 5)} hints={focusHints} now={now.getTime()} onrecent={(r) => openNote(r.vault, r.note)} />
-            {/if}
-          </div>
-          <div class="shelf-list">
-            {#each bookGroups as g (g.account.key)}
-              <h3 class="group">{g.account.display_name || g.account.username}<span class="group-host">@{serverLabel(g.account.server_url)}</span></h3>
-              {#if g.books.length === 0}
-                <p class="calm small">{t.books.signInAgain} <button class="ui-link" type="button" onclick={() => uiState.openSignIn(g.account.server_url, g.account.username)}>{t.books.signIn}</button></p>
-              {/if}
-              <ul class="book-rows">
-                {#each g.books as b (b.id)}
-                  {@const i = navAt.get('b:' + b.id) ?? -1}
-                  <li>
-                    <button type="button" class="book-row" class:cursor={cursor === i} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); openBook(b); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                      <BookRowContent book={b} n={order.indexOf(b) + 1} active={b.id === books.activeID} now={now.getTime()} />
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/each}
-            {#if query && bookGroups.length === 0}<p class="calm">{fmt(t.books.noMatch, { q: query })}</p>{/if}
-          </div>
-        </div>
+            </li>
+          {/each}
+          {#each recRows as r (r.account + r.vault + r.note)}
+            {@const i = navAt.get('r:' + r.account + ':' + r.vault + ':' + r.note) ?? -1}
+            <li class="rec-li">
+              <button type="button" class="book-row rec" class:cursor={cursor === i} data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
+                <span class="row-ic"><NoteIcon kind={r.kind} /></span>
+                <span class="row-title">{r.title}</span>
+                <span class="row-book">{bookName(r.vault)}</span>
+                <span class="row-when">{relTime(r.at, now.getTime())}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+        {#if query && nav.length === 0}<p class="calm">{fmt(t.books.noMatch, { q: query })}</p>{/if}
+        {#each reauth as a (a.key)}
+          <p class="calm small">{t.books.signInAgain} <button class="ui-link" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.books.signIn}</button></p>
+        {/each}
       </section>
     {/if}
+
+    <WaysOut items={ways} label={t.ways.aria} />
   </main>
 
   {#if editorSettings.value.legend}
@@ -915,7 +606,7 @@
   {/if}
   <ToastStack />
   {#if hintsOpen}
-    <!-- f / F: every clickable thing on Início (rows, actions, links, toasts). -->
+    <!-- f / F: every clickable thing on Início (rows, links, toasts). -->
     <HintOverlay root={() => viewEl} onclose={() => (hintsOpen = false)} />
   {/if}
 </div>
@@ -967,125 +658,54 @@
     min-height: 0;
     overflow-y: auto;
     width: 100%;
-    max-width: 1080px;
+    max-width: 760px;
     margin: 0 auto;
-    padding: clamp(var(--sp-4), 5vh, 48px) var(--sp-4) var(--sp-7);
+    padding: clamp(var(--sp-4), 8vh, 72px) clamp(var(--sp-4), 6vw, 56px) var(--sp-7, 48px);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-5);
+    gap: var(--sp-3);
     outline: none;
   }
-  /* Entrance: sections rise in turn (gentle; ≤ 160 ms of stagger). */
-  .content > :global(*) { animation: home-in var(--spring-gentle-ms) var(--spring-gentle) both; animation-delay: calc(var(--i, 0) * 40ms); }
-  .cols > :global(*) { animation: home-in var(--spring-gentle-ms) var(--spring-gentle) both; animation-delay: calc(var(--i, 0) * 40ms); }
-  .rows > li { animation: row-in var(--spring-glide-ms) var(--spring-glide) both; animation-delay: calc(min(var(--j, 0), 10) * 18ms); }
-  @keyframes home-in { from { opacity: 0; transform: translateY(14px); } }
+  /* Staggered rise, one line after the other (gentle spring); the
+     global Reduce Motion rule turns the animation off. */
+  .content > :global(*) { animation: home-in var(--spring-gentle-ms) var(--spring-gentle) both; }
+  .content > :global(:nth-child(2)) { animation-delay: 40ms; }
+  .content > :global(:nth-child(n + 3)) { animation-delay: 60ms; }
+  .book-rows > li { animation: row-in var(--spring-glide-ms) var(--spring-glide) both; }
+  @keyframes home-in { from { opacity: 0; transform: translateY(10px); } }
   @keyframes row-in { from { opacity: 0; transform: translateY(4px); } }
 
-  .head { display: flex; flex-direction: column; gap: 2px; }
-  .head .ui-eyebrow { margin: 0 0 var(--sp-1); }
-  .greet {
+  .q-name {
     margin: 0;
-    font-size: clamp(1.9rem, 4vw, var(--text-3xl));
-    line-height: 1.06;
-    letter-spacing: -0.03em;
-    font-weight: 720;
-    color: var(--md-heading, var(--color-text));
+    font-size: clamp(2rem, 5vw, 3.25rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    color: var(--ink-1, var(--color-text));
+    background: linear-gradient(90deg, var(--ink-1, var(--color-text)), var(--color-accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
-  .date { margin: 0; color: var(--ink-2, var(--color-text-dim)); font-size: var(--text-md); }
-  .acct-dots { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); padding: 0; font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
-  .acct-dots li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-  .acct-name { color: var(--ink-2, var(--color-text)); }
-  .acct-host { margin-left: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  .quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  .quick kbd { margin-left: 4px; opacity: 0.75; }
-  /* The cursor on an action: a lit ring that pops in on the snappy spring. */
-  .quick .ui-btn { outline: none; }
-  .quick .ui-btn.cursor {
-    border-color: var(--color-primary);
-    color: var(--accent-ink, var(--color-primary));
-    box-shadow: 0 0 0 3px var(--accent-soft, color-mix(in srgb, var(--color-primary) 30%, transparent));
-    animation: cursor-pop var(--spring-snappy-ms) var(--spring-snappy);
-  }
-  @keyframes cursor-pop { from { transform: scale(0.96); box-shadow: 0 0 0 0 transparent; } }
+  .q-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
+  .q-sep { opacity: 0.5; }
+  .q-tasks { padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent-ink, var(--color-accent)); font: inherit; cursor: pointer; }
+  .q-tasks:hover { background: var(--tint-hover); }
+  .q-tasks:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 
   .banner { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--tint-primary); border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent); border-radius: var(--radius); font-size: var(--text-sm); }
-
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); }
-  @media (max-width: 860px) { .cols, .shelf { grid-template-columns: minmax(0, 1fr); } .shelf-focus { position: static; } }
-
-  .sec { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-  .sec-head h2 { margin: 0; font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; transition: color var(--dur-fade, 160ms) var(--ease, ease); }
-  /* The section holding the cursor reads lit (Apple: the accent title). */
-  .sec-head h2.on { color: var(--accent-ink, var(--color-primary)); }
-  .sec-actions { display: inline-flex; gap: var(--sp-3); font-size: var(--text-sm); }
-  .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; background: var(--surface-1, transparent); }
-  .row { display: flex; align-items: center; gap: var(--sp-2); padding-left: var(--sp-3); position: relative; }
-  .row + .row { border-top: 1px solid var(--hairline-soft, var(--hairline)); }
-  /* The cursor (keyboard pass 2026-12-03): a lit row with an accent bar
-     that grows in on the snappy spring each time the cursor lands, and a
-     ring while the row has keyboard focus. Reduce Motion: no animation
-     (app.css turns every animation off). */
-  .row { transition: background var(--dur-fade, 160ms) var(--ease, ease); }
-  .row.cursor { background: color-mix(in oklch, var(--color-primary) 11%, var(--surface-1, transparent)); }
-  .row.cursor::before {
-    content: ''; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 3px; background: var(--color-primary);
-    transform-origin: center; animation: cursor-bar var(--spring-snappy-ms) var(--spring-snappy);
-  }
-  .row.cursor:focus-within { box-shadow: inset 0 0 0 1px var(--accent-soft, color-mix(in srgb, var(--color-primary) 35%, transparent)); }
-  @keyframes cursor-bar { from { transform: scaleY(0.25); opacity: 0.2; } }
-  .check { flex: none; width: 15px; height: 15px; accent-color: var(--color-primary); margin: 0; }
-  .row-main {
-    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
-    padding: 9px var(--sp-3) 9px var(--sp-1); background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; outline: none;
-  }
-  .row-main:focus-visible { box-shadow: none; }
-  .row-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
-  .row-title :global(.note-icon) { flex: none; color: var(--ink-3, var(--color-text-dim)); }
-  .row-meta { display: inline-flex; flex-wrap: wrap; gap: 4px var(--sp-2); font-size: var(--text-xs); color: var(--ink-3, var(--color-text-dim)); }
-  .chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
-  .chip.late { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
-  .linked { flex: none; margin-right: var(--sp-3); padding: 1px 8px; border: 0; border-radius: 999px; background: var(--accent-wash); color: var(--accent-ink); font: inherit; font-size: var(--text-xs); cursor: pointer; white-space: nowrap; }
-  .linked:hover { background: var(--tint-active); }
-  .book-tag { color: var(--ink-2, var(--color-text-dim)); }
-  .mono { font-family: var(--font-mono); }
-  /* Recentes: one dense line per note (title · book · when). */
-  .row-main.line { flex-direction: row; align-items: center; gap: var(--sp-3); padding-top: 8px; padding-bottom: 8px; }
-  .row-main.line .row-title { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
-  .row-ic { flex: none; display: grid; place-items: center; color: var(--ink-4); }
-  .row.cursor .row-ic { color: var(--color-primary); }
-  .row-book, .row-when { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .row-book { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
-  .row-when { min-width: 8ch; text-align: right; }
-  .filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 4px 1px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-pill); background: none; color: var(--ink-3); font: inherit; font-size: var(--text-xs); cursor: pointer; }
-  .filter-chip:hover { color: var(--color-text); background: var(--tint-hover); }
-  .filter-chip.on { color: var(--accent-ink); background: var(--accent-wash); border-color: var(--accent-soft); }
   .filter { display: flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-3); border: 1px solid var(--accent-soft); border-radius: var(--radius); background: var(--accent-wash); animation: ui-rise var(--spring-snappy-ms) var(--spring-snappy); }
   .slash { font-family: var(--font-mono); color: var(--accent); font-weight: 700; }
   .filter-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); }
   .filter-count { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--ink-3); }
 
-  .more, .calm { margin: 0; font-size: var(--text-sm); color: var(--ink-3, var(--color-text-dim)); }
-  .calm { padding: var(--sp-3); border: 1px dashed var(--hairline); border-radius: var(--radius); }
-  .calm.small { padding: 0; border: 0; font-size: var(--text-xs); }
-  .skel { display: flex; flex-direction: column; gap: 10px; padding: var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--radius); }
-  .skel .skeleton { height: 14px; }
-
-  .group { display: flex; align-items: baseline; gap: 2px; margin: var(--sp-3) 0 var(--sp-1); padding-left: 10px; font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: 500; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink-3); }
-  .group:first-child { margin-top: 0; }
-  .group-host { text-transform: none; letter-spacing: 0; color: var(--ink-4); }
-
-  /* Livros (owner 2026-12-03, the per-book home's look): the focused
-     book large on the left, a dense list on the right. */
-  .shelf { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: var(--sp-6); align-items: start; padding-top: var(--sp-2); }
-  .shelf-focus { position: sticky; top: 0; padding-top: var(--sp-1); }
-  .shelf-list { min-width: 0; }
+  .calm { margin: 0; padding: var(--sp-3); font-size: var(--text-sm); color: var(--ink-3, var(--color-text-dim)); }
+  .calm.small { padding: 0; font-size: var(--text-xs); }
+  .list { min-width: 0; padding-top: var(--sp-2); }
   .book-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .book-row {
     position: relative;
-    width: 100%; display: flex; align-items: center; padding: 4px 12px; border: 0; border-radius: var(--radius); background: none;
+    width: 100%; display: flex; align-items: center; gap: var(--sp-3); padding: 4px 12px; border: 0; border-radius: var(--radius); background: none;
     color: inherit; font: inherit; text-align: left; cursor: pointer; outline: none;
     transition: background var(--dur-tap) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
@@ -1096,19 +716,24 @@
     content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--color-primary);
     animation: cursor-bar var(--spring-snappy-ms) var(--spring-snappy);
   }
+  @keyframes cursor-bar { from { transform: scaleY(0.25); opacity: 0.2; } }
   .book-row.cursor :global(.br-ic) { color: var(--color-primary); }
   .book-row.cursor:focus { box-shadow: inset 0 0 0 1px var(--accent-soft); }
+  .acct { flex: none; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--ink-4); }
+  /* Recent notes under a filter: indented, kind icon · title · book. */
+  .book-row.rec { padding-left: var(--sp-6); min-height: 30px; }
+  .row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-sm); }
+  .row-ic { flex: none; display: grid; place-items: center; color: var(--ink-4); }
+  .book-row.rec.cursor .row-ic { color: var(--color-primary); }
+  .row-book, .row-when { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row-book { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+  .row-when { min-width: 8ch; text-align: right; }
 
-  .empty-books { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-7) var(--sp-4); text-align: center; color: var(--ink-3, var(--color-text-dim)); }
-  .empty-books .lit { font-size: var(--text-xl); color: var(--color-text); text-shadow: 0 0 28px color-mix(in srgb, var(--color-primary) 45%, transparent); }
-  .empty-actions { display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; justify-content: center; }
+  .empty-books { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); color: var(--ink-3); }
+  .empty-books p { margin: 0; }
 
   @media (max-width: 560px) {
     .topbar { padding: 0 var(--sp-3); }
-    .content { padding-left: var(--sp-4); padding-right: var(--sp-4); gap: var(--sp-4); }
-    .shelf { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-    .shelf-focus { position: static; }
-    .row-book { display: none; }
-    .quick :global(kbd) { display: none; }
+    .row-book, .acct { display: none; }
   }
 </style>

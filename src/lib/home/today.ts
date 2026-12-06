@@ -4,9 +4,6 @@
 // reactive aggregator is today.svelte.ts (lazy, Início chunk).
 
 import type { AgendaItem } from '../ops/dates-ops.ts';
-import { fmt } from '../i18n/core.svelte.ts';
-import tc from '../i18n/catalog/common.ts';
-import t from '../i18n/catalog/home.ts';
 
 /** Books read at once: the home never fans out to every book together. */
 export const TODAY_CONCURRENCY = 3;
@@ -115,21 +112,6 @@ export function mergeToday(books: ReadonlyArray<{ vault: string; book: string; b
     return (a.item.order ?? 0) - (b.item.order ?? 0);
   });
   return rows;
-}
-
-// ---- header ------------------------------------------------------------------------
-
-/** "Bom dia" (5–12 h), "Boa tarde" (12–18 h), "Boa noite" (en: Good morning / afternoon / evening). */
-export function greeting(now: Date): string {
-  const h = now.getHours();
-  if (h >= 5 && h < 12) return t.greeting.morning;
-  if (h >= 12 && h < 18) return t.greeting.afternoon;
-  return t.greeting.evening;
-}
-
-/** "quarta-feira, 2 de dezembro de 2026" (en: "Wednesday, December 2, 2026"; device zone). */
-export function longDate(now: Date): string {
-  return fmt(tc.date.fullDate, { weekday: tc.date.weekdaysLong[now.getDay()], d: now.getDate(), month: tc.date.monthsLong[now.getMonth()], y: now.getFullYear() });
 }
 
 export { relTime } from '../reltime.ts';

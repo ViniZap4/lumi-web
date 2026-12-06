@@ -9,6 +9,7 @@ import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
+import { settingsPaletteCommands } from '../../lib/settings/palette-hook.svelte.ts';
 import t from '../../lib/i18n/catalog/palette.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
@@ -151,5 +152,6 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'book-settings', title: t.cmd.bookSettings, group: 'vault admin', run: () => (ws.showSettings = true) },
     { id: 'folder-settings', title: t.cmd.folderSettings, group: 'pastas folders regras rules modelos templates configurações livro', run: () => { ws.settingsTab = 'folders'; ws.showSettings = true; } },
     { id: 'new-book', title: t.cmd.newBook, group: 'create vault', run: () => (uiState.createBookOpen = true) },
+    ...settingsPaletteCommands(),
   ];
 }

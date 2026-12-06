@@ -566,6 +566,12 @@ export class CommandController {
       zen.toggle();
       return true;
     }
+    // SPEC-SETTINGS §7.8: :settings [section | id | unique id suffix]
+    const st = /^\s*(?:settings|configura[cç][oõ]es)(?:\s+(.+?))?\s*$/.exec(line);
+    if (st) {
+      uiState.openSettingsArg(st[1] ?? '');
+      return true;
+    }
     // Início (HOME.md): :inicio, :início, :home
     if (/^\s*(in[ií]cio|home)\s*$/.test(line)) {
       books.openHome();

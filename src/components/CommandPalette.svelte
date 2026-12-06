@@ -4,6 +4,7 @@
   // move, ⏎ runs, Esc closes. The list is capped so a 10k-note book
   // stays instant.
   import { onMount, tick } from 'svelte';
+  import { loadSettingsPalette } from '../lib/settings/palette-hook.svelte.ts';
   import { fuzzyScore, linkCandidates } from '../lib/links.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
@@ -110,6 +111,7 @@
 
   let sheetEl = $state<HTMLElement | null>(null);
   onMount(() => {
+    loadSettingsPalette();
     // Opens with a spring from just above (bouncy: overshoots, settles).
     springIn(sheetEl, { scale: 0.9, y: -18, opacity: 0 }, { spring: 'bouncy', origin: '50% 0' });
     void tick().then(() => inputEl?.focus());

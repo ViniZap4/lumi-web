@@ -167,7 +167,7 @@
         initialLine={ed.sourceLine}
         settings={editorSettings.value}
         onexit={ed.exitAnimated}
-        onopensettings={() => uiState.openSettings('editor')}
+        onopensettings={(arg) => (arg ? uiState.openSettingsArg(arg) : uiState.openSettings('editor'))}
         ontogglemode={() => editorSettings.toggleEditMode()}
         ontogglesplit={ed.toggleSplit}
         onstats={(st) => (ed.stats = st)}

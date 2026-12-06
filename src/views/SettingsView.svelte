@@ -1,90 +1,482 @@
 <script lang="ts">
-  // Settings, full screen (replaces the cramped editor-settings modal).
-  // Sections: Editor, Vim, Appearance, Keys, Offline & storage, Account,
-  // IA e agentes.
-  // Every control writes through its store (editorSettings / theme),
-  // which sanitises + persists per device and is picked up live by a
-  // mounted editor — no global save step. The .vimrc is the exception:
-  // it is a draft until "Apply" (or ⌘S), and its parse diagnostics show
-  // inline per line while typing.
-  //
-  // Search filters rows across every section by title + keywords.
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { uiState, type SettingsSection } from '../lib/uistate.svelte.ts';
-  import { isEditableTarget } from '../lib/shortcuts.ts';
-  import GeneralSection from './settings/GeneralSection.svelte';
+  // The one settings screen (SPEC-SETTINGS §7, wave S2): the ten sections of
+  // the taxonomy in registry order, one row per registry setting (label and
+  // help from the registry), `/` search (§7.1), deep links (§7.8), instant
+  // apply through the live stores, `u`/`Ctrl-r` undo and redo, `R` reset per
+  // row and per section (inline confirm), the non-default marker, a source
+  // badge and the one-line legend. Keys: the `settings` keymap context
+  // (SPEC-KEYMAP §4.7, settings-keymap.ts). Rows that are lists, long
+  // strings or book settings open their rich editor (a detail panel, or the
+  // book settings); nothing is mouse-only.
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { uiState } from '../lib/uistate.svelte.ts';
+  import { books } from '../lib/books.svelte.ts';
+  import { openCmdline, openLeader } from '../lib/cmdline.ts';
+  import { locale, fmt, plural } from '../lib/i18n/core.svelte.ts';
+  import { scrollBehavior, motionAllowed } from '../lib/motion.ts';
+  import t from '../lib/i18n/catalog/settings.ts';
+  import { editorSettings } from '../lib/editor-settings.svelte.ts';
+  import { effectiveSettings } from '../lib/vim-config.ts';
+  import { equalValues } from '../lib/settings/core.ts';
+  import { writeValue } from '../lib/settings/live.svelte.ts';
+  import { SETTINGS_REGISTRY } from '../lib/settings/registry.gen.ts';
+  import { SettingsKeymap, type SettingsAction } from '../lib/settings/settings-keymap.ts';
+  import { BOOK_TAB, DETAIL_OF, REG, WEB_ROWS, bridgeOf, cycle, kindOf, matchRange, rowsOf, runAction, stepInfo, stepValue, valueLabel, type RowKind } from '../lib/settings/screen-model.ts';
+  import { SECTION_LABELS, fold, resolveLink, search, type Lang, type Link, type UIRow } from '../lib/settings/ui.ts';
+  import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
+  import AppearanceSection from './settings/AppearanceSection.svelte';
   import EditorSection from './settings/EditorSection.svelte';
   import VimSection from './settings/VimSection.svelte';
-  import AppearanceSection from './settings/AppearanceSection.svelte';
   import KeysSection from './settings/KeysSection.svelte';
   import StorageSection from './settings/StorageSection.svelte';
   import AccountSection from './settings/AccountSection.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
+  import { DeviceStorage } from './settings/storage.svelte.ts';
   // IA e agentes loads on first view (SPEC-AI §11: AI unused, nothing loads).
   const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
-  import { DeviceStorage } from './settings/storage.svelte.ts';
-  import t from '../lib/i18n/catalog/settings.ts';
-  import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
-  import { fmt } from '../lib/i18n/core.svelte.ts';
 
-  const SECTION_IDS: SettingsSection[] = ['editor', 'vim', 'appearance', 'keys', 'storage', 'account', 'ai', 'general'];
-  const SECTIONS = $derived(SECTION_IDS.map((id) => ({ id, label: t.sections[id].label, hint: t.sections[id].hint })));
+  const lang = $derived<Lang>(locale() === 'en' ? 'en' : 'pt-BR');
+  const sectionLabel = (id: string): string => SECTION_LABELS[id]?.[lang] ?? id;
+  const sc = $derived(t.screen);
 
+  // ---- what each section shows ------------------------------------------------
+  // Rich editors that are not one scalar value, hosted by their section.
+  interface Detail { key: string; section: string; rows: string[]; idx: string[] }
+  const DETAILS: Detail[] = [
+    { key: 'themes', section: 'appearance', rows: ['appearance.theme-dark', 'appearance.theme-light'], idx: ['themes'] },
+    { key: 'vim', section: 'editor', rows: ['editor.escape-sequences', 'editor.mappings', 'editor.vimrc'], idx: ['escape', 'mappings', 'vimrc'] },
+    { key: 'readable', section: 'editor', rows: [], idx: ['readable'] },
+    { key: 'keymap', section: 'keyboard', rows: [], idx: ['keymap'] },
+    { key: 'storage', section: 'sync', rows: [], idx: ['storage', 'conflicts'] },
+    { key: 'accounts', section: 'accounts', rows: ['accounts.add', 'accounts.sign-out'], idx: ['accounts'] },
+    { key: 'ai', section: 'ai', rows: ['ai.accounts', 'ai.token.create'], idx: ['aiTokens', 'aiConsents'] },
+  ];
+  const SHOW: Record<string, readonly string[]> = {
+    themes: ['themes'],
+    vim: ['escape', 'mappings', 'vimrc'],
+    readable: ['readable'],
+    keymap: ['keymap'],
+    storage: ['storage', 'conflicts'],
+    accounts: ['accounts'],
+    ai: ['aiTokens', 'aiConsents'],
+  };
+  const showFor = (key: string) => (id: string): boolean => SHOW[key]!.includes(id);
 
-  let section = $state<SettingsSection>(untrack(() => uiState.settings) ?? 'editor');
+  // Every taxonomy section shows: the ones without a scalar row on the web
+  // host a panel (Sync, About) or a note (Privacy).
+  const SECTIONS = REG.sections;
+
+  // ---- state --------------------------------------------------------------------
+  let section = $state('general');
+  let focus = $state<'sections' | 'options'>('sections');
+  let cursor = $state(0);
   let query = $state('');
+  let stepper = $state(false);
+  let confirm = $state<{ kind: 'row'; id: string } | { kind: 'section'; section: string } | null>(null);
+  let notice = $state('');
+  let flashId = $state('');
+  let ver = $state(0); // bumps on every write: store-only rows are not reactive
   let searchEl = $state<HTMLInputElement | null>(null);
-  const q = $derived(query.trim().toLowerCase());
-  const matches = $derived(
-    q ? new Set(Object.entries(INDEX).filter(([, [, kw]]) => q.split(/\s+/).every((w) => kw.includes(w))).map(([id]) => id)) : null,
-  );
-  function show(id: string): boolean {
-    return matches ? matches.has(id) : INDEX[id][0] === section;
-  }
-  function sectionVisible(id: SettingsSection): boolean {
-    if (!matches) return section === id;
-    return Object.entries(INDEX).some(([rid, [sec]]) => sec === id && matches.has(rid));
-  }
-  const noResults = $derived(matches != null && matches.size === 0);
+  let listEl = $state<HTMLElement | null>(null);
+  const cursorRow = (): HTMLElement | null | undefined => listEl?.querySelector<HTMLElement>('.srow.cursor');
+  const km = new SettingsKeymap();
+  const storage = new DeviceStorage();
+  void storage.load();
 
+  type Group = { items: { id: string; before: unknown; after: unknown }[] };
+  let undoStack = $state<Group[]>([]);
+  let redoStack = $state<Group[]>([]);
+
+  const ROW = new Map(WEB_ROWS.map((r) => [r.id, r]));
+  const q = $derived(fold(query));
+  const matchIds = $derived(q ? new Set(search(REG, query, lang, 'web').filter((id) => ROW.has(id))) : null);
+
+  /** Rows in display order: the open section, or the search matches by section. */
+  const groups = $derived.by(() => {
+    if (!matchIds) return [{ section, rows: rowsOf(section) }];
+    const out: { section: string; rows: UIRow[] }[] = [];
+    for (const id of search(REG, query, lang, 'web')) {
+      const r = ROW.get(id);
+      if (!r) continue;
+      const g = out.at(-1);
+      if (g && g.section === r.section) g.rows.push(r);
+      else out.push({ section: r.section, rows: [r] });
+    }
+    return out;
+  });
+  const flat = $derived(groups.flatMap((g) => g.rows));
+  const cur = $derived(flat[Math.min(cursor, Math.max(0, flat.length - 1))] ?? null);
+
+  function detailVisible(d: Detail): boolean {
+    if (!matchIds) return section === d.section;
+    if (d.rows.some((id) => matchIds.has(id))) return true;
+    const words = q.split(' ');
+    return d.idx.some((i) => words.every((w) => fold(INDEX[i]?.[1] ?? '').includes(w)));
+  }
+  const visibleDetails = $derived(DETAILS.filter(detailVisible));
+  const detailKeys = $derived(new Set(visibleDetails.map((d) => d.key)));
+
+  // A setting the .vimrc overrides while vim is on shows ".vimrc" (as before S2).
+  const vimrcOver = $derived(effectiveSettings(editorSettings.value).overridden as string[]);
+  const overriddenByVimrc = (r: UIRow): boolean => {
+    const w = r.row.web;
+    return !!w && w.startsWith('lumi.v2.editor#') && vimrcOver.includes(w.slice('lumi.v2.editor#'.length));
+  };
+
+  // ---- values -------------------------------------------------------------------
+  function valueOf(r: UIRow): unknown {
+    void ver;
+    return bridgeOf(r)?.get();
+  }
+  function isNonDefault(r: UIRow): boolean {
+    const b = bridgeOf(r);
+    if (!b) return false;
+    void ver;
+    return !equalValues(b.get(), r.row.default);
+  }
+  const countIn = (sec: string): number => rowsOf(sec).filter(isNonDefault).length;
+  const counts = $derived(Object.fromEntries(SECTIONS.map((s) => [s, countIn(s)])) as Record<string, number>);
+
+  function say(msg: string): void {
+    notice = msg;
+  }
+  function flash(id: string): void {
+    flashId = id;
+    setTimeout(() => {
+      if (flashId === id) flashId = '';
+    }, 700);
+  }
+
+  /** Writes `v` through the live store; false when the store refused it. */
+  function write(r: UIRow, v: unknown, record = true): boolean {
+    const b = bridgeOf(r);
+    if (!b) return false;
+    const before = b.get();
+    const after = writeValue(r.row, b, v);
+    ver++;
+    if (equalValues(before, after)) {
+      if (!equalValues(v, after)) say(fmt(sc.rejected, { label: r.label[lang] }));
+      return false;
+    }
+    if (record) {
+      undoStack = [...undoStack, { items: [{ id: r.id, before, after }] }];
+      redoStack = [];
+    }
+    flash(r.id);
+    notice = '';
+    return true;
+  }
+
+  function undo(): void {
+    const g = undoStack.at(-1);
+    if (!g) return say(sc.nothingToUndo);
+    undoStack = undoStack.slice(0, -1);
+    for (const it of [...g.items].reverse()) {
+      const r = ROW.get(it.id);
+      if (r) write(r, it.before, false);
+    }
+    redoStack = [...redoStack, g];
+    say(fmt(sc.undone, { label: g.items.length === 1 ? ROW.get(g.items[0]!.id)?.label[lang] ?? '' : String(g.items.length) }));
+  }
+  function redo(): void {
+    const g = redoStack.at(-1);
+    if (!g) return say(sc.nothingToRedo);
+    redoStack = redoStack.slice(0, -1);
+    for (const it of g.items) {
+      const r = ROW.get(it.id);
+      if (r) write(r, it.after, false);
+    }
+    undoStack = [...undoStack, g];
+    say(fmt(sc.redone, { label: g.items.length === 1 ? ROW.get(g.items[0]!.id)?.label[lang] ?? '' : String(g.items.length) }));
+  }
+
+  function resetRows(rows: UIRow[]): void {
+    const items: Group['items'] = [];
+    for (const r of rows) {
+      const b = bridgeOf(r);
+      if (!b || !isNonDefault(r)) continue;
+      const before = b.get();
+      const after = writeValue(r.row, b, r.row.default);
+      if (!equalValues(before, after)) items.push({ id: r.id, before, after });
+    }
+    ver++;
+    if (items.length) {
+      undoStack = [...undoStack, { items }];
+      redoStack = [];
+      for (const it of items) flash(it.id);
+      notice = '';
+    } else say(sc.nothingToReset);
+  }
+
+  // ---- links ----------------------------------------------------------------------
+  const ALIAS: Record<string, string> = { vim: 'editor.vim', keys: 'keyboard', storage: 'sync', account: 'accounts' };
+  function linkOf(arg: string): Link {
+    const input = arg.startsWith('#') || arg.startsWith(':') ? arg : `:settings ${ALIAS[arg] ?? arg}`;
+    return resolveLink(REG, input, 'web');
+  }
+  function applyLink(arg: string): void {
+    const l = linkOf(arg);
+    if (l.target === 'invalid') {
+      uiState.closeSettings();
+      return;
+    }
+    query = '';
+    stepper = false;
+    confirm = null;
+    notice = l.notice ? sc.unknown : '';
+    section = l.section ?? 'general';
+    const i = l.id ? rowsOf(section).findIndex((r) => r.id === l.id) : -1;
+    if (i >= 0) {
+      cursor = i;
+      focus = 'options';
+      flash(l.id!);
+    } else {
+      cursor = 0;
+      focus = 'sections';
+    }
+    void tick().then(() => (i >= 0 ? cursorRow() : listEl)?.scrollIntoView?.({ block: 'nearest' }));
+  }
+  $effect(() => {
+    const arg = uiState.settings;
+    if (arg) untrack(() => applyLink(arg));
+  });
+
+  // ---- actions --------------------------------------------------------------------
   function close(): void {
     uiState.closeSettings();
   }
 
-  function onKey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      // Esc inside the vimrc editor belongs to vim.
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.('.vimrc-host')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (query) query = '';
-      else close();
-      return;
-    }
-    if (isEditableTarget(e.target)) return;
-    if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) {
-      e.preventDefault();
-      searchEl?.focus();
-    } else if (/^[1-8]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
-      section = SECTION_IDS[Number(e.key) - 1];
-      query = '';
-    }
-    // Keep shell keys (j/k/a/d…) from reaching the book view underneath.
-    e.stopPropagation();
+  function gotoDetail(key: string): void {
+    void tick().then(() => {
+      const el = listEl?.querySelector<HTMLElement>(`[data-detail="${key}"]`);
+      if (!el) return;
+      el.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
+      el.querySelector<HTMLElement>('button, input, textarea, [contenteditable="true"], .cm-content')?.focus();
+    });
   }
 
-  onMount(() => {
+  function change(r: UIRow | null): void {
+    if (!r) return;
+    const kind: RowKind = kindOf(r);
+    const b = bridgeOf(r);
+    if (kind === 'bool' && b) write(r, !b.get());
+    else if (kind === 'enum' && b) write(r, cycle(r, b.get()));
+    else if (kind === 'number') stepper = !stepper;
+    else if (kind === 'action') runAction(r.id, close, () => gotoDetail(DETAIL_OF[r.id] ?? ''));
+    else if (BOOK_TAB[r.id]) openBookSettings(BOOK_TAB[r.id]!);
+    else if (DETAIL_OF[r.id]) {
+      focus = 'options';
+      gotoDetail(DETAIL_OF[r.id]!);
+    }
+  }
+  function openBookSettings(tab: string): void {
+    if (!books.active) return say(sc.noBookOpen);
+    books.pendingSettingsTab = tab;
+    close();
+  }
+
+  function setEnum(r: UIRow, v: unknown): void {
+    write(r, v);
+    pointerDone();
+  }
+  function stepBy(r: UIRow, n: number): void {
+    const b = bridgeOf(r);
+    if (!b) return;
+    // The live store may take only some values (tab size: 2, 4, 8): keep
+    // going in the same direction until it accepts one.
+    const from = b.get();
+    for (let k = 1; k <= 8; k++) {
+      const next = stepValue(r, from, n * k);
+      if (next === null || next === from) return;
+      if (write(r, next)) return;
+    }
+  }
+  /** After a mouse gesture the keyboard goes back to the list. */
+  function pointerDone(): void {
+    listEl?.focus({ preventScroll: true });
+  }
+
+  function move(n: number): void {
+    if (focus === 'sections') {
+      if (matchIds) return;
+      const i = Math.max(0, Math.min(SECTIONS.length - 1, SECTIONS.indexOf(section) + n));
+      section = SECTIONS[i]!;
+      cursor = 0;
+      return;
+    }
+    cursor = Math.max(0, Math.min(flat.length - 1, cursor + n));
+    stepper = false;
+  }
+  function jump(end: 'top' | 'bottom'): void {
+    if (focus === 'sections') {
+      if (!matchIds) section = end === 'top' ? SECTIONS[0]! : SECTIONS.at(-1)!;
+      cursor = 0;
+    } else cursor = end === 'top' ? 0 : Math.max(0, flat.length - 1);
+    stepper = false;
+  }
+
+  function run(a: SettingsAction): void {
+    switch (a.kind) {
+      case 'pending': return;
+      case 'move': return move(a.n);
+      case 'top': return jump('top');
+      case 'bottom': return jump('bottom');
+      case 'half': return move(a.dir * 5);
+      case 'sections':
+        if (stepper) return;
+        focus = 'sections';
+        return;
+      case 'change':
+        if (stepper) {
+          stepper = false;
+          return;
+        }
+        if (focus === 'sections') {
+          if (matchIds) query = '';
+          focus = 'options';
+          cursor = 0;
+          return;
+        }
+        return change(cur);
+      case 'step':
+        if (stepper && cur) stepBy(cur, a.n);
+        return;
+      case 'filter':
+        searchEl?.focus();
+        searchEl?.select();
+        return;
+      case 'next': return move(1);
+      case 'prev': return move(-1);
+      case 'undo': return undo();
+      case 'redo': return redo();
+      case 'reset':
+        if (focus === 'sections') {
+          const rows = rowsOf(section).filter(isNonDefault);
+          if (!rows.length) return say(sc.nothingToReset);
+          confirm = { kind: 'section', section };
+        } else if (cur && bridgeOf(cur)) {
+          if (!isNonDefault(cur)) return say(sc.nothingToReset);
+          confirm = { kind: 'row', id: cur.id };
+        }
+        return;
+      case 'scope':
+        say(sc.scopeDevice);
+        return;
+      case 'back':
+        if (stepper) stepper = false;
+        else if (confirm) confirm = null;
+        else if (query) query = '';
+        else close();
+        return;
+      case 'palette':
+        close();
+        void tick().then(() => openLeader(''));
+        return;
+      case 'cmdline':
+        close();
+        void tick().then(() => openCmdline());
+        return;
+      case 'help':
+        close();
+        uiState.helpOpen = true;
+        return;
+    }
+  }
+
+  function doConfirm(): void {
+    const c = confirm;
+    confirm = null;
+    if (!c) return;
+    if (c.kind === 'row') {
+      const r = ROW.get(c.id);
+      if (r) resetRows([r]);
+    } else resetRows(rowsOf(c.section));
+  }
+
+  /** Text fields own their keys; switches, buttons and ranges do not. */
+  function isTextTarget(el: HTMLElement | null): boolean {
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return true;
+    if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'button'].includes((el as HTMLInputElement).type);
+    return !!el.closest?.('[contenteditable]:not([contenteditable="false"])');
+  }
+
+  function onKey(e: KeyboardEvent): void {
+    const tgt = e.target as HTMLElement | null;
+    if (e.key === 'Escape' && tgt?.closest?.('.vimrc-host')) return; // Esc belongs to vim there
+    if (tgt === searchEl) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (query) query = '';
+        searchEl?.blur();
+        pointerDone();
+      } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        searchEl?.blur();
+        focus = 'options';
+        cursor = 0;
+        pointerDone();
+      } else e.stopPropagation();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+      e.preventDefault();
+      e.stopPropagation();
+      searchEl?.focus();
+      return;
+    }
+    if (tgt?.closest?.('.detail') || isTextTarget(tgt)) {
+      // A rich editor is focused: its keys are its own; Esc hands the keyboard back.
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        tgt?.blur?.();
+        pointerDone();
+      } else e.stopPropagation();
+      return;
+    }
+    e.stopPropagation();
+    if (confirm) {
+      e.preventDefault();
+      if (e.key === 'y' || e.key === 'Enter') doConfirm();
+      else if (e.key === 'n' || e.key === 'Escape') confirm = null;
+      return;
+    }
+    const a = km.feed(e, { stepper });
+    if (a === null) {
+      // Unbound keys never fall through to the book under the screen.
+      if (e.key.length === 1 || e.key === 'Tab') e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    run(a);
+  }
+
+  $effect(() => {
     window.addEventListener('keydown', onKey, true);
-    void tick().then(() => searchEl?.focus());
-    void storage.load();
+    void tick().then(() => listEl?.focus({ preventScroll: true }));
+    return () => window.removeEventListener('keydown', onKey, true);
   });
-  onDestroy(() => {
-    window.removeEventListener('keydown', onKey, true);
+  onDestroy(() => km.clear());
+
+  // The cursor row stays in view.
+  $effect(() => {
+    void cursor;
+    void focus;
+    void flat;
+    void tick().then(() => cursorRow()?.scrollIntoView?.({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'auto' }));
   });
 
-  // ---- storage (loaded once, shown by the storage section) ----------
-  const storage = new DeviceStorage();
+  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? sc.legend.sections : sc.legend.options);
+
+  function parts(text: string): [string, string, string] {
+    const m = q ? matchRange(text, q) : null;
+    return m ? [text.slice(0, m[0]), text.slice(m[0], m[1]), text.slice(m[1])] : [text, '', ''];
+  }
+  const confirmCount = (s: string): number => rowsOf(s).filter(isNonDefault).length;
+  const aboutVersion = SETTINGS_REGISTRY;
 </script>
 
 <div class="settings" role="dialog" aria-modal="true" aria-label={t.view.title} data-testid="settings-view">
@@ -104,72 +496,145 @@
         type="search"
         placeholder={t.view.search}
         aria-label={t.view.search}
+        data-testid="settings-search"
         bind:value={query}
+        oninput={() => { cursor = 0; stepper = false; }}
       />
       <kbd>/</kbd>
     </div>
     <nav class="sections" aria-label={t.view.sectionsNav}>
-      {#each SECTIONS as sec, i (sec.id)}
+      {#each SECTIONS as sec (sec)}
         <button
           type="button"
           class="sec"
-          class:active={!matches && section === sec.id}
-          class:dim={matches != null && !sectionVisible(sec.id)}
-          aria-current={!matches && section === sec.id ? 'page' : undefined}
-          onclick={() => { section = sec.id; query = ''; }}
+          class:active={!matchIds && section === sec}
+          class:focus={focus === 'sections' && !matchIds && section === sec}
+          class:dim={matchIds != null && !groups.some((g) => g.section === sec) && !DETAILS.some((d) => d.section === sec && detailVisible(d))}
+          aria-current={!matchIds && section === sec ? 'page' : undefined}
+          data-section={sec}
+          onclick={() => { query = ''; section = sec; cursor = 0; stepper = false; focus = 'sections'; pointerDone(); }}
         >
-          <span class="sec-label">{sec.label}</span>
-          <span class="sec-key">{i + 1}</span>
+          <span class="sec-label">{sectionLabel(sec)}</span>
+          {#if counts[sec]}<span class="sec-count" title={sc.nonDefault}>{counts[sec]}</span>{/if}
         </button>
       {/each}
     </nav>
   </aside>
 
   <main class="body">
-    <div class="inner">
-      {#if noResults}
+    <div class="inner" bind:this={listEl} tabindex="-1" data-testid="settings-list">
+      {#if matchIds && flat.length === 0 && visibleDetails.length === 0}
         <p class="empty">{fmt(t.view.noResults, { query })}</p>
       {/if}
 
-      {#if sectionVisible('general')}
-        <GeneralSection {show} />
-      {/if}
+      {#each groups as g (g.section)}
+        {#if g.rows.length || !matchIds}
+          <section class="group" aria-labelledby={`sec-${g.section}`} data-section-block={g.section}>
+            <h2 id={`sec-${g.section}`}>
+              {counts[g.section] ? fmt(sc.sectionCount, { label: sectionLabel(g.section), n: counts[g.section]! }) : sectionLabel(g.section)}
+            </h2>
+            {#if confirm?.kind === 'section' && confirm.section === g.section}
+              <div class="confirm" role="alert" data-testid="settings-confirm">
+                <span>{plural(sc.confirmSection, confirmCount(g.section), { section: sectionLabel(g.section) })}</span>
+                <span class="row-ctl">
+                  <button class="ui-btn sm" type="button" onclick={doConfirm}>{sc.yes}</button>
+                  <button class="ui-btn ghost sm" type="button" onclick={() => (confirm = null)}>{sc.no}</button>
+                  <kbd>{sc.confirmKeys}</kbd>
+                </span>
+              </div>
+            {/if}
+            {#if g.section === 'privacy'}<p class="row-desc note">{sc.privacy.note}</p>{/if}
+            {#if g.section === 'about'}
+              <div class="row">
+                <div class="row-text"><span class="row-title">{sc.about.version}</span><span class="row-desc">{sc.about.noTelemetry}</span></div>
+                <span class="value">{fmt(sc.about.versionValue, { registry: aboutVersion.registry, version: aboutVersion.version })}</span>
+              </div>
+            {/if}
+            {#each g.rows as r (r.id)}
+              {@const kind = kindOf(r)}
+              {@const isCur = cur?.id === r.id && (focus === 'options' || !!matchIds)}
+              {@const val = valueOf(r)}
+              {@const nd = isNonDefault(r)}
+              {@const [pre, hit, post] = parts(r.label[lang])}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+              <div
+                class="srow"
+                class:cursor={isCur}
+                class:flash={flashId === r.id}
+                class:nd
+                data-row={r.id}
+                data-kind={kind}
+                role="group"
+                aria-label={r.label[lang]}
+                onclick={(e) => { cursor = flat.indexOf(r); focus = 'options'; if (!(e.target as HTMLElement).closest('button, input')) change(r); }}
+              >
+                <span class="dot" class:on={nd} role={nd ? 'img' : undefined} aria-label={nd ? sc.nonDefault : undefined} title={nd ? sc.nonDefault : undefined}></span>
+                <div class="row-text">
+                  <span class="row-title">
+                    {pre}{#if hit}<mark>{hit}</mark>{/if}{post}
+                    {#if overriddenByVimrc(r)}<span class="badge" title={t.vim.overridden}>.vimrc</span>{/if}
+                    {#if bridgeOf(r) || kind === 'pointer'}
+                      <span class="badge src" title={fmt(sc.sourceTitle, { source: nd ? sc.source.device : sc.source.default })}>{BOOK_TAB[r.id] ? sc.source.book : nd ? sc.source.device : sc.source.default}</span>
+                    {/if}
+                  </span>
+                  <span class="row-desc">{r.help[lang]}</span>
+                  {#if confirm?.kind === 'row' && confirm.id === r.id}
+                    <span class="confirm inline" role="alert" data-testid="settings-confirm">
+                      <span>{fmt(sc.confirmRow, { label: r.label[lang] })}</span>
+                      <button class="ui-btn sm" type="button" onclick={doConfirm}>{sc.yes}</button>
+                      <button class="ui-btn ghost sm" type="button" onclick={() => (confirm = null)}>{sc.no}</button>
+                    </span>
+                  {/if}
+                </div>
+                <div class="row-ctl">
+                  {#if kind === 'bool'}
+                    <input type="checkbox" class="ui-switch" checked={val === true} aria-label={r.label[lang]} onchange={(e) => { write(r, (e.currentTarget as HTMLInputElement).checked); pointerDone(); }} />
+                  {:else if kind === 'enum'}
+                    <div class="ui-seg">
+                      {#each (r.row.values as unknown[]) as v (v)}
+                        <button type="button" aria-pressed={val === v} onclick={() => setEnum(r, v)}>{valueLabel(r, v)}</button>
+                      {/each}
+                    </div>
+                  {:else if kind === 'number'}
+                    {@const info = stepInfo(r)}
+                    <span class="stepper" class:open={isCur && stepper}>
+                      <button type="button" class="ui-btn ghost sm" aria-label="−" onclick={() => { stepBy(r, -1); pointerDone(); }} disabled={typeof val === 'number' && val <= info.min}>−</button>
+                      <span class="value" data-testid="stepper-value">{String(val)}</span>
+                      <button type="button" class="ui-btn ghost sm" aria-label="+" onclick={() => { stepBy(r, 1); pointerDone(); }} disabled={typeof val === 'number' && val >= info.max}>+</button>
+                    </span>
+                  {:else if kind === 'action'}
+                    <button type="button" class="ui-btn sm" onclick={() => change(r)}>{sc.run}</button>
+                  {:else}
+                    <button type="button" class="ui-btn sm" onclick={() => change(r)}>{BOOK_TAB[r.id] ? sc.bookRow : DETAIL_OF[r.id] ? sc.goto : sc.edit}</button>
+                  {/if}
+                  {#if nd}
+                    <button type="button" class="ui-btn ghost sm reset" aria-label={sc.resetRow} title={sc.resetRow} onclick={() => { cursor = flat.indexOf(r); confirm = { kind: 'row', id: r.id }; pointerDone(); }}>↺</button>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </section>
+        {/if}
+      {/each}
 
-      <!-- ── Editor ─────────────────────────────────────────────── -->
-      {#if sectionVisible('editor')}
-        <EditorSection {show} />
-      {/if}
-
-      <!-- ── Vim ──────────────────────────────────────────────────── -->
-      {#if sectionVisible('vim')}
-        <VimSection {show} />
-      {/if}
-
-      <!-- ── Appearance ───────────────────────────────────────────── -->
-      {#if sectionVisible('appearance')}
-        <AppearanceSection {show} />
-      {/if}
-
-      <!-- ── Keys ─────────────────────────────────────────────────── -->
-      {#if sectionVisible('keys')}
-        <KeysSection {show} />
-      {/if}
-
-      <!-- ── Offline & storage ────────────────────────────────────── -->
-      {#if sectionVisible('storage')}
-        <StorageSection {show} {storage} />
-      {/if}
-
-      <!-- ── Account ──────────────────────────────────────────────── -->
-      {#if sectionVisible('account')}
-        <AccountSection {show} />
-      {/if}
-
-      <!-- ── IA e agentes ─────────────────────────────────────────── -->
-      {#if sectionVisible('ai') && AISection.current}
-        <AISection.current {show} />
-      {/if}
+      <!-- Rich editors that are not a single value (themes, vim, keys, offline, accounts, AI). -->
+      {#each visibleDetails as d (d.key)}
+        <div class="detail" data-detail={d.key} data-testid={`detail-${d.key}`}>
+          {#if d.key === 'themes'}<AppearanceSection show={showFor('themes')} />
+          {:else if d.key === 'vim'}<VimSection show={showFor('vim')} />
+          {:else if d.key === 'readable'}<EditorSection show={showFor('readable')} />
+          {:else if d.key === 'keymap'}<KeysSection show={showFor('keymap')} />
+          {:else if d.key === 'storage'}<StorageSection show={showFor('storage')} {storage} />
+          {:else if d.key === 'accounts'}<AccountSection show={showFor('accounts')} />
+          {:else if d.key === 'ai' && AISection.current}<AISection.current show={showFor('ai')} />
+          {/if}
+        </div>
+      {/each}
     </div>
+    <footer class="foot">
+      <span class="legend" data-testid="settings-legend">{legend}</span>
+      <span class="msg" aria-live="polite" data-testid="settings-notice">{notice}</span>
+    </footer>
   </main>
 </div>
 
@@ -244,10 +709,15 @@
     .sec.dim { opacity: 0.4; }
     .sec-key { font-family: var(--font-mono); font-size: var(--text-2xs); opacity: 0.6; }
 
-    .body { overflow-y: auto; min-height: 0; }
+    .body { display: flex; flex-direction: column; min-height: 0; }
     .inner {
-      max-width: 760px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      width: 100%;
+      max-width: 780px;
       margin: 0 auto;
+      outline: none;
       padding: var(--sp-6) var(--sp-5) 20vh;
       display: flex;
       flex-direction: column;
@@ -403,11 +873,71 @@
     .acct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .acct-name { font-weight: 550; }
 
+    /* S2 rows: cursor, non-default marker, source badge, stepper, confirm. */
+    .srow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      padding: var(--sp-3) var(--sp-2);
+      margin: 0 calc(var(--sp-2) * -1);
+      border-bottom: 1px solid var(--hairline);
+      border-radius: var(--radius-sm);
+      position: relative;
+    }
+    .srow .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: transparent; margin-left: -2px; }
+    .srow .dot.on { background: var(--color-primary); box-shadow: 0 0 0 2px var(--tint-primary); }
+    .srow .row-text { flex: 1; }
+    .srow.cursor { background: var(--tint-hover); box-shadow: inset 2px 0 0 var(--color-primary); }
+    .srow.flash { animation: srow-flash 700ms var(--ease); }
+    @keyframes srow-flash {
+      0% { background: var(--tint-primary); }
+      100% { background: transparent; }
+    }
+    :global([data-motion='reduce']) .srow.flash, :global([data-motion='reduce']) .settings { animation: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .srow.flash { animation: none; }
+    }
+    .badge.src { color: var(--color-text-dim); background: var(--tint-hover); text-transform: lowercase; }
+    .row-title mark { background: color-mix(in srgb, var(--color-primary) 28%, transparent); color: inherit; border-radius: 2px; }
+    .sec-count { font-family: var(--font-mono); font-size: var(--text-2xs); padding: 0 5px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
+    .sec.focus { outline: 1px solid var(--color-primary); outline-offset: -1px; }
+    .stepper { display: inline-flex; align-items: center; gap: var(--sp-2); }
+    .stepper.open { outline: 1px solid var(--color-primary); border-radius: var(--radius-sm); padding: 0 var(--sp-1); }
+    .reset { padding: 0 6px; }
+    .confirm {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--sp-3);
+      padding: var(--sp-2) var(--sp-3);
+      margin: var(--sp-2) 0;
+      border: 1px solid color-mix(in srgb, var(--color-warning) 55%, transparent);
+      border-radius: var(--radius-sm);
+      font-size: var(--text-sm);
+    }
+    .confirm.inline { border: none; padding: 0; margin: var(--sp-1) 0 0; justify-content: flex-start; font-size: var(--text-xs); }
+    .note { margin: 0 0 var(--sp-2); }
+    .detail { margin-top: var(--sp-2); }
+    .detail :global(.group > h2) { display: none; }
+    .foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--sp-4);
+      padding: var(--sp-2) var(--sp-5);
+      border-top: 1px solid var(--hairline);
+      font-size: var(--text-xs);
+      color: var(--color-text-dim);
+      font-family: var(--font-mono);
+    }
+    .foot .msg { color: var(--color-text); text-align: right; }
+
     @media (max-width: 720px) {
       .nav { border-right: none; border-bottom: 1px solid var(--hairline); padding-bottom: var(--sp-2); }
       .sections { flex-direction: row; overflow-x: auto; gap: var(--sp-1); }
       .sec { flex: none; }
-      .sec-key { display: none; }
       .inner { padding: var(--sp-5) var(--sp-4) 20vh; }
       .row { gap: var(--sp-3); }
       .map-form { grid-template-columns: 1fr 1fr; }

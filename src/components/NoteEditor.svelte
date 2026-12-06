@@ -63,7 +63,7 @@
      *  Mod-E → reading view). Esc is NOT an exit: in vim it leaves
      *  insert mode. */
     onexit?: () => void;
-    onopensettings?: () => void;
+    onopensettings?: (arg?: string) => void;
     ontogglemode?: () => void;
     /** Toggle the split preview (`:preview split`, `<leader>p`). */
     ontogglesplit?: () => void;
@@ -554,7 +554,7 @@
     links: (arg) => onlinks?.(arg),
     exit: () => onexit?.(),
     quit: () => (onquit ?? onexit)?.(),
-    settings: () => onopensettings?.(),
+    settings: (arg) => onopensettings?.(arg),
     toggleMode: () => ontogglemode?.(),
     link: () => {
       if (view && !session.readOnly) insertLink(view, linkDeps);

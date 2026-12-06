@@ -19,6 +19,7 @@
   // chunk (App.svelte).
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
+  import { settingsPaletteCommands } from '../lib/settings/palette-hook.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
   import { accounts, type Account } from '../lib/accounts.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
@@ -371,6 +372,7 @@
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
     { id: 'help', title: t.palette.help, keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
+    ...settingsPaletteCommands(),
   ]);
   /** Recents as palette notes (id = index into `allRecents`). */
   const paletteNotes = $derived<NoteSummary[]>(
@@ -382,7 +384,8 @@
     if (l === 'agenda') return (inBook('agenda'), true);
     if (/^calend[aá]rio$/.test(l)) return (inBook('calendar'), true);
     if (/^(hoje|today|daily)$/.test(l)) return (inBook('today'), true);
-    if (/^(settings|configura[cç][oõ]es)$/.test(l)) return (uiState.openSettings('general'), true);
+    const st = /^(?:settings|configura[cç][oõ]es)(?:\s+(.+))?$/.exec(l);
+    if (st) return (uiState.openSettingsArg(st[1] ?? ''), true);
     return false;
   }
 

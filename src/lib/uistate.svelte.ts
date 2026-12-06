@@ -8,7 +8,11 @@ export interface AccountModalState {
   username: string | null;
 }
 
-export type SettingsSection = 'general' | 'editor' | 'vim' | 'appearance' | 'keys' | 'storage' | 'account' | 'ai';
+/** What the settings screen opens on: a section id (`appearance`), a row
+ *  id or unique suffix (`editor.vim`), an old section name (`vim`, `keys`,
+ *  `storage`, `account`), or a whole link (`#/settings/ia`, `:settings ia`);
+ *  the screen resolves it with SPEC-SETTINGS §7.8. */
+export type SettingsSection = string;
 
 class UIState {
   themePickerOpen = $state(false);
@@ -17,8 +21,13 @@ class UIState {
   /** `?` keymap overlay. */
   helpOpen = $state(false);
 
-  openSettings(section: SettingsSection = 'editor'): void {
-    this.settings = section;
+  openSettings(section: SettingsSection = 'general'): void {
+    this.settings = section || 'general';
+  }
+
+  /** `:settings [arg]` typed in any command line. */
+  openSettingsArg(arg: string): void {
+    this.settings = arg.trim() ? ':settings ' + arg.trim() : 'general';
   }
 
   closeSettings(): void {

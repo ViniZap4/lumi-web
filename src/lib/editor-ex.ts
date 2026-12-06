@@ -21,7 +21,7 @@ export interface ExHandlers {
   exit(): void;
   /** `:q` — the view decides: close the pane, or leave the editor. */
   quit(): void;
-  settings(): void;
+  settings(arg?: string): void;
   toggleMode(): void;
   link(): void;
   split(): void;
@@ -57,7 +57,7 @@ export function registerVimEx(): void {
   Vim.defineEx('xit', 'x', (cm: unknown) => target(cm)?.exit());
   Vim.defineEx('write', 'w', () => {});
   // :settings opens the editor settings; :preview flips live/source.
-  Vim.defineEx('settings', 'settings', (cm: unknown) => target(cm)?.settings());
+  Vim.defineEx('settings', 'settings', (cm: unknown, p?: ExParams) => target(cm)?.settings(argOf(p) || undefined));
   // `:preview split` toggles the side-by-side preview (Source mode).
   Vim.defineEx('preview', 'preview', (cm: unknown, params: ExParams) => {
     if (params?.args?.[0] === 'split') target(cm)?.split();

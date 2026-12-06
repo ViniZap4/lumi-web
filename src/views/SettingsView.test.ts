@@ -42,31 +42,93 @@ afterEach(() => {
 });
 
 describe('SettingsView', () => {
-  it('opens on the requested section and switches with number keys', async () => {
+  const key = (k: string, init: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+
+  it('opens on the requested section and moves with the keyboard', async () => {
     uiState.openSettings('editor');
     cmp = mount(SettingsView, { target });
     await settle();
-    expect(text()).toMatch(/Modo de edição/);
-    expect(text()).not.toMatch(/Sair do modo inserção com/);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    expect(text()).toMatch(/Números de linha/);
+    expect(text()).not.toMatch(/Ao abrir o app/);
+    // ten sections of the taxonomy, in order
+    const names = [...target.querySelectorAll('[data-section]')].map((b) => b.getAttribute('data-section'));
+    expect(names).toEqual(['general', 'appearance', 'editor', 'keyboard', 'books', 'accounts', 'ai', 'sync', 'privacy', 'about']);
+    key('j');
     await settle();
-    expect(text()).toMatch(/Sair do modo inserção com/);
+    expect(target.querySelector('[data-section="keyboard"]')!.getAttribute('aria-current')).toBe('page');
+    expect(text()).toMatch(/Legenda de comandos/);
+    // l enters the options, j moves, l changes (toggles) the focused switch
+    key('l');
+    await settle();
+    expect(target.querySelector('.srow.cursor')?.getAttribute('data-row')).toBe('keyboard.profile');
   });
 
-  it('search filters rows across sections', async () => {
+  it('search filters rows across sections and a switch applies instantly', async () => {
     uiState.openSettings('editor');
     cmp = mount(SettingsView, { target });
     await settle();
+    key('/');
+    await settle();
+    expect(document.activeElement).toBe(target.querySelector('input[type="search"]'));
     const input = target.querySelector<HTMLInputElement>('input[type="search"]')!;
-    input.value = 'legend';
+    input.value = 'legenda';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     expect(text()).toMatch(/Legenda de comandos/);
-    expect(text()).not.toMatch(/Modo de edição/);
-    const toggle = target.querySelector<HTMLInputElement>('[data-testid="legend-toggle"]')!;
+    expect(text()).not.toMatch(/Números de linha/);
+    const toggle = target.querySelector<HTMLInputElement>('[data-row="keyboard.legend"] input.ui-switch')!;
     toggle.click();
     await settle();
     expect(editorSettings.value.legend).toBe(false);
+  });
+
+  it('u undoes, Ctrl-r redoes and R resets after an inline confirm', async () => {
+    uiState.openSettings('keyboard.legend');
+    cmp = mount(SettingsView, { target });
+    await settle();
+    expect(target.querySelector('.srow.cursor')?.getAttribute('data-row')).toBe('keyboard.legend');
+    key('l');
+    await settle();
+    expect(editorSettings.value.legend).toBe(false);
+    expect(target.querySelector('[data-row="keyboard.legend"] .dot.on')).not.toBeNull();
+    key('u');
+    await settle();
+    expect(editorSettings.value.legend).toBe(true);
+    key('r', { ctrlKey: true });
+    await settle();
+    expect(editorSettings.value.legend).toBe(false);
+    key('R');
+    await settle();
+    expect(target.querySelector('[data-testid="settings-confirm"]')).not.toBeNull();
+    expect(editorSettings.value.legend).toBe(false);
+    key('y');
+    await settle();
+    expect(editorSettings.value.legend).toBe(true);
+    expect(target.querySelector('[data-testid="settings-confirm"]')).toBeNull();
+  });
+
+  it('the number stepper opens with l and steps with h/l and H/L', async () => {
+    uiState.openSettings('editor.tab-size');
+    cmp = mount(SettingsView, { target });
+    await settle();
+    key('l');
+    await settle();
+    key('l');
+    await settle();
+    expect(editorSettings.value.tabSize).toBe(8);
+    key('Escape');
+    await settle();
+    expect(target.querySelector('[data-testid="settings-view"]')).not.toBeNull();
+  });
+
+  it('a deep link opens the row; an unknown one opens the screen with a notice', async () => {
+    uiState.settings = '#/settings/vim';
+    cmp = mount(SettingsView, { target });
+    await settle();
+    expect(target.querySelector('.srow.cursor')?.getAttribute('data-row')).toBe('editor.vim');
+    uiState.settings = ':settings editor.nope';
+    await settle();
+    expect(target.querySelector('[data-testid="settings-notice"]')!.textContent).toMatch(/desconhecida/);
   });
 
   it('escape-sequence presets are one click', async () => {
@@ -95,8 +157,6 @@ describe('SettingsView', () => {
     await settle();
     expect(editorSettings.value.vimrc).toBe('inoremap jj <Esc>\nfrobnicate\nset number');
     // `set number` now overrides the Editor toggle.
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
-    await settle();
-    expect(text()).toMatch(/Números de linha\s*\.vimrc/);
+    expect(target.querySelector('[data-row="editor.line-numbers"] .badge:not(.src)')?.textContent).toBe('.vimrc');
   });
 });

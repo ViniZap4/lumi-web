@@ -77,6 +77,12 @@
     const hash = window.location.hash;
     if (hash === lastHash) return;
     lastHash = hash;
+    // SPEC-SETTINGS §7.8: #/settings[/<section | id>] opens the settings screen
+    // (the screen resolves the link; an invalid one opens nothing).
+    if (/^#\/settings(\/|$)/.test(hash)) {
+      if (auth.authenticated) uiState.settings = hash;
+      return;
+    }
     const link = parseDeepLink(hash);
     if (!link || !auth.authenticated) return;
     const book = resolveBook(link, books.list, (b) => vaults.list.find((v) => v.id === b.vault_id)?.slug);

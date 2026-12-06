@@ -47,9 +47,9 @@ describe('Settings in English', () => {
     uiState.openSettings('general');
     cmp = mount(SettingsView, { target });
     await settle();
-    expect(text()).toMatch(/Ao abrir o lumi/);
-    expect(text()).toMatch(/Idioma \/ Language/);
-    const en = [...target.querySelectorAll<HTMLButtonElement>('[data-testid="language"] button')].find((b) => b.textContent?.trim() === 'English')!;
+    expect(text()).toMatch(/Ao abrir o app/);
+    expect(text()).toMatch(/Idioma/);
+    const en = [...target.querySelectorAll<HTMLButtonElement>('[data-row="general.language"] button')].find((b) => b.textContent?.trim() === 'English')!;
     en.click();
     await settle();
     expect(editorSettings.value.language).toBe('en');
@@ -57,7 +57,7 @@ describe('Settings in English', () => {
     await setLanguage(editorSettings.value.language);
     await settle();
     expect(locale()).toBe('en');
-    expect(text()).toMatch(/When lumi opens/);
+    expect(text()).toMatch(/On launch/);
     expect(text()).toMatch(/Automatic/);
     expect(target.querySelector('[data-testid="settings-view"]')!.getAttribute('aria-label')).toBe('Settings');
     expect(document.documentElement.lang).toBe('en');
@@ -68,17 +68,17 @@ describe('Settings in English', () => {
     uiState.openSettings('editor');
     cmp = mount(SettingsView, { target });
     await settle();
-    expect(text()).toMatch(/Editing mode/);
+    expect(text()).toMatch(/Line numbers/);
     expect(text()).toMatch(/Appearance/);
-    expect(text()).toMatch(/AI and agents/);
+    expect(text()).toMatch(/Accounts & servers/);
     const input = target.querySelector<HTMLInputElement>('input[type="search"]')!;
     expect(input.placeholder).toBe('Search settings');
-    // Portuguese keywords still find rows in English.
-    input.value = 'legenda';
+    // Only the active language is searched (SPEC-SETTINGS §7.1).
+    input.value = 'legend';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     expect(text()).toMatch(/Command legend/);
-    expect(text()).not.toMatch(/Editing mode/);
+    expect(text()).not.toMatch(/Line numbers/);
     input.value = 'nothing-matches-this';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();

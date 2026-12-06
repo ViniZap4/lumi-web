@@ -100,4 +100,12 @@ describe('AdminClient', () => {
 		expect(api.calls[0].headers.get('Content-Type')).toBe('application/json');
 		expect(api.calls[1].body).toEqual({ password: 'outro-segredo' });
 	});
+
+	it('decodes the vault mirror/publish badge and defaults for an older server', async () => {
+		const { decodeVault } = await import('./admin.ts');
+		const base = { id: USER_ID, slug: 's', name: 'S', owner: { id: USER_ID, username: 'u' }, members: 1, federated_members: 0, notes: 0, crdt_bytes: 0, head_seq: 0, last_change_at: null, invites_active: 0, created_at: 'x' };
+		const v = decodeVault({ ...base, federation: { role: 'follower', active_links: 1, mode: 'mirror', publish: true } });
+		expect(v.federation).toEqual({ role: 'follower', activeLinks: 1, mode: 'mirror', publish: true });
+		expect(decodeVault({ ...base, federation: { role: 'home', active_links: 1 } }).federation).toMatchObject({ mode: 'replica', publish: false });
+	});
 });

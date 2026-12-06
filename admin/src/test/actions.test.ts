@@ -3,7 +3,7 @@ import { actions as loginActions } from '../routes/entrar/+page.server.ts';
 import { actions as userActions, load as userLoad } from '../routes/(painel)/usuarios/[id]/+page.server.ts';
 import { actions as vaultActions } from '../routes/(painel)/cofres/[id]/+page.server.ts';
 import { actions as tokenActions } from '../routes/(painel)/tokens/+page.server.ts';
-import { actions as fedActions } from '../routes/(painel)/federacoes/+page.server.ts';
+import { actions as fedActions, load as fedLoad } from '../routes/(painel)/federacoes/+page.server.ts';
 import { load as statusLoad } from '../routes/(painel)/+page.server.ts';
 import { loginThrottle, sessions } from '#lib/server/sessions.ts';
 import { TOKEN, TOKEN_ID, USER_ID, VAULT_ID, fakeApi, json, noContent, status, user, vault } from './fake-api.ts';
@@ -157,5 +157,45 @@ describe('confirmation gates', () => {
 		expect(bad.value).toMatchObject({ status: 400 });
 		const r = await run(fedActions.revoke, actionEvent({ path: '/federacoes', form: { federation: fid, vault: VAULT_ID, confirm: 'diario' } }));
 		expect(r.value).toMatchObject({ status: 409, data: { message: 'Esse vínculo de federação já não estava ativo.' } });
+	});
+
+	it('pauses, resumes and resyncs a federation through the admin routes and decodes the mirror fields', async () => {
+		const fid = '99999999-8888-4777-8666-555555555555';
+		const fed = {
+			id: fid, vault: { id: VAULT_ID, slug: 'diario', name: 'Diário' }, role: 'follower', peer_url: 'https://outro', jurisdiction: null,
+			status: 'active', last_acked_seq: 4, control_seq: null, created_at: 'x', revoked_at: null, mode: 'mirror', lag_seq: 3,
+			pending_deletes: 2, oldest_pending_delete_at: null, last_contact_at: null, paused_at: '2026-12-06T10:00:00Z', promoted_at: null,
+			home_seq: 9, violations_24h: 0, divergent_24h: 0, backfill: { active: true, synced: 1, total: 5 }, last_integrity_at: null
+		};
+		const api = fakeApi({
+			[`POST /federations/${fid}/pause`]: () => json(fed),
+			[`POST /federations/${fid}/resume`]: () => json({ ...fed, paused_at: null }),
+			[`POST /federations/${fid}/resync`]: () => json({ error: 'conflict', detail: 'not connected' }, 409)
+		});
+		const form = { path: '/federacoes', form: { federation: fid } };
+		expect((await run(fedActions.pause, actionEvent(form))).value).toMatchObject({ ok: true });
+		expect((await run(fedActions.resume, actionEvent(form))).value).toMatchObject({ ok: true });
+		const r = await run(fedActions.resync, actionEvent(form));
+		expect(r.value).toMatchObject({ status: 409, data: { message: 'Só dá para ressincronizar um espelho conectado, com o servidor no ar.' } });
+		expect((await run(fedActions.pause, actionEvent({ path: '/federacoes', form: { federation: 'x' } }))).value).toMatchObject({ status: 400 });
+		expect(api.calls.map((c) => c.method + ' ' + c.url.pathname)).toEqual([
+			`POST /admin/v1/federations/${fid}/pause`,
+			`POST /admin/v1/federations/${fid}/resume`,
+			`POST /admin/v1/federations/${fid}/resync`
+		]);
+	});
+
+	it('lists federations filtered by mode and decodes lag, pending deletes and pause', async () => {
+		const fid = '99999999-8888-4777-8666-555555555555';
+		const api = fakeApi({
+			'GET /federations': () =>
+				json({
+					items: [{ id: fid, vault: { id: VAULT_ID, slug: 'diario', name: 'D' }, role: 'home', peer_url: 'https://o', jurisdiction: null, status: 'active', last_acked_seq: 1, control_seq: 1, created_at: 'x', revoked_at: null, mode: 'mirror', lag_seq: 7, pending_deletes: 2, paused_at: 'y', backfill: null }],
+					more: false, next: null
+				})
+		});
+		const r = await run(fedLoad, actionEvent({ path: '/federacoes?modo=espelho' }));
+		expect(api.calls[0].url.searchParams.get('mode')).toBe('mirror');
+		expect(r.value).toMatchObject({ mode: 'mirror', items: [{ lagSeq: 7, pendingDeletes: 2, pausedAt: 'y', mode: 'mirror' }] });
 	});
 });

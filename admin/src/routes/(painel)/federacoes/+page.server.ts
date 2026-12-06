@@ -21,7 +21,12 @@ export const actions: Actions = {
 		const data = await event.request.formData();
 		const id = field(data, 'federation').toLowerCase();
 		if (!isUUID(id)) return invalid(t.invalid);
-		const fed = await read(event, (api) => api.federation(id).catch(() => undefined));
+		const fed = await read(event, async (api) => {
+			const vault = field(data, 'vault').toLowerCase();
+			if (!isUUID(vault)) return undefined;
+			const page = await api.federations({ vault, limit: 200 });
+			return page.items.find((f) => f.id === id);
+		});
 		if (!fed) return invalid(t.notFound);
 		if (!confirmed(field(data, 'confirm'), fed.vault.slug)) {
 			return invalid(t.typeError);

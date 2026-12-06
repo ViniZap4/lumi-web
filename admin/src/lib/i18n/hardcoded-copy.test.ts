@@ -21,6 +21,7 @@ const ALLOW: Record<string, readonly string[]> = {
 	'/src/routes/(painel)/convites/+page.svelte': ['=cofre'],
 	'/src/routes/(painel)/convites/+page.server.ts': ['=cofre'],
 	'/src/routes/(painel)/federacoes/+page.server.ts': ['=cofre'],
+	'/src/routes/(painel)/federacoes/+page.svelte': ['=cofre'],
 	// The registration regex works on lower-case letters of any language.
 	'/src/routes/entrar/+page.server.ts': ['\\p{Ll}\\p{Nd}']
 };

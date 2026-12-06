@@ -1,37 +1,40 @@
 <script lang="ts">
+	import { i18n } from '#lib/i18n/use.ts';
 	import { passwordProblem } from '../rules.ts';
 
 	type Props = { mode?: 'gerar' | 'definir'; password?: string; repeat?: string };
 	let { mode = $bindable('gerar'), password = $bindable(''), repeat = $bindable('') }: Props = $props();
 
+	const i = i18n();
+	const t = $derived(i.t.components.password);
 	const uid = $props.id();
-	const problem = $derived(mode === 'definir' && password ? passwordProblem(password) : null);
+	const problem = $derived(mode === 'definir' && password ? passwordProblem(password, i.t) : null);
 </script>
 
 <fieldset class="choice">
-	<legend>Senha</legend>
+	<legend>{t.legend}</legend>
 	<label class="opt">
 		<input type="radio" name="mode" value="gerar" bind:group={mode} />
-		<span><strong>Gerar uma senha temporária</strong><small>O painel sorteia uma senha forte e mostra uma única vez.</small></span>
+		<span><strong>{t.generate}</strong><small>{t.generateHint}</small></span>
 	</label>
 	<label class="opt">
 		<input type="radio" name="mode" value="definir" bind:group={mode} />
-		<span><strong>Definir agora</strong><small>Você digita a senha.</small></span>
+		<span><strong>{t.define}</strong><small>{t.defineHint}</small></span>
 	</label>
 </fieldset>
 
 {#if mode === 'definir'}
 	<div class="field">
-		<label for="{uid}-pw">Senha</label>
+		<label for="{uid}-pw">{t.label}</label>
 		<input id="{uid}-pw" name="password" type="password" autocomplete="new-password" required minlength="8" bind:value={password}
 			aria-describedby="{uid}-hint" aria-invalid={problem ? 'true' : undefined} />
-		<span class="hint" id="{uid}-hint">{problem ?? '8 a 72 bytes, não só dígitos; só letras exige 10.'}</span>
+		<span class="hint" id="{uid}-hint">{problem ?? t.hint}</span>
 	</div>
 	<div class="field">
-		<label for="{uid}-rp">Repita a senha</label>
+		<label for="{uid}-rp">{t.repeat}</label>
 		<input id="{uid}-rp" name="password_repeat" type="password" autocomplete="new-password" required bind:value={repeat}
 			aria-invalid={repeat && repeat !== password ? 'true' : undefined} />
-		{#if repeat && password !== repeat}<span class="hint" role="status">As senhas não conferem.</span>{/if}
+		{#if repeat && password !== repeat}<span class="hint" role="status">{i.t.errors.rules.mismatch}</span>{/if}
 	</div>
 {/if}
 

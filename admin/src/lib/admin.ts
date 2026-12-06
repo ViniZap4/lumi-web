@@ -4,6 +4,9 @@
  * changed contract fails loudly here instead of rendering garbage.
  */
 
+import { fmt } from './i18n/format.ts';
+import { type Bundle, pt } from './i18n/index.ts';
+
 export type UserState = 'active' | 'disabled' | 'locked';
 export type TokenState = 'active' | 'expired' | 'revoked';
 export type FederationStatus = 'active' | 'revoked' | 'severed';
@@ -270,10 +273,10 @@ function lockSeconds(raw: string | null, body: Record<string, unknown> | null): 
 	return Number.isFinite(n) && n >= 0 ? Math.min(Math.ceil(n), 86400) : null;
 }
 
-/** "Conta bloqueada — tente de novo em N min" (minutes rounded up, at least 1). */
-export function lockedMessage(seconds: number | null | undefined): string {
-	if (seconds == null) return 'Conta bloqueada — tente de novo mais tarde.';
-	return `Conta bloqueada — tente de novo em ${Math.max(1, Math.ceil(seconds / 60))} min`;
+/** "Account locked — try again in N min" (minutes rounded up, at least 1). */
+export function lockedMessage(seconds: number | null | undefined, t: Bundle = pt): string {
+	if (seconds == null) return t.errors.lockedLater;
+	return fmt(t.errors.lockedIn, { min: Math.max(1, Math.ceil(seconds / 60)) });
 }
 
 function clampRetry(n: number): number {
@@ -310,64 +313,56 @@ export function adminErrorFor(
 	return new AdminError('unexpectedStatus', status, { detail });
 }
 
-const fieldMessages: Record<string, string> = {
-	username:
-		'Nome de usuário inválido: de 3 a 32 caracteres entre a-z, 0-9, _ e -, em minúsculas, sem separador nas pontas.',
-	password:
-		'Senha inválida: de 8 a 72 bytes, não só dígitos; só com letras, pelo menos 10 caracteres.',
-	display_name: 'Nome de exibição com no máximo 80 caracteres.'
-};
-
-const conflictMessages: [RegExp, string][] = [
-	[/last_server_admin/, 'É o último administrador do servidor ativo: marque outra conta antes de tirar esta.'],
-	[/not an admin session/i, 'Este acesso é por token: revogue o token na página Tokens.'],
-	[/username/i, 'Esse nome de usuário já está em uso.'],
-	[/not active|already revoked|revoked/i, 'Esse vínculo de federação já não estava ativo.']
+const CONFLICTS: [RegExp, keyof Bundle['errors']['conflicts']][] = [
+	[/last_server_admin/, 'lastAdmin'],
+	[/not an admin session/i, 'notSession'],
+	[/username/i, 'username'],
+	[/not active|already revoked|revoked/i, 'inactiveLink']
 ];
 
-/** A Portuguese sentence for an API failure; `overrides` replace the message for a kind. */
+/** A sentence for an API failure in the request's language (pt-BR by default); `overrides` replace the message for a kind. */
 export function adminErrorMessage(
 	error: unknown,
-	overrides: Partial<Record<AdminErrorKind, string>> = {}
+	overrides: Partial<Record<AdminErrorKind, string>> = {},
+	t: Bundle = pt
 ): string {
-	if (!(error instanceof AdminError)) return 'O painel teve um erro inesperado.';
+	const m = t.errors;
+	if (!(error instanceof AdminError)) return m.unexpected;
 	const own = overrides[error.kind];
 	if (own) return own;
 	switch (error.kind) {
 		case 'unauthorized':
-			return 'O token deixou de valer (expirou ou foi revogado).';
+			return m.unauthorized;
 		case 'notFound':
-			return 'Não encontrado: talvez já tenha sido apagado.';
+			return m.notFound;
 		case 'invalid': {
 			const f = error.details.field;
-			if (f && fieldMessages[f]) return fieldMessages[f];
-			return error.details.detail
-				? `O servidor recusou os dados: ${error.details.detail}`
-				: 'O servidor recusou os dados.';
+			if (f && f in m.field) return m.field[f as keyof typeof m.field];
+			return error.details.detail ? fmt(m.refusedWith, { detail: error.details.detail }) : m.refused;
 		}
 		case 'conflict': {
 			const d = error.details.detail ?? '';
-			for (const [re, msg] of conflictMessages) if (re.test(d)) return msg;
-			return d ? `Conflito: ${d}` : 'A ação conflita com o estado atual do servidor.';
+			for (const [re, key] of CONFLICTS) if (re.test(d)) return m.conflicts[key];
+			return d ? fmt(m.conflictWith, { detail: d }) : m.conflict;
 		}
 		case 'soleAdminVaults':
-			return 'Este usuário é dono de cofres. Confirme que os cofres também serão apagados.';
+			return m.soleAdminVaults;
 		case 'tooLarge':
-			return 'Os dados enviados são grandes demais.';
+			return m.tooLarge;
 		case 'rateLimited': {
 			const s = error.details.retryAfter;
-			return s ? `Muitas tentativas. Tente de novo em ${s} s.` : 'Muitas tentativas. Aguarde um pouco.';
+			return s ? fmt(m.rateLimitedIn, { s }) : m.rateLimited;
 		}
 		case 'accountLocked':
-			return lockedMessage(error.details.retryAfter);
+			return lockedMessage(error.details.retryAfter, t);
 		case 'server':
-			return 'O servidor do lumi teve um erro interno. Veja os logs (component=admin).';
+			return m.server;
 		case 'offline':
-			return 'A API de administração não respondeu. O servidor está no ar e com LUMI_ADMIN_ADDR ligado?';
+			return m.offline;
 		case 'invalidResponse':
-			return 'A API de administração respondeu num formato inesperado (versões diferentes?).';
+			return m.invalidResponse;
 		default:
-			return `A API de administração respondeu com um status inesperado (${error.status ?? '?'}).`;
+			return fmt(m.unexpectedStatus, { status: error.status ?? '?' });
 	}
 }
 

@@ -3,13 +3,20 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import { ACTION_FILTERS, INVALID_LABELS, actionLabel, actionTone, actorOf, targetOf } from '#lib/audit.ts';
-	import { formatDateTime, formatRelative, shortId } from '#lib/format.ts';
+	import { actionFilters, actionLabel, actionTone, actorOf, invalidLabel, targetOf } from '#lib/audit.ts';
+	import { shortId } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { parts } from '#lib/i18n/slots.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const i = i18n();
+	const t = $derived(i.t.audit);
+	const f = $derived(i.f);
+	const filters = $derived(actionFilters(i.t));
 
-	const knownAction = $derived(ACTION_FILTERS.some((a) => a.value === data.filters.action));
+	const knownAction = $derived(filters.some((a) => a.value === data.filters.action));
 	const active = $derived(
 		data.filters.scope === 'admin' || !!data.filters.user || !!data.filters.vault || !!data.filters.action || !!data.filters.from || !!data.filters.to
 	);
@@ -27,113 +34,109 @@
 </script>
 
 <svelte:head>
-	<title>Auditoria · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow="Servidor" title="Auditoria"
-	subtitle="O audit_log inteiro, mais novo primeiro: ações das pessoas e do admin. Ações do terminal aparecem com o token “cli”.">
+<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		<a class="btn" href={exportHref} download><Icon name="download" size={16} /> Exportar CSV</a>
+		<a class="btn" href={exportHref} download><Icon name="download" size={16} /> {t.exportCsv}</a>
 	{/snippet}
 </PageHeader>
 
-<form method="GET" class="card filters" aria-label="Filtros da auditoria">
+<form method="GET" class="card filters" aria-label={t.filtersLabel}>
 	<div class="field">
-		<label for="f-action">Ação</label>
+		<label for="f-action">{t.action}</label>
 		<select id="f-action" name="acao" value={data.filters.action}>
-			{#each ACTION_FILTERS as a (a.value)}
+			{#each filters as a (a.value)}
 				<option value={a.value}>{a.label}</option>
 			{/each}
 			{#if data.filters.action && !knownAction}
-				<option value={data.filters.action}>{actionLabel(data.filters.action)}</option>
+				<option value={data.filters.action}>{actionLabel(data.filters.action, i.t)}</option>
 			{/if}
 		</select>
 	</div>
 	<div class="field">
-		<label for="f-user">Usuário</label>
-		<input id="f-user" name="usuario" type="text" value={data.filters.user} placeholder="nome ou id" autocomplete="off"
+		<label for="f-user">{t.user}</label>
+		<input id="f-user" name="usuario" type="text" value={data.filters.user} placeholder={t.userPlaceholder} autocomplete="off"
 			spellcheck="false" autocapitalize="off" aria-invalid={data.invalid.includes('usuario') || data.unknown.includes('usuario') ? 'true' : undefined} />
 	</div>
 	<div class="field">
-		<label for="f-vault">Cofre</label>
-		<input id="f-vault" name="cofre" type="text" value={data.filters.vault} placeholder="identificador ou id" autocomplete="off"
+		<label for="f-vault">{t.vault}</label>
+		<input id="f-vault" name="cofre" type="text" value={data.filters.vault} placeholder={t.vaultPlaceholder} autocomplete="off"
 			spellcheck="false" autocapitalize="off" aria-invalid={data.invalid.includes('cofre') || data.unknown.includes('cofre') ? 'true' : undefined} />
 	</div>
 	<div class="field">
-		<label for="f-from">De</label>
+		<label for="f-from">{t.from}</label>
 		<input id="f-from" name="de" type="date" value={data.filters.from} aria-invalid={data.invalid.includes('de') ? 'true' : undefined} />
 	</div>
 	<div class="field">
-		<label for="f-to">Até</label>
+		<label for="f-to">{t.to}</label>
 		<input id="f-to" name="ate" type="date" value={data.filters.to} aria-invalid={data.invalid.includes('ate') ? 'true' : undefined} />
 	</div>
 	<div class="field">
-		<label for="f-scope">Origem</label>
+		<label for="f-scope">{t.origin}</label>
 		<select id="f-scope" name="escopo" value={data.filters.scope}>
-			<option value="all">Tudo</option>
-			<option value="admin">Só ações de admin</option>
+			<option value="all">{t.originAll}</option>
+			<option value="admin">{t.originAdmin}</option>
 		</select>
 	</div>
 	<div class="row buttons">
-		<button class="btn primary" type="submit"><Icon name="filter" size={15} /> Filtrar</button>
-		{#if active}<a class="btn ghost" href="/auditoria">Limpar</a>{/if}
+		<button class="btn primary" type="submit"><Icon name="filter" size={15} /> {t.filter}</button>
+		{#if active}<a class="btn ghost" href="/auditoria">{t.clear}</a>{/if}
 	</div>
-	<p class="hint full">Datas no horário de Brasília. Usuário e cofre aceitam o nome exato ou o id.</p>
+	<p class="hint full">{t.tz}</p>
 </form>
 
 {#if data.invalid.length > 0}
-	<div class="banner warn" role="alert"><Icon name="alert" /><p>Filtro ignorado: {data.invalid.map((i) => INVALID_LABELS[i] ?? i).join(', ')} inválido(s).</p></div>
+	<div class="banner warn" role="alert"><Icon name="alert" /><p>{fmt(t.ignored, { fields: data.invalid.map((k) => invalidLabel(k, i.t)).join(', ') })}</p></div>
 {/if}
 {#if data.unknown.length > 0}
-	<div class="banner warn" role="alert"><Icon name="alert" /><p>Nenhum {data.unknown.map((i) => INVALID_LABELS[i] ?? i).join(' ou ')} com esse nome.</p></div>
+	<div class="banner warn" role="alert"><Icon name="alert" /><p>{fmt(t.noMatch, { fields: data.unknown.map((k) => invalidLabel(k, i.t)).join(t.or) })}</p></div>
 {/if}
 {#if data.userLabel || data.vaultLabel}
 	<p class="muted">
-		Filtrando
-		{#if data.userLabel}a conta <a href="/usuarios/{data.userId}">{data.userLabel}</a>{/if}
-		{#if data.userLabel && data.vaultLabel} e {/if}
-		{#if data.vaultLabel}o cofre <a class="mono" href="/cofres/{data.vaultId}">{data.vaultLabel}</a>{/if}.
+		{#each parts(data.userLabel && data.vaultLabel ? t.filtering.both : data.userLabel ? t.filtering.user : t.filtering.vault) as part, k (k)}{#if 'text' in part}{part.text}{:else if part.slot === 'user'}<a href="/usuarios/{data.userId}">{data.userLabel}</a>{:else}<a class="mono" href="/cofres/{data.vaultId}">{data.vaultLabel}</a>{/if}{/each}
 	</p>
 {/if}
 
 <div class="table-card">
 	{#if data.entries.length === 0}
-		<EmptyState icon="shield" title={active ? 'Nada com esses filtros' : 'Nenhuma entrada'}
-			description={active ? 'Amplie as datas ou tire um filtro.' : 'As ações aparecem aqui assim que alguém usar o servidor.'} />
+		<EmptyState icon="shield" title={active ? t.emptyFilteredTitle : t.emptyTitle}
+			description={active ? t.emptyFilteredDesc : t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Quando</th>
-						<th scope="col">Ação</th>
-						<th scope="col">Quem / alvo</th>
-						<th scope="col">IP</th>
-						<th scope="col">Detalhes</th>
+						<th scope="col">{t.cols.when}</th>
+						<th scope="col">{t.cols.action}</th>
+						<th scope="col">{t.cols.who}</th>
+						<th scope="col">{t.cols.ip}</th>
+						<th scope="col">{t.cols.details}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each data.entries as e (e.id)}
-						{@const actor = actorOf(e)}
+						{@const actor = actorOf(e, i.t)}
 						{@const target = targetOf(e)}
 						<tr>
-							<td data-label="Quando" class="nowrap" title={formatDateTime(e.createdAt)}>
-								{formatDateTime(e.createdAt)}<span class="sub">{formatRelative(e.createdAt)}</span>
+							<td data-label={t.cols.when} class="nowrap" title={f.formatDateTime(e.createdAt)}>
+								{f.formatDateTime(e.createdAt)}<span class="sub">{f.formatRelative(e.createdAt)}</span>
 							</td>
-							<td data-label="Ação">
-								<a class="action {actionTone(e.action)}" href={filterHref('acao', e.action)} title="Filtrar por {e.action}">
-									<span class="dot" aria-hidden="true"></span>{actionLabel(e.action)}
+							<td data-label={t.cols.action}>
+								<a class="action {actionTone(e.action)}" href={filterHref('acao', e.action)} title={fmt(t.filterBy, { action: e.action })}>
+									<span class="dot" aria-hidden="true"></span>{actionLabel(e.action, i.t)}
 								</a>
 							</td>
-							<td data-label="Quem / alvo" class="wide">
+							<td data-label={t.cols.who} class="wide">
 								{#if actor}<span class="actor">{actor}</span>{/if}
 								{#if target}<span class="mono target">{target}</span>{/if}
-								{#if e.userId}<a href="/usuarios/{e.userId}" title={e.userId}>usuário {shortId(e.userId)}</a>{/if}
-								{#if e.vaultId}<a href="/cofres/{e.vaultId}" title={e.vaultId}>cofre {shortId(e.vaultId)}</a>{/if}
+								{#if e.userId}<a href="/usuarios/{e.userId}" title={e.userId}>{fmt(i.t.components.feed.user, { id: shortId(e.userId) })}</a>{/if}
+								{#if e.vaultId}<a href="/cofres/{e.vaultId}" title={e.vaultId}>{fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })}</a>{/if}
 								{#if !actor && !target && !e.userId && !e.vaultId}<span class="muted">—</span>{/if}
 							</td>
-							<td data-label="IP" class="mono">{e.ip ?? '—'}</td>
-							<td data-label="Detalhes">
+							<td data-label={t.cols.ip} class="mono">{e.ip ?? '—'}</td>
+							<td data-label={t.cols.details}>
 								{#if payloadText(e.payload) || e.userAgent}
 									<details>
 										<summary>#{e.id}</summary>
@@ -151,8 +154,8 @@
 		</div>
 	{/if}
 </div>
-<Pager next={data.next} param="antes" label="Páginas da auditoria" />
-<p class="hint">O CSV leva até 10 000 linhas com os filtros atuais, a partir da mais nova.</p>
+<Pager next={data.next} param="antes" label={t.pagerLabel} />
+<p class="hint">{t.csvNote}</p>
 
 <style>
 	.filters {

@@ -1,28 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
+	import { fmt } from '#lib/i18n/format.ts';
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import {
-		daysUntil,
-		formatBytes,
-		formatDateTime,
-		formatDuration,
-		formatInt,
-		formatMs,
-		formatRelative,
-		plural
-	} from '#lib/format.ts';
+	import { daysUntil } from '#lib/format.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const i = i18n();
+	const t = $derived(i.t.overview);
+	const f = $derived(i.f);
 
 	const s = $derived(data.status);
 	const days = $derived(daysUntil(s.token.expiresAt, data.fetchedAt));
-	const uptime = $derived(formatDuration(data.fetchedAt - Date.parse(s.startedAt)));
+	const uptime = $derived(f.formatDuration(data.fetchedAt - Date.parse(s.startedAt)));
 	const dbTone = $derived(s.dbLatencyMs < 25 ? 'ok' : s.dbLatencyMs < 250 ? 'warn' : 'alert');
 	const failTone = $derived(s.loginFailures24h >= 20 ? 'alert' : s.loginFailures24h > 0 ? 'warn' : 'ok');
 	const maxBytes = $derived(Math.max(1, ...(data.top ?? []).map((v) => v.crdtBytes)));
@@ -32,31 +28,30 @@
 	const alerts = $derived.by(() => {
 		const out: Alert[] = [];
 		if (s.schemaDirty) {
-			out.push({ tone: 'alert', text: `O esquema do banco está sujo (versão ${s.schemaVersion}): uma migração falhou no meio. Corrija antes de qualquer outra ação.` });
+			out.push({ tone: 'alert', text: fmt(t.alerts.dirty, { version: s.schemaVersion }) });
 		} else if (s.pendingMigrations > 0) {
-			out.push({ tone: 'warn', text: `${plural(s.pendingMigrations, 'migração pendente', 'migrações pendentes')} no banco (versão atual ${s.schemaVersion}).` });
+			out.push({ tone: 'warn', text: f.plural(t.alerts.pending, s.pendingMigrations, { version: s.schemaVersion }) });
 		} else if (s.pendingMigrations < 0) {
-			out.push({ tone: 'warn', text: 'O servidor não conseguiu contar as migrações pendentes (diretório de migrações ausente?).' });
+			out.push({ tone: 'warn', text: t.alerts.pendingUnknown });
 		}
 		// A password session lasts at most 12 h by design: only terminal tokens get the "renew it" alert.
 		if (s.token.kind === 'token' && days < 7) {
-			out.push({ tone: days < 1 ? 'alert' : 'warn', text: `O token “${s.token.name}” expira ${formatRelative(s.token.expiresAt)}. Crie outro no terminal antes disso.`, href: '/tokens', cta: 'Tokens' });
+			out.push({ tone: days < 1 ? 'alert' : 'warn', text: fmt(t.alerts.tokenExpires, { name: s.token.name, when: f.formatRelative(s.token.expiresAt) }), href: '/tokens', cta: i.t.nav.items.tokens });
 		}
 		if (s.usersLocked > 0) {
-			out.push({ tone: 'warn', text: `${plural(s.usersLocked, 'conta bloqueada', 'contas bloqueadas')} por senhas erradas.`, href: '/usuarios?estado=locked', cta: 'Ver contas' });
+			out.push({ tone: 'warn', text: f.plural(t.alerts.locked, s.usersLocked), href: '/usuarios?estado=locked', cta: t.alerts.viewAccounts });
 		}
 		if (s.loginFailures24h >= 20) {
-			out.push({ tone: 'alert', text: `${formatInt(s.loginFailures24h)} falhas de login nas últimas 24 h: pode ser alguém tentando adivinhar senhas.`, href: '/auditoria?acao=auth.login_failed', cta: 'Ver falhas' });
+			out.push({ tone: 'alert', text: fmt(t.alerts.failures, { n: f.formatInt(s.loginFailures24h) }), href: '/auditoria?acao=auth.login_failed', cta: t.alerts.viewFailures });
 		}
 		if (s.dbLatencyMs >= 250) {
-			out.push({ tone: 'warn', text: `O banco está lento: ${formatMs(s.dbLatencyMs)} para uma consulta trivial.` });
+			out.push({ tone: 'warn', text: fmt(t.alerts.slowDb, { ms: f.formatMs(s.dbLatencyMs) }) });
 		}
 		return out;
 	});
 
 	let refreshing = $state(false);
 	let failed = $state(false);
-	const clock = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 	async function refresh() {
 		if (refreshing) return;
@@ -83,18 +78,18 @@
 </script>
 
 <svelte:head>
-	<title>Visão geral · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow="Servidor" title="Visão geral" subtitle="O estado deste lumi-server agora: contas, cofres, conexões e o que pede atenção.">
+<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		<span class="live" class:failed role="status" aria-live="polite">
 			<span class="pulse" class:fast={refreshing} aria-hidden="true"></span>
-			{failed ? 'Sem resposta' : 'Ao vivo'}
-			<small>· {clock.format(data.fetchedAt)}</small>
+			{failed ? t.noAnswer : t.live}
+			<small>· {f.formatClock(data.fetchedAt)}</small>
 		</span>
 		<button class="btn small" type="button" onclick={refresh} disabled={refreshing}>
-			<Icon name="refresh" size={15} /> Atualizar
+			<Icon name="refresh" size={15} /> {t.refresh}
 		</button>
 	{/snippet}
 </PageHeader>
@@ -109,18 +104,18 @@
 
 <section class="hero" aria-labelledby="hero-title">
 	<div>
-		<p class="kicker">No ar há {uptime} · desde {formatDateTime(s.startedAt)}</p>
+		<p class="kicker">{fmt(t.hero.uptime, { uptime, since: f.formatDateTime(s.startedAt) })}</p>
 		<h2 id="hero-title">
-			{plural(s.users, 'pessoa', 'pessoas')}, {plural(s.vaults, 'cofre', 'cofres')} e {plural(s.notes, 'nota', 'notas')}.
+			{fmt(t.hero.summary, { people: f.plural(t.hero.people, s.users), books: f.plural(t.hero.books, s.vaults), notes: f.plural(t.hero.notes, s.notes) })}
 		</h2>
 		<p class="sub">
-			{formatBytes(s.crdtBytes)} de estado CRDT guardado no banco; {plural(live, 'conexão ao vivo', 'conexões ao vivo')} agora.
+			{fmt(t.hero.crdt, { bytes: f.formatBytes(s.crdtBytes), live: f.plural(t.hero.liveConnections, live) })}
 		</p>
 	</div>
-	<ul class="chips" aria-label="Saúde">
-		<li class={dbTone}><Icon name="database" size={15} /> banco {formatMs(s.dbLatencyMs)}</li>
+	<ul class="chips" aria-label={t.hero.health}>
+		<li class={dbTone}><Icon name="database" size={15} /> {fmt(t.hero.db, { ms: f.formatMs(s.dbLatencyMs) })}</li>
 		<li class={s.schemaDirty ? 'alert' : s.pendingMigrations !== 0 ? 'warn' : 'ok'}>
-			<Icon name="shield" size={15} /> esquema v{s.schemaVersion}{s.schemaDirty ? ' (sujo)' : ''}
+			<Icon name="shield" size={15} /> {fmt(t.hero.schema, { version: s.schemaVersion })}{s.schemaDirty ? t.hero.dirty : ''}
 		</li>
 		<li><Icon name="server" size={15} /> {s.version}</li>
 		<li><Icon name="info" size={15} /> {s.goVersion}</li>
@@ -128,52 +123,52 @@
 </section>
 
 <div class="stats">
-	<StatCard label="Usuários" icon="users" value={formatInt(s.users)} href="/usuarios"
-		hint={s.usersDisabled || s.usersLocked ? `${plural(s.usersDisabled, 'desativado', 'desativados')} · ${plural(s.usersLocked, 'bloqueado', 'bloqueados')}` : 'todos ativos'}
+	<StatCard label={t.stats.users} icon="users" value={f.formatInt(s.users)} href="/usuarios"
+		hint={s.usersDisabled || s.usersLocked ? `${f.plural(t.stats.disabled, s.usersDisabled)} · ${f.plural(t.stats.lockedCount, s.usersLocked)}` : t.stats.allActive}
 		tone={s.usersLocked > 0 ? 'warn' : 'neutral'} />
-	<StatCard label="Sessões ativas" icon="activity" value={formatInt(s.sessions)} href="/sessoes" hint="{formatInt(s.logins24h)} entradas em 24 h" />
-	<StatCard label="Falhas de login" icon="lock" value={formatInt(s.loginFailures24h)} href="/auditoria?acao=auth.login_failed"
-		hint="últimas 24 h" tone={failTone === 'ok' ? 'neutral' : failTone} />
-	<StatCard label="Cofres" icon="vault" value={formatInt(s.vaults)} href="/cofres" hint="{formatInt(s.notes)} notas" />
-	<StatCard label="Armazenamento CRDT" icon="database" value={formatBytes(s.crdtBytes)} hint="snapshots e atualizações Yjs" />
-	<StatCard label="Conexões ao vivo" icon="plug" value={formatInt(live)} hint="{formatInt(s.wsConnections)} editores · {formatInt(s.feedConnections)} feeds" />
-	<StatCard label="Convites válidos" icon="mail" value={formatInt(s.invitesActive)} href="/convites" />
-	<StatCard label="Federações ativas" icon="globe" value={formatInt(s.federations)} href="/federacoes" />
+	<StatCard label={t.stats.sessions} icon="activity" value={f.formatInt(s.sessions)} href="/sessoes" hint={fmt(t.stats.logins24h, { n: f.formatInt(s.logins24h) })} />
+	<StatCard label={t.stats.failures} icon="lock" value={f.formatInt(s.loginFailures24h)} href="/auditoria?acao=auth.login_failed"
+		hint={t.stats.last24h} tone={failTone === 'ok' ? 'neutral' : failTone} />
+	<StatCard label={t.stats.vaults} icon="vault" value={f.formatInt(s.vaults)} href="/cofres" hint={fmt(t.stats.notesHint, { n: f.formatInt(s.notes) })} />
+	<StatCard label={t.stats.crdt} icon="database" value={f.formatBytes(s.crdtBytes)} hint={t.stats.crdtHint} />
+	<StatCard label={t.stats.live} icon="plug" value={f.formatInt(live)} hint={fmt(t.stats.liveHint, { ws: f.formatInt(s.wsConnections), feeds: f.formatInt(s.feedConnections) })} />
+	<StatCard label={t.stats.invites} icon="mail" value={f.formatInt(s.invitesActive)} href="/convites" />
+	<StatCard label={t.stats.federations} icon="globe" value={f.formatInt(s.federations)} href="/federacoes" />
 </div>
 
 <div class="grid-2">
 	<section class="card">
 		<div class="card-head">
-			<h2>Maiores cofres</h2>
-			<a href="/cofres">Todos os cofres</a>
+			<h2>{t.top.title}</h2>
+			<a href="/cofres">{t.top.all}</a>
 		</div>
 		{#if data.top === null}
-			<p class="muted">Lista indisponível agora.</p>
+			<p class="muted">{t.top.unavailable}</p>
 		{:else if data.top.length === 0}
-			<EmptyState icon="vault" title="Nenhum cofre ainda" description="Os cofres aparecem aqui quando alguém criar o primeiro." />
+			<EmptyState icon="vault" title={t.top.emptyTitle} description={t.top.emptyDesc} />
 		{:else}
 			<ol class="bars">
 				{#each data.top as v (v.id)}
 					<li>
 						<div class="bar-head">
 							<a href="/cofres/{v.id}" class="mono">{v.slug}</a>
-							<span class="muted">{formatBytes(v.crdtBytes)} · {plural(v.notes, 'nota', 'notas')}</span>
+							<span class="muted">{fmt(t.top.bytesNotes, { bytes: f.formatBytes(v.crdtBytes), notes: f.plural(t.top.notes, v.notes) })}</span>
 						</div>
 						<div class="bar" aria-hidden="true"><span style:width="{Math.max(2, (v.crdtBytes / maxBytes) * 100)}%"></span></div>
 					</li>
 				{/each}
 			</ol>
-			{#if data.topPartial}<p class="hint">Entre os 200 primeiros cofres por identificador.</p>{/if}
+			{#if data.topPartial}<p class="hint">{t.top.partial}</p>{/if}
 		{/if}
 	</section>
 
 	<section class="card">
 		<div class="card-head">
-			<h2>Atividade recente</h2>
-			<a href="/auditoria">Auditoria completa</a>
+			<h2>{t.recent.title}</h2>
+			<a href="/auditoria">{t.recent.all}</a>
 		</div>
 		{#if data.recent === null}
-			<p class="muted">Auditoria indisponível agora.</p>
+			<p class="muted">{t.recent.unavailable}</p>
 		{:else}
 			<AuditFeed entries={data.recent} />
 		{/if}
@@ -182,14 +177,14 @@
 	{#if data.locked && data.locked.length > 0}
 		<section class="card">
 			<div class="card-head">
-				<h2>Contas bloqueadas</h2>
-				<a href="/usuarios?estado=locked">Ver todas</a>
+				<h2>{t.lockedCard.title}</h2>
+				<a href="/usuarios?estado=locked">{t.lockedCard.all}</a>
 			</div>
 			<ul class="plain">
 				{#each data.locked as u (u.id)}
 					<li>
 						<a href="/usuarios/{u.id}">{u.username}</a>
-						<span class="muted">{plural(u.failedLogins, 'falha', 'falhas')} · até {formatDateTime(u.lockedUntil)}</span>
+						<span class="muted">{fmt(t.lockedCard.until, { failures: f.plural(t.lockedCard.failures, u.failedLogins), when: f.formatDateTime(u.lockedUntil) })}</span>
 					</li>
 				{/each}
 			</ul>
@@ -199,8 +194,8 @@
 	{#if data.failures && data.failures.length > 0}
 		<section class="card">
 			<div class="card-head">
-				<h2>Últimas falhas de login</h2>
-				<a href="/auditoria?acao=auth.login_failed">Ver todas</a>
+				<h2>{t.failuresCard.title}</h2>
+				<a href="/auditoria?acao=auth.login_failed">{t.failuresCard.all}</a>
 			</div>
 			<AuditFeed entries={data.failures} />
 		</section>

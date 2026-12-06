@@ -1,31 +1,35 @@
 <script lang="ts">
 	import type { AuditEntry } from '../admin.ts';
 	import { actionLabel, actionTone, actorOf, targetOf } from '../audit.ts';
-	import { formatDateTime, formatRelative, shortId } from '../format.ts';
+	import { shortId } from '../format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 
 	type Props = { entries: readonly AuditEntry[]; empty?: string };
-	let { entries, empty = 'Nada registrado ainda.' }: Props = $props();
+	let { entries, empty }: Props = $props();
+	const i = i18n();
+	const f = $derived(i.f);
 </script>
 
 {#if entries.length === 0}
-	<p class="muted none">{empty}</p>
+	<p class="muted none">{empty ?? i.t.common.empty.none}</p>
 {:else}
 	<ol class="feed">
 		{#each entries as e (e.id)}
-			{@const actor = actorOf(e)}
+			{@const actor = actorOf(e, i.t)}
 			{@const target = targetOf(e)}
 			<li class={actionTone(e.action)}>
 				<span class="dot" aria-hidden="true"></span>
 				<div class="body">
 					<p class="what">
-						<span title={e.action}>{actionLabel(e.action)}</span>
+						<span title={e.action}>{actionLabel(e.action, i.t)}</span>
 						{#if target}<span class="target">{target}</span>{/if}
 					</p>
 					<p class="meta">
-						<time datetime={e.createdAt} title={formatDateTime(e.createdAt)}>{formatRelative(e.createdAt)}</time>
+						<time datetime={e.createdAt} title={f.formatDateTime(e.createdAt)}>{f.formatRelative(e.createdAt)}</time>
 						{#if actor}<span>· {actor}</span>{/if}
-						{#if e.userId}<a href="/usuarios/{e.userId}">usuário {shortId(e.userId)}</a>{/if}
-						{#if e.vaultId}<a href="/cofres/{e.vaultId}">cofre {shortId(e.vaultId)}</a>{/if}
+						{#if e.userId}<a href="/usuarios/{e.userId}">{fmt(i.t.components.feed.user, { id: shortId(e.userId) })}</a>{/if}
+						{#if e.vaultId}<a href="/cofres/{e.vaultId}">{fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })}</a>{/if}
 						{#if e.ip}<span class="mono">{e.ip}</span>{/if}
 					</p>
 				</div>

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { AdminError, type UserState, adminErrorMessage } from '#lib/admin.ts';
+import { fmt } from '#lib/i18n/format.ts';
 import { addressOf, clientFor, field, invalid, read, signOut } from '#lib/server/api.ts';
 import { cursorOf, searchOf } from '#lib/server/guard.ts';
 import { generatePassword } from '#lib/server/password.ts';
@@ -34,17 +35,18 @@ export const actions: Actions = {
 		const displayName = field(data, 'display_name').trim();
 		const generate = field(data, 'mode') === 'gerar';
 		const password = generate ? generatePassword() : field(data, 'password');
+		const t = event.locals.t;
 		const keep = { username, display_name: displayName };
-		const problem = usernameProblem(username) ?? displayNameProblem(displayName) ?? passwordProblem(password);
+		const problem = usernameProblem(username, t) ?? displayNameProblem(displayName, t) ?? passwordProblem(password, t);
 		if (problem) return invalid(problem, keep);
-		if (!generate && password !== field(data, 'password_repeat')) return invalid('As senhas não conferem.', keep);
+		if (!generate && password !== field(data, 'password_repeat')) return invalid(t.errors.rules.mismatch, keep);
 		const session = event.locals.session;
 		if (!session) redirect(303, '/entrar?motivo=sessao');
 		try {
 			const user = await clientFor(session.token, addressOf(event)).createUser(username, password, displayName);
 			return {
 				ok: true,
-				message: `Usuário “${user.username}” criado.`,
+				message: fmt(t.users.create.message, { name: user.username }),
 				created: { id: user.id, username: user.username },
 				generated: generate ? password : null
 			};
@@ -53,7 +55,7 @@ export const actions: Actions = {
 			if (error.kind === 'unauthorized') signOut(event, session);
 			return fail(error.status && error.status < 600 ? error.status : 502, {
 				ok: false,
-				message: adminErrorMessage(error),
+				message: adminErrorMessage(error, {}, t),
 				...keep
 			});
 		}

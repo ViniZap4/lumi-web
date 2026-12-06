@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Icon, { type IconName } from './Icon.svelte';
+	import { i18n } from '#lib/i18n/use.ts';
 	import { dismiss, toasts } from '../toast.svelte.ts';
 
+	const i = i18n();
 	const icons: Record<string, IconName> = { ok: 'check', alert: 'alert', warn: 'alert', info: 'info' };
 </script>
 
@@ -10,7 +12,7 @@
 		<div class="toast {t.tone}">
 			<Icon name={icons[t.tone]} size={18} />
 			<p>{t.message}</p>
-			<button type="button" class="close" aria-label="Fechar aviso" onclick={() => dismiss(t.id)}>
+			<button type="button" class="close" aria-label={i.t.common.action.closeToast} onclick={() => dismiss(t.id)}>
 				<Icon name="x" size={16} />
 			</button>
 		</div>

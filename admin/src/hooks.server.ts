@@ -1,6 +1,8 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { isPublic, sameOrigin } from '#lib/server/guard.ts';
 import { cookieName, sessions } from '#lib/server/sessions.ts';
+import { LANG_COOKIE, langPrefOf, resolveLocale } from '#lib/i18n/locale.ts';
+import { loadBundle } from '#lib/i18n/index.ts';
 import { THEME_COOKIE, themeOf } from '#lib/theme.ts';
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -30,8 +32,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname === '/healthz') {
 		return secure(new Response('ok\n', { headers: { 'Content-Type': 'text/plain' } }));
 	}
+	// The language is per request (cookie, then Accept-Language), never global state: renders may overlap.
+	const locale = resolveLocale(langPrefOf(event.cookies.get(LANG_COOKIE)), event.request?.headers.get('accept-language'));
+	event.locals.locale = locale;
+	event.locals.t = await loadBundle(locale);
 	if (event.request && !sameOrigin(event.request, event.url)) {
-		return secure(new Response('Origem não permitida.\n', { status: 403, headers: { 'Content-Type': 'text/plain' } }));
+		return secure(
+			new Response(`${event.locals.t.common.feedback.forbiddenOrigin}\n`, { status: 403, headers: { 'Content-Type': 'text/plain' } })
+		);
 	}
 	const cookie = event.cookies.get(cookieName(event.url));
 	event.locals.session = sessions.get(cookie);
@@ -41,6 +49,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// The operator's theme goes on <html> from the server, so no inline script is needed to avoid a flash.
 	const theme = themeOf(event.cookies.get(THEME_COOKIE));
 	return secure(
-		await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lumi.theme%', theme) })
+		await resolve(event, {
+			transformPageChunk: ({ html }) => html.replace('%lumi.theme%', theme).replace('%lumi.lang%', locale)
+		})
 	);
 };

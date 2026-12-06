@@ -3,50 +3,54 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import { formatBytes, formatDateTime, formatInt, formatRelative } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const roles = { home: 'origem', follower: 'seguidor' } as const;
+	const i = i18n();
+	const t = $derived(i.t.vaults);
+	const f = $derived(i.f);
+	const roles = $derived(t.roles);
 	const maxBytes = $derived(Math.max(1, ...data.items.map((v) => v.crdtBytes)));
 </script>
 
 <svelte:head>
-	<title>Cofres · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow="Conteúdo" title="Cofres" subtitle="Os cofres hospedados aqui, com dono, membros, tamanho e a última mudança. O conteúdo das notas não aparece." />
+<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
 
 {#if data.deleted}
-	<div class="banner ok" role="status"><Icon name="check" /><p>Cofre “{data.deleted}” apagado.</p></div>
+	<div class="banner ok" role="status"><Icon name="check" /><p>{fmt(t.deleted, { name: data.deleted })}</p></div>
 {/if}
 
 <div class="toolbar">
 	<form method="GET" class="search grow" role="search">
-		<label class="sr-only" for="busca">Buscar cofres</label>
+		<label class="sr-only" for="busca">{t.searchLabel}</label>
 		<span class="search-icon"><Icon name="search" size={16} /></span>
-		<input id="busca" name="busca" type="search" placeholder="Buscar por identificador ou nome" value={data.q}
+		<input id="busca" name="busca" type="search" placeholder={t.searchPlaceholder} value={data.q}
 			maxlength="64" autocomplete="off" spellcheck="false" />
 	</form>
-	{#if data.q}<a class="btn ghost" href="/cofres">Limpar</a>{/if}
+	{#if data.q}<a class="btn ghost" href="/cofres">{t.clear}</a>{/if}
 </div>
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="vault" title={data.q ? 'Nenhum cofre com essa busca' : 'Nenhum cofre ainda'}
-			description={data.q ? 'Tente outro trecho do identificador ou do nome.' : 'Os cofres aparecem aqui quando alguém criar o primeiro.'} />
+		<EmptyState icon="vault" title={data.q ? t.emptySearchTitle : t.emptyTitle}
+			description={data.q ? t.emptySearchDesc : t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Cofre</th>
-						<th scope="col">Dono</th>
-						<th scope="col" class="num">Membros</th>
-						<th scope="col" class="num">Notas</th>
-						<th scope="col">Tamanho (CRDT)</th>
-						<th scope="col">Última mudança</th>
-						<th scope="col">Federação</th>
+						<th scope="col">{t.cols.vault}</th>
+						<th scope="col">{t.cols.owner}</th>
+						<th scope="col" class="num">{t.cols.members}</th>
+						<th scope="col" class="num">{t.cols.notes}</th>
+						<th scope="col">{t.cols.size}</th>
+						<th scope="col">{t.cols.lastChange}</th>
+						<th scope="col">{t.cols.federation}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -57,17 +61,17 @@
 									<span class="mono">{v.slug}</span>{#if v.name}<span class="sub">{v.name}</span>{/if}
 								</a>
 							</td>
-							<td data-label="Dono"><a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></td>
-							<td data-label="Membros" class="num">{formatInt(v.members)}{v.federatedMembers ? ` + ${formatInt(v.federatedMembers)}` : ''}</td>
-							<td data-label="Notas" class="num">{formatInt(v.notes)}</td>
-							<td data-label="Tamanho" class="size">
-								<span class="mono">{formatBytes(v.crdtBytes)}</span>
+							<td data-label={t.cols.owner}><a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></td>
+							<td data-label={t.cols.members} class="num">{f.formatInt(v.members)}{v.federatedMembers ? ` + ${f.formatInt(v.federatedMembers)}` : ''}</td>
+							<td data-label={t.cols.notes} class="num">{f.formatInt(v.notes)}</td>
+							<td data-label={t.cols.sizeShort} class="size">
+								<span class="mono">{f.formatBytes(v.crdtBytes)}</span>
 								<span class="bar" aria-hidden="true"><span style:width="{Math.max(2, (v.crdtBytes / maxBytes) * 100)}%"></span></span>
 							</td>
-							<td data-label="Última mudança" title={formatDateTime(v.lastChangeAt)}>{v.lastChangeAt ? formatRelative(v.lastChangeAt) : '—'}</td>
-							<td data-label="Federação">
+							<td data-label={t.cols.lastChange} title={f.formatDateTime(v.lastChangeAt)}>{v.lastChangeAt ? f.formatRelative(v.lastChangeAt) : '—'}</td>
+							<td data-label={t.cols.federation}>
 								{#if v.federation}
-									<span class="fed">{roles[v.federation.role]} · {formatInt(v.federation.activeLinks)}</span>
+									<span class="fed">{roles[v.federation.role]} · {f.formatInt(v.federation.activeLinks)}</span>
 								{:else}<span class="muted">—</span>{/if}
 							</td>
 						</tr>
@@ -77,8 +81,8 @@
 		</div>
 	{/if}
 </div>
-<Pager next={data.next} label="Páginas de cofres" />
-{#if data.items.length > 1}<p class="hint">Em ordem de identificador. As barras comparam os cofres desta página.</p>{/if}
+<Pager next={data.next} label={t.pagerLabel} />
+{#if data.items.length > 1}<p class="hint">{t.orderHint}</p>{/if}
 
 <style>
 	.search {

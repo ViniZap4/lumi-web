@@ -59,10 +59,53 @@ describe('auth guard', () => {
 		const html = '<html data-theme="%lumi.theme%">';
 		const resolve = async (_e: unknown, opts?: { transformPageChunk?: (i: { html: string; done: boolean }) => string }) =>
 			new Response(opts?.transformPageChunk?.({ html, done: true }) ?? html);
-		for (const [cookie, want] of [['light', 'light'], ['"><script>', 'auto'], [undefined, 'auto']] as const) {
+		for (const [cookie, want] of [['light', 'light'], ['dracula', 'dracula'], ['"><script>', 'auto'], [undefined, 'auto']] as const) {
 			const res = await handle({ event: event('http://localhost/', s.id, cookie), resolve: resolve as never });
 			expect(await res.text()).toBe(`<html data-theme="${want}">`);
 		}
 		sessions.delete(s.id);
+	});
+
+	it('resolves the language per request (cookie, then Accept-Language) and puts it on <html lang>', async () => {
+		const s = sessions.create('lpa_x', { id: 't', name: 'painel', expiresAt: Number.MAX_SAFE_INTEGER });
+		const html = '<html lang="%lumi.lang%">';
+		const resolve = async (_e: unknown, opts?: { transformPageChunk?: (i: { html: string; done: boolean }) => string }) =>
+			new Response(opts?.transformPageChunk?.({ html, done: true }) ?? html);
+		const withLang = (lang: string | undefined, accept: string | undefined) =>
+			({
+				url: new URL('http://localhost/'),
+				cookies: { get: (n: string) => (n === 'lumi_admin' ? s.id : n === 'lumi_admin_lang' ? lang : undefined) },
+				request: new Request('http://localhost/', { headers: accept ? { 'accept-language': accept } : {} }),
+				locals: {}
+			}) as unknown as RequestEvent;
+		for (const [lang, accept, want] of [
+			[undefined, 'en-US,en;q=0.9', 'en'],
+			[undefined, 'pt-BR,pt;q=0.9', 'pt-BR'],
+			['pt-BR', 'en-US', 'pt-BR'],
+			['en', 'pt-BR', 'en'],
+			['"><script>', undefined, 'pt-BR']
+		] as const) {
+			const ev = withLang(lang, accept);
+			const res = await handle({ event: ev, resolve: resolve as never });
+			expect(await res.text()).toBe(`<html lang="${want}">`);
+			expect(ev.locals.locale).toBe(want);
+		}
+		sessions.delete(s.id);
+	});
+
+	it('answers a foreign Origin in the request language, with no cookie checks skipped', async () => {
+		const post = (accept: string) =>
+			({
+				url: new URL('http://localhost/usuarios'),
+				cookies: { get: () => undefined },
+				request: new Request('http://localhost/usuarios', { method: 'POST', headers: { origin: 'http://evil.example', 'accept-language': accept } }),
+				locals: {}
+			}) as unknown as RequestEvent;
+		const resolve = async () => new Response('page');
+		const en = await handle({ event: post('en'), resolve });
+		expect(en.status).toBe(403);
+		expect(await en.text()).toBe('Origin not allowed.\n');
+		const pt = await handle({ event: post('pt-BR'), resolve });
+		expect(await pt.text()).toBe('Origem não permitida.\n');
 	});
 });

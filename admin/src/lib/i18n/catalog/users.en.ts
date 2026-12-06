@@ -1,0 +1,176 @@
+import type { Catalog } from '../types.ts';
+import type { messages } from './users.ts';
+
+export default {
+	title: 'Users',
+	eyebrow: 'Accounts',
+	subtitle: 'Who can sign in to this server. Passwords and note contents never show up here.',
+	newUser: 'New user',
+	deleted: 'User "{name}" deleted.',
+	searchLabel: 'Search users',
+	searchPlaceholder: 'Search by username or display name',
+	filterBy: 'Filter by state',
+	filters: {
+		all: 'All',
+		active: 'Active',
+		locked: 'Locked',
+		disabled: 'Disabled'
+	},
+	empty: {
+		filteredTitle: 'Nobody matches this filter',
+		noneTitle: 'No users yet',
+		filteredDesc: 'Change the search or the state filter.',
+		noneDesc: 'Create the first user so someone can start using lumi.',
+		clear: 'Clear filters'
+	},
+	cols: {
+		user: 'User',
+		state: 'State',
+		lastSeen: 'Last seen',
+		sessions: 'Sessions',
+		vaults: 'Books',
+		failures: 'Failures',
+		since: 'Since'
+	},
+	serverAdmin: 'server admin',
+	ownerOf: '{n} as owner',
+	pagerLabel: 'User pages',
+	create: {
+		title: 'New user',
+		confirm: 'Create user',
+		username: 'Username',
+		usernameHint: '3 to 32 of a-z, 0-9, _ and -; no _ or - at the ends.',
+		display: 'Display name',
+		optional: '(optional)',
+		note: 'No consent is recorded on the person\'s behalf: they accept the terms when they sign in.',
+		doneTitle: 'User created',
+		doneGenerated: 'The account {name} can now sign in with this temporary password:',
+		doneOwn: 'The account {name} can now sign in with the password you set.',
+		message: 'User "{name}" created.'
+	},
+	detail: {
+		crumbs: 'Breadcrumb',
+		pageTitle: '{name} · Users',
+		createdOn: 'account created on {date}',
+		notFound: 'User not found: it may already have been deleted.',
+		resetPassword: 'Reset password',
+		unlock: 'Unlock',
+		removeAdmin: 'Remove server admin',
+		makeAdmin: 'Make server admin',
+		endSessions: 'End sessions',
+		enable: 'Re-enable',
+		disable: 'Disable',
+		delete: {
+			title: 'Delete {name}?',
+			confirm: 'Delete forever',
+			typeLabel: 'To confirm, type the username',
+			typeError: 'Type the username exactly to confirm.',
+			body: 'Permanent erasure (LGPD): the account, sessions and book memberships disappear, and their audit rows are anonymised. This cannot be undone.',
+			ownsHead: '{name} owns {vaults}',
+			ownsTail: ', which will be deleted along with all notes, members and federation links:',
+			vaults: {
+				one: '{n} book',
+				other: '{n} books'
+			},
+			ackOne: 'I understand that this book will be deleted too.',
+			ackMany: 'I understand that these books will be deleted too.',
+			message: 'User "{name}" deleted.',
+			refused: '"{name}" owns {vaults}. To delete, confirm that the books will be deleted too.'
+		},
+		disabledBanner: 'Account disabled {since}: it cannot sign in and no session is valid.',
+		disabledSince: 'since {date}',
+		lockedBanner: 'Locked until {until} after {failures} in a row. Unlock it if it was the person themselves.',
+		wrongPasswords: {
+			one: '{n} wrong password',
+			other: '{n} wrong passwords'
+		},
+		facts: {
+			lastSeen: 'Last seen',
+			lastLogin: 'Last sign-in',
+			sessions: 'Active sessions',
+			vaults: 'Books',
+			ownerOf: 'owner of {n}',
+			failures: 'Failures in a row',
+			serverAdmin: 'Server admin',
+			yes: 'yes',
+			no: 'no'
+		},
+		sessions: {
+			title: 'Sessions',
+			openIn: 'Open in Sessions',
+			emptyTitle: 'No active sessions',
+			emptyDesc: 'The person is not signed in on any device.',
+			session: 'Session',
+			lastUsed: 'Last used',
+			expires: 'Expires',
+			actions: 'Actions',
+			since: 'since {date}',
+			end: 'End',
+			more: 'Showing the 200 most recent.'
+		},
+		vaults: {
+			title: 'Books',
+			emptyTitle: 'No books',
+			emptyDesc: 'Neither owner nor member of any book.',
+			vault: 'Book',
+			role: 'Role',
+			notes: 'Notes',
+			crdt: 'CRDT',
+			owner: 'owner',
+			member: 'member'
+		},
+		activity: {
+			title: 'Activity',
+			openIn: 'Audit log of this account',
+			unavailable: 'Audit log unavailable right now.',
+			empty: 'Nothing recorded for this account.'
+		},
+		password: {
+			title: 'Reset the password of {name}',
+			confirm: 'Reset password',
+			body: 'Clears the failures and the lock and ends all of the user\'s sessions.',
+			doneTitle: 'New password for {name}',
+			doneBody: 'Password reset. All sessions were ended; pass this temporary password on to the person:',
+			message: 'Password reset. Lock cleared and the user\'s sessions ended.'
+		},
+		logout: {
+			title: 'End the sessions of {name}?',
+			confirm: 'End all',
+			body: '{sessions}: each device must sign in again. The password does not change.',
+			sessions: {
+				one: '{n} active session is ended',
+				other: '{n} active sessions are ended'
+			},
+			message: {
+				one: '{n} session ended.',
+				other: '{n} sessions ended.'
+			}
+		},
+		admin: {
+			removeTitle: 'Remove {name} from the server administrators?',
+			makeTitle: 'Make {name} a server administrator?',
+			removeConfirm: 'Remove admin',
+			makeConfirm: 'Make admin',
+			removeBody: 'The account can no longer sign in to this panel with its password and its sessions here are ended. The server refuses if this is the last active administrator.',
+			makeBody: 'The account will sign in to this panel with username and password, with full access to server administration: users, books, tokens and audit.',
+			madeMessage: 'The account is now a server administrator and can sign in to the panel with its password.',
+			removedMessage: 'The account is no longer a server administrator; its panel sessions were ended.',
+			invalidValue: 'Invalid value.'
+		},
+		disableDialog: {
+			title: 'Disable {name}?',
+			confirm: 'Disable',
+			body: 'The user can no longer sign in and all their sessions are ended. You can re-enable later.',
+			message: 'User disabled. Their sessions were ended.'
+		},
+		enabledMessage: 'User re-enabled.',
+		unlockedMessage: 'User unlocked: failed sign-ins cleared.',
+		revoke: {
+			title: 'End session {label}?',
+			confirm: 'End session',
+			body: 'The device of this session must sign in again.',
+			invalid: 'Invalid session.',
+			message: 'Session ended.'
+		}
+	}
+} satisfies Catalog<typeof messages>;

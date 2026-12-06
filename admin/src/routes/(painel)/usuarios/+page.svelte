@@ -8,11 +8,16 @@
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
-	import { formatDate, formatDateTime, formatInt, formatRelative } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { parts } from '#lib/i18n/slots.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import { passwordReady, usernameProblem } from '#lib/rules.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const i = i18n();
+	const t = $derived(i.t.users);
+	const f = $derived(i.f);
 
 	let creating = $state(false);
 	let username = $state('');
@@ -23,7 +28,7 @@
 	let result = $state<{ id: string; username: string; generated: string | null } | null>(null);
 	let resultOpen = $state(false);
 
-	const nameProblem = $derived(username ? usernameProblem(username) : null);
+	const nameProblem = $derived(username ? usernameProblem(username, i.t) : null);
 	const ready = $derived(!!username && !nameProblem && passwordReady(mode, password, repeat));
 
 	$effect(() => {
@@ -37,10 +42,10 @@
 	});
 
 	const filters = [
-		{ value: null, label: 'Todos' },
-		{ value: 'active', label: 'Ativos' },
-		{ value: 'locked', label: 'Bloqueados' },
-		{ value: 'disabled', label: 'Desativados' }
+		{ value: null, key: 'all' },
+		{ value: 'active', key: 'active' },
+		{ value: 'locked', key: 'locked' },
+		{ value: 'disabled', key: 'disabled' }
 	] as const;
 
 	function stateHref(value: string | null): string {
@@ -55,54 +60,54 @@
 </script>
 
 <svelte:head>
-	<title>Usuários · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow="Contas" title="Usuários" subtitle="Quem pode entrar neste servidor. Senhas e o conteúdo das notas nunca aparecem aqui.">
+<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		<button class="btn primary" type="button" onclick={() => (creating = true)}>
-			<Icon name="plus" size={16} /> Novo usuário
+			<Icon name="plus" size={16} /> {t.newUser}
 		</button>
 	{/snippet}
 </PageHeader>
 
 {#if data.deleted}
-	<div class="banner ok" role="status"><Icon name="check" /><p>Usuário “{data.deleted}” apagado.</p></div>
+	<div class="banner ok" role="status"><Icon name="check" /><p>{fmt(t.deleted, { name: data.deleted })}</p></div>
 {/if}
 
 <div class="toolbar">
 	<form method="GET" class="search grow" role="search">
 		{#if data.state}<input type="hidden" name="estado" value={data.state} />{/if}
-		<label class="sr-only" for="busca">Buscar usuários</label>
+		<label class="sr-only" for="busca">{t.searchLabel}</label>
 		<span class="search-icon"><Icon name="search" size={16} /></span>
-		<input id="busca" name="busca" type="search" placeholder="Buscar por nome de usuário ou de exibição" value={data.q}
+		<input id="busca" name="busca" type="search" placeholder={t.searchPlaceholder} value={data.q}
 			maxlength="64" autocomplete="off" spellcheck="false" />
 	</form>
-	<nav class="segmented" aria-label="Filtrar por estado">
-		{#each filters as f (f.label)}
-			<a href={stateHref(f.value)} aria-current={data.state === f.value ? 'true' : undefined}>{f.label}</a>
+	<nav class="segmented" aria-label={t.filterBy}>
+		{#each filters as flt (flt.key)}
+			<a href={stateHref(flt.value)} aria-current={data.state === flt.value ? 'true' : undefined}>{t.filters[flt.key]}</a>
 		{/each}
 	</nav>
 </div>
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="users" title={filtered ? 'Ninguém com esse filtro' : 'Nenhum usuário ainda'}
-			description={filtered ? 'Mude a busca ou o filtro de estado.' : 'Crie o primeiro usuário para alguém começar a usar o lumi.'}>
-			{#if filtered}<a class="btn small" href="/usuarios">Limpar filtros</a>{/if}
+		<EmptyState icon="users" title={filtered ? t.empty.filteredTitle : t.empty.noneTitle}
+			description={filtered ? t.empty.filteredDesc : t.empty.noneDesc}>
+			{#if filtered}<a class="btn small" href="/usuarios">{t.empty.clear}</a>{/if}
 		</EmptyState>
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Usuário</th>
-						<th scope="col">Estado</th>
-						<th scope="col">Último acesso</th>
-						<th scope="col" class="num">Sessões</th>
-						<th scope="col" class="num">Cofres</th>
-						<th scope="col" class="num">Falhas</th>
-						<th scope="col">Desde</th>
+						<th scope="col">{t.cols.user}</th>
+						<th scope="col">{t.cols.state}</th>
+						<th scope="col">{t.cols.lastSeen}</th>
+						<th scope="col" class="num">{t.cols.sessions}</th>
+						<th scope="col" class="num">{t.cols.vaults}</th>
+						<th scope="col" class="num">{t.cols.failures}</th>
+						<th scope="col">{t.cols.since}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -114,19 +119,19 @@
 									<span>{u.username}{#if u.displayName}<span class="sub">{u.displayName}</span>{/if}</span>
 								</a>
 							</td>
-							<td data-label="Estado">
+							<td data-label={t.cols.state}>
 								<StatePill state={u.state} />
-								{#if u.serverAdmin}<StatePill state="admin" label="admin do servidor" />{/if}
+								{#if u.serverAdmin}<StatePill state="admin" label={t.serverAdmin} />{/if}
 							</td>
-							<td data-label="Último acesso" title={formatDateTime(u.lastSeenAt ?? u.lastLoginAt)}>
-								{u.lastSeenAt || u.lastLoginAt ? formatRelative(u.lastSeenAt ?? u.lastLoginAt) : 'nunca'}
+							<td data-label={t.cols.lastSeen} title={f.formatDateTime(u.lastSeenAt ?? u.lastLoginAt)}>
+								{u.lastSeenAt || u.lastLoginAt ? f.formatRelative(u.lastSeenAt ?? u.lastLoginAt) : i.t.common.time.never}
 							</td>
-							<td data-label="Sessões" class="num">{formatInt(u.sessions)}</td>
-							<td data-label="Cofres" class="num" title="{formatInt(u.ownedVaults)} como dono">
-								{formatInt(u.vaults)}{#if u.ownedVaults}<span class="muted"> ({formatInt(u.ownedVaults)})</span>{/if}
+							<td data-label={t.cols.sessions} class="num">{f.formatInt(u.sessions)}</td>
+							<td data-label={t.cols.vaults} class="num" title={fmt(t.ownerOf, { n: f.formatInt(u.ownedVaults) })}>
+								{f.formatInt(u.vaults)}{#if u.ownedVaults}<span class="muted"> ({f.formatInt(u.ownedVaults)})</span>{/if}
 							</td>
-							<td data-label="Falhas" class="num" class:warn={u.failedLogins > 0}>{formatInt(u.failedLogins)}</td>
-							<td data-label="Desde" class="muted">{formatDate(u.createdAt)}</td>
+							<td data-label={t.cols.failures} class="num" class:warn={u.failedLogins > 0}>{f.formatInt(u.failedLogins)}</td>
+							<td data-label={t.cols.since} class="muted">{f.formatDate(u.createdAt)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -134,9 +139,9 @@
 		</div>
 	{/if}
 </div>
-<Pager next={data.next} label="Páginas de usuários" />
+<Pager next={data.next} label={t.pagerLabel} />
 
-<ConfirmDialog bind:open={creating} title="Novo usuário" action="?/create" confirmLabel="Criar usuário" {ready} quiet
+<ConfirmDialog bind:open={creating} title={t.create.title} action="?/create" confirmLabel={t.create.confirm} {ready} quiet
 	onsuccess={(d) => {
 		const c = d?.created as { id: string; username: string } | undefined;
 		if (c) {
@@ -145,24 +150,24 @@
 		}
 	}}>
 	<div class="field">
-		<label for="nu-username">Nome de usuário</label>
+		<label for="nu-username">{t.create.username}</label>
 		<input id="nu-username" name="username" type="text" required minlength="3" maxlength="32" bind:value={username}
 			autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="nu-username-hint"
 			aria-invalid={nameProblem ? 'true' : undefined} />
-		<span class="hint" id="nu-username-hint">{nameProblem ?? '3 a 32 de a-z, 0-9, _ e -; sem _ ou - nas pontas.'}</span>
+		<span class="hint" id="nu-username-hint">{nameProblem ?? t.create.usernameHint}</span>
 	</div>
 	<div class="field">
-		<label for="nu-display">Nome de exibição <span class="muted">(opcional)</span></label>
+		<label for="nu-display">{t.create.display} <span class="muted">{t.create.optional}</span></label>
 		<input id="nu-display" name="display_name" type="text" maxlength="80" autocomplete="off" bind:value={displayName} />
 	</div>
 	<PasswordChoice bind:mode bind:password bind:repeat />
-	<p class="hint">Nenhum consentimento é registrado em nome da pessoa: ela aceita os termos ao entrar.</p>
+	<p class="hint">{t.create.note}</p>
 </ConfirmDialog>
 
-<SecretDialog bind:open={resultOpen} title="Usuário criado" secret={result?.generated ?? null}>
+<SecretDialog bind:open={resultOpen} title={t.create.doneTitle} secret={result?.generated ?? null}>
 	{#if result}
 		<p>
-			A conta <a href="/usuarios/{result.id}"><strong>{result.username}</strong></a> já pode entrar{result.generated ? ' com esta senha temporária:' : ' com a senha que você definiu.'}
+			{#each parts(result.generated ? t.create.doneGenerated : t.create.doneOwn) as part, k (k)}{#if 'text' in part}{part.text}{:else}<a href="/usuarios/{result.id}"><strong>{result.username}</strong></a>{/if}{/each}
 		</p>
 	{/if}
 </SecretDialog>

@@ -1,3 +1,4 @@
+import { pt } from '#lib/i18n/index.ts';
 import { sessions, type PanelSession } from '#lib/server/sessions.ts';
 import { TOKEN, TOKEN_ID } from './fake-api.ts';
 
@@ -41,7 +42,7 @@ export function actionEvent(opts: {
 		url: new URL(`https://lumi-admin.tail1234.ts.net${opts.path}`),
 		params: opts.params ?? {},
 		request: new Request(`https://lumi-admin.tail1234.ts.net${opts.path}`, { method: 'POST', body }),
-		locals: { session: opts.session === undefined ? liveSession() : opts.session },
+		locals: { session: opts.session === undefined ? liveSession() : opts.session, locale: 'pt-BR' as const, t: pt },
 		cookies: cookies(),
 		depends: () => {},
 		getClientAddress: () => opts.ip ?? '100.64.0.7'

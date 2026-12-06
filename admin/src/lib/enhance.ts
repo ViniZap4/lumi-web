@@ -1,4 +1,5 @@
 import type { SubmitFunction } from '$app/forms';
+import { i18n } from './i18n/use.ts';
 import { toast } from './toast.svelte.ts';
 
 type Result = { ok?: boolean; message?: string } | undefined;
@@ -12,8 +13,9 @@ interface Options {
 	quiet?: boolean;
 }
 
-/** `use:enhance` that toasts the action's Portuguese message and reports a pending flag. */
+/** `use:enhance` that toasts the action's message (already in the request's language) and reports a pending flag. */
 export function withToast(options: Options = {}): SubmitFunction {
+	const i = i18n();
 	return () => {
 		options.pending?.(true);
 		return async ({ result, update }) => {
@@ -25,12 +27,12 @@ export function withToast(options: Options = {}): SubmitFunction {
 				await update({ reset: options.reset ?? true });
 			} else if (result.type === 'failure') {
 				const data = result.data as Record<string, unknown> | undefined;
-				const message = typeof data?.message === 'string' ? data.message : 'Não deu certo. Tente de novo.';
+				const message = typeof data?.message === 'string' ? data.message : i.t.common.feedback.failed;
 				toast(message, 'alert');
 				options.failure?.(message, data);
 				await update({ reset: false });
 			} else if (result.type === 'error') {
-				const message = result.error?.message || 'O painel teve um erro.';
+				const message = result.error?.message || i.t.common.feedback.panelError;
 				toast(message, 'alert');
 				options.failure?.(message, undefined);
 			} else {

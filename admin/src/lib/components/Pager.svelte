@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { i18n } from '#lib/i18n/use.ts';
 
 	type Props = {
 		next: string | null;
@@ -10,6 +11,7 @@
 
 	let { next, param = 'apos', label }: Props = $props();
 
+	const i = i18n();
 	const paged = $derived(page.url.searchParams.has(param));
 
 	function href(cursor: string | null): string {
@@ -24,10 +26,10 @@
 {#if paged || next !== null}
 	<nav class="pager" aria-label={label}>
 		{#if paged}
-			<a class="btn ghost" href={href(null)}>← Primeira página</a>
+			<a class="btn ghost" href={href(null)}>{i.t.components.pager.first}</a>
 		{/if}
 		{#if next !== null}
-			<a class="btn next" href={href(next)}>Próxima página →</a>
+			<a class="btn next" href={href(next)}>{i.t.components.pager.next}</a>
 		{/if}
 	</nav>
 {/if}

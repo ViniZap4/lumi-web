@@ -1,11 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { i18n } from '#lib/i18n/use.ts';
 	import { toast } from '../toast.svelte.ts';
 
 	type Props = { open?: boolean; title: string; secret: string | null; children?: Snippet };
 	let { open = $bindable(false), title, secret, children }: Props = $props();
 
+	const i = i18n();
 	const uid = $props.id();
 	let dialog: HTMLDialogElement | undefined = $state();
 
@@ -19,9 +21,9 @@
 		if (!secret) return;
 		try {
 			await navigator.clipboard.writeText(secret);
-			toast('Copiado.', 'ok');
+			toast(i.t.common.action.copied, 'ok');
 		} catch {
-			toast('Não deu para copiar: selecione e copie à mão.', 'warn');
+			toast(i.t.common.action.copyFailed, 'warn');
 		}
 	}
 </script>
@@ -33,12 +35,12 @@
 	{#if secret}
 		<div class="secret">
 			<code class="value">{secret}</code>
-			<button class="btn small" type="button" onclick={copy}><Icon name="copy" size={15} /> Copiar</button>
+			<button class="btn small" type="button" onclick={copy}><Icon name="copy" size={15} /> {i.t.common.action.copy}</button>
 		</div>
-		<p class="hint">Aparece só agora: o painel não guarda essa senha. Peça para a pessoa trocá-la depois de entrar.</p>
+		<p class="hint">{i.t.components.secret.hint}</p>
 	{/if}
 	<div class="footer">
-		<button class="btn primary" type="button" onclick={() => (open = false)}>Pronto</button>
+		<button class="btn primary" type="button" onclick={() => (open = false)}>{i.t.common.action.done}</button>
 	</div>
 </dialog>
 

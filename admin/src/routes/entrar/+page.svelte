@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { parts } from '#lib/i18n/slots.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	const i = i18n();
+	const t = $derived(i.t.login);
 	let pending = $state(false);
 	// The tab is a link (?aba=), so it works without JavaScript; a failed login comes back on its own tab.
 	const tab = $derived(form?.tab ?? data.tab);
@@ -19,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>Entrar · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
 <main class="login">
@@ -27,20 +31,20 @@
 		<span class="logo" aria-hidden="true">◆</span>
 		<div>
 			<h1>lumi</h1>
-			<p class="muted">Administração do servidor</p>
+			<p class="muted">{t.subtitle}</p>
 		</div>
 	</div>
 	{#if data.reason}
 		<p class="banner info" role="status">{data.reason}</p>
 	{/if}
-	<nav class="tabs" aria-label="Forma de entrar">
-		<a href="?aba=usuario" aria-current={tab === 'usuario' ? 'page' : undefined} data-sveltekit-replacestate>Usuário</a>
-		<a href="?aba=token" aria-current={tab === 'token' ? 'page' : undefined} data-sveltekit-replacestate>Token</a>
+	<nav class="tabs" aria-label={t.method}>
+		<a href="?aba=usuario" aria-current={tab === 'usuario' ? 'page' : undefined} data-sveltekit-replacestate>{t.tabUser}</a>
+		<a href="?aba=token" aria-current={tab === 'token' ? 'page' : undefined} data-sveltekit-replacestate>{t.tabToken}</a>
 	</nav>
 	{#if tab === 'usuario'}
 		<form method="POST" action="?/usuario" class="card" use:enhance={submit}>
 			<div class="field">
-				<label for="username">Usuário</label>
+				<label for="username">{t.user}</label>
 				<input
 					id="username"
 					name="username"
@@ -55,7 +59,7 @@
 				/>
 			</div>
 			<div class="field">
-				<label for="password">Senha</label>
+				<label for="password">{t.password}</label>
 				<input
 					id="password"
 					name="password"
@@ -67,30 +71,28 @@
 					aria-invalid={userError ? 'true' : undefined}
 				/>
 				<span class="hint" id="password-hint">
-					Sua conta do lumi, se ela for administradora do servidor. A sessão dura até 12 horas e “Sair” a
-					encerra no servidor.
+					{t.passwordHint}
 				</span>
 			</div>
 			{#if userError}
 				<p class="error" id="login-error" role="alert">{userError}</p>
 			{/if}
 			<button class="btn primary wide" type="submit" disabled={pending} aria-busy={pending}>
-				{pending ? 'Conferindo…' : 'Entrar'}
+				{pending ? t.checking : t.submit}
 			</button>
 		</form>
 		<details class="card">
-			<summary>Minha conta não entra</summary>
-			<p>Só contas marcadas como administradoras do servidor entram aqui. No servidor (ZimaOS), na pasta do deploy:</p>
-			<pre class="cmd">docker compose -p lumi-prod exec server /lumi-server admin grant &lt;usuário&gt;</pre>
+			<summary>{t.noEntry}</summary>
+			<p>{t.noEntryBody}</p>
+			<pre class="cmd">{t.grantCmd}</pre>
 			<p class="hint">
-				O admin criado no primeiro boot (<code>LUMI_ADMIN_USERNAME</code>) já é administrador. Depois de 10 senhas
-				erradas a conta fica bloqueada por um tempo; <code>user unlock &lt;usuário&gt;</code> libera.
+				{#each parts(t.noEntryHint) as part, k (k)}{#if 'text' in part}{part.text}{:else if part.slot === 'env'}<code>LUMI_ADMIN_USERNAME</code>{:else}<code>{t.unlockCmd}</code>{/if}{/each}
 			</p>
 		</details>
 	{:else}
 		<form method="POST" action="?/token" class="card" use:enhance={submit}>
 			<div class="field">
-				<label for="token">Token de administração</label>
+				<label for="token">{t.tokenLabel}</label>
 				<input
 					id="token"
 					name="token"
@@ -104,24 +106,22 @@
 					aria-invalid={tokenError ? 'true' : undefined}
 				/>
 				<span class="hint" id="token-hint">
-					Criado só no terminal do servidor. O painel guarda o token na memória do servidor dele, nunca no
-					navegador; a sessão dura até 12 horas.
+					{t.tokenHint}
 				</span>
 			</div>
 			{#if tokenError}
 				<p class="error" id="token-error" role="alert">{tokenError}</p>
 			{/if}
 			<button class="btn primary wide" type="submit" disabled={pending} aria-busy={pending}>
-				{pending ? 'Conferindo…' : 'Entrar'}
+				{pending ? t.checking : t.submit}
 			</button>
 		</form>
 		<details class="card">
-			<summary>Como conseguir um token</summary>
-			<p>No servidor (ZimaOS), na pasta do deploy:</p>
-			<pre class="cmd">docker compose -p lumi-prod exec server /lumi-server token create painel</pre>
+			<summary>{t.howToken}</summary>
+			<p>{t.howTokenBody}</p>
+			<pre class="cmd">{t.createCmd}</pre>
 			<p class="hint">
-				O token aparece uma única vez. Padrão de 30 dias (<code>--ttl 7d</code> para menos). Liste e revogue com
-				<code>token list</code> e <code>token revoke &lt;id&gt;</code>.
+				{#each parts(t.howTokenHint) as part, k (k)}{#if 'text' in part}{part.text}{:else if part.slot === 'ttl'}<code>--ttl 7d</code>{:else if part.slot === 'list'}<code>{t.listCmd}</code>{:else}<code>{t.revokeCmd}</code>{/if}{/each}
 			</p>
 		</details>
 	{/if}

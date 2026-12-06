@@ -3,33 +3,35 @@
  * call so the common mistakes get a clear message. The server stays the authority and checks again.
  */
 
+import { type Bundle, pt } from './i18n/index.ts';
+
 export function normalizeUsername(raw: string): string {
 	return raw.trim().toLowerCase();
 }
 
-/** Null when it fits, else the reason in Portuguese. */
-export function usernameProblem(raw: string): string | null {
+/** Null when it fits, else the reason (pt-BR unless a bundle is given). */
+export function usernameProblem(raw: string, t: Bundle = pt): string | null {
 	const u = normalizeUsername(raw);
-	if (u.length < 3 || u.length > 32) return 'O nome de usuário precisa ter de 3 a 32 caracteres.';
-	if (!/^[a-z0-9_-]+$/.test(u)) return 'Use só letras minúsculas, números, _ e -.';
-	if (/^[-_]|[-_]$/.test(u)) return 'O nome não pode começar nem terminar com _ ou -.';
+	if (u.length < 3 || u.length > 32) return t.errors.rules.usernameLength;
+	if (!/^[a-z0-9_-]+$/.test(u)) return t.errors.rules.usernameChars;
+	if (/^[-_]|[-_]$/.test(u)) return t.errors.rules.usernameEdges;
 	return null;
 }
 
-export function passwordProblem(password: string): string | null {
+export function passwordProblem(password: string, t: Bundle = pt): string | null {
 	const bytes = new TextEncoder().encode(password).length;
-	if (bytes > 72) return 'A senha passa de 72 bytes.';
+	if (bytes > 72) return t.errors.rules.passwordBytes;
 	const chars = [...password];
-	if (chars.length < 8) return 'A senha precisa ter pelo menos 8 caracteres.';
-	if (chars.every((c) => /\p{Nd}/u.test(c))) return 'A senha não pode ter só dígitos.';
+	if (chars.length < 8) return t.errors.rules.passwordShort;
+	if (chars.every((c) => /\p{Nd}/u.test(c))) return t.errors.rules.passwordDigits;
 	if (chars.every((c) => /\p{L}/u.test(c)) && chars.length < 10) {
-		return 'Uma senha só com letras precisa de pelo menos 10 caracteres.';
+		return t.errors.rules.passwordLetters;
 	}
 	return null;
 }
 
-export function displayNameProblem(name: string): string | null {
-	return [...name].length > 80 ? 'O nome de exibição tem no máximo 80 caracteres.' : null;
+export function displayNameProblem(name: string, t: Bundle = pt): string | null {
+	return [...name].length > 80 ? t.errors.rules.displayName : null;
 }
 
 /**

@@ -1,27 +1,31 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
-	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { navigating as pending, page } from '$app/state';
+	import Icon from '#lib/components/Icon.svelte';
+	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { daysUntil } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { LANGUAGE_PREFS, type LanguagePref } from '#lib/i18n/locale.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import { GoShortcut, SECTIONS, isCurrent, isTyping } from '#lib/nav.ts';
-	import type { ThemeChoice } from '#lib/theme.ts';
+	import { THEMES, type ThemeChoice } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	const i = i18n();
+	const t = $derived(i.t);
+	const c = $derived(i.t.common);
+	const f = $derived(i.f);
 
 	const go = new GoShortcut();
 	const days = $derived(data.token ? daysUntil(new Date(data.token.expiresAt).toISOString()) : 0);
 	let drawer: HTMLDialogElement | undefined = $state();
 	// svelte-ignore state_referenced_locally
 	let theme = $state<ThemeChoice>(data.theme);
-
-	const themes: { value: ThemeChoice; label: string; icon: IconName }[] = [
-		{ value: 'auto', label: 'Seguir o sistema', icon: 'monitor' },
-		{ value: 'light', label: 'Claro', icon: 'sun' },
-		{ value: 'dark', label: 'Escuro', icon: 'moon' }
-	];
+	const themeLabel = (v: ThemeChoice) => (v === 'auto' || v === 'light' || v === 'dark' ? c.theme[v] : v);
+	const langLabel = (v: LanguagePref) => (v === 'pt-BR' ? c.language.ptBR : v === 'en' ? c.language.en : c.language.auto);
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.defaultPrevented || isTyping(e.target)) return;
@@ -37,20 +41,20 @@
 
 <svelte:window {onkeydown} />
 
-<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<a class="skip" href="#conteudo">{c.a11y.skip}</a>
 
 {#snippet brand()}
 	<a class="brand" href="/">
 		<span class="logo" aria-hidden="true">◆</span>
-		<span class="brand-text"><strong>lumi</strong><small>administração</small></span>
+		<span class="brand-text"><strong>{c.brand.name}</strong><small>{c.brand.tagline}</small></span>
 	</a>
 {/snippet}
 
 {#snippet sidebar()}
-	<nav aria-label="Seções" class="nav">
+	<nav aria-label={c.a11y.sections} class="nav">
 		{#each SECTIONS as section, i (i)}
 			<div class="section">
-				{#if section.title}<p class="section-title">{section.title}</p>{/if}
+				{#if section.id}<p class="section-title">{t.nav.sections[section.id]}</p>{/if}
 				<ul>
 					{#each section.items as item (item.href)}
 						<li>
@@ -60,7 +64,7 @@
 								aria-keyshortcuts="g {item.key}"
 							>
 								<Icon name={item.icon} size={18} />
-								<span class="label">{item.label}</span>
+								<span class="label">{t.nav.items[item.id]}</span>
 								<kbd aria-hidden="true">g {item.key}</kbd>
 							</a>
 						</li>
@@ -73,12 +77,11 @@
 		<form
 			method="POST"
 			action="/tema"
-			class="themes"
-			aria-label="Tema"
+			class="pick"
 			use:enhance={({ formData }) => {
 				const chosen = formData.get('tema');
-				if (chosen === 'auto' || chosen === 'light' || chosen === 'dark') {
-					theme = chosen;
+				if (typeof chosen === 'string' && (THEMES as readonly string[]).includes(chosen)) {
+					theme = chosen as ThemeChoice;
 					document.documentElement.dataset.theme = chosen;
 				}
 				// The cookie is set; staying on the page is the point.
@@ -86,12 +89,23 @@
 			}}
 		>
 			<input type="hidden" name="voltar" value={page.url.pathname} />
-			{#each themes as t (t.value)}
-				<button type="submit" name="tema" value={t.value} aria-pressed={theme === t.value} title={t.label}>
-					<Icon name={t.icon} size={16} />
-					<span class="sr-only">{t.label}</span>
-				</button>
-			{/each}
+			<label class="sr-only" for="theme-pick">{c.theme.title}</label>
+			<select id="theme-pick" name="tema" value={theme} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+				{#each THEMES as v (v)}
+					<option value={v} selected={theme === v}>{themeLabel(v)}</option>
+				{/each}
+			</select>
+			<button class="sr-only" type="submit">{c.theme.title}</button>
+		</form>
+		<form method="POST" action="/idioma" class="pick" use:enhance={() => async ({ update }) => update({ reset: false })}>
+			<input type="hidden" name="voltar" value={page.url.pathname} />
+			<label class="sr-only" for="lang-pick">{c.language.title}</label>
+			<select id="lang-pick" name="idioma" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+				{#each LANGUAGE_PREFS as v (v)}
+					<option value={v} selected={data.langPref === v}>{langLabel(v)}</option>
+				{/each}
+			</select>
+			<button class="sr-only" type="submit">{c.language.title}</button>
 		</form>
 		{#if data.token}
 			<div class="account">
@@ -99,16 +113,16 @@
 				<span class="meta">
 					{#if data.token.kind === 'session' && data.token.username}
 						<strong title={data.token.username}>{data.token.username}</strong>
-						<small>sessão · até {new Date(data.token.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>
+						<small>{fmt(c.time.sessionUntil, { time: f.formatShortClock(data.token.expiresAt) })}</small>
 					{:else}
 						<strong title={data.token.name}>{data.token.name}</strong>
-						<small class:warn={days < 7}>token · expira em {days} {days === 1 ? 'dia' : 'dias'}</small>
+						<small class:warn={days < 7}>{fmt(c.time.tokenExpires, { days: f.plural(c.time.days, days) })}</small>
 					{/if}
 				</span>
 				<form method="POST" action="/sair" use:enhance>
-					<button class="logout" type="submit" title="Sair do painel">
+					<button class="logout" type="submit" title={c.action.logoutTitle}>
 						<Icon name="logout" size={17} />
-						<span class="sr-only">Sair</span>
+						<span class="sr-only">{c.action.logout}</span>
 					</button>
 				</form>
 			</div>
@@ -126,23 +140,27 @@
 		{@render brand()}
 		<button class="btn ghost" type="button" aria-haspopup="dialog" onclick={() => drawer?.showModal()}>
 			<Icon name="menu" size={20} />
-			<span class="sr-only">Abrir menu</span>
+			<span class="sr-only">{c.a11y.openMenu}</span>
 		</button>
 	</header>
 
 	<main id="conteudo" tabindex="-1">
-		{#key page.url.pathname}
-			<div class="enter">{@render children()}</div>
-		{/key}
+		{#if pending.to}
+			<LoadingState />
+		{:else}
+			{#key page.url.pathname}
+				<div class="enter">{@render children()}</div>
+			{/key}
+		{/if}
 	</main>
 </div>
 
-<dialog bind:this={drawer} class="drawer" aria-label="Menu">
+<dialog bind:this={drawer} class="drawer" aria-label={c.a11y.menu}>
 	<div class="drawer-head">
 		{@render brand()}
 		<button class="btn ghost" type="button" onclick={() => drawer?.close()}>
 			<Icon name="x" size={20} />
-			<span class="sr-only">Fechar menu</span>
+			<span class="sr-only">{c.a11y.closeMenu}</span>
 		</button>
 	</div>
 	{@render sidebar()}
@@ -273,32 +291,20 @@
 		flex-direction: column;
 		gap: 0.6rem;
 	}
-	.themes {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 2px;
-		padding: 3px;
+	.pick select {
+		width: 100%;
+		min-height: 32px;
+		padding: 0 0.5rem;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-background);
-	}
-	.themes button {
-		display: grid;
-		place-items: center;
-		height: 28px;
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-text-dim);
+		color: var(--color-text);
+		font: inherit;
 		cursor: pointer;
 	}
-	.themes button:hover {
-		color: var(--color-text);
-	}
-	.themes button[aria-pressed='true'] {
-		background: var(--color-surface-2);
-		color: var(--color-primary);
-		box-shadow: var(--shadow-1);
+	.pick select:focus-visible {
+		outline: none;
+		box-shadow: var(--focus-ring);
 	}
 	.account {
 		display: flex;

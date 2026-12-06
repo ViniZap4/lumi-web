@@ -1,57 +1,11 @@
 import { type AuditEntry, isAuditAction, isUUID } from './admin.ts';
+import { fmt } from './i18n/format.ts';
+import { type Bundle, pt } from './i18n/index.ts';
 
-/** Portuguese labels for the actions lumi-server writes (domain.Action*, admin.Action*). Unknown ones show raw. */
-const LABELS: Record<string, string> = {
-	'admin.token.create': 'Token de admin criado (terminal)',
-	'admin.token.revoke': 'Token de admin revogado',
-	'admin.user.create': 'Usuário criado pelo admin',
-	'admin.user.password': 'Senha redefinida pelo admin',
-	'admin.user.disable': 'Usuário desativado',
-	'admin.user.enable': 'Usuário reativado',
-	'admin.user.unlock': 'Usuário desbloqueado',
-	'admin.user.logout': 'Sessões do usuário encerradas pelo admin',
-	'admin.user.delete': 'Usuário apagado pelo admin',
-	'admin.session.revoke': 'Sessão encerrada pelo admin',
-	'admin.vault.delete': 'Cofre apagado pelo admin',
-	'admin.invite.revoke': 'Convite revogado pelo admin',
-	'admin.federation.revoke': 'Federação revogada pelo admin',
-	'auth.register': 'Cadastro',
-	'auth.login': 'Entrada',
-	'auth.login_failed': 'Falha de login',
-	'auth.logout': 'Saída',
-	'auth.password_change': 'Senha trocada pelo usuário',
-	'user.update': 'Perfil atualizado',
-	'user.delete': 'Conta apagada',
-	'user.export_request': 'Exportação de dados pedida',
-	'consent.accept': 'Termos aceitos',
-	'consent.update': 'Consentimento atualizado',
-	'vault.create': 'Cofre criado',
-	'vault.update': 'Cofre atualizado',
-	'vault.delete': 'Cofre apagado',
-	'vault.transfer': 'Cofre transferido',
-	'vault.export': 'Cofre exportado',
-	'vault.copy': 'Cofre copiado',
-	'vault.federate': 'Cofre federado',
-	'member.add': 'Membro adicionado',
-	'member.remove': 'Membro removido',
-	'member.role_change': 'Papel de membro trocado',
-	'member.invite': 'Membro convidado',
-	'role.create': 'Papel criado',
-	'role.update': 'Papel alterado',
-	'role.delete': 'Papel apagado',
-	'invite.create': 'Convite criado',
-	'invite.accept': 'Convite aceito',
-	'invite.revoke': 'Convite revogado',
-	'note.create': 'Nota criada',
-	'note.delete': 'Nota apagada',
-	'note.move': 'Nota movida',
-	'federation.invite': 'Convite de federação',
-	'federation.accept': 'Federação aceita',
-	'federation.revoke': 'Federação revogada'
-};
-
-export function actionLabel(action: string): string {
-	return LABELS[action] ?? action;
+/** The label of an action in the active language; actions without one show raw (they are identifiers, never translated). */
+export function actionLabel(action: string, t: Bundle = pt): string {
+	const labels: Record<string, string> = t.auditLabels.actions;
+	return labels[action] ?? action;
 }
 
 export type ActionTone = 'admin' | 'alert' | 'auth' | 'neutral';
@@ -65,21 +19,24 @@ export function actionTone(action: string): ActionTone {
 }
 
 /** The action filter of the audit page: groups (prefix.*) and the exact actions an operator looks for most. */
-export const ACTION_FILTERS: readonly { value: string; label: string }[] = [
-	{ value: '', label: 'Todas as ações' },
-	{ value: 'admin.*', label: 'Administração' },
-	{ value: 'auth.login_failed', label: 'Falhas de login' },
-	{ value: 'auth.login', label: 'Entradas' },
-	{ value: 'auth.*', label: 'Autenticação (tudo)' },
-	{ value: 'user.*', label: 'Contas' },
-	{ value: 'consent.*', label: 'Consentimentos' },
-	{ value: 'vault.*', label: 'Cofres' },
-	{ value: 'member.*', label: 'Membros' },
-	{ value: 'role.*', label: 'Papéis' },
-	{ value: 'invite.*', label: 'Convites' },
-	{ value: 'note.*', label: 'Notas' },
-	{ value: 'federation.*', label: 'Federação' }
-];
+export function actionFilters(t: Bundle = pt): readonly { value: string; label: string }[] {
+	const l = t.auditLabels.filters;
+	return [
+		{ value: '', label: l.all },
+		{ value: 'admin.*', label: l.admin },
+		{ value: 'auth.login_failed', label: l.loginFailed },
+		{ value: 'auth.login', label: l.login },
+		{ value: 'auth.*', label: l.auth },
+		{ value: 'user.*', label: l.user },
+		{ value: 'consent.*', label: l.consent },
+		{ value: 'vault.*', label: l.vault },
+		{ value: 'member.*', label: l.member },
+		{ value: 'role.*', label: l.role },
+		{ value: 'invite.*', label: l.invite },
+		{ value: 'note.*', label: l.note },
+		{ value: 'federation.*', label: l.federation }
+	];
+}
 
 function payloadOf(e: Pick<AuditEntry, 'payload'>): Record<string, unknown> {
 	return typeof e.payload === 'object' && e.payload !== null && !Array.isArray(e.payload)
@@ -88,10 +45,10 @@ function payloadOf(e: Pick<AuditEntry, 'payload'>): Record<string, unknown> {
 }
 
 /** Who did it: the admin token's name for admin.* rows, else the username the row carries (if any). */
-export function actorOf(e: Pick<AuditEntry, 'action' | 'payload'>): string {
+export function actorOf(e: Pick<AuditEntry, 'action' | 'payload'>, t: Bundle = pt): string {
 	const p = payloadOf(e);
 	if (e.action.startsWith('admin.')) {
-		return typeof p.token_name === 'string' ? `admin · ${p.token_name}` : 'admin';
+		return typeof p.token_name === 'string' ? fmt(t.auditLabels.actor.adminNamed, { name: p.token_name }) : t.auditLabels.actor.admin;
 	}
 	return '';
 }
@@ -202,13 +159,11 @@ export function filterQuery(f: AuditFilters): string {
 	return q.toString();
 }
 
-export const INVALID_LABELS: Record<string, string> = {
-	usuario: 'usuário',
-	cofre: 'cofre',
-	acao: 'ação',
-	de: 'data inicial',
-	ate: 'data final'
-};
+/** The name of a filter field in the active language ("user", "start date"...). */
+export function invalidLabel(field: string, t: Bundle = pt): string {
+	const labels: Record<string, string> = t.auditLabels.invalid;
+	return labels[field] ?? field;
+}
 
 // ---- CSV ---------------------------------------------------------------------------
 
@@ -224,12 +179,12 @@ export function csvCell(value: string | number | null | undefined): string {
 
 export const CSV_HEADER = ['id', 'created_at', 'action', 'label', 'user_id', 'vault_id', 'ip', 'user_agent', 'payload'];
 
-export function csvRow(e: AuditEntry): string {
+export function csvRow(e: AuditEntry, t: Bundle = pt): string {
 	return [
 		e.id,
 		e.createdAt,
 		e.action,
-		actionLabel(e.action),
+		actionLabel(e.action, t),
 		e.userId,
 		e.vaultId,
 		e.ip,

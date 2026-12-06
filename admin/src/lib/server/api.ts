@@ -49,7 +49,7 @@ export async function read<T>(event: Context, run: (api: AdminClient) => Promise
 		if (error.kind === 'unauthorized') signOut(event, session);
 		const status =
 			error.kind === 'notFound' ? 404 : error.kind === 'invalid' ? 400 : error.kind === 'offline' ? 503 : 502;
-		httpError(status, adminErrorMessage(error));
+		httpError(status, adminErrorMessage(error, {}, event.locals.t));
 	}
 }
 
@@ -72,7 +72,7 @@ export type Failure = { ok: false; message: string; [key: string]: unknown };
 export type ActResult = { ok: true; message: string } | ActionFailure<Failure>;
 
 /**
- * Runs a change for an action. Success and failure both carry a Portuguese message; failures keep the API's status,
+ * Runs a change for an action. Success and failure both carry a message in the request's language; failures keep the API's status,
  * so a form without JavaScript shows the error too.
  */
 export async function act(
@@ -92,7 +92,7 @@ export async function act(
 		const custom = await onError?.(error);
 		if (custom) return custom;
 		const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
-		return fail(status, { ok: false, message: adminErrorMessage(error, overrides) });
+		return fail(status, { ok: false, message: adminErrorMessage(error, overrides, event.locals.t) });
 	}
 }
 

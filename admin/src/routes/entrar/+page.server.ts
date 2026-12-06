@@ -1,16 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { AdminError, adminErrorMessage } from '#lib/admin.ts';
+import { fmt } from '#lib/i18n/format.ts';
 import { addressOf, field } from '#lib/server/api.ts';
 import { startPasswordSession, startSession } from '#lib/server/auth.ts';
 import { TOKEN_RE } from '#lib/server/guard.ts';
 import { loginThrottle } from '#lib/server/sessions.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-const reasons: Record<string, string> = {
-	sessao: 'Sua sessão no painel terminou. Entre de novo.',
-	token: 'O acesso deixou de valer (expirou, foi revogado ou a conta perdeu a permissão). Entre de novo.',
-	saiu: 'Você saiu do painel.'
-};
 
 export type Tab = 'usuario' | 'token';
 
@@ -21,11 +16,9 @@ function tabOf(raw: string | null): Tab {
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.session) redirect(303, '/');
 	const reason = url.searchParams.get('motivo');
+	const reasons: Record<string, string> = locals.t.login.reasons;
 	return { reason: reason ? (reasons[reason] ?? null) : null, tab: tabOf(url.searchParams.get('aba')) };
 };
-
-/** One generic answer for every refused password login: never whether the user exists, is locked or isn't admin. */
-const BAD_LOGIN = 'Usuário ou senha inválidos, ou a conta não é administradora do servidor.';
 
 /**
  * The registration rules of lumi-server (auth.CanonicaliseUsername: lower-case letters, digits, _ and -, no separator
@@ -46,6 +39,9 @@ export const actions: Actions = {
 	/** Username + password of a server admin (SPEC-PARTE2 §10): the API mints an lps_ session the panel keeps. */
 	usuario: async (event) => {
 		const ip = addressOf(event) ?? 'unknown';
+		const t = event.locals.t;
+		/** One generic answer for every refused password login: never whether the user exists, is locked or isn't admin. */
+		const BAD_LOGIN = t.login.badLogin;
 		const data = await event.request.formData();
 		const typed = field(data, 'username');
 		const password = field(data, 'password');
@@ -53,7 +49,7 @@ export const actions: Actions = {
 		const keys = username ? [ip, `user:${username}`] : [ip];
 		const left = wait(keys);
 		const keep = { tab: 'usuario' as const, username: typed.trim().slice(0, 64) };
-		if (left > 0) return fail(429, { ...keep, message: `Muitas tentativas. Tente de novo em ${left} s.` });
+		if (left > 0) return fail(429, { ...keep, message: fmt(t.login.tooMany, { s: left }) });
 		// Same answer as a refusal from the API (and counted the same), so the form reveals nothing either.
 		if (!username || password === '' || new TextEncoder().encode(password).length > 72) {
 			loginThrottle.fail(ip);
@@ -72,7 +68,7 @@ export const actions: Actions = {
 					: error instanceof AdminError && error.kind === 'accountLocked'
 						? 423
 						: 502;
-			return fail(status, { ...keep, message: adminErrorMessage(error) });
+			return fail(status, { ...keep, message: adminErrorMessage(error, {}, t) });
 		}
 		for (const k of keys) loginThrottle.succeed(k);
 		redirect(303, '/');
@@ -81,26 +77,24 @@ export const actions: Actions = {
 	/** An lpa_ token made in the terminal (`lumi-server token create`). */
 	token: async (event) => {
 		const ip = addressOf(event) ?? 'unknown';
+		const t = event.locals.t;
 		const keep = { tab: 'token' as const };
 		const left = loginThrottle.retryAfter(ip);
-		if (left > 0) return fail(429, { ...keep, message: `Muitas tentativas. Tente de novo em ${left} s.` });
+		if (left > 0) return fail(429, { ...keep, message: fmt(t.login.tooMany, { s: left }) });
 		const token = field(await event.request.formData(), 'token').trim();
 		// A malformed token never reaches the API, so it costs nothing and isn't counted.
 		if (!TOKEN_RE.test(token)) {
-			return fail(400, {
-				...keep,
-				message: 'Isso não parece um token de administração do lumi (lpa_…, 47 caracteres).'
-			});
+			return fail(400, { ...keep, message: t.login.notAToken });
 		}
 		try {
 			await startSession(event, token, addressOf(event));
 		} catch (error) {
 			if (error instanceof AdminError && error.kind === 'unauthorized') {
 				loginThrottle.fail(ip);
-				return fail(401, { ...keep, message: 'Token inválido, expirado ou revogado.' });
+				return fail(401, { ...keep, message: t.login.badToken });
 			}
 			const status = error instanceof AdminError && error.kind === 'rateLimited' ? 429 : 502;
-			return fail(status, { ...keep, message: adminErrorMessage(error) });
+			return fail(status, { ...keep, message: adminErrorMessage(error, {}, t) });
 		}
 		loginThrottle.succeed(ip);
 		redirect(303, '/');

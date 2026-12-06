@@ -1,16 +1,11 @@
 <script lang="ts">
+	import { i18n } from '#lib/i18n/use.ts';
+
 	type Props = { state: string; label?: string };
 	let { state, label }: Props = $props();
 
-	const labels: Record<string, string> = {
-		active: 'ativo',
-		disabled: 'desativado',
-		locked: 'bloqueado',
-		expired: 'expirado',
-		revoked: 'revogado',
-		severed: 'rompido',
-		exhausted: 'esgotado'
-	};
+	const i = i18n();
+	const labels: Record<string, string> = $derived(i.t.common.state);
 	const tone = $derived(
 		state === 'active'
 			? 'ok'

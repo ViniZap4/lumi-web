@@ -4,10 +4,16 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import { formatDate, formatDateTime, formatRelative, shortId } from '#lib/format.ts';
+	import { shortId } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { parts } from '#lib/i18n/slots.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const i = i18n();
+	const t = $derived(i.t.sessions);
+	const f = $derived(i.f);
 	let target = $state<{ id: string; username: string } | null>(null);
 	let open = $state(false);
 	const filteredName = $derived(data.user ? (data.items[0]?.username ?? null) : null);
@@ -15,34 +21,33 @@
 </script>
 
 <svelte:head>
-	<title>Sessões · lumi · Administração</title>
+	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow="Contas" title="Sessões"
-	subtitle="Sessões de usuário não expiradas, mais novas primeiro. O id é o hash do token: identifica, mas não autentica.">
+<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		{#if data.user}<a class="btn ghost" href="/sessoes">Mostrar todas</a>{/if}
+		{#if data.user}<a class="btn ghost" href="/sessoes">{t.showAll}</a>{/if}
 	{/snippet}
 </PageHeader>
 
 {#if data.user}
-	<p class="muted">Só as sessões de <a href="/usuarios/{data.user}">{filteredName ?? shortId(data.user)}</a>.</p>
+	<p class="muted">{#each parts(t.onlyOf) as part, k (k)}{#if 'text' in part}{part.text}{:else}<a href="/usuarios/{data.user}">{filteredName ?? shortId(data.user)}</a>{/if}{/each}</p>
 {/if}
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="activity" title="Nenhuma sessão ativa" description="Ninguém está conectado agora." />
+		<EmptyState icon="activity" title={t.emptyTitle} description={t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Usuário</th>
-						<th scope="col">Sessão</th>
-						<th scope="col">Criada</th>
-						<th scope="col">Último uso</th>
-						<th scope="col">Expira</th>
-						<th scope="col"><span class="sr-only">Ações</span></th>
+						<th scope="col">{t.cols.user}</th>
+						<th scope="col">{t.cols.session}</th>
+						<th scope="col">{t.cols.created}</th>
+						<th scope="col">{t.cols.lastUsed}</th>
+						<th scope="col">{t.cols.expires}</th>
+						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -52,13 +57,13 @@
 							<td class="primary">
 								<a class="row-link" href="/usuarios/{s.userId}"><Avatar name={s.username} size={26} /> {s.username}</a>
 							</td>
-							<td data-label="Sessão" class="mono" title={s.id}>{shortId(s.id)}</td>
-							<td data-label="Criada" title={formatDateTime(s.createdAt)}>{formatDate(s.createdAt)}</td>
-							<td data-label="Último uso" title={formatDateTime(s.lastUsedAt)} class:muted={idle}>{formatRelative(s.lastUsedAt)}</td>
-							<td data-label="Expira" title={formatDateTime(s.expiresAt)}>{formatRelative(s.expiresAt)}</td>
+							<td data-label={t.cols.session} class="mono" title={s.id}>{shortId(s.id)}</td>
+							<td data-label={t.cols.created} title={f.formatDateTime(s.createdAt)}>{f.formatDate(s.createdAt)}</td>
+							<td data-label={t.cols.lastUsed} title={f.formatDateTime(s.lastUsedAt)} class:muted={idle}>{f.formatRelative(s.lastUsedAt)}</td>
+							<td data-label={t.cols.expires} title={f.formatDateTime(s.expiresAt)}>{f.formatRelative(s.expiresAt)}</td>
 							<td class="actions">
 								<button class="btn small danger" type="button" onclick={() => { target = { id: s.id, username: s.username }; open = true; }}>
-									Encerrar
+									{t.end}
 								</button>
 							</td>
 						</tr>
@@ -68,11 +73,11 @@
 		</div>
 	{/if}
 </div>
-<Pager next={data.next} label="Páginas de sessões" />
+<Pager next={data.next} label={t.pagerLabel} />
 
 {#if target}
-	<ConfirmDialog bind:open title="Encerrar a sessão de {target.username}?" action="?/revoke"
-		fields={{ session: target.id }} confirmLabel="Encerrar sessão" danger>
-		<p>O aparelho dessa sessão ({shortId(target.id)}) precisa entrar de novo. Para encerrar todas de uma vez, use a página do usuário.</p>
+	<ConfirmDialog bind:open title={fmt(t.dialog.title, { name: target.username })} action="?/revoke"
+		fields={{ session: target.id }} confirmLabel={t.dialog.confirm} danger>
+		<p>{fmt(t.dialog.body, { id: shortId(target.id) })}</p>
 	</ConfirmDialog>
 {/if}

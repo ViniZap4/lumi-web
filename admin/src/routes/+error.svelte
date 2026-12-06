@@ -1,19 +1,25 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import ErrorState from '#lib/components/ErrorState.svelte';
+	import { i18n } from '#lib/i18n/use.ts';
+
+	const i = i18n();
+	const c = $derived(i.t.common);
 </script>
 
 <svelte:head>
-	<title>Erro · lumi · Administração</title>
+	<title>{c.brand.errorTitle}</title>
 </svelte:head>
 
 <main class="error-page">
-	<p class="code mono">{page.status}</p>
-	<h1>{page.status === 404 ? 'Não encontrado' : page.status === 503 ? 'API indisponível' : 'Algo deu errado'}</h1>
-	<p class="muted">{page.error?.message ?? 'Erro desconhecido.'}</p>
-	<p class="row">
-		<a class="btn primary" href="/">Voltar à visão geral</a>
-		<a class="btn ghost" href={page.url.pathname}>Tentar de novo</a>
-	</p>
+	<ErrorState
+		status={page.status}
+		title={page.status === 404 ? c.error.notFound : page.status === 503 ? c.error.unavailable : c.error.generic}
+		message={page.error?.message ?? c.error.unknown}
+		retryHref={page.url.pathname}
+	>
+		<a class="btn primary" href="/">{c.error.back}</a>
+	</ErrorState>
 </main>
 
 <style>
@@ -21,15 +27,5 @@
 		max-width: 40rem;
 		margin: 14vh auto;
 		padding: 0 1rem;
-	}
-	.code {
-		margin: 0;
-		font-size: 3rem;
-		font-weight: 700;
-		color: var(--color-primary);
-		line-height: 1;
-	}
-	h1 {
-		margin-top: 0.5rem;
 	}
 </style>

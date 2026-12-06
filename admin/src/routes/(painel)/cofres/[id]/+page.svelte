@@ -6,12 +6,17 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
-	import { formatBytes, formatDate, formatDateTime, formatInt, formatRelative, plural, shortId } from '#lib/format.ts';
+	import { shortId } from '#lib/format.ts';
+	import { fmt } from '#lib/i18n/format.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const L = i18n();
+	const t = $derived(L.t.vaults.detail);
+	const f = $derived(L.f);
 	const v = $derived(data.vault);
-	const roles = { home: 'origem', follower: 'seguidor' } as const;
+	const roles = $derived(L.t.vaults.roles);
 
 	let deleteOpen = $state(false);
 	let invite = $state<AdminInvite | null>(null);
@@ -24,11 +29,11 @@
 </script>
 
 <svelte:head>
-	<title>{v.slug} · Cofres · lumi · Administração</title>
+	<title>{fmt(t.pageTitle, { slug: v.slug })} · {L.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label="Trilha">
-	<a href="/cofres">Cofres</a> <Icon name="chevron" size={14} /> <span aria-current="page">{v.slug}</span>
+<nav class="crumbs" aria-label={t.crumbs}>
+	<a href="/cofres">{L.t.vaults.title}</a> <Icon name="chevron" size={14} /> <span aria-current="page">{v.slug}</span>
 </nav>
 
 <header class="head">
@@ -37,33 +42,33 @@
 		<h1>{v.name || v.slug}</h1>
 		<p class="row">
 			<span class="mono">{v.slug}</span>
-			<span class="muted">dono <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></span>
-			<span class="muted">criado em {formatDate(v.createdAt)}</span>
-			{#if v.federation}<StatePill state="active" label="federado · {roles[v.federation.role]}" />{/if}
+			<span class="muted">{t.owner} <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></span>
+			<span class="muted">{fmt(t.createdOn, { date: f.formatDate(v.createdAt) })}</span>
+			{#if v.federation}<StatePill state="active" label={fmt(t.federated, { role: roles[v.federation.role] })} />{/if}
 		</p>
 	</div>
-	<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> Apagar cofre</button>
+	<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.deleteBtn}</button>
 </header>
 
 <div class="facts-grid">
-	<div class="fact"><span class="k">Notas</span><span class="v">{formatInt(v.notes)}</span></div>
-	<div class="fact"><span class="k">Tamanho (CRDT)</span><span class="v">{formatBytes(v.crdtBytes)}</span></div>
-	<div class="fact"><span class="k">Membros</span><span class="v">{formatInt(v.members)}{#if v.federatedMembers}<small>&nbsp;+ {formatInt(v.federatedMembers)} federados</small>{/if}</span></div>
-	<div class="fact"><span class="k">Última mudança</span><span class="v" title={formatDateTime(v.lastChangeAt)}>{v.lastChangeAt ? formatRelative(v.lastChangeAt) : '—'}</span></div>
-	<div class="fact"><span class="k">Sequência</span><span class="v mono">#{formatInt(v.headSeq)}</span></div>
-	<div class="fact"><span class="k">Convites válidos</span><span class="v">{formatInt(v.invitesActive)}</span></div>
+	<div class="fact"><span class="k">{t.facts.notes}</span><span class="v">{f.formatInt(v.notes)}</span></div>
+	<div class="fact"><span class="k">{t.facts.size}</span><span class="v">{f.formatBytes(v.crdtBytes)}</span></div>
+	<div class="fact"><span class="k">{t.facts.members}</span><span class="v">{f.formatInt(v.members)}{#if v.federatedMembers}<small>&nbsp;{fmt(t.facts.federatedMembers, { n: f.formatInt(v.federatedMembers) })}</small>{/if}</span></div>
+	<div class="fact"><span class="k">{t.facts.lastChange}</span><span class="v" title={f.formatDateTime(v.lastChangeAt)}>{v.lastChangeAt ? f.formatRelative(v.lastChangeAt) : '—'}</span></div>
+	<div class="fact"><span class="k">{t.facts.seq}</span><span class="v mono">#{f.formatInt(v.headSeq)}</span></div>
+	<div class="fact"><span class="k">{t.facts.invites}</span><span class="v">{f.formatInt(v.invitesActive)}</span></div>
 </div>
 
 <div class="grid-2">
 	<div>
 		<section class="block">
-			<h2>Membros</h2>
+			<h2>{t.members.title}</h2>
 			<div class="table-card">
 				{#if data.members.length === 0}
-					<EmptyState icon="users" title="Sem membros locais" />
+					<EmptyState icon="users" title={t.members.empty} />
 				{:else}
 					<table class="table">
-						<thead><tr><th scope="col">Pessoa</th><th scope="col">Papel</th><th scope="col">Entrou</th></tr></thead>
+						<thead><tr><th scope="col">{t.members.person}</th><th scope="col">{t.members.role}</th><th scope="col">{t.members.joined}</th></tr></thead>
 						<tbody>
 							{#each data.members as m (m.user.id)}
 								<tr>
@@ -73,11 +78,11 @@
 											<span>{m.user.username}{#if m.displayName}<span class="sub">{m.displayName}</span>{/if}</span>
 										</a>
 									</td>
-									<td data-label="Papel">
+									<td data-label={t.members.role}>
 										{m.role.name}
-										{#if m.owner}<StatePill state="active" label="dono" />{/if}
+										{#if m.owner}<StatePill state="active" label={t.ownerPill} />{/if}
 									</td>
-									<td data-label="Entrou" class="muted">{formatDate(m.joinedAt)}</td>
+									<td data-label={t.members.joined} class="muted">{f.formatDate(m.joinedAt)}</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -85,10 +90,10 @@
 				{/if}
 			</div>
 			{#if data.roles.length > 0}
-				<ul class="roles" aria-label="Papéis do cofre">
+				<ul class="roles" aria-label={t.members.rolesLabel}>
 					{#each data.roles as r (r.id)}
-						<li title={r.seed ? 'papel padrão' : 'papel personalizado'}>
-							<strong>{r.name}</strong> <span class="muted">{formatInt(r.members)}</span>{#if !r.seed}<span class="custom">personalizado</span>{/if}
+						<li title={r.seed ? t.members.seedRole : t.members.customRole}>
+							<strong>{r.name}</strong> <span class="muted">{f.formatInt(r.members)}</span>{#if !r.seed}<span class="custom">{t.members.custom}</span>{/if}
 						</li>
 					{/each}
 				</ul>
@@ -96,28 +101,28 @@
 		</section>
 
 		<section class="block">
-			<h2>Convites</h2>
+			<h2>{t.invites.title}</h2>
 			<div class="table-card">
 				{#if data.invites === null}
-					<p class="muted pad">Convites indisponíveis agora.</p>
+					<p class="muted pad">{t.invites.unavailable}</p>
 				{:else if activeInvites.length === 0 && otherInvites.length === 0}
-					<EmptyState icon="mail" title="Nenhum convite" description="Convites são criados pelos admins do cofre, no app." />
+					<EmptyState icon="mail" title={t.invites.emptyTitle} description={t.invites.emptyDesc} />
 				{:else}
 					<table class="table">
-						<thead><tr><th scope="col">Convite</th><th scope="col">Estado</th><th scope="col" class="num">Usos</th><th scope="col">Expira</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+						<thead><tr><th scope="col">{t.invites.invite}</th><th scope="col">{t.invites.state}</th><th scope="col" class="num">{t.invites.uses}</th><th scope="col">{t.invites.expires}</th><th scope="col"><span class="sr-only">{t.invites.actions}</span></th></tr></thead>
 						<tbody>
 							{#each [...activeInvites, ...otherInvites] as i (i.id)}
 								<tr class:dim={i.state !== 'active'}>
 									<td class="primary">
-										<span class="mono" title="Identificador (hash), não o link">{shortId(i.id)}</span>
-										<span class="muted">· {i.role.name} · por {i.inviter.username || '—'}</span>
+										<span class="mono" title={t.invites.hashTitle}>{shortId(i.id)}</span>
+										<span class="muted">{fmt(t.invites.roleBy, { role: i.role.name, user: i.inviter.username || '—' })}</span>
 									</td>
-									<td data-label="Estado"><StatePill state={i.state} /></td>
-									<td data-label="Usos" class="num">{formatInt(i.useCount)} de {formatInt(i.maxUses)}</td>
-									<td data-label="Expira" title={formatDateTime(i.expiresAt)}>{formatRelative(i.expiresAt)}</td>
+									<td data-label={t.invites.state}><StatePill state={i.state} /></td>
+									<td data-label={t.invites.uses} class="num">{fmt(t.invites.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })}</td>
+									<td data-label={t.invites.expires} title={f.formatDateTime(i.expiresAt)}>{f.formatRelative(i.expiresAt)}</td>
 									<td class="actions">
 										{#if i.state === 'active'}
-											<button class="btn small danger" type="button" onclick={() => { invite = i; inviteOpen = true; }}>Revogar</button>
+											<button class="btn small danger" type="button" onclick={() => { invite = i; inviteOpen = true; }}>{t.invites.revoke}</button>
 										{/if}
 									</td>
 								</tr>
@@ -130,20 +135,20 @@
 
 		{#if data.federations.length > 0}
 			<section class="block">
-				<h2>Federação</h2>
+				<h2>{t.federations.title}</h2>
 				<div class="table-card">
 					<table class="table">
-						<thead><tr><th scope="col">Par</th><th scope="col">Papel</th><th scope="col">Estado</th><th scope="col" class="num">Seq.</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+						<thead><tr><th scope="col">{t.federations.peer}</th><th scope="col">{t.federations.role}</th><th scope="col">{t.federations.state}</th><th scope="col" class="num">{t.federations.seq}</th><th scope="col"><span class="sr-only">{t.federations.actions}</span></th></tr></thead>
 						<tbody>
-							{#each data.federations as f (f.id)}
-								<tr class:dim={f.status !== 'active'}>
-									<td class="primary url">{f.peerUrl}</td>
-									<td data-label="Papel">{roles[f.role]}</td>
-									<td data-label="Estado"><StatePill state={f.status} /></td>
-									<td data-label="Seq." class="num">{formatInt(f.lastAckedSeq)}{f.controlSeq !== null ? ` / ${formatInt(f.controlSeq)}` : ''}</td>
+							{#each data.federations as fl (fl.id)}
+								<tr class:dim={fl.status !== 'active'}>
+									<td class="primary url">{fl.peerUrl}</td>
+									<td data-label={t.federations.role}>{roles[fl.role]}</td>
+									<td data-label={t.federations.state}><StatePill state={fl.status} /></td>
+									<td data-label={t.federations.seq} class="num">{f.formatInt(fl.lastAckedSeq)}{fl.controlSeq !== null ? ` / ${f.formatInt(fl.controlSeq)}` : ''}</td>
 									<td class="actions">
-										{#if f.status === 'active'}
-											<button class="btn small danger" type="button" onclick={() => { fed = f; fedOpen = true; }}>Revogar</button>
+										{#if fl.status === 'active'}
+											<button class="btn small danger" type="button" onclick={() => { fed = fl; fedOpen = true; }}>{t.federations.revoke}</button>
 										{/if}
 									</td>
 								</tr>
@@ -157,37 +162,36 @@
 
 	<section class="card">
 		<div class="card-head">
-			<h2>Atividade</h2>
-			<a href="/auditoria?cofre={v.id}">Auditoria deste cofre</a>
+			<h2>{t.activity.title}</h2>
+			<a href="/auditoria?cofre={v.id}">{t.activity.openIn}</a>
 		</div>
 		{#if data.activity === null}
-			<p class="muted">Auditoria indisponível agora.</p>
+			<p class="muted">{t.activity.unavailable}</p>
 		{:else}
-			<AuditFeed entries={data.activity} empty="Nada registrado para este cofre." />
+			<AuditFeed entries={data.activity} empty={t.activity.empty} />
 		{/if}
 	</section>
 </div>
 
-<ConfirmDialog bind:open={deleteOpen} title="Apagar o cofre {v.slug}?" action="?/delete" confirmLabel="Apagar para sempre"
-	danger requireText={v.slug} requireLabel="Para confirmar, digite o identificador do cofre">
+<ConfirmDialog bind:open={deleteOpen} title={fmt(t.delete.title, { slug: v.slug })} action="?/delete" confirmLabel={t.delete.confirm}
+	danger requireText={v.slug} requireLabel={t.delete.typeLabel}>
 	<p>
-		Apaga {plural(v.notes, 'nota', 'notas')}, os papéis, {plural(v.members, 'membro', 'membros')}, os convites, os
-		vínculos de federação e o diretório do cofre no disco. Não há como desfazer (só o backup).
+		{fmt(t.delete.body, { notes: f.plural(t.delete.notes, v.notes), members: f.plural(t.delete.membersCount, v.members) })}
 	</p>
 </ConfirmDialog>
 
 {#if invite}
-	<ConfirmDialog bind:open={inviteOpen} title="Revogar o convite {shortId(invite.id)}?" action="?/revokeInvite"
-		fields={{ invite: invite.id }} confirmLabel="Revogar convite" danger>
-		<p>O link deixa de valer na hora: quem ainda não entrou por ele não entra mais. Quem já entrou continua membro.</p>
+	<ConfirmDialog bind:open={inviteOpen} title={fmt(t.revokeInvite.title, { id: shortId(invite.id) })} action="?/revokeInvite"
+		fields={{ invite: invite.id }} confirmLabel={t.revokeInvite.confirm} danger>
+		<p>{t.revokeInvite.body}</p>
 	</ConfirmDialog>
 {/if}
 
 {#if fed}
-	<ConfirmDialog bind:open={fedOpen} title="Revogar a federação com {fed.peerUrl}?" action="?/revokeFederation"
-		fields={{ federation: fed.id }} confirmLabel="Revogar" danger requireText={v.slug}
-		requireLabel="Para confirmar, digite o identificador do cofre">
-		<p>O vínculo para de sincronizar. O cofre local fica; o registro continua, como revogado. Para voltar, é preciso federar de novo.</p>
+	<ConfirmDialog bind:open={fedOpen} title={fmt(t.revokeFederation.title, { peer: fed.peerUrl })} action="?/revokeFederation"
+		fields={{ federation: fed.id }} confirmLabel={t.revokeFederation.confirm} danger requireText={v.slug}
+		requireLabel={t.delete.typeLabel}>
+		<p>{t.revokeFederation.body}</p>
 	</ConfirmDialog>
 {/if}
 

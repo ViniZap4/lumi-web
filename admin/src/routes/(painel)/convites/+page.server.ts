@@ -14,7 +14,8 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	revoke: async (event) => {
 		const id = field(await event.request.formData(), 'invite');
-		if (!isInviteId(id)) return invalid('Convite inválido.');
-		return act(event, 'Convite revogado: o link deixa de valer.', (api) => api.revokeInvite(id));
+		const t = event.locals.t.invites.dialog;
+		if (!isInviteId(id)) return invalid(t.invalid);
+		return act(event, t.message, (api) => api.revokeInvite(id));
 	}
 };

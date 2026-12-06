@@ -1,4 +1,5 @@
 import { isUUID } from '#lib/admin.ts';
+import { fmt } from '#lib/i18n/format.ts';
 import { act, field, invalid, read } from '#lib/server/api.ts';
 import { cursorOf } from '#lib/server/guard.ts';
 import { confirmed } from '#lib/rules.ts';
@@ -14,9 +15,10 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	/** The local vault stays; the link row is kept with status "revoked". The vault slug is the typed confirmation. */
 	revoke: async (event) => {
+		const t = event.locals.t.federations.dialog;
 		const data = await event.request.formData();
 		const id = field(data, 'federation').toLowerCase();
-		if (!isUUID(id)) return invalid('Vínculo inválido.');
+		if (!isUUID(id)) return invalid(t.invalid);
 		const fed = await read(event, async (api) => {
 			// No GET /federations/{id}: find it among the vault's links.
 			const vault = field(data, 'vault').toLowerCase();
@@ -24,11 +26,11 @@ export const actions: Actions = {
 			const page = await api.federations({ vault, limit: 200 });
 			return page.items.find((f) => f.id === id);
 		});
-		if (!fed) return invalid('Vínculo não encontrado: talvez já tenha sido revogado.');
+		if (!fed) return invalid(t.notFound);
 		if (!confirmed(field(data, 'confirm'), fed.vault.slug)) {
-			return invalid('Digite o identificador do cofre exatamente para confirmar.');
+			return invalid(t.typeError);
 		}
-		return act(event, `Federação do cofre “${fed.vault.slug}” com ${fed.peerUrl} revogada.`, (api) =>
+		return act(event, fmt(t.message, { slug: fed.vault.slug, peer: fed.peerUrl }), (api) =>
 			api.revokeFederation(id)
 		);
 	}

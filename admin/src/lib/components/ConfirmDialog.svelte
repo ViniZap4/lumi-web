@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { withToast } from '../enhance.ts';
+	import { i18n } from '#lib/i18n/use.ts';
 	import { confirmed } from '../rules.ts';
 
 	type Props = {
@@ -39,6 +40,7 @@
 		quiet = false
 	}: Props = $props();
 
+	const i = i18n();
 	const uid = $props.id();
 	let dialog: HTMLDialogElement | undefined = $state();
 	let typed = $state('');
@@ -92,7 +94,7 @@
 			{#if requireText}
 				<div class="field">
 					<label for="{uid}-confirm">
-						{requireLabel ?? 'Para confirmar, digite'} <strong class="target">{requireText}</strong>
+						{requireLabel ?? i.t.components.confirm.typeToConfirm} <strong class="target">{requireText}</strong>
 					</label>
 					<input
 						id="{uid}-confirm"
@@ -111,14 +113,14 @@
 			{/if}
 		</div>
 		<div class="footer">
-			<button type="button" class="btn ghost" onclick={() => (open = false)}>Cancelar</button>
+			<button type="button" class="btn ghost" onclick={() => (open = false)}>{i.t.common.action.cancel}</button>
 			<button
 				type="submit"
 				class="btn {danger ? 'danger solid' : 'primary'}"
 				disabled={!matches || !ready || pending}
 				aria-busy={pending}
 			>
-				{pending ? 'Aguarde…' : confirmLabel}
+				{pending ? i.t.common.action.pending : confirmLabel}
 			</button>
 		</div>
 	</form>

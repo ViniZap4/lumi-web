@@ -13,7 +13,8 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	revoke: async (event) => {
 		const id = field(await event.request.formData(), 'session');
-		if (!isSessionId(id)) return invalid('Sessão inválida.');
-		return act(event, 'Sessão encerrada.', (api) => api.revokeSession(id));
+		const t = event.locals.t.users.detail.revoke;
+		if (!isSessionId(id)) return invalid(t.invalid);
+		return act(event, t.message, (api) => api.revokeSession(id));
 	}
 };

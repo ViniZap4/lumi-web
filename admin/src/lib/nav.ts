@@ -1,42 +1,45 @@
 import type { IconName } from './components/Icon.svelte';
+import type { Bundle } from './i18n/index.ts';
 
 export interface NavItem {
 	readonly href: string;
-	readonly label: string;
+	/** Key of the label in the `nav.items` catalog. */
+	readonly id: keyof Bundle['nav']['items'];
 	/** Second key of the "g <key>" shortcut. */
 	readonly key: string;
 	readonly icon: IconName;
 }
 
 export interface NavSection {
-	readonly title?: string;
+	/** Key of the title in the `nav.sections` catalog; none for the first, untitled group. */
+	readonly id?: keyof Bundle['nav']['sections'];
 	readonly items: readonly NavItem[];
 }
 
 export const SECTIONS: readonly NavSection[] = [
 	{
-		items: [{ href: '/', label: 'Visão geral', key: 'i', icon: 'home' }]
+		items: [{ href: '/', id: 'overview', key: 'i', icon: 'home' }]
 	},
 	{
-		title: 'Contas',
+		id: 'accounts',
 		items: [
-			{ href: '/usuarios', label: 'Usuários', key: 'u', icon: 'users' },
-			{ href: '/sessoes', label: 'Sessões', key: 's', icon: 'activity' }
+			{ href: '/usuarios', id: 'users', key: 'u', icon: 'users' },
+			{ href: '/sessoes', id: 'sessions', key: 's', icon: 'activity' }
 		]
 	},
 	{
-		title: 'Conteúdo',
+		id: 'content',
 		items: [
-			{ href: '/cofres', label: 'Cofres', key: 'c', icon: 'vault' },
-			{ href: '/convites', label: 'Convites', key: 'v', icon: 'mail' },
-			{ href: '/federacoes', label: 'Federações', key: 'f', icon: 'globe' }
+			{ href: '/cofres', id: 'vaults', key: 'c', icon: 'vault' },
+			{ href: '/convites', id: 'invites', key: 'v', icon: 'mail' },
+			{ href: '/federacoes', id: 'federations', key: 'f', icon: 'globe' }
 		]
 	},
 	{
-		title: 'Servidor',
+		id: 'server',
 		items: [
-			{ href: '/tokens', label: 'Tokens', key: 't', icon: 'key' },
-			{ href: '/auditoria', label: 'Auditoria', key: 'a', icon: 'shield' }
+			{ href: '/tokens', id: 'tokens', key: 't', icon: 'key' },
+			{ href: '/auditoria', id: 'audit', key: 'a', icon: 'shield' }
 		]
 	}
 ];

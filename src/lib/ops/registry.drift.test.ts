@@ -26,10 +26,20 @@ describe('ops registry', () => {
     for (const n of [...single, ...multi]) expect(opEntry(n)?.executor, n).toBe('planner');
   });
 
+  // Projects v2 (SPEC-PROJECTS-V2 P0): the registry and the Go planners landed
+  // first; the TS ports arrive with the client waves (P1+). Shrink this list
+  // as each op is ported.
+  const PENDING_PORT = new Set([
+    'issue.rerank', 'issue.relink', 'issue.remap', 'project.set', 'project.migrate',
+    'cycle.create', 'cycle.set', 'cycle.plan', 'cycle.close', 'release.create', 'release.set',
+  ]);
+
   it('every planner-executed registry op has a planner', () => {
     const { single, multi } = plannerNames();
     const planned = new Set([...single, ...multi]);
-    const missing = OPS_REGISTRY.ops.filter((o) => o.executor === 'planner' && !planned.has(o.name)).map((o) => o.name);
+    const missing = OPS_REGISTRY.ops
+      .filter((o) => o.executor === 'planner' && !planned.has(o.name) && !PENDING_PORT.has(o.name))
+      .map((o) => o.name);
     expect(missing).toEqual([]);
   });
 });

@@ -52,6 +52,7 @@ export const messages = {
   "books.prev": "livro anterior",
   "books.next": "próximo livro",
   "books.goto": "ir ao livro",
+  "books.people": "pessoas e acesso",
   "hints.start": "dicas",
   "hover.open": "prévia do link",
   "link.follow": "seguir link",

@@ -57,6 +57,7 @@ export const messages = {
     menu: "menu",
     refresh: "atualizar",
     openBook: "abrir livro",
+    people: "pessoas e acesso",
     beside: "ao lado",
     list: "lista",
     bookN: "livro n",

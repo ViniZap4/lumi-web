@@ -48,6 +48,7 @@ export default {
   "books.prev": "previous book",
   "books.next": "next book",
   "books.goto": "go to book",
+  "books.people": "people and access",
   "hints.start": "hints",
   "hover.open": "link preview",
   "link.follow": "follow link",

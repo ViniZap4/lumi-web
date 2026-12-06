@@ -193,6 +193,7 @@ export const FLOAT_ITEMS: LegendItem[] = [
 export const BOOKS_ITEMS: LegendItem[] = [
   li('j k', 'move', { tip: 'booksMove' }),
   li('⏎ l', 'openBook'),
+  li('p', 'people'),
   li('o', 'beside', { tip: 'booksBeside' }),
   li('Tab', 'list', { tip: 'booksTab' }),
   li('Esc', 'close', { tip: 'booksEsc' }),

@@ -57,6 +57,7 @@ export default {
     menu: "menu",
     refresh: "refresh",
     openBook: "open book",
+    people: "people and access",
     beside: "beside",
     list: "list",
     bookN: "book n",

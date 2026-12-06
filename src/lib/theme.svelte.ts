@@ -8,6 +8,7 @@
 
 import { themes, type Theme, type ThemeSettings } from './themes.ts';
 import type { ThemeMode } from './types.ts';
+import { mirrorSettings } from './settings/mirror.ts';
 import { proseVars } from './prose-palette.ts';
 
 const STORAGE_KEY = 'lumi.v2.theme';
@@ -36,6 +37,7 @@ function readSettings(): ThemeSettings {
 function persist(s: ThemeSettings): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    mirrorSettings();
   } catch {
     // ignore
   }

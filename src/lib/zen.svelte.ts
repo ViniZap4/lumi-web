@@ -16,6 +16,8 @@
 // - The setting persists per device (localStorage, every access in
 //   try/catch: private windows and blocked storage just do not persist).
 
+import { mirrorSettings } from './settings/mirror.ts';
+
 /** Top-left hot corner, CSS px (same 72×40 pt region as the Mac). */
 export const HOT_CORNER = { w: 72, h: 40 } as const;
 /** How long the revealed chrome lingers after the pointer leaves. */
@@ -85,6 +87,7 @@ export class ZenController {
     try {
       if (on) this.storage?.setItem(ZEN_STORAGE_KEY, '1');
       else this.storage?.removeItem(ZEN_STORAGE_KEY);
+      if (this.storage === defaultStorage()) mirrorSettings();
     } catch {
       /* not persisted; still applies for this page */
     }

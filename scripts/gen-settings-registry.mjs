@@ -51,7 +51,8 @@ export function build(text) {
   });
   const meta = {
     sections,
-    rows: rows.map((r) => ({ id: r.id, section: r.section, label: r.label, help: r.help })),
+    // hidden rows (feature gates) stay in the store registry but never reach the screen, search or palette
+    rows: rows.filter((r) => !r.hidden).map((r) => ({ id: r.id, section: r.section, label: r.label, help: r.help })),
   };
   return Object.defineProperty({ registry: 1, version, rows: out }, 'meta', { value: meta, enumerable: false });
 }

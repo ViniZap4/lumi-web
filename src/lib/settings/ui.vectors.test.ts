@@ -30,7 +30,9 @@ const reg = buildUI(SETTINGS_REGISTRY.rows, SETTINGS_META);
 
 describe('settings screen registry', () => {
   it('every registry row has a label and help in both languages', () => {
-    expect(reg.rows.length).toBe(SETTINGS_REGISTRY.rows.length);
+    // hidden rows (feature gates, `hidden: true` in the spec) are not part of the screen registry
+    const shown = new Set(reg.rows.map((r) => r.id));
+    expect(SETTINGS_REGISTRY.rows.filter((r) => !shown.has(r.id)).map((r) => r.id)).toEqual(['appearance.reading.enabled']);
     for (const r of reg.rows) {
       expect(r.label['pt-BR'], r.id).toBeTruthy();
       expect(r.label.en, r.id).toBeTruthy();

@@ -72,6 +72,8 @@ export type OpenOpts = {
 
 /** The views of the project sheet (SPEC-PROJECTS §4). */
 export type ProjectView = 'home' | 'backlog' | 'sprint' | 'roadmap' | 'issues' | 'reports';
+/** The tabs `Space P …` can open: v1's plus the model-2 views. */
+export type ProjectOpenView = ProjectView | 'list' | 'board' | 'tree';
 /** A create flow the sheet opens with. */
 export type ProjectCreate = 'project' | 'sprint' | 'milestone' | 'epic' | 'issue';
 
@@ -188,9 +190,16 @@ export class Workspace {
   /** Opens the book's project note at `view` (Space P …, the palette, the
    *  ex commands): the project of the note in the active pane, else the
    *  only one, else a quick picker. `split` opens it beside the pane. */
-  async openProject(view: ProjectView, o: { path?: string | null; plan?: boolean; split?: boolean } = {}): Promise<void> {
+  async openProject(view: ProjectOpenView, o: { path?: string | null; plan?: boolean; split?: boolean; scope?: 'all' } = {}): Promise<void> {
     const vid = vaults.selectedID;
     if (!vid) return;
+    // Projects v2 (SPEC-PROJECTS-V2 §6): `Space P l` is the Lista, not "planejar", on a model-2 book; `Space P v` is the overview.
+    if (o.plan || o.scope) {
+      const r = await (await import('../../lib/projects2/p2open.ts')).routeProject(vid, view, o);
+      if (r.error) return this.flash(r.error, 'warn');
+      view = (r.view ?? view) as ProjectOpenView;
+      o = { ...o, path: r.path ?? o.path, plan: false };
+    }
     const { pickProject } = await import('../../lib/projects/open.ts');
     const r = await pickProject(vid, o.path ?? null, this.leafPath(), notes.list);
     if ('error' in r) return this.flash(r.error, 'warn');

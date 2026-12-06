@@ -86,6 +86,9 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'project-issues-split', title: t.cmd.projectIssuesSplit, keys: '␣Poi', leader: 'Poi', group: 'projeto issues tabela table tarefas filtro agrupar split lado', run: () => void ws.openProject('issues', { split: true }) },
     { id: 'project-reports', title: t.cmd.projectReports, keys: '␣Pg :relatorios', leader: 'Pg', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', run: () => void ws.openProject('reports') },
     { id: 'project-reports-split', title: t.cmd.projectReportsSplit, keys: '␣Pog', leader: 'Pog', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts split lado', run: () => void ws.openProject('reports', { split: true }) },
+    { id: 'project-board', title: t.cmd.projectBoard, keys: '␣Pk', leader: 'Pk', group: 'quadro board kanban', run: () => void ws.openProject('board') },
+    { id: 'project-tree', title: t.cmd.projectTree, keys: '␣Pt', leader: 'Pt', group: 'árvore tree', run: () => void ws.openProject('tree') },
+    { id: 'project-overview', title: t.cmd.projectOverview, keys: '␣Pv', leader: 'Pv', group: 'overview todos', run: () => void ws.openProject('list', { scope: 'all' }) },
     { id: 'project-plan', title: t.cmd.projectPlan, keys: '␣Pl :plan', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => void ws.openProject('backlog', { plan: true }) },
     ...(ws.readOnlyBook
       ? []

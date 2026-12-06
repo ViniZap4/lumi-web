@@ -165,7 +165,7 @@ function baseOf(p: string): string {
   return i >= 0 ? p.slice(i + 1) : p;
 }
 
-function issueKeyOf(p: string): string {
+export function issueKeyOf(p: string): string {
   const m = reIssueFile.exec(baseOf(p));
   return m ? m[1] + '-' + m[2] : '';
 }
@@ -221,7 +221,7 @@ function nextIssueNumber(inp: Inp, key: string): number {
   return n + 1;
 }
 
-function stringList(v: unknown): string[] {
+export function stringList(v: unknown): string[] {
   if (Array.isArray(v)) {
     const out: string[] = [];
     for (const e of v) if (typeof e === 'string' && trimSpace(e) !== '') out.push(trimSpace(e));
@@ -231,7 +231,7 @@ function stringList(v: unknown): string[] {
   return [];
 }
 
-function metaString(m: Meta, k: string): string {
+export function metaString(m: Meta, k: string): string {
   const v = m[k];
   if (typeof v === 'string') return trimSpace(v);
   if (typeof v === 'number') return jsNumber(v);
@@ -244,14 +244,14 @@ function parseFloatStrict(s: string): number | null {
   return Number(t);
 }
 
-function metaNumber(m: Meta, k: string): number | null {
+export function metaNumber(m: Meta, k: string): number | null {
   const v = m[k];
   if (typeof v === 'number') return v;
   if (typeof v === 'string') return parseFloatStrict(v);
   return null;
 }
 
-function pmTitle(p: string, meta: Meta): string {
+export function pmTitle(p: string, meta: Meta): string {
   const t = metaString(meta, 'title');
   return t !== '' ? t : linkStem(p);
 }
@@ -261,8 +261,8 @@ function metaOfPath(inp: Inp, p: string, ctx: PlanCtx): Meta {
   return n ? noteMeta(n, ctx) : {};
 }
 
-const reRefMD = /^!?\[([^\]]*)\]\((.*)\)$/;
-const reRefWiki = /^!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/;
+export const reRefMD = /^!?\[([^\]]*)\]\((.*)\)$/;
+export const reRefWiki = /^!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/;
 
 /** Resolves a frontmatter reference written in the note at from. */
 function resolveRef(p: PmProject, inp: Inp, ctx: PlanCtx, from: string, v: string, candidates: string[]): string {
@@ -361,12 +361,12 @@ function issueOfCard(m: PmModel, board: string, b: Board, c: Card): PmIssue | nu
   return null;
 }
 
-function percent(done: number, total: number): number {
+export function percent(done: number, total: number): number {
   if (total <= 0) return 0;
   return Math.floor((done * 100) / total);
 }
 
-function round2(f: number): number {
+export function round2(f: number): number {
   return Math.round(f * 100) / 100;
 }
 
@@ -642,7 +642,7 @@ const planRoadmapRead: MultiPlanner = (inp, raw, ctx) => {
 
 // ---- creates --------------------------------------------------------------------------
 
-const reColor = /^(#[0-9a-fA-F]{6}|[1-6]|[a-z][a-z0-9-]{0,31})$/;
+export const reColor = /^(#[0-9a-fA-F]{6}|[1-6]|[a-z][a-z0-9-]{0,31})$/;
 
 /** A title fit for a file name (card.promote's rule). */
 function safeName(s: string): string {

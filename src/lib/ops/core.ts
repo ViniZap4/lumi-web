@@ -26,6 +26,7 @@ export const ErrNotFound = 'not_found';
 export const ErrConflict = 'conflict';
 export const ErrUnknownOp = 'unknown_op';
 export const ErrImmutable = 'immutable_key';
+export const ErrUnsupportedModel = 'unsupported_model';
 
 /** pt-BR message per code: the executor's wording (server
  *  internal/notes/ops_types.go opMessagePT), so local and headless
@@ -40,6 +41,8 @@ export function messagePt(code: string): string {
       return 'Esta operação não se aplica a este tipo de nota.';
     case ErrUnknownOp:
       return 'Operação desconhecida.';
+    case ErrUnsupportedModel:
+      return 'Este livro usa o modelo de projetos 2 (ou esta operação é do modelo 2).';
     case ErrStaleAddress:
       return 'O alvo mudou desde a última leitura. Leia de novo.';
     case ErrAmbiguous:
@@ -114,6 +117,38 @@ export interface Ctx {
   template?: CtxTemplate | null;
   /** The book's task-status registry (SPEC-PROJECTS §2); empty = defaults. */
   task_statuses?: TaskStatus[] | null;
+  /** Projects v2 (SPEC-PROJECTS-V2): the book's configuration, registries and the signed-in user. */
+  projects?: ProjectsConfig | null;
+  issue_statuses?: IssueStatus[] | null;
+  issue_types?: IssueType[] | null;
+  me?: string;
+  neighbors?: { before_rank?: string; after_rank?: string } | null;
+}
+
+export interface ProjectsConfig {
+  model?: number;
+  folders?: { projects?: string; issues?: string; cycles?: string; releases?: string } | null;
+  overview?: boolean;
+  prefix?: string;
+  seq?: number;
+}
+
+export interface IssueStatus {
+  id: string;
+  name: string;
+  category: string;
+  default?: boolean;
+  icon?: string;
+  tone?: string;
+}
+
+export interface IssueType {
+  id: string;
+  name: string;
+  level: number;
+  default?: boolean;
+  icon?: string;
+  tone?: string;
 }
 
 /** A folder rule as ctx carries it (template-render.ts FolderRule). */
@@ -157,6 +192,11 @@ export class PlanCtx {
   templatesArg: { folder?: string } | null;
   rules: CtxRule[];
   template: CtxTemplate | null;
+  projects: ProjectsConfig | null;
+  issueStatuses: IssueStatus[];
+  issueTypes: IssueType[];
+  me: string;
+  neighbors: { before_rank?: string; after_rank?: string } | null;
   idn = 0;
   /** The note's whole text in inline mode (its frontmatter is what meta
    *  is in external mode, for stamp). */
@@ -178,6 +218,11 @@ export class PlanCtx {
     this.templatesArg = c.templates ?? null;
     this.rules = c.rules ?? [];
     this.template = c.template ?? null;
+    this.projects = c.projects ?? null;
+    this.issueStatuses = c.issue_statuses ?? [];
+    this.issueTypes = c.issue_types ?? [];
+    this.me = c.me ?? '';
+    this.neighbors = c.neighbors ?? null;
   }
 
   /** The registry of the planning context (Go ctx.statuses()). */
@@ -592,4 +637,10 @@ export function argObj(a: Record<string, unknown>, k: string): Record<string, un
   if (v == null) return undefined;
   if (!isRecord(v)) throw badType(k, 'an object');
   return v;
+}
+
+/** A YYYY-MM-DD date moved by n days ('' when invalid). */
+export function addDaysISO(date: string, n: number): string {
+  const t = parseISODate(date);
+  return t == null ? '' : formatISODate(t + n * DAY_MS);
 }

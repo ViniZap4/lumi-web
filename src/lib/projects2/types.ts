@@ -1,0 +1,73 @@
+// Wire shapes of the projects v2 reads (SPEC-PROJECTS-V2 §7: `issue.list`,
+// `project.list`, `roadmap.read`) and the view's own value types.
+
+/** One issue row of `issue.list` (go/ops rowView). */
+export interface Row {
+  path: string;
+  key: string;
+  title: string;
+  type: string;
+  status: string;
+  category: string;
+  rank: string;
+  /** Paths of the resolved projects (the overview never appears). */
+  projects: string[];
+  priority?: string;
+  assignee?: string;
+  start?: string;
+  due?: string;
+  /** Resolved paths. */
+  parent?: string;
+  cycle?: string;
+  release?: string;
+  est?: number;
+  labels?: string[];
+  closed_at?: string;
+  broken?: boolean;
+  stale?: boolean;
+  broken_parent?: boolean;
+  duplicate_key?: boolean;
+  incomplete?: boolean;
+}
+
+export interface ProjectNote {
+  path: string;
+  title: string;
+  status: string;
+  owner?: string;
+  color?: string;
+  filter?: string;
+  overview?: boolean;
+  issues?: { total: number; open: number };
+}
+
+export interface CycleNote {
+  path: string;
+  title: string;
+  start?: string;
+  end?: string;
+  status: string;
+}
+
+export interface ReleaseNote {
+  path: string;
+  title: string;
+  due?: string;
+  status: string;
+}
+
+export type ViewId = 'list' | 'board' | 'tree' | 'roadmap';
+export const VIEW_IDS: readonly ViewId[] = ['list', 'board', 'tree', 'roadmap'];
+export type GroupBy = 'status' | 'none' | 'project' | 'type' | 'cycle';
+export const GROUPS: readonly GroupBy[] = ['status', 'none', 'project', 'type', 'cycle'];
+export type Lens = 'backlog' | 'cycle' | 'mine' | 'open' | 'none' | 'all';
+
+/** The filter text each quick lens (`s b` …) sets (SPEC-PROJECTS-V2 §6.1). */
+export const LENS_QUERY: Record<Lens, string> = {
+  backlog: 'status:backlog',
+  cycle: 'cycle:current',
+  mine: 'assignee:me',
+  open: 'status:open',
+  none: 'project:none status:all',
+  all: 'status:all',
+};

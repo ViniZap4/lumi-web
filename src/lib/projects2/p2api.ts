@@ -1,0 +1,99 @@
+// Projects v2 over the operations executor (SPEC-PROJECTS-V2 §7): the reads
+// (`issue.list` paged, `project.list`, `roadmap.read`) and the writes. Every
+// write is one request = one changeset = one "Desfazer". Lazy chunk only.
+
+import { ops, isNetworkError } from '../api.ts';
+import { ApiError } from '../types.ts';
+import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
+import { editorSettings } from '../editor-settings.svelte.ts';
+import { serverText } from '../dates/server-text.ts';
+import t from '../i18n/catalog/projects2.ts';
+import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
+
+/** A failed read or write, with a message fit for a toast. */
+export class P2Error extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly offline = false,
+  ) {
+    super(message);
+  }
+}
+
+function fail(e: unknown): never {
+  if (e instanceof P2Error) throw e;
+  if (isNetworkError(e)) throw new P2Error('offline', t.err.offline, true);
+  if (e instanceof ApiError) throw new P2Error(e.code ?? 'error', describe(e.code, e.body?.message_pt ?? e.message));
+  throw new P2Error('error', t.err.failed);
+}
+
+/** The model-2 gate answers `unsupported_model` / `unknown_op` from an older server. */
+function describe(code: string | undefined, messagePt: string | undefined): string {
+  if (code === 'unsupported_model' || code === 'unknown_op') return t.err.needsServer;
+  return serverText(messagePt, t.err.failed);
+}
+
+function unwrap<T>(r: OpResultWire | undefined): T {
+  if (!r) throw new P2Error('empty', t.err.failed);
+  if (!r.ok) throw new P2Error(r.error?.code ?? 'error', describe(r.error?.code, r.error?.message_pt));
+  return r.result as T;
+}
+
+async function one<T>(vaultID: string, call: OpCallWire, signal?: AbortSignal): Promise<T> {
+  try {
+    const res = await ops(vaultID, [call], { signal });
+    return unwrap<T>(res.results[0]);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const PAGE = 1000;
+
+/** Every row of a project's view (`status:all`), following the cursor. */
+export async function readRows(vaultID: string, project: string, signal?: AbortSignal): Promise<Row[]> {
+  const out: Row[] = [];
+  let cursor = '';
+  for (let i = 0; i < 20; i++) {
+    const r = await one<{ rows: Row[]; total: number; next?: string }>(vaultID, { op: 'issue.list', args: { project, query: 'status:all', limit: PAGE, ...(cursor ? { cursor } : {}) } }, signal);
+    out.push(...(r?.rows ?? []));
+    if (!r?.next) break;
+    cursor = r.next;
+  }
+  return out;
+}
+
+export async function readProjects(vaultID: string, signal?: AbortSignal): Promise<ProjectNote[]> {
+  const r = await one<{ projects: ProjectNote[] }>(vaultID, { op: 'project.list', args: {} }, signal);
+  return r?.projects ?? [];
+}
+
+export interface RoadmapLists {
+  today: string;
+  cycles: CycleNote[];
+  releases: ReleaseNote[];
+}
+
+/** Cycles and releases (the pickers and `cycle:current`): `roadmap.read`. */
+export async function readRoadmap(vaultID: string, project: string, signal?: AbortSignal): Promise<RoadmapLists> {
+  const r = await one<{ today?: string; cycles?: CycleNote[]; releases?: ReleaseNote[] }>(vaultID, { op: 'roadmap.read', args: { project } }, signal);
+  return { today: r?.today ?? '', cycles: r?.cycles ?? [], releases: r?.releases ?? [] };
+}
+
+export interface WriteOk {
+  results: OpResultWire[];
+  changeset?: string;
+}
+
+/** Runs ops as one request. `key` is the idempotency key (reused by retries). */
+export async function write(vaultID: string, calls: OpCallWire[], key?: string): Promise<WriteOk> {
+  try {
+    const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key });
+    const bad = res.results.find((x) => !x?.ok);
+    if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt));
+    return { results: res.results, changeset: res.changeset_id };
+  } catch (e) {
+    return fail(e);
+  }
+}

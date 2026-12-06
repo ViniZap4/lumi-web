@@ -3245,6 +3245,7 @@ export const OPS_REGISTRY: OpsRegistry = {
           },
           "priority": {
             "enum": [
+              "p0",
               "p1",
               "p2",
               "p3"

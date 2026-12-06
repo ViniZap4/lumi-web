@@ -1,0 +1,475 @@
+// The project view's state (SPEC-PROJECTS-V2 §6, §7): the rows of one
+// project's scope (or the overview's), the project / cycle / release notes,
+// the book's registries, the offline Pendente queue and the writes with
+// their optimistic paint, journal (`u` / `Ctrl-r`) and changeset undo.
+//
+// Every write goes through the executor (frontmatter is outside the CRDT:
+// SPEC-PROJECTS-V2 §6.1). Lazy chunk only.
+
+import { toasts } from '../toasts.svelte.ts';
+import { revertChangeset } from '../api.ts';
+import { fmt } from '../i18n/core.svelte.ts';
+import type { OpCallWire } from '../ops-wire.ts';
+import { parseCapture, type IssueRegistry } from '../ops/projects2-parse.ts';
+import { foldStatus } from '../ops/status.ts';
+import t from '../i18n/catalog/projects2.ts';
+import { loadBookModel, type BookModel } from './p2book.ts';
+import { P2Error, readProjects, readRoadmap, readRows, write } from './p2api.ts';
+import { currentCycles, type MatchCtx } from './filter.ts';
+import { loadPending, newPending, savePending, type PendingCapture } from './pending.ts';
+import { placeRank, sortRows } from './rows.ts';
+import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
+
+const CACHE = 'lumi.p2.rows:';
+const CACHE_MAX = 700_000;
+
+interface Journal {
+  changeset: string;
+  calls: OpCallWire[];
+  label: string;
+}
+
+export interface MutateOpts {
+  calls: OpCallWire[];
+  label: string;
+  /** Optimistic paint: the rows after the write (the old rows come back on failure). */
+  optimistic?: (rows: Row[]) => Row[];
+  /** Merge the executor's result into the rows (a move returns its rank). */
+  onResult?: (result: unknown, rows: Row[]) => Row[];
+}
+
+const stem = (p: string): string => (p.split('/').pop() ?? p).replace(/\.md$/, '');
+
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export class ProjectsStore2 {
+  rows = $state.raw<Row[]>([]);
+  projects = $state.raw<ProjectNote[]>([]);
+  cycles = $state.raw<CycleNote[]>([]);
+  releases = $state.raw<ReleaseNote[]>([]);
+  today = $state(todayLocal());
+  model = $state.raw<BookModel | null>(null);
+  loading = $state(true);
+  error = $state<string | null>(null);
+  /** The rows on screen are the last ones saved on this device. */
+  offline = $state(false);
+  pending = $state.raw<PendingCapture[]>([]);
+  /** Bumped when rows change (views re-derive). */
+  rev = $state(0);
+  /** Paths of issues created or moved by this view (slide-in / flash). */
+  fresh = $state.raw<ReadonlySet<string>>(new Set());
+  me = '';
+
+  private journal: Journal[] = [];
+  private redone: Journal[] = [];
+  private ctl: AbortController | null = null;
+  private flushing = false;
+  private gen = 0;
+
+  constructor(
+    readonly vaultID: string,
+    /** The project note (or the overview) this view shows. */
+    readonly project: string,
+    me: string,
+  ) {
+    this.me = me;
+    this.pending = loadPending(vaultID);
+  }
+
+  get reg(): IssueRegistry {
+    return this.model!.reg;
+  }
+
+  get overview(): boolean {
+    return this.projects.find((p) => p.path === this.project)?.overview === true;
+  }
+
+  get current(): ProjectNote | null {
+    return this.projects.find((p) => p.path === this.project) ?? null;
+  }
+
+  get byPath(): Map<string, Row> {
+    return new Map(this.rows.map((r) => [r.path, r]));
+  }
+
+  matchCtx(): MatchCtx {
+    const cy = currentCycles(this.cycles, this.today);
+    return {
+      me: this.me,
+      today: this.today,
+      reg: this.reg,
+      byPath: this.byPath,
+      projects: new Map(this.projects.map((p) => [p.path, p])),
+      cycles: new Map(this.cycles.map((c) => [c.path, c])),
+      releases: new Map(this.releases.map((r) => [r.path, r])),
+      current: cy.current,
+      next: cy.next,
+    };
+  }
+
+  // ---- reads ---------------------------------------------------------------
+
+  async init(): Promise<void> {
+    this.loading = true;
+    this.model = await loadBookModel(this.vaultID);
+    await this.reload();
+    this.loading = false;
+    void this.flush();
+  }
+
+  /** Re-reads the rows and the lists; the old ones stay on screen meanwhile. */
+  async reload(): Promise<void> {
+    this.ctl?.abort();
+    const ctl = (this.ctl = new AbortController());
+    const gen = ++this.gen;
+    try {
+      const [rows, projects] = await Promise.all([readRows(this.vaultID, this.project, ctl.signal), readProjects(this.vaultID, ctl.signal)]);
+      if (ctl.signal.aborted || gen !== this.gen) return;
+      this.rows = sortRows(rows);
+      this.projects = projects;
+      this.offline = false;
+      this.error = null;
+      this.rev++;
+      this.save();
+      void this.lists(ctl.signal);
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      const err = e as P2Error;
+      if (err.offline && this.restore()) {
+        this.offline = true;
+        this.error = null;
+      } else this.error = err.message ?? t.err.failed;
+    }
+  }
+
+  /** Cycles and releases (`roadmap.read`): optional, never blocks the view. */
+  private async lists(signal: AbortSignal): Promise<void> {
+    try {
+      const r = await readRoadmap(this.vaultID, this.project, signal);
+      if (signal.aborted) return;
+      this.cycles = r.cycles;
+      this.releases = r.releases;
+      if (r.today) this.today = r.today;
+    } catch {
+      /* a server without them: the pickers show what the rows name */
+    }
+  }
+
+  private save(): void {
+    try {
+      const s = JSON.stringify({ rows: this.rows, projects: this.projects });
+      if (s.length < CACHE_MAX) localStorage.setItem(CACHE + this.vaultID + ':' + this.project, s);
+    } catch {
+      /* quota or private mode: no offline copy */
+    }
+  }
+
+  private restore(): boolean {
+    try {
+      const v = JSON.parse(localStorage.getItem(CACHE + this.vaultID + ':' + this.project) ?? 'null') as { rows: Row[]; projects: ProjectNote[] } | null;
+      if (!v?.rows) return false;
+      this.rows = sortRows(v.rows);
+      this.projects = v.projects ?? [];
+      this.rev++;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  destroy(): void {
+    this.ctl?.abort();
+  }
+
+  /** The note id behind a path is the pane's business; the cycle / release
+   *  pickers list what the lists name plus what the rows reference. */
+  cycleChoices(): CycleNote[] {
+    const known = new Map(this.cycles.map((c) => [c.path, c]));
+    for (const r of this.rows) if (r.cycle && !known.has(r.cycle)) known.set(r.cycle, { path: r.cycle, title: stem(r.cycle), status: 'planned' });
+    return [...known.values()].filter((c) => c.status !== 'closed').sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '') || a.title.localeCompare(b.title));
+  }
+
+  releaseChoices(): ReleaseNote[] {
+    const known = new Map(this.releases.map((c) => [c.path, c]));
+    for (const r of this.rows) if (r.release && !known.has(r.release)) known.set(r.release, { path: r.release, title: stem(r.release), status: 'open' });
+    return [...known.values()].filter((c) => c.status !== 'released').sort((a, b) => (a.due ?? '~').localeCompare(b.due ?? '~') || a.title.localeCompare(b.title));
+  }
+
+  projectChoices(): ProjectNote[] {
+    return this.projects.filter((p) => !p.overview && p.status !== 'archived');
+  }
+
+  // ---- writes --------------------------------------------------------------
+
+  private setRows(rows: Row[]): void {
+    this.rows = rows;
+    this.rev++;
+  }
+
+  private mark(paths: string[]): void {
+    this.fresh = new Set(paths);
+    setTimeout(() => (this.fresh = new Set()), 700);
+  }
+
+  /** One request, one changeset: optimistic paint first, the old rows back on failure. */
+  async mutate(o: MutateOpts): Promise<boolean> {
+    const before = this.rows;
+    if (o.optimistic) this.setRows(sortRows(o.optimistic(before)));
+    try {
+      const r = await write(this.vaultID, o.calls);
+      if (o.onResult) {
+        let rows = this.rows;
+        for (const x of r.results) rows = o.onResult(x.result, rows);
+        this.setRows(sortRows(rows));
+      }
+      if (r.changeset) {
+        this.journal.push({ changeset: r.changeset, calls: o.calls, label: o.label });
+        this.redone = [];
+        this.undoToast(o.label);
+      } else toasts.push(o.label);
+      this.save();
+      void this.reload();
+      return true;
+    } catch (e) {
+      this.setRows(before);
+      toasts.push((e as Error).message || t.err.failed, 'warn');
+      return false;
+    }
+  }
+
+  private undoToast(label: string): void {
+    toasts.push(label, 'info', 8000, { label: t.undo.action, run: () => void this.undo() });
+  }
+
+  /** `u`: reverts the last changeset of this view. */
+  async undo(): Promise<void> {
+    const j = this.journal.pop();
+    if (!j) return void toasts.push(t.undo.nothing, 'info');
+    try {
+      const r = await revertChangeset(this.vaultID, j.changeset);
+      const bad = r.results.find((x) => !x.ok);
+      if (bad && !r.partial) throw new Error(bad.error?.message_pt ?? t.undo.failed);
+      this.redone.push(j);
+      toasts.push(fmt(t.undo.undone, { what: j.label }));
+    } catch (e) {
+      this.journal.push(j);
+      const code = (e as { code?: string }).code;
+      toasts.push(code === 'stale_address' ? t.undo.stale : t.undo.failed, 'warn');
+    }
+    void this.reload();
+  }
+
+  /** `Ctrl-r`: re-applies the last undone write (a fresh request). */
+  async redo(): Promise<void> {
+    const j = this.redone.pop();
+    if (!j) return void toasts.push(t.undo.nothingRedo, 'info');
+    try {
+      const r = await write(this.vaultID, j.calls);
+      if (r.changeset) this.journal.push({ ...j, changeset: r.changeset });
+      toasts.push(fmt(t.undo.redone, { what: j.label }));
+    } catch (e) {
+      this.redone.push(j);
+      toasts.push((e as Error).message || t.err.failed, 'warn');
+    }
+    void this.reload();
+  }
+
+  // ---- field edits (optimistic) ---------------------------------------------
+
+  /** The row after `issue.set field=value` (what the executor will write). */
+  patch(r: Row, field: string, value: unknown): Row {
+    const n: Row = { ...r };
+    switch (field) {
+      case 'status': {
+        const s = this.reg.status(String(value));
+        if (!s) return r;
+        n.status = s.id;
+        n.category = s.category;
+        if (s.category === 'done' || s.category === 'canceled') n.closed_at = n.closed_at ?? this.today;
+        else delete n.closed_at;
+        return n;
+      }
+      case 'type':
+        n.type = String(value);
+        return n;
+      case 'title':
+        n.title = String(value);
+        return n;
+      case 'priority':
+      case 'assignee':
+      case 'due':
+      case 'start':
+        if (value == null || value === '') delete (n as unknown as Record<string, unknown>)[field];
+        else (n as unknown as Record<string, unknown>)[field] = String(value);
+        return n;
+      case 'est':
+        if (value == null || value === '') delete n.est;
+        else n.est = Number(value);
+        return n;
+      case 'cycle':
+      case 'release':
+      case 'parent':
+        if (value == null || value === '') delete (n as unknown as Record<string, unknown>)[field];
+        else (n as unknown as Record<string, unknown>)[field] = String(value);
+        return n;
+      case 'labels':
+        n.labels = Array.isArray(value) ? (value as string[]) : applyDelta(r.labels ?? [], value as { add?: string[]; remove?: string[] });
+        return n;
+      case 'projects':
+        n.projects = Array.isArray(value) ? (value as string[]) : applyDelta(r.projects, value as { add?: string[]; remove?: string[] });
+        return n;
+    }
+    return r;
+  }
+
+  /** `issue.set` on one or many issues, as one request. */
+  setMany(rows: readonly Row[], field: string, value: unknown, label: string): Promise<boolean> {
+    const paths = new Set(rows.map((r) => r.path));
+    return this.mutate({
+      calls: rows.map((r) => ({ op: 'issue.set', args: { issue: r.key || r.path, field, value } })),
+      label,
+      optimistic: (all) => all.map((r) => (paths.has(r.path) ? this.patch(r, field, value) : r)),
+    });
+  }
+
+  /** `issue.move`: a status and / or a place (before / after an issue). */
+  move(row: Row, o: { status?: string; before?: Row; after?: Row }, label: string): Promise<boolean> {
+    const args: Record<string, unknown> = { issue: row.key || row.path };
+    if (o.status) args.status = o.status;
+    if (o.before) args.before = o.before.key || o.before.path;
+    if (o.after) args.after = o.after.key || o.after.path;
+    return this.mutate({
+      calls: [{ op: 'issue.move', args }],
+      label,
+      optimistic: (all) => {
+        const cur = all.find((r) => r.path === row.path);
+        if (!cur) return all;
+        let n = o.status ? this.patch(cur, 'status', o.status) : cur;
+        const rank = placeRank(all, n, { before: o.before?.path, after: o.after?.path });
+        if (rank) n = { ...n, rank };
+        this.mark([row.path]);
+        return all.map((r) => (r.path === row.path ? n : r));
+      },
+      onResult: (res, all) => {
+        const rk = (res as { rank?: string } | null)?.rank;
+        return rk ? all.map((r) => (r.path === row.path ? { ...r, rank: rk } : r)) : all;
+      },
+    });
+  }
+
+  // ---- quick capture ----------------------------------------------------------
+
+  /** Resolves a capture line to `issue.create` args (or the reason it cannot). */
+  buildCapture(line: string, o: { after?: Row; parent?: Row } = {}): { args: Record<string, unknown> } | { error: string } {
+    const c = parseCapture(line, this.model?.types);
+    if (!c.title.trim()) return { error: t.cap.noTitle };
+    const choices = this.projectChoices();
+    const projects: string[] = [];
+    for (const name of c.projects) {
+      const f = foldStatus(name);
+      const hit = choices.find((p) => foldStatus(p.title) === f || foldStatus(stem(p.path)) === f);
+      if (!hit) return { error: fmt(t.cap.unknownProject, { name }) };
+      if (!projects.includes(hit.path)) projects.push(hit.path);
+    }
+    if (!projects.length) {
+      if (this.overview) return { error: t.cap.projectRequired };
+      projects.push(this.project);
+    }
+    const args: Record<string, unknown> = { title: c.title, projects };
+    let parentKey = c.parent;
+    if (o.parent && !parentKey) parentKey = o.parent.key;
+    if (parentKey) args.parent = parentKey;
+    let type = c.type;
+    if (!type && o.parent) {
+      const lvl = this.reg.level(o.parent.type).level;
+      const def = this.reg.defaultType();
+      type = def.level > lvl ? def.id : this.reg.types.filter((x) => x.level > lvl).sort((a, b) => a.level - b.level)[0]?.id;
+    }
+    if (type) args.type = type;
+    if (c.priority) args.priority = c.priority;
+    if (c.assignee) args.assignee = c.assignee === 'me' && this.me ? this.me : c.assignee;
+    if (c.est != null) args.est = c.est;
+    if (c.labels.length) args.labels = c.labels;
+    if (o.after) args.after = o.after.key || o.after.path;
+    return { args };
+  }
+
+  /** Creates an issue from a capture line; offline it becomes Pendente. */
+  async capture(line: string, o: { after?: Row; parent?: Row } = {}): Promise<{ ok: boolean; error?: string; path?: string }> {
+    const b = this.buildCapture(line, o);
+    if ('error' in b) return { ok: false, error: b.error };
+    const p = newPending(line, b.args);
+    try {
+      const r = await write(this.vaultID, [{ op: 'issue.create', args: b.args }], p.key);
+      const res = r.results[0]?.result as { path: string; key: string; rank?: string } | undefined;
+      if (res) {
+        this.setRows(sortRows([...this.rows, this.rowOf(b.args, res)]));
+        this.mark([res.path]);
+      }
+      if (r.changeset) {
+        this.journal.push({ changeset: r.changeset, calls: [{ op: 'issue.create', args: b.args }], label: t.store.created });
+        this.redone = [];
+      }
+      toasts.push(res?.key ? fmt(t.store.createdKey, { key: res.key }) : t.store.created);
+      void this.reload();
+      return { ok: true, path: res?.path };
+    } catch (e) {
+      if ((e as P2Error).offline) {
+        this.pending = [...this.pending, p];
+        savePending(this.vaultID, this.pending);
+        toasts.push(t.store.queued);
+        return { ok: true };
+      }
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  private rowOf(args: Record<string, unknown>, res: { path: string; key: string; rank?: string }): Row {
+    const st = this.reg.defaultStatus();
+    const type = (args.type as string | undefined) ?? this.reg.defaultType().id;
+    const r: Row = { path: res.path, key: res.key, title: String(args.title), type, status: st.id, category: st.category, rank: res.rank ?? '', projects: (args.projects as string[]) ?? [] };
+    for (const k of ['priority', 'assignee', 'est', 'labels'] as const) if (args[k] != null) (r as unknown as Record<string, unknown>)[k] = args[k];
+    return r;
+  }
+
+  /** Sends the Pendente captures, oldest first, each with its own key. */
+  async flush(): Promise<void> {
+    if (this.flushing || !this.pending.length) return;
+    this.flushing = true;
+    let sent = 0;
+    try {
+      for (const p of [...this.pending]) {
+        if (p.error) continue;
+        try {
+          await write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key);
+          this.pending = this.pending.filter((x) => x.key !== p.key);
+          sent++;
+        } catch (e) {
+          if ((e as P2Error).offline) break;
+          this.pending = this.pending.map((x) => (x.key === p.key ? { ...x, error: (e as Error).message } : x));
+        }
+      }
+    } finally {
+      savePending(this.vaultID, this.pending);
+      this.flushing = false;
+    }
+    if (sent) {
+      toasts.push(t.store.sent);
+      void this.reload();
+    }
+  }
+
+  dropPending(key: string): void {
+    this.pending = this.pending.filter((p) => p.key !== key);
+    savePending(this.vaultID, this.pending);
+  }
+}
+
+function applyDelta(cur: string[], d: { add?: string[]; remove?: string[] } | null | undefined): string[] {
+  const out = cur.filter((x) => !(d?.remove ?? []).includes(x));
+  for (const a of d?.add ?? []) if (!out.includes(a)) out.push(a);
+  return out;
+}

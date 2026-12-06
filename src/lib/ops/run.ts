@@ -51,6 +51,7 @@ import { multiPlanners as baseMulti, planSprintStatus, type MultiPlanner } from 
 import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import { planBoardSettingsSet } from './board-settings.ts';
 import { projectPlanners } from './projects.ts';
+import { planIssueList2 } from './projects2.ts';
 // issue.create's template rendering (SPEC-TEMPLATES) registers itself.
 import './issue-templater.ts';
 import { planNoteCreate, planTaskPromote, planTemplateInsert, planTemplateList } from './templates.ts';
@@ -112,6 +113,8 @@ const multiPlanners: Record<string, MultiPlanner> = {
   'daily.open': planDailyOpen,
   // SPEC-PROJECTS
   ...projectPlanners,
+  // SPEC-PROJECTS-V2: the read side under projects.model 2 (writes are executor-planned)
+  'issue.list': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueList2(inp, raw, ctx) : projectPlanners['issue.list'](inp, raw, ctx)),
   // SPEC-TEMPLATES
   'note.create': planNoteCreate,
   'template.list': planTemplateList,

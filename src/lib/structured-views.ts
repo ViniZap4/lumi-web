@@ -45,7 +45,7 @@ export function registerStructuredViews(): void {
     get label() { return tn.views.project; },
     priority: 20,
     match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'project',
-    load: () => import('../components/projects/ProjectPaneView.svelte').then((m) => m.default),
+    load: () => import('../components/projects2/ProjectPaneRouter.svelte').then((m) => m.default),
   });
   // Every issue is a note: its fields as an editable properties header
   // above the body (Issue ⇄ Nota switch).
@@ -54,7 +54,7 @@ export function registerStructuredViews(): void {
     get label() { return tn.views.issue; },
     priority: 15,
     match: (n) => /\.md$/i.test(n.path) && lumiKind(n.frontmatter) === 'issue',
-    load: () => import('../components/projects/IssuePaneView.svelte').then((m) => m.default),
+    load: () => import('../components/projects2/IssuePaneRouter.svelte').then((m) => m.default),
   });
 }
 

@@ -47,6 +47,7 @@
   import NoteIcon from '../components/NoteIcon.svelte';
   import ToastStack from '../components/ToastStack.svelte';
   import CommandLegend from '../components/CommandLegend.svelte';
+  import QuietBackdrop from '../components/QuietBackdrop.svelte';
   import WaysOut from '../components/WaysOut.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
@@ -525,7 +526,7 @@
     </div>
   </header>
 
-  <main class="content" bind:this={root} aria-label={t.title}>
+  <QuietBackdrop bind:host={root} label={t.title}>
     <h1 class="q-name" data-testid="home-title">{t.title}</h1>
     <p class="q-status" aria-label={t.status.aria} data-testid="home-status">
       <SyncDot state={overall} />
@@ -599,7 +600,7 @@
     {/if}
 
     <WaysOut items={ways} label={t.ways.aria} />
-  </main>
+  </QuietBackdrop>
 
   {#if editorSettings.value.legend}
     <CommandLegend items={legend} {pending} mode={t.mode} />
@@ -653,42 +654,10 @@
     flex: none;
   }
   .top-actions { display: flex; gap: var(--sp-1); align-items: center; }
-  .content {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    width: 100%;
-    max-width: 760px;
-    margin: 0 auto;
-    padding: clamp(var(--sp-4), 8vh, 72px) clamp(var(--sp-4), 6vw, 56px) var(--sp-7, 48px);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    outline: none;
-  }
-  /* Staggered rise, one line after the other (gentle spring); the
-     global Reduce Motion rule turns the animation off. */
-  .content > :global(*) { animation: home-in var(--spring-gentle-ms) var(--spring-gentle) both; }
-  .content > :global(:nth-child(2)) { animation-delay: 40ms; }
-  .content > :global(:nth-child(n + 3)) { animation-delay: 60ms; }
   .book-rows > li { animation: row-in var(--spring-glide-ms) var(--spring-glide) both; }
-  @keyframes home-in { from { opacity: 0; transform: translateY(10px); } }
   @keyframes row-in { from { opacity: 0; transform: translateY(4px); } }
 
-  .q-name {
-    margin: 0;
-    font-size: clamp(2rem, 5vw, 3.25rem);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    color: var(--ink-1, var(--color-text));
-    background: linear-gradient(90deg, var(--ink-1, var(--color-text)), var(--color-accent));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
   .q-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
-  .q-sep { opacity: 0.5; }
   .q-tasks { padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent-ink, var(--color-accent)); font: inherit; cursor: pointer; }
   .q-tasks:hover { background: var(--tint-hover); }
   .q-tasks:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }

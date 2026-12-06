@@ -8,8 +8,7 @@ export default {
     tabsLabel: 'Book settings sections',
     loading: 'Loading…',
     tabs: {
-      members: 'Members ({n})',
-      invites: 'Invites ({n})',
+      people: 'People ({n})',
       roles: 'Roles ({n})',
       sharing: 'Sharing',
       federation: 'Federation ({n})',
@@ -57,6 +56,10 @@ export default {
   },
   members: {
     none: 'No members yet.',
+    removeAsk: 'Remove {name} from the book?',
+    removeYes: 'Yes, remove',
+    noManage: 'You can see who has access: changing roles or removing people needs the manage-members permission. Access is per book.',
+    inviteTitle: 'Invite links',
     owner: 'owner',
     you: 'you',
     joined: '@{user} · joined {date}',

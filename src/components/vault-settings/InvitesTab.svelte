@@ -6,10 +6,10 @@
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
-  const { s }: { s: VaultSettingsController } = $props();
+  const { s, embedded = false }: { s: VaultSettingsController; embedded?: boolean } = $props();
 </script>
 
-<div class="body" role="tabpanel" id="vs-panel-invites" aria-labelledby="vs-tab-invites">
+<div class={embedded ? 'embedded' : 'body'}>
   {#if !s.canInvite}
     <div class="placeholder">{tb.invites.noPermission}</div>
   {:else}

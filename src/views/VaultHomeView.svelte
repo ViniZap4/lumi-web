@@ -96,6 +96,15 @@
   onDestroy(() => remindersMod?.reminders.attach(null));
   const { cmd, explorer: ex, hover: hv, panes: pn, edit: ed } = ws;
 
+  // The books overview asked for a settings tab ("Pessoas e acesso").
+  $effect(() => {
+    const tab = books.pendingSettingsTab;
+    if (!tab) return;
+    books.pendingSettingsTab = null;
+    ws.settingsTab = tab;
+    ws.showSettings = true;
+  });
+
   onMount(() => {
     window.addEventListener('keydown', cmd.handleKey);
     const onFocusIn = (e: FocusEvent) => pn.onFocusIn(e);

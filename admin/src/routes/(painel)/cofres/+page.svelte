@@ -72,6 +72,8 @@
 							<td data-label={t.cols.federation}>
 								{#if v.federation}
 									<span class="fed">{roles[v.federation.role]} · {f.formatInt(v.federation.activeLinks)}</span>
+									{#if v.federation.mode === 'mirror'}<span class="badge">{t.badges.mirror}</span>{/if}
+									{#if v.federation.publish}<span class="badge">{t.badges.publish}</span>{/if}
 								{:else}<span class="muted">—</span>{/if}
 							</td>
 						</tr>
@@ -116,6 +118,14 @@
 		height: 100%;
 		background: var(--color-primary);
 		border-radius: inherit;
+	}
+	.badge {
+		margin-left: 0.3rem;
+		padding: 0 0.45rem;
+		border-radius: 999px;
+		font-size: 0.74rem;
+		background: var(--color-selected-bg);
+		color: var(--color-text-dim);
 	}
 	.fed {
 		color: var(--color-accent);

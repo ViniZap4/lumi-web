@@ -117,6 +117,23 @@
     }
   }
 
+  function openPeople(bookID: string): void {
+    books.pendingSettingsTab = 'people';
+    books.setActive(bookID);
+  }
+
+  /** "where · role · mirror" line of a row (SPEC-LIVROS-SERVIDORES §7). */
+  function placeLine(b: (typeof order)[number]): string {
+    const info = books.info[b.vault_id];
+    const parts = [serverLabel(b.server_url), b.account];
+    if (info?.role) parts.push(info.role);
+    const fr = info?.federation?.role;
+    if (fr === 'mirror') parts.push(t.list.mirror);
+    else if (fr === 'follower') parts.push(t.list.federated);
+    else if (info && info.can_edit === false) parts.push(t.list.readOnly);
+    return parts.join(' · ');
+  }
+
   function handleKey(e: KeyboardEvent): void {
     if (e.defaultPrevented || isEditableTarget(e.target)) return;
     if (uiState.accountModal || uiState.createBookOpen || showJoinFederated || uiState.settings || signOutAsk) return;
@@ -140,6 +157,10 @@
     } else if (e.key === 'G') {
       e.preventDefault();
       cursor = Math.max(0, n - 1);
+    } else if (e.key === 'p' && !e.metaKey && !e.ctrlKey && order[cursor]) {
+      // People and access for the highlighted book (SPEC-LIVROS-SERVIDORES §7).
+      e.preventDefault();
+      openPeople(order[cursor].id);
     } else if (e.key === 'r' || e.key === 'R') {
       e.preventDefault();
       void books.refreshAll();
@@ -253,7 +274,7 @@
               <span class="glyph" aria-hidden="true">{b.name.slice(0, 1).toUpperCase()}</span>
               <div class="vault-main">
                 <span class="vault-name">{b.name} <SyncDot state={st.state} pending={st.pending} /></span>
-                <span class="vault-slug">{b.account}{st.reason ? ` · ${st.reason}` : ''}</span>
+                <span class="vault-slug">{placeLine(b)}{st.reason ? ` · ${st.reason}` : ''}</span>
               </div>
               <div class="vault-meta">
                 {#if books.revoked[b.id]}
@@ -261,6 +282,7 @@
                 {:else if st.state === 'needs_login'}
                   <button class="ui-btn sm" type="button" onclick={(e) => { e.stopPropagation(); uiState.openSignIn(b.server_url, b.account); }}>{t.list.signIn}</button>
                 {/if}
+                <button class="ui-btn ghost sm" type="button" data-testid="row-people" onclick={(e) => { e.stopPropagation(); openPeople(b.id); }}>{t.list.people}</button>
                 {#if i < 9}<kbd>g{i + 1}</kbd>{/if}
               </div>
             </li>

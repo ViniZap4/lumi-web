@@ -82,6 +82,8 @@ export class BooksStore {
   activeID = $state<string | null>(null);
   /** Full-screen books selector ("← Livros" / "Gerenciar livros"). */
   pickerOpen = $state(false);
+  /** A book-settings tab to open once the book shell mounts (overview `p`). */
+  pendingSettingsTab = $state<string | null>(null);
   /** Início (HOME.md): the launch view and `Space g h`. The active book
    *  stays remembered underneath; opening any book leaves Início. */
   homeOpen = $state(false);

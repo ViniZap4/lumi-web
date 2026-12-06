@@ -101,6 +101,7 @@ export default {
 			emptyTitle: 'No active sessions',
 			emptyDesc: 'The person is not signed in on any device.',
 			session: 'Session',
+			client: 'Client',
 			lastUsed: 'Last used',
 			expires: 'Expires',
 			actions: 'Actions',

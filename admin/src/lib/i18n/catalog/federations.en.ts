@@ -13,7 +13,14 @@ export default {
 		home: 'origin',
 		follower: 'follower'
 	},
+	modes: { replica: 'replica', mirror: 'mirror' },
+	filterBy: 'Filter by mode',
+	filterAll: 'All',
+	paused: 'paused',
 	cols: {
+		mode: 'Mode',
+		lag: 'Lag',
+		contact: 'Last contact',
 		vault: 'Book',
 		peer: 'Peer',
 		role: 'Role',
@@ -25,6 +32,31 @@ export default {
 		actions: 'Actions'
 	},
 	revoke: 'Revoke',
+	pause: 'Pause',
+	resume: 'Resume',
+	resync: 'Resync',
+	notActive: 'The link is not active (or not connected): nothing changed.',
+	resumeMessage: 'Link resumed.',
+	lagSeq: '{n} behind',
+	pendingDeletes: '{n} pending deletion(s)',
+	pendingSince: 'oldest: {when}',
+	backfill: 'initial load {synced}/{total}',
+	violations: '{n} violation(s) in 24 h',
+	divergent: '{n} divergence(s) in 24 h',
+	promoted: 'promoted',
+	pauseDialog: {
+		title: 'Pause the link of {slug}?',
+		confirm: 'Pause',
+		body: 'The follower stops dialling and the origin drops the open session. Nothing is deleted and you can resume at any time.',
+		message: 'Link paused.'
+	},
+	resyncDialog: {
+		title: 'Resync {slug}?',
+		confirm: 'Resync',
+		body: 'The mirror forgets how far it got and runs a full pass with the origin again. It may take a while and use network; local content is checked, not lost.',
+		message: 'Resync started.',
+		conflict: 'Only a connected mirror with the server running can be resynced.'
+	},
 	pagerLabel: 'Federation pages',
 	dialog: {
 		title: 'Revoke the federation of {slug}?',

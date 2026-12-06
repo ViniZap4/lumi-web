@@ -16,6 +16,7 @@ export const messages = {
 		home: 'origem',
 		follower: 'seguidor'
 	},
+	badges: { mirror: 'espelho', publish: 'publicado' },
 	cols: {
 		vault: 'Cofre',
 		owner: 'Dono',

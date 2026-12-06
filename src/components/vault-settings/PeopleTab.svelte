@@ -1,8 +1,10 @@
 <script lang="ts">
-  // Members: the list, role changes, removal and (for the owner) the transfer of ownership.
+  // Pessoas (SPEC-LIVROS-SERVIDORES §4): members with role chip and since-when,
+  // role change (select), inline remove confirm, invite links, owner transfer.
   import { auth } from '../../lib/auth.svelte.ts';
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { fmtDate } from './format.ts';
+  import InvitesTab from './InvitesTab.svelte';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
@@ -10,21 +12,21 @@
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 </script>
 
-<div class="body" role="tabpanel" id="vs-panel-members" aria-labelledby="vs-tab-members">
+<div class="body" role="tabpanel" id="vs-panel-people" aria-labelledby="vs-tab-people">
   {#if s.rowError}<div class="error">{s.rowError}</div>{/if}
   {#if vaultMembers.members.length === 0 && !vaultMembers.loading}
     <div class="placeholder">{tb.members.none}</div>
   {:else}
     <ul class="rows">
       {#each vaultMembers.members as m (m.user_id)}
-        <li tabindex="-1" class="row" class:self={m.user_id === auth.user?.id}>
+        <li tabindex="-1" class="row" data-testid="person-row" class:self={m.user_id === auth.user?.id}>
           <div class="row-main">
             <div class="name">
               {m.display_name || m.username}
               {#if m.user_id === s.ownerID}<span class="badge owner">{tb.members.owner}</span>{/if}
               {#if m.user_id === auth.user?.id}<span class="badge">{tb.members.you}</span>{/if}
             </div>
-            <div class="meta">{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })}</div>
+            <div class="meta">{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })} · <span class="badge" data-testid="role-chip">{m.role_name}</span></div>
           </div>
           <div class="row-actions">
             {#if m.user_id === s.ownerID}
@@ -50,11 +52,22 @@
                 <span class="role-readonly">{m.role_name}</span>
               {/if}
               {#if s.canManageMembers && m.user_id !== auth.user?.id}
-                <button
-                  type="button"
-                  class="link danger"
-                  onclick={() => (s.pendingRemove = m)}
-                >{tb.common.remove}</button>
+                {#if s.pendingRemove?.user_id === m.user_id}
+                  <span class="meta" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
+                  <button
+                    type="button"
+                    class="link danger"
+                    data-testid="remove-yes"
+                    onclick={s.confirmRemove}
+                  >{tb.members.removeYes}</button>
+                  <button type="button" class="link" onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
+                {:else}
+                  <button
+                    type="button"
+                    class="link danger"
+                    onclick={() => (s.pendingRemove = m)}
+                  >{tb.common.remove}</button>
+                {/if}
               {/if}
             {/if}
           </div>
@@ -62,6 +75,11 @@
       {/each}
     </ul>
   {/if}
+
+  {#if !s.canManageMembers}<p class="hint">{tb.members.noManage}</p>{/if}
+
+  <h3>{tb.members.inviteTitle}</h3>
+  <InvitesTab {s} embedded />
 
   {#if s.iAmOwner}
     <div class="owner-zone">

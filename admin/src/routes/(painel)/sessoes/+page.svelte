@@ -44,6 +44,7 @@
 					<tr>
 						<th scope="col">{t.cols.user}</th>
 						<th scope="col">{t.cols.session}</th>
+						<th scope="col">{t.cols.client}</th>
 						<th scope="col">{t.cols.created}</th>
 						<th scope="col">{t.cols.lastUsed}</th>
 						<th scope="col">{t.cols.expires}</th>
@@ -58,6 +59,7 @@
 								<a class="row-link" href="/usuarios/{s.userId}"><Avatar name={s.username} size={26} /> {s.username}</a>
 							</td>
 							<td data-label={t.cols.session} class="mono" title={s.id}>{shortId(s.id)}</td>
+							<td data-label={t.cols.client}>{t.clients[s.client]}</td>
 							<td data-label={t.cols.created} title={f.formatDateTime(s.createdAt)}>{f.formatDate(s.createdAt)}</td>
 							<td data-label={t.cols.lastUsed} title={f.formatDateTime(s.lastUsedAt)} class:muted={idle}>{f.formatRelative(s.lastUsedAt)}</td>
 							<td data-label={t.cols.expires} title={f.formatDateTime(s.expiresAt)}>{f.formatRelative(s.expiresAt)}</td>

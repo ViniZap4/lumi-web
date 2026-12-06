@@ -12,11 +12,13 @@ export default {
 	cols: {
 		user: 'User',
 		session: 'Session',
+		client: 'Client',
 		created: 'Created',
 		lastUsed: 'Last used',
 		expires: 'Expires',
 		actions: 'Actions'
 	},
+	clients: { web: 'web', tui: 'terminal', apple: 'Apple app', cli: 'command line' },
 	end: 'End',
 	pagerLabel: 'Session pages',
 	dialog: {

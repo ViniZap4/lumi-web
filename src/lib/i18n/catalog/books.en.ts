@@ -23,6 +23,10 @@ export default {
     liveCount: '{count} for “{q}”',
   },
   list: {
+    people: 'People',
+    mirror: 'mirror',
+    federated: 'federated',
+    readOnly: 'read-only',
     back: '← Home',
     theme: 'Theme',
     settings: 'Settings',

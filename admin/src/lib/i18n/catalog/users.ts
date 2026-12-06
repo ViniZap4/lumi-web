@@ -100,6 +100,7 @@ export const messages = {
 			emptyTitle: 'Nenhuma sessão ativa',
 			emptyDesc: 'A pessoa não está conectada em nenhum aparelho.',
 			session: 'Sessão',
+			client: 'Cliente',
 			lastUsed: 'Último uso',
 			expires: 'Expira',
 			actions: 'Ações',

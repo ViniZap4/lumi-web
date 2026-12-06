@@ -24,6 +24,10 @@ export const messages = {
     liveCount: '{count} para “{q}”',
   },
   list: {
+    people: 'Pessoas',
+    mirror: 'espelho',
+    federated: 'federado',
+    readOnly: 'somente leitura',
     back: '← Início',
     theme: 'Tema',
     settings: 'Configurações',

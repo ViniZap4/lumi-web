@@ -142,7 +142,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'refresh', title: t.cmd.refresh, keys: 'R', group: 'sync reload', run: () => void notes.refresh() },
     { id: 'next-book', title: t.cmd.nextBook, keys: ']', group: 'navigate switch', run: () => ws.cycleBook(1) },
     { id: 'prev-book', title: t.cmd.prevBook, keys: '[', group: 'navigate switch', run: () => ws.cycleBook(-1) },
-    { id: 'manage-books', title: t.cmd.manageBooks, group: 'books vault list rename remove', run: () => books.openPicker() },
+    { id: 'manage-books', title: t.cmd.manageBooks, keys: ':livros :books', group: 'books vault list rename remove', run: () => books.openPicker() },
     { id: 'settings', title: t.cmd.settings, keys: ',', group: 'preferences', run: () => uiState.openSettings('editor') },
     { id: 'vim', title: t.cmd.vim, group: 'preferences vimrc keys', run: () => uiState.openSettings('vim') },
     { id: 'appearance', title: t.cmd.appearance, group: 'preferences colour color dark light', run: () => uiState.openSettings('appearance') },

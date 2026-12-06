@@ -138,12 +138,13 @@
 				{:else}
 					<table class="table">
 						<thead>
-							<tr><th scope="col">{t.sessions.session}</th><th scope="col">{t.sessions.lastUsed}</th><th scope="col">{t.sessions.expires}</th><th scope="col"><span class="sr-only">{t.sessions.actions}</span></th></tr>
+							<tr><th scope="col">{t.sessions.session}</th><th scope="col">{t.sessions.client}</th><th scope="col">{t.sessions.lastUsed}</th><th scope="col">{t.sessions.expires}</th><th scope="col"><span class="sr-only">{t.sessions.actions}</span></th></tr>
 						</thead>
 						<tbody>
 							{#each data.sessions as s (s.id)}
 								<tr>
 									<td class="primary"><span class="mono" title={s.id}>{shortId(s.id)}</span> <span class="muted">{fmt(t.sessions.since, { date: f.formatDate(s.createdAt) })}</span></td>
+									<td data-label={t.sessions.client}>{i.t.sessions.clients[s.client]}</td>
 									<td data-label={t.sessions.lastUsed} title={f.formatDateTime(s.lastUsedAt)}>{f.formatRelative(s.lastUsedAt)}</td>
 									<td data-label={t.sessions.expires}>{f.formatDate(s.expiresAt)}</td>
 									<td class="actions">

@@ -11,11 +11,13 @@ export const messages = {
 	cols: {
 		user: 'Usuário',
 		session: 'Sessão',
+		client: 'Cliente',
 		created: 'Criada',
 		lastUsed: 'Último uso',
 		expires: 'Expira',
 		actions: 'Ações'
 	},
+	clients: { web: 'web', tui: 'terminal', apple: 'app Apple', cli: 'linha de comando' },
 	end: 'Encerrar',
 	pagerLabel: 'Páginas de sessões',
 	dialog: {

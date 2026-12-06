@@ -13,10 +13,8 @@
   import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
   import { federation } from '../lib/federation.svelte.ts';
   import { VaultSettingsController } from './vault-settings/settings.svelte.ts';
-  import { isInviteActive } from './vault-settings/format.ts';
-  import MembersTab from './vault-settings/MembersTab.svelte';
-  import InvitesTab from './vault-settings/InvitesTab.svelte';
-  import RolesTab from './vault-settings/RolesTab.svelte';
+  import PeopleTab from './vault-settings/PeopleTab.svelte';
+    import RolesTab from './vault-settings/RolesTab.svelte';
   import SharingTab from './vault-settings/SharingTab.svelte';
   import FederationTab from './vault-settings/FederationTab.svelte';
   import { lazyComponent } from '../views/vault/lazy.svelte.ts';
@@ -32,12 +30,12 @@
   import tb from '../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
 
-  type Tab = 'members' | 'invites' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks';
+  type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['members', 'invites', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks'];
-  let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'members')));
+  const TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks'];
+  let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'people')));
 
   const s = new VaultSettingsController();
   s.install();
@@ -45,8 +43,7 @@
   const tabLabel = (t: Tab): string => {
     const L = tb.modal.tabs;
     switch (t) {
-      case 'members': return fmt(L.members, { n: vaultMembers.members.length });
-      case 'invites': return fmt(L.invites, { n: vaultMembers.invites.filter(isInviteActive).length });
+      case 'people': return fmt(L.people, { n: vaultMembers.members.length });
       case 'roles': return fmt(L.roles, { n: vaultMembers.roles.length });
       case 'sharing': return L.sharing;
       case 'federation': return fmt(L.federation, { n: federation.federations.length });
@@ -178,10 +175,8 @@
       <div class="error">{vaultMembers.lastError}</div>
     {/if}
 
-    {#if tab === 'members'}
-      <MembersTab {s} />
-    {:else if tab === 'invites'}
-      <InvitesTab {s} />
+    {#if tab === 'people'}
+      <PeopleTab {s} />
     {:else if tab === 'roles'}
       <RolesTab {s} />
     {:else if tab === 'sharing'}

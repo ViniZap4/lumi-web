@@ -10,8 +10,7 @@ export const messages = {
     tabsLabel: 'Seções das configurações do livro',
     loading: 'Carregando…',
     tabs: {
-      members: 'Membros ({n})',
-      invites: 'Convites ({n})',
+      people: 'Pessoas ({n})',
       roles: 'Papéis ({n})',
       sharing: 'Compartilhar',
       federation: 'Federação ({n})',
@@ -59,6 +58,10 @@ export const messages = {
   },
   members: {
     none: 'Nenhum membro ainda.',
+    removeAsk: 'Remover {name} do livro?',
+    removeYes: 'Sim, remover',
+    noManage: 'Você só vê quem tem acesso: mudar papéis ou remover pessoas exige a permissão de gerenciar membros. O acesso é por livro.',
+    inviteTitle: 'Convites por link',
     owner: 'dono',
     you: 'você',
     joined: '@{user} · entrou em {date}',

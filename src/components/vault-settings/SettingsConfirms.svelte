@@ -127,27 +127,4 @@
 </div>
 {/if}
 
-{#if s.pendingRemove}
-<div
-  class="overlay nested"
-  role="presentation"
-  onclick={() => (s.pendingRemove = null)}
-  onkeydown={(e) => { if (e.key === 'Escape') s.pendingRemove = null; }}
->
-  <div
-    class="panel small"
-    role="alertdialog"
-    aria-modal="true"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onkey}
-  >
-    <h2>{fmt(tb.confirms.removeTitle, { name: s.pendingRemove.display_name || s.pendingRemove.username })}</h2>
-    <p class="hint">{tb.confirms.removeHint}</p>
-    <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmRemove}>{tb.common.remove}</button>
-      <button class="link" type="button" onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
-    </div>
-  </div>
-</div>
-{/if}
+

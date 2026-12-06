@@ -17,6 +17,7 @@ export default {
 		home: 'origin',
 		follower: 'follower'
 	},
+	badges: { mirror: 'mirror', publish: 'published' },
 	cols: {
 		vault: 'Book',
 		owner: 'Owner',

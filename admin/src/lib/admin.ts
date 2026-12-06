@@ -11,6 +11,8 @@ export type UserState = 'active' | 'disabled' | 'locked';
 export type TokenState = 'active' | 'expired' | 'revoked';
 export type FederationStatus = 'active' | 'revoked' | 'severed';
 export type FederationRole = 'home' | 'follower';
+export type FederationMode = 'replica' | 'mirror';
+export type SessionClient = 'web' | 'tui' | 'apple' | 'cli';
 export type InviteState = 'active' | 'expired' | 'revoked' | 'exhausted';
 
 /** "token": an lpa_ token made in the terminal; "session": an lps_ session from a username + password login. */
@@ -91,6 +93,8 @@ export interface AdminSession {
 	readonly createdAt: string;
 	readonly lastUsedAt: string;
 	readonly expiresAt: string;
+	/** The client kind the session was issued to. */
+	readonly client: SessionClient;
 }
 
 export interface AdminVault {
@@ -102,7 +106,13 @@ export interface AdminVault {
 	readonly federatedMembers: number;
 	readonly notes: number;
 	readonly crdtBytes: number;
-	readonly federation: { readonly role: FederationRole; readonly activeLinks: number } | null;
+	readonly federation: {
+		readonly role: FederationRole;
+		readonly activeLinks: number;
+		readonly mode: FederationMode;
+		/** A link carries the owner's publish consent. */
+		readonly publish: boolean;
+	} | null;
 	readonly createdAt: string;
 	/** The vault's change sequence (vault_heads.seq). */
 	readonly headSeq: number;
@@ -161,6 +171,21 @@ export interface AdminFederation {
 	readonly controlSeq: number | null;
 	readonly createdAt: string;
 	readonly revokedAt: string | null;
+	readonly mode: FederationMode;
+	/** Home side: sequences the mirror hasn't confirmed. */
+	readonly lagSeq: number;
+	/** Home side of a mirror: deletions the mirror hasn't confirmed (LGPD erasure not yet arrived). */
+	readonly pendingDeletes: number;
+	readonly oldestPendingDeleteAt: string | null;
+	readonly lastContactAt: string | null;
+	readonly pausedAt: string | null;
+	readonly promotedAt: string | null;
+	readonly homeSeq: number;
+	readonly violations24h: number;
+	readonly divergent24h: number;
+	/** Mirror side initial load; null when the server is not running or the link is not connected. */
+	readonly backfill: { readonly active: boolean; readonly synced: number; readonly total: number } | null;
+	readonly lastIntegrityAt: string | null;
 }
 
 export interface AdminToken {
@@ -463,7 +488,8 @@ function decodeSession(raw: unknown): AdminSession {
 		username: str(o.username),
 		createdAt: str(o.created_at),
 		lastUsedAt: str(o.last_used_at),
-		expiresAt: str(o.expires_at)
+		expiresAt: str(o.expires_at),
+		client: o.client === undefined ? 'cli' : oneOf(o.client, ['web', 'tui', 'apple', 'cli'] as const)
 	};
 }
 
@@ -483,7 +509,9 @@ export function decodeVault(raw: unknown): AdminVault {
 		federation: fed
 			? {
 					role: oneOf(fed.role, ['home', 'follower'] as const),
-					activeLinks: int(fed.active_links)
+					activeLinks: int(fed.active_links),
+					mode: fed.mode === undefined ? 'replica' : oneOf(fed.mode, ['replica', 'mirror'] as const),
+					publish: fed.publish === true
 				}
 			: null,
 		createdAt: str(o.created_at),
@@ -557,8 +585,26 @@ function decodeFederation(raw: unknown): AdminFederation {
 		lastAckedSeq: int(o.last_acked_seq),
 		controlSeq: intOrNull(o.control_seq),
 		createdAt: str(o.created_at),
-		revokedAt: strOrNull(o.revoked_at)
+		revokedAt: strOrNull(o.revoked_at),
+		mode: o.mode === undefined ? 'replica' : oneOf(o.mode, ['replica', 'mirror'] as const),
+		lagSeq: o.lag_seq === undefined ? 0 : int(o.lag_seq),
+		pendingDeletes: o.pending_deletes === undefined ? 0 : int(o.pending_deletes),
+		oldestPendingDeleteAt: strOrNull(o.oldest_pending_delete_at),
+		lastContactAt: strOrNull(o.last_contact_at),
+		pausedAt: strOrNull(o.paused_at),
+		promotedAt: strOrNull(o.promoted_at),
+		homeSeq: o.home_seq === undefined ? 0 : int(o.home_seq),
+		violations24h: o.violations_24h === undefined ? 0 : int(o.violations_24h),
+		divergent24h: o.divergent_24h === undefined ? 0 : int(o.divergent_24h),
+		backfill: backfill(o.backfill),
+		lastIntegrityAt: strOrNull(o.last_integrity_at)
 	};
+}
+
+function backfill(raw: unknown): AdminFederation['backfill'] {
+	if (raw === undefined || raw === null) return null;
+	const b = object(raw);
+	return { active: bool(b.active), synced: int(b.synced), total: int(b.total) };
 }
 
 function decodeToken(raw: unknown): AdminToken {
@@ -808,14 +854,32 @@ export class AdminClient {
 		return this.#empty('DELETE', `/invites/${id}`);
 	}
 
-	async federations(o: PageOptions & { vault?: string } = {}): Promise<Page<AdminFederation>> {
+	async federations(o: PageOptions & { vault?: string; mode?: FederationMode } = {}): Promise<Page<AdminFederation>> {
 		const vault = o.vault === undefined ? undefined : pathId(o.vault);
 		return this.#json(
 			'GET',
-			`/federations${query({ vault, after: o.after, limit: o.limit })}`,
+			`/federations${query({ vault, mode: o.mode, after: o.after, limit: o.limit })}`,
 			undefined,
 			(r) => page(r, decodeFederation)
 		);
+	}
+
+	async federation(id: string): Promise<AdminFederation> {
+		return this.#json('GET', `/federations/${pathId(id)}`, undefined, decodeFederation);
+	}
+
+	/** Stops the link without revoking it (reversible). 409 when it is not active. */
+	async pauseFederation(id: string): Promise<AdminFederation> {
+		return this.#json('POST', `/federations/${pathId(id)}/pause`, undefined, decodeFederation);
+	}
+
+	async resumeFederation(id: string): Promise<AdminFederation> {
+		return this.#json('POST', `/federations/${pathId(id)}/resume`, undefined, decodeFederation);
+	}
+
+	/** Mirror side only: forgets home_seq and runs a full pass again. 409 unless connected. */
+	async resyncFederation(id: string): Promise<AdminFederation> {
+		return this.#json('POST', `/federations/${pathId(id)}/resync`, {}, decodeFederation);
 	}
 
 	async revokeFederation(id: string): Promise<void> {

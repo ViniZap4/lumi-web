@@ -24,8 +24,8 @@ export default {
 		'settings.open': 'settings (theme and language)',
 		'admin.goto': 'go to',
 		'admin.row.delete': 'disable, delete or revoke',
-		'admin.row.reset': 'reset password',
-		'admin.row.enable': 'enable',
+		'admin.row.reset': 'reset password or resync',
+		'admin.row.enable': 'enable or resume',
 		'admin.row.unlock': 'unlock',
 		'admin.row.copy': 'copy the id',
 		'admin.audit.export': 'export CSV'

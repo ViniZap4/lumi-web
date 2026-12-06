@@ -12,7 +12,14 @@ export const messages = {
 		home: 'origem',
 		follower: 'seguidor'
 	},
+	modes: { replica: 'réplica', mirror: 'espelho' },
+	filterBy: 'Filtrar por modo',
+	filterAll: 'Todos',
+	paused: 'pausado',
 	cols: {
+		mode: 'Modo',
+		lag: 'Atraso',
+		contact: 'Último contato',
 		vault: 'Cofre',
 		peer: 'Par',
 		role: 'Papel',
@@ -24,6 +31,31 @@ export const messages = {
 		actions: 'Ações'
 	},
 	revoke: 'Revogar',
+	pause: 'Pausar',
+	resume: 'Retomar',
+	resync: 'Ressincronizar',
+	notActive: 'O vínculo não está ativo (ou não está conectado): nada mudou.',
+	resumeMessage: 'Vínculo retomado.',
+	lagSeq: '{n} atrás',
+	pendingDeletes: '{n} exclusão(ões) pendente(s)',
+	pendingSince: 'a mais antiga: {when}',
+	backfill: 'carga inicial {synced}/{total}',
+	violations: '{n} violação(ões) em 24 h',
+	divergent: '{n} divergência(s) em 24 h',
+	promoted: 'promovido',
+	pauseDialog: {
+		title: 'Pausar o vínculo de {slug}?',
+		confirm: 'Pausar',
+		body: 'O seguidor deixa de discar e a origem derruba a sessão aberta. Nada é apagado e dá para retomar a qualquer hora.',
+		message: 'Vínculo pausado.'
+	},
+	resyncDialog: {
+		title: 'Ressincronizar {slug}?',
+		confirm: 'Ressincronizar',
+		body: 'O espelho esquece até onde chegou e refaz a passada completa com a origem. Pode levar um tempo e usar rede; o conteúdo local é conferido, não perdido.',
+		message: 'Ressincronização iniciada.',
+		conflict: 'Só dá para ressincronizar um espelho conectado, com o servidor no ar.'
+	},
 	pagerLabel: 'Páginas de federações',
 	dialog: {
 		title: 'Revogar a federação de {slug}?',

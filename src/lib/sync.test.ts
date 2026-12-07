@@ -11,6 +11,11 @@ import { MemoryStore } from './storage.ts';
 import { FakeFeedServer, ManualTimers, flush, json } from '../test/fake-feed-server.ts';
 import type { NoteSummary } from './types.ts';
 
+// removeAccount lazy-imports these (LGPD wipes); mocked so the import cannot
+// resolve after the test environment is torn down.
+vi.mock('./home/recents.ts', () => ({ clearRecents: () => {} }));
+vi.mock('../views/vault/nav.svelte.ts', () => ({ clearNavStorage: () => {} }));
+
 const A = 'https://a.example';
 const B = 'https://b.example';
 const vault = (id: string, name: string, extra: Record<string, unknown> = {}) =>

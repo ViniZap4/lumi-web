@@ -4,7 +4,7 @@
   // backlog column starts collapsed. Drag a card to a column (status) or onto
   // a card (place before it); `H L` and `J K` do it from the keyboard.
   import type { IssueRegistry } from '../../lib/ops/projects2-parse.ts';
-  import type { Column } from '../../lib/projects2/rows.ts';
+  import { columnOpen, type Column } from '../../lib/projects2/rows.ts';
   import type { Row } from '../../lib/projects2/types.ts';
   import VirtualList from './VirtualList.svelte';
   import IssueCard from './IssueCard.svelte';
@@ -18,6 +18,8 @@
     selected: ReadonlySet<string>;
     fresh: ReadonlySet<string>;
     expanded: ReadonlySet<string>;
+    /** A filter is active: collapsed columns with matches open. */
+    filtering?: boolean;
     label: string;
     onpick: (r: Row, e: MouseEvent) => void;
     onopen: (r: Row) => void;
@@ -25,13 +27,13 @@
     /** A card dropped: on a column (`before` undefined) or on a card. */
     ondropcard: (path: string, col: Column, before?: Row) => void;
   }
-  const { columns, reg, cur, selected, fresh, expanded, label, onpick, onopen, ontoggle, ondropcard }: Props = $props();
+  const { columns, reg, cur, selected, fresh, expanded, filtering = false, label, onpick, onopen, ontoggle, ondropcard }: Props = $props();
 
   const lists = $state<Record<string, { reveal(i: number): void } | null>>({});
   let dragging = $state<string | null>(null);
   let over = $state<string | null>(null);
 
-  const open = (c: Column): boolean => !c.collapsed || expanded.has(c.id);
+  const open = (c: Column): boolean => columnOpen(c, expanded, filtering);
 
   export function reveal(path: string): void {
     for (const c of columns) {

@@ -287,3 +287,26 @@ describe('kanban keys', () => {
     expect(k.pending).toBeNull();
   });
 });
+
+describe('h/l keep a card per column (LUMI-221)', () => {
+  const shape = [6, 6, 6];
+  const key = (k: string) => ({ key: k });
+  const run = (ks: KanbanKeys, c: { lane: number; card: number }, k: string) => {
+    const a = ks.feed(key(k), c, shape);
+    return a && a.kind === 'cursor' ? a.cursor : c;
+  };
+  it('keeps the same index across columns', () => {
+    const ks = new KanbanKeys();
+    expect(run(ks, { lane: 0, card: 4 }, 'l')).toEqual({ lane: 1, card: 4 });
+  });
+  it('returning to a column restores the card it had', () => {
+    const ks = new KanbanKeys();
+    let c = run(ks, { lane: 0, card: 4 }, 'l'); // 1,4
+    c = run(ks, c, 'k'); // 1,3
+    c = run(ks, c, 'k'); // 1,2
+    c = run(ks, c, 'h'); // 0,2 (column 0 remembered 4)
+    expect(c).toEqual({ lane: 0, card: 4 });
+    c = run(ks, c, 'l');
+    expect(c).toEqual({ lane: 1, card: 2 });
+  });
+});

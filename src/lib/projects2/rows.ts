@@ -85,6 +85,22 @@ export function boardColumns(rows: readonly Row[], reg: IssueRegistry, otherLabe
   return cols;
 }
 
+/** Whether a board column shows its cards: a collapsed one opens when the
+ *  user expanded it or while a filter is active (so matches are reachable). */
+export const columnOpen = (c: Column, expanded: ReadonlySet<string>, filtering: boolean): boolean => !c.collapsed || expanded.has(c.id) || (filtering && c.rows.length > 0);
+
+/** h / l on the Quadro: the neighbouring non-empty open column at the card it
+ *  had when we left it, else the same index clamped. `memory` is col id -> path. */
+export function hopColumn(open: readonly Column[], from: Column, cur: string, d: number, memory: Map<string, string>): string | null {
+  const to = open[open.indexOf(from) + d];
+  if (!to) return null;
+  memory.set(from.id, cur);
+  const back = memory.get(to.id);
+  if (back && to.rows.some((r) => r.path === back)) return back;
+  const i = Math.min(from.rows.findIndex((r) => r.path === cur), to.rows.length - 1);
+  return to.rows[Math.max(0, i)].path;
+}
+
 export interface Rollup {
   leaves: number;
   done: number;

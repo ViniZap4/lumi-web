@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newIssueRegistry } from '../ops/projects2-parse.ts';
 import { filterRows, type MatchCtx } from './filter.ts';
-import { boardColumns, groupRows, placeRank, treeLines } from './rows.ts';
+import { boardColumns, columnOpen, groupRows, hopColumn, placeRank, treeLines, type Column } from './rows.ts';
 import type { Row } from './types.ts';
 
 const reg = (newIssueRegistry(null, null) as { reg: import('../ops/projects2-parse.ts').IssueRegistry }).reg;
@@ -53,5 +53,25 @@ describe('views', () => {
   it('placeRank lands between the neighbours', () => {
     const r = placeRank(rows, rows[3], { before: 'Issues/L-3.md' })!;
     expect(r > 'G' && r < 'H').toBe(true);
+  });
+});
+
+describe('board columns (LUMI-221, LUMI-166)', () => {
+  const col = (id: string, n: number, collapsed = false): Column => ({ id, label: id, category: 'todo', collapsed, rows: Array.from({ length: n }, (_, i) => ({ path: `${id}${i}` }) as unknown as Row) });
+  it('hops keep the index and restore the card a column had', () => {
+    const a = col('a', 6);
+    const b = col('b', 6);
+    const mem = new Map<string, string>();
+    expect(hopColumn([a, b], a, 'a4', 1, mem)).toBe('b4');
+    expect(hopColumn([a, b], b, 'b2', -1, mem)).toBe('a4');
+    expect(hopColumn([a, b], a, 'a4', 1, mem)).toBe('b2');
+    expect(hopColumn([a, b], b, 'b2', 1, mem)).toBeNull();
+  });
+  it('a collapsed column opens while filtering when it has matches', () => {
+    const bl = col('backlog', 2, true);
+    expect(columnOpen(bl, new Set(), false)).toBe(false);
+    expect(columnOpen(bl, new Set(), true)).toBe(true);
+    expect(columnOpen(col('backlog', 0, true), new Set(), true)).toBe(false);
+    expect(columnOpen(bl, new Set(['backlog']), false)).toBe(true);
   });
 });

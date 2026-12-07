@@ -66,6 +66,8 @@ export class KanbanKeys {
   pending: string | null = null;
   /** The keys of the last change (`.` replays them at the cursor). */
   private last: KeyLike[] | null = null;
+  /** The card each column had when the cursor last left it (h/l restore it). */
+  private memory = new Map<number, number>();
   /** Keys fed since the pending prefix began (`d` of `dd`, `g` of `gt`). */
   private prefix: KeyLike[] = [];
 
@@ -89,6 +91,15 @@ export class KanbanKeys {
     this.prefix = this.pending ? [...before, e] : [];
     if (a && REPEATABLE.has(a.kind)) this.last = [...before, e].map(({ key, shiftKey }) => ({ key, shiftKey }));
     return a;
+  }
+
+  /** h/l: the neighbouring column at the card it had when we left it, else the same index. */
+  private hop(cur: KanbanCursor, d: number, shape: readonly number[]): KanbanKeyAction {
+    const to = Math.max(0, Math.min(cur.lane + d, shape.length - 1));
+    if (to === cur.lane) return { kind: 'cursor', cursor: cur };
+    if (cur.card >= 0) this.memory.set(cur.lane, cur.card);
+    const card = this.memory.get(to) ?? cur.card;
+    return { kind: 'cursor', cursor: clampCursor({ lane: to, card }, shape) };
   }
 
   private step(e: KeyLike, cursor: KanbanCursor, shape: readonly number[]): KanbanKeyAction | null {
@@ -116,10 +127,10 @@ export class KanbanKeys {
     switch (k) {
       case 'h':
       case 'ArrowLeft':
-        return lanes ? { kind: 'cursor', cursor: clampCursor({ lane: cur.lane - 1, card: cur.card }, shape) } : null;
+        return lanes ? this.hop(cur, -1, shape) : null;
       case 'l':
       case 'ArrowRight':
-        return lanes ? { kind: 'cursor', cursor: clampCursor({ lane: cur.lane + 1, card: cur.card }, shape) } : null;
+        return lanes ? this.hop(cur, 1, shape) : null;
       case 'j':
       case 'ArrowDown':
         return n ? { kind: 'cursor', cursor: { lane: cur.lane, card: Math.min(n - 1, cur.card + 1) } } : null;

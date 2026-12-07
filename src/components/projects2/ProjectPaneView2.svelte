@@ -21,7 +21,7 @@
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import { Projects2Keymap, VIEW_COMMANDS, type P2Command } from '../../lib/projects2/keys.ts';
   import { filterRows } from '../../lib/projects2/filter.ts';
-  import { boardColumns, groupRows, treeLines, type Column } from '../../lib/projects2/rows.ts';
+  import { boardColumns, columnOpen, groupRows, hopColumn, treeLines, type Column } from '../../lib/projects2/rows.ts';
   import { GROUPS, LENS_QUERY, VIEW_IDS, type GroupBy, type Lens, type Row, type ViewId } from '../../lib/projects2/types.ts';
   import { enableOverview } from '../../lib/projects2/p2open.ts';
   import IssueListView, { type ListItem } from './IssueListView.svelte';
@@ -157,12 +157,14 @@
     return out;
   });
   const lines = $derived(view === 'tree' ? treeLines(store.rows, new Set(hits.map((r) => r.path)), folded) : []);
+  const colMemory = new Map<string, string>();
+  const filtering = $derived(filterText.trim() !== '');
   const columns = $derived(view === 'board' && reg ? boardColumns(hits, reg, t.group.others) : []);
   /** Selectable rows in display order (no ghosts, no collapsed columns). */
   const nav = $derived.by((): Row[] => {
     if (view === 'list') return listItems.flatMap((i) => (i.kind === 'row' ? [i.row] : []));
     if (view === 'tree') return lines.filter((l) => !l.ghost).map((l) => l.row);
-    if (view === 'board') return columns.filter((c) => !c.collapsed || expanded.has(c.id)).flatMap((c) => c.rows);
+    if (view === 'board') return columns.filter((c) => columnOpen(c, expanded, filtering)).flatMap((c) => c.rows);
     return [];
   });
   const curRow = $derived(cur ? (store.rows.find((r) => r.path === cur) ?? null) : null);
@@ -230,14 +232,11 @@
 
   /** Board: h / l hop to the neighbouring non-empty open column, same index. */
   function moveCol(d: number): void {
-    const open = columns.filter((c) => (!c.collapsed || expanded.has(c.id)) && c.rows.length);
+    const open = columns.filter((c) => columnOpen(c, expanded, filtering) && c.rows.length);
     const col = columnOf(cur);
-    if (!col || !open.length) return setCur(nav[0]?.path ?? null);
-    const ci = open.indexOf(col);
-    const to = open[ci + d];
-    if (!to) return;
-    const i = Math.min(col.rows.findIndex((r) => r.path === cur), to.rows.length - 1);
-    setCur(to.rows[Math.max(0, i)].path);
+    if (!col || !cur || !open.length) return setCur(nav[0]?.path ?? null);
+    const to = hopColumn(open, col, cur, d, colMemory);
+    if (to) setCur(to);
   }
 
   function pageBy(n: number): void {
@@ -907,7 +906,7 @@
       {:else if view === 'tree'}
         <IssueTreeView bind:this={treeRef} {lines} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.tree} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onfold={(r) => fold('toggle', r.path)} />
       {:else}
-        <IssueBoardView bind:this={boardRef} {columns} {reg} {cur} selected={selection} fresh={store.fresh} {expanded} label={t.views.board} onpick={(r) => { setCur(r.path, false); anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} ontoggle={toggleColumn} ondropcard={onDropCard} />
+        <IssueBoardView bind:this={boardRef} {columns} {reg} {cur} selected={selection} fresh={store.fresh} {expanded} {filtering} label={t.views.board} onpick={(r) => { setCur(r.path, false); anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} ontoggle={toggleColumn} ondropcard={onDropCard} />
       {/if}
     {/if}
   </div>

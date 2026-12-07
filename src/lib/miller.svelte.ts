@@ -15,6 +15,7 @@
 // ancestor.
 
 import { nextMatch } from './list-motion.ts';
+import { hiddenFolders } from './projects2/hidden-folders.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import {
   buildTree,
@@ -228,7 +229,10 @@ export class MillerNav {
   }
 
   private visible(entries: readonly Entry[]): readonly Entry[] {
-    return this.showHidden ? entries : entries.filter((e) => !isHidden(e));
+    const hide = hiddenFolders.folders(this.source()[0]?.vault_id);
+    const keep = (e: Entry): boolean => !(hide.length && e.kind === 'folder' && hide.includes(e.path));
+    const shown = hide.length ? entries.filter(keep) : entries;
+    return this.showHidden ? shown : shown.filter((e) => !isHidden(e));
   }
 
   /** Forget everything (book switch). */

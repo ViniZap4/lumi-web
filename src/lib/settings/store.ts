@@ -107,6 +107,7 @@ export function setSetting(id: string, value: unknown, kv: KV | null = defaultKV
   const f = loadFile(kv);
   f.settings[id] = value;
   saveFile(f, kv);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('lumi:settings'));
   return true;
 }
 

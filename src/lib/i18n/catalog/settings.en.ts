@@ -265,8 +265,8 @@ export default {
     rejected: 'Value rejected: {label}',
     scopeDevice: 'Only the device scope exists for now.',
     legend: {
-      options: 'l change · u undo · R default · / search · Tab scope',
-      sections: 'l enter · j/k move · R reset section · / search · Esc close',
+      options: 'l change · u undo · R default · / search · f hints · Tab scope',
+      sections: 'l enter · j/k move · R reset section · / search · f hints · Esc close',
       stepper: 'h/l adjust · H/L ±10 · Enter ok · Esc cancel',
       confirm: 'y confirms · n cancels',
     },

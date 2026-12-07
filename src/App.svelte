@@ -33,6 +33,19 @@
   import { initWindowRole, windowParam } from './lib/nav/window.ts';
   import { appRoute, launchesHome } from './lib/home/route.ts';
   import { vaults } from './lib/vaults.svelte.ts';
+  import { lazyComponent as lazyHints } from './views/vault/lazy.svelte.ts';
+  import type { AppNav } from './lib/nav/app-nav.svelte.ts';
+  const HintOverlay = lazyHints(() => import('./components/HintOverlay.svelte'));
+  // History + hints of Início, books and settings (SPEC-NAVEGACAO §1, §3):
+  // its own lazy chunk, installed once a session exists.
+  let appNav = $state.raw<AppNav | null>(null);
+  $effect(() => {
+    if (!auth.authenticated || appNav) return;
+    void import('./lib/nav/app-nav.svelte.ts').then((m) => {
+      appNav = m.appNav();
+      appNav.install();
+    });
+  });
 
   // Settings → Geral → Idioma: applies live (the en catalog loads on demand).
   $effect(() => void setLanguage(editorSettings.value.language));
@@ -163,6 +176,19 @@
 
 {#if uiState.settings && route !== 'login' && SettingsView.current}
   <SettingsView.current />
+{/if}
+
+{#if appNav?.hints && HintOverlay.current}
+  <!-- f / F over the books overview and settings (SPEC-NAVEGACAO §3). -->
+  <HintOverlay.current
+    root={() => (uiState.settings ? document.querySelector<HTMLElement>('[data-testid="settings-view"]') : document.querySelector<HTMLElement>('.vaults-view, .home-view') ?? document.body)}
+    split={appNav.hints.split}
+    onclose={() => { if (appNav) appNav.hints = null; }}
+  />
+{/if}
+
+{#if appNav?.notice}
+  <div class="app-notice" role="status">{appNav.notice}</div>
 {/if}
 
 {#if aiShell.awake && auth.authenticated && AIConfirmDialog.current}

@@ -19,6 +19,8 @@
   // chunk (App.svelte).
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
+  import { appNav } from '../lib/nav/app-nav.svelte.ts';
+  import { appNavCommands } from '../lib/nav/app-nav-commands.ts';
   import { settingsPaletteCommands } from '../lib/settings/palette-hook.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
   import { accounts, type Account } from '../lib/accounts.svelte.ts';
@@ -267,6 +269,7 @@
   /** The row menu (`m`, the menu key, right click) of a row. */
   let itemMenu = $state<{ item: NavItem; x: number; y: number } | null>(null);
   let hintsOpen = $state(false);
+  let hintsSplit = $state(false);
   // Leaving Início (a book opened, Esc): remember a moved cursor.
   onDestroy(() => {
     if (cursorState.touched && nav.length > 0) rememberCursor(cursorAt(navKeys, cursor));
@@ -373,6 +376,8 @@
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
     { id: 'help', title: t.palette.help, keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
+    // SPEC-NAVEGACAO: history of the app screens, `Space [` / `Space ]` / `Space w N`.
+    ...appNavCommands(appNav()),
     ...settingsPaletteCommands(),
   ]);
   /** Recents as palette notes (id = index into `allRecents`). */
@@ -413,7 +418,7 @@
       case 'agenda': return openAgenda();
       case 'newBook': uiState.createBookOpen = true; return;
       case 'menu': return openMenu(cursor);
-      case 'hints': hintsOpen = true; return;
+      case 'hints': hintsSplit = !!a.split; hintsOpen = true; return;
       case 'prevBook': return stepBook(-1);
       case 'nextBook': return stepBook(1);
       case 'parent': back(); return;
@@ -587,7 +592,7 @@
           {#each recRows as r (r.account + r.vault + r.note)}
             {@const i = navAt.get('r:' + r.account + ':' + r.vault + ':' + r.note) ?? -1}
             <li class="rec-li">
-              <button type="button" class="book-row rec" class:cursor={cursor === i} data-nav={i} data-testid="home-recent" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); runNav(i); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
+              <button type="button" class="book-row rec" class:cursor={cursor === i} data-nav={i} data-testid="home-recent" data-hint-split tabindex={cursor === i ? 0 : -1} onclick={(e) => { setCursor(i); runNav(i, e.ctrlKey || e.metaKey); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
                 <span class="row-ic"><NoteIcon kind={r.kind} /></span>
                 <span class="row-title">{r.title}</span>
                 <span class="row-book">{bookName(r.vault)}</span>
@@ -612,7 +617,7 @@
   <ToastStack />
   {#if hintsOpen}
     <!-- f / F: every clickable thing on Início (rows, links, toasts). -->
-    <HintOverlay.current root={() => viewEl} onclose={() => (hintsOpen = false)} />
+    <HintOverlay.current root={() => viewEl} split={hintsSplit} onclose={() => (hintsOpen = false)} />
   {/if}
 </div>
 

@@ -112,7 +112,7 @@ describe('switcher keys', () => {
     expect(s.feed(ev('o'), list)).toEqual({ kind: 'split' });
     expect(s.feed(ev('q'), list)).toEqual({ kind: 'close' });
     expect(s.feed(ev('f'), list)).toEqual({ kind: 'hints' });
-    expect(s.feed(ev('F'), list)).toEqual({ kind: 'hints' });
+    expect(s.feed(ev('F'), list)).toEqual({ kind: 'hints', split: true });
     expect(s.feed(ev('/'), list)).toEqual({ kind: 'focusFilter' });
     expect(s.feed(ev('Tab'), list)).toEqual({ kind: 'focusFilter' });
     expect(s.feed(ev('c'), list)).toEqual({ kind: 'type', text: 'c' });

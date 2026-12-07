@@ -266,6 +266,7 @@ describe('Início (HOME3)', () => {
     // jsdom has no layout: give every element a box on screen.
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 10, y: 10, left: 10, top: 10, right: 60, bottom: 30, width: 50, height: 20, toJSON: () => ({}) } as DOMRect);
     try {
+      await import('../components/HintOverlay.svelte');
       key('f');
       await settle();
       const overlay = target.querySelector('[data-testid=hint-overlay]');

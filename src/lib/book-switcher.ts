@@ -95,7 +95,7 @@ export type SwitcherCmd =
   | { kind: 'book'; n: number }
   | { kind: 'prevBook' }
   | { kind: 'nextBook' }
-  | { kind: 'hints' }
+  | { kind: 'hints'; split?: boolean }
   | { kind: 'new' }
   /** Keys that leave the switcher for the app (palette, help, settings). */
   | { kind: 'app'; a: ShellAction }
@@ -221,7 +221,7 @@ export class SwitcherKeys {
       case 'book': return { kind: 'book', n: a.n };
       case 'prevBook': return { kind: 'prevBook' };
       case 'nextBook': return { kind: 'nextBook' };
-      case 'hints': return { kind: 'hints' };
+      case 'hints': return a.split ? { kind: 'hints', split: true } : { kind: 'hints' };
       case 'create': return { kind: 'new' };
       case 'filter': return { kind: 'focusFilter' };
       case 'palette':

@@ -47,7 +47,7 @@ export type ShellAction =
   | { kind: 'prevBook' }
   | { kind: 'nextBook' }
   | { kind: 'close' }
-  | { kind: 'hints' }
+  | { kind: 'hints'; split?: boolean }
   | { kind: 'menu' }
   /** Reader `-`: the floating explorer (SPEC-PARTE2 §2). */
   | { kind: 'floatExplorer' }
@@ -211,7 +211,7 @@ export class ShellKeymap {
       case 'R': this.count = null; return { kind: 'refresh' };
       // Hint mode (Vimium): F everywhere, f in the explorer (the
       // reader keeps f = page down, less-style).
-      case 'F': this.count = null; return { kind: 'hints' };
+      case 'F': this.count = null; return { kind: 'hints', split: true };
     }
 
     this.count = null;

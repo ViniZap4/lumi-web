@@ -19,7 +19,7 @@ function feed(...keys: (string | ReturnType<typeof k>)[]): HomeAction | null {
 describe('HomeKeymap: the keyboard pass keys', () => {
   it('f and F start hint mode', () => {
     expect(feed('f')).toEqual({ kind: 'hints' });
-    expect(feed('F')).toEqual({ kind: 'hints' });
+    expect(feed('F')).toEqual({ kind: 'hints', split: true });
   });
   it('m, the menu key and ⇧F10 open the row menu', () => {
     expect(feed('m')).toEqual({ kind: 'menu' });

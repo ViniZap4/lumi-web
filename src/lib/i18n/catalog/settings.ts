@@ -290,8 +290,8 @@ export const messages = {
     rejected: 'Valor recusado: {label}',
     scopeDevice: 'Só há o escopo deste dispositivo por enquanto.',
     legend: {
-      options: 'l alterar · u desfazer · R padrão · / buscar · Tab escopo',
-      sections: 'l entrar · j/k mover · R restaurar seção · / buscar · Esc fechar',
+      options: 'l alterar · u desfazer · R padrão · / buscar · f dicas · Tab escopo',
+      sections: 'l entrar · j/k mover · R restaurar seção · / buscar · f dicas · Esc fechar',
       stepper: 'h/l ajustar · H/L ±10 · Enter ok · Esc cancelar',
       confirm: 'y confirma · n cancela',
     },

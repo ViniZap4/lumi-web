@@ -37,6 +37,7 @@
   let query = $state('');
   let inInput = $state(true);
   let hintsOpen = $state(false);
+  let hintsSplit = $state(false);
   let pending = $state<string | null>(null);
   let mqNarrow = $state(false);
   let pos = $state<{ left: number; top: number } | null>(null);
@@ -143,7 +144,7 @@
       }
       case 'prevBook': return step(selectorOrder(books.list), -1);
       case 'nextBook': return step(selectorOrder(books.list), 1);
-      case 'hints': hintsOpen = true; return;
+      case 'hints': hintsSplit = !!c.split; hintsOpen = true; return;
       case 'new': return onaction('new');
       case 'app': return onapp?.(c.a);
     }
@@ -224,8 +225,9 @@
               aria-current={r.book.id === books.activeID ? 'true' : undefined}
               data-row={i}
               data-hint-target
+              data-hint-split
               onpointermove={() => (cursor = i)}
-              onclick={() => activate(i)}
+              onclick={(e) => (e.ctrlKey || e.metaKey ? onsplit?.(r.book) : activate(i))}
             >
               <BookRowContent book={r.book} n={r.n} active={r.book.id === books.activeID} {now} tall={sheet} />
             </div>
@@ -280,7 +282,7 @@
 </div>
 
 {#if hintsOpen}
-  <HintOverlay.current root={() => panelEl} onclose={() => { hintsOpen = false; void tick().then(() => (inInput ? inputEl?.focus() : listEl?.focus())); }} />
+  <HintOverlay.current root={() => panelEl} split={hintsSplit} onclose={() => { hintsOpen = false; void tick().then(() => (inInput ? inputEl?.focus() : listEl?.focus())); }} />
 {/if}
 
 <style>

@@ -94,6 +94,7 @@ export const CANVAS_READ_ITEMS: LegendItem[] = [
   li('Tab', 'nextNode'),
   li('⏎ gf', 'open', { tip: 'openNode' }),
   li('⌃w f', 'openSplit'),
+  li('f', 'hints', { do: 'app:hints', tip: 'readerHints' }),
   li('space', 'commands', { do: 'shell:palette' }),
   li('?', 'keys', { do: 'shell:help' }),
 ];
@@ -124,6 +125,7 @@ export const BOARD_READ_ITEMS: LegendItem[] = [
   li('x', 'done', { tip: 'boardDone' }),
   li('-', 'explorer', { do: 'app:explorer', tip: 'explorerAnyMode' }),
   li('e i', 'edit', { tip: 'boardEdit' }),
+  li('f', 'hints', { do: 'app:hints', tip: 'readerHints' }),
   li('space', 'commands', { do: 'shell:palette' }),
   li('?', 'keys', { do: 'shell:help' }),
 ];
@@ -436,7 +438,7 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
       li('gf', 'followLink', { do: 'shell:follow', tip: 'readerFollow' }),
       li('H L', 'backForward', { do: 'shell:historyBack', tip: 'readerHistory' }),
       li('y', 'copy', { do: 'shell:yank' }),
-      li('F', 'hints', { do: 'app:hints', tip: 'readerHints' }),
+      li('f', 'hints', { do: 'app:hints', tip: 'readerHints' }),
       ...(x.panes ? [PANES_ITEM, ZOOM_ITEM] : []),
       li('space', 'commands', { do: 'shell:palette' }),
       li('?', 'keys', { do: 'shell:help' }),

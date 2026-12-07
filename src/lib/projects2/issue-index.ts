@@ -21,7 +21,51 @@ import type { ProjectNote, Row } from './types.ts';
 
 interface Mem {
   head: number | string | null;
+  schema: number | string | null;
   rows: Map<string, Row>;
+}
+
+/** A delta row as the executor sends it (OPS.md `issue.list {since}`): `meta` is the raw frontmatter. */
+export interface IndexRowWire {
+  id: string;
+  path: string;
+  kind?: string;
+  change_seq?: number;
+  meta?: Record<string, unknown>;
+}
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : v == null || typeof v === 'object' ? undefined : String(v));
+
+/** Builds the screen row of a raw index row: derives the category and resolves references. */
+export function rowFromWire(w: IndexRowWire, reg: IssueRegistry, names: ReadonlyMap<string, string>): Row {
+  const m = w.meta ?? {};
+  const res = (v: string): string => (v.endsWith('.md') && !v.includes('[[') ? v : (names.get(foldStatus(refStem(v))) ?? v));
+  const status = str(m.status) ?? reg.defaultStatus().id;
+  const r: Row = {
+    id: w.id,
+    path: w.path,
+    key: str(m.key) ?? '',
+    title: str(m.title) ?? stem(w.path),
+    type: str(m.type) ?? reg.defaultType().id,
+    status,
+    category: reg.category(status).cat,
+    rank: str(m.rank) ?? '',
+    projects: strs(m.projects).map(res),
+  };
+  for (const k of ['priority', 'assignee', 'start', 'due', 'closed_at'] as const) {
+    const v = str(m[k]);
+    if (v) r[k] = v;
+  }
+  for (const k of ['parent', 'cycle', 'release'] as const) {
+    const v = str(m[k]);
+    if (v) r[k] = res(v);
+  }
+  if (m.est != null && Number.isFinite(Number(m.est))) r.est = Number(m.est);
+  const labels = strs(m.labels);
+  if (labels.length) r.labels = labels;
+  if (!r.key) r.incomplete = true;
+  return r;
 }
 
 const mem = new Map<string, Mem>();
@@ -40,24 +84,6 @@ function refStem(raw: string): string {
   return stem(v);
 }
 
-/**
- * A delta row may carry the stored values as written (`status`, wikilink
- * references); the screens read the derived shape of `issue.list` rows.
- * Fills `category` from the book's registry and resolves wikilink
- * references to paths through `names` (stem or title, folded).
- */
-export function normalizeRow(r: Row, reg: IssueRegistry, names: ReadonlyMap<string, string>): Row {
-  const n: Row = { ...r };
-  if (!n.category) n.category = reg.category(n.status).cat;
-  if (!Array.isArray(n.projects)) n.projects = [];
-  const res = (v: string): string => (v.endsWith('.md') && !v.includes('[[') ? v : (names.get(foldStatus(refStem(v))) ?? v));
-  n.projects = n.projects.map(res);
-  if (n.parent) n.parent = res(n.parent);
-  if (n.cycle) n.cycle = res(n.cycle);
-  if (n.release) n.release = res(n.release);
-  return n;
-}
-
 function nameMap(rows: Iterable<Row>, notes: readonly { path: string; title?: string }[]): Map<string, string> {
   const m = new Map<string, string>();
   const add = (path: string, title?: string): void => {
@@ -69,8 +95,6 @@ function nameMap(rows: Iterable<Row>, notes: readonly { path: string; title?: st
   return m;
 }
 
-const isIssue = (r: Row): boolean => !(r as { kind?: string }).kind || (r as { kind?: string }).kind === 'issue';
-
 /** The book's rows right now from the persisted copy, without a request (offline open). */
 export async function cachedRows(vaultID: string): Promise<Row[] | null> {
   const m = mem.get(vaultID);
@@ -79,7 +103,7 @@ export async function cachedRows(vaultID: string): Promise<Row[] | null> {
   if (!scope) return null;
   const snap = await issueIndex.load(scope, vaultID);
   if (!snap) return null;
-  const fresh: Mem = { head: snap.head, rows: new Map(snap.rows.map((r) => [rowKey(r), r])) };
+  const fresh: Mem = { head: snap.head, schema: snap.schema, rows: new Map(snap.rows.map((r) => [rowKey(r), r])) };
   mem.set(vaultID, fresh);
   return [...fresh.rows.values()];
 }
@@ -92,15 +116,23 @@ export async function cachedRows(vaultID: string): Promise<Row[] | null> {
 export async function syncIssueIndex(vaultID: string, reg: IssueRegistry, notes: readonly ProjectNote[], signal?: AbortSignal): Promise<Row[]> {
   const scope = offline.scopeForVault(vaultID);
   await cachedRows(vaultID);
-  let m = mem.get(vaultID) ?? { head: null, rows: new Map<string, Row>() };
+  let m = mem.get(vaultID) ?? { head: null, schema: null, rows: new Map<string, Row>() };
   mem.set(vaultID, m);
 
   const full = async (): Promise<Row[]> => {
     const rows = await readAllRows(vaultID, signal);
-    m = { head: null, rows: new Map(rows.map((r) => [rowKey(r), r])) };
+    // The full list carries no note ids: its rows are keyed by path and never synced by delta.
+    m = { head: null, schema: null, rows: new Map(rows.map((r) => [rowKey(r), r])) };
     mem.set(vaultID, m);
     if (scope) void issueIndex.apply(scope, vaultID, { rows, head: null, replace: true });
     return rows;
+  };
+
+  const rebuild = async (): Promise<Row[]> => {
+    mem.delete(vaultID);
+    if (scope) await issueIndex.wipeVault(scope, vaultID);
+    mem.set(vaultID, { head: null, schema: null, rows: new Map() });
+    return syncIssueIndex(vaultID, reg, notes, signal);
   };
 
   if (noSince.has(vaultID)) return full();
@@ -110,18 +142,22 @@ export async function syncIssueIndex(vaultID: string, reg: IssueRegistry, notes:
     const touched: Row[] = [];
     const gone: string[] = [];
     let head: number | string = since;
+    let schema = m.schema;
     const base = m.head == null ? new Map<string, Row>() : new Map(m.rows);
     for (let i = 0; i < 200; i++) {
       const pg = await readSince(vaultID, since, signal);
-      const names = nameMap([...base.values(), ...pg.rows], notes);
-      for (const r of pg.rows) {
-        if (!isIssue(r)) {
-          // No longer (or never) an issue: forget it.
-          if (base.delete(rowKey(r))) gone.push(rowKey(r));
+      // A changed index schema means the stored rows are not ours to trust.
+      if (pg.index_schema != null && schema != null && pg.index_schema !== schema && since !== 0) return rebuild();
+      if (pg.index_schema != null) schema = pg.index_schema;
+      const names = nameMap(base.values(), [...notes, ...pg.rows.map((w) => ({ path: w.path, title: String(w.meta?.title ?? '') }))]);
+      for (const w of pg.rows) {
+        if (w.kind && w.kind !== 'issue') {
+          // A project / cycle / release is no issue (or no longer is): forget the id.
+          if (base.delete(w.id)) gone.push(w.id);
           continue;
         }
-        const nr = normalizeRow(r, reg, names);
-        base.set(rowKey(nr), nr);
+        const nr = rowFromWire(w, reg, names);
+        base.set(w.id, nr);
         touched.push(nr);
       }
       for (const id of pg.removed ?? []) {
@@ -132,22 +168,13 @@ export async function syncIssueIndex(vaultID: string, reg: IssueRegistry, notes:
       if (!pg.more) break;
       since = pg.head;
     }
-    // Rows the client cannot use (no stable id, no usable status) mean the
-    // delta shape is not for us: the full list is the fallback.
-    if (touched.some((r) => !r.status || !r.key && !r.title)) throw new P2Error('invalid_args', 'unusable rows');
-    m = { head, rows: base };
+    m = { head, schema, rows: base };
     mem.set(vaultID, m);
-    if (scope) void issueIndex.apply(scope, vaultID, { rows: touched, removed: gone, head, replace: false });
+    if (scope) void issueIndex.apply(scope, vaultID, { rows: touched, removed: gone, head, schema, replace: false });
     return [...base.values()];
   } catch (e) {
     const code = (e as P2Error).code;
-    if (RESYNC.has(code)) {
-      mem.delete(vaultID);
-      if (scope) await issueIndex.wipeVault(scope, vaultID);
-      m = { head: null, rows: new Map() };
-      mem.set(vaultID, m);
-      return syncIssueIndex(vaultID, reg, notes, signal);
-    }
+    if (RESYNC.has(code)) return rebuild();
     if (FALLBACK.has(code)) {
       noSince.add(vaultID);
       return full();

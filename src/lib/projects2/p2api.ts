@@ -8,6 +8,7 @@ import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
 import { editorSettings } from '../editor-settings.svelte.ts';
 import { serverText } from '../dates/server-text.ts';
 import t from '../i18n/catalog/projects2.ts';
+import type { IndexRowWire } from './issue-index.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
 
 /** A failed read or write, with a message fit for a toast. */
@@ -102,7 +103,8 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
 
 /** One `issue.list {since}` page: the changed rows, the ids to forget and the new head. */
 export interface SincePage {
-  rows: Row[];
+  rows: IndexRowWire[];
+  index_schema?: number | string;
   removed: string[];
   head: number | string;
   more?: boolean;

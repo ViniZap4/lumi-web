@@ -24,10 +24,13 @@ interface Rec {
   /** The row (absent on the head record). */
   row?: Row;
   head?: number | string | null;
+  schema?: number | string | null;
 }
 
 export interface IndexSnapshot {
   head: number | string | null;
+  /** The executor's `index_schema` the rows were built under. */
+  schema: number | string | null;
   rows: Row[];
 }
 
@@ -83,7 +86,7 @@ export class IssueIndexStore {
           const recs = (req.result ?? []) as Rec[];
           const meta = recs.find((r) => r.rid === prefix + META);
           if (!meta) return resolve(null);
-          resolve({ head: meta.head ?? null, rows: recs.filter((r) => r.row).map((r) => r.row as Row) });
+          resolve({ head: meta.head ?? null, schema: meta.schema ?? null, rows: recs.filter((r) => r.row).map((r) => r.row as Row) });
         };
         tx.onerror = tx.onabort = () => resolve(null);
       } catch {
@@ -93,7 +96,7 @@ export class IssueIndexStore {
   }
 
   /** Upserts `rows`, deletes `removed` ids and stores the new head, in one transaction. */
-  async apply(scope: string, vaultID: string, d: { rows: readonly Row[]; removed?: readonly string[]; head: number | string | null; replace?: boolean }): Promise<void> {
+  async apply(scope: string, vaultID: string, d: { rows: readonly Row[]; removed?: readonly string[]; head: number | string | null; schema?: number | string | null; replace?: boolean }): Promise<void> {
     const db = await this.open();
     if (!db) return;
     if (d.replace) await this.wipeVault(scope, vaultID);
@@ -103,7 +106,7 @@ export class IssueIndexStore {
         const os = tx.objectStore(STORE);
         for (const id of d.removed ?? []) os.delete(this.rid(scope, vaultID, id));
         for (const row of d.rows) os.put({ rid: this.rid(scope, vaultID, rowKey(row)), scope, vaultID, sv: `${scope}|${vaultID}`, row } satisfies Rec);
-        os.put({ rid: this.rid(scope, vaultID, META), scope, vaultID, sv: `${scope}|${vaultID}`, head: d.head } satisfies Rec);
+        os.put({ rid: this.rid(scope, vaultID, META), scope, vaultID, sv: `${scope}|${vaultID}`, head: d.head, schema: d.schema ?? null } satisfies Rec);
         tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
       } catch {
         resolve();

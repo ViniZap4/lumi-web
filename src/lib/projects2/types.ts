@@ -3,6 +3,8 @@
 
 /** One issue row of `issue.list` (go/ops rowView). */
 export interface Row {
+  /** The executor's note id (the index key); absent on older rows. */
+  id?: string;
   path: string;
   key: string;
   title: string;

@@ -6,13 +6,15 @@
 
 import { books } from '../books.svelte.ts';
 import { getBookSettings, type BookSettings } from '../dates/settings-api.ts';
-import { newIssueRegistry, type IssueRegistry } from '../ops/projects2-parse.ts';
+import { newIssueRegistry, type IssueLabel, type IssueRegistry } from '../ops/projects2-parse.ts';
 import type { IssueStatus, IssueType } from '../ops/core.ts';
 
 export interface BookModel {
   model: 1 | 2;
   overview: boolean;
   prefix: string;
+  /** The book's project folders (hidden in the explorer, §3.5). */
+  folders: string[];
   reg: IssueRegistry;
   statuses: IssueStatus[];
   types: IssueType[];
@@ -21,7 +23,8 @@ export interface BookModel {
 }
 
 type Wire = BookSettings & {
-  projects?: { model?: number; overview?: boolean; prefix?: string };
+  projects?: { model?: number; overview?: boolean; prefix?: string; folders?: { issues?: string; cycles?: string; releases?: string } };
+  issues?: { prefix?: string; labels?: IssueLabel[] };
   issue_statuses?: IssueStatus[];
   issue_types?: IssueType[];
 };
@@ -39,8 +42,11 @@ function lastModel(vaultID: string): 1 | 2 {
 
 export function modelOf(w: Wire | null, vaultID: string, stale = false): BookModel {
   const model: 1 | 2 = w ? (w.projects?.model === 2 ? 2 : 1) : lastModel(vaultID);
-  const r = newIssueRegistry(w?.issue_statuses, w?.issue_types);
+  let r = newIssueRegistry(w?.issue_statuses, w?.issue_types, w?.issues?.labels);
+  // A bad `issues.labels` only loses the tags' colours, never the registries.
+  if (!('reg' in r)) r = newIssueRegistry(w?.issue_statuses, w?.issue_types);
   const reg = 'reg' in r ? r.reg : (newIssueRegistry(null, null) as { reg: IssueRegistry }).reg;
+  const f = w?.projects?.folders;
   if (w && !stale) {
     try {
       localStorage.setItem(KEY + vaultID, String(model));
@@ -48,7 +54,7 @@ export function modelOf(w: Wire | null, vaultID: string, stale = false): BookMod
       /* private mode */
     }
   }
-  return { model, overview: !!w?.projects?.overview, prefix: w?.projects?.prefix || 'ISS', reg, statuses: reg.statuses, types: reg.types, stale };
+  return { model, overview: !!w?.projects?.overview, prefix: w?.issues?.prefix || w?.projects?.prefix || 'ISS', folders: [f?.issues || 'Issues', f?.cycles || 'Ciclos', f?.releases || 'Releases'], reg, statuses: reg.statuses, types: reg.types, stale };
 }
 
 /** The book's model, read once per vault (`fresh` re-reads). */

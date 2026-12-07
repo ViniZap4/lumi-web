@@ -97,3 +97,20 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string):
     return fail(e);
   }
 }
+
+// ---- the issue index (SPEC-PROJECTS-V2 §3.5) ----------------------------------
+
+/** One `issue.list {since}` page: the changed rows, the ids to forget and the new head. */
+export interface SincePage {
+  rows: Row[];
+  removed: string[];
+  head: number | string;
+  more?: boolean;
+}
+
+export function readSince(vaultID: string, since: number | string, signal?: AbortSignal): Promise<SincePage> {
+  return one<SincePage>(vaultID, { op: 'issue.list', args: { project: 'all', since, limit: 1000 } }, signal);
+}
+
+/** Every issue of the book (`project: all`), the full-list fallback. */
+export const readAllRows = (vaultID: string, signal?: AbortSignal): Promise<Row[]> => readRows(vaultID, 'all', signal);

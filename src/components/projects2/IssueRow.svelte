@@ -8,6 +8,7 @@
   import type { ProjectNote, Row } from '../../lib/projects2/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import { issueIconId, typeIcons } from '../../lib/icons.ts';
+  import { labelName, labelStyle } from '../../lib/projects2/labels.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
@@ -49,7 +50,7 @@
   {/if}
   <button type="button" class="ir-st" data-cat={row.category} tabindex="-1" aria-label={fmt(t.row.statusIs, { status: statusName })} title={statusName} onclick={(e) => { e.stopPropagation(); onstatus?.(); }}><span class="dot"></span></button>
   <span class="ir-key">{row.key || '·'}</span>
-  <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}</span>
+  <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}{#each (row.labels ?? []).slice(0, 3) as l (l)}<span class="tag" style={labelStyle(reg, l)} data-testid="issue-tag">#{labelName(reg, l)}</span>{/each}{#if (row.labels?.length ?? 0) > 3}<span class="tag more">+{(row.labels?.length ?? 0) - 3}</span>{/if}</span>
   {#if flags.length}<span class="ir-flag" title={flags.join(' · ')} aria-label={flags.join(' · ')}>●</span>{/if}
   {#if rollup}<span class="ir-roll" title={fmt(t.tree.progress, { done: rollup.done, leaves: rollup.leaves })}><span class="bar" style="--p: {rollup.percent}%"></span><span class="pct">{rollup.percent}%</span></span>{/if}
   <span class="ir-type" title={type?.name ?? row.type}><NoteIcon kind={issueIconId(row.type, typeIcons(reg))} size={12} tone={type?.tone ?? null} />{type?.name ?? row.type}</span>
@@ -60,6 +61,7 @@
 </div>
 
 <style>
+  .tag { display: inline-block; text-decoration: none; margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 8px; color: var(--tag, var(--ink-3)); background: color-mix(in oklch, var(--tag, var(--ink-3)) 14%, transparent); white-space: nowrap; }
   .ir-type :global(.note-icon) { vertical-align: -2px; margin-right: 4px; }
   .ir {
     display: grid; align-items: center; height: 32px; box-sizing: border-box; padding: 0 var(--sp-3) 0 calc(var(--sp-3) + var(--d) * 18px);

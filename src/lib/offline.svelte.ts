@@ -28,6 +28,8 @@ import { fmt } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/sync.ts';
 /** Reading positions live in a lazy chunk (SPEC-LEITURA §5); wipes load it on demand. */
 const readingPositions = () => import('./reading/positions.ts').then((m) => m.positions);
+/** The persistent issue index (projects v2) goes with the replicas too (SPEC-PROJECTS-V2 §3.5); lazy. */
+const issueIndexStore = () => import('./projects2/index-store.ts').then((m) => m.issueIndex);
 
 export interface AccountLike {
   server_url: string;
@@ -242,6 +244,7 @@ export class OfflineCoordinator {
   async wipeAccount(a: AccountLike, reason: Rescue['reason']): Promise<RescuedText[]> {
     const items = await this.store.wipeScope(this.scopeOfAccount(a));
     await (await readingPositions()).wipeScope(this.scopeOfAccount(a)); // reading positions go with the replicas (SPEC-LEITURA §5)
+    await (await issueIndexStore()).wipeScope(this.scopeOfAccount(a));
     if (items.length && reason !== 'signed_out') this.pushRescue(reason, items);
     return items;
   }
@@ -249,6 +252,7 @@ export class OfflineCoordinator {
   async wipeVault(a: AccountLike, vaultID: string): Promise<RescuedText[]> {
     const items = await this.store.wipeVault(this.scopeOfAccount(a), vaultID);
     await (await readingPositions()).wipeVault(this.scopeOfAccount(a), vaultID);
+    await (await issueIndexStore()).wipeVault(this.scopeOfAccount(a), vaultID);
     if (items.length) this.pushRescue('revoked', items);
     return items;
   }
@@ -264,6 +268,7 @@ export class OfflineCoordinator {
     try {
       await this.store.sweepOrphans(known);
       await (await readingPositions()).sweepOrphans(known);
+      await (await issueIndexStore()).sweepOrphans(known);
       await this.refreshAllDirty();
     } catch (e) {
       console.warn('offline: sweep failed', e);

@@ -12,11 +12,12 @@
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
+  import tnApp from '../../lib/i18n/catalog/navapp.ts';
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
   import tn from '../../lib/i18n/catalog/nav.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
-  import { parseCapture, categoryClosed } from '../../lib/ops/projects2-parse.ts';
+  import { parseCaptureLabels, categoryClosed } from '../../lib/ops/projects2-parse.ts';
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import { Projects2Keymap, VIEW_COMMANDS, type P2Command } from '../../lib/projects2/keys.ts';
   import { filterRows } from '../../lib/projects2/filter.ts';
@@ -27,6 +28,8 @@
   import IssueBoardView from './IssueBoardView.svelte';
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
+  import LabelSuggest from './LabelSuggest.svelte';
+  import { knownLabels } from '../../lib/projects2/labels.ts';
 
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
@@ -175,6 +178,7 @@
     return c?.title ?? null;
   });
   const title = $derived(store.current?.title ?? p.title ?? t.pane.project);
+  const known = $derived(knownLabels(reg, store.rows));
   const hasOverview = $derived(store.projects.some((x) => x.overview));
 
   // Keep the cursor on a visible row.
@@ -548,7 +552,7 @@
 
   const preview = $derived.by(() => {
     if (!cap || cap.mode === 'edit') return null;
-    const c = parseCapture(cap.text, store.model?.types);
+    const c = parseCaptureLabels(cap.text, store.model?.types, reg?.labels);
     const bits: string[] = [];
     if (c.type) bits.push(reg?.type(c.type)?.name ?? c.type);
     if (c.priority) bits.push(c.priority);
@@ -750,6 +754,7 @@
       { keys: 's', label: k.lens },
       { keys: 'u', label: k.undo },
       { keys: '1–3', label: k.views },
+      { keys: 'f', label: tnApp.hints },
       { keys: '?', label: k.help },
     ];
     if (view === 'board') base.splice(2, 0, { keys: 'H L', label: k.column }, { keys: 'J K', label: k.reorder });
@@ -814,6 +819,7 @@
       }}
       data-testid="p2-filter"
     />
+    <LabelSuggest input={filterEl} {known} {reg} onapply={(x) => { filterText = x; filterTouched = true; }} />
     {#if filterText}<button type="button" class="p2-x" aria-label={t.filter.clear} title={t.filter.clear} onclick={() => { filterText = ''; filterTouched = true; root?.focus(); }}>×</button>{/if}
     <span class="p2-count" aria-live="polite">{plural(t.filter.count, hits.length)}</span>
     {#if view !== 'roadmap'}
@@ -874,6 +880,7 @@
         onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeCapture(); } }}
         data-testid="p2-capture"
       />
+      <LabelSuggest above input={capEl} {known} {reg} onapply={(x) => { if (cap) cap.text = x; }} />
       {#if preview && cap.text.trim()}
         <span class="p2-prev" aria-live="polite">{preview.title}{#each preview.bits as b (b)}<span class="chip">{b}</span>{/each}{#each preview.warnings as w (w)}<span class="chip warn">{w}</span>{/each}</span>
       {/if}
@@ -910,7 +917,7 @@
   .p2-views button { display: inline-flex; align-items: center; gap: 5px; }
   .p2-sp { flex: 1; }
   .p2 :global(.ui-btn.on) { background: var(--accent-wash); }
-  .p2-filter { display: flex; align-items: center; gap: var(--sp-2); padding: 5px var(--sp-3); border-bottom: 1px solid var(--hairline); }
+  .p2-filter { position: relative; display: flex; align-items: center; gap: var(--sp-2); padding: 5px var(--sp-3); border-bottom: 1px solid var(--hairline); }
   .p2-slash { color: var(--ink-3); font-family: var(--font-mono); }
   .p2-filter input { all: unset; flex: 1; min-width: 0; font-size: var(--text-sm); padding: 3px 0; }
   .p2-filter input:focus-visible { box-shadow: 0 1px 0 var(--accent); }
@@ -929,7 +936,7 @@
   .p2-empty { color: var(--ink-3); font-size: var(--text-sm); margin: var(--sp-5) var(--sp-4); }
   .p2-skel { display: flex; flex-direction: column; gap: 12px; padding: var(--sp-5); }
   .p2-skel .skeleton { height: 14px; border-radius: 6px; }
-  .p2-cap { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 6px var(--sp-3); border-top: 1px solid var(--hairline); background: var(--surface-1, var(--surface-0)); }
+  .p2-cap { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 6px var(--sp-3); border-top: 1px solid var(--hairline); background: var(--surface-1, var(--surface-0)); }
   .p2-cap-m { font-size: var(--text-xs); color: var(--accent-ink, var(--accent)); text-transform: uppercase; letter-spacing: var(--tracking-caps); white-space: nowrap; }
   .p2-cap input { all: unset; flex: 1 1 240px; min-width: 0; font-size: var(--text-sm); padding: 4px 0; }
   .p2-cap input:focus-visible { box-shadow: 0 1px 0 var(--accent); }

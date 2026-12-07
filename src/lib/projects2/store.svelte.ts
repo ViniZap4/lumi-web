@@ -10,18 +10,16 @@ import { toasts } from '../toasts.svelte.ts';
 import { revertChangeset } from '../api.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import type { OpCallWire } from '../ops-wire.ts';
-import { parseCapture, type IssueRegistry } from '../ops/projects2-parse.ts';
+import { parseCaptureLabels, type IssueRegistry } from '../ops/projects2-parse.ts';
 import { foldStatus } from '../ops/status.ts';
 import t from '../i18n/catalog/projects2.ts';
 import { loadBookModel, type BookModel } from './p2book.ts';
-import { P2Error, readProjects, readRoadmap, readRows, write } from './p2api.ts';
+import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';
+import { cachedRows, syncIssueIndex } from './issue-index.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
 import { loadPending, newPending, savePending, type PendingCapture } from './pending.ts';
 import { placeRank, sortRows } from './rows.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
-
-const CACHE = 'lumi.p2.rows:';
-const CACHE_MAX = 700_000;
 
 interface Journal {
   changeset: string;
@@ -120,25 +118,45 @@ export class ProjectsStore2 {
     void this.flush();
   }
 
-  /** Re-reads the rows and the lists; the old ones stay on screen meanwhile. */
+  /** The rows of this view out of the book's whole index. */
+  private scoped(all: readonly Row[]): Row[] {
+    if (this.project === 'all' || this.overview) return [...all];
+    return all.filter((r) => r.projects.includes(this.project));
+  }
+
+  /** Re-reads the rows and the lists; the old ones stay on screen meanwhile.
+   *  The persisted index (IndexedDB) paints first; the sync brings the delta
+   *  (`issue.list {since}`), the full list when the server has no deltas. */
   async reload(): Promise<void> {
     this.ctl?.abort();
     const ctl = (this.ctl = new AbortController());
     const gen = ++this.gen;
     try {
-      const [rows, projects] = await Promise.all([readRows(this.vaultID, this.project, ctl.signal), readProjects(this.vaultID, ctl.signal)]);
-      if (ctl.signal.aborted || gen !== this.gen) return;
-      this.rows = sortRows(rows);
+      if (!this.rows.length) {
+        const c = await cachedRows(this.vaultID);
+        if (c?.length && gen === this.gen && !this.rows.length) {
+          this.rows = sortRows(this.scoped(c));
+          this.rev++;
+        }
+      }
+      const projects = await readProjects(this.vaultID, ctl.signal);
       this.projects = projects;
+      try {
+        localStorage.setItem('lumi.p2.projects:' + this.vaultID, JSON.stringify(projects));
+      } catch {
+        /* quota or private mode */
+      }
+      const all = await syncIssueIndex(this.vaultID, this.reg, projects, ctl.signal);
+      if (ctl.signal.aborted || gen !== this.gen) return;
+      this.rows = sortRows(this.scoped(all));
       this.offline = false;
       this.error = null;
       this.rev++;
-      this.save();
       void this.lists(ctl.signal);
     } catch (e) {
       if (ctl.signal.aborted) return;
       const err = e as P2Error;
-      if (err.offline && this.restore()) {
+      if (err.offline && (await this.restore())) {
         this.offline = true;
         this.error = null;
       } else this.error = err.message ?? t.err.failed;
@@ -158,26 +176,18 @@ export class ProjectsStore2 {
     }
   }
 
-  private save(): void {
+  /** Offline: the persisted index (any book, any project of it). */
+  private async restore(): Promise<boolean> {
+    const c = await cachedRows(this.vaultID);
+    if (!c?.length) return false;
     try {
-      const s = JSON.stringify({ rows: this.rows, projects: this.projects });
-      if (s.length < CACHE_MAX) localStorage.setItem(CACHE + this.vaultID + ':' + this.project, s);
+      this.projects = JSON.parse(localStorage.getItem('lumi.p2.projects:' + this.vaultID) ?? '[]') as ProjectNote[];
     } catch {
-      /* quota or private mode: no offline copy */
+      /* none */
     }
-  }
-
-  private restore(): boolean {
-    try {
-      const v = JSON.parse(localStorage.getItem(CACHE + this.vaultID + ':' + this.project) ?? 'null') as { rows: Row[]; projects: ProjectNote[] } | null;
-      if (!v?.rows) return false;
-      this.rows = sortRows(v.rows);
-      this.projects = v.projects ?? [];
-      this.rev++;
-      return true;
-    } catch {
-      return false;
-    }
+    this.rows = sortRows(this.scoped(c));
+    this.rev++;
+    return true;
   }
 
   destroy(): void {
@@ -230,7 +240,6 @@ export class ProjectsStore2 {
         this.redone = [];
         this.undoToast(o.label);
       } else toasts.push(o.label);
-      this.save();
       void this.reload();
       return true;
     } catch (e) {
@@ -364,7 +373,7 @@ export class ProjectsStore2 {
 
   /** Resolves a capture line to `issue.create` args (or the reason it cannot). */
   buildCapture(line: string, o: { after?: Row; parent?: Row } = {}): { args: Record<string, unknown> } | { error: string } {
-    const c = parseCapture(line, this.model?.types);
+    const c = parseCaptureLabels(line, this.model?.types, this.model?.reg.labels);
     if (!c.title.trim()) return { error: t.cap.noTitle };
     const choices = this.projectChoices();
     const projects: string[] = [];

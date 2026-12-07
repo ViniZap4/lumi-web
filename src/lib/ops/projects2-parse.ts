@@ -132,7 +132,15 @@ export class IssueRegistry {
   constructor(
     readonly statuses: IssueStatus[],
     readonly types: IssueType[],
+    /** `issues.labels` (§4.3): canonical spelling, tone and picker order. */
+    readonly labels: IssueLabel[] = [],
   ) {}
+
+  /** The registry entry of a tag (case and accents folded), if any. */
+  label(v: string): IssueLabel | undefined {
+    const f = foldName(v);
+    return f === '' ? undefined : this.labels.find((l) => foldName(l.id) === f);
+  }
 
   status(v: string): IssueStatus | undefined {
     v = trimSpace(v);
@@ -176,14 +184,16 @@ export class IssueRegistry {
 }
 
 /** The registry of two lists (defaults where empty), or the validation message. */
-export function newIssueRegistry(statuses?: IssueStatus[] | null, types?: IssueType[] | null): { reg: IssueRegistry } | { error: string } {
+export function newIssueRegistry(statuses?: IssueStatus[] | null, types?: IssueType[] | null, labels?: IssueLabel[] | null): { reg: IssueRegistry } | { error: string } {
   const ss = statuses && statuses.length ? statuses : defaultIssueStatuses();
   const ts = types && types.length ? types : defaultIssueTypes();
   let m = validateIssueStatuses(ss);
   if (m) return { error: 'ctx.issue_statuses: ' + m };
   m = validateIssueTypes(ts);
   if (m) return { error: 'ctx.issue_types: ' + m };
-  return { reg: new IssueRegistry(ss, ts) };
+  const ls = labels ?? [];
+  if (validateIssueLabels(ls) !== '') return { error: 'ctx.issue_labels: ' + validateIssueLabels(ls) };
+  return { reg: new IssueRegistry(ss, ts, ls) };
 }
 
 export function issueRegistry(ctx: PlanCtx): IssueRegistry {

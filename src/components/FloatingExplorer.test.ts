@@ -228,8 +228,11 @@ describe('floating explorer', () => {
 
   it('f: hint mode labels the overlay rows', async () => {
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30, x: 10, y: 10, toJSON() {} } as DOMRect);
+    await import('./HintOverlay.svelte');
     await open('sites');
     await key('f');
+    await settle();
+    await settle();
     rect.mockRestore();
     expect(document.querySelector('.hints')).not.toBeNull();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

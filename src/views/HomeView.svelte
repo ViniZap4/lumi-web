@@ -34,7 +34,8 @@
   import { motionAllowed } from '../lib/motion.ts';
   import { readAgenda } from '../lib/dates/agenda.svelte.ts';
   import { todayLocal } from '../lib/dates/when.ts';
-  import HintOverlay from '../components/HintOverlay.svelte';
+  import { lazyComponent as lazyHints } from './vault/lazy.svelte.ts';
+  const HintOverlay = lazyHints(() => import('../components/HintOverlay.svelte'));
   import { type RecentRow } from '../lib/home/recents.ts';
   import { loadRecentRows } from '../lib/home/recents-live.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
@@ -611,7 +612,7 @@
   <ToastStack />
   {#if hintsOpen}
     <!-- f / F: every clickable thing on Início (rows, links, toasts). -->
-    <HintOverlay root={() => viewEl} onclose={() => (hintsOpen = false)} />
+    <HintOverlay.current root={() => viewEl} onclose={() => (hintsOpen = false)} />
   {/if}
 </div>
 

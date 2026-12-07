@@ -1,0 +1,38 @@
+import type { Catalog } from '../core.svelte.ts';
+import type { messages } from './navicons.ts';
+
+export default {
+  icon: {
+    note: 'Note',
+    'note.daily': 'Daily note',
+    'note.template': 'Template',
+    folder: 'Folder',
+    book: 'Book',
+    'book.bound': 'Book bound to a server',
+    'book.mirror': 'Mirror',
+    project: 'Project',
+    'project.overview': 'Overview',
+    'issue.epic': 'Epic',
+    'issue.feature': 'Feature',
+    'issue.task': 'Task',
+    'issue.bug': 'Bug',
+    'issue.chore': 'Chore',
+    'issue.unknown': 'Unknown type',
+    cycle: 'Cycle',
+    release: 'Release',
+    canvas: 'Canvas',
+    board: 'Board',
+    'view.table': 'Table',
+    'view.calendar': 'Calendar',
+    sheet: 'Sheet',
+    slides: 'Slides',
+    'attachment.image': 'Image',
+    'attachment.pdf': 'PDF',
+    'attachment.audio': 'Audio',
+    'attachment.video': 'Video',
+    'attachment.archive': 'Archive',
+    'attachment.other': 'Attachment',
+    'link.external': 'External link',
+    'link.note': 'Note link',
+  },
+} satisfies Catalog<typeof messages>;

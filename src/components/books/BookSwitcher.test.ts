@@ -202,9 +202,12 @@ describe('book switcher', () => {
     const rect = { x: 10, y: 10, left: 10, top: 10, right: 200, bottom: 30, width: 190, height: 20, toJSON() {} } as DOMRect;
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect);
     try {
+      await import('../HintOverlay.svelte');
       await open();
       await key('Tab');
       await key('f');
+      await settle();
+      await settle();
       const labels = Array.from(document.querySelectorAll('[data-testid="hint-label"], .hint'));
       // 3 books + 3 actions + the filter input.
       expect(labels.length).toBe(7);

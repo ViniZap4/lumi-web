@@ -4,7 +4,8 @@
   // right-click lists the entries to jump to one.
   import { maybeWorkspace } from '../views/vault/context.ts';
   import tn from '../lib/i18n/catalog/nav.ts';
-  import NavList from './NavList.svelte';
+  import { lazyComponent } from '../views/vault/lazy.svelte.ts';
+  const NavList = lazyComponent(() => import('./NavList.svelte'));
 
   interface Props {
     /** The pane whose history this is (default: the focused one). */
@@ -49,8 +50,8 @@
     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
 </span>
-{#if list && nav}
-  <NavList x={list.x} y={list.y} {nav} leaf={id} onclose={() => (list = null)} />
+{#if list && nav && NavList.current}
+  <NavList.current x={list.x} y={list.y} {nav} leaf={id} onclose={() => (list = null)} />
 {/if}
 {/if}
 

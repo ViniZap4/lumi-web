@@ -15,7 +15,8 @@
   import type { ShellAction } from '../../lib/shell-keymap.ts';
   import BookRowContent from './BookRowContent.svelte';
   import LvIcon from '../explorer/LvIcon.svelte';
-  import HintOverlay from '../HintOverlay.svelte';
+  import { lazyComponent as lazyHints } from '../../views/vault/lazy.svelte.ts';
+  const HintOverlay = lazyHints(() => import('../HintOverlay.svelte'));
 
   interface Props {
     /** The chip it hangs from (null: top left of the window). */
@@ -279,7 +280,7 @@
 </div>
 
 {#if hintsOpen}
-  <HintOverlay root={() => panelEl} onclose={() => { hintsOpen = false; void tick().then(() => (inInput ? inputEl?.focus() : listEl?.focus())); }} />
+  <HintOverlay.current root={() => panelEl} onclose={() => { hintsOpen = false; void tick().then(() => (inInput ? inputEl?.focus() : listEl?.focus())); }} />
 {/if}
 
 <style>

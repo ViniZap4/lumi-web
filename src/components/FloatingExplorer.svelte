@@ -33,7 +33,8 @@
   import type { OpenWhere } from '../lib/link-open.ts';
   import MillerColumn from './MillerColumn.svelte';
   import ContextMenu from './ContextMenu.svelte';
-  import HintOverlay from './HintOverlay.svelte';
+  import { lazyComponent as lazyHints } from '../views/vault/lazy.svelte.ts';
+  const HintOverlay = lazyHints(() => import('./HintOverlay.svelte'));
   import CommandLegend from './CommandLegend.svelte';
   import FxHead from './explorer/FxHead.svelte';
   import FxPromptBar from './explorer/FxPromptBar.svelte';
@@ -248,7 +249,7 @@
 {/if}
 
 {#if c.hintsOpen}
-  <HintOverlay root={() => c.rootEl} onclose={() => { c.hintsOpen = false; }} />
+  <HintOverlay.current root={() => c.rootEl} onclose={() => { c.hintsOpen = false; }} />
 {/if}
 
 <style>

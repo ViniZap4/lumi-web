@@ -34,10 +34,11 @@
   import StatusBar from './vault/StatusBar.svelte';
   import ToastStack from '../components/ToastStack.svelte';
   import ZenCorner from '../components/ZenCorner.svelte';
-  import CommandPalette from '../components/CommandPalette.svelte';
+  const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
   import ContextMenu from '../components/ContextMenu.svelte';
-  import HintOverlay from '../components/HintOverlay.svelte';
-  import FloatingExplorer from '../components/FloatingExplorer.svelte';
+  import { lazyComponent as lazyHints } from './vault/lazy.svelte.ts';
+  const HintOverlay = lazyHints(() => import('../components/HintOverlay.svelte'));
+  const FloatingExplorer = lazyComponent(() => import('../components/FloatingExplorer.svelte'));
   import { panel } from '../lib/panel.svelte.ts';
   import { readingUi } from '../lib/reading/entry.svelte.ts';
   import t from '../lib/i18n/catalog/shell.ts';
@@ -126,7 +127,7 @@
     } catch {
       /* jsdom */
     }
-    const cancelPreload = whenIdle(preloadBookChunks);
+    const cancelPreload = whenIdle(() => { preloadBookChunks(); void CommandPalette.preload(); void FloatingExplorer.preload(); });
     return () => {
       cancelPreload();
       offClick();
@@ -173,8 +174,8 @@
   <ToastStack />
   <ZenCorner />
 
-  {#if cmd.paletteMode}
-    <CommandPalette
+  {#if cmd.paletteMode && CommandPalette.current}
+    <CommandPalette.current
       commands={cmd.paletteCommands}
       notes={notes.list}
       commandMode={cmd.paletteMode === 'command'}
@@ -190,9 +191,9 @@
     <ContextMenu x={cmd.menu.x} y={cmd.menu.y} items={cmd.menu.items} title={cmd.menu.title} onrun={cmd.runMenu} onclose={() => (cmd.menu = null)} />
   {/if}
 
-  {#if ex.fx && vaults.selectedID}
+  {#if ex.fx && vaults.selectedID && FloatingExplorer.current}
     {#key ex.fx.key}
-      <FloatingExplorer
+      <FloatingExplorer.current
         vaultID={vaults.selectedID}
         bookName={vaults.selected?.name ?? books.active?.name ?? 'Book'}
         startNote={ex.fx.startNote}
@@ -286,7 +287,7 @@
   {/if}
 
   {#if cmd.hintsOpen}
-    <HintOverlay root={cmd.hintRoot ?? (() => ws.rootEl)} split={cmd.hintSplit} onclose={cmd.closeHints} />
+    <HintOverlay.current root={cmd.hintRoot ?? (() => ws.rootEl)} split={cmd.hintSplit} onclose={cmd.closeHints} />
   {/if}
 
   {#if uiState.helpOpen && HelpOverlay.current}

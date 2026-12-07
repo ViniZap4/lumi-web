@@ -12,6 +12,8 @@
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
+  import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
+  import tn from '../../lib/i18n/catalog/nav.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { parseCapture, categoryClosed } from '../../lib/ops/projects2-parse.ts';
@@ -33,7 +35,19 @@
 
   /** The v1 tab ids still reach this view (`Space P b/s/i/g`, saved layouts). */
   function viewOf(tab: string | null | undefined): ViewId {
-    return (VIEW_IDS as readonly string[]).includes(tab ?? '') ? (tab as ViewId) : 'list';
+    if (tab === 'issues' || !tab) return rememberedDisplay();
+    return (VIEW_IDS as readonly string[]).includes(tab) ? (tab as ViewId) : 'list';
+  }
+  // Issues displays (SPEC-NAVEGACAO §2): remembered per project, per device.
+  const DISPLAYS: readonly ViewId[] = ['list', 'board', 'tree'];
+  const displayKey = (): string => `lumi:display:${p.vaultID}:${p.notePath}`;
+  function rememberedDisplay(): ViewId {
+    try {
+      const d = localStorage.getItem(displayKey());
+      return DISPLAYS.includes(d as ViewId) ? (d as ViewId) : 'list';
+    } catch {
+      return 'list';
+    }
   }
   function lensOf(tab: string | null | undefined): string {
     return tab === 'backlog' ? LENS_QUERY.backlog : tab === 'sprint' ? LENS_QUERY.cycle : '';
@@ -228,6 +242,13 @@
     if (v === 'roadmap') return void toasts.push(t.pane.roadmapSoon, 'info');
     if (v === view) return;
     view = v;
+    if (DISPLAYS.includes(v)) {
+      try {
+        localStorage.setItem(displayKey(), v);
+      } catch {
+        /* storage unavailable */
+      }
+    }
     p.ontab?.(v);
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
@@ -252,6 +273,32 @@
     if (p.opennote) p.opennote(id, split);
     else p.openLink('/' + path, split ? 'vsplit' : 'current');
   }
+
+  // ---- the side panel (SPEC-NAVEGACAO §4) -------------------------------------------------
+  function panelItem(r: Row | null): PanelItem | null {
+    const n = r ? paneNotes().find((x) => x.path === r.path) : null;
+    return r && n ? { vault: p.vaultID, noteID: n.id, path: r.path, title: r.title } : null;
+  }
+  const panelSource = {
+    current: () => panelItem(curRow),
+    focusBack: () => void tick().then(() => root?.focus({ preventScroll: true })),
+  };
+  // The panel previews the selection: it follows the cursor.
+  $effect(() => {
+    const it = panelItem(curRow);
+    untrack(() => {
+      if (panel.item?.vault === p.vaultID) panel.follow(it);
+    });
+  });
+  onMount(() => {
+    panel.source = panelSource;
+  });
+  onDestroy(() => {
+    if (panel.source === panelSource) {
+      panel.source = null;
+      panel.close();
+    }
+  });
 
   function openRow(r: Row, split = false): void {
     openPath(r.path, split);
@@ -566,6 +613,17 @@
         const i = open.indexOf(view);
         return setView(open[(i + (c.command === 'project.tab.next' ? 1 : -1) + open.length) % open.length]);
       }
+      case 'project.display': {
+        // `v` cycles Lista → Quadro → Árvore (Issues only).
+        const i = DISPLAYS.indexOf(view);
+        return i < 0 ? undefined : setView(DISPLAYS[(i + 1) % DISPLAYS.length]);
+      }
+      case 'panel.toggle':
+        return panel.toggle();
+      case 'panel.focus':
+        return panel.swapFocus();
+      case 'panel.dock':
+        return panel.setDock(a.side === 'left' ? 'left' : 'right');
       case 'project.lens':
         return lens(a.lens as Lens);
       case 'project.group':
@@ -642,7 +700,7 @@
     }
     // Space belongs to the shell (leader); ⌘ chords too, but ⌘K is the palette.
     if (e.key === ' ' || e.metaKey) return;
-    const res = km.feed(e, { tab: view });
+    const res = km.feed(e, { tab: view, panel: panel.open });
     if (!res) return;
     if (res.command === 'pending') {
       // `g` also starts the shell's `g b` / `g s`: leave the key to it.
@@ -699,8 +757,8 @@
     if (view === 'tree') base.splice(2, 0, { keys: 'z a', label: k.fold }, { keys: '> <', label: k.parent });
     return base;
   });
-  const legend = $derived({ mode: t.pane.legendMode, items: legendItems, ex });
   const viewLabels = $derived<Record<ViewId, string>>({ list: t.views.list, board: t.views.board, tree: t.views.tree, roadmap: t.views.roadmap });
+  const legend = $derived({ mode: view === 'roadmap' ? t.pane.legendMode : fmt(tn.display.status, { display: viewLabels[view] }), items: legendItems, ex });
   const emptyText = $derived(store.rows.length === 0 ? t.filter.emptyBook : t.filter.empty);
   const pendingList = $derived(store.pending);
 </script>
@@ -714,6 +772,7 @@
   tabindex="-1"
   onkeydown={onkey}
   onfocus={(e) => { if (e.target === root && !picker && !cap) root?.focus(); }}
+  onfocusin={() => { panel.source = panelSource; panel.focused = false; }}
   use:legendWhileFocused={legend}
   aria-label={fmt(t.pane.aria, { name: title })}
   data-testid="project2-view"
@@ -723,11 +782,8 @@
     <span class="p2-name" title={p.notePath}>{title}{#if store.overview}<span class="p2-ov"> · {t.overview.name}</span>{/if}</span>
     {#if store.model}<span class="p2-meta">{plural(t.head.open, counts)}{#if cycleName} · {fmt(t.head.cycle, { name: cycleName })}{/if}{#if store.offline} · {t.head.offline}{/if}</span>{/if}
     <div class="ui-seg p2-views" role="tablist" aria-label={t.pane.views}>
-      {#each VIEW_IDS as v, i (v)}
-        <button type="button" role="tab" aria-selected={view === v} class:active={view === v} onclick={() => setView(v)} title={fmt(t.pane.viewTitle, { label: viewLabels[v], n: i + 1 })} data-testid={`p2-view-${v}`}>
-          <span class="p2-n" aria-hidden="true">{i + 1}</span>{viewLabels[v]}
-        </button>
-      {/each}
+      <button type="button" role="tab" aria-selected={view !== 'roadmap'} class:active={view !== 'roadmap'} onclick={() => setView(rememberedDisplay())} title={fmt(t.pane.viewTitle, { label: tn.display.issues, n: 1 })} data-testid="p2-tab-issues">{tn.display.issues}</button>
+      <button type="button" role="tab" aria-selected={view === 'roadmap'} class:active={view === 'roadmap'} onclick={() => setView('roadmap')} title={fmt(t.pane.viewTitle, { label: tn.display.roadmap, n: 4 })} data-testid="p2-tab-roadmap">{tn.display.roadmap}</button>
     </div>
     <span class="p2-sp"></span>
     {#if hasOverview || !readOnly}
@@ -760,6 +816,13 @@
     />
     {#if filterText}<button type="button" class="p2-x" aria-label={t.filter.clear} title={t.filter.clear} onclick={() => { filterText = ''; filterTouched = true; root?.focus(); }}>×</button>{/if}
     <span class="p2-count" aria-live="polite">{plural(t.filter.count, hits.length)}</span>
+    {#if view !== 'roadmap'}
+      <div class="ui-seg p2-display" role="group" aria-label={tn.display.label} data-testid="p2-display">
+        {#each DISPLAYS as d, i (d)}
+          <button type="button" aria-pressed={view === d} class:active={view === d} onclick={() => setView(d)} title={fmt(t.pane.viewTitle, { label: viewLabels[d], n: i + 1 })} data-testid={`p2-view-${d}`}>{viewLabels[d]}</button>
+        {/each}
+      </div>
+    {/if}
     {#if view === 'list'}<button type="button" class="ui-btn ghost sm" onclick={nextGroup} title={t.group.title}>{fmt(t.group.by, { by: t.group.names[group] })}</button>{/if}
     {#if !readOnly}<button type="button" class="ui-btn sm" onclick={() => openCapture('add')} title={t.cap.open} data-testid="p2-add">+ {t.cap.add}</button>{/if}
   </div>
@@ -845,8 +908,6 @@
   .p2-meta { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .p2-views { overflow-x: auto; scrollbar-width: none; flex: none; max-width: 100%; }
   .p2-views button { display: inline-flex; align-items: center; gap: 5px; }
-  .p2-n { font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.75; }
-  .p2-views button.active .p2-n { color: var(--accent-ink, var(--accent)); opacity: 1; }
   .p2-sp { flex: 1; }
   .p2 :global(.ui-btn.on) { background: var(--accent-wash); }
   .p2-filter { display: flex; align-items: center; gap: var(--sp-2); padding: 5px var(--sp-3); border-bottom: 1px solid var(--hairline); }
@@ -894,7 +955,7 @@
   @media (max-width: 720px) {
     .p2-bar { flex-wrap: wrap; padding-left: var(--sp-3); }
     .p2-views { order: 3; width: 100%; }
-    .p2-n, .p2-meta { display: none; }
+    .p2-meta { display: none; }
     .p2-help { top: 120px; }
   }
 </style>

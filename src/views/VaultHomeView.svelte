@@ -38,6 +38,7 @@
   import ContextMenu from '../components/ContextMenu.svelte';
   import HintOverlay from '../components/HintOverlay.svelte';
   import FloatingExplorer from '../components/FloatingExplorer.svelte';
+  import { panel } from '../lib/panel.svelte.ts';
   import { readingUi } from '../lib/reading/entry.svelte.ts';
   import t from '../lib/i18n/catalog/shell.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
@@ -51,6 +52,7 @@
   const HoverCard = lazyComponent(loadHoverCard);
   const ReadingPill = lazyComponent(() => import('../components/ReadingPill.svelte'));
   const BookSwitcher = lazyComponent(loadBookSwitcher);
+  const SidePanel = lazyComponent(() => import('../components/SidePanel.svelte'));
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
   const ProjectPicker = lazyComponent(() => import('../components/projects/ProjectPicker.svelte'));
@@ -277,6 +279,10 @@
 
   {#if readingUi.active && ReadingPill.current}
     <ReadingPill.current />
+  {/if}
+
+  {#if panel.open && SidePanel.current}
+    <SidePanel.current />
   {/if}
 
   {#if cmd.hintsOpen}

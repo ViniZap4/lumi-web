@@ -30,15 +30,20 @@ describe('ops registry', () => {
   // first; the TS ports arrive with the client waves (P1+). Shrink this list
   // as each op is ported.
   const PENDING_PORT = new Set([
-    'issue.rerank', 'issue.relink', 'issue.remap', 'project.set', 'project.migrate',
+    'issue.rerank', 'issue.relink', 'issue.remap', 'project.migrate',
     'cycle.create', 'cycle.set', 'cycle.plan', 'cycle.close', 'release.create', 'release.set',
   ]);
+
+  // P2.1 decision (web): there are no local books on the web, every book is
+  // bound, so these ops are headless writes to the server executor
+  // (api.ts ops() + the "Desfazer" toast). Their Go planners are not ported.
+  const EXECUTOR_ONLY = new Set(['issue.adopt', 'issue.release', 'issue.relocate', 'project.set']);
 
   it('every planner-executed registry op has a planner', () => {
     const { single, multi } = plannerNames();
     const planned = new Set([...single, ...multi]);
     const missing = OPS_REGISTRY.ops
-      .filter((o) => o.executor === 'planner' && !planned.has(o.name) && !PENDING_PORT.has(o.name))
+      .filter((o) => o.executor === 'planner' && !planned.has(o.name) && !PENDING_PORT.has(o.name) && !EXECUTOR_ONLY.has(o.name))
       .map((o) => o.name);
     expect(missing).toEqual([]);
   });

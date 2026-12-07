@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { PlanCtx, type IssueStatus, type IssueType } from './core.ts';
 import { compareKeys, rankBetween, rankRespace, rerankPlan, sortRankRows, validRank, type RankRow } from './rank.ts';
-import { newIssueRegistry, parseCapture, parseQuery, registryInUse, resolveRefInBook, validateIssueStatuses, validateIssueTypes } from './projects2.ts';
+import { newIssueRegistry, parseCaptureLabels, parseQuery, registryInUse, resolveRefInBook, validateIssueLabels, validateIssueStatuses, validateIssueTypes } from './projects2.ts';
 import { runMulti } from './run.ts';
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -68,7 +68,7 @@ describe.skipIf(!have)('projects2 vectors (lumi-spec vectors/projects2)', () => 
   });
 
   it('capture', () => {
-    for (const c of D('capture').cases) expect(parseCapture(c.line, c.types), c.name).toEqual(c.expect);
+    for (const c of D('capture').cases) expect(parseCaptureLabels(c.line, c.types, c.labels_registry), c.name).toEqual(c.expect);
   });
 
   it('tree', () => {
@@ -88,6 +88,7 @@ describe.skipIf(!have)('projects2 vectors (lumi-spec vectors/projects2)', () => 
   it('registry', () => {
     const d = D('registry');
     for (const c of d.statuses) expect(validateIssueStatuses(c.list) === '', c.name).toBe(c.expect);
+    for (const c of d.labels ?? []) expect(validateIssueLabels(c.list) === '', c.name).toBe(c.expect);
     for (const c of d.types) expect(validateIssueTypes(c.list) === '', c.name).toBe(c.expect);
     for (const c of d.reads) {
       const r = newIssueRegistry(c.statuses as IssueStatus[], c.types as IssueType[]);

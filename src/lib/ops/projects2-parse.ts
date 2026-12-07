@@ -238,6 +238,21 @@ const isSpace = (c: string): boolean => c === ' ' || c === '\t' || c === '\n';
 export function parseQuery(s: string): Query {
   const q: Query = { terms: [] };
   for (const tok of splitQuoted(s, isSpace)) {
+    // `#tag` is an alias of `label:tag`, `-#tag` of `label:!tag` (§6.1)
+    const neg = tok.startsWith('-#');
+    if ((tok.startsWith('#') || neg) && tok.length > 1 + (neg ? 1 : 0)) {
+      const t: QueryTerm = { field: 'label', values: [] };
+      if (neg) t.negate = true;
+      for (const v of splitQuoted(tok.slice(neg ? 2 : 1), (c) => c === ',')) {
+        let u = unquote(v);
+        if (u.startsWith('#')) u = u.slice(1);
+        if (u !== '') t.values.push(u);
+      }
+      if (t.values.length > 0) {
+        q.terms.push(t);
+        continue;
+      }
+    }
     const ci = tok.indexOf(':');
     const field = (ci >= 0 ? tok.slice(0, ci) : tok).toLowerCase();
     let rest = ci >= 0 ? tok.slice(ci + 1) : '';
@@ -351,3 +366,47 @@ export function parseCapture(line: string, types?: IssueType[] | null): Capture 
   return c;
 }
 
+
+// ---- labels (tags) registry (§4.3) -----------------------------------------
+
+/** One entry of `issues.labels`: an id and an optional palette tone name (never hex). */
+export interface IssueLabel {
+  id: string;
+  color?: string;
+}
+
+const reLabelColor = /^([1-6]|[a-z][a-z0-9-]{0,31})$/;
+
+/** `issues.labels` validation; '' when valid. */
+export function validateIssueLabels(list: IssueLabel[] | null): string {
+  list ??= [];
+  if (list.length > 200) return 'issues.labels has at most 200 entries';
+  const seen = new Set<string>();
+  for (const l of list) {
+    const n = runes(l.id);
+    if (n === 0 || n > 32 || badToken(l.id, 32) || /[ \t#,:"]/.test(l.id)) return 'invalid label id ' + JSON.stringify(l.id);
+    const f = foldName(l.id);
+    if (seen.has(f)) return 'duplicate label ' + l.id;
+    seen.add(f);
+    if (l.color && !reLabelColor.test(l.color)) return `invalid colour on ${l.id} (a palette tone name or 1 to 6, not hex)`;
+  }
+  return '';
+}
+
+/** Spells each label as the registry does (case and accents folded); no duplicates. */
+export function canonLabels(labels: string[], reg: IssueLabel[]): string[] {
+  const out: string[] = [];
+  for (let l of labels) {
+    const e = reg.find((x) => foldName(x.id) === foldName(l));
+    if (e) l = e.id;
+    if (!containsFold(out, l)) out.push(l);
+  }
+  return out;
+}
+
+/** parseCapture whose `#tag` tokens are spelled as the book's label registry spells them. */
+export function parseCaptureLabels(line: string, types?: IssueType[] | null, labels: IssueLabel[] = []): Capture {
+  const c = parseCapture(line, types);
+  c.labels = canonLabels(c.labels, labels);
+  return c;
+}

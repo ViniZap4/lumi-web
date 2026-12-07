@@ -3,15 +3,20 @@
   // clickable thing gets a home-row label; typing it clicks the target
   // (text fields get focus instead). Esc cancels, Backspace un-types.
   import { onMount } from 'svelte';
+  import { isMac } from '../lib/shortcuts.ts';
   import { hintLabels, filterHints, collectHintTargets } from '../lib/hints.ts';
-  import t from '../lib/i18n/catalog/shell.ts';
+  import { motionAllowed } from '../lib/motion.ts';
+  import t from '../lib/i18n/catalog/nav.ts';
 
   interface Props {
     /** Where to look for targets. */
     root: () => HTMLElement | null;
     onclose: () => void;
+    /** `F` / `Space H`: open notes and links in a split (SPEC-NAVEGACAO §3.5). */
+    split?: boolean;
   }
-  const { root, onclose }: Props = $props();
+  const { root, onclose, split = false }: Props = $props();
+  const animated = motionAllowed();
 
   let targets = $state<{ el: HTMLElement; left: number; top: number }[]>([]);
   let labels = $state<string[]>([]);
@@ -20,7 +25,7 @@
 
   onMount(() => {
     const r = root();
-    const els = r ? collectHintTargets(r) : [];
+    const els = r ? collectHintTargets(r, { focus: document.activeElement?.closest('[data-leaf], [data-hint-layer]') ?? null }) : [];
     targets = els.map((el) => {
       const b = el.getBoundingClientRect();
       return { el, left: Math.max(2, b.left), top: Math.max(2, b.top + (b.height > 40 ? 4 : b.height / 2 - 9)) };
@@ -56,7 +61,11 @@
       if (t.matches('input[type="text"], input[type="search"], input:not([type]), textarea, [contenteditable="true"]')) t.focus();
       else {
         t.focus?.({ preventScroll: true });
-        t.click();
+        // F: a link-like target opens in a split, as Ctrl-click would;
+        // anything with no "other place" just activates.
+        if (split && t.matches('a[href], [data-hint-split]')) {
+          t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: !isMac(), metaKey: isMac() }));
+        } else t.click();
       }
     }
   }
@@ -65,7 +74,7 @@
 <div class="hints" aria-hidden="true" data-testid="hint-overlay">
   {#each targets as t, i (i)}
     {#if live.has(i)}
-      <span class="hint" style="left: {t.left}px; top: {t.top}px"
+      <span class="hint" class:anim={animated} style="left: {t.left}px; top: {t.top}px; --d: {Math.min(i * 12, 108)}ms"
         ><span class="typed">{labels[i].slice(0, typed.length)}</span>{labels[i].slice(typed.length)}</span>
     {/if}
   {/each}
@@ -88,8 +97,8 @@
     line-height: 14px;
     text-transform: uppercase;
     letter-spacing: 0.02em;
-    animation: hint-in 90ms var(--ease);
   }
+  .hint.anim { animation: hint-in 120ms var(--ease) var(--d) backwards; }
   .typed { opacity: 0.45; }
   @keyframes hint-in { from { opacity: 0; transform: scale(0.85); } }
 </style>

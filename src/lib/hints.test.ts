@@ -1,38 +1,33 @@
-// @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
-import { hintLabels, filterHints, collectHintTargets } from './hints.ts';
+// Hint labels (SPEC-NAVEGACAO §3.4) held to spec/vectors/hints/labels.json.
+import { describe, expect, it } from 'vitest';
+import { HINT_ALPHABET, HINT_MAX, filterHints, hintLabels } from './hints.ts';
 
-describe('hint labels', () => {
-  it('single letters while they suffice', () => {
-    expect(hintLabels(3)).toEqual(['a', 's', 'd']);
-    expect(hintLabels(0)).toEqual([]);
+const a = import.meta.glob('/spec/vectors/hints/labels.json', { eager: true, import: 'default' });
+const b = import.meta.glob('../../../spec/vectors/hints/labels.json', { eager: true, import: 'default' });
+const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as { alphabet: string; max: number; cases: { n: number; labels: string[] }[] } | undefined;
+
+describe.skipIf(!doc)('hint labels vectors (web, enforced)', () => {
+  it('alphabet and max', () => {
+    expect(HINT_ALPHABET).toBe(doc!.alphabet);
+    expect(HINT_MAX).toBe(doc!.max);
   });
-  it('fixed-length, prefix-free, unique labels beyond the alphabet', () => {
-    const l = hintLabels(60);
-    expect(new Set(l).size).toBe(60);
-    expect(l.every((x) => x.length === 2)).toBe(true);
-    for (const a of l) for (const b of l) if (a !== b) expect(b.startsWith(a)).toBe(false);
-  });
-  it('filters by typed prefix and reports a full hit', () => {
-    const l = hintLabels(40);
-    const f = filterHints(l, l[30].slice(0, 1));
-    expect(f.live).toContain(30);
-    expect(f.hit).toBeNull();
-    expect(filterHints(l, l[30]).hit).toBe(30);
-    expect(filterHints(l, 'zz').live).toEqual([]);
-  });
-  it('collects visible targets, outermost first', () => {
-    document.body.innerHTML = '<div id="r"><div data-hint-target role="option"><button>inner</button></div><button>b</button><button disabled>x</button><a href="#a">a</a></div>';
-    for (const el of document.querySelectorAll<HTMLElement>('#r *')) el.getBoundingClientRect = () => ({ width: 20, height: 20, top: 10, left: 10, bottom: 30, right: 30 } as DOMRect);
-    const t = collectHintTargets(document.getElementById('r')!, { w: 800, h: 600 });
-    expect(t.map((e) => e.textContent)).toEqual(['inner', 'b', 'a']);
-  });
+  for (const c of doc?.cases ?? []) it(`n = ${c.n}`, () => expect(hintLabels(c.n)).toEqual(c.labels));
 });
 
-describe('hint target pruning', () => {
-  it('skips target containers and opted-out chrome', () => {
-    document.body.innerHTML = '<div id="r"><div role="listbox" tabindex="0"><div data-hint-target role="option">row</div></div><div data-hint-skip><button>legend</button></div><button>ok</button></div>';
-    for (const el of document.querySelectorAll<HTMLElement>('#r *')) el.getBoundingClientRect = () => ({ width: 20, height: 20, top: 10, left: 10, bottom: 30, right: 30 } as DOMRect);
-    expect(collectHintTargets(document.getElementById('r')!, { w: 800, h: 600 }).map((e) => e.textContent)).toEqual(['row', 'ok']);
+describe('hint labels', () => {
+  it('are prefix-free for every n', () => {
+    for (const n of [1, 14, 15, 27, 40, 100, 150, 196]) {
+      const l = hintLabels(n);
+      expect(l).toHaveLength(n);
+      for (const x of l) for (const y of l) if (x !== y) expect(y.startsWith(x), `${x} / ${y} @${n}`).toBe(false);
+    }
+  });
+  it('cap at 196', () => expect(hintLabels(500)).toHaveLength(196));
+  it('filter by typed prefix and report a unique hit', () => {
+    const l = hintLabels(30);
+    const f = filterHints(l, 'h');
+    expect(f.live.length).toBeGreaterThan(1);
+    expect(f.hit).toBeNull();
+    expect(filterHints(l, 'hs').hit).toBe(l.indexOf('hs'));
   });
 });

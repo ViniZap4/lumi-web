@@ -122,7 +122,9 @@ export class ShellKeymap {
         case 'u': return { kind: 'halfPage', dir: -1 };
         case 'n': return { kind: 'move', n: 1 };
         case 'p': return { kind: 'move', n: -1 };
-        // ⌃f/⌃b stay with the browser (find / back) — PageDown/Up instead.
+        // The reader's old `f` (page down) moved to ⌃f (SPEC-KEYMAP Q7); in
+        // the explorer ⌃f/⌃b stay with the browser (find / back).
+        case 'f': return context === 'reader' ? { kind: 'page', dir: 1 } : null;
         default: return null;
       }
     }
@@ -245,7 +247,8 @@ export class ShellKeymap {
       case 'a': return { kind: 'create' };
       case 'd': return { kind: 'halfPage', dir: 1 };
       case 'u': return { kind: 'halfPage', dir: -1 };
-      case 'f': return { kind: 'page', dir: 1 };
+      // `f` is hint mode everywhere now (SPEC-NAVEGACAO §3.1); ⌃f pages down.
+      case 'f': return { kind: 'hints' };
       case 'b': return { kind: 'page', dir: -1 };
       case 'y': return { kind: 'yank' };
       case 'K': return { kind: 'hover' };

@@ -61,11 +61,12 @@ describe('ShellKeymap', () => {
     ]);
   });
 
-  it('reader keys: d/u half page, f/b page, q closes, r renames, a creates (in the explorer)', () => {
+  it('reader keys: d/u half page, ⌃f/b page, f hints, q closes, r renames, a creates (in the explorer)', () => {
     const { feed } = keymap();
     expect(feed('d', 'reader')).toEqual({ kind: 'halfPage', dir: 1 });
     expect(feed('u', 'reader')).toEqual({ kind: 'halfPage', dir: -1 });
-    expect(feed('f', 'reader')).toEqual({ kind: 'page', dir: 1 });
+    expect(feed('f', 'reader')).toEqual({ kind: 'hints' });
+    expect(feed('f', 'reader', { ctrlKey: true })).toEqual({ kind: 'page', dir: 1 });
     expect(feed('b', 'reader')).toEqual({ kind: 'page', dir: -1 });
     expect(feed('q', 'reader')).toEqual({ kind: 'close' });
     expect(feed('a', 'reader')).toEqual({ kind: 'create' });

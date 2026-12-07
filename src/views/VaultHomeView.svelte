@@ -280,7 +280,7 @@
   {/if}
 
   {#if cmd.hintsOpen}
-    <HintOverlay root={cmd.hintRoot ?? (() => ws.rootEl)} onclose={cmd.closeHints} />
+    <HintOverlay root={cmd.hintRoot ?? (() => ws.rootEl)} split={cmd.hintSplit} onclose={cmd.closeHints} />
   {/if}
 
   {#if uiState.helpOpen && HelpOverlay.current}

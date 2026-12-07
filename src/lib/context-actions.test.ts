@@ -45,7 +45,7 @@ describe('context menu mirrors the keymap', () => {
     expect(new ShellKeymap().feed({ key: 'F10', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false }, 'reader', false)?.kind).toBe('menu');
     expect(new ShellKeymap().feed({ key: 'f', ctrlKey: false, metaKey: false, altKey: false }, 'explorer', false)?.kind).toBe('hints');
     expect(new ShellKeymap().feed({ key: 'F', ctrlKey: false, metaKey: false, altKey: false }, 'reader', false)?.kind).toBe('hints');
-    // The reader keeps f = page down.
-    expect(new ShellKeymap().feed({ key: 'f', ctrlKey: false, metaKey: false, altKey: false }, 'reader', false)?.kind).toBe('page');
+    // The reader's f is hint mode too; ⌃f pages down (SPEC-KEYMAP Q7).
+    expect(new ShellKeymap().feed({ key: 'f', ctrlKey: false, metaKey: false, altKey: false }, 'reader', false)?.kind).toBe('hints');
   });
 });

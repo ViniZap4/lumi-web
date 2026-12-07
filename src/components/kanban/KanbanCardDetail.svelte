@@ -28,6 +28,8 @@
     today: string;
     /** Field to focus when the panel opens. */
     focus?: 'title' | 'due' | null;
+    /** In the floating side panel (SPEC-NAVEGACAO §4): not a sheet over the board. */
+    embedded?: boolean;
     onedit: (text: string) => void;
     onmeta: (m: MetaArgs) => void;
     ontoggle: () => void;
@@ -39,7 +41,7 @@
     /** The board's book's status registry (undefined: the open book's). */
     statuses?: readonly import('../../lib/ops/status.ts').TaskStatus[] | null;
   }
-  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink, statuses = undefined }: Props = $props();
+  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', embedded = false, onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink, statuses = undefined }: Props = $props();
 
   // ---- title -------------------------------------------------------------
   let titleEl = $state<HTMLTextAreaElement | null>(null);
@@ -90,6 +92,10 @@
         } catch {
           /* not allowed without a gesture */
         }
+      } else if (focus === null) {
+        // Previewing (the side panel follows the cursor): the keyboard stays where it is.
+        if (embedded) return;
+        panel?.focus();
       } else if (titleEl && editable) {
         titleEl.focus();
         titleEl.setSelectionRange(titleEl.value.length, titleEl.value.length);
@@ -221,7 +227,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="kbd"
-  class:moving={motionAllowed()}
+  class:moving={motionAllowed() && !embedded}
+  class:embedded
   bind:this={panel}
   role="dialog"
   aria-label={tk.detail.label}
@@ -406,6 +413,7 @@
     outline: none;
     color: var(--color-text);
   }
+  .kbd.embedded { position: static; width: auto; height: 100%; box-sizing: border-box; border-left: 0; box-shadow: none; background: transparent; }
   .kbd.moving { animation: kbd-in var(--spring-gentle-ms) var(--spring-gentle) both; }
   @keyframes kbd-in { from { transform: translateX(24px); opacity: 0; } }
   .kbd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

@@ -15,7 +15,8 @@
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
-  import { tick, type Component, type Snippet } from 'svelte';
+  import { onDestroy, tick, untrack, type Component, type Snippet } from 'svelte';
+  import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
   import type { AnimationConfig } from 'svelte/animate';
   import type { LiveText } from '../../lib/live-text.ts';
   import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
@@ -493,32 +494,36 @@
     detail = null;
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
-  /** The card the panel shows: followed by its sticky start anchor. */
-  const detailCard = $derived.by((): { card: KanbanCard; lane: KanbanLane; view: CardView } | null => {
-    const d = detail;
-    if (!d) return null;
+  /** The card a panel shows: followed by its sticky start anchor, else its key. */
+  function locateCard(anchor: () => number | null, key: string): { card: KanbanCard; lane: KanbanLane; view: CardView } | null {
     const b = board;
-    const at = d.anchor();
+    const at = anchor();
     for (const l of b.lanes) {
       for (const c of l.cards) if (c.start === at) return { card: c, lane: l, view: cardView(c.text, c.checked, today) };
     }
-    const c = findByKey(b, d.key);
+    const c = findByKey(b, key);
     return c ? { card: c, lane: b.lanes[c.lane], view: cardView(c.text, c.checked, today) } : null;
-  });
+  }
+  const detailCard = $derived(detail ? locateCard(detail.anchor, detail.key) : null);
   $effect(() => {
     // Deleted (here or remotely): the panel closes.
     if (detail && !detailCard) detail = null;
   });
-  function detailOp(build: (c: KanbanCard) => KanbanOp): void {
-    const d = detail;
-    if (!d) return;
-    const at = d.anchor();
+  type CardOp = (build: (c: KanbanCard) => KanbanOp) => void;
+  function cardOp(anchor: () => number | null, key: string, build: (c: KanbanCard) => KanbanOp): void {
+    const at = anchor();
     exec((b) => {
-      const c = b.lanes.flatMap((l) => l.cards).find((x) => x.start === at) ?? findByKey(b, d.key);
+      const c = b.lanes.flatMap((l) => l.cards).find((x) => x.start === at) ?? findByKey(b, key);
       return c ? build(c) : null;
     });
   }
-  const detailHandlers = {
+  const detailOp: CardOp = (build) => {
+    const d = detail;
+    if (d) cardOp(d.anchor, d.key, build);
+  };
+  /** The detail's handlers, bound to one card (the pane's panel or the floating one). */
+  function handlersFor(detailOp: CardOp, closeDetail: () => void) {
+    return {
     onedit: (t: string) => detailOp((c) => ({ type: 'editCard', lane: c.lane, card: c.index, text: t })),
     onmeta: (m: MetaArgs) => {
       const { dates, ...rest } = m;
@@ -536,7 +541,77 @@
       flash(tk.flash.deleted);
       closeDetail();
     },
+    };
+  }
+  const detailHandlers = handlersFor(detailOp, closeDetail);
+
+  // ---- the floating side panel (SPEC-NAVEGACAO §4) ------------------------------------
+  // `Ctrl-w P` shows the card under the cursor in the window's one panel;
+  // it follows the cursor and edits through the same card ops as the
+  // board's own detail (one op, one undo step).
+  function panelCardItem(vm: CardVM | undefined | null): PanelItem | null {
+    if (!vm || vm.issue) return null;
+    const key = vm.key;
+    const anchor = doc.anchor(vm.card.start);
+    const op: CardOp = (build) => cardOp(anchor, key, build);
+    const handlers = handlersFor(op, () => panel.close());
+    return {
+      vault: vaultID ?? '',
+      noteID: '',
+      path: '',
+      title: vm.view.title,
+      card: {
+        key,
+        props: () => {
+          const c = locateCard(anchor, key);
+          if (!c) return null;
+          return {
+            view: c.view,
+            text: c.card.text,
+            checked: c.card.checked,
+            showCheck: showChecks,
+            lane: c.lane.title,
+            editable,
+            today,
+            focus: null,
+            embedded: true,
+            statuses: statusList,
+            ...handlers,
+            onpromote: onpromote ? () => void promoteCard(c.card) : undefined,
+            onclose: () => panel.close(),
+            onlink,
+          };
+        },
+      },
+    };
+  }
+  async function promoteCard(c: KanbanCard): Promise<void> {
+    const err = await onpromote?.({ lane: c.lane, index: c.index, text: c.text });
+    flash(err || tk.flash.promoted);
+  }
+  const panelSource = {
+    current: () => panelCardItem(lanesVM[cur.lane]?.cards[cur.card]),
+    focusBack: () => void tick().then(() => root?.focus({ preventScroll: true })),
   };
+  // The panel previews the selection: it follows the cursor.
+  $effect(() => {
+    const k = lanesVM[cur.lane]?.cards[cur.card]?.key;
+    untrack(() => {
+      if (!k || !panel.item?.card || panel.source !== panelSource) return;
+      panel.follow(panelCardItem(lanesVM[cur.lane]?.cards[cur.card]));
+    });
+  });
+  onDestroy(() => {
+    if (panel.source !== panelSource) return;
+    panel.source = null;
+    panel.close();
+  });
+  // A card deleted or moved away from under the panel closes it.
+  $effect(() => {
+    const pi = panel.item;
+    if (!pi?.card || panel.source !== panelSource) return;
+    if (!pi.card.props()) untrack(() => panel.close());
+  });
   async function promote(): Promise<void> {
     const c = detailCard?.card;
     if (!c || !onpromote) return;
@@ -1599,6 +1674,7 @@
   aria-label={title ? fmt(tk.board.label, { title }) : tk.board.labelUntitled}
   aria-roledescription={tk.board.roleDescription}
   data-testid="kanban-board"
+  onfocusin={() => { panel.source = panelSource; panel.focused = false; }}
   {onkeydown}
   ondragstart={(e) => e.preventDefault()}
 >

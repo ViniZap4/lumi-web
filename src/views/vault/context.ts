@@ -16,3 +16,8 @@ export function useWorkspace(): Workspace {
   if (!ws) throw new Error('useWorkspace() outside a VaultHomeView');
   return ws;
 }
+
+/** The workspace when there is one (components that also mount alone). */
+export function maybeWorkspace(): Workspace | null {
+  return getContext<Workspace | undefined>(KEY) ?? null;
+}

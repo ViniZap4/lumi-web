@@ -16,6 +16,8 @@ import { uiState } from '../../lib/uistate.svelte.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
 import { remoteActivity } from '../../lib/remote-activity.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+import { panel } from '../../lib/panel.svelte.ts';
+import { layoutStore } from '../../lib/nav/window.ts';
 import { linkCandidates } from '../../lib/links.ts';
 import { withViewTransition, animate, SPRING, motionAllowed, springIn, exitGhost } from '../../lib/motion.ts';
 import { dropSide, noteIdOfKey, NOTE_DRAG_TYPE, type DropTarget } from '../../lib/pane-drop.ts';
@@ -195,8 +197,8 @@ export class PanesController {
       untrack(() => {
         if (!vid || this.ws.plannedFor !== vid) return;
         try {
-          if (s && paneCount(s) > 1) localStorage.setItem(PANES_KEY + vid, JSON.stringify({ v: 1, state: s, primary: prim }));
-          else localStorage.removeItem(PANES_KEY + vid);
+          if (s && paneCount(s) > 1) layoutStore().setItem(PANES_KEY + vid, JSON.stringify({ v: 1, state: s, primary: prim }));
+          else layoutStore().removeItem(PANES_KEY + vid);
         } catch {
           /* storage unavailable */
         }
@@ -208,7 +210,7 @@ export class PanesController {
   savedLayout(vid: string): { state: PaneState; primary: string } | null {
     let raw: string | null = null;
     try {
-      raw = localStorage.getItem(PANES_KEY + vid);
+      raw = layoutStore().getItem(PANES_KEY + vid);
     } catch {
       raw = null;
     }
@@ -618,6 +620,11 @@ export class PanesController {
         void this.splitWith(cmd === 'vsplit' ? 'row' : 'col', note, this.activeLeafId, false, v);
         return;
       }
+      case 'newWindow': this.ws.newWindow(); return;
+      case 'noteWindow': this.ws.openNoteWindow(); return;
+      case 'panel': panel.toggle(); return;
+      case 'dockRight': panel.setDock('right'); return;
+      case 'dockLeft': panel.setDock('left'); return;
       case 'close': this.closeLeaf(); return;
       case 'only': this.onlyLeaf(); return;
       case 'zoom': this.toggleZoom(); return;

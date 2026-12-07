@@ -1,6 +1,7 @@
 // SPEC-KEYMAP §4.7 conformance for the `settings` context: the web gates
 // every case (spec/vectors/keymap/keymap.cases.json). Skips without spec/.
 
+import { isNavVectorRow } from '../nav/vector-rows.ts';
 import { describe, expect, it } from 'vitest';
 import type { KeyLike } from '../shell-keymap.ts';
 import { SettingsKeymap, type SettingsAction } from './settings-keymap.ts';
@@ -12,12 +13,14 @@ interface Case {
   state?: { stepper?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string };
   clients?: string[];
+  change?: string;
+  changes_for?: string[];
 }
 
 const a = import.meta.glob('/spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });
 const b = import.meta.glob('../../../../spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });
 const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as { cases: Case[] } | undefined;
-const cases = (doc?.cases ?? []).filter((c) => c.context === 'settings' && (!c.clients || c.clients.includes('web')));
+const cases = (doc?.cases ?? []).filter((c) => c.context === 'settings' && (!c.clients || c.clients.includes('web')) && !isNavVectorRow(c));
 
 function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };

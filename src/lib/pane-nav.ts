@@ -93,7 +93,10 @@ export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKe
 /** `Ctrl-w` window commands (SPEC-PARTE2 §3): v/s split, q/c close,
  *  o only, = equalise, f/Enter follow the link under the cursor in a
  *  vertical split, F in a horizontal one, < > + - resize. */
-export type WinCmd = 'vsplit' | 'split' | 'close' | 'only' | 'equal' | 'linkV' | 'linkH' | 'wider' | 'narrower' | 'taller' | 'shorter' | 'zoom';
+export type WinCmd =
+  | 'vsplit' | 'split' | 'close' | 'only' | 'equal' | 'linkV' | 'linkH' | 'wider' | 'narrower' | 'taller' | 'shorter' | 'zoom'
+  // SPEC-NAVEGACAO: new window / this note in a new window, the side panel.
+  | 'newWindow' | 'noteWindow' | 'panel' | 'dockRight' | 'dockLeft';
 
 export type PaneKeyResult =
   | { kind: 'nav'; dir: PaneDir; chord: boolean }
@@ -102,8 +105,10 @@ export type PaneKeyResult =
   | { kind: 'cancel' };
 
 /** Second key of `Ctrl-w` → window command (case matters: f vs F). */
-export function winCommand(e: KeyLike): WinCmd | null {
+export function winCommand(e: KeyLike, panelOpen = false): WinCmd | null {
   if (e.key === 'Enter') return 'linkV';
+  // `Ctrl-w L` / `H` dock the panel; with none open they stay vim's pane moves.
+  if (!e.ctrlKey && panelOpen && (e.key === 'L' || e.key === 'H')) return e.key === 'L' ? 'dockRight' : 'dockLeft';
   const ch = e.ctrlKey ? ctrlLetter(e) : e.key;
   switch (ch) {
     case 'v': return 'vsplit';
@@ -116,6 +121,9 @@ export function winCommand(e: KeyLike): WinCmd | null {
     case '=': return 'equal';
     case 'f': return 'linkV';
     case 'F': return 'linkH';
+    case 'N': return 'newWindow';
+    case 'T': return 'noteWindow';
+    case 'P': return 'panel';
     case '>': return 'wider';
     case '<': return 'narrower';
     case '+': return 'taller';
@@ -137,6 +145,8 @@ export interface PaneKeyOptions {
   aliases?: ReadonlyMap<string, PaneDir>;
   /** The .vimrc maps `<C-w>…` itself: leave Ctrl-w to vim. */
   ctrlWReserved?: boolean;
+  /** A side panel is open (`Ctrl-w L` / `H` dock it). */
+  panel?: boolean;
 }
 
 /** Letter of a Ctrl-chord, layout-independent where possible
@@ -174,7 +184,7 @@ export class PaneKeys {
       this.armedAt = null;
       if (e.key === 'Escape') return { kind: 'cancel' };
       if (e.metaKey || e.altKey) return { kind: 'cancel' };
-      const win = winCommand(e);
+      const win = winCommand(e, o.panel);
       if (win) return { kind: 'win', cmd: win };
       // Ctrl-w Ctrl-h ≡ Ctrl-w h; Ctrl-w Ctrl-w ≡ Ctrl-w w.
       const ch = e.ctrlKey ? ctrlLetter(e) : e.key.length === 1 ? e.key.toLowerCase() : null;
@@ -230,14 +240,14 @@ export function userPaneKeys(maps: readonly Pick<PlannedMap, 'lhs' | 'rhs' | 'ct
 export function editorPaneRoute(
   keys: PaneKeys,
   e: KeyLike,
-  s: { vim: boolean; mode: VimModeName; vimPending: boolean; ctrlHjkl: boolean; maps: readonly Pick<PlannedMap, 'lhs' | 'rhs' | 'ctx'>[] },
+  s: { vim: boolean; mode: VimModeName; vimPending: boolean; ctrlHjkl: boolean; maps: readonly Pick<PlannedMap, 'lhs' | 'rhs' | 'ctx'>[]; panel?: boolean },
 ): PaneKeyResult | null {
   if (!s.vim || (s.mode !== 'normal' && s.mode !== 'visual')) {
     keys.reset();
     return null;
   }
   if (s.vimPending && !keys.pending) return null;
-  return keys.feed(e, { ctrlHjkl: s.ctrlHjkl, ...userPaneKeys(s.maps, s.mode) });
+  return keys.feed(e, { ctrlHjkl: s.ctrlHjkl, panel: s.panel, ...userPaneKeys(s.maps, s.mode) });
 }
 
 /** The vim engine is mid-command (operator, count, register, a

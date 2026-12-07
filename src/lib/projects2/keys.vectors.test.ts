@@ -10,7 +10,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { tab?: ViewId };
+  state?: { tab?: ViewId; panel?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string };
   clients?: string[];
   changes_for?: string[];
@@ -25,6 +25,8 @@ function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
   const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Space>': ' ' };
   if (named[k]) return { ...base, key: named[k] };
+  if (k === '<Tab>') return { ...base, key: 'Tab' };
+  if (k === '<A-Left>' || k === '<A-Right>') return { ...base, key: k === '<A-Left>' ? 'ArrowLeft' : 'ArrowRight', altKey: true };
   let m = /^<C-(.)>$/.exec(k);
   if (m) return { ...base, key: m[1], ctrlKey: true };
   m = /^<D-(.)>$/.exec(k);
@@ -41,7 +43,7 @@ describe.skipIf(!doc)('keymap vectors: projects2 (web, enforced)', () => {
     it(`${c.id}: ${c.keys.join(' ')} ${c.state?.tab ?? ''}`, () => {
       const km = new Projects2Keymap();
       let got: ReturnType<Projects2Keymap['feed']> = null;
-      for (const k of c.keys) got = km.feed(toKey(k), { tab: c.state?.tab ?? 'list' });
+      for (const k of c.keys) got = km.feed(toKey(k), { tab: c.state?.tab ?? 'list', panel: c.state?.panel === true });
       expect(got?.command ?? null).toBe(c.expect.command);
       if (c.expect.args) expect((got as { args?: unknown }).args).toEqual(c.expect.args);
       if (c.expect.command === 'pending' && c.expect.pending) expect((got as { pending?: string }).pending).toBe(c.expect.pending);

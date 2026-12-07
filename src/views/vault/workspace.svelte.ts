@@ -25,6 +25,7 @@ import { flushPending, editorPool } from '../../lib/editor-boot.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
+import tn from '../../lib/i18n/catalog/nav.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { selectorOrder } from '../../lib/books-model.ts';
@@ -44,8 +45,10 @@ import { withViewTransition, sharedTransition, scrollBehavior, motionAllowed, an
 import { armRise } from '../../lib/motion-actions.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
+import { isSecondaryWindow, newWindowUrl, openWindow } from '../../lib/nav/window.ts';
 import { EmptyBookGuard, type EmptyBookReason, type EmptyBookSnapshot } from '../../lib/empty-book.ts';
 import type { NoteSummary } from '../../lib/types.ts';
+import type { NavController } from './nav.svelte.ts';
 import { EditingController } from './edit.svelte.ts';
 import { PanesController } from './panes.svelte.ts';
 import { HoverController } from './hover.svelte.ts';
@@ -103,6 +106,10 @@ export class Workspace {
   projectPick = $state<{ projects: { path: string; title: string; key?: string }[]; then: (path: string) => void } | null>(null);
 
   readonly noteHistory = new NoteHistory();
+  /** Pane-local back / forward (SPEC-NAVEGACAO §1): a lazy chunk, null
+   *  until it loads (then it records every pane's navigation). */
+  nav = $state.raw<NavController | null>(null);
+  private destroyed = false;
 
   readonly edit: EditingController;
   readonly panes: PanesController;
@@ -333,10 +340,21 @@ export class Workspace {
     this.panes.install();
     this.cmd.install();
     this.templates.install();
+    setTimeout(() => {
+      if (this.destroyed) return;
+      void import('./nav.svelte.ts').then((m) => {
+        if (this.destroyed) return;
+        const n = new m.NavController(this);
+        n.install();
+        this.nav = n;
+      });
+    }, 0);
   }
 
   /** The shell unmounts (e.g. logout while an editor is open). */
   destroy(): void {
+    this.destroyed = true;
+    this.nav?.destroy();
     if (notes.onSelectedGone === this.onSelectedGone) notes.onSelectedGone = null;
     this.offFiles?.();
     setFileHost(null);
@@ -527,7 +545,9 @@ export class Workspace {
         const saved = this.panes.savedLayout(vid!);
         // "Ao abrir um livro" (owner 2026-12-03); a launch with "Ao abrir
         // o lumi: Última nota aberta" restores this first book fully.
-        const mode = uiState.launchRestore ? 'last_note' : editorSettings.value.onBookOpen;
+        // A new window starts calm (SPEC-NAVEGACAO §5.1): the book's home
+        // with the explorer, unless this tab already saved a layout.
+        const mode = isSecondaryWindow() && !saved ? 'root' : uiState.launchRestore ? 'last_note' : editorSettings.value.onBookOpen;
         uiState.launchRestore = false;
         const plan = planBookOpen({
           notes: notes.list,
@@ -822,6 +842,20 @@ export class Workspace {
 
   openNote(id: string, o: OpenOpts = {}): void {
     this.openIn(id, 'current', this.panes.primaryLeaf, o);
+  }
+
+  /** `Ctrl-w N`, the palette: a new window = a new browser tab on the
+   *  book's calm home (SPEC-NAVEGACAO §5.3). */
+  newWindow(): void {
+    if (!openWindow(newWindowUrl({ vault: vaults.selectedID ?? undefined }))) this.flash(tn.window.blocked, 'warn');
+  }
+
+  /** `Ctrl-w T`: the focused pane's note in a new tab (a copy, not a move). */
+  openNoteWindow(): void {
+    const id = this.leafNoteID(this.panes.activeLeafId);
+    const vault = this.panes.leafVault(this.panes.activeLeafId) ?? vaults.selectedID;
+    if (!id || !vault) return this.newWindow();
+    if (!openWindow(newWindowUrl({ vault, note: id, view: this.panes.leafTab(this.panes.activeLeafId) ?? undefined }))) this.flash(tn.window.blocked, 'warn');
   }
 
   /** Open note `id` in the current pane, or in a new split. */

@@ -86,6 +86,13 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     { lhs: `${LEADER_TOKEN}it`, rhs: ':lumirun insert-template<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}it` },
     { lhs: `${LEADER_TOKEN}tn`, rhs: ':lumirun task-promote<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tn` },
     { lhs: `${LEADER_TOKEN}tt`, rhs: ':lumirun task-toggle<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tt` },
+    // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
+    { lhs: `${LEADER_TOKEN}[`, rhs: ':lumirun nav-back<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}[` },
+    { lhs: `${LEADER_TOKEN}]`, rhs: ':lumirun nav-forward<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}]` },
+    { lhs: `${LEADER_TOKEN}h`, rhs: ':lumirun hints<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}h` },
+    { lhs: `${LEADER_TOKEN}H`, rhs: ':lumirun hints-split<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}H` },
+    { lhs: `${LEADER_TOKEN}wN`, rhs: ':lumirun window-new<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}wN` },
+    { lhs: `${LEADER_TOKEN}wT`, rhs: ':lumirun window-open-note<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}wT` },
   ];
 }
 

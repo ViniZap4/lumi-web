@@ -10,6 +10,7 @@
   import { noteIconKind } from '../../lib/note-icons.ts';
   import { setOrigin } from '../../lib/motion-actions.ts';
   import NoteIcon from '../../components/NoteIcon.svelte';
+  import NavButtons from '../../components/NavButtons.svelte';
   import SyncDot from '../../components/SyncDot.svelte';
   import SyncStatusPopover from '../../components/SyncStatusPopover.svelte';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
@@ -64,6 +65,7 @@
       <svg class="caret" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     {#if ws.pane === 'note' && notes.selected}
+      <NavButtons />
       <nav class="breadcrumb" aria-label={t.topbar.noteLocation} data-testid="breadcrumb">
         {#each ws.noteCrumbs as c, i (i)}
           <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title={fmt(t.topbar.explore, { path: ws.noteCrumbs.slice(0, i + 1).join('/') + '/' })}>{c}</button>

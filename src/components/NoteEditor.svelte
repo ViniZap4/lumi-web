@@ -43,6 +43,9 @@
   let tableArmed = false;
   /** `Space y` armed: `h` / `b` copy a heading / block link (SPEC-PARTE2 §14). */
   let yArmed = false;
+  import { panel } from '../lib/panel.svelte.ts';
+  import { maybeWorkspace } from '../views/vault/context.ts';
+  import { jumpsLeft } from '../lib/nav/jumps.ts';
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
   import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
@@ -275,6 +278,7 @@
           const cm = getCM(v);
           if (!cm) return false;
           if (onpane && routePaneKey(e, cm)) return true;
+          if (routeJumpKey(e, cm)) return true;
           if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && normalIdle(cm)) {
             // Enter on a link in NORMAL follows it (else vim's Enter).
             const l = linkUnderCursor();
@@ -481,6 +485,7 @@
       vimPending: vimMidCommand(st?.inputState),
       ctrlHjkl: settings.paneNav,
       maps: appliedMappings(),
+      panel: panel.open,
     });
     if (wasPending !== paneKeys.pending) onpanepending?.(paneKeys.pending);
     if (!r) return false;
@@ -495,6 +500,19 @@
     }
     e.preventDefault();
     e.stopPropagation();
+    return true;
+  }
+
+  /** `Ctrl-o` / `Ctrl-i` (SPEC-NAVEGACAO §1.4, owner decision 1): vim's
+   *  jumplist first; once it has nothing older / newer the key walks the
+   *  pane's note history instead. */
+  function routeJumpKey(e: KeyboardEvent, cm: NonNullable<ReturnType<typeof getCM>>): boolean {
+    if (!e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || (e.key !== 'o' && e.key !== 'i') || !normalIdle(cm)) return false;
+    const nav = maybeWorkspace()?.nav;
+    if (!nav || jumpsLeft(cm, e.key === 'o' ? -1 : 1)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    nav.move(e.key === 'o' ? -1 : 1);
     return true;
   }
 

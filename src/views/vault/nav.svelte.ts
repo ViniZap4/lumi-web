@@ -1,0 +1,356 @@
+// Pane-local back/forward history (SPEC-NAVEGACAO §1). Each pane owns a
+// NavHistory (lib/nav/history.ts); this controller records what a pane
+// shows (note, book, view tab, app view), restores an entry into that
+// pane only, and reports the edges. Memory + sessionStorage per tab
+// (LGPD: a history is a reading log, never on disk or synced).
+
+import { untrack } from 'svelte';
+import { vaults } from '../../lib/vaults.svelte.ts';
+import { notes } from '../../lib/notes.svelte.ts';
+import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
+import { isEditableTarget } from '../../lib/shortcuts.ts';
+import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
+import { NavKeymap } from '../../lib/nav/nav-keys.ts';
+import { navGuard } from '../../lib/nav/guard.ts';
+import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
+import tn from '../../lib/i18n/catalog/nav.ts';
+import type { Workspace } from './workspace.svelte.ts';
+
+export interface NavData {
+  /** The note's book (the open book's id for an own note). */
+  vault: string;
+  note: string;
+  tab: string | null;
+  app: PaneApp | null;
+}
+export type NavItem = NavEntry<NavData>;
+
+export const NAV_KEY = 'lumi.nav.v1:';
+const SETTLE_MS = 90;
+const NOTICE_MS = 1200;
+
+/** Drop every stored history (sign-out, account removed: LGPD). */
+export function clearNavStorage(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith(NAV_KEY)) sessionStorage.removeItem(k);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export class NavController {
+  private hist = new Map<string, NavHistory<NavData>>();
+  private restoring = new Map<string, { key: string; at: number }>();
+  private lastActive: string | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on every change so buttons / lists re-read the histories. */
+  version = $state(0);
+  /** "início do histórico" / "fim do histórico" for the margin line. */
+  notice = $state<string | null>(null);
+
+  constructor(private readonly ws: Workspace) {}
+
+  private dispose: (() => void) | null = null;
+  private offInput: (() => void) | null = null;
+  private readonly keys = new NavKeymap();
+
+  /** Starts recording. Lazy (the shell chunk stays small): runs from an
+   *  effect root, not a component. */
+  install(): void {
+    if (this.dispose) return;
+    this.dispose = $effect.root(() => this.watch());
+    this.offInput = this.listen();
+  }
+
+  destroy(): void {
+    this.dispose?.();
+    this.dispose = null;
+    this.offInput?.();
+    this.offInput = null;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+  }
+
+  private watch(): void {
+    $effect(() => {
+      const pn = this.ws.panes;
+      void pn.leafList;
+      void pn.state?.active;
+      void vaults.selectedID;
+      void notes.selectedID;
+      void this.ws.pane;
+      void this.ws.soloApp;
+      void this.ws.soloTab;
+      untrack(() => this.schedule());
+    });
+  }
+
+  // ---- input --------------------------------------------------------------
+
+  /** The pane under a pointer event (else the focused one). */
+  private leafAt(e: Event): string {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-leaf]') : null;
+    return el?.dataset.leaf ?? this.ws.panes.activeLeafId;
+  }
+
+  private listen(): () => void {
+    const ws = this.ws;
+    // Modified keys only (chords with Space / Ctrl-w stay with the
+    // palette leader and the pane keys): Ctrl-o / Ctrl-i, ⌘[ ⌘], Alt-←/→,
+    // Ctrl-Shift-h. The editor owns Ctrl-o / Ctrl-i (vim's jumplist first).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey || e.altKey)) return;
+      if (e.key === 'w' || e.key === 'W') return;
+      if (ws.cmd.overlayOpen()) return;
+      const t = e.target as HTMLElement | null;
+      const inCM = !!t?.closest?.('.cm-editor');
+      const hintKey = e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'h';
+      if (!hintKey) {
+        if (!inCM && isEditableTarget(t)) return;
+        // Typing in the editor: Alt-arrows are word motion there.
+        if (inCM && (!ws.cmd.eff.vim || ws.edit.vimState.mode === 'insert' || ws.edit.vimState.mode === 'replace')) return;
+      }
+      const r = this.keys.feed(e, inCM ? 'editor.normal' : 'reader', { jumps: true });
+      this.keys.reset();
+      if (!r) return;
+      if (r.command === 'nav.back' || r.command === 'nav.forward') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.move(r.command === 'nav.back' ? -1 : 1);
+      } else if (r.command === 'hints.start') {
+        e.preventDefault();
+        e.stopPropagation();
+        ws.cmd.openHints();
+      }
+    };
+    // Mouse buttons 4 / 5 (back / forward) over a pane.
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      if (ws.cmd.overlayOpen()) return;
+      e.preventDefault();
+      if (e.type === 'mouseup') this.move(e.button === 3 ? -1 : 1, this.leafAt(e));
+    };
+    // The browser's own Back / Forward (and trackpad swipes) become
+    // pane navigation: two guard entries around the current one.
+    let guarded = false;
+    const onPop = (e: PopStateEvent) => {
+      const g = (e.state as { lumiNav?: number } | null)?.lumiNav;
+      if (g === 1 || !guarded) return;
+      navGuard.until = performance.now() + 400;
+      if (g === 0) this.move(-1);
+      else if (g === 2) this.move(1);
+      else return;
+      history.go(g === 0 ? 1 : -1);
+    };
+    try {
+      if ((history.state as { lumiNav?: number } | null)?.lumiNav == null) {
+        history.replaceState({ lumiNav: 0 }, '');
+        history.pushState({ lumiNav: 1 }, '');
+        history.pushState({ lumiNav: 2 }, '');
+        history.go(-1);
+      }
+      guarded = true;
+    } catch {
+      /* no history API (tests) */
+    }
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mouseup', onMouse, true);
+    window.addEventListener('auxclick', onMouse, true);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mouseup', onMouse, true);
+      window.removeEventListener('auxclick', onMouse, true);
+      window.removeEventListener('popstate', onPop);
+    };
+  }
+
+  // ---- recording ----------------------------------------------------------
+
+  private leafIds(): string[] {
+    const pn = this.ws.panes;
+    return pn.state ? pn.leafList.map((l) => l.id) : [pn.primaryLeaf];
+  }
+
+  /** What leaf `id` shows now, or null while it shows nothing (home). */
+  snapshot(id: string): NavItem | null {
+    const pn = this.ws.panes;
+    const home = vaults.selectedID;
+    if (!home) return null;
+    let vault = home;
+    let note: string | null;
+    let tab: string | null;
+    let app: PaneApp | null;
+    const l = pn.state ? findLeaf(pn.state.root, id) : null;
+    if (l) {
+      vault = l.vault ?? home;
+      note = l.note;
+      tab = l.tab ?? null;
+      app = l.app ?? null;
+    } else if (!pn.state && id === pn.primaryLeaf) {
+      if (this.ws.pane !== 'note') return null;
+      note = notes.selectedID;
+      tab = this.ws.soloTab;
+      app = this.ws.soloApp;
+    } else return null;
+    if (!note) return null;
+    const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
+    const title = own?.title || own?.path?.split('/').pop() || note;
+    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, data: { vault, note, tab, app } };
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.settle();
+    }, SETTLE_MS);
+  }
+
+  /** Record what every pane shows now (also called before a move so a
+   *  navigation made a moment ago is already an entry). */
+  settle(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const ids = this.leafIds();
+    for (const id of [...this.hist.keys()]) if (!ids.includes(id)) this.hist.delete(id);
+    const pn = this.ws.panes;
+    const active = pn.activeLeafId;
+    for (const id of ids) {
+      const snap = this.snapshot(id);
+      if (!snap) continue;
+      let h = this.hist.get(id);
+      if (!h) {
+        const src = this.lastActive && this.lastActive !== id ? this.hist.get(this.lastActive) : null;
+        h = src ? src.copyForSplit() : (this.load(id, snap) ?? new NavHistory<NavData>());
+        this.hist.set(id, h);
+      }
+      const r = this.restoring.get(id);
+      if (r) {
+        if (r.key === snap.key || Date.now() - r.at > 1500) this.restoring.delete(id);
+        else continue;
+      }
+      h.push(snap);
+      this.save(id, h);
+    }
+    this.lastActive = active;
+    this.version++;
+  }
+
+  private storeKey(): string | null {
+    return vaults.selectedID ? NAV_KEY + vaults.selectedID : null;
+  }
+
+  /** A reload keeps the primary pane's history (session only). */
+  private load(id: string, snap: NavItem): NavHistory<NavData> | null {
+    const k = this.storeKey();
+    if (!k || id !== this.ws.panes.primaryLeaf || this.ws.panes.state) return null;
+    try {
+      const h = NavHistory.from<NavData>(JSON.parse(sessionStorage.getItem(k) ?? 'null'));
+      return h && h.current?.key === snap.key ? h : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private save(id: string, h: NavHistory<NavData>): void {
+    const k = this.storeKey();
+    if (!k || id !== this.ws.panes.primaryLeaf || this.ws.panes.state) return;
+    try {
+      sessionStorage.setItem(k, JSON.stringify(h));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /** A pane was closed: its history goes with it. */
+  forget(id: string): void {
+    this.hist.delete(id);
+    this.restoring.delete(id);
+  }
+
+  /** Sign-out / vault.revoked: nothing of that account stays. */
+  dropAll(): void {
+    this.hist.clear();
+    this.restoring.clear();
+    clearNavStorage();
+    this.version++;
+  }
+
+  // ---- queries ------------------------------------------------------------
+
+  historyOf(id: string = this.ws.panes.activeLeafId): NavHistory<NavData> | null {
+    void this.version;
+    return this.hist.get(id) ?? null;
+  }
+  canBack(id?: string): boolean {
+    return !!this.historyOf(id)?.canBack;
+  }
+  canForward(id?: string): boolean {
+    return !!this.historyOf(id)?.canForward;
+  }
+
+  /** The pane's entries, newest last, for the long-press list. */
+  entriesOf(id?: string): { entries: NavItem[]; index: number } {
+    const h = this.historyOf(id);
+    return h ? { entries: h.entries, index: h.index } : { entries: [], index: -1 };
+  }
+
+  private isStale = (e: NavItem): boolean => {
+    const d = e.data;
+    if (!d) return false;
+    if (d.vault === vaults.selectedID) return !notes.loadingList && !notes.stale && !notes.list.some((n) => n.id === d.note);
+    const f = foreignNotes.get(d.vault);
+    return f.loaded && !f.error && !f.list.some((n) => n.id === d.note);
+  };
+
+  // ---- moving -------------------------------------------------------------
+
+  back = (id?: string): boolean => this.move(-1, id);
+  forward = (id?: string): boolean => this.move(1, id);
+
+  move(dir: 1 | -1, id: string = this.ws.panes.activeLeafId): boolean {
+    this.settle();
+    const h = this.hist.get(id);
+    if (!h) return this.edge(dir < 0 ? 'start' : 'end');
+    const r = dir < 0 ? h.back(this.isStale) : h.forward(this.isStale);
+    if (r.skipped) this.ws.flash(tn.history.stale, 'warn');
+    if (!r.moved) return r.edge ? this.edge(r.edge) : false;
+    this.jump(id, h);
+    return true;
+  }
+
+  /** Go to entry `i` of the pane's list (the long-press menu). */
+  goto(i: number, id: string = this.ws.panes.activeLeafId): void {
+    this.settle();
+    const h = this.hist.get(id);
+    if (!h || i < 0 || i >= h.entries.length || i === h.index) return;
+    h.index = i;
+    this.jump(id, h);
+  }
+
+  private jump(id: string, h: NavHistory<NavData>): void {
+    const e = h.current;
+    const d = e?.data;
+    if (!e || !d) return;
+    this.restoring.set(id, { key: e.key, at: Date.now() });
+    const ws = this.ws;
+    ws.openIn(d.note, 'current', id, { history: false, vault: d.vault, tab: d.tab });
+    if (d.vault === vaults.selectedID) ws.panes.setLeafApp(id, d.app);
+    this.save(id, h);
+    this.version++;
+  }
+
+  private edge(which: 'start' | 'end'): false {
+    this.notice = which === 'start' ? tn.history.start : tn.history.end;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => (this.notice = null), NOTICE_MS);
+    return false;
+  }
+}

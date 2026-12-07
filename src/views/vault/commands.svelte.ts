@@ -21,10 +21,12 @@ import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
 import { normalizePath, type Entry, type NoteEntry } from '../../lib/notetree.ts';
 import type { NoteSummary } from '../../lib/types.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
+import { panel } from '../../lib/panel.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
+import tn from '../../lib/i18n/catalog/nav.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
 export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string; link?: { raw: string; fromPath: string } };
@@ -65,6 +67,8 @@ export class CommandController {
   /** Leader keys the palette opens with (the editor's `Space n`). */
   paletteQuery = $state('');
   hintsOpen = $state(false);
+  /** `F` / `Space H`: open in a split. */
+  hintSplit = $state(false);
   /** Hint mode scope (the split preview's `f` labels only its links). */
   hintRoot = $state<(() => HTMLElement | null) | null>(null);
   menu = $state<MenuState | null>(null);
@@ -251,7 +255,7 @@ export class CommandController {
 
     // Pane navigation: Ctrl-h/j/k/l, Ctrl-w h/j/k/l/w/p. (The editor
     // routes its own, vim-mode aware, see NoteEditor.)
-    const pk = this.paneKeys.feed(e, { ctrlHjkl: editorSettings.value.paneNav });
+    const pk = this.paneKeys.feed(e, { ctrlHjkl: editorSettings.value.paneNav, panel: panel.open });
     this.panePending = this.paneKeys.pending;
     if (pk) {
       if (pk.kind === 'win') {
@@ -373,9 +377,22 @@ export class CommandController {
     void import('../../lib/reading/launch.ts').then((m) => m.launch(this.ws, () => this.openHints(null)));
   };
 
-  openHints(root: (() => HTMLElement | null) | null = null): void {
-    this.hintRoot = root;
+  openHints(root: (() => HTMLElement | null) | null = null, split = false): void {
+    // The topmost layer only: the side panel when it holds the keyboard.
+    this.hintRoot = root ?? (panel.focused ? () => document.querySelector<HTMLElement>('[data-testid="side-panel"]') : null);
+    this.hintSplit = split;
     this.hintsOpen = true;
+  }
+
+  /** Once per device: `f` used to page down in the reader. */
+  private noteHintsMoved(): void {
+    try {
+      if (localStorage.getItem('lumi.hints.moved')) return;
+      localStorage.setItem('lumi.hints.moved', '1');
+    } catch {
+      return;
+    }
+    this.ws.flash(tn.hints.notice);
   }
 
   closeHints = (): void => {
@@ -446,6 +463,11 @@ export class CommandController {
         return;
       case 'historyBack':
       case 'historyForward': {
+        // The pane's own history (SPEC-NAVEGACAO §1.4: H / L stay aliases).
+        if (ws.nav) {
+          ws.nav.move(a.kind === 'historyBack' ? -1 : 1);
+          return;
+        }
         const id = a.kind === 'historyBack' ? ws.noteHistory.goBack() : ws.noteHistory.goForward();
         if (id) ws.openIn(id, 'current', ws.panes.primaryLeaf, { history: false });
         else ws.flash(a.kind === 'historyBack' ? tS.toast.noEarlierNote : tS.toast.noLaterNote);
@@ -515,6 +537,7 @@ export class CommandController {
         return;
       case 'hints':
         this.openHints(null);
+        this.noteHintsMoved();
         return;
       case 'menu':
         this.openMenuAtCursor();

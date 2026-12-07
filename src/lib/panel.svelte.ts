@@ -1,0 +1,95 @@
+// The floating side panel (SPEC-NAVEGACAO §4): one per window, shared by
+// the project view (opens it, feeds it the cursor's issue), the shell
+// (Ctrl-w P/L/H, Esc) and the panel component. State only; the panel is
+// not a history entry and not part of the saved layout.
+
+export type PanelDock = 'right' | 'left';
+export interface PanelItem {
+  vault: string;
+  noteID: string;
+  path: string;
+  title: string;
+}
+/** What the focused view offers: the item under its cursor. */
+export interface PanelSource {
+  current(): PanelItem | null;
+  /** Put the keyboard back on the board / list. */
+  focusBack(): void;
+}
+
+const DOCK_KEY = 'lumi.panel.dock';
+const WIDTH_KEY = 'lumi.panel.width';
+
+function read(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+
+class PanelState {
+  item = $state.raw<PanelItem | null>(null);
+  /** The panel holds the keyboard (else the board does). */
+  focused = $state(false);
+  dock = $state<PanelDock>(read(DOCK_KEY) === 'left' ? 'left' : 'right');
+  /** Remembered width in px (0 = the default 38 %). */
+  width = $state(Number(read(WIDTH_KEY)) || 0);
+  source: PanelSource | null = null;
+
+  get open(): boolean {
+    return !!this.item;
+  }
+
+  show(item: PanelItem, focus = true): void {
+    this.item = item;
+    this.focused = focus;
+  }
+
+  /** Cursor moved on the board: the panel previews the selection. */
+  follow(item: PanelItem | null): void {
+    if (!this.item || !item || item.path === this.item.path) return;
+    this.item = item;
+  }
+
+  close(): void {
+    if (!this.item) return;
+    this.item = null;
+    this.focused = false;
+    this.source?.focusBack();
+  }
+
+  /** `Tab` / `Ctrl-w P`: open on the cursor's item, or close. */
+  toggle(): void {
+    if (this.item) return this.close();
+    const it = this.source?.current();
+    if (it) this.show(it);
+  }
+
+  /** `Tab` with the panel open: focus moves between board and panel. */
+  swapFocus(): void {
+    if (!this.item) return;
+    this.focused = !this.focused;
+    if (!this.focused) this.source?.focusBack();
+  }
+
+  setDock(side: PanelDock): void {
+    this.dock = side;
+    try {
+      localStorage.setItem(DOCK_KEY, side);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  setWidth(px: number): void {
+    this.width = Math.round(Math.min(560, Math.max(360, px)));
+    try {
+      localStorage.setItem(WIDTH_KEY, String(this.width));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+}
+
+export const panel = new PanelState();

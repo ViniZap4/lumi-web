@@ -7,6 +7,7 @@
 // on a lone Space and resolves `Space d h`… inside it — SPEC-KEYMAP §3
 // transition). Skips without the spec submodule.
 
+import { isNavVectorRow } from '../nav/vector-rows.ts';
 import { describe, it, expect } from 'vitest';
 import { HomeKeymap, type HomeAction } from './home-keymap.ts';
 import { ShellKeymap, type KeyLike } from '../shell-keymap.ts';
@@ -17,6 +18,8 @@ interface Case {
   keys: string[];
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string };
   clients?: string[];
+  change?: string;
+  changes_for?: string[];
 }
 
 const fromSubmodule = import.meta.glob('/spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' }) as Record<string, unknown>;
@@ -24,7 +27,7 @@ const fromUmbrella = import.meta.glob('../../../../spec/vectors/keymap/keymap.ca
 const doc = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0]) as { cases: Case[] } | undefined;
 
 const cases = (doc?.cases ?? []).filter(
-  (c) => (c.context === 'home' || c.context === 'books') && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>',
+  (c) => (c.context === 'home' || c.context === 'books') && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>' && !isNavVectorRow(c),
 );
 
 function toKey(k: string): KeyLike {

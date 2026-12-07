@@ -31,6 +31,7 @@
       <ModePill mode={ed.vimState.mode} label={vimModeLabel(ed.vimState.mode, ed.vimState.sub)} />
       {#if ed.vimState.pending && !editorSettings.value.legend}<span class="sb-pending">{ed.vimState.pending}</span>{/if}
     {/if}
+    {#if ws.nav?.notice}<span class="sb-item sb-nav" role="status" data-testid="nav-notice">{ws.nav.notice}</span>{/if}
     {#if ws.panes.zoomed}<button type="button" class="sb-zoom" onclick={() => ws.panes.toggleZoom()} title={t.status.zoomTitle} data-testid="status-zoom">{t.status.zoomed}</button>{/if}
     {#if !ed.mode}
       <span class="sb-item" aria-live="off" title={path}>{plural(tc.count.notes, notes.list.length)}{notes.loadingMore ? '…' : ''}</span>

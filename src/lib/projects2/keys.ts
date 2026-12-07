@@ -20,13 +20,15 @@ interface Binding {
   args?: Record<string, unknown>;
   /** Only on these views (absent: every view). */
   tab?: readonly ViewId[];
+  /** Only while the side panel is open. */
+  panel?: boolean;
 }
 
 const LB: readonly ViewId[] = ['list', 'board'];
 const ANY_BUT_ROADMAP: readonly ViewId[] = ['list', 'board', 'tree'];
 const RM: readonly ViewId[] = ['roadmap'];
 
-const b = (keys: string, command: string, args?: Record<string, unknown>, tab?: readonly ViewId[]): Binding => ({ seq: keys.split(' '), command, args, tab });
+const b = (keys: string, command: string, args?: Record<string, unknown>, tab?: readonly ViewId[], panel?: boolean): Binding => ({ seq: keys.split(' '), command, args, tab, panel });
 
 // Roadmap rows first: a view-scoped binding wins over the general one.
 const TABLE: Binding[] = [
@@ -88,6 +90,23 @@ const TABLE: Binding[] = [
   b('/', 'explorer.filter'),
   b('n', 'explorer.match.next'),
   b('N', 'explorer.match.prev'),
+  // navigation (SPEC-NAVEGACAO): history, the display toggle, the side
+  // panel and new windows; the shell / nav controller run them
+  b('<C-o>', 'nav.back'),
+  b('<C-i>', 'nav.forward'),
+  b('<Space> [', 'nav.back'),
+  b('<Space> ]', 'nav.forward'),
+  b('<D-[>', 'nav.back'),
+  b('<D-]>', 'nav.forward'),
+  b('<A-Left>', 'nav.back'),
+  b('<A-Right>', 'nav.forward'),
+  b('v', 'project.display', { mode: 'next' }, ANY_BUT_ROADMAP),
+  b('<Tab>', 'panel.toggle', undefined, ANY_BUT_ROADMAP),
+  b('<C-w> P', 'panel.toggle'),
+  b('<C-w> L', 'panel.dock', { side: 'right' }, undefined, true),
+  b('<C-w> H', 'panel.dock', { side: 'left' }, undefined, true),
+  b('<C-w> N', 'window.new'),
+  b('<Space> w N', 'window.new'),
   // views
   b('1', 'project.tab', { view: 'list' }),
   b('2', 'project.tab', { view: 'board' }),
@@ -155,7 +174,7 @@ export const VIEW_COMMANDS: ReadonlySet<string> = new Set([
   'board.card.move', 'project.item.open', 'project.item.toggle', 'task.status.pick', 'issue.type', 'issue.projects',
   'issue.parent', 'issue.cycle', 'issue.release', 'project.select', 'project.item.delete', 'project.item.yank',
   'project.item.edit', 'project.item.add', 'project.reports', 'project.fold', 'history.undo', 'history.redo',
-  'project.zoom', 'project.today', 'project.date.shift',
+  'project.zoom', 'project.today', 'project.date.shift', 'project.display', 'panel.toggle', 'panel.focus', 'panel.dock',
 ]);
 
 /** The keymap token of a keydown (`<Space>`, `<C-w>`, `<D-k>`, `j`, `J`). */
@@ -164,6 +183,8 @@ export function tokenOf(e: KeyLike): string {
   if (k === ' ') return '<Space>';
   if (k === 'Enter') return '<CR>';
   if (k === 'Escape') return '<Esc>';
+  if (k === 'Tab') return '<Tab>';
+  if (e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) return k === 'ArrowLeft' ? '<A-Left>' : '<A-Right>';
   if (e.metaKey && k.length === 1) return `<D-${k.toLowerCase()}>`;
   if (e.ctrlKey && k.length === 1) return `<C-${k.toLowerCase()}>`;
   return k;
@@ -192,11 +213,11 @@ export class Projects2Keymap {
     return this.count;
   }
 
-  private candidates(tab: ViewId): Binding[] {
-    return TABLE.filter((x) => !x.tab || x.tab.includes(tab));
+  private candidates(tab: ViewId, panel: boolean): Binding[] {
+    return TABLE.filter((x) => (!x.tab || x.tab.includes(tab)) && (!x.panel || panel));
   }
 
-  feed(e: KeyLike, st: { tab: ViewId } = { tab: 'list' }): P2Key | null {
+  feed(e: KeyLike, st: { tab: ViewId; panel?: boolean } = { tab: 'list' }): P2Key | null {
     if (this.buf.length && this.now() - this.at >= CHORD_TIMEOUT_MS) this.buf = [];
     const tok = tokenOf(e);
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(tok)) return null;
@@ -206,7 +227,7 @@ export class Projects2Keymap {
       return { command: 'pending', pending: this.count };
     }
     const n = this.count === '' ? 1 : Math.min(MAX_COUNT, Number(this.count));
-    const res = this.step(tok, st.tab);
+    const res = this.step(tok, st.tab, !!st.panel);
     if (res && res.command !== 'pending') {
       this.count = '';
       if (n > 1 && (res.command === 'cursor.down' || res.command === 'cursor.up')) return { command: res.command, args: { n } };
@@ -214,12 +235,14 @@ export class Projects2Keymap {
     return res;
   }
 
-  private step(tok: string, tab: ViewId): P2Key | null {
-    const cs = this.candidates(tab);
+  private step(tok: string, tab: ViewId, panel: boolean): P2Key | null {
+    const cs = this.candidates(tab, panel);
     const seq = [...this.buf, tok];
     const hit = cs.find((x) => x.seq.length === seq.length && x.seq.every((t, i) => t === seq[i]));
     if (hit) {
       this.buf = [];
+      // `Tab` opens the panel, then moves focus into / out of it.
+      if (hit.command === 'panel.toggle' && hit.seq[0] === '<Tab>' && panel) return { command: 'panel.focus' };
       return { command: hit.command, ...(hit.args ? { args: hit.args } : {}) };
     }
     if (cs.some((x) => x.seq.length > seq.length && seq.every((t, i) => t === x.seq[i]))) {
@@ -229,6 +252,6 @@ export class Projects2Keymap {
     }
     const hadPrefix = this.buf.length > 0;
     this.buf = [];
-    return hadPrefix ? this.step(tok, tab) : null;
+    return hadPrefix ? this.step(tok, tab, panel) : null;
   }
 }

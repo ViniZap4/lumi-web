@@ -29,6 +29,8 @@
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
+  import { navGuarded } from './lib/nav/guard.ts';
+  import { initWindowRole, windowParam } from './lib/nav/window.ts';
   import { appRoute, launchesHome } from './lib/home/route.ts';
   import { vaults } from './lib/vaults.svelte.ts';
 
@@ -54,7 +56,9 @@
     // Launch rule (SPEC-PARTE2 §2.1): Início unless the setting says
     // "Última nota aberta" or the URL is a deep link (it wins either way).
     const launchLink = parseDeepLink(window.location.hash);
-    if (launchesHome(editorSettings.value.onLaunch, window.location.hash)) books.homeOpen = true;
+    initWindowRole();
+    // A new window (tab) opened on #/home?window=new starts at Início.
+    if (launchesHome(editorSettings.value.onLaunch, window.location.hash) || (!launchLink && windowParam(window.location.hash))) books.homeOpen = true;
     await boot();
     // "Última nota aberta": the active book restores fully (saved layout,
     // last note, scroll), whatever "Ao abrir um livro" says.
@@ -75,7 +79,7 @@
   let lastHash = '';
   function followDeepLink(): void {
     const hash = window.location.hash;
-    if (hash === lastHash) return;
+    if (hash === lastHash || navGuarded()) return;
     lastHash = hash;
     // SPEC-SETTINGS §7.8: #/settings[/<section | id>] opens the settings screen
     // (the screen resolves the link; an invalid one opens nothing).

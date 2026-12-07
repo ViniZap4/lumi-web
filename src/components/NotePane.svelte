@@ -4,6 +4,7 @@
   // session comes from the shared pool, so two panes on one note edit
   // one Y.Doc. The main pane (the note the explorer previews) is still
   // rendered by the view; this component is every other leaf.
+  import NavButtons from './NavButtons.svelte';
   import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { onDestroy, tick, untrack } from 'svelte';
   import type { PaneLeaf, SplitDir } from '../lib/pane-tree.ts';
@@ -397,6 +398,7 @@
     {#if p.zoomed}<span class="zoom-badge" data-testid="zoom-badge">{t.pane.zoomed}</span>{/if}
   {/snippet}
   {#snippet paneTail()}
+    <NavButtons leaf={p.leaf.id} />
     {#if p.onzoom}
       <button class="ui-btn ghost sm icon pane-zoom" class:on={p.zoomed} type="button" onclick={p.onzoom} aria-pressed={!!p.zoomed} aria-label={p.zoomed ? t.pane.unzoomPane : t.pane.zoomPane} title={fmt(t.pane.zoomTitle, { action: p.zoomed ? t.pane.unzoom : t.pane.zoom })} data-testid="pane-zoom">
         {#if p.zoomed}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M2.5 2.5l4 4M13.5 13.5l-4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{:else}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}

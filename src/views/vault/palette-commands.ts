@@ -12,6 +12,7 @@ import { READING_LEADER, readingEnabled } from '../../lib/reading/entry.svelte.t
 import type { PaletteCommand } from '../../lib/palette.ts';
 import { settingsPaletteCommands } from '../../lib/settings/palette-hook.svelte.ts';
 import t from '../../lib/i18n/catalog/palette.ts';
+import tn from '../../lib/i18n/catalog/nav.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
@@ -139,12 +140,17 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
           { id: 'equal-panes', title: t.cmd.equalPanes, keys: '⌃w =', group: 'pane window resize', run: () => pn.runWin('equal') },
         ]
       : []),
+    { id: 'nav-back', title: tn.cmd.back, keys: '⌃o ␣[ ⌥←', leader: '[', group: 'history back navigate voltar histórico anterior', run: () => ws.nav?.move(-1) },
+    { id: 'nav-forward', title: tn.cmd.forward, keys: '⌃i ␣] ⌥→', leader: ']', group: 'history forward navigate avançar histórico próximo', run: () => ws.nav?.move(1) },
+    { id: 'window-new', title: tn.window.new, keys: '⌃w N ␣wN', leader: 'wN', group: 'window nova janela aba tab new browser', run: () => ws.newWindow() },
+    ...(ws.pane === 'note' ? [{ id: 'window-open-note', title: tn.window.openNote, keys: '⌃w T ␣wT', leader: 'wT', group: 'window nova janela aba tab note nota open abrir', run: () => ws.openNoteWindow() }] : []),
+    { id: 'hints-split', title: tn.cmd.hintsSplit, keys: '␣H', leader: undefined, group: 'navigate vimium labels dicas split ao lado', run: () => ws.cmd.openHints(null, true) },
     { id: 'back', title: t.cmd.back, keys: 'H', group: 'history back navigate', run: () => ws.cmd.runAction({ kind: 'historyBack' }) },
     { id: 'forward', title: t.cmd.forward, keys: 'L', group: 'history forward navigate', run: () => ws.cmd.runAction({ kind: 'historyForward' }) },
     { id: 'hover', title: s.hoverPreview ? t.cmd.hoverOff : t.cmd.hoverOn, keys: 'K', group: 'preview link card', run: () => editorSettings.update({ hoverPreview: !editorSettings.value.hoverPreview }) },
     { id: 'deeplink', title: t.cmd.deeplink, group: 'share url deep link lumi open', run: () => ws.copyDeepLink() },
     { id: 'zen', title: zen.on ? t.cmd.zenOff : t.cmd.zenOn, keys: `${ws.cmd.eff.leader}z :zen`, group: 'zen focus minimal distraction free fullscreen chrome hide bars', run: () => zen.toggle() },
-    { id: 'hints', title: t.cmd.hints, keys: 'F', group: 'navigate vimium labels', run: () => (ws.cmd.hintsOpen = true) },
+    { id: 'hints', title: t.cmd.hints, keys: 'f ␣h ⌃⇧H', group: 'navigate vimium labels dicas', run: () => ws.cmd.openHints() },
     { id: 'motion-full', title: t.cmd.motionFull, group: 'motion animation full alive', run: () => editorSettings.update({ motion: 'full' }) },
     { id: 'motion-soft', title: t.cmd.motionSoft, group: 'motion animation soft calm', run: () => editorSettings.update({ motion: 'soft' }) },
     { id: 'motion', title: t.cmd.motionReduced, group: 'motion reduce animation accessibility vestibular', run: () => editorSettings.update({ motion: 'reduced' }) },

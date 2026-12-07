@@ -216,6 +216,16 @@ export const messages = {
   "calendar.books.toggle": "todos os livros",
   "pane.view.close": "fechar a vista (volta à nota)",
   "app.quit": "sair",
+  "nav.back": "voltar",
+  "nav.forward": "avançar",
+  "project.display": "próximo modo de issues",
+  "panel.toggle": "painel lateral",
+  "panel.focus": "foco painel/quadro",
+  "panel.close": "fechar painel",
+  "panel.dock": "lado do painel",
+  "window.new": "nova janela",
+  "window.open.note": "abrir em nova janela",
+  "file.open": "abrir arquivo",
 };
 
 const t = namespace('commands', messages);

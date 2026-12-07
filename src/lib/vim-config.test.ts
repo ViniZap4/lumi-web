@@ -15,6 +15,13 @@ const COPY = [
   { lhs: '<F35>it', rhs: ':lumirun insert-template<CR>', key: 'it' },
   { lhs: '<F35>tn', rhs: ':lumirun task-promote<CR>', key: 'tn' },
   { lhs: '<F35>tt', rhs: ':lumirun task-toggle<CR>', key: 'tt' },
+  // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
+  { lhs: '<F35>[', rhs: ':lumirun nav-back<CR>', key: '[' },
+  { lhs: '<F35>]', rhs: ':lumirun nav-forward<CR>', key: ']' },
+  { lhs: '<F35>h', rhs: ':lumirun hints<CR>', key: 'h' },
+  { lhs: '<F35>H', rhs: ':lumirun hints-split<CR>', key: 'H' },
+  { lhs: '<F35>wN', rhs: ':lumirun window-new<CR>', key: 'wN' },
+  { lhs: '<F35>wT', rhs: ':lumirun window-open-note<CR>', key: 'wT' },
 ];
 const TABLE_MAPS = [...TABLE, ...COPY].map((t) => `map normal ${t.lhs} ${t.rhs}`);
 const TABLE_UNMAPS = [...TABLE, ...COPY].map((t) => `unmap normal ${t.lhs}`);

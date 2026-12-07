@@ -452,6 +452,8 @@ export class BooksStore {
     this.sources.delete(key);
     // LGPD: the account's recents (Início) leave the device with it.
     void import('./home/recents.ts').then((m) => m.clearRecents(key));
+    // ... and its pane histories (SPEC-NAVEGACAO §1.3).
+    void import('../views/vault/nav.svelte.ts').then((m) => m.clearNavStorage());
     const gone = this.list.filter((b) => this.accountKeyOf(b) === key);
     for (const b of gone) void this.durable.delete('books', b.id).catch(() => {});
     this.list = this.list.filter((b) => this.accountKeyOf(b) !== key);

@@ -27,6 +27,7 @@ import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svel
 import { paletteCommands } from './palette-commands.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
+import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
 export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string; link?: { raw: string; fromPath: string } };
@@ -646,6 +647,12 @@ export class CommandController {
       void this.ws.openToday();
       return true;
     }
+    // `:issue adopt` / `:issue release`: the open note becomes an issue (and back).
+    const ia = /^\s*issue\s+(adopt|release)\s*$/i.exec(line);
+    if (ia && notes.selected) {
+      adoptHost.open({ vaultID: notes.selected.vault_id, notePath: notes.selected.path, noteID: notes.selected.id, mode: ia[1].toLowerCase() as 'adopt' | 'release' });
+      return true;
+    }
     const lk = /^\s*links?\b\s*(.*)$/.exec(line);
     if (lk) {
       this.ws.links.runEx(lk[1]);
@@ -719,6 +726,11 @@ export class CommandController {
       case 'convertLink': {
         const l = this.menu?.link;
         if (l) void this.ws.links.convertOne(l.raw, l.fromPath);
+        return;
+      }
+      case 'adopt': {
+        const e = this.menu?.entry ?? noteEntryFor(notes.selected);
+        if (e?.kind === 'note') adoptHost.open({ vaultID: e.note.vault_id, notePath: e.note.path, noteID: e.note.id });
         return;
       }
       case 'newFolder':

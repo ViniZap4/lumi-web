@@ -7,7 +7,7 @@ import type { Entry } from './notetree.ts';
 import type { ShellAction } from './shell-keymap.ts';
 import tS from './i18n/catalog/shell.ts';
 
-export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'newBoard' | 'openRight' | 'openBelow' | 'convertLink';
+export type MenuActionKind = ShellAction['kind'] | 'copyLink' | 'newFolder' | 'newBoard' | 'openRight' | 'openBelow' | 'convertLink' | 'adopt';
 
 export interface MenuItem {
   id: string;
@@ -70,6 +70,8 @@ export function menuFor(entry: Entry | null, c: MenuContext = {}): MenuItem[] {
   if (!c.reader) items.push({ id: 'paste', label: tS.menu.paste, keys: 'p', action: 'paste', disabled: off || !c.canPaste });
   items.push(
     { id: 'link', label: tS.menu.copyLink, keys: '', action: 'copyLink' },
+    // Projects v2 (SPEC-PROJECTS-V2 §7.1): any markdown note can become an issue.
+    { id: 'adopt', label: tS.menu.adopt, keys: '', action: 'adopt', disabled: off || (entry.kind === 'note' && entry.note.kind === 'canvas') },
     // In the reader `d` scrolls half a page: no direct key there.
     { id: 'delete', label: tS.menu.delete, keys: c.reader ? '' : 'd', action: 'delete', danger: true, disabled: off, sep: true },
   );

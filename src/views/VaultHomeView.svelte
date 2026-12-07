@@ -26,6 +26,7 @@
   import { provideWorkspace } from './vault/context.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
+  import { adoptHost } from '../lib/projects2/adopt-host.svelte.ts';
   import { loadHoverCard, loadBookSwitcher, preloadBookChunks } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
   import BookBanners from './vault/BookBanners.svelte';
@@ -57,6 +58,7 @@
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
   const ProjectPicker = lazyComponent(() => import('../components/projects/ProjectPicker.svelte'));
+  const AdoptDialog = lazyComponent(() => import('../components/projects2/AdoptDialog.svelte'));
 
   // The book's task statuses (SPEC-PROJECTS §2.1) drive the renderer.
   $effect(() => {
@@ -268,6 +270,10 @@
         onflash={(t, tone) => ws.flash(t, tone)}
       />
     {/key}
+  {/if}
+
+  {#if adoptHost.req && AdoptDialog.current}
+    {#key adoptHost.req}<AdoptDialog.current req={adoptHost.req} />{/key}
   {/if}
 
   {#if ws.projectPick && ProjectPicker.current}

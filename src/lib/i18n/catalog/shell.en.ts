@@ -34,6 +34,7 @@ export default {
     yank: "Yank (copy note)",
     copyLink: "Copy markdown link",
     convertLink: "Convert to a markdown link",
+    adopt: "Turn into issue…",
     book: "book",
     aria: "Actions",
   },

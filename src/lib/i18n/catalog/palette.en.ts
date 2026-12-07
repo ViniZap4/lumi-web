@@ -58,6 +58,8 @@ export default {
     newMilestone: "New milestone…",
     newEpic: "New epic…",
     newIssue: "New issue…",
+    issueAdopt: "Turn into issue…",
+    issueRelease: "Turn back into a note",
     newFromTemplate: "New note from template…",
     newFolder: "New folder…",
     rename: "Rename / move note…",

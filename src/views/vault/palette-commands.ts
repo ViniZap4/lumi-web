@@ -3,6 +3,7 @@
 // here is tracked and the list follows the workspace.
 
 import { notes } from '../../lib/notes.svelte.ts';
+import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
@@ -42,6 +43,12 @@ function structuredCommands(): PaletteCommand[] {
       : []),
     ...(last.source ? [{ id: 'structuredSource', title: fmt(t.cmd.structuredSource, { name }), group: 'mode source json markdown raw canvas board kanban', run: () => structuredFocus.last?.source?.() }] : []),
   ];
+}
+
+function adoptNote(ws: Workspace, mode: 'adopt' | 'release'): void {
+  const n = notes.selected;
+  if (n) adoptHost.open({ vaultID: n.vault_id, notePath: n.path, noteID: n.id, mode });
+  else ws.flash(t.cmd.issueAdopt, 'warn');
 }
 
 export function paletteCommands(ws: Workspace): PaletteCommand[] {
@@ -91,6 +98,13 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'project-tree', title: t.cmd.projectTree, keys: '␣Pt', leader: 'Pt', group: 'árvore tree', run: () => void ws.openProject('tree') },
     { id: 'project-overview', title: t.cmd.projectOverview, keys: '␣Pv', leader: 'Pv', group: 'overview todos', run: () => void ws.openProject('list', { scope: 'all' }) },
     { id: 'project-plan', title: t.cmd.projectPlan, keys: '␣Pl :plan', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => void ws.openProject('backlog', { plan: true }) },
+    // SPEC-PROJECTS-V2 §7.1: the open note becomes an issue (and back).
+    ...(ws.readOnlyBook || ws.pane !== 'note' || !notes.selected || notes.selected.kind === 'canvas'
+      ? []
+      : [
+          { id: 'issue-adopt', title: t.cmd.issueAdopt, keys: '␣Pa :issue adopt', leader: 'Pa', group: 'issue adotar adopt nota note transformar converter projeto', run: () => adoptNote(ws, 'adopt') },
+          { id: 'issue-release', title: t.cmd.issueRelease, keys: ':issue release', group: 'issue release voltar nota note transformar converter soltar', run: () => adoptNote(ws, 'release') },
+        ]),
     ...(ws.readOnlyBook
       ? []
       : [

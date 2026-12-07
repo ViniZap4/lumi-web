@@ -17,6 +17,10 @@
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import type { Row } from '../../lib/projects2/types.ts';
   import Picker, { type PickItem } from './Picker.svelte';
+  import LabelSuggest from './LabelSuggest.svelte';
+  import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
+  import { knownLabels, labelName, labelStyle, labelsDelta, parseTagList, tagsText } from '../../lib/projects2/labels.ts';
+  import tp21 from '../../lib/i18n/catalog/p21.ts';
 
   const paneNotes = usePaneNotes();
   const p: NoteViewProps = $props();
@@ -39,6 +43,7 @@
   const meta = $derived(paneNotes().find((n) => n.id === p.noteID) ?? null);
   const row = $derived<Row | null>(store.rows.find((r) => r.path === p.notePath) ?? null);
   const reg = $derived(store.model?.reg ?? null);
+  const known = $derived(knownLabels(reg, store.rows));
   const kids = $derived(store.rows.filter((r) => r.parent === p.notePath));
   const title = $derived(String(fm.title ?? p.title ?? ''));
   const html = $derived(renderMarkdown(body.replace(/^\s*#\s[^\n]*\n+/, '')));
@@ -67,6 +72,7 @@
       { id: 'assignee', label: t.fields.assignee, kind: 'text', value: r.assignee ?? '' },
       { id: 'start', label: t.fields.start, kind: 'text', value: r.start ?? '' },
       { id: 'due', label: t.fields.due, kind: 'text', value: r.due ?? '' },
+      { id: 'labels', label: tp21.tags.title, kind: 'text', value: tagsText(r.labels ?? []) },
     ];
   });
 
@@ -110,6 +116,13 @@
     const e = editing;
     if (!e || !row) return;
     const s = e.draft.trim();
+    if (e.id === 'labels') {
+      editing = null;
+      const d = labelsDelta(row.labels ?? [], parseTagList(s, reg));
+      if (d.add.length || d.remove.length) void store.setMany([row], 'labels', d, tp21.tags.updated).then(() => root?.focus({ preventScroll: true }));
+      else root?.focus({ preventScroll: true });
+      return;
+    }
     let value: unknown = s === '' ? null : s;
     if (e.id === 'est' && s !== '') {
       const n = Number(s.replace(',', '.'));
@@ -166,6 +179,10 @@
     if (add.length || remove.length) void store.setMany([row], 'projects', { add, remove }, fmt(t.issue.updated, { field: t.fields.projects }));
   }
 
+  function release(): void {
+    adoptHost.open({ vaultID: p.vaultID, notePath: p.notePath, noteID: p.noteID, mode: 'release', ondone: () => void store.reload() });
+  }
+
   let gPending = false;
   function onkey(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || picker || editing) return;
@@ -219,6 +236,7 @@
   <header class="ip-bar">
     {#if row}<span class="ip-key">{row.key}</span>{/if}
     <span class="ip-sp"></span>
+    {#if row && !readOnly}<button type="button" class="ui-btn ghost sm" onclick={release} title={tp21.release.buttonTitle} data-testid="issue-release">{tp21.release.button}</button>{/if}
     {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={t.issue.editMarkdown}>{t.issue.note}</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
@@ -233,11 +251,13 @@
               <dt>{f.label}</dt>
               <dd>
                 {#if editing?.id === f.id}
-                  <input bind:this={input} bind:value={editing.draft} type="text" aria-label={f.label} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); editing = null; root?.focus(); } }} />
+                  <input bind:this={input} bind:value={editing.draft} type="text" aria-label={f.label} placeholder={f.id === 'labels' ? tp21.tags.edit : undefined} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); editing = null; root?.focus(); } }} />
+                  {#if f.id === 'labels'}<LabelSuggest {input} {known} {reg} onapply={(x) => { if (editing) editing.draft = x; }} />{/if}
                   {#if editing.error}<span class="ip-ferr" role="alert">{editing.error}</span>{/if}
                 {:else}
                   <button type="button" onclick={() => { cur = i; start(i); }} tabindex="-1">
                     {#if f.id === 'projects' && row}{#each row.projects as pp (pp)}<span class="chip">{nameOf(pp, store.projects)}</span>{/each}{#if !row.projects.length}<span class="none">{t.issue.none}</span>{/if}
+                    {:else if f.id === 'labels' && row}{#each row.labels ?? [] as l (l)}<span class="chip tag" style={labelStyle(reg, l)} data-testid="issue-tag">#{labelName(reg, l)}</span>{/each}{#if !row.labels?.length}<span class="none">{tp21.tags.none}</span>{/if}
                     {:else if f.value}{f.value}{:else}<span class="none">{t.issue.none}</span>{/if}
                   </button>
                 {/if}
@@ -277,7 +297,7 @@
   .ip-page { max-width: calc(var(--md-measure) + 2px); margin: 0 auto; }
   .ip-title { margin: 0 0 var(--sp-3); font-size: 2.05em; line-height: 1.12; font-weight: 720; letter-spacing: -0.028em; color: var(--md-heading); text-wrap: balance; }
   .ip-props { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px var(--sp-4); margin: 0 0 var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--hairline); }
-  .ip-f { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: var(--radius); min-height: 26px; }
+  .ip-f { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: var(--radius); min-height: 26px; }
   .ip-f.cur { background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
   dt { width: 9ch; flex: none; font-size: var(--text-xs); color: var(--ink-3); }
   dd { margin: 0; min-width: 0; font-size: var(--text-sm); }
@@ -285,6 +305,7 @@
   dd button:focus-visible { box-shadow: var(--focus-ring); border-radius: 4px; }
   dd input { all: unset; border-bottom: 1px solid var(--accent); width: 100%; font-size: var(--text-sm); }
   .none { color: var(--ink-3); }
+  .chip.tag { color: var(--tag, var(--ink-2)); background: color-mix(in oklch, var(--tag, var(--ink-3)) 14%, transparent); }
   .chip { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); }
   .ip-ferr, .ip-err { color: var(--color-warning); font-size: var(--text-xs); }
   .ip-load { color: var(--ink-3); font-size: var(--text-sm); }

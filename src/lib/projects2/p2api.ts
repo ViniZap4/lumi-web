@@ -87,9 +87,9 @@ export interface WriteOk {
 }
 
 /** Runs ops as one request. `key` is the idempotency key (reused by retries). */
-export async function write(vaultID: string, calls: OpCallWire[], key?: string): Promise<WriteOk> {
+export async function write(vaultID: string, calls: OpCallWire[], key?: string, dryRun = false): Promise<WriteOk> {
   try {
-    const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key });
+    const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key, dryRun });
     const bad = res.results.find((x) => !x?.ok);
     if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt));
     return { results: res.results, changeset: res.changeset_id };

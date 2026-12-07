@@ -59,6 +59,8 @@ export const messages = {
     newMilestone: "Novo marco…",
     newEpic: "Novo épico…",
     newIssue: "Nova issue…",
+    issueAdopt: "Transformar em issue…",
+    issueRelease: "Transformar em nota",
     newFromTemplate: "Nova nota a partir de modelo…",
     newFolder: "Nova pasta…",
     rename: "Renomear / mover nota…",

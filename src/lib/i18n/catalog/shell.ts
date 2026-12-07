@@ -35,6 +35,7 @@ export const messages = {
     yank: "Copiar a nota (yank)",
     copyLink: "Copiar link markdown",
     convertLink: "Converter em link markdown",
+    adopt: "Transformar em issue…",
     book: "livro",
     aria: "Ações",
   },

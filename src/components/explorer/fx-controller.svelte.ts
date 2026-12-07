@@ -17,6 +17,7 @@ import { entrance, flyIn, flyOut, folderTravel } from './fx-motion.ts';
 import type { FxOps, FxPrompt, FxInitial } from './fx-types.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import t from '../../lib/i18n/catalog/explorer.ts';
+import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
 
 /** What the overlay reads from its props (always the current values). */
 export interface FxInputs {
@@ -428,6 +429,10 @@ export class FxController {
     }
     if (it.action === 'copyLink') {
       if (e?.kind === 'note') this.p().ops.copyLink?.(e);
+      return;
+    }
+    if (it.action === 'adopt') {
+      if (e?.kind === 'note') adoptHost.open({ vaultID: e.note.vault_id, notePath: e.note.path, noteID: e.note.id });
       return;
     }
     if (it.action === 'newFolder' || it.action === 'newBoard') {

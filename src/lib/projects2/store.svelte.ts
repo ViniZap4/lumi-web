@@ -60,6 +60,8 @@ export class ProjectsStore2 {
   /** Paths of issues created or moved by this view (slide-in / flash). */
   fresh = $state.raw<ReadonlySet<string>>(new Set());
   me = '';
+  /** The last `rule_warnings` an `issue.create` reported (SPEC-PROJECTS-V2 §3.6). */
+  ruleWarnings = $state.raw<string[]>([]);
 
   private journal: Journal[] = [];
   private redone: Journal[] = [];
@@ -413,7 +415,9 @@ export class ProjectsStore2 {
     const p = newPending(line, b.args);
     try {
       const r = await write(this.vaultID, [{ op: 'issue.create', args: b.args }], p.key);
-      const res = r.results[0]?.result as { path: string; key: string; rank?: string } | undefined;
+      const res = r.results[0]?.result as { path: string; key: string; rank?: string; rule_warnings?: string[] } | undefined;
+      this.ruleWarnings = (res?.rule_warnings ?? []).map(String);
+      if (this.ruleWarnings.length) toasts.push(this.ruleWarnings[0], 'warn');
       if (res) {
         this.setRows(sortRows([...this.rows, this.rowOf(b.args, res)]));
         this.mark([res.path]);

@@ -29,7 +29,10 @@
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
   import LabelSuggest from './LabelSuggest.svelte';
+  import RulesDialog from './RulesDialog.svelte';
   import { knownLabels } from '../../lib/projects2/labels.ts';
+  import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
+  import tp21 from '../../lib/i18n/catalog/p21.ts';
 
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
@@ -82,6 +85,8 @@
   let confirm = $state<Row[] | null>(null);
   let picker = $state<{ kind: 'status' | 'type' | 'projects' | 'parent' | 'cycle' | 'release'; rows: Row[] } | null>(null);
   let cap = $state<{ mode: 'add' | 'child' | 'edit'; row?: Row; text: string; error?: string } | null>(null);
+  let notePick = $state(false);
+  let rulesOpen = $state(false);
   let yPending = false;
   let dPending = false;
   let busy = $state(false);
@@ -466,6 +471,35 @@
     }
   });
 
+  // ---- "Adicionar nota existente" (SPEC-PROJECTS-V2 §7.1) -----------------------------
+
+  /** Notes that can still become issues: markdown, not an issue of the book, not a project note. */
+  const adoptable = $derived.by((): PickItem[] => {
+    if (!notePick) return [];
+    const issue = new Set(store.rows.map((r) => r.path));
+    const proj = new Set(store.projects.map((x) => x.path));
+    return paneNotes()
+      .filter((n) => n.kind !== 'canvas' && !issue.has(n.path) && !proj.has(n.path) && !/(^|\/)project\.md$/.test(n.path))
+      .map((n) => ({ id: n.path, label: n.title || stem(n.path), hint: n.path }));
+  });
+  const stem = (x: string): string => (x.split('/').pop() ?? x).replace(/\.md$/, '');
+
+  function openAdoptPicker(): void {
+    if (readOnly) return void toasts.push(t.pane.readOnly, 'warn');
+    notePick = true;
+  }
+
+  function adoptPicked(path: string): void {
+    notePick = false;
+    const n = paneNotes().find((x) => x.path === path);
+    adoptHost.open({ vaultID: p.vaultID, notePath: path, noteID: n?.id, project: store.overview ? undefined : store.project, mode: 'adopt', ondone: () => void store.reload() });
+  }
+
+  function closeNotePick(): void {
+    notePick = false;
+    void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+
   function closePicker(): void {
     picker = null;
     void tick().then(() => root?.focus({ preventScroll: true }));
@@ -733,6 +767,10 @@
       else openCapture('add');
       return true;
     }
+    if (/^(?:issue\s+)?(?:adopt|adotar|existing|existente)$/i.test(s)) {
+      openAdoptPicker();
+      return true;
+    }
     const v = /^(list|lista|board|quadro|tree|arvore|árvore)$/i.exec(s);
     if (v) {
       setView(/^(list|lista)$/i.test(v[1]) ? 'list' : /^(board|quadro)$/i.test(v[1]) ? 'board' : 'tree');
@@ -794,6 +832,8 @@
     {#if hasOverview || !readOnly}
       <button type="button" class="ui-btn ghost sm" class:on={store.overview} aria-pressed={store.overview} onclick={() => void toggleOverview()} title={store.overview ? t.overview.backTitle : hasOverview ? t.overview.openTitle : t.overview.enableTitle} data-testid="p2-overview">{store.overview ? t.overview.back : hasOverview ? t.overview.name : t.overview.enable}</button>
     {/if}
+    {#if store.ruleWarnings.length}<button type="button" class="ui-btn ghost sm p2-warn" onclick={() => (rulesOpen = true)} title={fmt(tp21.rules.warnTitle, { text: store.ruleWarnings[0] })} data-testid="p2-rule-warn">⚠ {tp21.rules.warnings}</button>{/if}
+    {#if !store.overview && !readOnly && store.current}<button type="button" class="ui-btn ghost sm" onclick={() => (rulesOpen = true)} title={tp21.rules.buttonTitle} data-testid="p2-rules">{tp21.rules.button}</button>{/if}
     {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={t.pane.noteTitle}>{t.pane.note}</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
@@ -830,6 +870,7 @@
       </div>
     {/if}
     {#if view === 'list'}<button type="button" class="ui-btn ghost sm" onclick={nextGroup} title={t.group.title}>{fmt(t.group.by, { by: t.group.names[group] })}</button>{/if}
+    {#if !readOnly}<button type="button" class="ui-btn ghost sm" onclick={openAdoptPicker} title={tp21.adopt.addTitle} data-testid="p2-adopt">{tp21.adopt.add}</button>{/if}
     {#if !readOnly}<button type="button" class="ui-btn sm" onclick={() => openCapture('add')} title={t.cap.open} data-testid="p2-add">+ {t.cap.add}</button>{/if}
   </div>
 
@@ -896,6 +937,17 @@
 
   {#if picker && pickerItems}
     <Picker title={pickerItems.title} items={pickerItems.items} multi={pickerItems.multi} checked={pickerItems.checked} current={pickerItems.current} empty={pickerItems.empty} onpick={picked} onconfirm={projectsPicked} onclose={closePicker} />
+  {/if}
+
+  {#if rulesOpen && reg && store.current}
+    {@const nid = paneNotes().find((n) => n.path === store.project)?.id}
+    {#if nid}
+      <RulesDialog vaultID={p.vaultID} noteID={nid} path={store.project} {reg} rows={store.rows} onclose={() => { rulesOpen = false; void tick().then(() => root?.focus({ preventScroll: true })); }} onsaved={(w) => { store.ruleWarnings = w; }} />
+    {/if}
+  {/if}
+
+  {#if notePick}
+    <Picker title={tp21.adopt.pickNote} items={adoptable} empty={tp21.adopt.pickNoteEmpty} onpick={adoptPicked} onclose={closeNotePick} />
   {/if}
 
   {#if help}

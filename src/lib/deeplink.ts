@@ -5,6 +5,10 @@
 //   #/b/<vault>/p/<note/path.md> open a note by its book-relative path
 //   …?view=<tab>                the note view's tab (a project's
 //                               `roadmap`, `issues`, …; projects v2)
+//   …?view=issues&display=<d>   the Issues display (SPEC-NAVEGACAO §2):
+//                               `list` | `board` | `tree`. The tab id the
+//                               app uses is the display itself; the old
+//                               `?view=list|board|tree` still parses.
 //
 // `<vault>` is the vault UUID (what `lumi open` and `lumi://` carry);
 // a book's slug is accepted too. Every segment is URI-decoded and
@@ -21,6 +25,7 @@ export interface DeepLink {
 }
 
 const VIEW_RE = /^[a-z0-9-]{1,32}$/;
+const DISPLAYS = ['list', 'board', 'tree'];
 
 const SEG_MAX = 256;
 const PATH_MAX = 1024;
@@ -40,7 +45,10 @@ export function parseDeepLink(hash: string): DeepLink | null {
   const raw = (hash ?? '').replace(/^#/, '');
   const q = raw.indexOf('?');
   const h = q < 0 ? raw : raw.slice(0, q);
-  const view = q < 0 ? null : new URLSearchParams(raw.slice(q + 1)).get('view');
+  const params = q < 0 ? null : new URLSearchParams(raw.slice(q + 1));
+  let view = params?.get('view') ?? null;
+  const display = params?.get('display') ?? null;
+  if (view === 'issues' && display && DISPLAYS.includes(display)) view = display;
   const l = parseLink(h);
   if (l && (l.note || l.path) && view && VIEW_RE.test(view)) l.view = view;
   return l;
@@ -73,7 +81,7 @@ function parseLink(h: string): DeepLink | null {
 
 export function formatDeepLink(l: DeepLink): string {
   const v = encodeURIComponent(l.vault);
-  const q = l.view && VIEW_RE.test(l.view) ? `?view=${l.view}` : '';
+  const q = l.view && VIEW_RE.test(l.view) ? (DISPLAYS.includes(l.view) ? `?view=issues&display=${l.view}` : `?view=${l.view}`) : '';
   if (l.note) return `#/b/${v}/n/${encodeURIComponent(l.note)}${q}`;
   if (l.path) return `#/b/${v}/p/${l.path.split('/').map(encodeURIComponent).join('/')}${q}`;
   return `#/b/${v}`;

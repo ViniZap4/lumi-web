@@ -46,6 +46,12 @@ describe('deep links: the note view tab (projects v2)', () => {
     expect(parseDeepLink('#/b/v1/n/proj?view=../x')).toEqual({ vault: 'v1', note: 'proj' });
     expect(parseDeepLink('#/b/v1?view=roadmap')).toEqual({ vault: 'v1' });
     expect(formatDeepLink({ vault: 'v1', note: 'proj', view: 'issues' })).toBe('#/b/v1/n/proj?view=issues');
+    // The Issues display rides along (SPEC-NAVEGACAO §2); the old values still parse.
+    expect(formatDeepLink({ vault: 'v1', note: 'proj', view: 'board' })).toBe('#/b/v1/n/proj?view=issues&display=board');
+    expect(parseDeepLink('#/b/v1/n/proj?view=issues&display=tree')).toEqual({ vault: 'v1', note: 'proj', view: 'tree' });
+    expect(parseDeepLink('#/b/v1/n/proj?view=list')).toEqual({ vault: 'v1', note: 'proj', view: 'list' });
+    expect(parseDeepLink('#/b/v1/n/proj?view=issues&display=x')).toEqual({ vault: 'v1', note: 'proj', view: 'issues' });
+    expect(parseDeepLink('#/b/v1/n/proj?view=roadmap&display=board')).toEqual({ vault: 'v1', note: 'proj', view: 'roadmap' });
     expect(formatDeepLink({ vault: 'v1', note: 'proj', view: 'Bad View' })).toBe('#/b/v1/n/proj');
   });
 });

@@ -6,6 +6,8 @@
   import type { IssueRegistry } from '../../lib/ops/projects2-parse.ts';
   import type { Rollup } from '../../lib/projects2/rows.ts';
   import type { ProjectNote, Row } from '../../lib/projects2/types.ts';
+  import NoteIcon from '../NoteIcon.svelte';
+  import { issueIconId, typeIcons } from '../../lib/icons.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
@@ -50,7 +52,7 @@
   <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}</span>
   {#if flags.length}<span class="ir-flag" title={flags.join(' · ')} aria-label={flags.join(' · ')}>●</span>{/if}
   {#if rollup}<span class="ir-roll" title={fmt(t.tree.progress, { done: rollup.done, leaves: rollup.leaves })}><span class="bar" style="--p: {rollup.percent}%"></span><span class="pct">{rollup.percent}%</span></span>{/if}
-  <span class="ir-type" title={type?.name ?? row.type}>{type?.name ?? row.type}</span>
+  <span class="ir-type" title={type?.name ?? row.type}><NoteIcon kind={issueIconId(row.type, typeIcons(reg))} size={12} tone={type?.tone ?? null} />{type?.name ?? row.type}</span>
   <span class="ir-chips">{#each chips.slice(0, 2) as c (c)}<span class="chip">{c}</span>{/each}{#if chips.length > 2}<span class="chip more">+{chips.length - 2}</span>{/if}</span>
   <span class="ir-prio" data-p={row.priority}>{row.priority ?? ''}</span>
   <span class="ir-est">{row.est ?? ''}</span>
@@ -58,6 +60,7 @@
 </div>
 
 <style>
+  .ir-type :global(.note-icon) { vertical-align: -2px; margin-right: 4px; }
   .ir {
     display: grid; align-items: center; height: 32px; box-sizing: border-box; padding: 0 var(--sp-3) 0 calc(var(--sp-3) + var(--d) * 18px);
     grid-template-columns: auto auto 7.5ch minmax(0, 1fr) auto auto auto 3ch 3ch 12ch; column-gap: 8px; cursor: default;

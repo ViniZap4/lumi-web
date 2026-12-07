@@ -3,6 +3,7 @@
   // pick one to jump there. Esc / outside click closes.
   import { onMount } from 'svelte';
   import type { NavController } from '../views/vault/nav.svelte.ts';
+  import NoteIcon from './NoteIcon.svelte';
   import tn from '../lib/i18n/catalog/nav.ts';
 
   interface Props {
@@ -38,7 +39,7 @@
 <div class="nav-list ui-pop" bind:this={el} style="left: {x}px; top: {y}px" role="menu" aria-label={tn.history.list} data-testid="nav-list">
   {#each view.entries as e, i (i)}
     <button type="button" role="menuitem" class:cur={i === view.index} aria-current={i === view.index ? 'true' : undefined}
-      onclick={() => { nav.goto(i, leaf); onclose(); }}>{e.title}</button>
+      onclick={() => { nav.goto(i, leaf); onclose(); }}><NoteIcon kind={e.data?.icon ?? 'note'} size={12} /> {e.title}</button>
   {:else}
     <span class="none">{tn.history.empty}</span>
   {/each}

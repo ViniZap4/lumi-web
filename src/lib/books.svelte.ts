@@ -123,6 +123,11 @@ export class BooksStore {
     return bookAccountKey(book);
   }
 
+  /** The book is a one-way mirror on its server (icon: book.mirror). */
+  isMirror(vaultID: string): boolean {
+    return this.info[vaultID]?.federation?.role === 'mirror';
+  }
+
   /** Live view only, never edits: the account lacks note.edit here
    *  (can_edit false) or the book is a read-only mirror on its server. */
   isReadOnly(vaultID: string): boolean {

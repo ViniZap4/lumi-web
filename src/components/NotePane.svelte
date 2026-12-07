@@ -4,6 +4,7 @@
   // session comes from the shared pool, so two panes on one note edit
   // one Y.Doc. The main pane (the note the explorer previews) is still
   // rendered by the view; this component is every other leaf.
+  import { noteIconId } from '../lib/icons.ts';
   import NavButtons from './NavButtons.svelte';
   import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { onDestroy, tick, untrack } from 'svelte';
@@ -424,7 +425,7 @@
     {/if}
     <span class="pane-title" title={path}>
       {#if folder}<span class="pane-folder">{folder} /</span>{/if}
-      <span class="pane-kind"><NoteIcon kind={noteIconKind({ path, kind: meta?.kind }, content)} size={12} /></span>
+      <span class="pane-kind"><NoteIcon kind={noteIconId({ path, kind: meta?.kind, frontmatter: content?.frontmatter })} size={12} /></span>
       <span class="pane-name">{title}</span>
     </span>
     {@render paneBadges()}

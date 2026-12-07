@@ -7,7 +7,7 @@
   import { books } from '../../lib/books.svelte.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
-  import { noteIconKind } from '../../lib/note-icons.ts';
+  import { noteIconId } from '../../lib/icons.ts';
   import { setOrigin } from '../../lib/motion-actions.ts';
   import NoteIcon from '../../components/NoteIcon.svelte';
   import NavButtons from '../../components/NavButtons.svelte';
@@ -71,7 +71,7 @@
           <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title={fmt(t.topbar.explore, { path: ws.noteCrumbs.slice(0, i + 1).join('/') + '/' })}>{c}</button>
           <span class="sep" aria-hidden="true">/</span>
         {/each}
-        <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={noteIconKind(notes.selected, notes.content?.id === notes.selected.id ? notes.content : null)} size={12} /></span>
+        <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={noteIconId({ path: notes.selected.path, kind: notes.selected.kind, frontmatter: notes.content?.id === notes.selected.id ? notes.content?.frontmatter : null })} size={12} /></span>
         <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title={t.topbar.renameMove}>{notes.selected.title}</button>
       </nav>
     {/if}

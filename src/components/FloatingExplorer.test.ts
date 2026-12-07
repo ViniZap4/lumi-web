@@ -175,9 +175,9 @@ describe('floating explorer', () => {
     expect(onopen).toHaveBeenCalledWith('map', 'current', expect.anything());
     // Rows: the canvas and the note both titled "Plan" are told apart.
     expect(rows()).toEqual(expect.arrayContaining(['Plan · canvas', 'Plan · nota']));
-    const icon = (name: string) => Array.from(target.querySelectorAll('[data-testid="col-fx-cur"] [role="option"]')).find((r) => r.querySelector('.name')?.textContent === name)?.querySelector('svg')?.getAttribute('data-kind');
+    const icon = (name: string) => Array.from(target.querySelectorAll('[data-testid="col-fx-cur"] [role="option"]')).find((r) => r.querySelector('.name')?.textContent === name)?.querySelector('svg')?.getAttribute('data-icon');
     expect(icon('Plan · canvas')).toBe('canvas');
-    expect(icon('Plan · nota')).toBe('markdown');
+    expect(icon('Plan · nota')).toBe('note');
   });
 
   it('a kanban note previews as a mini board', async () => {

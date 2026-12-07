@@ -9,6 +9,7 @@ import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
 import { isEditableTarget } from '../../lib/shortcuts.ts';
+import { noteIconId } from '../../lib/icons.ts';
 import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
 import { NavKeymap } from '../../lib/nav/nav-keys.ts';
 import { navGuard } from '../../lib/nav/guard.ts';
@@ -22,6 +23,8 @@ export interface NavData {
   note: string;
   tab: string | null;
   app: PaneApp | null;
+  /** The target's type icon (lib/icons.ts), for the history list. */
+  icon?: string;
 }
 export type NavItem = NavEntry<NavData>;
 
@@ -200,7 +203,7 @@ export class NavController {
     if (!note) return null;
     const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
     const title = own?.title || own?.path?.split('/').pop() || note;
-    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, data: { vault, note, tab, app } };
+    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, data: { vault, note, tab, app, icon: app ? (app === 'calendar' ? 'view.calendar' : 'view.calendar') : noteIconId(own) } };
   }
 
   private schedule(): void {

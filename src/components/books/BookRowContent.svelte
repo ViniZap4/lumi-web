@@ -10,7 +10,9 @@
   import tc from '../../lib/i18n/catalog/common.ts';
   import t from '../../lib/i18n/catalog/books.ts';
   import SyncDot from '../SyncDot.svelte';
-  import LvIcon from '../explorer/LvIcon.svelte';
+  import NoteIcon from '../NoteIcon.svelte';
+  import { bookIconId } from '../../lib/icons.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import { noteCount, statusOf } from '../explorer/fx-books.ts';
 
   interface Props {
@@ -32,7 +34,7 @@
 </script>
 
 <span class="br" class:tall class:active>
-  <span class="br-ic"><LvIcon kind="book" px={15} /></span>
+  <span class="br-ic"><NoteIcon kind={bookIconId({ server_url: book.server_url, mirror: books.isMirror(book.vault_id) })} size={15} /></span>
   <span class="br-name">{book.name}</span>
   {#if active}<span class="br-badge open">{t.open}</span>{/if}
   {#if !quiet}<span class="br-badge state" data-state={st.state}><SyncDot state={st.state} pending={st.pending} vaultID={book.vault_id} />{stateLabel(st.state).toLowerCase()}</span>{/if}

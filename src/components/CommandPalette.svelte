@@ -10,6 +10,7 @@
   import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
   import { keyLabel } from '../lib/platform.ts';
   import t from '../lib/i18n/catalog/palette.ts';
+  import { noteIconId } from '../lib/icons.ts';
   import { noteIconKind, disambiguateTitles } from '../lib/note-icons.ts';
   import type { NoteViewKind } from '../lib/note-kind.ts';
   import NoteIcon from './NoteIcon.svelte';
@@ -51,7 +52,7 @@
 
   type Item =
     | { kind: 'cmd'; key: string; title: string; detail?: string; cmd: PaletteCommand }
-    | { kind: 'note'; key: string; title: string; detail: string; id: string; icon: NoteViewKind };
+    | { kind: 'note'; key: string; title: string; detail: string; id: string; icon: string };
 
   // svelte-ignore state_referenced_locally
   let query = $state(initialQuery);
@@ -72,7 +73,7 @@
     const icons = found.map((c) => noteIconKind(byId.get(c.id)));
     // "test · canvas" when a canvas and a note share the title.
     const titles = disambiguateTitles(found.map((c, i) => ({ name: c.title, kind: icons[i] })));
-    const ns = found.map((c, i): Item => ({ kind: 'note', key: 'n:' + c.id, title: titles[i], detail: c.folder || '/', id: c.id, icon: icons[i] }));
+    const ns = found.map((c, i): Item => ({ kind: 'note', key: 'n:' + c.id, title: titles[i], detail: c.folder || '/', id: c.id, icon: noteIconId(byId.get(c.id)) }));
     // Notes first when the query looks like a search, commands first otherwise.
     return ns.length && q.length > 1 ? [...ns.slice(0, 20), ...cmds.slice(0, 8)] : [...cmds, ...ns];
   });

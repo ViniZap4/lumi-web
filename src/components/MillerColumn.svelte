@@ -10,6 +10,7 @@
   // component only renders and reports clicks.
   import { untrack } from 'svelte';
   import type { Entry } from '../lib/notetree.ts';
+  import { noteIconId } from '../lib/icons.ts';
   import { noteIconKind, disambiguateTitles } from '../lib/note-icons.ts';
   import { peekNote } from '../lib/note-content.ts';
   import NoteIcon from './NoteIcon.svelte';
@@ -79,6 +80,7 @@
   const visible = $derived(entries.slice(start, end));
   // Kind glyphs + "name · canvas" when a canvas and a note share a name.
   const kinds = $derived(entries.map((e) => (e.kind === 'note' ? noteIconKind(e.note, peekNote(e.note.vault_id, e.note.id)?.content) : null)));
+  const icons = $derived(entries.map((e, i) => (e.kind === 'folder' ? 'folder' : e.kind === 'note' ? noteIconId({ path: e.note.path, kind: e.note.kind, frontmatter: peekNote(e.note.vault_id, e.note.id)?.content?.frontmatter }) : (kinds[i] ?? 'note'))));
   const names = $derived(disambiguateTitles(entries.map((e, i) => ({ name: e.name, kind: kinds[i] }))));
 
   /** Rows that fit in the viewport (page size for PgUp/PgDn). */
@@ -207,7 +209,7 @@
           ondragend={() => { dropKey = null; if (e.kind === 'note') ondragnote?.(false); }}
         >
           <span class="icon" aria-hidden="true">
-            <NoteIcon kind={e.kind === 'folder' ? 'folder' : (kinds[i] ?? 'markdown')} />
+            <NoteIcon kind={icons[i]} />
           </span>
           <span class="name">{names[i] ?? e.name}</span>
           {#if e.kind === 'folder'}

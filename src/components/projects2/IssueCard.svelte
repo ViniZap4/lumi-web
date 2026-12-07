@@ -4,6 +4,8 @@
   // the same from the keyboard.
   import type { IssueRegistry } from '../../lib/ops/projects2-parse.ts';
   import type { Row } from '../../lib/projects2/types.ts';
+  import NoteIcon from '../NoteIcon.svelte';
+  import { issueIconId, typeIcons } from '../../lib/icons.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
 
   interface Props {
@@ -24,12 +26,13 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div {id} class="ic" class:cur class:sel={selected} class:fresh role="option" tabindex="-1" aria-selected={cur || selected} draggable="true" data-row data-path={row.path} onclick={onpick} ondblclick={onopen} {ondragstart} ondragover={(e) => e.preventDefault()} {ondrop}>
-  <div class="ic-top"><span class="ic-key">{row.key || '·'}</span><span class="ic-type">{type?.name ?? row.type}</span>{#if row.priority}<span class="ic-prio" data-p={row.priority}>{row.priority}</span>{/if}</div>
+  <div class="ic-top"><span class="ic-key">{row.key || '·'}</span><span class="ic-type"><NoteIcon kind={issueIconId(row.type, typeIcons(reg))} size={12} tone={type?.tone ?? null} />{type?.name ?? row.type}</span>{#if row.priority}<span class="ic-prio" data-p={row.priority}>{row.priority}</span>{/if}</div>
   <div class="ic-title">{row.title}</div>
   <div class="ic-foot"><span>{row.est ?? ''}</span><span>{row.assignee ? '@' + row.assignee : ''}</span>{#if row.incomplete || row.broken}<span class="ic-flag" title={t.row.broken} aria-label={t.row.broken}>●</span>{/if}</div>
 </div>
 
 <style>
+  .ic-type :global(.note-icon) { vertical-align: -2px; margin-right: 4px; }
   .ic { height: 76px; box-sizing: border-box; margin: 0 var(--sp-2) 6px; padding: 7px 10px; border-radius: var(--radius); background: var(--surface-1, var(--surface-0)); border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 3px; cursor: grab; overflow: hidden; }
   .ic.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .ic.sel { background: var(--accent-wash); }

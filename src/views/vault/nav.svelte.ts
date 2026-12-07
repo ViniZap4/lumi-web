@@ -13,6 +13,8 @@ import { noteIconId } from '../../lib/icons.ts';
 import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
 import { NavKeymap } from '../../lib/nav/nav-keys.ts';
 import { navGuard } from '../../lib/nav/guard.ts';
+import { modeOf, modeStep, scrollFraction, scrollTopFor } from '../../lib/nav/restore.ts';
+import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
 import type { Workspace } from './workspace.svelte.ts';
@@ -88,6 +90,8 @@ export class NavController {
       void this.ws.pane;
       void this.ws.soloApp;
       void this.ws.soloTab;
+      void pn.info;
+      void this.ws.edit.mode;
       untrack(() => this.schedule());
     });
   }
@@ -108,7 +112,8 @@ export class NavController {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !(e.ctrlKey || e.metaKey || e.altKey)) return;
       if (e.key === 'w' || e.key === 'W') return;
-      if (ws.cmd.overlayOpen()) return;
+      // The settings screen over the book has its own context (lib/nav/app-nav).
+      if (ws.cmd.overlayOpen() || document.querySelector('[data-testid="settings-view"]')) return;
       const t = e.target as HTMLElement | null;
       const inCM = !!t?.closest?.('.cm-editor');
       const hintKey = e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'h';
@@ -160,11 +165,24 @@ export class NavController {
     } catch {
       /* no history API (tests) */
     }
+    // Where the reader is, kept on the entry it shows (restored on return).
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const onScroll = (e: Event) => {
+      const el = e.target as HTMLElement | null;
+      if (!el || !(el instanceof HTMLElement)) return;
+      const id = el.closest<HTMLElement>('[data-leaf]')?.dataset.leaf ?? (el === ws.readerEl() ? ws.panes.primaryLeaf : null);
+      if (!id || this.scrollerOf(id) !== el) return;
+      clearTimeout(timers.get(id));
+      timers.set(id, setTimeout(() => this.capture(id), 150));
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('mouseup', onMouse, true);
     window.addEventListener('auxclick', onMouse, true);
     window.addEventListener('popstate', onPop);
     return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      document.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mouseup', onMouse, true);
       window.removeEventListener('auxclick', onMouse, true);
@@ -203,7 +221,66 @@ export class NavController {
     if (!note) return null;
     const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
     const title = own?.title || own?.path?.split('/').pop() || note;
-    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, data: { vault, note, tab, app, icon: app ? (app === 'calendar' ? 'view.calendar' : 'view.calendar') : noteIconId(own) } };
+    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, ...(app || tab ? {} : { mode: modeOf(this.isEditing(id), editorSettings.value.editMode) }), data: { vault, note, tab, app, icon: app ? (app === 'calendar' ? 'view.calendar' : 'view.calendar') : noteIconId(own) } };
+  }
+
+  // ---- mode and scroll of a pane (SPEC-NAVEGACAO §1.2) ---------------------------
+
+  private isEditing(id: string): boolean {
+    const pn = this.ws.panes;
+    return id === pn.primaryLeaf ? !!this.ws.edit.mode : !!pn.info[id]?.editing;
+  }
+
+  /** The reader's scroller of leaf `id`. */
+  private scrollerOf(id: string): HTMLElement | null {
+    const pn = this.ws.panes;
+    if (id === pn.primaryLeaf) return this.ws.readerEl();
+    return pn.refs[id]?.element()?.querySelector<HTMLElement>('.pane-scroll') ?? null;
+  }
+
+  /** Keep where the reader is (and its mode) on the entry the pane shows. */
+  capture(id: string): void {
+    const h = this.hist.get(id);
+    const snap = this.snapshot(id);
+    if (!h?.current || !snap || h.current.key !== snap.key) return;
+    if (snap.mode) h.setMode(snap.mode);
+    const el = snap.mode === 'reader' ? this.scrollerOf(id) : null;
+    if (el) {
+      const f = scrollFraction(el.scrollTop, el.scrollHeight, el.clientHeight);
+      h.remember(f ?? 0);
+    }
+    this.save(id, h);
+  }
+
+  /** The entry's mode and scroll, once the pane shows its note (the
+   *  content lands async: a few frames of patience, never a loop). */
+  private restore(id: string, e: NavItem): void {
+    const d = e.data;
+    if (!d || d.app || d.tab || typeof requestAnimationFrame !== 'function') return;
+    let tries = 0;
+    let modeDone = !e.mode;
+    const step = () => {
+      const pn = this.ws.panes;
+      const shows = id === pn.primaryLeaf ? notes.selectedID === d.note : !!pn.state && findLeaf(pn.state.root, id)?.note === d.note;
+      if (shows && !modeDone) {
+        const todo = modeStep(e.mode, this.isEditing(id) || (id === pn.primaryLeaf && this.ws.edit.loading));
+        modeDone = true;
+        if (todo === 'enter' && (e.mode === 'live' || e.mode === 'source') && editorSettings.value.editMode !== e.mode) editorSettings.update({ editMode: e.mode });
+        if (todo === 'enter') void (id === pn.primaryLeaf ? this.ws.edit.enter() : pn.refs[id]?.enterEdit());
+        else if (todo === 'exit') {
+          if (id === pn.primaryLeaf) this.ws.edit.exit();
+          else pn.refs[id]?.exitEdit();
+        }
+      }
+      const reading = !this.isEditing(id);
+      const el = shows && reading && e.scroll != null ? this.scrollerOf(id) : null;
+      if (el && el.scrollHeight - el.clientHeight > 0) {
+        el.scrollTop = scrollTopFor(e.scroll!, el.scrollHeight, el.clientHeight);
+        return;
+      }
+      if (++tries < 60 && (e.scroll != null || !modeDone)) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   private schedule(): void {
@@ -320,6 +397,8 @@ export class NavController {
 
   move(dir: 1 | -1, id: string = this.ws.panes.activeLeafId): boolean {
     this.settle();
+    // Leaving: the entry keeps where the reader is and its mode.
+    this.capture(id);
     const h = this.hist.get(id);
     if (!h) return this.edge(dir < 0 ? 'start' : 'end');
     const r = dir < 0 ? h.back(this.isStale) : h.forward(this.isStale);
@@ -332,6 +411,7 @@ export class NavController {
   /** Go to entry `i` of the pane's list (the long-press menu). */
   goto(i: number, id: string = this.ws.panes.activeLeafId): void {
     this.settle();
+    this.capture(id);
     const h = this.hist.get(id);
     if (!h || i < 0 || i >= h.entries.length || i === h.index) return;
     h.index = i;
@@ -346,6 +426,7 @@ export class NavController {
     const ws = this.ws;
     ws.openIn(d.note, 'current', id, { history: false, vault: d.vault, tab: d.tab });
     if (d.vault === vaults.selectedID) ws.panes.setLeafApp(id, d.app);
+    this.restore(id, e);
     this.save(id, h);
     this.version++;
   }

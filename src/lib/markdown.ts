@@ -309,6 +309,22 @@ export function taskCycle(src: string, index: number, set: StatusSet = renderTas
 // ── renderer ───────────────────────────────────────────────────────────
 
 const base = new Renderer();
+// Short table columns keep their content width (class `nw`, LUMI-206): the
+// table sizes by content so the long-text column takes the remaining width.
+const baseCell = base.tablecell.bind(base);
+base.tablecell = (c: Tokens.TableCell) => {
+  const h = baseCell(c);
+  return (c as Tokens.TableCell & { nw?: boolean }).nw ? h.replace(/^<(t[hd])/, '<$1 class="nw"') : h;
+};
+const SHORT_COL = 32;
+function markShortColumns(token: Tokens.Table): void {
+  token.header.forEach((h, j) => {
+    const short = [h, ...token.rows.map((r) => r[j])].every((c) => !c || c.text.length <= SHORT_COL);
+    if (!short) return;
+    (h as Tokens.TableCell & { nw?: boolean }).nw = true;
+    for (const r of token.rows) if (r[j]) (r[j] as Tokens.TableCell & { nw?: boolean }).nw = true;
+  });
+}
 
 const CALLOUT = /^\[!([A-Za-z][\w-]*)\]([+-]?)[ \t]*(.*)$/;
 const CALLOUT_ALIASES: Record<string, string> = {
@@ -430,6 +446,7 @@ markedInstance.use({
     },
     table(this: Renderer, token: Tokens.Table) {
       base.parser = this.parser;
+      markShortColumns(token);
       return withBlockId(`<div class="md-table">${base.table(token)}</div>\n`, blockIdOf(token));
     },
     list(this: Renderer, token: Tokens.List) {

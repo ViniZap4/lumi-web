@@ -213,6 +213,20 @@ describe('live preview: note links', () => {
     view.destroy();
   });
 
+  it('a relative link inside a table cell (code-span text) follows on Mod-click (LUMI-145)', () => {
+    const doc = 'intro\n\n| a | b |\n|---|---|\n| [`Plano`](work/plan.md) | [web](https://x.y) |\n\nend';
+    const opened: string[] = [];
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdown({ base: markdownLanguage }), livePreview(), noteLinkHandler.of((h) => opened.push(h))] }),
+      parent: document.body,
+    });
+    const a = view.contentDOM.querySelector('.cm-lp-table a[href="work/plan.md"] code') as HTMLElement;
+    expect(a).toBeTruthy();
+    a.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, metaKey: true, button: 0 }));
+    expect(opened).toEqual(['work/plan.md']);
+    view.destroy();
+  });
+
   it('[[wikilinks]] draw as note links: brackets and target hidden, alias shown, Mod-click follows as wiki', () => {
     const doc = 'a [[Texto e citações]] b [[Nota#H|apelido]] c ![[img.png]]\n\nend';
     expect(hidden(doc, doc.length)).toEqual(['[[', ']]', '[[Nota#H|', ']]', '![[img.png]]']);

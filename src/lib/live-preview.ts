@@ -869,6 +869,17 @@ class TableWidget extends WidgetType {
       // The grid's own controls handle their events.
       if (target.closest('.md-grid-menu, .md-grid-handle, .md-grid-input')) return;
       e.preventDefault();
+      // Mod-click on a link in a cell follows it like links outside tables.
+      const link = (e.metaKey || e.ctrlKey) && e.button === 0 ? target.closest<HTMLAnchorElement>('a[href]') : null;
+      if (link) {
+        const raw = link.getAttribute('href') ?? '';
+        const note = noteHref(raw);
+        const handler = view.state.facet(noteLinkHandler)[0];
+        if (note && handler) return handler(note, e);
+        const safe = safeHref(raw);
+        if (safe) window.open(safe, '_blank', 'noopener,noreferrer');
+        return;
+      }
       const cell = target.closest<HTMLTableCellElement>('th, td');
       if (e.button !== 0) return;
       const toSource = () => {

@@ -239,3 +239,26 @@ describe('startsWithTitle + ==highlight==', async () => {
     expect(renderMarkdown('x ==a\nb== y')).not.toContain('<mark>');
   });
 });
+
+describe('table columns (LUMI-206)', () => {
+  it('marks short columns nowrap and leaves the long-text column wrapping', () => {
+    const html = renderMarkdown('| Id | Texto |\n|---|---|\n| 1 | ' + 'palavra '.repeat(12) + '|\n| 2 | curto |\n');
+    expect(html).toMatch(/<th class="nw">Id<\/th>/);
+    expect(html).toMatch(/<td class="nw">1<\/td>/);
+    expect(html).toMatch(/<th>Texto<\/th>/);
+    expect(html).not.toMatch(/<td class="nw">curto/);
+  });
+});
+
+describe('table wheel behaviour (LUMI-197)', () => {
+  it('app.css: only long tables scroll vertically and nothing contains overscroll', async () => {
+    const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as { readFileSync(p: string, enc: string): string };
+    const proc = (globalThis as unknown as { process: { cwd(): string } }).process;
+    const css = fs.readFileSync(`${proc.cwd()}/src/app.css`, 'utf8');
+    const rule = (sel: string) => css.slice(css.indexOf(sel + ' {'), css.indexOf('}', css.indexOf(sel + ' {')));
+    expect(rule('.md-table')).toMatch(/overflow-y: hidden;/);
+    expect(rule('.md-table')).not.toMatch(/overscroll-behavior: (contain|none)/);
+    expect(rule('.md-table.long')).toMatch(/overflow-y: auto;/);
+    expect(rule('.md-table.long')).not.toMatch(/overscroll-behavior: (contain|none)/);
+  });
+});

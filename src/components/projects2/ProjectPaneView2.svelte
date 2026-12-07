@@ -11,7 +11,7 @@
   import { books } from '../../lib/books.svelte.ts';
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
-  import { motionAllowed } from '../../lib/motion.ts';
+  import { motionAllowed, animate, SPRING } from '../../lib/motion.ts';
   import tnApp from '../../lib/i18n/catalog/navapp.ts';
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
   import tn from '../../lib/i18n/catalog/nav.ts';
@@ -250,7 +250,12 @@
   function setView(v: ViewId): void {
     if (v === 'roadmap') return void toasts.push(t.pane.roadmapSoon, 'info');
     if (v === view) return;
+    // A change of display slides the body along the shared axis (SPEC-NAVEGACAO §2; ≤ 220 ms, never under Reduce Motion).
+    const dir = DISPLAYS.indexOf(v) >= DISPLAYS.indexOf(view) ? 1 : -1;
     view = v;
+    if (motionAllowed() && DISPLAYS.includes(v)) {
+      void tick().then(() => animate(root?.querySelector('.p2-body'), [{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], Math.min(220, SPRING.glide.ms), SPRING.glide.easing));
+    }
     if (DISPLAYS.includes(v)) {
       try {
         localStorage.setItem(displayKey(), v);

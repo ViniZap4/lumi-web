@@ -255,7 +255,12 @@
         </section>
       {/if}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="ip-body rendered lumi-prose" onclick={bodyClick}>{@html html}</div>
+      {#if p.bodyEditor}
+        {@const Editor = p.bodyEditor}
+        <Editor vaultID={p.vaultID} noteID={p.noteID} {body} {readOnly} onlink={p.onlink} />
+      {:else}
+        <div class="ip-body rendered lumi-prose" onclick={bodyClick}>{@html html}</div>
+      {/if}
     </article>
   </div>
   {#if picker && pk}

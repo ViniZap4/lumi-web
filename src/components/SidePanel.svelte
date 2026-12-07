@@ -6,11 +6,12 @@
   // Tab moves focus back to the board, Enter opens the issue fullscreen
   // (a navigation: back returns to the board), j / k / e work on its
   // fields (the issue view's own hands).
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Component } from 'svelte';
   import { panel } from '../lib/panel.svelte.ts';
   import { animate, SPRING, motionAllowed } from '../lib/motion.ts';
   import { maybeWorkspace } from '../views/vault/context.ts';
   import IssuePaneView2 from './projects2/IssuePaneView2.svelte';
+  import PanelBodyEditor from './PanelBodyEditor.svelte';
   import tn from '../lib/i18n/catalog/nav.ts';
   import type { NoteViewProps } from '../lib/note-views.ts';
 
@@ -19,9 +20,16 @@
   let el = $state<HTMLElement | null>(null);
   let narrow = $state(false);
 
+  // A Kanban card: the board's own card detail, embedded (lazy chunk).
+  let CardDetail = $state<Component<any> | null>(null);
+  const cardProps = $derived(item?.card ? item.card.props() : null);
+  $effect(() => {
+    if (item?.card && !CardDetail) void import('./kanban/KanbanCardDetail.svelte').then((m) => (CardDetail = m.default as Component<any>));
+  });
+
   const props = $derived.by((): NoteViewProps | null => {
     const it = item;
-    if (!it) return null;
+    if (!it || it.card) return null;
     return {
       view: 'issue',
       vaultID: it.vault,
@@ -35,21 +43,34 @@
       releaseSession: () => {},
       opennote: (id, split) => ws?.openIn(id, split ? 'vsplit' : 'current'),
       onlink: (href, e) => ws?.followLink(href, e.ctrlKey || e.metaKey ? 'vsplit' : 'current', it.path),
-      onsource: () => fullscreen(),
+      onsource: () => void panel.bodyEdit++,
+      bodyEditor: PanelBodyEditor,
     };
   });
 
   /** Enter / o: the issue in the pane, fullscreen. */
   function fullscreen(): void {
     const it = panel.item;
-    if (!it) return;
+    if (!it || it.card) return;
     panel.close();
     ws?.openIn(it.noteID, 'current');
   }
 
   $effect(() => {
-    if (panel.focused && el) void tick().then(() => el?.querySelector<HTMLElement>('[data-testid="issue2-view"]')?.focus({ preventScroll: true }));
+    if (panel.focused && el) void tick().then(() => el?.querySelector<HTMLElement>('[data-testid="issue2-view"], [data-testid="kanban-card-detail"]')?.focus({ preventScroll: true }));
   });
+
+  /** A card's detail keeps its own keys (it stops them); only its root (no field) answers the panel's. */
+  function onCardKey(e: KeyboardEvent): void {
+    if (!panel.item?.card || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!(e.target as HTMLElement).matches('[data-testid="kanban-card-detail"]')) return;
+    if (e.key === 'Tab' && !e.shiftKey) panel.swapFocus();
+    else if (e.key === 'q') panel.close();
+    else if (e.key === 'f' || e.key === 'F') ws?.cmd.openHints(null, e.key === 'F');
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
 
   function onkey(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
@@ -109,7 +130,7 @@
   }
 </script>
 
-{#if props}
+{#if props || cardProps}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     bind:this={el}
@@ -122,6 +143,7 @@
     data-hint-layer
     aria-label={tn.panel.label}
     onkeydown={onkey}
+    onkeydowncapture={onCardKey}
     onfocusin={() => (panel.focused = true)}
   >
     {#if !narrow}<div class="grip" role="separator" aria-orientation="vertical" onpointerdown={drag}></div>{/if}
@@ -133,17 +155,21 @@
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 5.5h10M10.5 3 13 5.5 10.5 8M13 10.5H3M5.5 8 3 10.5 5.5 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       {/if}
-      <button type="button" class="ui-btn ghost sm icon" onclick={fullscreen} aria-label={tn.panel.openFull} title={tn.panel.openFull} data-testid="panel-full">
+      {#if props}<button type="button" class="ui-btn ghost sm icon" onclick={fullscreen} aria-label={tn.panel.openFull} title={tn.panel.openFull} data-testid="panel-full">
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+      </button>{/if}
       <button type="button" class="ui-btn ghost sm icon" onclick={() => panel.close()} aria-label={tn.panel.close} title={tn.panel.close} data-testid="panel-close">
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       </button>
     </header>
     <div class="pb">
-      {#key props.noteID}
-        <IssuePaneView2 {...props} />
-      {/key}
+      {#if props}
+        {#key props.noteID}
+          <IssuePaneView2 {...props} />
+        {/key}
+      {:else if cardProps && CardDetail}
+        <CardDetail {...cardProps} />
+      {/if}
     </div>
   </aside>
 {/if}

@@ -41,6 +41,17 @@ export interface NoteViewMatch {
   body?: string | null;
 }
 
+/** What a view that shows a note body hands to an in-place editor (the
+ *  side panel's `PanelBodyEditor`). */
+export interface BodyEditorProps {
+  vaultID: string;
+  noteID: string;
+  /** Latest REST body (without frontmatter). */
+  body: string;
+  readOnly: boolean;
+  onlink?: (href: string, e: MouseEvent) => void;
+}
+
 export interface NoteViewProps {
   /** The registered view id being rendered (`kanban`, `canvas`, …). */
   view: string;
@@ -72,6 +83,8 @@ export interface NoteViewProps {
   tab?: string | null;
   /** The view changed its sub-view (tab keys, a click). */
   ontab?: (tab: string) => void;
+  /** The side panel: edit the note body in place instead of reading it. */
+  bodyEditor?: Component<BodyEditorProps>;
   /** Open a book note by id in this pane or a split (issue cards, the
    *  project's rows). */
   opennote?: (noteID: string, split: boolean, from?: HTMLElement | null) => void;

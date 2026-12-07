@@ -11,6 +11,14 @@ export const messages = {
   },
   hints: 'dicas',
   hintsLegend: 'dicas · Esc cancela',
+  body: {
+    label: 'Texto da nota',
+    edit: 'Editar o texto',
+    readOnly: 'Este livro é somente leitura.',
+    connecting: 'Conectando… o texto abre para edição em instantes.',
+    hint: 'Esc volta · edita a nota ao vivo',
+    empty: 'Sem texto. Clique ou pressione i para escrever.',
+  },
   windowNew: 'Nova janela (nova aba)',
   windowBlocked: 'O navegador bloqueou a nova aba',
 };

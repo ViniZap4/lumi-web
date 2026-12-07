@@ -9,6 +9,9 @@ export interface PanelItem {
   noteID: string;
   path: string;
   title: string;
+  /** A Kanban note's card (not a note of its own): the board answers
+   *  with the card detail's props, bound to its own live text. */
+  card?: { key: string; props: () => Record<string, unknown> | null };
 }
 /** What the focused view offers: the item under its cursor. */
 export interface PanelSource {
@@ -36,6 +39,8 @@ class PanelState {
   /** Remembered width in px (0 = the default 38 %). */
   width = $state(Number(read(WIDTH_KEY)) || 0);
   source: PanelSource | null = null;
+  /** Bumped by `i` / "Nota" in the panel: its body opens for editing. */
+  bodyEdit = $state(0);
 
   get open(): boolean {
     return !!this.item;
@@ -48,7 +53,7 @@ class PanelState {
 
   /** Cursor moved on the board: the panel previews the selection. */
   follow(item: PanelItem | null): void {
-    if (!this.item || !item || item.path === this.item.path) return;
+    if (!this.item || !item || (item.path === this.item.path && item.card?.key === this.item.card?.key)) return;
     this.item = item;
   }
 

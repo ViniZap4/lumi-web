@@ -4,8 +4,9 @@
 //   MOCK_PM=1 MOCK_QV=1 node scripts/perf/mock-server.mjs 4797 &
 //   node scripts/perf/qv2-shots.mjs http://127.0.0.1:4797 <outdir>
 import { chromium } from 'playwright-core';
+import { homedir } from 'node:os';
 const [BASE = 'http://127.0.0.1:4797', OUT = '.'] = process.argv.slice(2);
-const exe = process.env.CHROME || '/Users/vinizap/Library/Caches/ms-playwright/chromium_headless_shell-1181/chrome-mac/headless_shell';
+const exe = process.env.CHROME || `${homedir()}/Library/Caches/ms-playwright/chromium_headless_shell-1181/chrome-mac/headless_shell`;
 const browser = await chromium.launch({ headless: true, executablePath: exe });
 
 async function open(page, hash) {

@@ -142,9 +142,9 @@ describe('NoteEditor undo', () => {
     expect(box).not.toBeNull();
     box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     t.vim('x');
-    expect(t.text()).toBe('- [x] task\nc\n');
+    expect(t.text()).toBe('- [/] task\nc\n'); // [ ] → [/] (SPEC-QUADRO-VIVO §9.1)
     t.vim('u');
-    expect(t.text()).toBe('- [x] task\nbc\n');
+    expect(t.text()).toBe('- [/] task\nbc\n');
     t.vim('u');
     expect(t.text()).toBe('- [ ] task\nbc\n');
   });

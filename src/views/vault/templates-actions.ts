@@ -149,6 +149,43 @@ function announce(ws: Workspace, vid: string, p: { id: string | null; path: stri
   toasts.push(fmt(tt.became, { path: p.path }), 'info', 8000, actions);
 }
 
+/** `Space t c`: cancel / reopen the task under the caret (one undo). */
+export async function cancelAtCursor(ws: Workspace): Promise<void> {
+  const c = caret(ws);
+  const s = ws.edit.session;
+  if (!c || !s?.editable) return;
+  const [A, { taskStatuses }] = await Promise.all([import('../../lib/task-actions.ts'), import('../../lib/task-statuses.svelte.ts')]);
+  const r = A.cancelInSession(s, c.at, { kind: 'markdown', today: A.today(), task_statuses: taskStatuses.ctx(s.vaultID) });
+  if (r === 'not_task') return ws.flash(tt.notOnTask, 'warn');
+  if (r === 'failed') return ws.flash(tt.err.cancel, 'warn');
+  ws.flash(r.cancelled ? tt.cancelled : tt.reopened);
+}
+
+/** `Space t r`: the recurrence editor on the task under the caret, or in
+ *  Reading on the focused task marker. */
+export async function recurrenceAtCursor(ws: Workspace): Promise<void> {
+  if (!ws.edit.mode) {
+    const { focusedMarker } = await import('../../lib/focused-marker.ts');
+    const box = focusedMarker();
+    if (!box) return ws.flash(tt.notOnTask, 'warn');
+    box.dispatchEvent(new CustomEvent('lumi:task-recurrence', { bubbles: true }));
+    return;
+  }
+  const c = caret(ws);
+  const s = ws.edit.session;
+  const v = ws.edit.editorRef?.editorView();
+  if (!c || !s?.editable) return;
+  const [A, { taskStatuses }] = await Promise.all([import('../../lib/task-actions.ts'), import('../../lib/task-statuses.svelte.ts')]);
+  const at = v?.coordsAtPos(c.at);
+  const anchor = at ? new DOMRect(at.left, at.top, Math.max(1, at.right - at.left), at.bottom - at.top) : null;
+  const r = await A.recurrenceInSession(s, c.at, { kind: 'markdown', today: A.today(), task_statuses: taskStatuses.ctx(s.vaultID) }, anchor);
+  v?.focus();
+  if (r === 'cancelled') return;
+  if (r === 'not_task') return ws.flash(tt.notOnTask, 'warn');
+  if (r === 'failed') return ws.flash(tt.err.recurrence, 'warn');
+  ws.flash(r.rule ? fmt(tt.recurrenceSet, { rule: r.rule }) : tt.recurrenceCleared);
+}
+
 /** `Space t t`: toggle the task under the caret (one undo). */
 export async function toggleAtCursor(ws: Workspace): Promise<void> {
   const c = caret(ws);

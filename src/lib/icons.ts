@@ -7,6 +7,9 @@
 export const ICON_IDS = [
   'note', 'note.daily', 'note.template', 'folder', 'book', 'book.bound', 'book.mirror', 'project', 'project.overview',
   'issue.epic', 'issue.feature', 'issue.task', 'issue.bug', 'issue.chore', 'issue.unknown', 'cycle', 'release',
+  // SPEC-CORES-TIPOS §5.1 (issue presets) and §7.2 (folder icons).
+  'issue.hotfix', 'issue.test', 'issue.docs',
+  'folder.star', 'folder.archive', 'folder.inbox', 'folder.people', 'folder.code', 'folder.media', 'folder.journal',
   'canvas', 'board', 'view.table', 'view.calendar', 'sheet', 'slides',
   'attachment.image', 'attachment.pdf', 'attachment.audio', 'attachment.video', 'attachment.archive', 'attachment.other',
   'link.external', 'link.note',
@@ -56,37 +59,9 @@ export function attachmentIcon(name: string): IconId {
   return k ? (`attachment.${k}` as IconId) : 'attachment.other';
 }
 
-const NOTE_EXT = /\.(md|markdown|mdown|txt)$/i;
-
-export interface IconNoteInput {
-  path?: string | null;
-  kind?: string | null;
-  frontmatter?: Record<string, unknown> | null;
-}
-
-/** The icon id of a note or file: attachments by extension, `.canvas`,
- *  Kanban, project / issue notes (when the frontmatter is known), the
- *  daily-note folder rule (`dailyFolder`) and `Modelos/`. */
-export function noteIconId(n: IconNoteInput | null | undefined, o: { dailyFolder?: string | null; issueTypes?: ReadonlyMap<string, IconId> } = {}): IconId {
-  const path = n?.path ?? '';
-  if (path && !NOTE_EXT.test(path) && !/\.canvas$/i.test(path) && /\.[^./\\]+$/.test(path)) return attachmentIcon(path);
-  if (n?.kind === 'canvas' || /\.canvas$/i.test(path)) return 'canvas';
-  const fm = n?.frontmatter ?? null;
-  if (fm) {
-    if (fm['lumi'] === 'project') return fm['overview'] === true ? 'project.overview' : 'project';
-    if (fm['lumi'] === 'issue') return issueIconId(typeof fm['type'] === 'string' ? fm['type'] : null, o.issueTypes);
-    if (fm['lumi-view'] === 'table') return 'view.table';
-    if (fm['lumi'] === 'sheet') return 'sheet';
-    if (fm['lumi'] === 'slides') return 'slides';
-    if (fm['kanban-plugin']) return 'board';
-  }
-  if (/^Modelos\//.test(path)) return 'note.template';
-  if (o.dailyFolder && path.startsWith(o.dailyFolder.replace(/\/?$/, '/'))) return 'note.daily';
-  return 'note';
-}
-
 const ISSUE_DEFAULT = new Map<string, IconId>([
   ['epic', 'issue.epic'], ['feature', 'issue.feature'], ['task', 'issue.task'], ['bug', 'issue.bug'], ['chore', 'issue.chore'],
+  ['hotfix', 'issue.hotfix'], ['test', 'issue.test'], ['teste', 'issue.test'], ['docs', 'issue.docs'],
 ]);
 
 /** An issue type id → its icon. `registry` carries `issue_types[].icon`

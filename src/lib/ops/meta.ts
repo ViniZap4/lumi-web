@@ -41,6 +41,8 @@ export const META_KEYS: ReadonlySet<string> = new Set([
   'milestone', 'epic', 'sprint', 'priority', 'labels', 'target', 'color', 'est', 'columns',
   // SPEC-DATES §1 (note dates)
   'scheduled', 'date', 'remind', 'recurrence',
+  // 1.9.0: the stage history and the note-board flow (SPEC-QUADRO-VIVO §5, §2.2)
+  'trail', 'lumi-flow',
 ]);
 
 /** Keys no op may change. */
@@ -68,15 +70,15 @@ export function findFrontmatter(t: string): FMBlock {
   return none;
 }
 
-interface FMKey {
+export interface FMKey {
   key: string;
   start: number;
   end: number;
 }
 
-const reTopKey = /^([A-Za-z0-9_][A-Za-z0-9_.-]*|"[^"]*"|'[^']*'):(?:[ \t]|$)/;
+export const reTopKey = /^([A-Za-z0-9_][A-Za-z0-9_.-]*|"[^"]*"|'[^']*'):(?:[ \t]|$)/;
 
-function fmKeys(t: string, b: FMBlock): FMKey[] {
+export function fmKeys(t: string, b: FMBlock): FMKey[] {
   const out: FMKey[] = [];
   for (const l of splitLinesK(t.slice(0, b.closeStart))) {
     if (l.start < b.bodyStart) continue;
@@ -150,10 +152,71 @@ function parseYAMLScalar(s: string): unknown {
   if (s.startsWith('[') && s.endsWith(']')) {
     const inner = trimSpace(s.slice(1, -1));
     if (inner === '') return [];
-    return inner.split(',').map((p) => parseYAMLScalar(trimSpace(p)));
+    return splitFlowItems(inner).map((p) => parseYAMLScalar(trimSpace(p)));
+  }
+  if (s.startsWith('{') && s.endsWith('}') && !s.startsWith('{{')) {
+    // a flow map (`{Revisão: [Concluído, Reprovado]}`); anything that is
+    // not `key: value` pairs stays the plain string it was
+    const inner = trimSpace(s.slice(1, -1));
+    const out: Record<string, unknown> = {};
+    if (inner === '') return out;
+    for (const p of splitFlowItems(inner)) {
+      const kv = splitFlowPair(trimSpace(p));
+      if (!kv) return s;
+      out[kv[0]] = parseYAMLScalar(kv[1]);
+    }
+    return out;
   }
   if (reYAMLNum.test(s)) return Number(s);
   return s;
+}
+
+/** The inside of a flow collection split at its top-level commas: commas
+ *  inside nested [..] / {..} and quoted scalars stay (`[ [A], [B, C] ]` is
+ *  two items, SPEC-QUADRO-VIVO §2.2). Port of spec/go/ops/meta.go. */
+export function splitFlowItems(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === '\\' && quote === '"' && i + 1 < s.length) i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") {
+      if (trimSpace(s.slice(start, i)) === '') quote = c;
+    } else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') {
+      if (depth > 0) depth--;
+    } else if (c === ',' && depth === 0) {
+      out.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+/** A flow-map entry `key: value` split at its first top-level `: ` (or a
+ *  trailing `:`); the key may be quoted. null: not a pair. */
+function splitFlowPair(s: string): [string, string] | null {
+  let quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if ((c === '"' || c === "'") && i === 0) quote = c;
+    else if (c === '[' || c === '{') return null;
+    else if (c === ':' && (i + 1 === s.length || s[i + 1] === ' ' || s[i + 1] === '\t')) {
+      let k = trimSpace(s.slice(0, i));
+      if (k === '') return null;
+      const kv = parseYAMLScalar(k);
+      if (typeof kv === 'string') k = kv;
+      return [k, trimSpace(s.slice(i + 1))];
+    }
+  }
+  return null;
 }
 
 function isYAMLKeyword(s: string): boolean {
@@ -161,7 +224,9 @@ function isYAMLKeyword(s: string): boolean {
 }
 
 export function yamlString(s: string): string {
-  if (reYAMLPlain.test(s) && !s.endsWith(' ') && !reYAMLNum.test(s) && !isYAMLKeyword(s) && !isoDate(s)) return s;
+  // a note path (`Projetos/Web.md`, the written form of a reference,
+  // SPEC-PROJECTS-V2 §3.4) is always double-quoted
+  if (reYAMLPlain.test(s) && !s.endsWith(' ') && !reYAMLNum.test(s) && !isYAMLKeyword(s) && !isoDate(s) && !s.toLowerCase().endsWith('.md')) return s;
   if (isoDate(s)) return s; // dates stay plain
   return goJSONString(s);
 }

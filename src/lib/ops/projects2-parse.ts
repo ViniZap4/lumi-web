@@ -5,9 +5,10 @@
 
 import { ErrInvalidArgs, errf, trimSpace, type IssueStatus, type IssueType, type PlanCtx, type ProjectsConfig } from './core.ts';
 import { foldStatus } from './status.ts';
+import { validateIssueFlow } from './flow.ts';
 
 const foldName = foldStatus;
-const reColor = /^(#[0-9a-fA-F]{6}|[1-6]|[a-z][a-z0-9-]{0,31})$/;
+const reColor = /^(ink|muted)$|^(primary|secondary|accent|success|warning|danger|info)(-strong)?$|^[1-6]$/; // SPEC-CORES-TIPOS §2 tones
 
 // ---- configuration ---------------------------------------------------------
 
@@ -90,6 +91,8 @@ export function validateIssueStatuses(list: IssueStatus[] | null): string {
   }
   if (todo === 0 || done === 0) return 'issue_statuses needs a todo and a done entry';
   if (def !== 1) return 'exactly one status is the default';
+  const flow = validateIssueFlow(list);
+  if (flow) return 'invalid flow: ' + flow;
   return '';
 }
 

@@ -39,7 +39,22 @@ export type FeedEvent =
   | { type: 'session.ended'; reason: string }
   | { type: 'reconnect'; after_ms: number }
   | AIChangesetEvent
-  | AIConfirmEvent;
+  | AIConfirmEvent
+  | CommentAddedEvent;
+
+/** SPEC-QUADRO-VIVO §10.3: a comment landed on a note this stream can read
+ *  (ids only, never text). */
+export interface CommentAddedEvent {
+  type: 'comment.added';
+  vault_id: string;
+  note_id: string;
+  comment_id: string;
+  re?: string;
+  author_id: string;
+  origin?: string;
+  mentions: string[];
+  created_at: string;
+}
 
 /** SPEC-AI §7: an agent applied (or reverted, `reverts`) a changeset in a
  *  book this stream can read. Only `vault_id` is checked by the feed
@@ -146,6 +161,20 @@ export function parseFeedEvent(event: string, data: string): FeedEvent | null {
       // SPEC-AI §7. Fields are checked by the lazy AI inbox
       // (lib/ai/inbox.svelte.ts), so the shell parser stays small.
       return str(p.vault_id) ? ({ ...p, type: event } as AIChangesetEvent | AIConfirmEvent) : null;
+    case 'comment.added':
+      return str(p.vault_id) && str(p.note_id) && str(p.comment_id)
+        ? {
+            type: 'comment.added',
+            vault_id: p.vault_id,
+            note_id: p.note_id,
+            comment_id: p.comment_id,
+            ...(str(p.re) ? { re: p.re } : {}),
+            author_id: str(p.author_id) ? p.author_id : '',
+            ...(str(p.origin) ? { origin: p.origin } : {}),
+            mentions: Array.isArray(p.mentions) ? p.mentions.filter(str) : [],
+            created_at: str(p.created_at) ? p.created_at : '',
+          }
+        : null;
     default:
       return null;
   }

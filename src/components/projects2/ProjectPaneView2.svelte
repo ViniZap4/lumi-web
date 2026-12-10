@@ -25,7 +25,17 @@
   import { GROUPS, LENS_QUERY, VIEW_IDS, type GroupBy, type Lens, type Row, type ViewId } from '../../lib/projects2/types.ts';
   import { enableOverview } from '../../lib/projects2/p2open.ts';
   import IssueListView, { type ListItem } from './IssueListView.svelte';
-  import IssueBoardView from './IssueBoardView.svelte';
+  import FlowBoard from './FlowBoard.svelte';
+  import FlowPicker, { type FlowPickItem } from './FlowPicker.svelte';
+  import { flowArrows, flowCheck, flowColumns, flowPicker, flowResolve, validateIssueFlow, type FlowOutcome } from '../../lib/ops/flow.ts';
+  import { trailRecord, trailReturns } from '../../lib/ops/trail.ts';
+  import { apply as applyEdits } from '../../lib/ops/edits.ts';
+  import { isTask, lineAddrOf, scanMarkdown } from '../../lib/ops/markdown-ops.ts';
+  import { planTaskStatus, type TaskStatusChange } from '../../lib/ops/tasks.ts';
+  import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
+  import { issueStats, stageColor, stageIcon, statsOf, type IssueStats } from '../../lib/projects2/quadro.svelte.ts';
+  import { edge as flowEdge, firstSlot, horizontal as flowHorizontal, stageOfPath, vertical as flowVertical, type FlowStepView, type Slot } from '../../lib/projects2/flow-nav.ts';
+  import tq from '../../lib/i18n/catalog/quadro.ts';
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
   import LabelSuggest from './LabelSuggest.svelte';
@@ -70,7 +80,7 @@
   let filterEl = $state<HTMLInputElement | null>(null);
   let capEl = $state<HTMLInputElement | null>(null);
   let listRef = $state<{ reveal(path: string): void; page(): number } | null>(null);
-  let boardRef = $state<{ reveal(path: string): void } | null>(null);
+  let boardRef = $state<{ reveal(path: string): void; pulse(from: string, to: string): void } | null>(null);
   let treeRef = $state<{ reveal(path: string): void; page(): number } | null>(null);
 
   let view = $state<ViewId>(untrack(() => viewOf(p.tab)));
@@ -78,6 +88,13 @@
   let filterTouched = $state(untrack(() => lensOf(p.tab) !== ''));
   let group = $state<GroupBy>('status');
   let cur = $state<string | null>(null);
+  /** Board: the focused stage (an empty stage is a focus too, §12). */
+  let curStage = $state<string | null>(null);
+  /** Board: the move picker (§4.3) and the inline out-of-flow confirm (§4.1). */
+  let flowPick = $state<{ row: Row; title: string; items: FlowPickItem[]; anchor: DOMRect | null } | null>(null);
+  let flowAsk = $state<{ row: Row; to: string; o: FlowOutcome; place?: { before?: Row; after?: Row } } | null>(null);
+  /** Board viewport inset while the floating panel is open (LUMI-250). */
+  let inset = $state(0);
   let anchor = $state<string | null>(null);
   let folded = $state<ReadonlySet<string>>(new Set());
   let expanded = $state<ReadonlySet<string>>(new Set());
@@ -160,11 +177,57 @@
   const colMemory = new Map<string, string>();
   const filtering = $derived(filterText.trim() !== '');
   const columns = $derived(view === 'board' && reg ? boardColumns(hits, reg, t.group.others) : []);
+  // ---- the flow Quadro (SPEC-QUADRO-VIVO §2–§4) -----------------------------
+  /** The registry the flow reads: one that fails flow validation reads
+   *  WITHOUT step / to (never as the default registry). */
+  const flowList = $derived.by(() => {
+    const l = reg?.statuses ?? [];
+    return validateIssueFlow(l) ? l.map(({ step: _s, to: _t, ...x }) => x) : l;
+  });
+  const policy = $derived(store.model?.flowPolicy ?? 'free');
+  const flowSteps = $derived.by((): FlowStepView[] => {
+    if (view !== 'board' || !reg) return [];
+    const cols = flowColumns(flowList);
+    const by = new Map<string, Row[]>();
+    for (const col of cols) for (const id of col) by.set(id, []);
+    const other: Row[] = [];
+    for (const r of hits) {
+      const s = reg.status(r.status);
+      if (s?.category === 'canceled') continue;
+      const list = s ? by.get(s.id) : undefined;
+      (list ?? other).push(r);
+    }
+    const steps: FlowStepView[] = cols.map((col) => ({
+      key: col.join('|'),
+      stages: col.map((id) => {
+        const s = reg.status(id);
+        return { id, name: s?.name ?? id, color: stageColor(s), icon: stageIcon(s), rows: by.get(id) ?? [] };
+      }),
+    }));
+    if (other.length) steps.push({ key: '~other', stages: [{ id: '~other', name: t.group.others, color: 'var(--ink-3)', icon: 'circle', rows: other, other: true }] });
+    return steps;
+  });
+  const flowArrowList = $derived(view === 'board' ? flowArrows(flowList) : []);
+  const flowMemory = new Map<string, Slot>();
+  const noteIdOf = (path: string): string | undefined => paneNotes().find((n) => n.path === path)?.id;
+  /** The board's cards read their progress, comments and trail lazily. */
+  $effect(() => {
+    if (view !== 'board' && view !== 'list') return;
+    const ns = paneNotes();
+    const want = view === 'board' ? flowSteps.flatMap((s) => s.stages.flatMap((g) => g.rows.slice(0, 60))) : nav.slice(0, 200);
+    untrack(() => {
+      for (const r of want) {
+        const n = ns.find((x) => x.path === r.path);
+        if (n) issueStats.want(p.vaultID, n.id, n.updated_at ?? '');
+      }
+    });
+  });
+  const statsOfRow = (r: Row): IssueStats | null => issueStats.get(noteIdOf(r.path));
   /** Selectable rows in display order (no ghosts, no collapsed columns). */
   const nav = $derived.by((): Row[] => {
     if (view === 'list') return listItems.flatMap((i) => (i.kind === 'row' ? [i.row] : []));
     if (view === 'tree') return lines.filter((l) => !l.ghost).map((l) => l.row);
-    if (view === 'board') return columns.filter((c) => columnOpen(c, expanded, filtering)).flatMap((c) => c.rows);
+    if (view === 'board') return flowSteps.flatMap((s) => s.stages.flatMap((g) => g.rows));
     return [];
   });
   const curRow = $derived(cur ? (store.rows.find((r) => r.path === cur) ?? null) : null);
@@ -192,8 +255,13 @@
   $effect(() => {
     const ns = nav;
     untrack(() => {
-      if (cur && ns.some((r) => r.path === cur)) return;
+      if (cur && ns.some((r) => r.path === cur)) {
+        if (view === 'board') curStage = stageOfPath(flowSteps, cur);
+        return;
+      }
+      if (view === 'board' && !cur && curStage && flowSteps.some((s) => s.stages.some((g) => g.id === curStage))) return;
       cur = ns[0]?.path ?? null;
+      if (view === 'board') curStage = cur ? stageOfPath(flowSteps, cur) : (firstSlot(flowSteps)?.stage ?? null);
       if (anchor && !ns.some((r) => r.path === anchor)) anchor = null;
     });
   });
@@ -202,6 +270,7 @@
 
   function setCur(path: string | null, reveal = true): void {
     cur = path;
+    if (view === 'board' && path) curStage = stageOfPath(flowSteps, path) ?? curStage;
     if (path && reveal) {
       void tick().then(() => {
         listRef?.reveal(path);
@@ -218,25 +287,36 @@
     setCur(nav[Math.max(0, Math.min(nav.length - 1, i < 0 ? 0 : i + d))].path);
   }
 
-  /** Board: j / k stay inside the column. */
+  /** Board: j / k walk the step's cards through its stacked stages (§12). */
   function moveCard(d: number): void {
-    const col = columnOf(cur);
-    if (!col) return setCur(nav[0]?.path ?? null);
-    const i = col.rows.findIndex((r) => r.path === cur);
-    setCur(col.rows[Math.max(0, Math.min(col.rows.length - 1, i + d))].path);
+    const at = slotNow();
+    if (!at) return;
+    goSlot(flowVertical(flowSteps, at, d));
+  }
+
+  function slotNow(): Slot | null {
+    const st = cur ? stageOfPath(flowSteps, cur) : curStage;
+    return st ? { stage: st, path: cur } : firstSlot(flowSteps);
+  }
+
+  function goSlot(s: Slot): void {
+    curStage = s.stage;
+    if (s.path) setCur(s.path);
+    else {
+      cur = null;
+      anchor = null;
+    }
   }
 
   function columnOf(path: string | null): Column | null {
     return columns.find((c) => c.rows.some((r) => r.path === path)) ?? null;
   }
 
-  /** Board: h / l hop to the neighbouring non-empty open column, same index. */
+  /** Board: h / l hop steps; each step remembers its card by id (§12). */
   function moveCol(d: number): void {
-    const open = columns.filter((c) => columnOpen(c, expanded, filtering) && c.rows.length);
-    const col = columnOf(cur);
-    if (!col || !cur || !open.length) return setCur(nav[0]?.path ?? null);
-    const to = hopColumn(open, col, cur, d, colMemory);
-    if (to) setCur(to);
+    const at = slotNow();
+    if (!at) return;
+    goSlot(flowHorizontal(flowSteps, at, d, flowMemory));
   }
 
   function pageBy(n: number): void {
@@ -448,6 +528,267 @@
     void store.move(r, o, `${r.key} · ${col.label}`);
   }
 
+  // ---- the flow (SPEC-QUADRO-VIVO §4) ------------------------------------------------------
+
+  /** H / L / J / K on the focused card: follow the transitions. */
+  function flowGesture(key: 'H' | 'L' | 'J' | 'K'): void {
+    const rows = guard();
+    if (!rows || !reg) return;
+    const r = rows[0];
+    const s = reg.status(r.status);
+    if (!s || s.category === 'canceled') return;
+    if (view === 'board' && stageOfPath(flowSteps, r.path) === '~other') return; // "Outros" is outside the flow: use m
+    if (key === 'J' || key === 'K') {
+      // Reorder inside the stage; past its edge, into the stacked stage.
+      const peers = flowSteps.flatMap((x) => x.stages).find((g) => g.id === s.id)?.rows ?? (view === 'list' ? nav.filter((x) => x.status === r.status) : []);
+      const i = peers.findIndex((x) => x.path === r.path);
+      const to = peers[i + (key === 'J' ? 1 : -1)];
+      if (to) return void store.move(r, key === 'J' ? { after: to } : { before: to }, sfx(rows, t.pane.moved));
+      if (view !== 'board') return;
+    }
+    const st = statsOfRow(r);
+    const o = flowResolve(flowList, policy, s.id, key, st?.trail);
+    const targetRows = (id: string) => flowSteps.flatMap((x) => x.stages).find((g) => g.id === id)?.rows ?? [];
+    const place = (id: string): { before?: Row; after?: Row } | undefined => {
+      const tr = targetRows(id).filter((x) => x.path !== r.path);
+      if (!tr.length) return undefined;
+      return key === 'J' ? { before: tr[0] } : { after: tr[tr.length - 1] };
+    };
+    switch (o.action) {
+      case 'none':
+        if (o.reason === 'start') toasts.push(tq.move.start, 'info');
+        else if (o.reason === 'no_forward') toasts.push(tq.move.noNext, 'info');
+        return;
+      case 'pick':
+        return openFlowPicker(o.targets ?? [], key === 'L' ? tq.move.forwardTitle : tq.move.backTitle);
+      default:
+        return applyOutcome(r, o, o.to ? place(o.to) : undefined);
+    }
+  }
+
+  const nameOfStatus = (id: string): string => reg?.status(id)?.name ?? id;
+
+  /** The policy of an outcome: move (with its toast), ask inline, or refuse. */
+  function applyOutcome(r: Row, o: FlowOutcome, place?: { before?: Row; after?: Row }): void {
+    if (!o.to || !reg) return;
+    const from = reg.status(r.status)?.id ?? r.status;
+    if (o.action === 'refuse') return void toasts.push(fmt(tq.move.blocked, { from: nameOfStatus(from), to: nameOfStatus(o.to) }), 'warn');
+    if (o.action === 'confirm') {
+      flowAsk = { row: r, to: o.to, o, place };
+      return;
+    }
+    doMove(r, o.to, o, place);
+  }
+
+  function doMove(r: Row, to: string, o: FlowOutcome, place?: { before?: Row; after?: Row }): void {
+    if (!reg) return;
+    const from = reg.status(r.status)?.id ?? r.status;
+    const nid = noteIdOf(r.path);
+    const st = nid ? issueStats.get(nid) : null;
+    const key = r.key || stem(r.path);
+    let label: string;
+    if (o.in_flow === false) label = o.return ? fmt(tq.move.reopened, { key, from: nameOfStatus(from), to: nameOfStatus(to) }) : fmt(tq.move.offFlow, { from: nameOfStatus(from), to: nameOfStatus(to) });
+    else if (o.return) label = fmt(tq.move.returned, { key, to: nameOfStatus(to), n: trailReturns(st?.trail) + 1 });
+    else label = fmt(tq.move.moved, { key, to: nameOfStatus(to) });
+    // The trail the executor will write, painted now (§5.2).
+    if (nid && st) {
+      const tr = trailRecord(flowList, st.trail, from, to, new Date());
+      if (tr) issueStats.put(nid, { ...st, trail: tr, returns: trailReturns(tr) });
+    }
+    setCur(r.path, false);
+    void store.move(r, { status: to, ...(place ?? {}) }, label);
+    if (o.return && o.in_flow !== false) void tick().then(() => boardRef?.pulse(from, to));
+    void tick().then(() => boardRef?.reveal(r.path));
+  }
+
+  /** Drag: the same checks as the keys (§4.1). */
+  function dragCheck(from: string, to: string): 'in' | 'off' | 'block' {
+    if (from === '~other' || to === '~other') return 'in';
+    const o = flowCheck(flowList, policy, from, to);
+    return o.action === 'refuse' ? 'block' : o.in_flow ? 'in' : 'off';
+  }
+
+  function onFlowDrop(path: string, stage: string, before?: Row): void {
+    if (readOnly) return void toasts.push(t.pane.readOnly, 'warn');
+    const r = store.rows.find((x) => x.path === path);
+    if (!r || !reg || stage === '~other') return;
+    const from = reg.status(r.status)?.id ?? r.status;
+    const rowsTo = flowSteps.flatMap((x) => x.stages).find((g) => g.id === stage)?.rows.filter((x) => x.path !== path) ?? [];
+    const place = before ? { before } : rowsTo.length ? { after: rowsTo[rowsTo.length - 1] } : undefined;
+    if (from === stage) {
+      if (place) void store.move(r, place, `${r.key} · ${t.pane.moved}`);
+      return;
+    }
+    applyOutcome(r, flowCheck(flowList, policy, from, stage), place);
+  }
+
+  /** `m`: the flow-aware picker; with `ids`, only those (H / L with several targets). */
+  function openFlowPicker(ids?: string[], title = tq.move.pickTitle): void {
+    const rows = guard();
+    if (!rows || !reg) return;
+    const r = rows[0];
+    const cur0 = reg.status(r.status);
+    const canc = (id: string) => reg?.status(id)?.category === 'canceled';
+    const list = ids ? ids.map((id) => ({ id, off: false })) : flowPicker(flowList, cur0?.id ?? r.status);
+    const items: FlowPickItem[] = list.map((x) => {
+      const s = reg!.status(x.id);
+      return { id: x.id, name: s?.name ?? x.id, color: stageColor(s), off: canc(x.id) || cur0?.category === 'canceled' ? null : x.off };
+    });
+    const anchor = root?.querySelector<HTMLElement>(`[data-card="${CSS.escape(r.path)}"], [data-path="${CSS.escape(r.path)}"]`)?.getBoundingClientRect() ?? null;
+    flowPick = { row: r, title, items, anchor };
+  }
+
+  function flowPicked(id: string): void {
+    const fp = flowPick;
+    flowPick = null;
+    void tick().then(() => root?.focus({ preventScroll: true }));
+    if (!fp || !reg) return;
+    const from = reg.status(fp.row.status)?.id ?? fp.row.status;
+    if (id === from) return;
+    applyOutcome(fp.row, flowCheck(flowList, policy, from, id));
+  }
+
+  // ---- tasks on cards (§9.1, E16) ------------------------------------------------------------
+
+  async function statsFor(r: Row): Promise<IssueStats | null> {
+    const nid = noteIdOf(r.path);
+    if (!nid) return null;
+    const have = issueStats.get(nid);
+    if (have) return have;
+    try {
+      const { loadNote } = await import('../../lib/note-content.ts');
+      const n = await loadNote(p.vaultID, nid);
+      const s = statsOf(n.content.body ?? '', (n.content.frontmatter as Record<string, unknown> | null)?.trail, p.vaultID);
+      issueStats.put(nid, s);
+      return s;
+    } catch {
+      return null;
+    }
+  }
+
+  /** One task write on an issue note (`task.setStatus`), executor-planned:
+   *  the follow rule rides in the same changeset (§8.3), one undo. */
+  async function taskWrite(r: Row, st: IssueStats, line: number, change: TaskStatusChange, label: string): Promise<void> {
+    const nid = noteIdOf(r.path);
+    if (!nid) return;
+    const ls = scanMarkdown(st.body);
+    const idx = line - 1;
+    if (!ls[idx] || !isTask(ls[idx])) return void toasts.push(tq.tasks.failed, 'warn');
+    const call = { op: 'task.setStatus' as const, args: { task: lineAddrOf(ls, idx, isTask), ...change } };
+    // Optimistic paint of the bar (the status follows when the executor answers).
+    const plan = planTaskStatus(st.body, call, { task_statuses: taskStatuses.ctx(p.vaultID) });
+    if (plan.ok) {
+      const body = applyEdits(st.body, plan.edits);
+      issueStats.put(nid, { ...statsOf(body, st.trail, p.vaultID), updatedAt: st.updatedAt });
+    }
+    let follow: { from?: string; to?: string; trigger?: string } | null = null;
+    const ok = await store.mutate({
+      calls: [{ op: 'task.setStatus', note: nid, args: call.args }],
+      label,
+      onResult: (res, rows) => {
+        follow = ((res as { follow?: typeof follow } | null)?.follow ?? null) as typeof follow;
+        return rows;
+      },
+    });
+    if (!ok) issueStats.put(nid, st);
+    const f = follow as { from?: string; to?: string; trigger?: string } | null;
+    if (ok && f?.to) {
+      const rule = f.trigger === 'all_done' ? tq.tasks.ruleAllDone : f.trigger === 'reopened' ? tq.tasks.ruleReopened : tq.tasks.ruleStarted;
+      toasts.push(fmt(tq.tasks.rule, { rule, to: nameOfStatus(f.to) }), 'info');
+    }
+  }
+
+  /** `x` / `gt` on a card: advance its next task; no task: concluir / reabrir. */
+  async function advanceTask(): Promise<void> {
+    const rows = guard();
+    if (!rows) return;
+    if (rows.length > 1) return toggleDone();
+    const r = rows[0];
+    const st = await statsFor(r);
+    if (!st || st.tasks.total + st.tasks.canceled === 0) return toggleDone();
+    if (!st.next) return void toasts.push(tq.tasks.allDone, 'info');
+    const text = st.body.split('\n')[st.next.line - 1]?.replace(/^\s*[-*+]\s+\[.\]\s*/, '').slice(0, 48) ?? '';
+    await taskWrite(r, st, st.next.line, { cycle: true }, fmt(tq.tasks.advanced, { key: r.key || stem(r.path), task: text }));
+  }
+
+  /** `X` on a card: cancel its next open task (SPEC-QUADRO-VIVO §9.2). */
+  async function cancelTask(): Promise<void> {
+    const rows = guard();
+    if (!rows) return;
+    const r = rows[0];
+    const st = await statsFor(r);
+    if (!st?.next) return void toasts.push(tq.tasks.noneToCancel, 'info');
+    const sym = taskStatuses.list(p.vaultID).find((x) => x.type === 'CANCELLED')?.symbol ?? '-';
+    await taskWrite(r, st, st.next.line, { symbol: sym }, tq.tasks.canceled);
+  }
+
+  /** `Space t r` on a card (§9.3): the recurrence editor on its next task. */
+  async function repeatTask(): Promise<void> {
+    const rows = guard();
+    if (!rows) return;
+    const r = rows[0];
+    const nid = noteIdOf(r.path);
+    const st = await statsFor(r);
+    if (!st?.next || !nid) return void toasts.push(tq.recur.noTask, 'info');
+    const ls = scanMarkdown(st.body);
+    const idx = st.next.line - 1;
+    const [{ openRecurrenceEditor }, { lineDates, planRecurrence }] = await Promise.all([import('../../lib/recurrence/open.ts'), import('../../lib/recurrence/task-write.ts')]);
+    const cur = lineDates(st.body.split('\n')[idx] ?? '');
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const el = document.querySelector<HTMLElement>(`[data-card="${CSS.escape(r.path)}"]`);
+    const res = await openRecurrenceEditor({ current: cur.current, due: cur.due, today, anchor: el });
+    if (!res) return;
+    const plan = planRecurrence(st.body, lineAddrOf(ls, idx, isTask), res, { task_statuses: taskStatuses.ctx(p.vaultID) });
+    if (!plan) return void toasts.push(tq.tasks.failed, 'warn');
+    issueStats.put(nid, { ...statsOf(plan.text, st.trail, p.vaultID), updatedAt: st.updatedAt });
+    await store.mutate({ calls: plan.calls.map((c) => ({ ...c, note: nid })), label: tq.recur.title });
+  }
+
+  // Option A (SPEC-PROJECTS-V2 §3.4 decision 4): a migrated book whose
+  // references are still wikilinks is offered the conversion once per book
+  // and device; nothing converts by itself (the tab previews first).
+  $effect(() => {
+    if (!store.rows.some((r) => r.legacyRefs)) return;
+    const k = 'lumi.refpaths.offered:' + p.vaultID;
+    try {
+      if (localStorage.getItem(k)) return;
+      localStorage.setItem(k, '1');
+    } catch {
+      return;
+    }
+    untrack(() => toasts.push(tq.refs.offer, 'info', 12000, { label: tq.refs.open, run: () => (books.pendingSettingsTab = 'projects') }));
+  });
+
+  /** `C`: the panel, focused in its composer. */
+  function newComment(): void {
+    const it = panelItem(curRow);
+    if (!it) return void toasts.push(tq.move.noCard, 'warn');
+    panel.show(it, true);
+    panel.compose++;
+  }
+
+  // The board makes room for the panel (LUMI-250): its viewport insets by
+  // the panel's width instead of being covered; the focused card stays in view.
+  $effect(() => {
+    const open = panel.open && view === 'board';
+    void panel.shownWidth;
+    void panel.dock;
+    untrack(() => {
+      if (!open) {
+        inset = 0;
+        return;
+      }
+      void tick().then(() => {
+        const pr = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
+        const me = root?.getBoundingClientRect();
+        if (!pr || !me || pr.width > me.width * 0.9) return void (inset = 0);
+        inset = panel.dock === 'left' ? Math.max(0, pr.right - me.left + 24) : Math.max(0, me.right - pr.left + 24);
+        if (cur) setTimeout(() => boardRef?.reveal(cur!), 60);
+      });
+    });
+  });
+
   // ---- picker -------------------------------------------------------------------------------
 
   const pickerItems = $derived.by((): { title: string; items: PickItem[]; multi?: boolean; checked?: string[]; current?: string; empty?: string } | null => {
@@ -632,15 +973,17 @@
       case 'cursor.up':
         return moveCur(-Number(a.n ?? 1));
       case 'cursor.top':
+        if (view === 'board') return void (slotNow() && goSlot(flowEdge(flowSteps, slotNow()!, true)));
         return setCur(nav[0]?.path ?? null);
       case 'cursor.bottom':
+        if (view === 'board') return void (slotNow() && goSlot(flowEdge(flowSteps, slotNow()!, false)));
         return setCur(nav[nav.length - 1]?.path ?? null);
       case 'scroll.half':
         return pageBy(Number(a.n ?? 1));
       case 'cursor.left':
-        return view === 'board' ? moveCol(-1) : view === 'tree' ? treeLeft() : undefined;
+        return view === 'board' ? moveCol(-Number(a.n ?? 1)) : view === 'tree' ? treeLeft() : undefined;
       case 'cursor.right':
-        return view === 'board' ? moveCol(1) : view === 'tree' ? fold('open') : undefined;
+        return view === 'board' ? moveCol(Number(a.n ?? 1)) : view === 'tree' ? fold('open') : undefined;
       case 'explorer.filter':
         return void filterEl?.focus();
       case 'explorer.match.next':
@@ -671,13 +1014,23 @@
       case 'project.group':
         return nextGroup();
       case 'board.card.move':
-        return a.dir === 'left' || a.dir === 'right' ? shiftStatus(a.dir) : reorder(a.dir === 'down' ? 'down' : 'up');
+        if (view === 'board' && targets().length <= 1) return flowGesture(a.dir === 'left' ? 'H' : a.dir === 'right' ? 'L' : a.dir === 'down' ? 'J' : 'K');
+        if (a.dir === 'left' || a.dir === 'right') return view === 'list' && targets().length <= 1 ? flowGesture(a.dir === 'left' ? 'H' : 'L') : shiftStatus(a.dir);
+        return reorder(a.dir === 'down' ? 'down' : 'up');
+      case 'card.advance':
+        return void advanceTask();
+      case 'task.cancel':
+        return void cancelTask();
+      case 'comment.new':
+        return newComment();
+      case 'task.recurrence.edit':
+        return void repeatTask();
       case 'project.item.open':
         return curRow ? openRow(curRow, a.split !== 'none') : undefined;
       case 'project.item.toggle':
         return toggleDone();
       case 'task.status.pick':
-        return openPicker('status');
+        return targets().length === 1 ? openFlowPicker() : openPicker('status');
       case 'issue.type':
         return openPicker('type');
       case 'issue.projects':
@@ -723,6 +1076,8 @@
     }
   }
 
+  let digitTimer: ReturnType<typeof setTimeout> | null = null;
+
   function onkey(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.altKey || !e.isTrusted && !e.key) return;
     if ((e.target as HTMLElement).closest('input, select, textarea, [contenteditable="true"], [role="dialog"]')) return;
@@ -731,6 +1086,13 @@
       const rows = confirm;
       confirm = null;
       if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') doCancel(rows);
+      return;
+    }
+    if (flowAsk) {
+      e.preventDefault();
+      const fa = flowAsk;
+      flowAsk = null;
+      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') doMove(fa.row, fa.to, fa.o, fa.place);
       return;
     }
     if (e.key === 'Escape') {
@@ -747,7 +1109,19 @@
     if (res.command === 'pending') {
       // `g` also starts the shell's `g b` / `g s`: leave the key to it.
       if (km.pending !== 'g') e.preventDefault();
+      // A lone 1–4 on the board waits for a motion (`3l`), else it is the tab.
+      if (view === 'board' && /^[1-4]$/.test(km.pending || km.typedCount)) {
+        if (digitTimer) clearTimeout(digitTimer);
+        digitTimer = setTimeout(() => {
+          const c = km.takeTab();
+          if (c) run(c);
+        }, 600);
+      }
       return;
+    }
+    if (digitTimer) {
+      clearTimeout(digitTimer);
+      digitTimer = null;
     }
     if (!VIEW_COMMANDS.has(res.command)) {
       if (res.command === 'help.open') {
@@ -799,7 +1173,23 @@
       { keys: 'f', label: tnApp.hints },
       { keys: '?', label: k.help },
     ];
-    if (view === 'board') base.splice(2, 0, { keys: 'H L', label: k.column }, { keys: 'J K', label: k.reorder });
+    if (view === 'board') {
+      const q = tq.keys;
+      return [
+        { keys: 'h l', label: q.step },
+        { keys: 'j k', label: q.card },
+        { keys: 'H L', label: q.flow },
+        { keys: 'J K', label: q.reorder },
+        { keys: 'm', label: q.move },
+        { keys: 'x', label: q.advance },
+        { keys: '⇥', label: q.panel },
+        { keys: 'C', label: q.comment },
+        { keys: 'f', label: tnApp.hints },
+        { keys: '/', label: k.filter },
+        { keys: 'u', label: k.undo },
+        { keys: '?', label: k.help },
+      ];
+    }
     if (view === 'list') base.splice(2, 0, { keys: 'H L', label: k.status }, { keys: 'J K', label: k.reorder });
     if (view === 'tree') base.splice(2, 0, { keys: 'z a', label: k.fold }, { keys: '> <', label: k.parent });
     return base;
@@ -906,7 +1296,26 @@
       {:else if view === 'tree'}
         <IssueTreeView bind:this={treeRef} {lines} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.tree} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onfold={(r) => fold('toggle', r.path)} />
       {:else}
-        <IssueBoardView bind:this={boardRef} {columns} {reg} {cur} selected={selection} fresh={store.fresh} {expanded} {filtering} label={t.views.board} onpick={(r) => { setCur(r.path, false); anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} ontoggle={toggleColumn} ondropcard={onDropCard} />
+        <FlowBoard
+          bind:this={boardRef}
+          steps={flowSteps}
+          arrows={flowArrowList}
+          {reg}
+          {cur}
+          {curStage}
+          selected={selection}
+          fresh={store.fresh}
+          ringHidden={panel.focused}
+          {inset}
+          insetSide={panel.dock}
+          stats={statsOfRow}
+          {dragCheck}
+          label={t.views.board}
+          onpick={(r) => { setCur(r.path, false); anchor = null; root?.focus({ preventScroll: true }); }}
+          onpickstage={(id) => { curStage = id; cur = null; root?.focus({ preventScroll: true }); }}
+          onopen={(r) => openRow(r)}
+          ondropcard={onFlowDrop}
+        />
       {/if}
     {/if}
   </div>
@@ -937,6 +1346,16 @@
     <div class="p2-confirm" role="alertdialog" aria-label={t.pane.cancelQ} data-testid="p2-confirm">
       {fmt(t.pane.cancelAsk, { what: confirm.length === 1 ? confirm[0].key : plural(t.pane.manyIssues, confirm.length) })} <kbd>y</kbd> / <kbd>n</kbd>
     </div>
+  {/if}
+
+  {#if flowAsk}
+    <div class="p2-confirm" role="alertdialog" aria-label={tq.keys.confirmMode} data-testid="flow-confirm">
+      {fmt(tq.move.confirm, { from: nameOfStatus(reg?.status(flowAsk.row.status)?.id ?? flowAsk.row.status), to: nameOfStatus(flowAsk.to) })} <kbd>y</kbd> / <kbd>n</kbd>
+    </div>
+  {/if}
+
+  {#if flowPick}
+    <FlowPicker title={flowPick.title} items={flowPick.items} anchor={flowPick.anchor} onpick={flowPicked} onclose={() => { flowPick = null; void tick().then(() => root?.focus({ preventScroll: true })); }} />
   {/if}
 
   {#if picker && pickerItems}

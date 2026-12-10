@@ -13,6 +13,7 @@
   import MarkdownView from '../MarkdownView.svelte';
   import CanvasMini from '../CanvasMini.svelte';
   import KanbanMini from '../KanbanMini.svelte';
+  import { kinds } from '../../lib/kind-index.svelte.ts';
   import NoteIcon from '../NoteIcon.svelte';
 
   const { vaultID, note, onopen }: { vaultID: string; note: NoteSummary; onopen: () => void } = $props();
@@ -47,6 +48,8 @@
     if (previewTimer) clearTimeout(previewTimer);
   });
 
+  // The kind icon and tone (SPEC-CORES-TIPOS §6).
+  const headKind = $derived(kinds.noteStyle(note.vault_id, note, previewContent?.id === note.id ? previewContent?.frontmatter : null));
   const kind = $derived(previewKindFor(note, previewContent?.id === note.id ? previewContent : null));
   // Only markdown previews render the excerpt as blocks.
   const blocks = $derived(previewBody != null && kind === 'markdown' ? renderBlocks(previewBody) : []);
@@ -54,7 +57,7 @@
 
 <div class="fx-note">
   <div class="fx-note-head">
-    <span class="fx-note-title"><NoteIcon {kind} size={15} /> {note.title}</span>
+    <span class="fx-note-title">{#if kind === 'markdown'}<NoteIcon kind={headKind.icon} tone={headKind.tone} dash={!!headKind.unregistered} size={15} />{:else}<NoteIcon {kind} size={15} />{/if} {note.title}</span>
     <span class="fx-note-meta">{dirOf(note.path) || '/'} · {updatedLabel(note.updated_at)}</span>
   </div>
   {#if kind === 'canvas' && previewContent?.id === note.id}

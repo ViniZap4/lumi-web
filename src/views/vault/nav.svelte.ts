@@ -9,7 +9,7 @@ import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
 import { isEditableTarget } from '../../lib/shortcuts.ts';
-import { noteIconId } from '../../lib/icons.ts';
+import { kinds } from '../../lib/kind-index.svelte.ts';
 import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
 import { NavKeymap } from '../../lib/nav/nav-keys.ts';
 import { navGuard } from '../../lib/nav/guard.ts';
@@ -19,6 +19,13 @@ import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
+/** The history entry's kind icon and tone (SPEC-CORES-TIPOS §6). */
+function kindData(vault: string, n: { path: string; kind?: string } | null | undefined): { icon: string; tone?: string; dash?: boolean } {
+  if (!n) return { icon: 'note' };
+  const k = kinds.noteStyle(vault, n);
+  return { icon: k.icon, tone: k.tone, ...(k.unregistered ? { dash: true } : {}) };
+}
+
 export interface NavData {
   /** The note's book (the open book's id for an own note). */
   vault: string;
@@ -27,6 +34,9 @@ export interface NavData {
   app: PaneApp | null;
   /** The target's type icon (lib/icons.ts), for the history list. */
   icon?: string;
+  /** Its kind tone (SPEC-CORES-TIPOS §6) and unregistered issue type. */
+  tone?: string;
+  dash?: boolean;
 }
 export type NavItem = NavEntry<NavData>;
 
@@ -221,7 +231,7 @@ export class NavController {
     if (!note) return null;
     const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
     const title = own?.title || own?.path?.split('/').pop() || note;
-    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, ...(app || tab ? {} : { mode: modeOf(this.isEditing(id), editorSettings.value.editMode) }), data: { vault, note, tab, app, icon: app ? (app === 'calendar' ? 'view.calendar' : 'view.calendar') : noteIconId(own) } };
+    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, ...(app || tab ? {} : { mode: modeOf(this.isEditing(id), editorSettings.value.editMode) }), data: { vault, note, tab, app, ...(app ? { icon: 'view.calendar' } : kindData(vault, own)) } };
   }
 
   // ---- mode and scroll of a pane (SPEC-NAVEGACAO §1.2) ---------------------------

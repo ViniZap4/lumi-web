@@ -313,6 +313,45 @@ if (process.env.MOCK_DATES) {
     '- Em código não: `https://github.com`', '',
   ].join('\n'));
 }
+// MOCK_KINDS: colours and styles by kind (SPEC-CORES-TIPOS): issues of
+// every type, a project, an overview, a cycle, a release, a template, a
+// daily note, a board, a canvas and a note linking to all of them.
+if (process.env.MOCK_KINDS) {
+  const k = (id, p, fm, body) => addNote(id, p, body ?? `# ${path.basename(p).replace(/\.md$/, '')}\n\nUma nota de exemplo.\n`, 'markdown', fm);
+  k('k-bug', 'Issues/LUMI-12 Login quebra.md', { lumi: 'issue', type: 'bug', key: 'LUMI-12', status: 'A fazer' });
+  k('k-feat', 'Issues/LUMI-13 Exportar PDF.md', { lumi: 'issue', type: 'feature', key: 'LUMI-13' });
+  k('k-epic', 'Issues/LUMI-14 Offline.md', { lumi: 'issue', type: 'epic', key: 'LUMI-14' });
+  k('k-hot', 'Issues/LUMI-15 Crash no iPad.md', { lumi: 'issue', type: 'hotfix', key: 'LUMI-15' });
+  k('k-spike', 'Issues/LUMI-16 Pesquisa.md', { lumi: 'issue', type: 'spike', key: 'LUMI-16' });
+  k('k-proj', 'Projetos/Web.md', { lumi: 'project' });
+  k('k-over', 'Projetos/Visão geral.md', { lumi: 'project', scope: 'all' });
+  k('k-cycle', 'Ciclos/2026-12.md', { lumi: 'cycle' });
+  k('k-rel', 'Releases/v1.md', { lumi: 'release' });
+  k('k-tpl', 'Modelos/Reunião.md', {});
+  k('k-day', 'Diário/2026-12-10.md', {});
+  addNote('k-board', 'Quadros/Casa.md', '## A fazer\n\n- [ ] Ver [[LUMI-12 Login quebra]]\n- [ ] Ler [Web](../Projetos/Web.md)\n\n## Feito\n\n- [x] [[v1]]\n', 'markdown', { 'kanban-plugin': 'board' });
+  addNote('k-map', 'Mapas/Arquitetura.canvas', JSON.stringify({ nodes: [{ id: 'a', type: 'text', text: '## Links\n\n- [[LUMI-13 Exportar PDF]]\n- [[Visão geral]]\n- [[Nada]]', x: 0, y: 0, width: 320, height: 200 }], edges: [] }));
+  k('k-links', 'Notas/Tipos.md', {}, [
+    '# Links por tipo', '',
+    'Uma nota comum: [[Ideia]]. Um bug: [[LUMI-12 Login quebra]]. Uma feature: [LUMI-13](../Issues/LUMI-13%20Exportar%20PDF.md).',
+    '', 'Épico [[LUMI-14 Offline]], hotfix [[LUMI-15 Crash no iPad]] e um tipo fora do registro [[LUMI-16 Pesquisa]].',
+    '', 'Projeto [Web](../Projetos/Web.md), [[Visão geral]], ciclo [[2026-12]], versão [[v1]], quadro [[Casa]], canvas [[Arquitetura.canvas]].',
+    '', 'Modelo [[Reunião]], nota do dia [[2026-12-10]], pasta [Projetos](../Projetos/), e um link sem destino: [[Nota que não existe]].',
+    '', 'Externos ficam com o ícone do site: [lumi](https://example.org). Em código nada muda: `[[Ideia]]`.', '',
+  ].join('\n'));
+  k('k-idea', 'Notas/Ideia.md', {});
+  k('k-sub', 'Projetos/Arquivo/2025.md', {});
+}
+// MOCK_KINDS: folder styles (SPEC-CORES-TIPOS §7, `explorer.folders`).
+const kindFolders = [
+  { path: 'Projetos', tone: 'primary', icon: 'folder.star' },
+  { path: 'Issues', tone: 'danger', icon: 'folder.inbox' },
+  { path: 'Notas', icon: 'folder.journal' },
+  { path: 'Mapas', tone: '4' },
+  { path: 'Diário', tone: 'info', inherit: false },
+  { path: 'Sumiu', tone: 'warning' },
+];
+
 addNote('invalid', 'invalid.canvas','{"nodes":[{"id":"x","type":"text","text":"broken",');
 // Extra notes for a check script: MOCK_EXTRA_NOTES=<file.json> holding
 // [{ "id", "path", "body" }] (scripts/perf/no-remote-requests.mjs).
@@ -364,8 +403,69 @@ const bookSettings = {
     { folder: 'Reuniões', template: 'Modelos/Reunião.md', name: '{{date:YYYY-MM-DD}} {{title}}', promote_target: true },
   ],
 };
+// MOCK_QV=1 (with MOCK_PM=1): the "Quadro vivo" (docs/SPEC-QUADRO-VIVO.md)
+// — a projects-v2 book with a branching flow (Revisão over Reprovado, a
+// return Reprovado → Fazendo), issues with tasks, overdue dates, trails and
+// [!comment] threads, and a note board with `lumi-flow`.
+const QV_STATUSES = [
+  { id: 'backlog', name: 'Backlog', category: 'backlog', default: true, step: 0 },
+  { id: 'todo', name: 'A fazer', category: 'todo', step: 1 },
+  { id: 'doing', name: 'Fazendo', category: 'active', step: 2, to: ['review'] },
+  { id: 'review', name: 'Revisão', category: 'active', step: 3, to: ['done', 'rejected'], tone: 'secondary' },
+  { id: 'rejected', name: 'Reprovado', category: 'active', step: 3, to: ['doing'], icon: 'cross', tone: 'danger' },
+  { id: 'done', name: 'Feito', category: 'done', step: 4 },
+  { id: 'canceled', name: 'Cancelado', category: 'canceled' },
+];
+const QV_TYPES = [{ id: 'epic', name: 'Épico', level: 0 }, { id: 'feature', name: 'Feature', level: 1 }, { id: 'task', name: 'Tarefa', level: 2, default: true }, { id: 'bug', name: 'Bug', level: 2, tone: 'danger' }];
+if (process.env.MOCK_QV) {
+  Object.assign(bookSettings, { projects: { model: 2, folders: { issues: 'Issues', cycles: 'Ciclos', releases: 'Releases' } }, issues: { prefix: 'LUMI', flow_policy: 'free' }, issue_statuses: QV_STATUSES, issue_types: QV_TYPES });
+  const t0 = new Date();
+  const d = (n) => { const x = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const P = 'Projetos/Meus testes.md';
+  addNote('qv-project', P, '# Meus testes\n\nO projeto do quadro vivo.\n', 'markdown', { lumi: 'project', title: 'Meus testes', status: 'active' });
+  let rank = 0;
+  const issue = (key, title, type, status, body, extra = {}) => {
+    rank++;
+    addNote('qv-' + key.toLowerCase(), `Issues/${key} ${title}.md`, body, 'markdown', { lumi: 'issue', key, title, type, status, projects: [P], rank: 'a' + String(rank).padStart(3, '0'), ...extra });
+  };
+  issue('LUMI-261', 'Barra de progresso das tarefas', 'feature', 'backlog', '- [ ] Spec das contagens\n- [ ] Vetores\n- [ ] Mac e web\n');
+  issue('LUMI-264', 'Issue segue as tarefas', 'feature', 'backlog', '- [ ] Regras nas configurações do projeto\n- [ ] Um desfazer só\n');
+  issue('LUMI-260', 'Cursor atrás do ponto de escrita no soft wrap', 'bug', 'todo', `- [ ] Reproduzir no Mac (Live) 📅 ${d(-3)}\n- [ ] Conferir no Source\n- [ ] Conferir no web\n`, { trail: { path: 'backlog todo', visits: 'backlog:1 todo:1', returns: 0 } });
+  issue('LUMI-241', 'Teclado no painel flutuante', 'bug', 'doing', '- [x] J/K chegam ao corpo\n- [x] Tab alterna o foco\n- [/] f rotula o painel\n- [ ] Esc fecha e volta ao card\n', { trail: { path: 'backlog todo doing', visits: 'backlog:1 doing:1 todo:1', returns: 0 } });
+  issue('LUMI-258', 'Link de nota abre o Finder (-50)', 'bug', 'doing', `- [x] Resolver pelo nome\n- [/] Nunca abrir file:// no sistema 📅 ${d(-1)}\n- [-] Embed no painel\n- [ ] Teste de regressão 📅 ${d(1)}\n`, { trail: { path: 'todo doing', visits: 'doing:1 todo:1', returns: 0 } });
+  issue('LUMI-246', 'Issue não some ao mudar status', 'bug', 'review', [
+    '- [x] Aspas no frontmatter', '- [x] Teste unknownListQuotes', '', '## Comentários', '',
+    '> [!comment]- @vinizap · 2026-12-07 21:02 ^c1', '> Movi para Revisão e a issue sumiu do quadro.', '',
+    '> [!comment]- @vinizap (agente) · 2026-12-07 21:20 · re ^c1 ^c2', '> As aspas de `projects` eram removidas ao salvar. Corrigido (8817556).', '',
+  ].join('\n'), { trail: { path: 'todo doing review', visits: 'doing:1 review:1 todo:1', returns: 0 } });
+  issue('LUMI-251', 'hjkl no Quadro do projeto', 'bug', 'rejected', [
+    '- [x] Dono do sink por instância', '- [x] Log de diagnóstico', '- [ ] Dono confirma no app', '', '## Comentários', '',
+    '> [!comment] @vinizap · 2026-12-07 22:24 ^c1', '> Continua sem hjkl no Quadro. O `l` mostra **no link here** e o Tab não abre o painel.', '',
+    '> [!comment] @vinizap (agente) · 2026-12-07 22:31 · re ^c1 ^c2', '> Causa achada: o sink de teclas era apagado pelo `onDisappear` da instância antiga. Corrigido em 96eb3bc, pode testar de novo @vinizap?', '',
+    '> [!comment] @vinizap · 2026-12-08 09:10 · re ^c1 ^c3', '> Voltou depois de reabrir o app.', '',
+  ].join('\n'), { trail: { path: 'todo doing review rejected', visits: 'doing:1 rejected:1 review:1 todo:1', returns: 0 } });
+  issue('LUMI-221', 'Memória do card por coluna', 'task', 'done', '- [x] Lembrar o card, não o número\n- [x] Teste\n', { trail: { path: 'todo doing review rejected doing review done', visits: 'done:1 doing:2 rejected:1 review:2 todo:1', returns: 1 } });
+  // A note board with a flow (§2.2).
+  addNote('qv-board', 'Quadros/Fluxo.md', [
+    '## Backlog', '', '- [ ] Ideias soltas', '', '## A fazer', '', '- [ ] Escrever o post', '\t- [x] Rascunho', '\t- [ ] Revisar', '', '## Fazendo', '', '- [ ] Gravar o vídeo', '\t- [x] Roteiro', '\t- [/] Cenário', '\t- [ ] Edição', '',
+    '## Revisão', '', '- [ ] Thumbnail', '', '## Reprovado', '', '- [ ] Legenda automática', '', '## Concluído', '', '**Complete**', '- [x] Microfone novo', '',
+  ].join('\n'), 'markdown', { 'kanban-plugin': 'board', 'lumi-flow': { steps: [['Backlog'], ['A fazer'], ['Fazendo'], ['Revisão', 'Reprovado'], ['Concluído']], to: { 'Revisão': ['Concluído', 'Reprovado'], Reprovado: ['Fazendo'] }, policy: 'free', tones: { Reprovado: 'danger' } } });
+}
 let calendars = [{ id: 'c0', name: 'Trabalho', prefix: 'lpc_Wq81Zr', books: [VAULT], created_at: NOW, last_used_at: NOW }];
 let planners = null;
+// Node strips types but refuses TS parameter properties (IssueRegistry,
+// the flow graph): fall back to an esbuild bundle of the planners.
+async function loadPlanners() {
+  try {
+    return await import('../../src/lib/ops/run.ts');
+  } catch (e) {
+    if (!/ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|parameter property/.test(String(e))) throw e;
+    const { build } = await import('esbuild');
+    const out = path.resolve(here, '../../node_modules/.cache/lumi-mock/run.mjs');
+    await build({ entryPoints: [path.resolve(here, '../../src/lib/ops/run.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
+    return await import(out + '?t=' + Date.now());
+  }
+}
 const kindOf = (n) => (n.kind === 'canvas' ? 'canvas' : n.frontmatter?.['kanban-plugin'] ? 'board' : 'markdown');
 function localToday() {
   const d = new Date();
@@ -384,7 +484,7 @@ function applyEdits(id, edits) {
   n.body = t.toString();
 }
 async function datesOps(inp) {
-  planners ??= await import('../../src/lib/ops/run.ts');
+  planners ??= await loadPlanners();
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
   const ctx = { frontmatter: 'external', today: localToday(), now: `${localToday()}T${hhmm}`, book: 'Perf Book', daily: bookSettings.daily, templates: bookSettings.templates, rules: bookSettings.rules, link_style: inp.link_style || undefined };
@@ -445,8 +545,9 @@ async function datesOps(inp) {
 // every note of the book; single-note ops their note by id). Creates,
 // edits and meta patches are applied to the in-memory notes.
 async function pmOps(inp) {
-  planners ??= await import('../../src/lib/ops/run.ts');
+  planners ??= await loadPlanners();
   const ctx = { frontmatter: 'external', today: localToday(), daily: bookSettings.daily, task_statuses: bookSettings.task_statuses, link_style: inp.link_style || undefined };
+  if (process.env.MOCK_QV) Object.assign(ctx, { projects: { model: 2, prefix: 'LUMI', folders: { issues: 'Issues' } }, issue_statuses: QV_STATUSES, issue_types: QV_TYPES, author: 'admin', agent: false, now: new Date().toISOString(), tz: 'America/Sao_Paulo', flow_policy: bookSettings.issues?.flow_policy, me: 'admin' });
   const results = [];
   const byPathId = () => new Map([...notes.values()].map((n) => [n.path, n]));
   for (const o of inp.ops || []) {
@@ -512,7 +613,10 @@ async function pmOps(inp) {
 const stats = {};
 const user = { id: 'u1', username: 'admin', display_name: 'Admin' };
 const vault = { id: VAULT, slug: 'book', name: 'Perf Book', created_by: 'u1', created_at: NOW, owner_user_id: 'u1', head: 1, role: 'Admin', can_edit: true };
-const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: NOW, kind: n.kind, crdt_epoch: 'e1' });
+// MOCK_KINDS: the note DTO `meta` of SPEC-CORES-TIPOS §3.1 (CT3 server).
+const KIND_KEYS = ['lumi', 'type', 'scope', 'lumi-view', 'kanban-plugin', 'overview'];
+const kindMeta = (fm) => { const m = Object.fromEntries(KIND_KEYS.filter((k) => fm?.[k] != null).map((k) => [k, fm[k]])); return Object.keys(m).length ? { meta: m } : {}; };
+const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: NOW, kind: n.kind, crdt_epoch: 'e1', ...(process.env.MOCK_KINDS ? kindMeta(n.frontmatter) : {}) });
 const ADMIN_CAPS = ['vault.read', 'vault.manage', 'note.read', 'note.create', 'note.edit', 'note.delete', 'members.manage', 'roles.manage', 'invites.manage', 'comment'];
 
 function json(res, code, body) {
@@ -577,6 +681,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
     res.write(': hello\n\n');
     if (process.env.MOCK_BOOKS) res.write(`event: hello\ndata: ${JSON.stringify({ protocol: 2, user_id: 'u1', vaults: ['v1', 'v2', 'v3', 'v4', 'v5'].map((vault_id) => ({ vault_id, seq: 1, role: 'Admin', can_edit: true })) })}\n\n`);
+    // MOCK_QV: two comment.added events (ids only) for "Conversas" in Início.
+    if (process.env.MOCK_QV && !process.env.MOCK_BOOKS) res.write(`event: hello\ndata: ${JSON.stringify({ protocol: 2, user_id: 'u1', vaults: [{ vault_id: VAULT, seq: 1, role: 'Admin', can_edit: true }] })}\n\n`);
+    if (process.env.MOCK_QV) {
+      const ev = (o) => res.write(`event: comment.added\ndata: ${JSON.stringify({ vault_id: VAULT, origin: 'web', ...o })}\n\n`);
+      setTimeout(() => {
+        ev({ note_id: 'qv-lumi-246', comment_id: 'c1', author_id: 'u1', mentions: [], created_at: new Date(Date.now() - 3 * 3600e3).toISOString() });
+        ev({ note_id: 'qv-lumi-251', comment_id: 'c2', re: 'c1', author_id: 'u9', origin: 'ai:mcp', mentions: ['u1'], created_at: new Date(Date.now() - 40 * 60e3).toISOString() });
+      }, 300);
+    }
     const t = setInterval(() => res.write(': ping\n\n'), 15000);
     req.on('close', () => clearInterval(t));
     return;
@@ -643,6 +756,20 @@ const server = http.createServer((req, res) => {
   if (p === `/api/vaults/${VAULT}/changes`) return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
   // Executor (SPEC-OPS §10), only what the board needs headless:
   // `lane.setWip` writes the note's frontmatter `lumi-wip`.
+  if (process.env.MOCK_KINDS && p === `/api/vaults/${VAULT}/settings` && req.method === 'PATCH') {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const patch = JSON.parse(raw || '{}');
+      if (Array.isArray(patch.explorer?.folders)) kindFolders.splice(0, kindFolders.length, ...patch.explorer.folders);
+      json(res, 200, { timezone: 'America/Sao_Paulo', daily: { folder: 'Diário' }, templates: { folder: 'Modelos' }, explorer: { folders: kindFolders } });
+    });
+    return;
+  }
+  if (process.env.MOCK_KINDS && p === `/api/vaults/${VAULT}/settings` && req.method === 'GET') {
+    return json(res, 200, { timezone: 'America/Sao_Paulo', daily: { folder: 'Diário' }, templates: { folder: 'Modelos' }, explorer: { folders: kindFolders },
+      issue_types: [{ id: 'epic', name: 'Épico', level: 0 }, { id: 'feature', name: 'Feature', level: 1 }, { id: 'task', name: 'Tarefa', level: 2, default: true }, { id: 'bug', name: 'Bug', level: 2 }, { id: 'chore', name: 'Manutenção', level: 2 }, { id: 'hotfix', name: 'Hotfix', level: 2 }] });
+  }
   if (process.env.MOCK_DATES) {
     if (p === `/api/vaults/${VAULT}/settings`) {
       if (req.method === 'PATCH') {

@@ -141,7 +141,15 @@ const TABLE: Binding[] = [
   b('K', 'board.card.move', { dir: 'up' }, LB),
   b('<CR>', 'project.item.open', { split: 'none' }),
   b('o', 'project.item.open', { split: 'vertical' }),
+  // E16 (SPEC-QUADRO-VIVO §9.1): on list and board cards x / g t advance
+  // the card's next task; the tree keeps concluir / reabrir.
+  b('x', 'card.advance', undefined, LB),
+  b('g t', 'card.advance', undefined, LB),
   b('x', 'project.item.toggle'),
+  b('X', 'task.cancel'),
+  b('C', 'comment.new'),
+  b('<Space> t c', 'task.cancel'),
+  b('<Space> t r', 'task.recurrence.edit'),
   b('m', 'task.status.pick'),
   b('g S', 'task.status.pick'),
   b('t', 'issue.type', undefined, ANY_BUT_ROADMAP),
@@ -175,6 +183,7 @@ export const VIEW_COMMANDS: ReadonlySet<string> = new Set([
   'issue.parent', 'issue.cycle', 'issue.release', 'project.select', 'project.item.delete', 'project.item.yank',
   'project.item.edit', 'project.item.add', 'project.reports', 'project.fold', 'history.undo', 'history.redo',
   'project.zoom', 'project.today', 'project.date.shift', 'project.display', 'panel.toggle', 'panel.focus', 'panel.dock',
+  'card.advance', 'task.cancel', 'comment.new', 'task.recurrence.edit',
 ]);
 
 /** The keymap token of a keydown (`<Space>`, `<C-w>`, `<D-k>`, `j`, `J`). */
@@ -189,6 +198,10 @@ export function tokenOf(e: KeyLike): string {
   if (e.ctrlKey && k.length === 1) return `<C-${k.toLowerCase()}>`;
   return k;
 }
+
+/** Commands a count repeats (`7j`, `3l`). */
+const COUNTED: ReadonlySet<string> = new Set(['cursor.down', 'cursor.up', 'cursor.left', 'cursor.right']);
+const VIEW_BY_DIGIT: Record<string, ViewId> = { '1': 'list', '2': 'board', '3': 'tree', '4': 'roadmap' };
 
 const pendingText = (seq: string[]): string => seq.map((t) => (t === '<Space>' ? 'Space' : t)).join(' ');
 
@@ -217,22 +230,51 @@ export class Projects2Keymap {
     return TABLE.filter((x) => (!x.tab || x.tab.includes(tab)) && (!x.panel || panel));
   }
 
+  /** A lone `1`–`4` typed on the board waits for a motion (`3l`); when
+   *  none follows, the view takes the tab it names (`takeTab`). */
+  private tabDigit = '';
+
   feed(e: KeyLike, st: { tab: ViewId; panel?: boolean } = { tab: 'list' }): P2Key | null {
     if (this.buf.length && this.now() - this.at >= CHORD_TIMEOUT_MS) this.buf = [];
     const tok = tokenOf(e);
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(tok)) return null;
-    // counts: 5-9 start one (1-4 are views), then any digit; j/k take it
-    if (this.buf.length === 0 && /^[0-9]$/.test(tok) && ((this.count !== '' && !e.ctrlKey && !e.metaKey) || /^[5-9]$/.test(tok))) {
-      this.count = (this.count + tok).slice(0, String(MAX_COUNT).length);
-      return { command: 'pending', pending: this.count };
+    const lone = this.tabDigit;
+    this.tabDigit = '';
+    // counts: 5-9 start one (1-4 are views), then any digit; motions take it.
+    // On the board 1-4 also start one, resolved by the next key (`3l`).
+    if (this.buf.length === 0 && /^[0-9]$/.test(tok) && !e.ctrlKey && !e.metaKey) {
+      if (this.count !== '' || /^[5-9]$/.test(tok)) {
+        this.count = (this.count + tok).slice(0, String(MAX_COUNT).length);
+        return { command: 'pending', pending: this.count };
+      }
+      if (st.tab === 'board' && /^[1-4]$/.test(tok)) {
+        this.count = tok;
+        this.tabDigit = tok;
+        this.at = this.now();
+        return { command: 'pending', pending: tok };
+      }
     }
     const n = this.count === '' ? 1 : Math.min(MAX_COUNT, Number(this.count));
     const res = this.step(tok, st.tab, !!st.panel);
     if (res && res.command !== 'pending') {
       this.count = '';
-      if (n > 1 && (res.command === 'cursor.down' || res.command === 'cursor.up')) return { command: res.command, args: { n } };
-    } else if (!res) this.count = '';
+      if (COUNTED.has(res.command) && (n > 1 || lone)) return { command: res.command, args: { ...((res as P2Command).args ?? {}), n } };
+      // A lone board digit not followed by a motion is still the tab key.
+      if (lone) return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[lone] } };
+    } else if (!res) {
+      this.count = '';
+      if (lone) return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[lone] } };
+    }
     return res;
+  }
+
+  /** The tab a lone board digit names once its wait expired (null: none). */
+  takeTab(): P2Command | null {
+    const d = this.tabDigit;
+    if (!d) return null;
+    this.tabDigit = '';
+    this.count = '';
+    return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[d] } };
   }
 
   private step(tok: string, tab: ViewId, panel: boolean): P2Key | null {

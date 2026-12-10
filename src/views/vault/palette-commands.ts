@@ -62,6 +62,8 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'books', title: t.cmd.books, keys: 'gb', group: 'livros trocar de livro navigate books switch vault accounts contas', run: ex.openBooks },
     { id: 'root', title: t.cmd.root, keys: 'gh', group: 'navigate home files', run: () => ex.open({ root: true }) },
     { id: 'filter', title: t.cmd.filter, keys: '- /', group: 'search files explorer', run: () => ex.open({ initial: 'filter' }) },
+    // SPEC-CORES-TIPOS §7.5: `folder.style` on the selected or current folder.
+    { id: 'folder.style', title: t.cmd.folderStyle, keys: '- s', group: 'pasta folder estilo style cor color ícone icon tom tone', run: () => ex.open({ initial: 'folderStyle' }) },
     { id: 'new', title: t.cmd.new, keys: 'a ␣nn', leader: 'nn', group: 'create file nova nota', run: ex.beginCreate },
     { id: 'new-canvas', title: t.cmd.newCanvas, keys: 'a name.canvas ␣nc', leader: 'nc', group: 'create canvas json novo', run: ex.beginCreateCanvas },
     // SPEC-LEITURA §6: `Space v r`, `:ler` (behind appearance.reading.enabled)
@@ -136,12 +138,18 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
             : [
                 { id: 'insert-template', title: t.cmd.insertTemplate, keys: '␣it', leader: 'it', group: 'modelo template inserir insert cursor obsidian templates', run: ws.templates.beginInsert },
                 { id: 'task-promote', title: t.cmd.taskPromote, keys: '␣tn', leader: 'tn', group: 'tarefa task nota note promover promote lembrete reminder transformar', run: () => void ws.templates.promoteAtCursor() },
+                { id: 'task-cancel', title: t.cmd.taskCancel, keys: '␣tc', leader: 'tc', group: 'tarefa task cancelar cancel reabrir reopen', run: () => void ws.templates.cancelAtCursor() },
+                { id: 'task-recurrence', title: t.cmd.taskRecurrence, keys: '␣tr', leader: 'tr', group: 'tarefa task repetir repeat recorrência recurrence every todo dia', run: () => void ws.templates.recurrenceAtCursor() },
                 { id: 'task-toggle', title: t.cmd.taskToggle, keys: '␣tt', leader: 'tt', group: 'tarefa task toggle concluir check done', run: () => void ws.templates.toggleAtCursor() },
                 { id: 'task-status', title: t.cmd.taskStatus, keys: 'gS', group: 'tarefa task status marcação andamento cancelado importante dúvida picker', run: () => void ed.editorRef?.run('ex:taskstatus') },
               ]),
           { id: 'copy-heading-link', title: t.cmd.copyHeadingLink, keys: 'Space y h', group: 'link heading section copy wikilink transclusion', run: () => void ed.editorRef?.run('copylink:heading') },
           { id: 'copy-block-link', title: t.cmd.copyBlockLink, keys: 'Space y b', group: 'link block id copy wikilink transclusion ^', run: () => void ed.editorRef?.run('copylink:block') },
         ]
+      : []),
+    // Reading: `Space t r` on the focused task marker (SPEC-QUADRO-VIVO §9.3).
+    ...(!ed.mode && ws.pane === 'note' && !ws.readOnlyBook
+      ? [{ id: 'task-recurrence', title: t.cmd.taskRecurrence, keys: '␣tr', leader: 'tr', group: 'tarefa task repetir repeat recorrência recurrence every', run: () => void ws.templates.recurrenceAtCursor() }]
       : []),
     { id: 'split', title: ed.splitOn ? t.cmd.hidePreview : t.cmd.showPreview, keys: '\\p ⌘⌥P', group: 'editor split side by side render', run: ed.toggleSplit },
     { id: 'vsplit', title: t.cmd.vsplit, keys: '⌃w v', group: 'pane window side by side', run: () => pn.runWin('vsplit') },

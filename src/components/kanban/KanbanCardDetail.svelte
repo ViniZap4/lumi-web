@@ -1,18 +1,31 @@
 <script lang="ts">
-  // Card detail panel (batch 2026-12-02, DESIGN "Kanban"): a side sheet
-  // over the board. It never writes text itself: every field change is
-  // ONE card op (card.edit, card.setMeta, card.toggle, card.archive,
-  // card.delete) the board plans against the current text and applies
-  // in one transaction (origin lumi:op), so each change is one undo step.
+  // A note-Kanban card's detail: an issue without a note of its own
+  // (SPEC-QUADRO-VIVO §11, LUMI-272, docs/briefs/issue-model.md §3.5). It is
+  // the same panel document as a note issue (PanelDoc: compact header,
+  // properties, the body rendered and interactive, then the supporting
+  // notes and the actions), so both shapes look and key the same. In the
+  // floating panel it is embedded; on the board's own Enter it is a sheet of
+  // the panel's width. It never writes text itself: every change is ONE
+  // card op (card.edit, card.setMeta, card.toggle, card.archive,
+  // card.delete) the board plans against the current text and applies in
+  // one transaction (origin lumi:op), so each change is one undo step.
   // Lazy chunk: loaded the first time a card opens.
-  import { tick } from 'svelte';
+  import { tick, type Component, type Snippet } from 'svelte';
   import type { CardView, MetaArgs } from '../../lib/kanban/card-view.ts';
-  import { subtasks, toggleSubtask, addSubtask, withTitle, withRest, dueLabel, recurLabel } from '../../lib/kanban/card-view.ts';
-  import { askNotifyOnFirstReminder } from '../../lib/dates/notify.ts';
-  import { renderMarkdown } from '../../lib/markdown.ts';
+  import { addSubtask, withTitle, withRest, dueLabel, dueTone, recurLabel } from '../../lib/kanban/card-view.ts';
+  import { renderBlocks, renderTaskStatuses, createDocRenderCache } from '../../lib/markdown.ts';
+  import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
+  import { applyChanges, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
+  import { textTaskCounts } from '../../lib/panel-body.ts';
+  import { panel as sidePanel } from '../../lib/panel.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
-  import DateIcon from '../DateIcon.svelte';
+  import type { NoteSummary } from '../../lib/types.ts';
+  import NoteIcon from '../NoteIcon.svelte';
+  import MarkdownView from '../MarkdownView.svelte';
+  import PanelDoc, { type PanelRow, type PanelRowKind } from '../panel/PanelDoc.svelte';
+  import PanelHead from '../panel/PanelHead.svelte';
   import tk from '../../lib/i18n/catalog/kanban.ts';
+  import tq from '../../lib/i18n/catalog/quadro.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
@@ -39,9 +52,19 @@
     onclose: () => void;
     onlink?: (href: string, e: MouseEvent) => void;
     /** The board's book's status registry (undefined: the open book's). */
-    statuses?: readonly import('../../lib/ops/status.ts').TaskStatus[] | null;
+    statuses?: readonly TaskStatus[] | null;
+    /** The side panel's flip / fullscreen / close buttons. */
+    controls?: Snippet;
+    /** Supporting notes (issue-model §3.5): the board's book, its path, and
+     *  the link the board would write to a note id (links contract §2). */
+    vaultID?: string | null;
+    boardPath?: string;
+    bookNotes?: readonly NoteSummary[] | null;
+    linkFor?: (id: string) => string | null;
   }
-  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', embedded = false, onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink, statuses = undefined }: Props = $props();
+  let { view, text, checked, showCheck = false, lane, editable, today, focus = 'title', embedded = false, onedit, onmeta, ontoggle, onarchive, ondelete, onpromote, onclose, onlink, statuses = undefined, controls: ctlSnippet, vaultID = null, boardPath = '', bookNotes = null, linkFor }: Props = $props();
+
+  const set = $derived(statuses != null ? statusSetOf(statuses) : renderTaskStatuses());
 
   // ---- title -------------------------------------------------------------
   let titleEl = $state<HTMLTextAreaElement | null>(null);
@@ -60,15 +83,17 @@
     if (t !== view.title) onedit(withTitle(view, t));
   }
   function onTitleKey(e: KeyboardEvent): void {
+    e.stopPropagation();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       commitTitle();
       titleEl?.blur();
+      doc?.focus();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      e.stopPropagation();
       titleDraft = view.title;
-      onclose();
+      titleEl?.blur();
+      doc?.focus();
     }
   }
   function fit(el: HTMLTextAreaElement): void {
@@ -82,345 +107,302 @@
 
   // ---- focus on open -------------------------------------------------------
   let dueEl = $state<HTMLInputElement | null>(null);
-  let panel = $state<HTMLElement | null>(null);
+  let doc = $state<{ focus(): void } | null>(null);
+  let root = $state<HTMLElement | null>(null);
   $effect(() => {
     void tick().then(() => {
-      if (focus === 'due' && dueEl && editable) {
-        dueEl.focus();
-        try {
-          dueEl.showPicker?.();
-        } catch {
-          /* not allowed without a gesture */
-        }
+      if (focus === 'due' && editable) {
+        propsOpen();
+        void tick().then(() => {
+          dueEl?.focus();
+          try {
+            dueEl?.showPicker?.();
+          } catch {
+            /* not allowed without a gesture */
+          }
+        });
       } else if (focus === null) {
         // Previewing (the side panel follows the cursor): the keyboard stays where it is.
         if (embedded) return;
-        panel?.focus();
-      } else if (titleEl && editable) {
-        titleEl.focus();
-        titleEl.setSelectionRange(titleEl.value.length, titleEl.value.length);
-      } else panel?.focus();
+        root?.focus();
+      } else root?.focus();
     });
   });
+  /** Open the properties disclosure (focus on a field). */
+  function propsOpen(): void {
+    const b = root?.querySelector<HTMLButtonElement>('.pd-more[aria-expanded="false"]');
+    b?.click();
+  }
 
-  // ---- metadata ----------------------------------------------------------
+  // ---- metadata (the properties: a lazy chunk, loaded with the panel) -----------
   const meta = $derived(view.meta);
-  function setField(k: 'due' | 'time' | 'est', v: string): void {
-    const val = v.trim();
-    if (k === 'est') {
-      if (val === '') return onmeta({ set: { est: null } });
-      const n = Number(val.replace(',', '.'));
-      if (!Number.isFinite(n) || n < 0) return;
-      if (n !== meta.est) onmeta({ set: { est: n } });
-      return;
-    }
-    if ((val || null) !== (meta[k] ?? null)) onmeta({ set: { [k]: val || null } });
-  }
-  // ---- dates (SPEC-DATES): recurrence and reminder ------------------------------
-  const RECUR = ['every day', 'every weekday', 'every week', 'every 2 weeks', 'every month', 'every year'];
-  const recurChoices = $derived(view.dates.recurrence && !RECUR.includes(view.dates.recurrence) ? [view.dates.recurrence, ...RECUR] : RECUR);
-  function setRecur(v: string): void {
-    const val = v || null;
-    if (val !== (view.dates.recurrence ?? null)) onmeta({ dates: { recurrence: val } });
-  }
-  const remindDate = $derived(view.dates.remind?.slice(0, 10) ?? '');
-  const remindTime = $derived(view.dates.remind && view.dates.remind.length >= 16 ? view.dates.remind.slice(11) : '');
-  function setRemind(date: string, time: string): void {
-    const val = date ? (time ? `${date} ${time}` : date) : null;
-    if (val === (view.dates.remind ?? null)) return;
-    if (val && !view.dates.remind) void askNotifyOnFirstReminder();
-    onmeta({ dates: { remind: val } });
-  }
+  /** Empty optional properties fold behind `+N` (§11). */
+  const emptyProps = $derived([view.dates.remind, meta.est != null ? 1 : null].filter((x) => !x).length);
+  let Props = $state<Component<any> | null>(null);
+  void import('./CardProps.svelte').then((m) => (Props = m.default as Component<any>));
 
-  function setPriority(p: string | null): void {
-    if (p !== (meta.priority ?? null)) onmeta({ set: { priority: p } });
+  // ---- body: one rendered, interactive text (description + tasks) -------------
+  const cache = createDocRenderCache();
+  const blocks = $derived(renderBlocks(view.rest, { cache, taskStatuses: statuses ?? undefined }));
+  const counts = $derived(textTaskCounts(view.rest, (s) => set.of(s).type, today));
+  /** A task in the card's text: one card.edit (one undo step). */
+  function changeTask(i: number, change: StatusChange = { cycle: true }): void {
+    if (!editable) return;
+    const r = taskStatusChanges(view.rest, i, change, set);
+    if (!r || !r.changes.length) return;
+    onedit(withRest(text, applyChanges(view.rest, r.changes)));
   }
-
-  const TAG = /^[\p{L}\p{N}_/-]+$/u;
-  const USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
-  let tagDraft = $state('');
-  let userDraft = $state('');
-  let fieldError = $state<string | null>(null);
-  function addList(kind: 'tags' | 'assignees'): void {
-    const raw = (kind === 'tags' ? tagDraft : userDraft).trim().replace(/^[#@]/, '');
-    if (!raw) return;
-    const ok = kind === 'tags' ? TAG.test(raw) && !/^p[1-3]$/.test(raw) : USER.test(raw);
-    if (!ok) {
-      fieldError = kind === 'tags' ? tk.detail.badTag : tk.detail.badUser;
-      return;
-    }
-    fieldError = null;
-    onmeta({ [kind]: { add: [raw] } });
-    if (kind === 'tags') tagDraft = '';
-    else userDraft = '';
+  function cancelTask(i: number): void {
+    const r = taskStatusChanges(view.rest, i, { cycle: true }, set);
+    if (!r) return;
+    const list = set.list;
+    const symbol = set.of(r.marker.symbol).type === 'CANCELLED' ? (list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
+    changeTask(i, { symbol });
   }
-  function listKey(e: KeyboardEvent, kind: 'tags' | 'assignees'): void {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      addList(kind);
-    } else if (e.key === 'Backspace' && !(kind === 'tags' ? tagDraft : userDraft)) {
-      const list = kind === 'tags' ? meta.tags : meta.assignees;
-      const last = list?.[list.length - 1];
-      if (last) onmeta({ [kind]: { remove: [last] } });
-    }
-  }
-
-  // ---- body: subtasks + description ------------------------------------------
-  const subs = $derived(subtasks(view.rest));
-  const subsDone = $derived(subs.filter((s) => s.checked).length);
   let subDraft = $state('');
   function addSub(): void {
     if (!subDraft.trim()) return;
     onedit(withRest(text, addSubtask(view.rest, subDraft)));
     subDraft = '';
   }
-  const descMd = $derived(
-    view.rest
-      .split('\n')
-      .filter((_, i) => !subs.some((s) => s.line === i))
-      .join('\n')
-      .trim(),
-  );
-  const descHTML = $derived(descMd ? renderMarkdown(descMd, statuses !== undefined ? { taskStatuses: statuses } : {}) : '');
   let descEditing = $state(false);
   let descDraft = $state('');
+  let descEl = $state<HTMLTextAreaElement | null>(null);
   function editDesc(): void {
     if (!editable) return;
     descDraft = view.rest;
     descEditing = true;
+    void tick().then(() => descEl?.focus());
   }
   function commitDesc(): void {
+    if (!descEditing) return;
     descEditing = false;
     if (descDraft.replace(/\s+$/, '') !== view.rest.replace(/\s+$/, '')) onedit(withRest(text, descDraft));
+    doc?.focus();
   }
   function onDescKey(e: KeyboardEvent): void {
+    e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
-      e.stopPropagation();
       descEditing = false;
+      doc?.focus();
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       commitDesc();
     }
   }
-  function onBodyClick(e: MouseEvent): void {
-    const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-    if (!a || !onlink) return;
-    e.preventDefault();
-    const wl = a.getAttribute('data-wiki-link');
-    onlink(wl != null ? `[[${wl}]]` : (a.getAttribute('href') ?? ''), e);
-  }
 
+  // ---- supporting notes (issue-model §3.5): a shared lazy chunk -------------------
+  let Support = $state<Component<any> | null>(null);
+  void import('../panel/SupportNotes.svelte').then((m) => (Support = m.default as Component<any>));
+  function appendLink(link: string): void {
+    const r = view.rest.replace(/\s+$/, '');
+    onedit(withRest(text, r ? `${r}\n${link}` : link));
+  }
+  // ---- actions ------------------------------------------------------------------
   let confirming = $state(false);
-  function onPanelKey(e: KeyboardEvent): void {
-    // The board's keys never see what happens in the panel.
-    e.stopPropagation();
-    if (e.key === 'Escape') {
+  let promoting = $state(false);
+
+  // ---- keys (the panel's one row list, E18) ------------------------------------
+  function command(cmd: string, r: PanelRow | null): boolean {
+    const kind = r?.kind ?? 'field';
+    switch (cmd) {
+      case 'task.cycle':
+        if (kind !== 'task' || !r) return false;
+        changeTask(r.index, { cycle: true });
+        return true;
+      case 'task.cancel':
+        if (kind !== 'task' || !r) return false;
+        cancelTask(r.index);
+        return true;
+      case 'project.item.toggle':
+        if (kind !== 'field' && r) return true;
+        if (editable) ontoggle();
+        return true;
+      case 'project.item.edit':
+        if (kind === 'task' || !r) return editDesc(), true;
+        if (kind === 'field' && r.id === 'title') return titleEl?.focus(), true;
+        return false;
+    }
+    return false;
+  }
+  function unhandled(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'i' && editable) {
       e.preventDefault();
-      if (confirming) confirming = false;
+      editDesc();
+    } else if (e.key === 'p' && editable && onpromote) {
+      // `p` asks to promote from any row; `y` / Enter on "Promover" runs it.
+      e.preventDefault();
+      promoting = true;
+    } else if (e.key === 'y' && promoting) {
+      e.preventDefault();
+      promoting = false;
+      onpromote?.();
+    } else if (e.key === 'Escape' || (e.key === 'q' && !embedded)) {
+      e.preventDefault();
+      if (promoting) promoting = false;
+      else if (confirming) confirming = false;
       else onclose();
     }
   }
+  /** The board's keys never see what happens here (the sheet sits on it). */
+  function shield(e: KeyboardEvent): void {
+    e.stopPropagation();
+  }
+  function legend(kind: PanelRowKind): { mode: string; items: { keys: string; label: string }[] } {
+    const k = tq.keys;
+    const rowKeys =
+      kind === 'task' ? [{ keys: 'x', label: k.status }, { keys: 'X', label: k.cancel }]
+      : kind === 'note' || kind === 'action' ? [{ keys: '⏎', label: k.open }]
+      : [{ keys: 'e', label: k.edit }, { keys: 'x', label: k.done }];
+    return { mode: k.panelMode, items: [{ keys: 'j k', label: k.row }, ...rowKeys, { keys: 'i', label: k.text }, ...(onpromote && editable ? [{ keys: promoting ? 'y' : 'p', label: tk.detail.promoteConfirm.toLowerCase() }] : []), { keys: 'Esc', label: k.close }] };
+  }
   const fmtDate = (d: string) => dueLabel(today, d);
+  const panelW = $derived(sidePanel.width);
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div
-  class="kbd"
-  class:moving={motionAllowed() && !embedded}
-  class:embedded
-  bind:this={panel}
-  role="dialog"
-  aria-label={tk.detail.label}
-  tabindex="-1"
-  data-testid="kanban-card-detail"
-  onkeydown={onPanelKey}
->
-  <header class="kbd-head">
-    <span class="kbd-lane">{lane || tk.lane.untitled}</span>
-    <span class="kbd-head-actions">
-      <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? tk.detail.reopenTitle : tk.detail.completeTitle} data-testid="kanban-detail-done">{checked ? tk.detail.reopen : tk.detail.complete}</button>
-      <button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label={tk.detail.close} title={tk.detail.closeTitle}>✕</button>
-    </span>
-  </header>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="kbd" class:moving={motionAllowed() && !embedded} class:embedded style={!embedded && panelW ? `width: min(${panelW}px, 100%)` : undefined} onkeydown={shield} data-testid="kanban-card-sheet">
+  <PanelDoc bind:this={doc} bind:root testid="kanban-card-detail" hidden={emptyProps} role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled}>
+    {#snippet head()}
+      <PanelHead done={counts.done} doing={counts.doing} todo={counts.todo} late={counts.late}>
+        {#snippet icon()}
+          {#if showCheck}<button class="kbd-check" class:on={checked} type="button" role="checkbox" aria-checked={checked} aria-label={checked ? tk.card.reopen : tk.card.complete} disabled={!editable} onclick={ontoggle}><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          {:else}<NoteIcon kind="task" size={15} tone="ink" dash />{/if}
+        {/snippet}
+        {#snippet titleEditor()}
+          <textarea
+            class="kbd-title"
+            class:done={checked}
+            rows="1"
+            bind:this={titleEl}
+            bind:value={titleDraft}
+            use:fit
+            readonly={!editable}
+            onfocus={() => (titleFocused = true)}
+            onblur={() => {
+              titleFocused = false;
+              commitTitle();
+            }}
+            onkeydown={onTitleKey}
+            aria-label={tk.detail.title}
+            data-testid="kanban-detail-title"
+          ></textarea>
+        {/snippet}
+        {#snippet chips()}
+          <span class="kbd-lane" title={tk.detail.label}>{lane || tk.lane.untitled}</span>
+          {#if meta.due}<span class="kbd-chip tone-{dueTone(today, meta.due, checked)}" data-testid="kanban-detail-due-chip">{fmtDate(meta.due)}{#if meta.time} {meta.time}{/if}</span>{/if}
+          {#if view.dates.recurrence}<span class="kbd-chip">{recurLabel(view.dates.recurrence)}</span>{/if}
+        {/snippet}
+        {#snippet controls()}
+          <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? tk.detail.reopenTitle : tk.detail.completeTitle} data-testid="kanban-detail-done">{checked ? tk.detail.reopen : tk.detail.complete}</button>
+          {#if editable}<button type="button" class="ui-btn ghost sm icon" onclick={editDesc} aria-label={tk.detail.edit} title={tq.panel.editTitle}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 13l.6-2.6L10.8 3.2a1.4 1.4 0 0 1 2 2L5.6 12.4z M9.8 4.2l2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg></button>{/if}
+          {#if ctlSnippet}{@render ctlSnippet()}{:else if !embedded}<button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label={tk.detail.close} title={tk.detail.closeTitle}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>{/if}
+        {/snippet}
+      </PanelHead>
+    {/snippet}
 
-  <div class="kbd-title-row">
-    {#if showCheck}<button
-      class="kbd-check"
-      class:on={checked}
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={checked ? tk.card.reopen : tk.card.complete}
-      disabled={!editable}
-      onclick={ontoggle}
-    ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{/if}
-    <textarea
-      class="kbd-title"
-      class:done={checked}
-      rows="1"
-      bind:this={titleEl}
-      bind:value={titleDraft}
-      use:fit
-      readonly={!editable}
-      onfocus={() => (titleFocused = true)}
-      onblur={() => {
-        titleFocused = false;
-        commitTitle();
-      }}
-      onkeydown={onTitleKey}
-      aria-label={tk.detail.title}
-      data-testid="kanban-detail-title"
-    ></textarea>
-  </div>
+    {#snippet props(all: boolean)}
+      {#if Props}<Props {view} {editable} {today} {onmeta} {fmtDate} {all} bind:dueEl onback={() => doc?.focus()} />{/if}
+    {/snippet}
 
-  <div class="kbd-fields">
-    <label class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="calendar" />{tk.detail.due}</span>
-      <span class="kbd-inline">
-        <input type="date" bind:this={dueEl} value={meta.due ?? ''} disabled={!editable} onchange={(e) => setField('due', e.currentTarget.value)} aria-label={tk.detail.due} data-testid="kanban-detail-due" />
-        <input type="time" value={meta.time ?? ''} disabled={!editable} onchange={(e) => setField('time', e.currentTarget.value)} aria-label={tk.detail.time} />
-      </span>
-    </label>
-    <label class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="repeat" />{tk.detail.repeat}</span>
-      <span class="kbd-inline">
-        <select value={view.dates.recurrence ?? ''} disabled={!editable} onchange={(e) => setRecur(e.currentTarget.value)} aria-label={tk.detail.repeat} data-testid="kanban-detail-recur">
-          <option value="">{tk.detail.noRepeat}</option>
-          {#each recurChoices as r (r)}<option value={r}>{recurLabel(r)}</option>{/each}
-        </select>
-        {#if view.dates.recurrence && !meta.due}<small>{tk.detail.needsDue}</small>{/if}
-      </span>
-    </label>
-    <div class="kbd-f">
-      <span class="kbd-lab"><DateIcon kind="bell" />{tk.detail.reminder}</span>
-      <span class="kbd-inline">
-        <input type="date" value={remindDate} disabled={!editable} onchange={(e) => setRemind(e.currentTarget.value, remindTime || (meta.time ?? ''))} aria-label={tk.detail.reminderDate} data-testid="kanban-detail-remind" />
-        <input type="time" value={remindTime} disabled={!editable || !remindDate} onchange={(e) => setRemind(remindDate, e.currentTarget.value)} aria-label={tk.detail.reminderTime} />
-        {#if view.dates.remind && editable}<button type="button" class="ui-btn ghost sm icon" onclick={() => setRemind('', '')} aria-label={tk.detail.removeReminder} title={tk.detail.removeReminder}>×</button>{/if}
-      </span>
-    </div>
-    <div class="kbd-f">
-      <span>{tk.detail.priority}</span>
-      <div class="ui-seg kbd-prio" role="group" aria-label={tk.detail.priority}>
-        <button type="button" class:active={!meta.priority} aria-pressed={!meta.priority} disabled={!editable} onclick={() => setPriority(null)}>—</button>
-        {#each ['p1', 'p2', 'p3'] as p (p)}
-          <button type="button" class="prio-{p}" class:active={meta.priority === p} aria-pressed={meta.priority === p} disabled={!editable} onclick={() => setPriority(p)}><span class="flag" aria-hidden="true"></span>{p.toUpperCase()}</button>
-        {/each}
-      </div>
-    </div>
-    <div class="kbd-f">
-      <span>{tk.detail.tags}</span>
-      <div class="kbd-tokens">
-        {#each meta.tags ?? [] as tag (tag)}
-          <span class="kbd-pill">#{tag}{#if editable}<button type="button" aria-label={fmt(tk.detail.removeTag, { tag })} onclick={() => onmeta({ tags: { remove: [tag] } })}>×</button>{/if}</span>
-        {/each}
-        {#if editable}<input bind:value={tagDraft} onkeydown={(e) => listKey(e, 'tags')} onblur={() => addList('tags')} placeholder={tk.detail.addTag} aria-label={tk.detail.addTag} />{/if}
-      </div>
-    </div>
-    <div class="kbd-f">
-      <span>{tk.detail.assignees}</span>
-      <div class="kbd-tokens">
-        {#each meta.assignees ?? [] as u (u)}
-          <span class="kbd-pill user">@{u}{#if editable}<button type="button" aria-label={fmt(tk.detail.removeAssignee, { user: u })} onclick={() => onmeta({ assignees: { remove: [u] } })}>×</button>{/if}</span>
-        {/each}
-        {#if editable}<input bind:value={userDraft} onkeydown={(e) => listKey(e, 'assignees')} onblur={() => addList('assignees')} placeholder={tk.detail.userPlaceholder} aria-label={tk.detail.addAssignee} />{/if}
-      </div>
-    </div>
-    <label class="kbd-f">
-      <span>{tk.detail.estimate}</span>
-      <span class="kbd-inline">
-        <input class="kbd-est" type="number" min="0" step="0.5" value={meta.est ?? ''} disabled={!editable} onchange={(e) => setField('est', e.currentTarget.value)} aria-label={tk.detail.estimateLabel} />
-        <small>{tk.detail.points}</small>
-      </span>
-    </label>
-    {#if fieldError}<p class="kbd-error" role="alert">{fieldError}</p>{/if}
-  </div>
-
-  <section class="kbd-sec">
-    <h4>{tk.detail.subtasks} {#if subs.length}<small>{subsDone}/{subs.length}</small>{/if}</h4>
-    {#if subs.length}
-      <ul class="kbd-subs">
-        {#each subs as s (s.line)}
-          <li>
-            <label>
-              <input type="checkbox" checked={s.checked} disabled={!editable} onchange={() => onedit(withRest(text, toggleSubtask(view.rest, s.line)))} />
-              <span class:done={s.checked}>{s.text}</span>
-            </label>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    {#if editable}
-      <input class="kbd-add-sub" bind:value={subDraft} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }} placeholder={tk.detail.addSubtask} aria-label={tk.detail.addSubtask} />
-    {/if}
-  </section>
-
-  <section class="kbd-sec">
-    <h4>{tk.detail.description} {#if editable && !descEditing}<button class="ui-btn ghost sm" type="button" onclick={editDesc}>{tk.detail.edit}</button>{/if}</h4>
-    {#if descEditing}
-      <!-- svelte-ignore a11y_autofocus -->
-      <textarea class="kbd-desc" bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} autofocus aria-label={tk.detail.descriptionLabel} placeholder={tk.detail.descriptionPlaceholder}></textarea>
-    {:else if descHTML}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="kbd-desc-view lumi-prose compact md-body" onclick={onBodyClick} ondblclick={editDesc}>{@html descHTML}</div>
-    {:else}
-      <p class="kbd-muted">{editable ? tk.detail.noDescriptionEditable : tk.detail.noDescription}</p>
-    {/if}
-  </section>
-
-  {#if meta.created || meta.done}
-    <p class="kbd-stamps">
-      {#if meta.created}{fmt(tk.detail.created, { date: fmtDate(meta.created) })}{/if}{#if meta.created && meta.done} · {/if}{#if meta.done}{fmt(tk.detail.doneAt, { date: fmtDate(meta.done) })}{/if}
-    </p>
-  {/if}
-
-  {#if editable}
-    <footer class="kbd-actions">
-      {#if confirming}
-        <span class="kbd-confirm" role="alertdialog" aria-label={tk.detail.deleteConfirmLabel}>{tk.detail.deleteConfirm}</span>
-        <button class="ui-btn sm danger" type="button" onclick={ondelete} data-testid="kanban-detail-delete-yes">{tk.detail.delete}</button>
-        <button class="ui-btn ghost sm" type="button" onclick={() => (confirming = false)}>{tk.detail.cancel}</button>
+    {#snippet main()}
+      {#if descEditing}
+        <textarea class="kbd-desc" bind:this={descEl} bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} aria-label={tk.detail.descriptionLabel} placeholder={tk.detail.descriptionPlaceholder}></textarea>
+        <p class="kbd-muted">{tk.detail.editHint}</p>
+      {:else if view.rest.trim()}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="kbd-body lumi-prose compact" ondblclick={(e) => { if (!(e.target as HTMLElement).closest('a, input, button, .md-task')) editDesc(); }} data-testid="kanban-detail-body">
+          <MarkdownView {blocks} source={view.rest} rise={false} statusSet={set} {onlink} ontoggletask={editable ? (i, c) => changeTask(i, c) : undefined} />
+        </div>
       {:else}
-        <button class="ui-btn ghost sm" type="button" onclick={onarchive}>{tk.detail.archive}</button>
-        {#if onpromote}<button class="ui-btn ghost sm" type="button" onclick={onpromote}>{tk.detail.promote}</button>{/if}
-        <span class="kbd-spacer"></span>
-        <button class="ui-btn ghost sm kbd-del" type="button" onclick={() => (confirming = true)}>{tk.detail.delete}</button>
+        <p class="kbd-muted">{editable ? tk.detail.noDescriptionEditable : tk.detail.noDescription}</p>
       {/if}
-    </footer>
-  {/if}
+      {#if !descEditing}
+        <button class="kbd-act edit" type="button" data-prow="action" data-prow-id="edit-desc" disabled={!editable} onclick={editDesc} data-testid="kanban-edit-desc">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 3H4a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1V8M7 9l.4-2L12 2.5l1.5 1.5L9 8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          {tk.detail.editDesc}
+        </button>
+      {/if}
+      {#if editable && !descEditing}
+        <input class="kbd-add-sub" data-prow="field" data-prow-id="addsub" bind:value={subDraft} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); addSub(); } else if (e.key === 'Escape') { e.preventDefault(); (e.currentTarget as HTMLElement).blur(); doc?.focus(); } }} placeholder={tk.detail.addSubtask} aria-label={tk.detail.addSubtask} />
+      {/if}
+    {/snippet}
+
+    {#snippet after()}
+      {#if Support}<Support {text} {editable} {vaultID} {boardPath} {bookNotes} {linkFor} {onlink} onappend={appendLink} onback={() => doc?.focus()} />{/if}
+    {/snippet}
+
+    {#snippet tail()}
+      {#if promoting && onpromote && editable}
+        <section class="kbd-promote" role="group" aria-label={tk.detail.promote} data-testid="kanban-promote-preview">
+          <h4>{tk.detail.promote}</h4>
+          <p>{fmt(tk.detail.promotePreview, { title: view.title })}</p>
+          <div class="kbd-pv lumi-prose compact"><strong>{view.title}</strong>{#if view.rest.trim()}<pre>{view.rest.split('\n').slice(0, 6).join('\n')}{view.rest.split('\n').length > 6 ? '\n…' : ''}</pre>{/if}</div>
+          <div class="kbd-row">
+            <button class="ui-btn sm primary" type="button" data-prow="action" data-prow-id="promote-yes" onclick={() => { promoting = false; onpromote?.(); }} data-testid="kanban-promote-yes">{tk.detail.promoteConfirm}</button>
+            <button class="ui-btn ghost sm" type="button" data-prow="action" data-prow-id="promote-cancel" onclick={() => (promoting = false)}>{tk.detail.cancel}</button>
+          </div>
+        </section>
+      {/if}
+      <section class="kbd-actions" aria-label={tk.detail.actionsHead}>
+        <h4>{tk.detail.actionsHead}</h4>
+        {#if confirming}
+          <div class="kbd-row">
+            <span class="kbd-confirm" role="alertdialog" aria-label={tk.detail.deleteConfirmLabel}>{tk.detail.deleteConfirm}</span>
+            <button class="ui-btn sm danger" type="button" data-prow="action" data-prow-id="del-yes" onclick={ondelete} data-testid="kanban-detail-delete-yes">{tk.detail.delete}</button>
+            <button class="ui-btn ghost sm" type="button" data-prow="action" data-prow-id="del-cancel" onclick={() => (confirming = false)}>{tk.detail.cancel}</button>
+          </div>
+        {:else}
+          {#if onpromote}
+            <button class="kbd-act prom" type="button" data-prow="action" data-prow-id="promote" disabled={!editable} onclick={() => (promoting = true)} data-testid="kanban-promote">
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 2H4.5A1.5 1.5 0 003 3.5v9A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V5.5L9.5 2zM9.5 2v3.5H13M8 12V8M6 10l2-2 2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              {tk.detail.promoteMore}
+            </button>
+          {/if}
+          <div class="kbd-row">
+            <button class="kbd-act" type="button" data-prow="action" data-prow-id="archive" disabled={!editable} onclick={onarchive}>
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5h11v3h-11zM3.5 6.5v6a1 1 0 001 1h7a1 1 0 001-1v-6M6.5 9h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              {tk.detail.archive}
+            </button>
+            <button class="kbd-act del" type="button" data-prow="action" data-prow-id="delete" disabled={!editable} onclick={() => (confirming = true)}>
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.6a1 1 0 001 .9h3.8a1 1 0 001-.9l.6-8.6M7 7v4.5M9 7v4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              {tk.detail.delete}
+            </button>
+          </div>
+        {/if}
+      </section>
+    {/snippet}
+  </PanelDoc>
 </div>
 
 <style>
+
   .kbd {
     position: absolute;
     /* Below the board's bar: the mode switch stays reachable. */
     top: 37px;
     right: 0;
     bottom: 0;
-    width: min(400px, 100%);
+    /* The floating panel's width (SPEC-NAVEGACAO §4.2), LUMI-272. */
+    width: min(clamp(360px, 38vw, 560px), 100%);
     z-index: 30;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 12px 16px 16px;
     box-sizing: border-box;
-    overflow-y: auto;
-    overscroll-behavior: contain;
     background: var(--surface-1, var(--color-background));
     border-left: 1px solid var(--hairline);
     box-shadow: var(--shadow-pop);
-    outline: none;
     color: var(--color-text);
   }
-  .kbd.embedded { position: static; width: auto; height: 100%; box-sizing: border-box; border-left: 0; box-shadow: none; background: transparent; }
+  .kbd.embedded { position: relative; top: auto; width: auto; height: 100%; border-left: 0; box-shadow: none; background: transparent; }
   .kbd.moving { animation: kbd-in var(--spring-gentle-ms) var(--spring-gentle) both; }
   @keyframes kbd-in { from { transform: translateX(24px); opacity: 0; } }
-  .kbd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .kbd-head-actions { display: inline-flex; align-items: center; gap: 4px; }
   .kbd-done.on { color: var(--color-primary); }
-  .kbd-lane { font-size: var(--text-xs); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; }
-  .kbd-title-row { display: flex; align-items: flex-start; gap: 10px; }
+  .kbd-lane { font-size: 11.5px; color: var(--ink-2); padding: 1px 8px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
+  .kbd-chip { font: 10.5px var(--font-mono); padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+  .kbd-chip.tone-overdue { color: var(--color-warning); background: color-mix(in oklch, var(--color-warning) 14%, transparent); }
+  .kbd-chip.tone-soon { color: var(--color-accent, var(--accent)); }
+  .kbd-chip.tone-done { color: var(--ink-3); }
   .kbd-title {
     flex: 1;
     min-width: 0;
@@ -428,13 +410,13 @@
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--color-text);
+    color: var(--md-heading, var(--color-text));
     font: inherit;
-    font-size: var(--text-lg, 1.125rem);
-    font-weight: 600;
-    line-height: 1.35;
-    padding: 2px 6px;
-    margin-left: -6px;
+    font-size: 1.12rem;
+    font-weight: 680;
+    line-height: 1.3;
+    padding: 0 6px;
+    margin: -1px 0 0 -6px;
     overflow: hidden;
   }
   .kbd-title:hover { border-color: var(--hairline); }
@@ -442,9 +424,8 @@
   .kbd-title.done { color: var(--ink-3); text-decoration: line-through; }
   .kbd-check {
     flex: none;
-    width: 18px;
-    height: 18px;
-    margin-top: 6px;
+    width: 16px;
+    height: 16px;
     padding: 0;
     display: grid;
     place-items: center;
@@ -456,44 +437,9 @@
   }
   .kbd-check:hover:not(:disabled) { border-color: var(--color-success, var(--color-primary)); color: var(--ink-3); }
   .kbd-check.on { background: var(--color-success, var(--color-primary)); border-color: transparent; color: var(--color-background); }
-  .kbd-fields { display: grid; gap: 10px; }
-  .kbd-f { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; font-size: var(--text-sm); }
-  .kbd-f > span:first-child { color: var(--ink-3); font-size: var(--text-xs); }
-  .kbd-lab { display: inline-flex; align-items: center; gap: 5px; }
-  .kbd-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .kbd-inline small { color: var(--ink-3); }
-  .kbd input:not([type='checkbox']), .kbd select {
-    height: 28px;
-    padding: 0 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
-    background: var(--color-background);
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    color-scheme: inherit;
-    min-width: 0;
-  }
-  .kbd input:focus, .kbd select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
-  .kbd-est { width: 80px; }
-  .kbd-prio button { display: inline-flex; align-items: center; gap: 4px; }
-  .flag { width: 7px; height: 9px; clip-path: polygon(0 0, 100% 25%, 0 55%); background: currentColor; }
-  .prio-p1 .flag { color: var(--color-error); }
-  .prio-p2 .flag { color: var(--color-warning); }
-  .prio-p3 .flag { color: var(--color-info); }
-  .kbd-tokens { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .kbd-tokens input { flex: 1; min-width: 100px; }
-  .kbd-pill { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 999px; font-size: var(--text-xs); background: var(--tint-hover); }
-  .kbd-pill button { border: none; background: none; color: var(--ink-3); cursor: pointer; padding: 0 4px; font-size: 13px; line-height: 1; }
-  .kbd-pill button:hover { color: var(--color-error); }
-  .kbd-error { margin: 0; color: var(--color-error); font-size: var(--text-xs); }
-  .kbd-sec { display: grid; gap: 6px; }
-  .kbd-sec h4 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-  .kbd-sec h4 small { font-weight: 500; text-transform: none; font-variant-numeric: tabular-nums; }
-  .kbd-subs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-  .kbd-subs label { display: flex; gap: 8px; align-items: center; font-size: var(--text-sm); cursor: pointer; }
-  .kbd-subs .done { color: var(--ink-3); text-decoration: line-through; }
-  .kbd-add-sub { width: 100%; box-sizing: border-box; }
+  .kbd-body { max-width: none; font-size: var(--text-sm); }
+  .kbd-add-sub { width: 100%; box-sizing: border-box; margin-top: 6px; height: 26px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-background); color: var(--color-text); font: inherit; font-size: var(--text-sm); }
+  .kbd-add-sub:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
   .kbd-desc {
     width: 100%;
     min-height: 96px;
@@ -510,11 +456,22 @@
     padding: 6px 8px;
     outline: none;
   }
-  .kbd-desc-view { max-width: none; font-size: var(--text-sm); }
-  .kbd-muted, .kbd-stamps { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
-  .kbd-actions { margin-top: auto; display: flex; align-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
-  .kbd-spacer { flex: 1; }
-  .kbd-del { color: var(--color-error); }
+  .kbd-promote h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font: 10.5px var(--font-mono); color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .kbd-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .kbd-promote { display: grid; gap: 6px; padding: 10px; border: 1px solid color-mix(in oklch, var(--accent) 40%, var(--hairline)); border-radius: 10px; background: var(--accent-wash); }
+  .kbd-promote p { margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
+  .kbd-pv { padding: 8px 10px; border-radius: 8px; background: var(--surface-0); border: 1px solid var(--hairline); font-size: var(--text-xs); }
+  .kbd-pv pre { margin: 4px 0 0; font: 11px/1.45 var(--font-mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .kbd-muted { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
+  .kbd-actions { display: grid; gap: 4px; padding-top: 8px; }
+  .kbd-actions h4 { margin: 0 0 2px; font: 10.5px var(--font-mono); color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .kbd-actions .kbd-row { justify-content: space-between; align-items: center; }
+  .kbd-act { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 6px; margin: 0 -6px; border-radius: 6px; cursor: pointer; font-size: var(--text-sm); color: var(--ink-2); }
+  .kbd-act:hover:not(:disabled) { background: var(--surface-2); }
+  .kbd-act:disabled { color: var(--ink-3); opacity: 0.7; cursor: default; }
+  .kbd-act.prom { color: var(--accent); }
+  .kbd-act.del { color: var(--color-error); margin: 0 -6px 0 0; }
+  .kbd-act.edit { color: var(--ink-3); font-size: var(--text-xs); margin-top: 4px; }
   .kbd-confirm { font-size: var(--text-sm); flex: 1; }
   .danger { background: var(--color-error); color: var(--color-background); border-color: transparent; }
   @media (max-width: 640px) { .kbd { width: 100%; border-left: none; } }

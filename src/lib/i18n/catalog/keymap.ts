@@ -34,6 +34,7 @@ export const messages = {
         ["y  p", "copiar / colar uma cópia"],
         ["arrastar nota → pasta", "move a nota para lá"],
         [".", "mostrar ocultos"],
+        ["s", "estilo da pasta: cor e ícone"],
         ["zp", "coluna de prévia"],
         ["R", "atualizar"],
       ],

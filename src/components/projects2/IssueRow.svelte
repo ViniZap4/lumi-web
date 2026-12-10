@@ -7,7 +7,9 @@
   import type { Rollup } from '../../lib/projects2/rows.ts';
   import type { ProjectNote, Row } from '../../lib/projects2/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
-  import { issueIconId, typeIcons } from '../../lib/icons.ts';
+  import { issueStyle } from '../../lib/kindstyle.ts';
+  import { isStrongTone, toneVar } from '../../lib/tones.ts';
+  import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { labelName, labelStyle } from '../../lib/projects2/labels.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -40,6 +42,10 @@
   const status = $derived(reg.status(row.status));
   const statusName = $derived(status?.name ?? row.status);
   const type = $derived(reg.type(row.type));
+  // Issue type colour (SPEC-CORES-TIPOS §5.3): the icon takes the type's
+  // tone; a `-strong` tone draws a filled chip. Titles and keys stay ink.
+  const ts = $derived(issueStyle(row.type, reg.types));
+  const filled = $derived(isStrongTone(ts.tone) && editorSettings.value.kindTones ? toneVar(ts.tone) : null);
   const flags = $derived([row.incomplete && t.row.incomplete, row.broken && t.row.broken, row.broken_parent && t.row.brokenParent, row.duplicate_key && t.row.dupKey].filter(Boolean) as string[]);
 </script>
 
@@ -53,7 +59,7 @@
   <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}{#each (row.labels ?? []).slice(0, 3) as l (l)}<span class="tag" style={labelStyle(reg, l)} data-testid="issue-tag">#{labelName(reg, l)}</span>{/each}{#if (row.labels?.length ?? 0) > 3}<span class="tag more">+{(row.labels?.length ?? 0) - 3}</span>{/if}</span>
   {#if flags.length}<span class="ir-flag" title={flags.join(' · ')} aria-label={flags.join(' · ')}>●</span>{/if}
   {#if rollup}<span class="ir-roll" title={fmt(t.tree.progress, { done: rollup.done, leaves: rollup.leaves })}><span class="bar" style="--p: {rollup.percent}%"></span><span class="pct">{rollup.percent}%</span></span>{/if}
-  <span class="ir-type" title={type?.name ?? row.type}><NoteIcon kind={issueIconId(row.type, typeIcons(reg))} size={12} tone={type?.tone ?? null} />{type?.name ?? row.type}</span>
+  <span class="ir-type" class:filled={!!filled} style={filled ? `--chip: ${filled}` : undefined} title={type?.name ?? row.type} data-type={row.type}><NoteIcon kind={ts.icon} size={12} tone={filled ? null : ts.tone} dash={!!ts.unregistered} />{type?.name ?? row.type}</span>
   <span class="ir-chips">{#each chips.slice(0, 2) as c (c)}<span class="chip">{c}</span>{/each}{#if chips.length > 2}<span class="chip more">+{chips.length - 2}</span>{/if}</span>
   <span class="ir-prio" data-p={row.priority}>{row.priority ?? ''}</span>
   <span class="ir-est">{row.est ?? ''}</span>
@@ -93,6 +99,7 @@
   .bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--accent); }
   .pct { font-variant-numeric: tabular-nums; }
   .ir-type { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .ir-type.filled { padding: 0 6px; border-radius: 8px; background: var(--chip); color: var(--color-background); font-weight: 600; }
   .ir-chips { display: inline-flex; gap: 4px; min-width: 0; }
   .chip { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
   .chip.more { color: var(--ink-3); }

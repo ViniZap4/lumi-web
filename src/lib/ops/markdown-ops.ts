@@ -28,6 +28,7 @@ import { currentMeta, findFrontmatter, validateMetaPatch, withMeta, type MetaPat
 import { nextOccurrenceLines } from './dates.ts';
 import { DEFAULT_STATUS_SET, parseCheckbox, statusDone, statusIsTask, statusView } from './status.ts';
 import { decodeStatusArgs, statusEdits, statusTarget } from './status-ops.ts';
+import { followArg, withTaskFollow } from './quadro-ops.ts';
 import { appendTokenFirstLine, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
 
 import type { Plan } from './plan.ts';
@@ -244,9 +245,10 @@ function taskResult(t: string, ctx: PlanCtx, lineIdx: number): Record<string, un
 }
 
 export function planTaskToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
-  const a = argsObj(raw, ['task', 'checked']);
+  const a = argsObj(raw, ['task', 'checked', 'follow']);
   const task = decodeLineAddr(a.task, 'task');
   const checked = argBoolPtr(a, 'checked');
+  const on = followArg(a);
   needMarkdown(ctx);
   const ls = scanMarkdown(text);
   const i = resolveLine(text, ls, task, isTask, ctx);
@@ -256,19 +258,20 @@ export function planTaskToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const want = checked ?? !statusDone(cur);
   let sym = cur.symbol;
   if (want !== statusDone(cur)) sym = want ? set.doneSymbol() : set.todoSymbol();
-  return planTaskStatusChange(text, ls, i, sym, undefined, ctx);
+  return withTaskFollow(text, ls, i, ctx, on, planTaskStatusChange(text, ls, i, sym, undefined, ctx));
 }
 
 /** task.setStatus {task, symbol? | cycle?, modifier?} (SPEC-PROJECTS §2.4). */
 export function planTaskSetStatus(text: string, raw: unknown, ctx: PlanCtx): Plan {
-  const a = argsObj(raw, ['task', 'symbol', 'cycle', 'modifier']);
+  const a = argsObj(raw, ['task', 'symbol', 'cycle', 'modifier', 'follow']);
   const task = decodeLineAddr(a.task, 'task');
   const sa = decodeStatusArgs(a);
+  const on = followArg(a);
   needMarkdown(ctx);
   const ls = scanMarkdown(text);
   const i = resolveLine(text, ls, task, isTask, ctx);
   const { sym, mod } = statusTarget(sa, ctx.statuses(), ls[i].status);
-  return planTaskStatusChange(text, ls, i, sym, mod, ctx);
+  return withTaskFollow(text, ls, i, ctx, on, planTaskStatusChange(text, ls, i, sym, mod, ctx));
 }
 
 /** Rewrites task i's status character (and modifier when mod is set),

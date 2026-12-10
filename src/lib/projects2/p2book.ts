@@ -20,16 +20,25 @@ export interface BookModel {
   types: IssueType[];
   /** The settings could not be read: `model` is the last one seen. */
   stale: boolean;
+  /** `issues.flow_policy` (SPEC-QUADRO-VIVO §2.1): free | confirm | block. */
+  flowPolicy: 'free' | 'confirm' | 'block';
+  /** `comments.heading` (§10.1). */
+  commentsHeading: string;
 }
 
 type Wire = BookSettings & {
   projects?: { model?: number; overview?: boolean; prefix?: string; folders?: { issues?: string; cycles?: string; releases?: string } };
-  issues?: { prefix?: string; labels?: IssueLabel[] };
+  issues?: { prefix?: string; labels?: IssueLabel[]; flow_policy?: string };
+  comments?: { heading?: string };
   issue_statuses?: IssueStatus[];
   issue_types?: IssueType[];
 };
 
 const KEY = 'lumi.p2.model:';
+
+function policyOf(v: unknown): 'free' | 'confirm' | 'block' {
+  return v === 'confirm' || v === 'block' ? v : 'free';
+}
 const cache = new Map<string, Promise<BookModel>>();
 
 function lastModel(vaultID: string): 1 | 2 {
@@ -54,7 +63,7 @@ export function modelOf(w: Wire | null, vaultID: string, stale = false): BookMod
       /* private mode */
     }
   }
-  return { model, overview: !!w?.projects?.overview, prefix: w?.issues?.prefix || w?.projects?.prefix || 'ISS', folders: [f?.issues || 'Issues', f?.cycles || 'Ciclos', f?.releases || 'Releases'], reg, statuses: reg.statuses, types: reg.types, stale };
+  return { model, overview: !!w?.projects?.overview, prefix: w?.issues?.prefix || w?.projects?.prefix || 'ISS', folders: [f?.issues || 'Issues', f?.cycles || 'Ciclos', f?.releases || 'Releases'], reg, statuses: reg.statuses, types: reg.types, stale, flowPolicy: policyOf(w?.issues?.flow_policy), commentsHeading: w?.comments?.heading || 'Comentários' };
 }
 
 /** The book's model, read once per vault (`fresh` re-reads). */

@@ -31,7 +31,7 @@
   import CanvasMini from './CanvasMini.svelte';
   import KanbanMini from './KanbanMini.svelte';
   import NoteIcon from './NoteIcon.svelte';
-  import { noteIconId } from '../lib/icons.ts';
+  import { kinds } from '../lib/kind-index.svelte.ts';
   import { previewKindFor } from '../lib/preview/structured-preview.ts';
   import type { NoteContent } from '../lib/types.ts';
 
@@ -206,6 +206,8 @@
       e.stopPropagation();
     }
   }
+  // The header's kind icon and tone (SPEC-CORES-TIPOS §6).
+  const headKind = $derived(kinds.noteStyle(vaultID || notes.vaultID, note, content?.frontmatter));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -228,7 +230,7 @@
     <header class="hc-head">
       <div class="hc-id">
         <div class="hc-title-row">
-          <span class="hc-icon"><NoteIcon kind={noteIconId({ path: note?.path, kind: note?.kind, frontmatter: content?.frontmatter })} size={12} /></span>
+          <span class="hc-icon"><NoteIcon kind={headKind.icon} tone={headKind.tone} dash={!!headKind.unregistered} size={12} /></span>
           <span class="hc-title">{title}</span>
         </div>
         {#if crumbs.length || sub}

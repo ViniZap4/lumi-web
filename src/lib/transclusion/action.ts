@@ -6,6 +6,7 @@
 import type { TranscludeHost, TNote } from './transclude.ts';
 import { hydrateAttachments } from '../attachments/ref.ts';
 import { hydrateFavicons } from '../favicons.ts';
+import { decorateHostLinks } from '../link-kind.ts';
 
 export interface TranscludeArg {
   host: TranscludeHost | undefined;
@@ -23,10 +24,12 @@ function run(node: HTMLElement, a: TranscludeArg): void {
     if (node.isConnected) hydrateFavicons(node);
   });
   if (!host) return;
+  // Internal link kind icons (SPEC-CORES-TIPOS §8): Kanban cards, canvas nodes.
+  if (node.querySelector('a[href]')) decorateHostLinks(node, host, a.self);
   queueMicrotask(() => {
     if (!node.isConnected || !node.querySelector('.md-embed-note[data-wiki]')) return;
     mod ??= import('./transclude.ts');
-    void mod.then((m) => m.transclude(node, host, a.self, { enhance: (el) => void import('../rendered-enhance.ts').then((r) => r.enhanceRendered(el, { canToggle: false })) }));
+    void mod.then((m) => m.transclude(node, host, a.self, { enhance: (el) => void import('../rendered-enhance.ts').then((r) => r.enhanceRendered(el, { canToggle: false })) })).then(() => decorateHostLinks(node, host, a.self));
   });
 }
 

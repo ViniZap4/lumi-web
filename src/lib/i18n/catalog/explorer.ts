@@ -82,6 +82,8 @@ export const messages = {
     removedFolder: 'pasta vazia {name}/ removida',
     folderNotEmpty: 'apague as notas de dentro para remover uma pasta',
     yankNotesOnly: 'y funciona em notas',
+    styleFoldersOnly: 'Estilo só vale para pastas',
+    styleRootless: 'A raiz do livro não tem estilo',
     yanked: '{name} copiada — p para colar uma cópia',
     nothingYanked: 'nada copiado — y numa nota primeiro',
     pasted: 'cópia de {name} colada',

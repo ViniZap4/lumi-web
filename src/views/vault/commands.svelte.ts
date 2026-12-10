@@ -503,6 +503,10 @@ export class CommandController {
       case 'paste':
         ex.open({ initial: 'paste' });
         return;
+      // Palette "Estilo da pasta…": the open note's folder (SPEC-CORES-TIPOS §7.5).
+      case 'folderStyle':
+        ex.open({ initial: 'folderStyle' });
+        return;
       case 'refresh':
         void notes.refresh();
         ws.flash(tS.toast.refreshing);

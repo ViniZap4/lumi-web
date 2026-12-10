@@ -61,6 +61,13 @@ describe('ShellKeymap', () => {
     ]);
   });
 
+  it('s on an explorer row is folder.style (SPEC-KEYMAP, SPEC-CORES-TIPOS §7.5); free elsewhere', () => {
+    const { feed } = keymap();
+    expect(feed('s')).toEqual({ kind: 'folderStyle' });
+    expect(feed('s', 'reader')).toBeNull();
+    expect(feed('s', 'list')).toBeNull();
+  });
+
   it('reader keys: d/u half page, ⌃f/b page, f hints, q closes, r renames, a creates (in the explorer)', () => {
     const { feed } = keymap();
     expect(feed('d', 'reader')).toEqual({ kind: 'halfPage', dir: 1 });

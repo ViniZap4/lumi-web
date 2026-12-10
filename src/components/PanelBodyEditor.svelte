@@ -19,7 +19,7 @@
   import ta from '../lib/i18n/catalog/navapp.ts';
   import type { BodyEditorProps } from '../lib/note-views.ts';
 
-  const { vaultID, noteID, body, readOnly, onlink }: BodyEditorProps = $props();
+  const { vaultID, noteID, body, readOnly, onlink, reading, onleave, onediting }: BodyEditorProps = $props();
 
   const ORIGIN = 'lumi:panel-body';
   let session = $state.raw<EditorSession | null>(null);
@@ -52,6 +52,7 @@
     off = () => got.ytext.unobserve(h);
     value = got.ytext.toString().slice(bodyStart(got.ytext.toString()));
     editing = true;
+    onediting?.(true);
     await tick();
     area?.focus();
     area?.setSelectionRange(value.length, value.length);
@@ -97,6 +98,8 @@
     editorPool.release(s, { defer: true });
     const root = area?.closest<HTMLElement>('[data-testid="issue2-view"]');
     area = null;
+    onediting?.(false);
+    onleave?.();
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
 
@@ -149,6 +152,9 @@
     ></textarea>
     <p class="pbe-hint" role="status">{session?.editable ? ta.body.hint : ta.body.connecting}</p>
   </div>
+{:else if reading}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="pbe-read" ondblclick={(e) => { if (!readOnly && !(e.target as HTMLElement).closest('a, input, button, .md-task')) void start(); }} data-testid="panel-body">{@render reading()}</div>
 {:else}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="ip-body rendered lumi-prose pbe-view" class:calm={motionAllowed()} onclick={bodyClick} title={readOnly ? undefined : ta.body.edit} data-testid="panel-body">

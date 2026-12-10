@@ -197,3 +197,56 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
 export function moveUnsupported(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === 'unknown_op' || e.body?.error === 'unknown_op');
 }
+
+// ---- links.convert {part: frontmatter} (SPEC-PROJECTS-V2 §3.4, Option A) ---------
+
+/** One planned rewrite of a frontmatter reference. */
+export interface RefChange {
+  note: string;
+  key: string;
+  from: string;
+  to: string;
+}
+
+export interface RefSkip {
+  note: string;
+  key: string;
+  line?: number;
+  text: string;
+  reason: string;
+}
+
+export interface RefConvertResult {
+  converted: number;
+  notes_changed: number;
+  skipped: RefSkip[];
+  changes?: RefChange[];
+}
+
+export interface RefConvertPlan {
+  result: RefConvertResult;
+  changes: RefChange[];
+  /** Runs it: one changeset (revertable). */
+  apply(): Promise<{ changesetID?: string; result: RefConvertResult }>;
+}
+
+/**
+ * The book's one-shot reference migration: a dry run lists every
+ * `{note, key, from, to}` and the skipped values; `apply` writes them as
+ * one changeset through the executor (bound books; the server owns the
+ * whole-book index). A re-run plans nothing.
+ */
+export async function planConvertRefs(vaultID: string): Promise<RefConvertPlan> {
+  const args = { scope: 'book' as const, part: 'frontmatter' as const, to: 'markdown' as const };
+  const dry = await runOps(vaultID, [{ op: 'links.convert', args: { ...args, dry_run: true } }], { dryRun: true });
+  const result = firstResult(dry).result as RefConvertResult;
+  const changes = result.changes ?? [];
+  return {
+    result,
+    changes,
+    apply: async () => {
+      const r = await runOps(vaultID, [{ op: 'links.convert', args }]);
+      return { changesetID: r.changeset_id, result: firstResult(r).result as RefConvertResult };
+    },
+  };
+}

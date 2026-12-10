@@ -27,6 +27,12 @@ export default {
     search: 'search',
     keys: 'shortcuts',
   },
+  conversations: {
+    title: 'Conversations',
+    mention: 'mention',
+    mine: 'yours',
+    unread: 'new',
+  },
   books: {
     list: 'Books',
     recents: 'Recent notes',

@@ -26,6 +26,7 @@ export const messages = {
     newNoteHere: "Nova nota aqui…",
     renameMove: "Renomear / mover…",
     removeEmptyFolder: "Remover pasta vazia",
+    folderStyle: "Estilo…",
     delete: "Apagar…",
     open: "Abrir",
     openRight: "Abrir à direita",

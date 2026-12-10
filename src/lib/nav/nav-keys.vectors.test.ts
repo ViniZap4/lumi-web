@@ -7,7 +7,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { jumps?: boolean; panel?: boolean; tab?: string };
+  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'comment'; composer?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; notice?: string };
   clients?: string[];
   change?: string;
@@ -31,6 +31,8 @@ function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
   const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Space>': ' ', '<Tab>': 'Tab', '<A-Left>': 'ArrowLeft', '<A-Right>': 'ArrowRight' };
   if (k === '<A-Left>' || k === '<A-Right>') return { ...base, key: named[k], altKey: true };
+  if (k === '<D-CR>') return { ...base, key: 'Enter', metaKey: true };
+  if (k === '<C-CR>') return { ...base, key: 'Enter', ctrlKey: true };
   if (named[k]) return { ...base, key: named[k] };
   let m = /^<C-S-(.)>$/.exec(k);
   if (m) return { ...base, key: m[1].toUpperCase(), ctrlKey: true, shiftKey: true };

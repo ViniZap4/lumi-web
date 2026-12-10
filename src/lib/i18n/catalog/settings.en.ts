@@ -167,6 +167,8 @@ export default {
     title: 'Appearance',
     theme: { title: 'Theme', desc: 'Auto follows the system light/dark setting.' },
     modes: { auto: 'auto', dark: 'dark', light: 'light' },
+    kindTones: { title: 'Colours by kind', desc: 'Note, issue and folder icons in the colour of their kind.' },
+    linkKindIcons: { title: 'Icons on internal links', desc: 'Shows the kind of the target before the link.' },
     darkTheme: 'Dark theme',
     lightTheme: 'Light theme',
     legend: {

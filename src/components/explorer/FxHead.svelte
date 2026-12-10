@@ -3,9 +3,13 @@
   // folders; Livros opens the book switcher), a pending key, and close.
   // On a sheet, an up button.
   import LvIcon from './LvIcon.svelte';
+  import NoteIcon from '../NoteIcon.svelte';
+  import { kinds } from '../../lib/kind-index.svelte.ts';
   import t from '../../lib/i18n/catalog/explorer.ts';
 
   interface Props {
+    /** The book (folder styles, SPEC-CORES-TIPOS §7.5). */
+    vaultID?: string | null;
     sheet: boolean;
     crumbs: Array<{ name: string; path: string }>;
     dir: string;
@@ -17,7 +21,12 @@
     oncrumb: (path: string) => void;
     onclose: () => void;
   }
-  const { sheet, crumbs, dir, bookName, pending, onup, onshelf, oncrumb, onclose }: Props = $props();
+  const { vaultID = null, sheet, crumbs, dir, bookName, pending, onup, onshelf, oncrumb, onclose }: Props = $props();
+  // A folder crumb with a style shows its toned icon; the rest keep the plain glyph.
+  const styleOf = (path: string) => {
+    const s = kinds.styleOf(vaultID, path, true);
+    return s.icon !== 'folder' || s.tone !== 'muted' ? s : null;
+  };
 </script>
 
 <header class="fx-head">
@@ -30,7 +39,7 @@
     <button type="button" class="fx-crumb" data-level="shelf" onclick={onshelf} title={t.head.shelfTitle}><LvIcon kind="shelf" />{t.head.shelf}</button>
     {#each crumbs as c, i (c.path)}
       <span class="fx-sep" aria-hidden="true">›</span>
-      <button type="button" class="fx-crumb" data-level={i === 0 ? 'book' : 'folder'} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => oncrumb(c.path)}><LvIcon kind={i === 0 ? 'book' : 'folder'} />{i === 0 ? bookName : c.name}</button>
+      <button type="button" class="fx-crumb" data-level={i === 0 ? 'book' : 'folder'} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => oncrumb(c.path)}>{#if i > 0 && styleOf(c.path)}{@const fs = styleOf(c.path)!}<span class="fx-crumb-ic" data-styled="true"><NoteIcon kind={fs.icon} tone={fs.tone} size={12} /></span>{:else}<LvIcon kind={i === 0 ? 'book' : 'folder'} />{/if}{i === 0 ? bookName : c.name}</button>
     {/each}
   </nav>
   {#if pending}<span class="fx-pending mono">{pending}</span>{/if}
@@ -65,4 +74,5 @@
   .fx-crumb :global(.lv-ic) { color: var(--ink-4); }
   .fx-crumb[data-level='shelf'] :global(.lv-ic), .fx-crumb[data-level='book'] :global(.lv-ic) { color: var(--accent); }
   .fx-crumb[data-level='folder'] :global(.lv-ic) { color: var(--color-secondary); }
+  .fx-crumb-ic { display: inline-flex; }
 </style>

@@ -22,7 +22,7 @@
   import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
-  import { cardView, chipIcon, dayDiff, todayISO, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
+  import { cardView, chipIcon, dayDiff, todayISO, withRest, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';
   import DateIcon from '../DateIcon.svelte';
   import tk from '../../lib/i18n/catalog/kanban.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
@@ -38,6 +38,7 @@
   import { withIssueTokens, issueKey, nonIssueCards } from '../../lib/projects/board-issues.ts';
   import type { Issue } from '../../lib/projects/api.ts';
   import type { ProjectBoardModel } from '../../lib/projects/board-project.svelte.ts';
+  import type * as FlowView from '../../lib/kanban/flow-view.ts';
 
   interface Props {
     doc: LiveText;
@@ -74,8 +75,16 @@
      *  done-ness and status gestures (a cross-book pane's book, SPEC-PARTE2
      *  §3.1). Absent: the open book's registry. */
     vaultID?: string | null;
+    /** The board's flow (frontmatter `lumi-flow`, SPEC-QUADRO-VIVO §2.2):
+     *  stacked steps and branch/return arrows. Invalid: plain columns + chip. */
+    flow?: unknown;
+    /** The board note's path, its book's notes and the link it would write
+     *  to a note: a card's supporting notes (issue-model §3.5). */
+    boardPath?: string;
+    bookNotes?: readonly import('../../lib/types.ts').NoteSummary[] | null;
+    linkFor?: (id: string) => string | null;
   }
-  let { doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject, vaultID = null }: Props = $props();
+  let { flow = null, doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject, vaultID = null, boardPath = '', bookNotes = null, linkFor }: Props = $props();
 
   // ---- the book's task statuses ---------------------------------------------
   /** The registry of the board's book (undefined: the open book's, read
@@ -359,6 +368,39 @@
     focusAfter(vm.card.lane, vm.card.index);
   }
 
+  /** E16 (§12): `x` / `gt` advance the card's next task; no tasks: toggle.
+   *  `X` (§9.2) cancels it. The task logic is a lazy chunk. */
+  async function cardTask(vm: CardVM, how: 'advance' | 'cancel'): Promise<void> {
+    const m = await import('../../lib/kanban/card-tasks.ts');
+    const rest = m.cardTaskRest(vm.view.rest, how, statusSet, statusList ?? []);
+    if (rest == null) return how === 'advance' ? toggle(vm) : flash(tk.board.noTask);
+    editRest(vm, rest);
+  }
+  function editRest(vm: CardVM, rest: string): void {
+    exec((b) => {
+      const c = findByKey(b, vm.key);
+      return c ? { type: 'editCard', lane: c.lane, card: c.index, text: withRest(c.text, rest) } : null;
+    }, true);
+    focusAfter(vm.card.lane, vm.card.index);
+  }
+  // `m` (Reading) / `m m` (Edit): the flow-aware "mover para" picker (§4.3).
+  // `m` (Reading) / `m m` (Edit): the flow-aware "mover para" picker (§4.3), lazy.
+  let Picker = $state<typeof import('./BoardPicker.svelte').default | null>(null);
+  let pickFor = $state<{ key: string; lane: number } | null>(null);
+  async function openPick(vm: CardVM): Promise<void> {
+    Picker ??= (await import('./BoardPicker.svelte')).default;
+    pickFor = { key: vm.key, lane: vm.card.lane };
+  }
+  function picked(to: number): void {
+    const p = pickFor;
+    pickFor = null;
+    root?.focus({ preventScroll: true });
+    const ci = p ? (lanesVM[p.lane]?.cards.findIndex((c) => c.key === p.key) ?? -1) : -1;
+    if (!p || to < 0 || ci < 0) return;
+    cursor = { lane: p.lane, card: ci };
+    moveCurrent(to, 0);
+  }
+
   // ---- task statuses on cards (SPEC-PROJECTS §2.3) --------------------------
   /** A card whose marker is not a plain `[ ]` / `[x]` shows its status
    *  (even with the plain checkbox hidden). */
@@ -510,12 +552,12 @@
     if (detail && !detailCard) detail = null;
   });
   type CardOp = (build: (c: KanbanCard) => KanbanOp) => void;
-  function cardOp(anchor: () => number | null, key: string, build: (c: KanbanCard) => KanbanOp): void {
+  function cardOp(anchor: () => number | null, key: string, build: (c: KanbanCard) => KanbanOp, gesture = false): void {
     const at = anchor();
     exec((b) => {
       const c = b.lanes.flatMap((l) => l.cards).find((x) => x.start === at) ?? findByKey(b, key);
       return c ? build(c) : null;
-    });
+    }, gesture);
   }
   const detailOp: CardOp = (build) => {
     const d = detail;
@@ -553,7 +595,9 @@
     if (!vm || vm.issue) return null;
     const key = vm.key;
     const anchor = doc.anchor(vm.card.start);
-    const op: CardOp = (build) => cardOp(anchor, key, build);
+    // The panel is its own editing surface (like the issue panel): its
+    // explicit edits are gestures, allowed while the board reads.
+    const op: CardOp = (build) => cardOp(anchor, key, build, true);
     const handlers = handlersFor(op, () => panel.close());
     return {
       vault: vaultID ?? '',
@@ -571,7 +615,7 @@
             checked: c.card.checked,
             showCheck: showChecks,
             lane: c.lane.title,
-            editable,
+            editable: movable,
             today,
             focus: null,
             embedded: true,
@@ -580,6 +624,10 @@
             onpromote: onpromote ? () => void promoteCard(c.card) : undefined,
             onclose: () => panel.close(),
             onlink,
+            vaultID,
+            boardPath,
+            bookNotes,
+            linkFor,
           };
         },
       },
@@ -606,6 +654,26 @@
     panel.source = null;
     panel.close();
   });
+  // The board makes room for the panel (LUMI-250, SPEC-QUADRO-VIVO §11): its
+  // viewport insets by the panel's width instead of being covered, and the
+  // focused card scrolls into view (`nearest`).
+  let inset = $state(0);
+  $effect(() => {
+    const open = panel.open && !!panel.item?.card && panel.source === panelSource;
+    void panel.shownWidth;
+    void panel.dock;
+    untrack(() => {
+      if (!open) return void (inset = 0);
+      void tick().then(() => {
+        const pr = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
+        const me = scroller?.getBoundingClientRect();
+        if (!pr || !me || pr.width > me.width * 0.9) return void (inset = 0);
+        inset = panel.dock === 'left' ? Math.max(0, pr.right - me.left + 24) : Math.max(0, me.right - pr.left + 24);
+        setTimeout(() => root?.querySelector<HTMLElement>('.kb-card.focused')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }), 60);
+      });
+    });
+  });
+
   // A card deleted or moved away from under the panel closes it.
   $effect(() => {
     const pi = panel.item;
@@ -965,6 +1033,25 @@
       }
       return;
     }
+    // Flow boards: j/k walk a step's stacked lanes, J/K cross past the edge (§12).
+    if (flowOn && fv && flowState && 'place' in flowState && !keys.pending && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const x = fv.crossStack(flowState, board.lanes, cur, e, (i) => lanesVM[i]?.cards.length ?? 0);
+      if (x && (!x.move || (cur.card >= 0 && movable))) {
+        e.preventDefault();
+        if (x.move) moveCurrent(x.lane, x.index);
+        else setCursor({ lane: x.lane, card: x.index });
+        return;
+      }
+    }
+    // Board Reading: `m` picks a lane (BR), `u` / `X` / `x` write (E8 amended).
+    if (reading && e.key === 'm' && !keys.pending && !e.metaKey && !e.ctrlKey && cur.card >= 0) {
+      const vm0 = lanesVM[cur.lane]?.cards[cur.card];
+      if (vm0 && movable) {
+        e.preventDefault();
+        void openPick(vm0);
+        return;
+      }
+    }
     const had = keys.pending;
     const a = keys.feed(e, cur, shape);
     pending = keys.pending;
@@ -974,16 +1061,20 @@
     }
     // Reading: navigation, card moves (H/L/J, Shift+arrows) and x / gt
     // toggles; K stays the hover card there, the rest reaches the shell.
-    if (reading && e.key === 'K') return;
-    if (reading && a.kind !== 'cursor' && a.kind !== 'filter' && a.kind !== 'escape' && a.kind !== 'moveCard' && a.kind !== 'toggle') return;
+    // E17: K moves the focused card up when it can, else it is the hover card.
+    if (reading && e.key === 'K' && (cur.card < 0 || !movable)) return;
+    if (reading && !['cursor', 'filter', 'escape', 'moveCard', 'toggle', 'advance', 'cancel', 'pick', 'undo', 'redo'].includes(a.kind)) return;
     const vm = lanesVM[cur.lane]?.cards[cur.card];
     switch (a.kind) {
       case 'cursor':
         setCursor(a.cursor);
         break;
-      case 'moveCard':
+      case 'moveCard': {
+        const fk = e.key === 'H' || (e.shiftKey && e.key === 'ArrowLeft') ? 'H' : e.key === 'L' || (e.shiftKey && e.key === 'ArrowRight') ? 'L' : null;
+        if (flowOn && fk && a.toLane !== cur.lane && movable && flowMove(fk)) break;
         moveCurrent(a.toLane, a.toIndex);
         break;
+      }
       case 'newCard':
         startNew(a.lane, a.index);
         break;
@@ -1009,6 +1100,18 @@
         if (vm && movable) toggle(vm);
         else if (!movable) flash(lockedMsg);
         break;
+      case 'advance':
+        if (vm && movable) void cardTask(vm, 'advance');
+        else if (!movable) flash(lockedMsg);
+        break;
+      case 'cancel':
+        if (vm && movable) void cardTask(vm, 'cancel');
+        else if (!movable) flash(lockedMsg);
+        break;
+      case 'pick':
+        if (vm && movable) void openPick(vm);
+        else if (!movable) flash(lockedMsg);
+        break;
       case 'delete':
         if (vm && editable) confirmKey = vm.key;
         else if (!editable) flash(lockedMsg);
@@ -1024,11 +1127,11 @@
         moveLane(cur.lane, a.toIndex);
         break;
       case 'undo':
-        if (editable) undo();
+        if (editable || movable) undo();
         else flash(lockedMsg);
         break;
       case 'redo':
-        if (editable) redo();
+        if (editable || movable) redo();
         else flash(lockedMsg);
         break;
       case 'escape':
@@ -1598,6 +1701,26 @@
   const sameItems = (a: Item[], b: Item[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   const PH_ITEM: Item = { key: PH, placeholder: true };
   const NEW_ITEM: Item = { key: NEW, draft: true };
+  // ---- the board's flow (SPEC-QUADRO-VIVO §2.2), a lazy chunk -----------------
+  let fv = $state<typeof FlowView | null>(null);
+  $effect(() => {
+    if (flow != null && !fv) void import('../../lib/kanban/flow-view.ts').then((m) => (fv = m));
+  });
+  const flowState = $derived(flow != null && fv ? fv.flowLayout(flow, board.lanes) : null);
+  const flowOn = $derived(!!flowState && 'place' in flowState && !calendarOn);
+  const flowPlace = (title: string): string | undefined => (flowState && 'place' in flowState && !drag ? flowState.place.get(title) : undefined);
+  const flowColor = (title: string): string => (fv && flowState && 'place' in flowState ? fv.laneColor(flowState, title, !!board.lanes.find((l) => l.title === title)?.complete) : 'var(--ink-3)');
+  let lanesEl = $state<HTMLElement | null>(null);
+  /** H / L on a flow board follow the transitions (§4.1); the policy warns,
+   *  asks (press again within 2.5 s) or refuses. */
+  function flowMove(key: 'H' | 'L'): boolean {
+    if (!fv || !flowState || !('place' in flowState)) return false;
+    const r = fv.flowKey(flowState, board.lanes, cur.lane, key);
+    if (r.to >= 0) moveCurrent(r.to, 0);
+    if (r.msg) flash(r.msg);
+    return r.handled;
+  }
+
   const displayLanes = $derived.by(() => {
     const d = drag;
     const at = dropAt;
@@ -1685,6 +1808,7 @@
       {#if status}<span class="kb-status" data-testid="kanban-status">{status}</span>{/if}
       {#if pending}<span class="kb-pending" aria-live="polite">{pending}</span>{/if}
       {#if notice}<span class="kb-notice" role="status">{notice}</span>{/if}
+      {#if fv && flowState && 'warn' in flowState}<span class="kb-flow-warn" title={flowState.warn} data-testid="kanban-flow-invalid">{fv.invalidLabel()}</span>{/if}
     </div>
     <div class="kb-actions">
       {#if filterOpen || filter}
@@ -1745,8 +1869,9 @@
       {/if}
     </div>
   {/if}
-  <div class="kb-scroll" bind:this={scroller} hidden={calendarOn}>
-    <div class="kb-lanes">
+  <div class="kb-scroll" class:inset-left={panel.dock === 'left'} bind:this={scroller} hidden={calendarOn} style="--kb-inset: {inset}px">
+    <div class="kb-lanes" class:flow={flowOn} bind:this={lanesEl} style={flowOn && flowState && 'rows' in flowState ? `--kb-flow-rows: ${flowState.rows}` : undefined}>
+      {#if fv && flowOn && flowState && 'arrows' in flowState}<fv.NoteFlowArrows host={lanesEl} arrows={flowState.arrows} colorOf={flowColor} hot={board.lanes[cur.lane]?.title ?? null} rev={text} />{/if}
       {#each displayLanes as l (l.key)}
         {@const laneIdx = l.lane.index}
         {@const limit = l.placeholder ? null : wipOf(l.lane)}
@@ -1760,6 +1885,8 @@
           data-lane-index={l.placeholder ? undefined : laneIdx}
           data-placeholder={l.placeholder ? '1' : undefined}
           data-lane-key={l.key}
+          data-flow-lane={flowOn && !l.placeholder ? l.lane.title : undefined}
+          style={flowOn && !l.placeholder ? flowPlace(l.lane.title) : undefined}
           aria-hidden={l.placeholder ? 'true' : undefined}
           aria-label={l.placeholder ? undefined : l.lane.title || tk.lane.untitledLabel}
           animate:slide={flipOpts()}
@@ -1875,6 +2002,10 @@
                       <div class="kb-card-main">
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                         <div class="kb-card-body lumi-prose compact md-body" data-morph="1" onclick={onBodyClick} use:transcludeIn={{ host: txHost, self: txSelf, key: `${txHost?.version ?? 0}\u0000${vm.html}` }}>{@html vm.html}</div>
+                        {#if fv && flowOn}
+                          {@const pg = fv.cardProgress(vm.view.rest, (sym) => statusSet.of(sym).type)}
+                          {#if pg}<fv.TaskProgressBar {...pg} />{/if}
+                        {/if}
                         {#if vm.view.chips.length || vm.issue}
                           <div class="kb-chips" data-testid="kanban-chips">
                             {#if vm.issue}
@@ -1956,10 +2087,18 @@
         onpromote={onpromote ? promote : undefined}
         onclose={closeDetail}
         {onlink}
+        {vaultID}
+        {boardPath}
+        {bookNotes}
+        {linkFor}
       />
     {/key}
   {/if}
 </div>
+
+{#if pickFor && Picker}
+  <Picker {root} lanes={board.lanes} from={pickFor.lane} cardKey={pickFor.key} {fv} layout={flowState && 'place' in flowState ? flowState : null} onpick={picked} />
+{/if}
 
 <style>
   .kb {
@@ -2016,8 +2155,11 @@
   }
   .kb-filter:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
 
-  .kb-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-  .kb-lanes { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px 20px; min-height: 100%; box-sizing: border-box; width: max-content; min-width: 100%; }
+  .kb-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-inline: 12px calc(12px + var(--kb-inset, 0px)); }
+  .kb-scroll.inset-left { scroll-padding-inline: calc(12px + var(--kb-inset, 0px)) 12px; }
+  .kb-lanes { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px calc(12px + var(--kb-inset, 0px)) 20px 12px; min-height: 100%; box-sizing: border-box; width: max-content; min-width: 100%; transition: padding 420ms var(--spring-glide, ease); }
+  .kb-scroll.inset-left .kb-lanes { padding-left: calc(12px + var(--kb-inset, 0px)); padding-right: 12px; }
+  :global([data-motion='reduce']) .kb-lanes { transition: none; }
 
   .kb-lane {
     flex: 1 1 var(--kb-lane-w);

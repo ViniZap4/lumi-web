@@ -48,6 +48,32 @@ export class LinkIndex {
     return r.item ? { path: r.item.path, ambiguous: r.candidates.length > 1 } : null;
   }
 
+  /** A book-relative path value, EXACTLY (SPEC-PROJECTS-V2 §3.4): a
+   *  missing `.md` is added, a leading `/` or `./` dropped, NFC compared;
+   *  then case-insensitively when that is unique (ambiguous otherwise). */
+  resolvePath(raw: string): { path: string; ambiguous: boolean } | null {
+    let t = trimSpace(raw);
+    if (t.startsWith('./')) t = t.slice(2);
+    t = t.replace(/^\/+/, '');
+    if (t === '') return null;
+    if (!t.toLowerCase().endsWith('.md')) t += '.md';
+    const k = joinPath('', t).normalize('NFC');
+    const p = this.byKey.get(k);
+    if (p !== undefined) return { path: p, ambiguous: false };
+    const lw = k.toLowerCase();
+    let hit = '';
+    let n = 0;
+    for (const it of this.items) {
+      if (joinPath('', it.path).normalize('NFC').toLowerCase() === lw && it.path !== hit) {
+        hit = it.path;
+        n++;
+      }
+    }
+    if (n === 0) return null;
+    if (n === 1) return { path: hit, ambiguous: false };
+    return { path: '', ambiguous: true };
+  }
+
   /** A markdown destination, exact (note folder; `/` = book root). */
   resolveMarkdown(from: string, dest: string): string | null {
     let t = trimSpace(dest);

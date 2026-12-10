@@ -9,6 +9,7 @@
 //
 // Read-only: nothing here writes to any note.
 
+import type { NoteSummary } from '../types.ts';
 import { renderBlocks, blocksToHTML, escapeHTML, wikiRaw } from '../markdown.ts';
 import { fragment } from './fragment.ts';
 import { TransclusionBudget, chainKey } from './expand.ts';
@@ -38,6 +39,8 @@ export interface TranscludeHost {
   copyLink?(note: TNote, heading: string, embed: boolean): Promise<string | null> | string | null;
   /** Notes a wikilink target matches at the winning tier (>1 = ambiguous). */
   candidates?(target: string, from: TNote | null): number;
+  /** The book links resolve in (internal link kind icons, SPEC-CORES-TIPOS §8). */
+  linkCtx?(from: TNote | null): { vaultID: string; notes: readonly NoteSummary[]; fromPath: string } | null;
 }
 
 export interface TranscludeOptions {

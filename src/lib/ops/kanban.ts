@@ -108,7 +108,7 @@ export function isKanbanText(text: string): boolean {
   return false;
 }
 
-function commonIndent(lines: string[]): string {
+export function commonIndent(lines: string[]): string {
   let ind: string | null = null;
   for (const l of lines) {
     if (reBlank.test(l)) continue;

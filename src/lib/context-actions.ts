@@ -49,6 +49,8 @@ export function menuFor(entry: Entry | null, c: MenuContext = {}): MenuItem[] {
       { id: 'open', label: tS.menu.openFolder, keys: '⏎', action: 'open' },
       { id: 'new', label: tS.menu.newNoteHere, keys: 'a', action: 'create', disabled: off, sep: true },
       { id: 'rename', label: tS.menu.renameMove, keys: 'r', action: 'rename', disabled: off && !entry.virtual },
+      // SPEC-CORES-TIPOS §7.5: right-click a folder → "Estilo…".
+      { id: 'style', label: tS.menu.folderStyle, keys: 's', action: 'folderStyle' },
       { id: 'paste', label: tS.menu.paste, keys: 'p', action: 'paste', disabled: off || !c.canPaste },
       { id: 'delete', label: entry.virtual ? tS.menu.removeEmptyFolder : tS.menu.delete, keys: 'd', action: 'delete', danger: true, sep: true, disabled: !entry.virtual },
     ];

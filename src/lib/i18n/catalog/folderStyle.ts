@@ -1,0 +1,65 @@
+// pt-BR source catalog: folder styles (SPEC-CORES-TIPOS §7): the `s`
+// picker in the explorer and the "Estilo das pastas" settings section.
+import { namespace } from '../core.svelte.ts';
+
+export const messages = {
+  title: 'Estilo de {name}/',
+  label: 'Estilo da pasta {name}',
+  tone: 'Cor',
+  icon: 'Ícone',
+  none: 'Padrão',
+  inherited: 'herda {tone} de {path}/',
+  inherit: 'Aplicar às subpastas',
+  clear: 'Limpar',
+  apply: 'Aplicar',
+  cancel: 'Cancelar',
+  denied: 'Só quem administra o livro muda o estilo das pastas',
+  saving: 'Salvando…',
+  saved: 'Estilo de {name}/ salvo',
+  cleared: 'Estilo de {name}/ removido',
+  saveError: 'Não foi possível salvar o estilo: {reason}',
+  keys: {
+    pick: 'escolher',
+    line: 'cor / ícone',
+    inherit: 'subpastas',
+    clear: 'limpar',
+    apply: 'aplicar',
+    back: 'voltar',
+  },
+  tones: {
+    ink: 'Texto',
+    muted: 'Neutro',
+    primary: 'Primária',
+    secondary: 'Secundária',
+    accent: 'Destaque',
+    success: 'Sucesso',
+    warning: 'Atenção',
+    danger: 'Perigo',
+    info: 'Informação',
+    strong: '{tone} forte',
+    palette: 'Paleta {n}',
+  },
+  icons: {
+    folder: 'Pasta',
+    'folder.star': 'Estrela',
+    'folder.archive': 'Arquivo',
+    'folder.inbox': 'Entrada',
+    'folder.people': 'Pessoas',
+    'folder.code': 'Código',
+    'folder.media': 'Mídia',
+    'folder.journal': 'Diário',
+  },
+  section: {
+    title: 'Estilo das pastas',
+    hint: 'Cor e ícone por pasta, guardados no livro: cada pessoa vê com o próprio tema. Para mudar, aperte s numa pasta do explorador.',
+    none: 'Nenhuma pasta com estilo.',
+    missing: 'pasta ausente',
+    onlyThis: 'só esta pasta',
+    withSub: 'e subpastas',
+    remove: 'Remover',
+    removeAria: 'Remover o estilo de {path}',
+    open: 'Abrir no explorador',
+  },
+};
+
+export default namespace('folderStyle', messages);

@@ -9,6 +9,7 @@ import * as api from './api.ts';
 import { isNetworkError } from './api.ts';
 import t from './i18n/catalog/sync.ts';
 import { errorMessage } from './error-message.ts';
+import { kinds } from './kind-index.svelte.ts';
 
 /** Offline hooks (lib/offline.svelte.ts). Injected so this store keeps
  *  no dependency on the books/accounts graph. */
@@ -129,6 +130,7 @@ class NotesStore {
     if (this.fresh || (this.list.length > 0 && !this.stale)) return;
     if (this.listError && !this.stale && this.listErrorStatus !== 0) return;
     this.list = c.list;
+    kinds.learnList(vaultID, c.list);
     this.stale = true;
     this.staleAt = c.at;
     if (this.listErrorStatus === 0) {
@@ -152,6 +154,8 @@ class NotesStore {
       if (seq !== this.listSeq || vaultID !== this.vaultID) return;
       const prevList = this.list;
       this.list = all;
+      // The CT3 `meta` (SPEC-CORES-TIPOS §3.1) feeds the kind index.
+      kinds.learnList(vaultID, all);
       if (this.selectedID && all.some((n) => n.id === this.selectedID)) void this.refreshContent(this.selectedID);
       rememberNoteCount(vaultID, all.length);
       this.fresh = true;
@@ -402,6 +406,7 @@ class NotesStore {
     const fresh = changed.filter((n) => !known.has(n.id) && !gone.has(n.id));
     if (fresh.length) list = [...fresh, ...list];
     this.list = list;
+    kinds.learnList(vaultID, changed);
     void this.offlineHooks?.saveNotesCache(vaultID, list).catch(() => {});
     if (this.selectedID && gone.has(this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
       this.contentSeq++;

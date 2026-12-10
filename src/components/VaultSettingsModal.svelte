@@ -26,15 +26,17 @@
   const FoldersTab = lazyComponent(() => import('./vault-settings/FoldersTab.svelte'));
   // Tarefas: the book's task statuses (SPEC-PROJECTS §2.1), lazy too.
   const TasksTab = lazyComponent(() => import('./vault-settings/TasksTab.svelte'));
+  // Projetos: "Converter referências em caminhos" (SPEC-PROJECTS-V2 §3.4), lazy.
+  const ProjectsTab = lazyComponent(() => import('./vault-settings/ProjectsTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
   import tb from '../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
 
-  type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks';
+  type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks' | 'projects';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks'];
+  const TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
   let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'people')));
 
   const s = new VaultSettingsController();
@@ -51,6 +53,7 @@
       case 'calendar': return L.calendar;
       case 'folders': return L.folders;
       case 'tasks': return L.tasks;
+      case 'projects': return L.projects;
     }
   };
 
@@ -70,7 +73,7 @@
 
   // ---- keyboard ---------------------------------------------------------
   // Esc / q (outside text fields) closes the topmost layer (a confirm,
-  // an inline form, then the modal). ←/→ or [ ] or 1–8 switch tabs;
+  // an inline form, then the modal). ←/→ or [ ] or 1–9 switch tabs;
   // j/k/gg/G walk the rows of the current tab, Enter/l enters a row
   // (focuses its first control); Tab cycles inside the dialog.
   let panelEl = $state<HTMLElement | null>(null);
@@ -107,7 +110,7 @@
       void selectTab(TABS[(i - 1 + TABS.length) % TABS.length]);
       return;
     }
-    if (/^[1-8]$/.test(e.key)) {
+    if (/^[1-9]$/.test(e.key)) {
       e.preventDefault();
       void selectTab(TABS[Number(e.key) - 1]);
       return;
@@ -191,6 +194,8 @@
       <FoldersTab.current {s} />
     {:else if tab === 'tasks' && TasksTab.current}
       <TasksTab.current {s} />
+    {:else if tab === 'projects' && ProjectsTab.current}
+      <ProjectsTab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

@@ -30,6 +30,8 @@ export interface Row {
   broken_parent?: boolean;
   duplicate_key?: boolean;
   incomplete?: boolean;
+  /** A frontmatter reference is still a `[[wikilink]]` (Option A offers to convert). */
+  legacyRefs?: true;
 }
 
 export interface ProjectNote {

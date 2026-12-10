@@ -29,6 +29,8 @@ const ALLOW: Record<string, readonly string[]> = {
   '/src/components/projects/VelocityChart.svelte': ['0.32em'],
   '/src/components/projects/ProjectHome.svelte': ['concluído'],
   '/src/components/projects/RoadmapView.svelte': ['concluído'],
+  // Quadro vivo: a flowResolve reason code, compared, never shown.
+  '/src/components/projects2/ProjectPaneView2.svelte': ['no_forward'],
 };
 
 const PT_CHARS = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;

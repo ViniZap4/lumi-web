@@ -642,7 +642,7 @@ const planRoadmapRead: MultiPlanner = (inp, raw, ctx) => {
 
 // ---- creates --------------------------------------------------------------------------
 
-export const reColor = /^(#[0-9a-fA-F]{6}|[1-6]|[a-z][a-z0-9-]{0,31})$/;
+export const reColor = /^(ink|muted)$|^(primary|secondary|accent|success|warning|danger|info)(-strong)?$|^[1-6]$/; // SPEC-CORES-TIPOS §2 tones
 
 /** A title fit for a file name (card.promote's rule). */
 function safeName(s: string): string {
@@ -657,14 +657,11 @@ function optDate(name: string, v: string): void {
   if (v !== '' && !isoDate(v)) throw errf(ErrInvalidArgs, `${name} must be YYYY-MM-DD`);
 }
 
-/** A link from note `from` to `target` in ctx.link_style. */
-function refLink(inp: Inp, ctx: PlanCtx, from: string, target: string): string {
-  const title = pmTitle(target, metaOfPath(inp, target, ctx));
-  if (ctx.linkStyle === LinkStyleWiki) {
-    const t = new LinkIndex(linkFiles(inp)).shortestWikiTarget(from, target);
-    if (t != null) return '[[' + t + ']]';
-  }
-  return markdownLink(from, target, title, '', false);
+/** A frontmatter reference (`epic`, `milestone`) from note `from` to
+ *  `target`: its book-relative path, whatever ctx.link_style
+ *  (SPEC-PROJECTS-V2 §3.4, owner decision 2026-12-08). */
+function refLink(_inp: Inp, _ctx: PlanCtx, _from: string, target: string): string {
+  return target;
 }
 
 function bodyWith(title: string, desc: string): string {
@@ -708,7 +705,7 @@ const planEpicCreate: MultiPlanner = (inp, raw, ctx) => {
   optDate('start', start);
   optDate('target', target);
   if (start !== '' && target !== '' && goCompare(target, start) < 0) throw errf(ErrInvalidArgs, 'target is before start');
-  if (color !== '' && !reColor.test(color)) throw errf(ErrInvalidArgs, 'color is #rrggbb, 1-6 or a theme token');
+  if (color !== '' && !reColor.test(color)) throw errf(ErrInvalidArgs, 'color is a tone name (SPEC-CORES-TIPOS §2) or 1 to 6');
   const np = cleanPath(pjoin(p, ProjectEpics, name), '.md');
   if (exists(inp, np)) throw errf(ErrConflict, `${np} exists`);
   const meta: Meta = { lumi: 'epic', title: oneLine(nameArg), status: 'aberto' };

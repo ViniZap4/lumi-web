@@ -25,11 +25,12 @@
 //   decorations for the viewport only.
 // Plain cursor moves within a line are free for both layers.
 
-import { EditorState, StateField, Facet, Range, type Extension, type Text, type ChangeSpec, type ChangeSet, type Transaction } from '@codemirror/state';
+import { EditorState, StateEffect, StateField, Facet, Range, type Extension, type Text, type ChangeSpec, type ChangeSet, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskStatusesCtx, withRenderTaskStatuses } from './markdown.ts';
+import { dueOf, isOverdue, localDay, onDayChange } from './overdue.ts';
 import { parseCheckbox, statusDone, type TaskStatus } from './ops/status.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { ambiguousTitle } from './link-ambiguous.ts';
@@ -41,6 +42,7 @@ import { liveGrids, tableGridUndo as gridUndo } from './table-hooks.ts';
 import { undoUnit } from './undo-unit.ts';
 import { isRemoteURL, remoteImageElement, loadRemoteImage } from './remote-images.ts';
 import { faviconHost, hydrateFavicons } from './favicons.ts';
+import type { IconId } from './icons.ts';
 import {
   dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
   type EmbedKind, type EmbedParams,
@@ -81,7 +83,28 @@ export function noteHref(raw: string): string | null {
 
 /** How many notes a wikilink target matches at the winning tier (links
  *  contract §1: >1 draws the quiet ambiguity underline). */
+/** The day Live Preview judges overdue dates by; the midnight rollover
+ *  bumps it and rebuilds the inline layer once (lib/overdue.ts). */
+let liveToday = localDay();
+const dayRolled = StateEffect.define<string>();
+/** Rebuilds the inline layer once (a lazy decoration source arrived, e.g.
+ *  the link-kind module behind `linkKindIcon`). */
+export const liveRefresh = StateEffect.define<null>();
+
 export const wikiCandidates = Facet.define<(target: string) => number>();
+
+/** The kind icon of an internal link (SPEC-CORES-TIPOS §8; null: none). */
+export interface LiveLinkKind {
+  icon: IconId;
+  tone: string;
+  label: string;
+  style: 'normal' | 'ambiguous' | 'unresolved';
+  dash?: true;
+  /** Draws the icon (the provider's lazy module; live-preview never
+   *  imports the kind tables itself). */
+  el: () => Element;
+}
+export const linkKindIcon = Facet.define<(raw: string, wiki: boolean) => LiveLinkKind | null>();
 
 /** In-app handler for note links (Ctrl/Cmd+click in Live Preview). */
 export const noteLinkHandler = Facet.define<(href: string, e?: MouseEvent, wiki?: boolean) => void>();
@@ -181,6 +204,8 @@ export type LPSpec =
   | { type: 'line'; pos: number; cls: string }
   /** A site icon before an external link (favicons.ts): a point widget. */
   | { type: 'fav'; pos: number; host: string }
+  /** The kind icon before an internal link (SPEC-CORES-TIPOS §8). */
+  | { type: 'kind'; pos: number; k: LiveLinkKind }
   | { type: 'widget'; from: number; to: number; widget: LPWidget; block?: boolean };
 
 const HEADING_RE = /^ATXHeading([1-6])$/;
@@ -270,6 +295,13 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
     const host = faviconHost(href);
     if (host) specs.push({ type: 'fav', pos, host });
   };
+  /** The kind icon before an internal link's text (off the cursor line). */
+  const kindFn = state.facet(linkKindIcon)[0] ?? null;
+  const kindAt = (pos: number, raw: string, wiki: boolean): LiveLinkKind | null => {
+    const k = kindFn ? kindFn(raw, wiki) : null;
+    if (k) specs.push({ type: 'kind', pos, k });
+    return k;
+  };
   const hideChildren = (node: SyntaxNode, name: string) => {
     for (let c = node.firstChild; c; c = c.nextSibling) {
       if (c.name === name) specs.push({ type: 'hide', from: c.from, to: c.to });
@@ -331,8 +363,10 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
               const labelFrom = bar >= 0 ? from + 2 + bar : from + 1;
               const labelTo = to - 1;
               const count = w.target ? (state.facet(wikiCandidates)[0]?.(w.target) ?? 1) : 1;
-              if (labelTo > labelFrom) specs.push({ type: 'mark', from: labelFrom, to: labelTo, cls: 'cm-lp-link cm-lp-note-link cm-lp-wikilink' + (count > 1 ? ' cm-lp-ambiguous' : ''), wiki: wikiRaw(w), ...(count > 1 ? { ambiguous: count } : {}) });
-              if (!revealed(from - 1, to + 1) && labelTo > labelFrom) {
+              const off = !revealed(from - 1, to + 1) && labelTo > labelFrom;
+              const k = off ? kindAt(labelFrom, wikiRaw(w), true) : null;
+              if (labelTo > labelFrom) specs.push({ type: 'mark', from: labelFrom, to: labelTo, cls: 'cm-lp-link cm-lp-note-link cm-lp-wikilink' + (count > 1 ? ' cm-lp-ambiguous' : '') + (k?.style === 'unresolved' ? ' cm-lp-unresolved' : ''), wiki: wikiRaw(w), ...(count > 1 ? { ambiguous: count } : {}) });
+              if (off) {
                 specs.push({ type: 'hide', from: from - 1, to: labelFrom });
                 specs.push({ type: 'hide', from: labelTo, to: to + 1 });
               }
@@ -348,8 +382,10 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
           if (marks.length >= 2 && marks[0].from === from && doc.sliceString(marks[0].from, marks[0].to) === '[') {
             const textFrom = marks[0].to;
             const textTo = marks[1].from;
-            if (textTo > textFrom) specs.push({ type: 'mark', from: textFrom, to: textTo, cls: note ? 'cm-lp-link cm-lp-note-link' : 'cm-lp-link', href, note });
-            if (!revealed(from, to) && url && textTo > textFrom) {
+            const off = !revealed(from, to) && !!url && textTo > textFrom;
+            const k = off && note ? kindAt(textFrom, note, false) : null;
+            if (textTo > textFrom) specs.push({ type: 'mark', from: textFrom, to: textTo, cls: (note ? 'cm-lp-link cm-lp-note-link' : 'cm-lp-link') + (k?.style === 'unresolved' ? ' cm-lp-unresolved' : ''), href, note });
+            if (off) {
               specs.push({ type: 'hide', from, to: textFrom });
               favAt(textFrom, href);
               specs.push({ type: 'hide', from: textTo, to });
@@ -435,6 +471,12 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
           if (box) {
             const st = renderTaskStatuses().of(box.symbol);
             const checked = statusDone(st);
+            // An open task's due date past today: warning + ⚠ (SPEC-QUADRO-VIVO §7).
+            if (st.type !== 'DONE' && st.type !== 'CANCELLED' && st.type !== 'NON_TASK') {
+              const line = doc.lineAt(box.to);
+              const due = dueOf(doc.sliceString(box.to, line.to));
+              if (due && isOverdue(due.date, liveToday)) specs.push({ type: 'mark', from: box.to + due.from, to: box.to + due.to, cls: 'cm-lp-due cm-lp-overdue' });
+            }
             if (checked) specs.push({ type: 'line', pos: doc.lineAt(from).from, cls: st.type === 'CANCELLED' ? 'cm-lp-task-done cm-lp-task-cancelled' : 'cm-lp-task-done' });
             if (!lineRevealed) {
               if (mark) specs.push({ type: 'hide', from: mark.from, to: box.from });
@@ -497,7 +539,7 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
   });
   if (!ranged) return specs;
   // Nodes that overlap the range can start or end outside it.
-  return specs.filter((sp) => (sp.type === 'line' || sp.type === 'fav' ? sp.pos >= rFrom && sp.pos <= rTo : sp.to >= rFrom && sp.from <= rTo));
+  return specs.filter((sp) => (sp.type === 'line' || sp.type === 'fav' || sp.type === 'kind' ? sp.pos >= rFrom && sp.pos <= rTo : sp.to >= rFrom && sp.from <= rTo));
 }
 
 /** Container nodes the block scan descends into (tables and fences
@@ -654,6 +696,20 @@ class FavWidget extends WidgetType {
     s.dataset.fav = this.host;
     s.setAttribute('aria-hidden', 'true');
     queueMicrotask(() => { if (s.isConnected) hydrateFavicons(s); });
+    return s;
+  }
+}
+
+/** The kind icon before an internal link off the cursor line
+ *  (SPEC-CORES-TIPOS §8): zero-width in the source, 14 px on screen. */
+class KindWidget extends WidgetType {
+  constructor(readonly k: LiveLinkKind) { super(); }
+  eq(o: KindWidget) { return o.k.icon === this.k.icon && o.k.tone === this.k.tone && o.k.label === this.k.label; }
+  toDOM(): HTMLElement {
+    const s = document.createElement('span');
+    s.className = 'cm-lp-kind';
+    s.setAttribute('aria-hidden', 'true');
+    s.appendChild(this.k.el());
     return s;
   }
 }
@@ -1006,6 +1062,9 @@ function specsToRanges(specs: LPSpec[], doc?: Text): Range<Decoration>[] {
       case 'fav':
         ranges.push(Decoration.widget({ widget: new FavWidget(s.host), side: 1 }).range(s.pos));
         break;
+      case 'kind':
+        ranges.push(Decoration.widget({ widget: new KindWidget(s.k), side: 1 }).range(s.pos));
+        break;
       case 'widget':
         if (doc && !s.block && doc.lineAt(s.from).to < s.to) break;
         ranges.push(Decoration.replace({ widget: widgetFor(s.widget), block: !!s.block }).range(s.from, s.to));
@@ -1331,7 +1390,13 @@ const inlineLayer = ViewPlugin.fromClass(
   class {
     layer: Layer;
     kind: LayerKind;
+    offDay: () => void;
     constructor(view: EditorView) {
+      liveToday = localDay();
+      this.offDay = onDayChange((d) => {
+        liveToday = d;
+        view.dispatch({ effects: dayRolled.of(d) });
+      });
       this.kind = inlineKind(view);
       const active = activeLines(view.state);
       this.layer = withLiveStatuses(view.state, () => freshLayer(this.kind, view.state, active, linesKey(active)));
@@ -1339,7 +1404,11 @@ const inlineLayer = ViewPlugin.fromClass(
     update(u: ViewUpdate) {
       // A new viewport rebuilds it whole (O(viewport)); edits inside the
       // same viewport only touch their lines.
-      this.layer = withLiveStatuses(u.state, () => stepLayer(this.kind, this.layer, u, u.viewportChanged));
+      const rolled = u.transactions.some((t) => t.effects.some((e) => e.is(dayRolled) || e.is(liveRefresh)));
+      this.layer = withLiveStatuses(u.state, () => stepLayer(this.kind, this.layer, u, u.viewportChanged || rolled));
+    }
+    destroy() {
+      this.offDay();
     }
     get decos() { return this.layer.decos; }
   },

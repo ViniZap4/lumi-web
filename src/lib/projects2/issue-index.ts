@@ -65,6 +65,7 @@ export function rowFromWire(w: IndexRowWire, reg: IssueRegistry, names: Readonly
   const labels = strs(m.labels);
   if (labels.length) r.labels = labels;
   if (!r.key) r.incomplete = true;
+  if (['projects', 'parent', 'cycle', 'release', 'epic', 'milestone'].some((k) => strs(m[k]).some((v) => v.includes('[[')))) r.legacyRefs = true;
   return r;
 }
 

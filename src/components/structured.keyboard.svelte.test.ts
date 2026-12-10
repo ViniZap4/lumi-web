@@ -78,7 +78,8 @@ describe('KanbanBoard keys', () => {
     await settle();
     expect(doc.read()).toMatch(/## Done\n\n- \[ \] alpha\n- \[x\] gamma/);
     key(root, 'x');
-    await settle();
+    // `x` loads the card-task helpers lazily (E16): wait for the write.
+    for (let i = 0; i < 120 && !/- \[x\] alpha/.test(doc.read()); i++) { await new Promise((r) => setTimeout(r, 25)); await settle(); }
     expect(doc.read()).toMatch(/- \[x\] alpha/);
     key(root, 'd');
     key(root, 'd');
@@ -332,8 +333,8 @@ describe('Reading | Edit modes', () => {
     key(root, 'j');
     await settle();
     expect(root.querySelector('.kb-card.focused')?.textContent).toContain('beta');
-    for (const k of ['a', 'o', 'O', 'A', 'd', 'd', 'y', 'r', '<', '>', 'u', 'Enter']) key(root, k);
-    key(root, 'r', { ctrlKey: true });
+    // `u` / Ctrl-r are undo / redo in board Reading (E8 amended, SPEC-QUADRO-VIVO §12).
+    for (const k of ['a', 'o', 'O', 'A', 'd', 'd', 'y', 'r', '<', '>', 'Enter']) key(root, k);
     dbl(root.querySelector('.kb-card')!);
     await settle();
     expect(calls).toHaveLength(0);
@@ -341,8 +342,8 @@ describe('Reading | Edit modes', () => {
     expect(doc.read()).toBe(BOARD);
     expect(root.querySelector('textarea')).toBeNull();
     expect(modes).toEqual([]);
-    // K stays the hover card in Reading (reaches the shell).
-    expect(key(root, 'K').defaultPrevented).toBe(false);
+    // E17: K on a focused, movable card moves it up (g h is the hover card).
+    expect(key(root, 'K').defaultPrevented).toBe(true);
   });
 
   it('board Reading: card moves and the checkbox are explicit gestures (owner 2026-12-02)', async () => {

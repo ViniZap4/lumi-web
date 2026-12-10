@@ -14,6 +14,9 @@ const COPY = [
   { lhs: '<F35>nt', rhs: ':lumirun new-from-template<CR>', key: 'nt' },
   { lhs: '<F35>it', rhs: ':lumirun insert-template<CR>', key: 'it' },
   { lhs: '<F35>tn', rhs: ':lumirun task-promote<CR>', key: 'tn' },
+  // Cancel / repeat (SPEC-QUADRO-VIVO §9.2, §9.3): `tc`, `tr`.
+  { lhs: '<F35>tc', rhs: ':lumirun task-cancel<CR>', key: 'tc' },
+  { lhs: '<F35>tr', rhs: ':lumirun task-recurrence<CR>', key: 'tr' },
   { lhs: '<F35>tt', rhs: ':lumirun task-toggle<CR>', key: 'tt' },
   // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
   { lhs: '<F35>[', rhs: ':lumirun nav-back<CR>', key: '[' },

@@ -185,6 +185,7 @@
       initialQuery={cmd.paletteQuery}
       oncommandmode={() => (cmd.paletteMode = 'command')}
       onnote={(id) => ws.openNote(id)}
+      onfolder={(dir) => ws.explorer.open({ dir })}
       onclose={() => { cmd.paletteMode = null; cmd.paletteQuery = ''; }}
     />
   {/if}

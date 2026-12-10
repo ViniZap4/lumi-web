@@ -117,3 +117,15 @@ describe('card view: SPEC-DATES tokens', () => {
     expect(r.ok && r.out.edits[0].insert).toBe(' 🔁 every day');
   });
 });
+
+describe('card next task (E16)', () => {
+  const ty = (s: string) => (s === 'x' ? 'DONE' : s === '-' ? 'CANCELLED' : s === '/' ? 'IN_PROGRESS' : 'TODO');
+  it('finds the first open task and sets one character', async () => {
+    const { nextSubtask, setSubtaskSymbol } = await import('./card-view.ts');
+    const rest = '\t- [x] a\n\t- [-] b\n\t- [ ] c\n\t- [ ] d';
+    expect(nextSubtask(rest, ty)).toEqual({ line: 2, sym: ' ' });
+    expect(setSubtaskSymbol(rest, 2, '/')).toBe('\t- [x] a\n\t- [-] b\n\t- [/] c\n\t- [ ] d');
+    expect(nextSubtask('\t- [x] a', ty)).toBeNull();
+    expect(nextSubtask('', ty)).toBeNull();
+  });
+});

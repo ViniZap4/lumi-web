@@ -15,6 +15,10 @@
   import { DEFAULT_TEMPLATES_FOLDER, localNow, normalizeTemplateSettings, ruleFileName, TemplateSettingsError, type FolderRule } from '../../lib/ops/template-render.ts';
   import { createExampleTemplates, listTemplates, opMessage, setTemplateConfig, type TemplateEntry } from '../../lib/templates/templates.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
+  import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
+  // "Estilo das pastas" (SPEC-CORES-TIPOS §7): its own chunk.
+  const FolderStylesSection = lazyComponent(() => import('./FolderStylesSection.svelte'));
+  import { kinds, type KindSettingsWire } from '../../lib/kind-index.svelte.ts';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
@@ -94,6 +98,8 @@
     loading = true;
     try {
       const v = await getBookSettings(client, vid);
+      // The same answer carries the folder styles (SPEC-CORES-TIPOS §7).
+      kinds.configure(vid, v as KindSettingsWire);
       supported = v.templates !== undefined || v.rules !== undefined;
       folder = v.templates?.folder || DEFAULT_TEMPLATES_FOLDER;
       rows = (v.rules ?? []).map(toRow);
@@ -238,6 +244,7 @@
       <p class="hint">{tb.common.adminsOnly}</p>
     {/if}
     {#if error && errorRule == null}<div class="error" role="alert">{error}</div>{/if}
+    {#if FolderStylesSection.current}<FolderStylesSection.current vaultID={vid} {canEdit} />{/if}
   {/if}
 </div>
 

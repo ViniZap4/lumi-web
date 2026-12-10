@@ -7,7 +7,7 @@
   import { books } from '../../lib/books.svelte.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
-  import { noteIconId } from '../../lib/icons.ts';
+  import { kinds } from '../../lib/kind-index.svelte.ts';
   import { setOrigin } from '../../lib/motion-actions.ts';
   import NoteIcon from '../../components/NoteIcon.svelte';
   import { lazyComponent as lazyNav } from './lazy.svelte.ts';
@@ -42,6 +42,14 @@
     ed.toggleSplit();
     if (!ed.mode) void ed.enter();
   }
+  // The note's kind icon and tone (SPEC-CORES-TIPOS §6).
+  // Folder segments with a style (own or inherited tone, SPEC-CORES-TIPOS §7.5)
+  // lead with their tinted icon; unstyled segments stay text-only.
+  const crumbStyles = $derived(ws.noteCrumbs.map((_, i) => {
+    const s = kinds.styleOf(notes.vaultID, ws.noteCrumbs.slice(0, i + 1).join('/'), true);
+    return s.icon !== 'folder' || s.tone !== 'muted' ? s : null;
+  }));
+  const crumbKind = $derived(kinds.noteStyle(notes.vaultID, notes.selected, notes.selected && notes.content?.id === notes.selected.id ? notes.content?.frontmatter : null));
 </script>
 
 <header class="topbar">
@@ -69,10 +77,10 @@
       <NavButtons.current />
       <nav class="breadcrumb" aria-label={t.topbar.noteLocation} data-testid="breadcrumb">
         {#each ws.noteCrumbs as c, i (i)}
-          <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title={fmt(t.topbar.explore, { path: ws.noteCrumbs.slice(0, i + 1).join('/') + '/' })}>{c}</button>
+          <button class="crumb" type="button" onclick={() => ex.exploreCrumb(i)} title={fmt(t.topbar.explore, { path: ws.noteCrumbs.slice(0, i + 1).join('/') + '/' })}>{#if crumbStyles[i]}<span class="crumb-folder" aria-hidden="true"><NoteIcon kind={crumbStyles[i]!.icon} tone={crumbStyles[i]!.tone} size={12} /></span>{/if}{c}</button>
           <span class="sep" aria-hidden="true">/</span>
         {/each}
-        <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={noteIconId({ path: notes.selected.path, kind: notes.selected.kind, frontmatter: notes.content?.id === notes.selected.id ? notes.content?.frontmatter : null })} size={12} /></span>
+        <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={crumbKind.icon} tone={crumbKind.tone} dash={!!crumbKind.unregistered} size={12} /></span>
         <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title={t.topbar.renameMove}>{notes.selected.title}</button>
       </nav>
     {/if}
@@ -195,6 +203,7 @@
     border-radius: var(--radius-sm);
     transition: background var(--dur-tap) var(--ease), color var(--dur-fade) var(--ease);
   }
+  .crumb-folder { display: inline-flex; vertical-align: -1px; margin-right: 4px; }
   .crumb:hover, .crumb:focus-visible { background: var(--tint-hover); color: var(--color-text); }
   .crumb-note { min-width: 0; border: none; background: transparent; font: inherit; color: var(--color-text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; border-radius: var(--radius-sm); cursor: text; animation: crumb-in var(--spring-gentle-ms) var(--spring-gentle) both; transition: background var(--dur-tap) var(--ease); }
   .crumb-note:hover, .crumb-note:focus-visible { background: var(--tint-hover); }

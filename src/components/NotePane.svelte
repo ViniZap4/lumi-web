@@ -4,7 +4,7 @@
   // session comes from the shared pool, so two panes on one note edit
   // one Y.Doc. The main pane (the note the explorer previews) is still
   // rendered by the view; this component is every other leaf.
-  import { noteIconId } from '../lib/icons.ts';
+  import { kinds } from '../lib/kind-index.svelte.ts';
   import { lazyComponent as lazyNav } from '../views/vault/lazy.svelte.ts';
   const NavButtons = lazyNav(() => import('./NavButtons.svelte'));
   import { taskStatuses } from '../lib/task-statuses.svelte.ts';
@@ -101,6 +101,11 @@
   const bookNotes = (): readonly import('../lib/types.ts').NoteSummary[] => (p.vaultID === notes.vaultID ? notes.list : foreignNotes.list(p.vaultID));
   setPaneNotes(bookNotes);
   // A cross-book pane renders with its book's task statuses (§3.1).
+  // The header's kind icon and tone (SPEC-CORES-TIPOS §6).
+  const paneKind = $derived.by(() => {
+    void kinds.rev;
+    return kinds.noteStyle(p.vaultID, { path, kind: meta?.kind }, content?.frontmatter);
+  });
   const crossBook = untrack(() => p.vaultID !== notes.vaultID);
   const paneStatuses = crossBook ? () => taskStatuses.forRender(p.vaultID) : undefined;
   if (crossBook) {
@@ -325,6 +330,20 @@
   /** `task.toggle` from the reading pane (SPEC-OPS §11): the executor,
    *  or a live session another pane holds; executor writes offer
    *  "Desfazer". */
+  /** `Space t r` on a focused marker (SPEC-QUADRO-VIVO §9.3). */
+  function recurTask(i: number, box: HTMLElement): void {
+    if (!content || books.isReadOnly(p.vaultID)) return;
+    const before = body;
+    const note = p.leaf.note;
+    void import('../lib/task-actions.ts').then((A) =>
+      A.readerRecurrence(p.vaultID, note, i, before, box, (text) => {
+        if (content && content.id === note) content = { ...content, body: text };
+      }, () => {
+        if (content && content.id === note) content = { ...content, body: before };
+      }),
+    );
+  }
+
   async function toggleTask(i: number, change: StatusChange = { cycle: true }): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
     const before = body;
@@ -426,7 +445,7 @@
     {/if}
     <span class="pane-title" title={path}>
       {#if folder}<span class="pane-folder">{folder} /</span>{/if}
-      <span class="pane-kind"><NoteIcon kind={noteIconId({ path, kind: meta?.kind, frontmatter: content?.frontmatter })} size={12} /></span>
+      <span class="pane-kind"><NoteIcon kind={paneKind.icon} tone={paneKind.tone} dash={!!paneKind.unregistered} size={12} /></span>
       <span class="pane-name">{title}</span>
     </span>
     {@render paneBadges()}
@@ -518,7 +537,7 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} ontaskrecurrence={editing || books.isReadOnly(p.vaultID) ? undefined : recurTask} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

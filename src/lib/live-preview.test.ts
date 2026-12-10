@@ -175,9 +175,9 @@ describe('checkbox widget → Y.Text', () => {
     const boxes = view.dom.querySelectorAll<HTMLInputElement>('input.cm-lp-checkbox');
     expect(boxes.length).toBe(2);
     boxes[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    expect(ytext.toString()).toBe('intro\n\n- [ ] first\n- [x] second\n');
+    expect(ytext.toString()).toBe('intro\n\n- [ ] first\n- [/] second\n'); // [ ] → [/] (§9.1)
     const at = body.indexOf('- [ ] second') + 3;
-    expect(deltas).toEqual([[{ retain: at }, { delete: 1 }, { insert: 'x' }]]);
+    expect(deltas).toEqual([[{ retain: at }, { delete: 1 }, { insert: '/' }]]);
     view.destroy();
     ydoc.destroy();
   });

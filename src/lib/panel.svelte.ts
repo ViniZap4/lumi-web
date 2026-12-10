@@ -41,6 +41,11 @@ class PanelState {
   source: PanelSource | null = null;
   /** Bumped by `i` / "Nota" in the panel: its body opens for editing. */
   bodyEdit = $state(0);
+  /** Bumped by `C` (comment.new): the panel focuses its comment composer. */
+  compose = $state(0);
+  /** The panel's own width on screen (px), measured by the panel: boards
+   *  inset their viewport by it (SPEC-QUADRO-VIVO §11, LUMI-250). */
+  shownWidth = $state(0);
 
   get open(): boolean {
     return !!this.item;

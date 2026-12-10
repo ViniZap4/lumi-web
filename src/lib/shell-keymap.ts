@@ -49,6 +49,8 @@ export type ShellAction =
   | { kind: 'close' }
   | { kind: 'hints'; split?: boolean }
   | { kind: 'menu' }
+  /** `s` on an explorer folder: the folder style picker (SPEC-CORES-TIPOS §7.5). */
+  | { kind: 'folderStyle' }
   /** Reader `-`: the floating explorer (SPEC-PARTE2 §2). */
   | { kind: 'floatExplorer' }
   /** Reader `K`: hover card for the focused link (§4). */
@@ -235,6 +237,7 @@ export class ShellKeymap {
         case 'y': return { kind: 'yank' };
         case 'p': return { kind: 'paste' };
         case '.': return { kind: 'toggleHidden' };
+        case 's': return { kind: 'folderStyle' };
         case 'f': return { kind: 'hints' };
         case 'q': return { kind: 'clearOrBack' };
         default: return null;

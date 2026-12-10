@@ -31,6 +31,7 @@ export default {
         ["y  p", "yank / paste copy"],
         ["drag a note → folder", "move it there"],
         [".", "show hidden"],
+        ["s", "folder style: colour and icon"],
         ["zp", "preview column"],
         ["R", "refresh"],
       ],

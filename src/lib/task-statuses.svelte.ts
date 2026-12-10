@@ -8,6 +8,7 @@ import { books } from './books.svelte.ts';
 import { setRenderTaskStatuses } from './task-status-current.ts';
 import { DEFAULT_TASK_STATUSES, statusSetOf, type StatusSet, type TaskStatus } from './ops/status.ts';
 import { getBookSettings } from './dates/settings-api.ts';
+import { kinds, type KindSettingsWire } from './kind-index.svelte.ts';
 
 class TaskStatusRegistry {
   /** vault → its registry (null = defaults). */
@@ -63,7 +64,11 @@ class TaskStatusRegistry {
     const client = books.clientForVault(vaultID);
     if (!client) return Promise.resolve();
     const p = getBookSettings(client, vaultID)
-      .then((v) => this.store(vaultID, v?.task_statuses ?? null, v?.task_statuses_custom), () => this.store(vaultID, null, false))
+      .then((v) => {
+        this.store(vaultID, v?.task_statuses ?? null, v?.task_statuses_custom);
+        // The same answer steers kind styles (SPEC-CORES-TIPOS §3: folders, issue types, folder styles).
+        kinds.configure(vaultID, v as KindSettingsWire);
+      }, () => this.store(vaultID, null, false))
       .finally(() => this.loading.delete(vaultID));
     this.loading.set(vaultID, p);
     return p;

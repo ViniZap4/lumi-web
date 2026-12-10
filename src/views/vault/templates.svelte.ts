@@ -121,6 +121,16 @@ export class TemplatesController {
     if (vid) await (await actions()).promoteAtCursor(this.ws, vid);
   };
 
+  /** `Space t c`: cancel / reopen the task under the caret. */
+  cancelAtCursor = async (): Promise<void> => {
+    await (await actions()).cancelAtCursor(this.ws);
+  };
+
+  /** `Space t r`: the recurrence editor on the task under the caret. */
+  recurrenceAtCursor = async (): Promise<void> => {
+    await (await actions()).recurrenceAtCursor(this.ws);
+  };
+
   /** `Space t t`: toggle the task under the caret (one undo). */
   toggleAtCursor = async (): Promise<void> => {
     await (await actions()).toggleAtCursor(this.ws);

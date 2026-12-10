@@ -43,7 +43,7 @@ const st = (symbol: string, name: string, type: TaskStatusType, next: string, ic
 /** The registry of a book that never chose one (Obsidian Tasks custom
  *  statuses + the Minimal/ITS alternate checkboxes). */
 export const DEFAULT_TASK_STATUSES: readonly TaskStatus[] = Object.freeze([
-  st(' ', 'A fazer', 'TODO', 'x', 'circle', 'muted'),
+  st(' ', 'A fazer', 'TODO', '/', 'circle', 'muted'), // [ ] → [/] → [x] (SPEC-QUADRO-VIVO §9.1)
   st('x', 'Feito', 'DONE', ' ', 'check', 'success'),
   st('/', 'Em andamento', 'IN_PROGRESS', 'x', 'half', 'accent'),
   st('-', 'Cancelado', 'CANCELLED', ' ', 'cancel', 'muted'),

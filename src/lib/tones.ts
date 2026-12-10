@@ -1,0 +1,49 @@
+// The tone vocabulary (SPEC-CORES-TIPOS §2): semantic colour NAMES that
+// kinds, issue types, folders and statuses store; the active theme turns
+// them into colours. `toneVar` is the only place the web maps a tone to
+// CSS; components never hold a hex. Held to spec/vectors/kindstyle/tones.json.
+
+/** A stored tone: 9 names, `-strong` (not on ink/muted), palette 1–6. */
+export const TONE_RE = /^(ink|muted)$|^(primary|secondary|accent|success|warning|danger|info)(-strong)?$|^[1-6]$/;
+
+export const BASE_TONES = ['ink', 'muted', 'primary', 'secondary', 'accent', 'success', 'warning', 'danger', 'info'] as const;
+export const STRONG_TONES = ['primary', 'secondary', 'accent', 'success', 'warning', 'danger', 'info'] as const;
+export const PALETTE_TONES = ['1', '2', '3', '4', '5', '6'] as const;
+
+/** Every valid tone, in picker order (names, their `-strong`, palette). */
+export const ALL_TONES: readonly string[] = [...BASE_TONES, ...STRONG_TONES.map((t) => `${t}-strong`), ...PALETTE_TONES];
+
+/** The theme variable of each base tone (tones.json `web`). */
+export const TONE_WEB_VAR: Readonly<Record<string, string>> = {
+  ink: '--ink-1',
+  muted: '--ink-3',
+  primary: '--color-primary',
+  secondary: '--color-secondary',
+  accent: '--color-accent',
+  success: '--ok',
+  warning: '--color-warning',
+  danger: '--color-error',
+  info: '--color-info',
+};
+
+export function validTone(v: unknown): v is string {
+  return typeof v === 'string' && TONE_RE.test(v);
+}
+
+/** `danger-strong` and friends: drawn with the strong treatment (§9). */
+export function isStrongTone(tone: string | null | undefined): boolean {
+  return !!tone && tone.endsWith('-strong');
+}
+
+/** The CSS colour of a tone (`var(...)`), or null for an invalid one.
+ *  `<t>-strong` reads `--tone-<t>-strong` when a theme defines it, else
+ *  the base tone (SPEC-THEMES W1 adds the derived slot). */
+export function toneVar(tone: string | null | undefined): string | null {
+  if (!validTone(tone)) return null;
+  if (/^[1-6]$/.test(tone)) return `var(--palette-${tone})`;
+  if (tone.endsWith('-strong')) {
+    const base = tone.slice(0, -'-strong'.length);
+    return `var(--tone-${base}-strong, var(${TONE_WEB_VAR[base]}))`;
+  }
+  return `var(${TONE_WEB_VAR[tone]})`;
+}

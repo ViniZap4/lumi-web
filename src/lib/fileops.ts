@@ -25,6 +25,7 @@
 
 import { baseName, dirOf, normalizePath } from './notetree.ts';
 import { newBoardBody, type KanbanFormat } from './kanban/kanban.ts';
+import type { FolderStyleEntry } from './kindstyle.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/explorer.ts';
 
@@ -165,6 +166,14 @@ export function movedPath(notePath: string, from: string, to: string): string | 
   const p = normalizePath(notePath);
   if (!p.startsWith(from + '/')) return null;
   return to + p.slice(from.length);
+}
+
+/** Whether a folder move / delete of `from` touches any `explorer.folders`
+ *  entry (SPEC-CORES-TIPOS §7.4). The rewrite itself lives in
+ *  folder-styles.ts (lazy): the shell only asks this. */
+export function folderStylesTouched(list: readonly FolderStyleEntry[], from: string): boolean {
+  const f = normalizePath(from);
+  return !!f && list.some((e) => e.path === f || e.path.startsWith(f + '/'));
 }
 
 /** Title for a pasted copy that does not collide with `taken` titles. */

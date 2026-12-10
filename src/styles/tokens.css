@@ -28,6 +28,8 @@
   --color-error: #f7768e;
   --color-warning: #e0af68;
   --color-info: #7dcfff;
+  /* `success` is a theme slot (themes.ts applyTheme: the theme's green). */
+  --color-success: #9ece6a;
   --color-logo-0: #7aa2f7;
   --color-logo-1: #7dcfff;
   --color-logo-2: #bb9af7;
@@ -71,7 +73,14 @@
   --mode-visual: var(--color-secondary);
   --mode-replace: var(--color-error);
   /* Status. */
-  --ok: var(--color-success, #9ece6a);
+  --ok: var(--color-success);
+  /* Tone palette slots 1–6 (SPEC-CORES-TIPOS §2): the theme's logo colours. */
+  --palette-1: var(--color-logo-0);
+  --palette-2: var(--color-logo-1);
+  --palette-3: var(--color-logo-2);
+  --palette-4: var(--color-logo-3);
+  --palette-5: var(--color-logo-4);
+  --palette-6: var(--color-logo-5);
 
   /* 3 ── depth */
   /* Shadow colour: a deep, slightly cool black in dark themes; light

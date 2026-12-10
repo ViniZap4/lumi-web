@@ -50,6 +50,13 @@ export interface BodyEditorProps {
   body: string;
   readOnly: boolean;
   onlink?: (href: string, e: MouseEvent) => void;
+  /** The panel's own reading view (interactive body, LUMI-271): shown
+   *  instead of the editor's plain render; a double-click still edits. */
+  reading?: Snippet;
+  /** The text area closed (the caller re-reads the note). */
+  onleave?: () => void;
+  /** The text area opened / closed. */
+  onediting?: (on: boolean) => void;
 }
 
 export interface NoteViewProps {

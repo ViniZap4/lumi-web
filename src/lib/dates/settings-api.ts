@@ -5,6 +5,7 @@
 
 import type { ApiClient } from '../api.ts';
 import type { TaskStatus } from '../ops/status.ts';
+import type { FolderStyleEntry } from '../kindstyle.ts';
 
 export interface DailySettings {
   folder: string;
@@ -32,6 +33,8 @@ export interface BookSettings {
   /** SPEC-TEMPLATES §3 (lumi-ops 1.4.0; absent on older servers). */
   templates?: { folder: string };
   rules?: FolderRuleSetting[];
+  /** SPEC-CORES-TIPOS §7.1 `explorer.folders` (absent on older servers). */
+  explorer?: { folders?: FolderStyleEntry[] | null };
 }
 
 export interface CalendarToken {

@@ -239,3 +239,26 @@ export function addSubtask(rest: string, text: string): string {
   const line = `- [ ] ${t}`;
   return rest.replace(/\s+$/, '') ? `${rest.replace(/\s+$/, '')}\n${line}` : line;
 }
+
+/** The card's next task (SPEC-QUADRO-VIVO §6.1, E16): the first continuation
+ *  task that is not done, cancelled or a non-task; null when none. */
+export function nextSubtask(rest: string, typeOf: (sym: string) => string): { line: number; sym: string } | null {
+  if (!rest) return null;
+  const lines = rest.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = SUBTASK.exec(lines[i]);
+    if (!m) continue;
+    const ty = typeOf(m[2]);
+    if (ty !== 'DONE' && ty !== 'CANCELLED' && ty !== 'NON_TASK') return { line: i, sym: m[2] };
+  }
+  return null;
+}
+
+/** `rest` with the subtask on `line` set to `sym` (a one-character change). */
+export function setSubtaskSymbol(rest: string, line: number, sym: string): string {
+  const lines = rest.split('\n');
+  const m = SUBTASK.exec(lines[line] ?? '');
+  if (!m) return rest;
+  lines[line] = `${m[1]}[${sym}]${lines[line].slice(m[1].length + 3)}`;
+  return lines.join('\n');
+}

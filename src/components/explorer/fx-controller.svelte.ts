@@ -56,6 +56,9 @@ export class FxController {
   menu = $state<Menu | null>(null);
   hintsOpen = $state(false);
   draggingOut = $state(false);
+  /** The folder style picker (SPEC-CORES-TIPOS §7.5): its folder and
+   *  where it sits (under the row, in the panel's coordinates). */
+  styling = $state<{ path: string; name: string; anchor: { top: number; left: number } | null } | null>(null);
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private lastDir: string | null = null;
 
@@ -175,6 +178,7 @@ export class FxController {
       case 'delete': return this.run({ kind: 'delete' });
       case 'filter': return void this.openFilter();
       case 'paste': return this.run({ kind: 'paste' });
+      case 'folderStyle': return this.openStyle(true);
     }
   }
 
@@ -285,6 +289,7 @@ export class FxController {
         return;
       case 'hints': this.hintsOpen = true; return;
       case 'menu': this.openMenuAtCursor(); return;
+      case 'folderStyle': this.openStyle(); return;
       case 'create':
         if (ops.offline()) return this.flash(t.flash.createNotesNeedsServer);
         void this.openPrompt({ kind: 'create', text: '' });
@@ -302,6 +307,7 @@ export class FxController {
         if (c.kind === 'folder') {
           if (c.virtual) {
             nav.removeFolder(c.path);
+            ops.folderGone?.(c.path);
             this.flash(fmt(t.flash.removedFolder, { name: c.name }));
           } else this.flash(t.flash.folderNotEmpty);
           return;
@@ -392,6 +398,44 @@ export class FxController {
     } catch (e) {
       this.flash((e as Error).message);
     }
+  };
+
+  // ---- folder style (SPEC-CORES-TIPOS §7.5) ----------------------------------
+
+  /** `s` on a folder row (or, from the palette, the folder on screen). */
+  private openStyle(fallbackToDir = false): void {
+    const c = this.nav.current;
+    let path: string;
+    let name: string;
+    if (c?.kind === 'folder') {
+      path = c.path;
+      name = c.name;
+    } else if (fallbackToDir && this.nav.dir) {
+      path = this.nav.dir;
+      name = path.slice(path.lastIndexOf('/') + 1);
+    } else {
+      return this.flash(c || !fallbackToDir ? t.flash.styleFoldersOnly : t.flash.styleRootless);
+    }
+    this.styling = { path, name, anchor: c?.kind === 'folder' ? this.rowAnchor() : null };
+  }
+
+  /** Just under the cursor row; above it when the panel runs out. */
+  private rowAnchor(): { top: number; left: number } | null {
+    const row = this.colEl?.querySelector<HTMLElement>('.row.cursor');
+    const box = this.rootEl?.getBoundingClientRect();
+    if (!row || !box || !box.height) return null;
+    const r = row.getBoundingClientRect();
+    const h = 190;
+    const below = r.bottom - box.top + 4;
+    const top = below + h > box.height - 40 ? Math.max(8, r.top - box.top - h - 4) : below;
+    return { top, left: Math.max(8, Math.min(r.left - box.left, box.width - 672)) };
+  }
+
+  /** The picker closed (`message`: saved / cleared). */
+  closeStyle = (message?: string): void => {
+    this.styling = null;
+    if (message) this.flash(message);
+    void this.focusCol();
   };
 
   // ---- context menu ---------------------------------------------------------

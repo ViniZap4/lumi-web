@@ -101,7 +101,12 @@ export interface IssueRow {
 const reKeyToken = /^([A-Za-z][A-Za-z0-9]*-[0-9]+)(?:\s|$)/;
 const foldName = foldStatus;
 
-const KINDS = ['issue', 'project', 'cycle', 'release'] as const;
+const KINDS = ['issue', 'project', 'cycle', 'release', 'epic', 'milestone'] as const;
+
+/** A plain value that ends in `.md` or holds a `/` is a book-relative path (§3.4). */
+export function isPathRef(v: string): boolean {
+  return v.includes('/') || v.toLowerCase().endsWith('.md');
+}
 
 export class Book {
   rows: IssueRow[] = [];
@@ -121,8 +126,13 @@ export class Book {
     for (const p of paths) {
       if (!p.endsWith('.md')) continue;
       const meta = noteMeta(inp.notes[p], ctx);
+      // a released key stays retired whatever the note became (§7.1)
+      const rk = metaString(meta, 'released_key');
+      if (rk !== '' && keyNumber(rk) > this.maxN) this.maxN = keyNumber(rk);
       const kind = typeof meta.lumi === 'string' ? meta.lumi : '';
       if (!(KINDS as readonly string[]).includes(kind)) continue;
+      const tf = ctx.templatesFolder();
+      if (p === tf || p.startsWith(tf + '/')) continue; // a `lumi:` note in the templates folder is a template (§3.5)
       const ln: LumiNote = { path: p, stem: linkStem(p), meta, title: pmTitle(p, meta), aliases: stringList(meta.aliases), overall: kind === 'project' && metaString(meta, 'scope') === 'all' };
       (byKind[kind] ??= []).push(ln);
     }
@@ -268,8 +278,8 @@ export class Book {
     } else if ((m = reRefWiki.exec(raw))) {
       const r = ki.ix.resolve(from, m[1]);
       if (r) return r.ambiguous ? { state: RefAmbiguous } : { path: r.path, state: RefOK };
-    } else if (raw.includes('/') || raw.endsWith('.md')) {
-      const r = ki.ix.resolve(from, raw);
+    } else if (isPathRef(raw)) {
+      const r = ki.ix.resolvePath(raw);
       if (r) return r.ambiguous ? { state: RefAmbiguous } : { path: r.path, state: RefOK };
     }
     if (kind === 'issue') {

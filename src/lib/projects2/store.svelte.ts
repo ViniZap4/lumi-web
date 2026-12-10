@@ -16,6 +16,7 @@ import t from '../i18n/catalog/projects2.ts';
 import { loadBookModel, type BookModel } from './p2book.ts';
 import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';
 import { cachedRows, syncIssueIndex } from './issue-index.ts';
+import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
 import { loadPending, newPending, savePending, type PendingCapture } from './pending.ts';
 import { placeRank, sortRows } from './rows.ts';
@@ -115,6 +116,7 @@ export class ProjectsStore2 {
   async init(): Promise<void> {
     this.loading = true;
     this.model = await loadBookModel(this.vaultID);
+    if (this.model && !this.model.stale) kinds.configure(this.vaultID, { issue_types: this.model.types });
     await this.reload();
     this.loading = false;
     void this.flush();
@@ -136,6 +138,7 @@ export class ProjectsStore2 {
     try {
       if (!this.rows.length) {
         const c = await cachedRows(this.vaultID);
+        if (c?.length) kinds.learnIssues(this.vaultID, c);
         if (c?.length && gen === this.gen && !this.rows.length) {
           this.rows = sortRows(this.scoped(c));
           this.rev++;
@@ -149,6 +152,8 @@ export class ProjectsStore2 {
         /* quota or private mode */
       }
       const all = await syncIssueIndex(this.vaultID, this.reg, projects, ctl.signal);
+      // Issue kinds for the explorer, tabs and links (SPEC-CORES-TIPOS §3.1).
+      kinds.learnIssues(this.vaultID, all);
       if (ctl.signal.aborted || gen !== this.gen) return;
       this.rows = sortRows(this.scoped(all));
       this.offline = false;

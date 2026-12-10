@@ -12,6 +12,7 @@ import { loadNote } from '../note-content.ts';
 export function crossBookTranscludeHost(vaultID: string): BookTranscludeHost {
   return new BookTranscludeHost({
     notes: () => foreignNotes.list(vaultID),
+    vault: () => vaultID,
     find: (target, fromPath) => findNoteByWiki(foreignNotes.list(vaultID), target, fromPath ?? ''),
     candidates: (target, fromPath) => wikiDetail(foreignNotes.list(vaultID), target, fromPath).ambiguous?.length ?? 1,
     live: (id) => {

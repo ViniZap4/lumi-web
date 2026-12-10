@@ -34,6 +34,7 @@ import { accounts } from '../../lib/accounts.svelte.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
 import { peekNote, loadNote } from '../../lib/note-content.ts';
 import { BookTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
+import { kinds } from '../../lib/kind-index.svelte.ts';
 import { revealInRendered, subpathLine } from '../../lib/transclusion/reveal.ts';
 import { classifyLink, findNoteByWiki, wikiDetail, whereFromClick, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { formatDeepLink } from '../../lib/deeplink.ts';
@@ -151,6 +152,7 @@ export class Workspace {
   /** Transclusion host of the open book (SPEC-LFM 1.2 §3.16). */
   readonly tx = new BookTranscludeHost({
     notes: () => notes.list,
+    vault: () => vaults.selectedID,
     find: (target, fromPath) => findNoteByWiki(notes.list, target, fromPath ?? ''),
     copyLink: async (note, heading, embed) => (await import('../../lib/link-format.ts')).copyLinkText(editorSettings.value.linkFormat, notes.list, note, heading, embed),
     candidates: (target, fromPath) => wikiDetail(notes.list, target, fromPath).ambiguous?.length ?? 1,
@@ -334,6 +336,11 @@ export class Workspace {
     });
     // Site icons before external links (favicons.ts): follow the setting.
     $effect(() => setLinkFavicons(editorSettings.value.linkFavicons));
+    // The open note's frontmatter feeds the kind index (SPEC-CORES-TIPOS §3.1).
+    $effect(() => {
+      const c = notes.content;
+      if (c && notes.vaultID) kinds.learn(notes.vaultID, c.path, c.frontmatter);
+    });
     this.installBookEffects();
     this.installEmptyBook();
     this.edit.install();

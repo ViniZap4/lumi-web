@@ -8,11 +8,11 @@
 //   gg / G    first / last card         H/L      move card to prev/next column
 //   J/K       move card down/up         a        new card at end of column
 //   o / O     new card below / above    A        new column
-//   Enter / i edit card inline          x        toggle done
+//   Enter / i edit card inline          x        advance the next task (E16; no tasks: toggle done)
 //   dd        delete card (confirm)     /        filter
 //   r         rename column             < / >    move column left/right
 //   u / C-r   undo / redo               Esc      clear pending / filter
-//   gt        toggle done (as x)        gS       status picker        md       card metadata: due date
+//   gt        as x   X cancel   m m pick  gS       status picker        md       card metadata: due date
 //   .         repeat the last change (H/L/J/K, x / gt, dd, < / >) at the cursor
 
 export interface KanbanCursor {
@@ -28,6 +28,13 @@ export type KanbanKeyAction =
   | { kind: 'newLane' }
   | { kind: 'edit' }
   | { kind: 'toggle' }
+  /** E16 (SPEC-QUADRO-VIVO §12): advance the card's next task; a card
+   *  without tasks keeps concluir/reabrir. */
+  | { kind: 'advance' }
+  /** `X`: cancel (or reopen) the card's next task. */
+  | { kind: 'cancel' }
+  /** `m` (Reading) / `m m` (Edit): the flow-aware lane picker. */
+  | { kind: 'pick' }
   /** `gS`: the status picker on the focused card (SPEC-PROJECTS §2.3). */
   | { kind: 'status' }
   /** `m*` (SPEC-KEYMAP `board.card.meta`): open the card's details at a field. */
@@ -59,7 +66,7 @@ export function clampCursor(c: KanbanCursor, shape: readonly number[]): KanbanCu
 }
 
 /** Actions `.` repeats (vim's last change). */
-const REPEATABLE = new Set<KanbanKeyAction['kind']>(['moveCard', 'toggle', 'delete', 'moveLane']);
+const REPEATABLE = new Set<KanbanKeyAction['kind']>(['moveCard', 'toggle', 'advance', 'cancel', 'delete', 'moveLane']);
 
 export class KanbanKeys {
   /** Pending prefix (`d`, `g`) or null. */
@@ -120,9 +127,9 @@ export class KanbanKeys {
     if (p === 'g') {
       if (k === 'g') return n ? { kind: 'cursor', cursor: { lane: cur.lane, card: 0 } } : null;
       if (k === 'S' && cur.card >= 0) return { kind: 'status' };
-      return k === 't' && cur.card >= 0 ? { kind: 'toggle' } : null;
+      return k === 't' && cur.card >= 0 ? { kind: 'advance' } : null;
     }
-    if (p === 'm') return k === 'd' && cur.card >= 0 ? { kind: 'meta', field: 'due' } : null;
+    if (p === 'm') return k === 'd' && cur.card >= 0 ? { kind: 'meta', field: 'due' } : k === 'm' && cur.card >= 0 ? { kind: 'pick' } : null;
 
     switch (k) {
       case 'h':
@@ -166,7 +173,9 @@ export class KanbanKeys {
       case 'i':
         return cur.card >= 0 ? { kind: 'edit' } : null;
       case 'x':
-        return cur.card >= 0 ? { kind: 'toggle' } : null;
+        return cur.card >= 0 ? { kind: 'advance' } : null;
+      case 'X':
+        return cur.card >= 0 ? { kind: 'cancel' } : null;
       case 'm':
         if (cur.card < 0) return null;
         this.pending = 'm';

@@ -49,6 +49,7 @@ export const messages = {
     rename: "renomear",
     copy: "copiar",
     hidden: "ocultos",
+    style: "estilo",
     preview: "prévia",
     history: "histórico",
     books: "livros",

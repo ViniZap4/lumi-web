@@ -10,7 +10,7 @@ export type FxPrompt = { kind: 'create'; text: string; board?: boolean } | { kin
 export type FxPlan = CreatePlan | RenamePlan | FolderRenamePlan;
 /** What the overlay does right after it opens (reader `a`, `r`, the
  *  context menu's Delete, the palette's "Filter…"). */
-export type FxInitial = 'create' | 'createCanvas' | 'createBoard' | 'newFolder' | 'rename' | 'delete' | 'filter' | 'paste' | null;
+export type FxInitial = 'create' | 'createCanvas' | 'createBoard' | 'newFolder' | 'rename' | 'delete' | 'filter' | 'paste' | 'folderStyle' | null;
 
 /** File operations, run by the view. */
 export interface FxOps {
@@ -23,4 +23,6 @@ export interface FxOps {
   /** Copy a markdown link to the note. */
   copyLink?(entry: NoteEntry): void;
   refresh?(): void;
+  /** A folder was deleted: its folder styles go too (SPEC-CORES-TIPOS §7.4). */
+  folderGone?(path: string): void;
 }

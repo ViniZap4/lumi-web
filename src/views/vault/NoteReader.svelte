@@ -100,6 +100,21 @@
    *  operations executor (or a pane's live session), SPEC-OPS §11. The
    *  checkbox flips immediately; a failure reverts it; an executor write
    *  offers "Desfazer" (its changeset). */
+  /** `Space t r` on a focused marker: the recurrence editor (SPEC-QUADRO-VIVO §9.3). */
+  function recurFromReader(index: number, box: HTMLElement): void {
+    const vid = vaults.selectedID;
+    const id = notes.selectedID;
+    const body = readerBody;
+    if (!vid || !id || books.isReadOnly(vid)) return;
+    void import('../../lib/task-actions.ts').then((A) =>
+      A.readerRecurrence(vid, id, index, body, box, (text) => {
+        if (notes.selectedID === id) notes.applyLocalBody(id, text);
+      }, () => {
+        if (notes.selectedID === id) notes.applyLocalBody(id, body);
+      }),
+    );
+  }
+
   async function toggleTaskFromReader(index: number, change: StatusChange = { cycle: true }): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
@@ -206,7 +221,7 @@
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(i, c)} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(i, c)} ontaskrecurrence={ws.readOnlyBook ? undefined : recurFromReader} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
 </article>
 
 <style>

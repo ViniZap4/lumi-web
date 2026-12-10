@@ -23,6 +23,8 @@
   import tn from '../lib/i18n/catalog/notes.ts';
   import tc from '../lib/i18n/catalog/common.ts';
   import { ambiguousTitle } from '../lib/link-ambiguous.ts';
+  import { markOverdue, watchDocumentOverdue } from '../lib/overdue.ts';
+  import { noteMarkerFocus } from '../lib/focused-marker.ts';
   import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
   import type { StatusChange } from '../lib/task-status-edit.ts';
   import type { StatusSet } from '../lib/ops/status.ts';
@@ -33,6 +35,9 @@
      *  (no `change`), the status picker passes a status / modifier
      *  (SPEC-PROJECTS §2.3). Absent → read-only. */
     ontoggletask?: (index: number, change?: StatusChange) => void;
+    /** `Space t r` on a focused marker (SPEC-QUADRO-VIVO §9.3): the
+     *  recurrence editor for task `index`. Absent → read-only. */
+    ontaskrecurrence?: (index: number, box: HTMLElement) => void;
     /** Resize / align the `occurrence`-th embed whose source is `raw`
      *  (LFM 1.1 §3.14). Absent → no embed toolbar (read-only). */
     onembededit?: (raw: string, occurrence: number, patch: ParamPatch) => void;
@@ -57,7 +62,7 @@
      *  pane's book, SPEC-PARTE2 §3.1). Absent: the open book's. */
     statusSet?: StatusSet | null;
   }
-  let { blocks, ontoggletask, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null, statusSet = null }: Props = $props();
+  let { blocks, ontoggletask, ontaskrecurrence, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null, statusSet = null }: Props = $props();
 
   // ---- transclusion (SPEC-LFM 1.2 §3.16; lazy chunk) ----------------------
   const tx = getTranscludeHost();
@@ -93,7 +98,10 @@
     const root = element;
     txMod ??= import('../lib/transclusion/transclude.ts');
     void txMod.then((m) => m.transclude(root, tx, selfNote(), { enhance: (el) => enhanceRendered(el, { canToggle: false }) }))
-      .then(() => untrack(() => onrendered?.()));
+      .then(() => {
+        linkKind?.decorateHostLinks(root, tx, selfNote());
+        untrack(() => onrendered?.());
+      });
   }
 
   /** `#` beside a heading: copy its link in the "Formato dos links"
@@ -179,6 +187,25 @@
     attachGrid(m, block)?.activate(pending.row, pending.col, pending.caret);
   }
 
+  // Internal link kind icons (SPEC-CORES-TIPOS §8): after each render,
+  // when the kind index learns a kind, or when the settings change. The
+  // decorator is a lazy chunk (kind rules stay off the startup path);
+  // icons appear once it lands.
+  let linkKind = $state.raw<typeof import('../lib/link-kind.ts') | null>(null);
+  $effect(() => {
+    if (!linkKind && tx) void import('../lib/link-kind.ts').then((m) => (linkKind = m));
+  });
+  $effect(() => {
+    void blocks;
+    void tx?.version;
+    const lk = linkKind;
+    if (!lk) return;
+    lk.trackLinkKinds();
+    void tick().then(() => {
+      if (element && tx) lk.decorateHostLinks(element, tx, selfNote());
+    });
+  });
+
   let zoom = $state<{ src: string; alt: string } | null>(null);
   let zoomReturn: HTMLElement | null = null;
   let zoomClose = $state<HTMLButtonElement | null>(null);
@@ -192,6 +219,12 @@
       if (!element) return;
       enhanceRendered(element, { canToggle });
       markAmbiguous(element);
+      // Overdue chips: re-marked here (a cached render from yesterday) and
+      // at the next midnight for the whole document (one timer).
+      if (element.querySelector('.md-due')) {
+        markOverdue(element);
+        watchDocumentOverdue();
+      }
       runTransclusion();
       const edit = untrack(() => onembededit);
       if (edit) enhanceEmbeds(element, (raw, occ, patch) => edit(raw, occ, patch));
@@ -322,6 +355,40 @@
     return delegateLongPress(el, 'input[data-task], span.md-task[data-task]', (box, x, y) => void pickStatus(box, x, y));
   });
 
+  /** `X` on a focused marker: cancel it, or reopen a cancelled one (§9.2). */
+  async function cancelMarker(box: HTMLElement): Promise<void> {
+    const fn = ontoggletask;
+    if (!fn) return;
+    const { renderTaskStatuses } = await import('../lib/markdown.ts');
+    const set = statusSet ?? renderTaskStatuses();
+    const cur = renderedMarkerState(box).symbol;
+    const symbol = set.of(cur).type === 'CANCELLED' ? (set.list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (set.list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
+    fn(Number(box.dataset.task), { symbol });
+  }
+
+  // `Space t r` from the shell's leader reaches the focused (or last
+  // focused) marker as a DOM event (views/vault/templates-actions.ts).
+  $effect(() => {
+    const el = element;
+    if (!el) return;
+    const on = (e: Event) => {
+      const box = (e.target as HTMLElement | null)?.closest<HTMLElement>('input[data-task], span.md-task[data-task]');
+      if (!box || !ontaskrecurrence) return;
+      e.stopPropagation();
+      ontaskrecurrence(Number(box.dataset.task), box);
+    };
+    const fin = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.matches?.('input[data-task], span.md-task[data-task]')) noteMarkerFocus(t);
+    };
+    el.addEventListener('lumi:task-recurrence', on);
+    el.addEventListener('focusin', fin);
+    return () => {
+      el.removeEventListener('lumi:task-recurrence', on);
+      el.removeEventListener('focusin', fin);
+    };
+  });
+
   let gAt = -Infinity;
   function onkeydown(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
@@ -332,6 +399,12 @@
     // gS on a focused marker opens the status picker (SPEC-KEYMAP §4.3;
     // `g s` stays sync.details).
     const onMarker = !!t?.matches?.('input[data-task], span.md-task[data-task]');
+    if (t && e.key === 'X' && onMarker && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      void cancelMarker(t);
+      return;
+    }
     if (e.key === 'g' && onMarker && !e.metaKey && !e.ctrlKey) gAt = e.timeStamp;
     else if (t && e.key === 'S' && onMarker && !e.metaKey && !e.ctrlKey && e.timeStamp - gAt < 800) {
       gAt = -Infinity;

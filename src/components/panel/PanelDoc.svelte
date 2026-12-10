@@ -1,0 +1,286 @@
+<script lang="ts" module>
+  export type PanelRowKind = 'field' | 'task' | 'flow' | 'comment' | 'note' | 'action';
+  export interface PanelRow {
+    kind: PanelRowKind;
+    el: HTMLElement;
+    /** A body task's index (the renderer's `data-task`); -1 otherwise. */
+    index: number;
+    /** `data-prow-id` (fields: the field id, comments: `c:<root>`). */
+    id: string;
+  }
+</script>
+
+<script lang="ts">
+  // The floating panel's one document (SPEC-QUADRO-VIVO §11, LUMI-271/272),
+  // shared by both issue shapes so they look and key the same: a note issue
+  // ("the panel IS the note") and an issue / card without its own note.
+  // Top to bottom: compact header, properties (collapsible, remembered per
+  // device), the body (rendered, directly interactive), what comes after
+  // (flow strip, supporting notes) and the tail (comments + composer, or
+  // the card's actions). One scroll. `j`/`k` walk ONE list of rows in
+  // document order (`[data-prow]` plus the body's task markers); the row's
+  // kind scopes `x`/Space, `X`, `r`, `Enter` (E18). The keyboard stays on
+  // this element: the cursor is a highlight, never a DOM focus move.
+  import { onMount, tick, type Snippet } from 'svelte';
+  import { NavKeymap } from '../../lib/nav/nav-keys.ts';
+  import { legendWhileFocused, type ViewLegend } from '../../lib/view-legend.svelte.ts';
+  import { dueLabel } from '../../lib/kanban/card-view.ts';
+  import tq from '../../lib/i18n/catalog/quadro.ts';
+
+  interface Props {
+    testid: string;
+    label: string;
+    head: Snippet;
+    /** The properties: always the main ones, the rest when `all` (`+N`,
+     *  `z a`; remembered per device). */
+    props?: Snippet<[boolean]>;
+    /** How many properties fold behind `+N` (0: no toggle). */
+    hidden?: number;
+    main: Snippet;
+    after?: Snippet;
+    tail?: Snippet;
+    /** The comment composer holds the keyboard (every key is text). */
+    composing?: boolean;
+    legend: (kind: PanelRowKind) => ViewLegend;
+    /** A command on the row under the cursor; true = handled. */
+    oncommand: (cmd: string, row: PanelRow | null) => boolean;
+    /** Keys nobody took (the card sheet closes on Esc, keeps the board out). */
+    onunhandled?: (e: KeyboardEvent) => void;
+    root?: HTMLElement | null;
+    class?: string;
+    role?: string;
+    today?: string;
+  }
+  let { testid, label, head, props, hidden = 0, main, after, tail, composing = false, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '' }: Props = $props();
+
+  const PROPS_KEY = 'lumi.panel.props';
+  let propsOpen = $state(readOpen());
+  function readOpen(): boolean {
+    try {
+      return localStorage.getItem(PROPS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function toggleProps(): void {
+    propsOpen = !propsOpen;
+    try {
+      localStorage.setItem(PROPS_KEY, propsOpen ? '1' : '0');
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  const ROWS = '[data-prow], .pd-body input[data-task], .pd-body span.md-task[data-task]';
+  let at = $state(-1);
+  let curKey = '';
+  let kind = $state<PanelRowKind>('field');
+  const nk = new NavKeymap();
+  let prefix = '';
+
+  function rowsNow(): HTMLElement[] {
+    return root ? [...root.querySelectorAll<HTMLElement>(ROWS)].filter((el) => !el.closest('[data-prow-skip]')) : [];
+  }
+  function keyOf(el: HTMLElement): string {
+    return el.dataset.prow ? `${el.dataset.prow}:${el.dataset.prowId ?? ''}` : `task:${el.dataset.task}`;
+  }
+  function rowOf(el: HTMLElement): PanelRow {
+    return { kind: (el.dataset.prow as PanelRowKind | undefined) ?? 'task', el, index: el.dataset.task != null ? Number(el.dataset.task) : -1, id: el.dataset.prowId ?? '' };
+  }
+  function hl(el: HTMLElement): HTMLElement {
+    return el.dataset.prow ? el : (el.closest<HTMLElement>('li') ?? el);
+  }
+
+  /** Paint the cursor (after any re-render the row is found again by key). */
+  function paint(scroll = false): void {
+    if (!root) return;
+    for (const x of root.querySelectorAll('.pd-cur')) x.classList.remove('pd-cur');
+    if (at < 0) return void (kind = 'field');
+    const rows = rowsNow();
+    let i = curKey ? rows.findIndex((r) => keyOf(r) === curKey) : -1;
+    if (i < 0) i = Math.min(at, rows.length - 1);
+    at = i;
+    const el = rows[i];
+    if (!el) return void (kind = 'field');
+    curKey = keyOf(el);
+    kind = rowOf(el).kind;
+    hl(el).classList.add('pd-cur');
+    if (scroll) hl(el).scrollIntoView?.({ block: 'nearest' });
+  }
+  function go(i: number): void {
+    const rows = rowsNow();
+    if (!rows.length) return;
+    at = Math.max(0, Math.min(rows.length - 1, i));
+    curKey = keyOf(rows[at]);
+    paint(true);
+  }
+  export function current(): PanelRow | null {
+    const el = at >= 0 ? rowsNow()[at] : null;
+    return el ? rowOf(el) : null;
+  }
+  export function focus(): void {
+    root?.focus({ preventScroll: true });
+  }
+
+  // Dates in the body read as chips ("7 dez", "hoje"), not raw tokens;
+  // the overdue state stays the renderer's (`md-overdue`).
+  function chipDates(): void {
+    if (!root || !today) return;
+    for (const el of root.querySelectorAll<HTMLElement>('.pd-body .md-due[data-due]:not([data-pd])')) {
+      const d = el.dataset.due ?? '';
+      el.title = el.textContent ?? d;
+      el.textContent = dueLabel(today, d);
+      el.dataset.pd = '1';
+    }
+  }
+
+  onMount(() => {
+    let raf = 0;
+    const mo = new MutationObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        chipDates();
+        paint();
+      });
+    });
+    if (root) mo.observe(root, { childList: true, subtree: true });
+    chipDates();
+    return () => {
+      mo.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  });
+
+  function onclick(e: MouseEvent): void {
+    const t = e.target as HTMLElement;
+    const el = t.closest<HTMLElement>(ROWS);
+    if (!el || !root?.contains(el)) return;
+    const i = rowsNow().indexOf(el);
+    if (i >= 0) {
+      at = i;
+      curKey = keyOf(el);
+      paint();
+    }
+  }
+
+  function run(cmd: string, row: PanelRow | null): boolean {
+    if (oncommand(cmd, row)) return true;
+    // Generic: Enter / e on a note or action row presses it; e on a field
+    // row puts the caret in its first control.
+    if (row && (row.kind === 'note' || row.kind === 'action' || row.kind === 'flow') && (cmd === 'project.item.open' || cmd === 'project.item.edit' || (row.kind === 'flow' && cmd === 'project.item.toggle'))) {
+      row.el.click();
+      return true;
+    }
+    if (row && row.kind === 'field' && cmd === 'project.item.edit') {
+      const c = row.el.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button');
+      if (c) {
+        c.focus();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function onkeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (t !== root && t.closest('input, select, textarea, [contenteditable="true"], [role="dialog"], [role="listbox"]') && !t.matches('input[data-task]')) return;
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    const row = current();
+    let cmd: string | null = null;
+    if (plain && !composing && nk.pending == null) {
+      // Space toggles the task under the cursor; `c` comments (owner, LUMI-271).
+      // `c` comments from any row but a property (there it stays issue.cycle);
+      // J / K jump past the properties / back to the first row; gg / G the ends;
+      // z a folds the properties (SPEC-QUADRO-VIVO §11).
+      const pre = prefix;
+      prefix = '';
+      if (pre === 'z' && e.key === 'a') cmd = 'props.toggle';
+      else if (pre === 'g' && e.key === 'g') cmd = 'cursor.top';
+      else if (e.key === 'z' || e.key === 'g') {
+        prefix = e.key;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      } else if (e.key === 'c' && row?.kind !== 'field') cmd = 'comment.new';
+      else if (e.key === 'G') cmd = 'cursor.bottom';
+      else if (e.key === 'J') cmd = 'cursor.body';
+      else if (e.key === 'K') cmd = 'cursor.top';
+    }
+    if (!cmd) {
+      const navRow = row?.kind === 'task' || row?.kind === 'comment' ? row.kind : 'field';
+      const res = nk.feed(e, 'panel', { row: navRow, composer: composing, panel: true });
+      if (!res) return void onunhandled?.(e);
+      if (res.command === 'pending') return;
+      cmd = res.command;
+    }
+    let done = true;
+    switch (cmd) {
+      case 'cursor.down':
+        go(at + 1);
+        break;
+      case 'cursor.up':
+        go(at <= 0 ? 0 : at - 1);
+        break;
+      case 'cursor.bottom':
+        go(Number.MAX_SAFE_INTEGER);
+        break;
+      case 'cursor.top':
+        go(0);
+        break;
+      case 'cursor.body': {
+        const rows = rowsNow();
+        const i = rows.findIndex((r) => !r.closest('.pd-props'));
+        go(i < 0 ? rows.length - 1 : i);
+        break;
+      }
+      case 'props.toggle':
+        toggleProps();
+        break;
+      default:
+        done = run(cmd, row);
+    }
+    if (done) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else onunhandled?.(e);
+  }
+
+  const lg = $derived(legend(kind));
+  $effect(() => {
+    void propsOpen;
+    void tick().then(() => paint());
+  });
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events -->
+<section class="pd {cls}" bind:this={root} tabindex="0" {role} aria-label={label} data-testid={testid} data-space-leader {onkeydown} {onclick} use:legendWhileFocused={lg}>
+  {@render head()}
+  <div class="pd-scroll">
+    {#if props}
+      <div class="pd-props" data-testid="panel-props">
+        {@render props(propsOpen)}
+        {#if hidden > 0 || propsOpen}
+          <button type="button" class="pd-more" data-prow="action" data-prow-id="props-more" aria-expanded={propsOpen} title={tq.panel.props} onclick={toggleProps} data-testid="panel-props-more">{propsOpen ? tq.panel.less : `+${hidden}`}</button>
+        {/if}
+      </div>
+    {/if}
+    <div class="pd-body">{@render main()}</div>
+    {#if after}{@render after()}{/if}
+    {#if tail}{@render tail()}{/if}
+  </div>
+</section>
+
+<style>
+  .pd { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; position: relative; font-size: var(--text-sm); color: var(--color-text); }
+  .pd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .pd-props { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .pd-more { all: unset; cursor: pointer; font: 11px var(--font-mono); color: var(--ink-3); padding: 1px 7px; border-radius: 999px; border: 1px dashed var(--hairline); }
+  .pd-more:hover { color: var(--ink-2); }
+  .pd-body { min-width: 0; }
+  /* The one row cursor (fields, body tasks, flow, notes, comments). */
+  .pd :global(.pd-cur) { border-radius: 6px; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
+  .pd-body :global(li.pd-cur) { margin-left: -6px; padding-left: 6px; }
+  .pd-body :global(.md-due) { font: 10.5px var(--font-mono); padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+  .pd-body :global(.md-due.md-overdue) { color: var(--color-warning); background: color-mix(in oklch, var(--color-warning) 14%, transparent); }
+</style>

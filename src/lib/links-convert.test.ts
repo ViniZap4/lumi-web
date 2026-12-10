@@ -13,7 +13,7 @@ vi.mock('./api.ts', () => ({
   }),
 }));
 
-const { planConvert, planMoves, wikiTargetsFor, moveCounts, explicitLinkEdits } = await import('./links-convert.ts');
+const { planConvert, planConvertRefs, planMoves, wikiTargetsFor, moveCounts, explicitLinkEdits } = await import('./links-convert.ts');
 
 const n = (path: string, title = ''): NoteSummary => ({ id: path, vault_id: 'v', path, title, created_at: '', updated_at: '' });
 const BOOK = [n('Comece aqui.md'), n('Formatação/Texto e citações.md', 'Texto e citações'), n('a/plano.md'), n('b/plano.md')];
@@ -64,5 +64,16 @@ describe('an ambiguous wikilink made explicit for the picked note', () => {
     const es = explicitLinkEdits(text, 'plano', 'Comece aqui.md', { path: 'a/plano.md', title: 'Plano A' });
     expect(es.map((e) => e.insert)).toEqual(['[Plano A](a/plano.md)', '[o plano](a/plano.md)']);
     expect(explicitLinkEdits(text, 'plano#Escopo', 'b/x.md', { path: 'a/plano.md' }).map((e) => e.insert)).toEqual(['[Escopo](../a/plano.md#Escopo)']);
+  });
+});
+
+describe('links.convert {part: frontmatter} (Option A)', () => {
+  it('dry-runs the whole book, then writes one changeset', async () => {
+    const plan = await planConvertRefs('v');
+    expect(calls[0]).toEqual({ calls: [{ op: 'links.convert', args: { scope: 'book', part: 'frontmatter', to: 'markdown', dry_run: true } }], o: { dryRun: true } });
+    expect(plan.result.converted).toBe(3);
+    const out = await plan.apply();
+    expect(calls[1].calls).toEqual([{ op: 'links.convert', args: { scope: 'book', part: 'frontmatter', to: 'markdown' } }]);
+    expect(out.changesetID).toBe('cs2');
   });
 });

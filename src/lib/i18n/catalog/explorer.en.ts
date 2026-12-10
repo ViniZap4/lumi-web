@@ -81,6 +81,8 @@ export default {
     removedFolder: 'removed empty folder {name}/',
     folderNotEmpty: 'delete the notes inside to remove a folder',
     yankNotesOnly: 'y works on notes',
+    styleFoldersOnly: 'Style only applies to folders',
+    styleRootless: 'The book root has no style',
     yanked: 'yanked {name} — p to paste a copy',
     nothingYanked: 'nothing yanked — y on a note first',
     pasted: 'pasted a copy of {name}',

@@ -108,6 +108,12 @@ export interface EditorSettings {
    *  (`GET /api/favicons/:host`; the browser never contacts the site).
    *  Off: a generic globe. */
   linkFavicons: boolean;
+  /** `appearance.kind-tones` (SPEC-CORES-TIPOS §11): kind icons take
+   *  their kind's tone (notes, issues, folders). Off: the row's colour. */
+  kindTones: boolean;
+  /** `appearance.link-kind-icons` (§8, §11): internal links lead with
+   *  the kind icon of their target. */
+  linkKindIcons: boolean;
   /** "Ao abrir o lumi" (Configurações → Geral; HOME.md, owner
    *  2026-12-03): `home` = Início (default), `last` = the last opened
    *  note (the book's saved layout / last note). Deep links always win. */
@@ -184,6 +190,8 @@ export const DEFAULT_SETTINGS: Readonly<EditorSettings> = Object.freeze({
   linkFormat: 'markdown',
   reminders: true,
   linkFavicons: true,
+  kindTones: true,
+  linkKindIcons: true,
   onLaunch: 'home',
   onBookOpen: 'root',
   language: 'auto',
@@ -299,6 +307,8 @@ export function sanitizeSettings(input: unknown): EditorSettings {
     hoverPreview: bool(o.hoverPreview, d.hoverPreview),
     reminders: bool(o.reminders, d.reminders),
     linkFavicons: bool(o.linkFavicons, d.linkFavicons),
+    kindTones: bool(o.kindTones, d.kindTones),
+    linkKindIcons: bool(o.linkKindIcons, d.linkKindIcons),
     onBookOpen: (BOOK_OPEN_MODES as readonly unknown[]).includes(o.onBookOpen) ? (o.onBookOpen as BookOpenMode) : d.onBookOpen,
     language: isLanguagePref(o.language) ? o.language : d.language,
     onLaunch: (ON_LAUNCH_OPTIONS as readonly unknown[]).includes(o.onLaunch) ? (o.onLaunch as OnLaunch) : d.onLaunch,

@@ -14,6 +14,7 @@
 // form control that survives is a *disabled* checkbox (GFM task
 // lists); interactivity is added by the view, never by note content.
 
+import { isOverdue } from './overdue.ts';
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
 import { parseCheckbox, statusDone, type StatusSet, type TaskStatus } from './ops/status.ts';
@@ -332,7 +333,7 @@ const CALLOUT_ALIASES: Record<string, string> = {
   help: 'question', faq: 'question', caution: 'warning', attention: 'warning', fail: 'danger', failure: 'danger',
   missing: 'danger', error: 'danger', bug: 'danger', cite: 'quote',
 };
-const CALLOUT_KINDS = new Set(['note', 'abstract', 'info', 'todo', 'tip', 'success', 'question', 'warning', 'danger', 'example', 'quote']);
+const CALLOUT_KINDS = new Set(['note', 'abstract', 'info', 'todo', 'tip', 'success', 'question', 'warning', 'danger', 'example', 'quote', 'comment']);
 
 function cleanLang(lang: string | undefined): string {
   return (lang ?? '').trim().split(/\s+/)[0].replace(/[^\w+#.-]/g, '').slice(0, 24).toLowerCase();
@@ -480,10 +481,18 @@ markedInstance.use({
         base.parser = this.parser;
         return withBlockId(base.blockquote(token), blockIdOf(token));
       }
-      // A trailing ` ^id` on the callout's last line names the callout (§3.16).
+      // A trailing ` ^id` on the title line names the callout (LFM 1.4 §3.6);
+      // only the last token counts (`re ^c1 ^c2` → c2, `re ^c1` stays text).
       let calloutId: string | null = null;
+      let title = m[3];
+      const tm = MARKER_TEXT.exec(title);
+      if (tm) {
+        calloutId = tm[2];
+        title = title.slice(0, tm.index).replace(/[ \t]+$/, '');
+      }
+      // Else a trailing ` ^id` on the callout's last line names it (§3.16).
       const lastIdx = lines.length - 1;
-      if (lastIdx > 0) {
+      if (!calloutId && lastIdx > 0) {
         const bm = MARKER_TEXT.exec(lines[lastIdx]);
         if (bm && (bm[1] || lines[lastIdx].trim().startsWith('^'))) {
           calloutId = bm[2];
@@ -492,7 +501,7 @@ markedInstance.use({
       }
       const raw = m[1].toLowerCase();
       const kind = CALLOUT_ALIASES[raw] ?? (CALLOUT_KINDS.has(raw) ? raw : 'note');
-      const titleHtml = m[3] ? markedInstance.parseInline(m[3], { async: false }) as string : escapeHTML(raw[0].toUpperCase() + raw.slice(1));
+      const titleHtml = title ? markedInstance.parseInline(title, { async: false }) as string : escapeHTML(raw[0].toUpperCase() + raw.slice(1));
       const body = lines.slice(1).join('\n');
       const bodyHtml = body.trim() ? parseBlocks(body) : '';
       const data = calloutId ? ` data-block="${escapeHTML(calloutId)}"` : '';
@@ -528,11 +537,27 @@ markedInstance.use({
           if (it.lumiMod) wantStatusStyles();
         }
         html = html.replace(/^<li>/, `<li ${attrs}>`);
+        // The due date as a chip that turns warning when overdue (SPEC-QUADRO-VIVO
+        // §7): open tasks only, the item's own text (not its sublist).
+        const ty = it.lumiStatus === undefined ? (item.checked ? 'DONE' : 'TODO') : renderTaskStatuses().of(it.lumiStatus).type;
+        if (ty !== 'DONE' && ty !== 'CANCELLED' && ty !== 'NON_TASK') html = dueChip(html);
       }
       return withBlockId(html, blockIdOf(item));
     },
   },
 });
+
+/** Wraps the first `📅 YYYY-MM-DD` of a task item's own text (before any
+ *  nested list) in `.md-due`, `.md-overdue` when before today. */
+function dueChip(html: string): string {
+  const cut = html.search(/<(?:ul|ol)[\s>]/);
+  const head = cut < 0 ? html : html.slice(0, cut);
+  const m = /📅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u.exec(head);
+  if (!m) return html;
+  const late = isOverdue(m[1]);
+  const chip = `<span class="md-due${late ? ' md-overdue' : ''}" data-due="${m[1]}">${m[0]}</span>`;
+  return html.slice(0, m.index) + chip + html.slice(m.index + m[0].length);
+}
 
 function codeHTML({ text, lang }: Tokens.Code): string {
   const l = cleanLang(lang);

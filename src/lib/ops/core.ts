@@ -123,6 +123,28 @@ export interface Ctx {
   issue_types?: IssueType[] | null;
   me?: string;
   neighbors?: { before_rank?: string; after_rank?: string } | null;
+  /** The book timezone (IANA; empty or invalid = America/Sao_Paulo): it
+   *  resolves an instant in `now` (Z / ±hh:mm) to the book's wall clock. */
+  tz?: string;
+  /** Quadro vivo (SPEC-QUADRO-VIVO §14): the session's username (comment.*
+   *  writes it, never from args), whether the origin is an agent, the
+   *  book's issues.flow_policy (planners enforce only block), the issue's
+   *  resolved follow rule (null = the book default, false = off),
+   *  issues.trail (null = on) and comments.heading. */
+  author?: string;
+  agent?: boolean;
+  flow_policy?: string;
+  follow?: FollowRule | false | null;
+  trail?: boolean | null;
+  comments_heading?: string;
+}
+
+/** A follow rule (SPEC-QUADRO-VIVO §8): the target of each trigger (null
+ *  or absent disables it). */
+export interface FollowRule {
+  started?: string | null;
+  all_done?: string | null;
+  reopened?: string | null;
 }
 
 export interface ProjectsConfig {
@@ -140,6 +162,10 @@ export interface IssueStatus {
   default?: boolean;
   icon?: string;
   tone?: string;
+  /** Flow keys (SPEC-QUADRO-VIVO §2.1): the column (0–11) and the
+   *  transitions from this entry (absent = none declared; [] = none). */
+  step?: number;
+  to?: string[];
 }
 
 export interface IssueType {
@@ -197,6 +223,13 @@ export class PlanCtx {
   issueTypes: IssueType[];
   me: string;
   neighbors: { before_rank?: string; after_rank?: string } | null;
+  tz: string;
+  author: string;
+  agent: boolean;
+  flowPolicy: string;
+  follow: FollowRule | false | null;
+  trail: boolean | null;
+  commentsHeading: string;
   idn = 0;
   /** The note's whole text in inline mode (its frontmatter is what meta
    *  is in external mode, for stamp). */
@@ -223,6 +256,13 @@ export class PlanCtx {
     this.issueTypes = c.issue_types ?? [];
     this.me = c.me ?? '';
     this.neighbors = c.neighbors ?? null;
+    this.tz = c.tz ?? '';
+    this.author = c.author ?? '';
+    this.agent = c.agent ?? false;
+    this.flowPolicy = c.flow_policy ?? '';
+    this.follow = c.follow ?? null;
+    this.trail = c.trail ?? null;
+    this.commentsHeading = c.comments_heading ?? '';
   }
 
   /** The registry of the planning context (Go ctx.statuses()). */

@@ -58,7 +58,7 @@ describe('markers in the source', () => {
     expect(taskToggle(src, 4)?.insert).toBe(' ');
   });
   it('cycle follows next; a NON_TASK cycles to itself (no change)', () => {
-    expect(taskCycle(src, 0)?.insert).toBe('x');
+    expect(taskCycle(src, 0)?.insert).toBe('/'); // [ ] → [/] (SPEC-QUADRO-VIVO §9.1)
     expect(taskCycle(src, 4)?.insert).toBe(' ');
     expect(taskCycle(src, 3)).toBeNull();
   });

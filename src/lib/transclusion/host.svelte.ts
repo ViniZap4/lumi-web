@@ -52,6 +52,8 @@ export interface BookHostDeps {
   copyLink?(note: TNote, heading: string, embed: boolean): Promise<string | null> | string | null;
   /** How many notes a wikilink target matches at the winning tier. */
   candidates?(target: string, fromPath: string): number;
+  /** The book's id (internal link kind icons). */
+  vault?(): string | null;
 }
 
 const LIVE_SETTLE_MS = 400;
@@ -97,6 +99,11 @@ export class BookTranscludeHost implements TranscludeHost {
 
   candidates(target: string, from: TNote | null): number {
     return target ? (this.deps.candidates?.(target, from?.path ?? '') ?? 1) : 1;
+  }
+
+  linkCtx(from: TNote | null): { vaultID: string; notes: readonly NoteSummary[]; fromPath: string } | null {
+    const vaultID = this.deps.vault?.() ?? null;
+    return vaultID ? { vaultID, notes: this.deps.notes(), fromPath: from?.path ?? '' } : null;
   }
 
   bump(): void {

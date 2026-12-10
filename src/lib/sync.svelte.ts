@@ -18,6 +18,7 @@
 // /api/info every few minutes and switches over by itself once the
 // server gains the endpoint.
 
+import { conversations } from './home/conversations.svelte.ts';
 import { filesChanged } from './attachments/host.ts';
 import { untrack } from 'svelte';
 import { remoteActivity } from './remote-activity.svelte.ts';
@@ -395,6 +396,7 @@ export class SyncCoordinator {
         const b = this.boundBook(key, ev.vault_id);
         if (!b) return;
         this.books.markRevoked(ev.vault_id, key, ev.reason);
+        conversations.forget((c) => c.vault === ev.vault_id);
         this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
         const acct = this.accounts.get(key);
         if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id);
@@ -403,6 +405,7 @@ export class SyncCoordinator {
       case 'session.ended': {
         const acct = this.accounts.get(key);
         this.accounts.markNeedsLogin(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
+        conversations.forget((c) => c.account === key);
         if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
         return;
       }
@@ -416,6 +419,10 @@ export class SyncCoordinator {
       case 'ai.confirm':
         // Addressed to the token owner's own streams (any book).
         aiShell.onFeed(key, ev);
+        return;
+      case 'comment.added':
+        // "Conversas" in Início (SPEC-QUADRO-VIVO §10.3): bound books only.
+        if (this.boundBook(key, ev.vault_id)) conversations.onFeed(key, this.accounts.get(key)?.user_id, ev);
         return;
     }
   }

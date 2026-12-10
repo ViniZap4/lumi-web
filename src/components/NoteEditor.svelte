@@ -48,7 +48,19 @@
   import { jumpsLeft } from '../lib/nav/jumps.ts';
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
-  import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
+  import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, linkKindIcon, liveRefresh, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
+  // Link kind icons (SPEC-CORES-TIPOS §8) load after the first paint: the
+  // kind tables stay out of the editor chunk; Live rebuilds once on arrival.
+  let linkKinds: typeof import('../lib/link-kind.ts') | null = null;
+  let linkKindsLoading = false;
+  function loadLinkKinds(): void {
+    if (linkKindsLoading) return;
+    linkKindsLoading = true;
+    void import('../lib/link-kind.ts').then((m) => {
+      linkKinds = m;
+      view?.dispatch({ effects: liveRefresh.of(null) });
+    });
+  }
   import type { TaskStatus } from '../lib/ops/status.ts';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { attachmentUploads } from '../lib/attachments/editor.ts';
@@ -437,6 +449,16 @@
       }),
       ...(taskStatuses ? [liveTaskStatuses.of(taskStatuses)] : []),
       wikiCandidates.of((target) => wikiDetail(notes?.() ?? [], target, notePath?.() ?? '').ambiguous?.length ?? 1),
+      // Internal link kind icons (SPEC-CORES-TIPOS §8): one memoised resolve + one index lookup.
+      linkKindIcon.of((raw, wiki) => {
+        const lk = linkKinds;
+        if (!lk) {
+          loadLinkKinds();
+          return null;
+        }
+        const k = lk.decide(session.vaultID, notes?.() ?? [], notePath?.() ?? '', raw, wiki, lk.linkKindSettings());
+        return k ? { ...k, el: () => lk.iconElement(k) } : null;
+      }),
       noteLinkHandler.of((href, ev, wiki = false) => {
         // Live Preview Cmd/Ctrl-click (Shift: horizontal split).
         if (onfollow) onfollow({ href, wiki, from: 0, to: 0 }, ev?.shiftKey ? 'hsplit' : 'vsplit');

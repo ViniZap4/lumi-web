@@ -30,6 +30,8 @@ export const SETTINGS_INDEX: Record<string, [SettingsSection, string]> = {
   themeMode: ['appearance', 'tema theme modo mode dark escuro light claro auto automático automatico system sistema colour color cor'],
   themes: ['appearance', 'tema theme dark escuro light claro tokyo catppuccin dracula obsidian palette paleta'],
   legend: ['appearance', 'legenda de comandos command legend bottom bar barra hints dicas which-key keys teclas'],
+  kindTones: ['appearance', 'cores por tipo colours colors by kind ícones icones icons issues pastas folders tipo type tom tone'],
+  linkKindIcons: ['appearance', 'ícones nos links internos icons internal links tipo kind destino target wikilink'],
   divider: ['appearance', 'divisor divider horizontal rule régua regua hr line linha gradient gradiente personalização personalizacao de tema theme ornament'],
   motion: ['appearance', 'movimento motion reduce reduzir reduzido animation animação animacao transitions transições accessibility acessibilidade vestibular'],
   keymap: ['keys', 'teclas keymap mapa atalhos shortcuts keys reference referência referencia yazi help ajuda'],

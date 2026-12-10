@@ -85,6 +85,8 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     { lhs: `${LEADER_TOKEN}nt`, rhs: ':lumirun new-from-template<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}nt` },
     { lhs: `${LEADER_TOKEN}it`, rhs: ':lumirun insert-template<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}it` },
     { lhs: `${LEADER_TOKEN}tn`, rhs: ':lumirun task-promote<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tn` },
+    { lhs: `${LEADER_TOKEN}tc`, rhs: ':lumirun task-cancel<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tc` },
+    { lhs: `${LEADER_TOKEN}tr`, rhs: ':lumirun task-recurrence<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tr` },
     { lhs: `${LEADER_TOKEN}tt`, rhs: ':lumirun task-toggle<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tt` },
     // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
     { lhs: `${LEADER_TOKEN}[`, rhs: ':lumirun nav-back<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}[` },

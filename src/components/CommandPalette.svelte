@@ -10,7 +10,7 @@
   import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
   import { keyLabel } from '../lib/platform.ts';
   import t from '../lib/i18n/catalog/palette.ts';
-  import { noteIconId } from '../lib/icons.ts';
+  import { kinds } from '../lib/kind-index.svelte.ts';
   import { noteIconKind, disambiguateTitles } from '../lib/note-icons.ts';
   import type { NoteViewKind } from '../lib/note-kind.ts';
   import NoteIcon from './NoteIcon.svelte';
@@ -23,6 +23,8 @@
     /** `:` mode: commands only. */
     commandMode?: boolean;
     onnote?: (id: string) => void;
+    /** A folder result was picked: the explorer at that folder. */
+    onfolder?: (path: string) => void;
     /** `:` mode: run the typed line as an ex command (`vsplit plan`).
      *  true = handled (the palette closes). */
     onex?: (line: string) => boolean;
@@ -33,7 +35,7 @@
     initialQuery?: string;
     onclose: () => void;
   }
-  const { commands, notes = [], commandMode = false, onnote, onex, oncommandmode, initialQuery = '', onclose }: Props = $props();
+  const { commands, notes = [], commandMode = false, onnote, onfolder, onex, oncommandmode, initialQuery = '', onclose }: Props = $props();
 
   function onInput(): void {
     if (commandMode) return;
@@ -52,7 +54,19 @@
 
   type Item =
     | { kind: 'cmd'; key: string; title: string; detail?: string; cmd: PaletteCommand }
-    | { kind: 'note'; key: string; title: string; detail: string; id: string; icon: string };
+    | { kind: 'note'; key: string; title: string; detail: string; id: string; icon: string; tone?: string; dash?: boolean }
+    | { kind: 'folder'; key: string; title: string; detail: string; path: string; icon: string; tone?: string };
+
+  // Every folder of the book (from note paths), for folder results.
+  const folderPaths = $derived.by(() => {
+    if (!onfolder || commandMode) return [] as string[];
+    const out = new Set<string>();
+    for (const n of notes) {
+      const segs = (n.path ?? '').split('/');
+      for (let i = 1; i < segs.length; i++) out.add(segs.slice(0, i).join('/'));
+    }
+    return [...out];
+  });
 
   // svelte-ignore state_referenced_locally
   let query = $state(initialQuery);
@@ -73,9 +87,28 @@
     const icons = found.map((c) => noteIconKind(byId.get(c.id)));
     // "test · canvas" when a canvas and a note share the title.
     const titles = disambiguateTitles(found.map((c, i) => ({ name: c.title, kind: icons[i] })));
-    const ns = found.map((c, i): Item => ({ kind: 'note', key: 'n:' + c.id, title: titles[i], detail: c.folder || '/', id: c.id, icon: noteIconId(byId.get(c.id)) }));
+    void kinds.rev;
+    const ns = found.map((c, i): Item => {
+      const n = byId.get(c.id);
+      const ks = kinds.noteStyle(n?.vault_id, n);
+      return { kind: 'note', key: 'n:' + c.id, title: titles[i], detail: c.folder || '/', id: c.id, icon: ks.icon, tone: ks.tone, dash: !!ks.unregistered };
+    });
+    // Folders (SPEC-CORES-TIPOS §7.5: their style on the icon), up to 5, first.
+    const vid = notes[0]?.vault_id;
+    const fs = q.length > 1
+      ? folderPaths
+          .map((p) => ({ p, s: fuzzyScore(q, p.slice(p.lastIndexOf('/') + 1)) }))
+          .filter((x) => x.s != null)
+          .sort((a, b) => b.s! - a.s! || a.p.length - b.p.length)
+          .slice(0, 5)
+          .map((x): Item => {
+            const st = kinds.styleOf(vid, x.p, true);
+            const slash = x.p.lastIndexOf('/');
+            return { kind: 'folder', key: 'd:' + x.p, title: x.p.slice(slash + 1) + '/', detail: slash > 0 ? x.p.slice(0, slash) : '/', path: x.p, icon: st.icon, tone: st.tone };
+          })
+      : [];
     // Notes first when the query looks like a search, commands first otherwise.
-    return ns.length && q.length > 1 ? [...ns.slice(0, 20), ...cmds.slice(0, 8)] : [...cmds, ...ns];
+    return (ns.length || fs.length) && q.length > 1 ? [...fs, ...ns.slice(0, 20), ...cmds.slice(0, 8)] : [...cmds, ...ns];
   });
 
   $effect(() => {
@@ -133,6 +166,7 @@
     if (!it) return;
     onclose();
     if (it.kind === 'cmd') it.cmd.run();
+    else if (it.kind === 'folder') onfolder?.(it.path);
     else onnote?.(it.id);
   }
 
@@ -207,7 +241,7 @@
       {#if items.length}<li class="sel-slab" role="presentation" aria-hidden="true" use:slab={slabY} style="height: {slabH}px"></li>{/if}
       {#each items as it, i (it.key)}
         {#if i === 0 || items[i - 1].kind !== it.kind}
-          <li class="ui-eyebrow sep" role="presentation">{it.kind === 'cmd' ? t.commands : t.notes}</li>
+          <li class="ui-eyebrow sep" role="presentation">{it.kind === 'cmd' ? t.commands : it.kind === 'folder' ? t.folders : t.notes}</li>
         {/if}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
@@ -222,7 +256,9 @@
         >
           <span class="icon" aria-hidden="true">
             {#if it.kind === 'note'}
-              <NoteIcon kind={it.icon} size={13} />
+              <NoteIcon kind={it.icon} tone={it.tone} dash={it.dash} size={13} />
+            {:else if it.kind === 'folder'}
+              <NoteIcon kind={it.icon} tone={it.tone} size={13} />
             {:else}
               <svg viewBox="0 0 16 16" width="13" height="13"><path d="m5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             {/if}

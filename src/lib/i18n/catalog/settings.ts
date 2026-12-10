@@ -184,6 +184,8 @@ export const messages = {
     title: 'Aparência',
     theme: { title: 'Tema', desc: 'Automático segue o modo claro/escuro do sistema.' },
     modes: { auto: 'automático', dark: 'escuro', light: 'claro' },
+    kindTones: { title: 'Cores por tipo', desc: 'Ícones de notas, issues e pastas com a cor do tipo.' },
+    linkKindIcons: { title: 'Ícones nos links internos', desc: 'Mostra o tipo do destino antes do link.' },
     darkTheme: 'Tema escuro',
     lightTheme: 'Tema claro',
     legend: {

@@ -29,6 +29,9 @@ import NotePane from './NotePane.svelte';
 import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
 import type { EditorSession } from '../lib/editor-session.svelte.ts';
 import type { PaneLeaf } from '../lib/pane-tree.ts';
+// MarkdownView loads the link-kind decorator lazily; warm it so the import
+// never lands after the environment is torn down.
+import '../lib/link-kind.ts';
 
 let target: HTMLElement | null = null;
 let cmp: Record<string, any> | null = null;

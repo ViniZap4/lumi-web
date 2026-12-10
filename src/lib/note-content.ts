@@ -14,6 +14,7 @@ import { foreignNotes } from './foreign-notes.svelte.ts';
 import { ApiError, type NoteContent } from './types.ts';
 import tn from './i18n/catalog/notes.ts';
 import { errorMessage } from './error-message.ts';
+import { kinds } from './kind-index.svelte.ts';
 
 export interface LoadedNote {
   content: NoteContent;
@@ -73,6 +74,8 @@ export async function loadNote(vaultID: string, noteID: string, signal?: AbortSi
 }
 
 function remember(k: string, v: LoadedNote): LoadedNote {
+  // Every loaded body teaches the kind index its note's kind (§3.1).
+  kinds.learn(v.content.vault_id, v.content.path, v.content.frontmatter);
   cache.delete(k);
   cache.set(k, v);
   while (cache.size > CAP) cache.delete(cache.keys().next().value as string);

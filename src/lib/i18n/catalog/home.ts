@@ -27,6 +27,12 @@ export const messages = {
     search: 'buscar',
     keys: 'atalhos',
   },
+  conversations: {
+    title: 'Conversas',
+    mention: 'menção',
+    mine: 'sua',
+    unread: 'nova',
+  },
   books: {
     list: 'Livros',
     recents: 'Notas recentes',

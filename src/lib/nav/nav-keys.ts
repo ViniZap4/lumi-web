@@ -11,7 +11,10 @@ export type NavContext =
 export type NavCommandId =
   | 'nav.back' | 'nav.forward' | 'hints.start' | 'window.new' | 'window.open.note'
   | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'project.display'
-  | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit';
+  | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
+  // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
+  | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
+  | 'project.item.toggle' | 'issue.release' | 'history.undo' | 'history.redo' | 'explorer.open';
 
 export interface NavResult {
   command: NavCommandId | 'pending';
@@ -25,6 +28,10 @@ export interface NavState {
   jumps?: boolean;
   /** A panel is open. */
   panel?: boolean;
+  /** Panel: the kind of the row under the cursor (scopes x, X, r, Enter). */
+  row?: 'field' | 'task' | 'comment';
+  /** Panel: the comment composer has the keyboard (it swallows keys). */
+  composer?: boolean;
 }
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean };
@@ -42,7 +49,7 @@ const F_NOTICE: readonly NavContext[] = ['reader', 'board.read', 'canvas.read'];
 export const NAV_CHORD_MS = 800;
 
 export class NavKeymap {
-  private prefix: 'space' | 'space.w' | 'ctrl-w' | null = null;
+  private prefix: 'space' | 'space.w' | 'space.t' | 'ctrl-w' | null = null;
   private at = 0;
   constructor(private now: () => number = Date.now) {}
 
@@ -56,7 +63,7 @@ export class NavKeymap {
   private expire(): void {
     if (this.prefix && this.now() - this.at >= NAV_CHORD_MS * (this.prefix === 'ctrl-w' ? 2 : 1)) this.prefix = null;
   }
-  private arm(p: 'space' | 'space.w' | 'ctrl-w'): NavResult {
+  private arm(p: 'space' | 'space.w' | 'space.t' | 'ctrl-w'): NavResult {
     this.prefix = p;
     this.at = this.now();
     return { command: 'pending' };
@@ -70,13 +77,26 @@ export class NavKeymap {
     const k = e.key;
     const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
 
+    // The comment composer: every key is text but the send chord.
+    if (context === 'panel' && state.composer) {
+      if (k === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey) return { command: 'comment.send' };
+      return null;
+    }
+
     if (p === 'ctrl-w') return this.afterCtrlW(k, context, state);
     if (p === 'space') {
       if (k === '[') return { command: 'nav.back' };
       if (k === ']') return { command: 'nav.forward' };
       if (k === 'w') return this.arm('space.w');
+      // SPEC-QUADRO-VIVO §12: `Space t c` / `Space t r` on a panel task row.
+      if (k === 't' && context === 'panel' && state.row === 'task') return this.arm('space.t');
       if (isEditor(context) && k === 'h') return { command: 'hints.start' };
       if (isEditor(context) && k === 'H') return { command: 'hints.start', args: { split: true } };
+      return null;
+    }
+    if (p === 'space.t') {
+      if (k === 'c') return { command: 'task.cancel' };
+      if (k === 'r') return { command: 'task.recurrence.edit' };
       return null;
     }
     if (p === 'space.w') {
@@ -96,26 +116,43 @@ export class NavKeymap {
     if (ctrl && e.shiftKey && (k === 'h' || k === 'H')) return { command: 'hints.start' };
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if (ctrl && !e.shiftKey && k === 'w') return this.arm('ctrl-w');
+      if (ctrl && !e.shiftKey && k === 'r' && context === 'panel') return { command: 'history.redo' };
       return null;
     }
 
     // Plain keys.
     if (k === ' ' && !e.shiftKey && (isEditor(context) || context !== 'explorer')) return this.arm('space');
     if (context === 'panel') {
+      const row = state.row;
       switch (k) {
         case 'Tab': return { command: 'panel.focus' };
         case 'Escape':
         case 'q': return { command: 'panel.close' };
         case 'j': return { command: 'cursor.down' };
         case 'k': return { command: 'cursor.up' };
-        case 'Enter': return { command: 'project.item.open' };
+        case 'Enter': return { command: row === 'comment' ? 'comment.expand' : 'project.item.open' };
         case 'e': return { command: 'project.item.edit' };
+        case 'x':
+          if (row === 'task') return { command: 'task.cycle' };
+          if (row === 'comment') return { command: 'comment.resolve.toggle' };
+          if (row === 'field') return { command: 'project.item.toggle' };
+          return null;
+        case 'X': return row === 'task' ? { command: 'task.cancel' } : null;
+        case 'r':
+          if (row === 'comment') return { command: 'comment.reply' };
+          if (row === 'field') return { command: 'issue.release' };
+          return null;
+        case 'C': return { command: 'comment.new' };
+        case 'u': return { command: 'history.undo' };
+        case '-': return { command: 'explorer.open' };
       }
     }
     if (context === 'projects2') {
       if (k === 'v') return { command: 'project.display', args: { mode: 'next' } };
       if (k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };
     }
+    // Board Reading: Tab is the panel (it was a cursor.down alias; j stays).
+    if (context === 'board.read' && k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };
     if ((k === 'f' || k === 'F') && HINTS_F.includes(context)) {
       return { command: 'hints.start', ...(k === 'F' ? { args: { split: true } } : {}), ...(k === 'f' && F_NOTICE.includes(context) ? { notice: true } : {}) };
     }

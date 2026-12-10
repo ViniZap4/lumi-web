@@ -70,15 +70,15 @@ describe('board `.` (kanban-keys)', () => {
     expect(feed(k, '.', { lane: 1, card: 0 })).toEqual({ kind: 'moveCard', toLane: 2, toIndex: 0 });
     // Shift+→ is L too.
     feed(k, 'x', { lane: 0, card: 0 });
-    expect(feed(k, '.', { lane: 0, card: 2 })).toEqual({ kind: 'toggle' });
+    expect(feed(k, '.', { lane: 0, card: 2 })).toEqual({ kind: 'advance' });
     // dd (a two-key change) replays whole.
     expect(feed(k, 'd', { lane: 0, card: 0 })).toBeNull();
     expect(feed(k, 'd', { lane: 0, card: 0 })).toEqual({ kind: 'delete' });
     expect(feed(k, '.', { lane: 1, card: 1 })).toEqual({ kind: 'delete' });
     expect(k.pending).toBeNull();
     feed(k, 'g', { lane: 0, card: 0 });
-    expect(feed(k, 't', { lane: 0, card: 0 })).toEqual({ kind: 'toggle' });
-    expect(feed(k, '.', { lane: 2, card: 0 })).toEqual({ kind: 'toggle' });
+    expect(feed(k, 't', { lane: 0, card: 0 })).toEqual({ kind: 'advance' });
+    expect(feed(k, '.', { lane: 2, card: 0 })).toEqual({ kind: 'advance' });
     feed(k, '>', { lane: 0, card: 0 });
     expect(feed(k, '.', { lane: 1, card: 0 })).toEqual({ kind: 'moveLane', toIndex: 2 });
     // Out of room: nothing (never another verb).
@@ -92,7 +92,7 @@ describe('board `.` (kanban-keys)', () => {
     feed(k, 'x', { lane: 0, card: 0 });
     feed(k, 'a', { lane: 0, card: 0 });
     feed(k, '/', { lane: 0, card: 0 });
-    expect(feed(k, '.', { lane: 0, card: 1 })).toEqual({ kind: 'toggle' });
+    expect(feed(k, '.', { lane: 0, card: 1 })).toEqual({ kind: 'advance' });
   });
 });
 

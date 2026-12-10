@@ -16,7 +16,8 @@ import type { SwitcherActionId } from '../../lib/book-switcher.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
 import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/kanban.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
-import { movedPath, copyTitle, noteCreateInput, type NewNoteKind } from '../../lib/fileops.ts';
+import { movedPath, copyTitle, noteCreateInput, folderStylesTouched, type NewNoteKind } from '../../lib/fileops.ts';
+import { kinds } from '../../lib/kind-index.svelte.ts';
 import { findLeaf } from '../../lib/pane-tree.ts';
 import { freshStructured } from '../../lib/structured-mode.svelte.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
@@ -217,6 +218,7 @@ export class ExplorerController {
       return updated ? fmt(t.flash.movedFile, { file, folder: folder.path }) : null;
     },
     copyLink: (e) => this.ws.copyLinkTo(e, this.ws.pane === 'note' ? (notes.selected?.path ?? '') : ''),
+    folderGone: (path) => this.followStyles(path, null),
     refresh: () => void notes.refresh(),
   };
 
@@ -301,11 +303,20 @@ export class ExplorerController {
     return true;
   }
 
+  /** Folder styles follow a folder move / delete (SPEC-CORES-TIPOS §7.4).
+   *  The chunk loads only when an entry names the folder. */
+  private followStyles(from: string, to: string | null): void {
+    const vid = vaults.selectedID;
+    if (!vid || !folderStylesTouched(kinds.folders(vid), from)) return;
+    void import('../../lib/folder-styles.ts').then((m) => m.followFolderMove(vid, from, to));
+  }
+
   private async moveFolder(from: string, to: string, ex: MillerNav): Promise<void> {
     if (ex.extraDirs.has(from) && !notes.list.some((n) => movedPath(n.path, from, to))) {
       ex.removeFolder(from);
       ex.addFolder(to);
       ex.goTo(dirOf(to), 'd:' + to);
+      this.followStyles(from, to);
       return;
     }
     const moves = notes.list
@@ -315,6 +326,7 @@ export class ExplorerController {
     if (how === 'cancel') return;
     if (how === 'done') {
       ex.goTo(dirOf(to), 'd:' + to);
+      this.followStyles(from, to);
       return;
     }
     let done = 0;
@@ -323,6 +335,7 @@ export class ExplorerController {
       await notes.patch(m.n.id, { path: m.path });
     }
     ex.goTo(dirOf(to), 'd:' + to);
+    this.followStyles(from, to);
     this.ws.flash(plural(t.flash.movedNotes, moves.length, { to }));
   }
 

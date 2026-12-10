@@ -25,6 +25,7 @@ export default {
     newNoteHere: "New note here…",
     renameMove: "Rename / move…",
     removeEmptyFolder: "Remove empty folder",
+    folderStyle: "Style…",
     delete: "Delete…",
     open: "Open",
     openRight: "Open right",

@@ -252,6 +252,9 @@ export interface NoteSummary {
   crdt_epoch?: string | null;
   /** `canvas` for `.canvas` files (JSON Canvas). Absent on older servers. */
   kind?: NoteFileKind;
+  /** The kind-index frontmatter subset (SPEC-CORES-TIPOS §3.1); sent by
+   *  servers from CT3 on, absent before. */
+  meta?: { lumi?: string; type?: string; scope?: string; 'lumi-view'?: string; 'kanban-plugin'?: string; overview?: boolean | string } | null;
 }
 
 export type NoteFileKind = 'markdown' | 'canvas';

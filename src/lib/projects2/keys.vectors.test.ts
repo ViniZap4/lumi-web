@@ -14,6 +14,7 @@ interface Case {
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string };
   clients?: string[];
   changes_for?: string[];
+  change?: string;
 }
 
 const a = import.meta.glob('/spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });

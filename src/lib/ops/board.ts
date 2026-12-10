@@ -1,6 +1,8 @@
 // Board ops: card.*, lane.*, board.read (SPEC-OPS §7.3, §7.4), port of
 // go/ops board.go.
 
+import { followArg, withCardFollow } from './quadro-ops.ts';
+import { boardFlowOf, boardFlowRenamed, boardFlowWithout, planBoardFlowMeta } from './boardflow.ts';
 import {
   ErrAmbiguous,
   ErrInvalidArgs,
@@ -106,7 +108,7 @@ export function addrOf(b: Board, c: Card): CardAddr {
   return { ...(id ? { id } : {}), ...(lane ? { lane } : {}), h: cardHash(b, c), i: c.index };
 }
 
-function staleBoard(b: Board, ctx: PlanCtx, msg: string) {
+export function staleBoard(b: Board, ctx: PlanCtx, msg: string) {
   return errf(ErrStaleAddress, msg, { fresh: readBoard(b, ctx) });
 }
 
@@ -317,16 +319,17 @@ export function checkEdits(b: Board, c: Card, checked: boolean, ctx: PlanCtx): E
 }
 
 /** Re-parses text and returns the address of (lane, index). */
-function cardAddrIn(text: string, laneTitle: string, laneIdx: number, index: number): CardAddr {
+export function cardAddrIn(text: string, laneTitle: string, laneIdx: number, index: number): CardAddr {
   const b = parseKanban(text);
   if (laneIdx < b.lanes.length && index < b.lanes[laneIdx].cards.length) return addrOf(b, b.lanes[laneIdx].cards[index]);
   return { ...(laneTitle ? { lane: laneTitle } : {}), i: index };
 }
 
 export function planCardToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
-  const a = argsObj(raw, ['card', 'checked']);
+  const a = argsObj(raw, ['card', 'checked', 'follow']);
   const addr = decodeCardAddr(a.card);
   const checked = argBoolPtr(a, 'checked');
+  const on = followArg(a);
   const b = needBoard(text, ctx);
   const c = resolveCard(b, ctx, addr);
   const set = ctx.statuses();
@@ -344,18 +347,19 @@ export function planCardToggle(text: string, raw: unknown, ctx: PlanCtx): Plan {
     if (v) res.status = v;
     return { edits: es, result: res };
   }
-  return planCardStatusChange(b, c, sym, undefined, ctx);
+  return withCardFollow(text, b, c, ctx, on, planCardStatusChange(b, c, sym, undefined, ctx));
 }
 
 /** card.setStatus {card, symbol? | cycle?, modifier?} (SPEC-PROJECTS §2.4). */
 export function planCardSetStatus(text: string, raw: unknown, ctx: PlanCtx): Plan {
-  const a = argsObj(raw, ['card', 'symbol', 'cycle', 'modifier']);
+  const a = argsObj(raw, ['card', 'symbol', 'cycle', 'modifier', 'follow']);
   const addr = decodeCardAddr(a.card);
   const sa = decodeStatusArgs(a);
+  const on = followArg(a);
   const b = needBoard(text, ctx);
   const c = resolveCard(b, ctx, addr);
   const { sym, mod } = statusTarget(sa, ctx.statuses(), c.hasCheckbox ? c.status : ' ');
-  return planCardStatusChange(b, c, sym, mod, ctx);
+  return withCardFollow(text, b, c, ctx, on, planCardStatusChange(b, c, sym, mod, ctx));
 }
 
 /** Sets a card's status (a card without a checkbox gets
@@ -422,7 +426,7 @@ export function planCardDelete(text: string, raw: unknown, ctx: PlanCtx): Plan {
 
 /** The card's lines adjusted for a lane change (Complete lanes check
  *  the box; leaving one unchecks it; stamps follow). */
-function movedBody(b: Board, c: Card, from: Lane, to: Lane, ctx: PlanCtx): string {
+export function movedBody(b: Board, c: Card, from: Lane, to: Lane, ctx: PlanCtx): string {
   const body = cardBody(b, c);
   if (from === to || from.complete === to.complete) return body;
   const es = checkEdits(b, c, to.complete, ctx);
@@ -563,6 +567,9 @@ export function planLaneRename(text: string, raw: unknown, ctx: PlanCtx): Plan {
       withMeta(text, ctx, plan, { set: { 'lumi-wip': m } });
     }
   }
+  // lumi-flow follows the rename (SPEC-QUADRO-VIVO §2.2)
+  const nf = boardFlowRenamed(boardFlowOf(text, b, ctx), l.title, title);
+  if (nf) planBoardFlowMeta(text, ctx, plan, nf);
   return plan;
 }
 
@@ -571,7 +578,12 @@ export function planLaneDelete(text: string, raw: unknown, ctx: PlanCtx): Plan {
   const ref = decodeLaneRef(a.lane ?? '');
   const b = needBoard(text, ctx);
   const l = resolveLane(b, ctx, ref);
-  return { edits: [{ from: l.start, to: l.end, insert: '' }], result: { lane: l.title, cards: l.cards.length } };
+  const plan: Plan = { edits: [{ from: l.start, to: l.end, insert: '' }], result: { lane: l.title, cards: l.cards.length } };
+  // lumi-flow drops the lane (SPEC-QUADRO-VIVO §2.2); a flow left with no step goes
+  const w = boardFlowWithout(boardFlowOf(text, b, ctx), l.title);
+  if (w.removeAll) planBoardFlowMeta(text, ctx, plan, null);
+  else if (w.flow) planBoardFlowMeta(text, ctx, plan, w.flow);
+  return plan;
 }
 
 export function planLaneMove(text: string, raw: unknown, ctx: PlanCtx): Plan {

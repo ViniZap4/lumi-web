@@ -1,7 +1,7 @@
 // Theme definitions matching tui-client/theme/builtin.go exactly.
 
 import type { ThemeMode } from './types.ts';
-import { proseVars } from './prose-palette.ts';
+import { proseVars, themeGreen } from './prose-palette.ts';
 
 export interface Theme {
   name: string;
@@ -304,6 +304,8 @@ export function applyTheme(name: string): void {
   root.style.setProperty('--color-error', t.error);
   root.style.setProperty('--color-warning', t.warning);
   root.style.setProperty('--color-info', t.info);
+  // `success` is an explicit slot (SPEC-CORES-TIPOS C3): the theme's green.
+  root.style.setProperty('--color-success', themeGreen(t));
 
   for (let i = 0; i < 6; i++) {
     root.style.setProperty(`--color-logo-${i}`, t.logoColors[i]);

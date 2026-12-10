@@ -179,6 +179,7 @@ export const FLOAT_ITEMS: LegendItem[] = [
   li('y p', 'copy', { do: 'shell:yank', tip: 'floatCopy' }),
   li('/', 'filter', { do: 'shell:filter', tip: 'floatFilter' }),
   li('.', 'hidden', { do: 'shell:toggleHidden' }),
+  li('s', 'style', { do: 'shell:folderStyle' }),
   li('zp', 'preview', { do: 'shell:togglePreview', tip: 'floatPreview' }),
   li('H L', 'history', { do: 'shell:historyBack', tip: 'floatHistory' }),
   li('gb', 'books', { do: 'shell:picker' }),

@@ -49,6 +49,8 @@
   import type { LegendItem } from '../lib/legend.ts';
   import SyncDot from '../components/SyncDot.svelte';
   import NoteIcon from '../components/NoteIcon.svelte';
+  import { kinds } from '../lib/kind-index.svelte.ts';
+  import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
   import ToastStack from '../components/ToastStack.svelte';
   import CommandLegend from '../components/CommandLegend.svelte';
   import QuietBackdrop from '../components/QuietBackdrop.svelte';
@@ -56,6 +58,8 @@
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
+  import { conversations, type Conversation } from '../lib/home/conversations.svelte.ts';
+  import { getNote } from '../lib/api.ts';
   import tc from '../lib/i18n/catalog/common.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   // The row menu (right click / `m`) loads on use.
@@ -140,6 +144,12 @@
     allRecents = untrack(() => loadRecentRows());
   });
   const bookName = (vault: string) => books.bookForVault(vault)?.name ?? '';
+  /** A recent note's kind style when its book's list is at hand (SPEC-CORES-TIPOS §6). */
+  function recentKind(r: RecentRow) {
+    void kinds.rev;
+    const n = foreignNotes.list(r.vault).find((x) => x.id === r.note);
+    return n ? kinds.noteStyle(r.vault, n) : null;
+  }
 
   // ---- `/` filter (books and recent notes; n / N walk the matches) --------------
   let query = $state('');
@@ -178,11 +188,27 @@
   // ---- navigation: one cursor over the list, kept on its item -------------------
   type NavItem =
     | { sec: 'books'; key: string; label: string; book: Book }
-    | { sec: 'recentes'; key: string; label: string; row: RecentRow };
+    | { sec: 'recentes'; key: string; label: string; row: RecentRow }
+    | { sec: 'conversas'; key: string; label: string; conv: Conversation };
   const bookRows = $derived(byOpened.filter((b) => matches(`${b.name} ${b.account}`, query)));
   const recRows = $derived(query.trim() ? allRecents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)) : []);
+  // "Conversas" (SPEC-QUADRO-VIVO §10.3): your open threads, newest first;
+  // hidden under the `/` filter, which lists books and recents.
+  const convRows = $derived(query.trim() ? [] : conversations.list.filter((c) => order.some((b) => b.vault_id === c.vault)).slice(0, 5));
+  let convTitles = $state<Record<string, string>>({});
+  $effect(() => {
+    for (const c of convRows) {
+      const k = c.vault + ':' + c.note;
+      if (k in untrack(() => convTitles)) continue;
+      const rec = allRecents.find((r) => r.vault === c.vault && r.note === c.note);
+      convTitles = { ...untrack(() => convTitles), [k]: rec?.title ?? '' };
+      if (!rec) void getNote(c.vault, c.note).then((n) => (convTitles = { ...convTitles, [k]: n.title || c.note }), () => (convTitles = { ...convTitles, [k]: c.note }));
+    }
+  });
+  const convTitle = (c: Conversation): string => convTitles[c.vault + ':' + c.note] || c.note;
   const nav = $derived<NavItem[]>([
     ...bookRows.map((b): NavItem => ({ sec: 'books', key: 'b:' + b.id, label: `${b.name} ${b.account}`, book: b })),
+    ...convRows.map((c): NavItem => ({ sec: 'conversas', key: 'c:' + c.vault + ':' + c.note + ':' + c.thread, label: `${convTitle(c)} ${bookName(c.vault)}`, conv: c })),
     ...recRows.map((r): NavItem => ({ sec: 'recentes', key: 'r:' + r.account + ':' + r.vault + ':' + r.note, label: `${r.title} ${bookName(r.vault)}`, row: r })),
   ]);
   const navKeys = $derived(nav.map((n) => n.key));
@@ -288,7 +314,7 @@
   const menuActions = $derived.by(() => {
     const m = itemMenu?.item;
     if (!m) return [];
-    return homeMenu(m.sec).map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
+    return homeMenu(m.sec === 'conversas' ? 'recentes' : m.sec).map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
   });
   function runMenu(m: NavItem, id: HomeMenuID): void {
     const i = navAt.get(m.key) ?? cursor;
@@ -334,7 +360,10 @@
     const n = nav[i];
     if (!n) return;
     if (n.sec === 'recentes') openNote(n.row.vault, n.row.note, split);
-    else openBook(n.book);
+    else if (n.sec === 'conversas') {
+      conversations.markRead(n.conv.vault, n.conv.note);
+      openNote(n.conv.vault, n.conv.note, split);
+    } else openBook(n.book);
   }
 
   /** `h` / Esc / q: the filter, one level back. False when there was
@@ -591,9 +620,10 @@
           {/each}
           {#each recRows as r (r.account + r.vault + r.note)}
             {@const i = navAt.get('r:' + r.account + ':' + r.vault + ':' + r.note) ?? -1}
+            {@const ks = recentKind(r)}
             <li class="rec-li">
               <button type="button" class="book-row rec" class:cursor={cursor === i} data-nav={i} data-testid="home-recent" data-hint-split tabindex={cursor === i ? 0 : -1} onclick={(e) => { setCursor(i); runNav(i, e.ctrlKey || e.metaKey); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                <span class="row-ic"><NoteIcon kind={r.kind} /></span>
+                <span class="row-ic"><NoteIcon kind={ks?.icon ?? r.kind} tone={ks?.tone} dash={!!ks?.unregistered} /></span>
                 <span class="row-title">{r.title}</span>
                 <span class="row-book">{bookName(r.vault)}</span>
                 <span class="row-when">{relTime(r.at, now.getTime())}</span>
@@ -601,6 +631,22 @@
             </li>
           {/each}
         </ul>
+        {#if convRows.length}
+          <h2 class="conv-h" data-testid="home-conversations">{t.conversations.title}</h2>
+          <ul class="book-rows">
+            {#each convRows as c (c.vault + c.note + c.thread)}
+              {@const i = navAt.get('c:' + c.vault + ':' + c.note + ':' + c.thread) ?? -1}
+              <li class="rec-li">
+                <button type="button" class="book-row rec" class:cursor={cursor === i} data-nav={i} data-testid="home-conversation" data-hint-split tabindex={cursor === i ? 0 : -1} onclick={(e) => { setCursor(i); runNav(i, e.ctrlKey || e.metaKey); }} onfocus={() => onRowFocus(i)}>
+                  <span class="row-ic conv-dot" class:unread={c.unread} aria-hidden="true">●</span>
+                  <span class="row-title">{convTitle(c)}</span>
+                  <span class="row-book">{c.why === 'mention' ? t.conversations.mention : t.conversations.mine}{c.unread ? ` · ${t.conversations.unread}` : ''} · {bookName(c.vault)}</span>
+                  <span class="row-when">{relTime(c.at, now.getTime())}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
         {#if query && nav.length === 0}<p class="calm">{fmt(t.books.noMatch, { q: query })}</p>{/if}
         {#each reauth as a (a.key)}
           <p class="calm small">{t.books.signInAgain} <button class="ui-link" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.books.signIn}</button></p>
@@ -714,4 +760,7 @@
     .topbar { padding: 0 var(--sp-3); }
     .row-book, .acct { display: none; }
   }
+  .conv-h { font: 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-caps, .08em); color: var(--ink-3); margin: var(--sp-4) 0 var(--sp-1); font-weight: 500; }
+  .conv-dot { color: var(--ink-3); font-size: 8px; }
+  .conv-dot.unread { color: var(--accent); }
 </style>

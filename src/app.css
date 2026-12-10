@@ -628,13 +628,8 @@ html { scroll-behavior: smooth; }
 }
 .md-body a:hover { background-size: 100% 1px, 100% 1.5px; background-color: var(--accent-wash); }
 .md-body a:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); background-size: 100% 1px, 100% 1.5px; }
-/* Internal (note) links: a dotted resting line. */
-.md-body a:not([href*=':']):not([href^='#']) {
-  background-image: radial-gradient(circle at 1px 0.5px, var(--md-link-line) 0.75px, transparent 1px), linear-gradient(currentColor, currentColor);
-  background-size: 4px 1.5px, 0% 1.5px;
-  background-repeat: repeat-x, no-repeat;
-}
-.md-body a:not([href*=':']):not([href^='#']):hover { background-size: 4px 1.5px, 100% 1.5px; }
+/* Internal (note) links keep the solid resting line: a dotted underline
+   means "ambiguous" (SPEC-LFM §3.7, SPEC-CORES-TIPOS C6). */
 .md-body a:has(img), .md-body .md-anchor, .md-body .md-fn-ref a, .md-body .md-fn-back { background-image: none; }
 /* External links say so (a small arrow; never on image links). */
 .md-body a[href^='http']:not(:has(img))::after {
@@ -686,6 +681,43 @@ a[data-fav]::before, .fav-ic {
 }
 .md-body a[data-fav]:hover, .md-body a[data-fav]:focus-visible { background-size: calc(100% - 18px) 1px, calc(100% - 18px) 1.5px; }
 .md-body a[data-fav][href]::after { content: none; }
+
+/* Kind icons before internal links (SPEC-CORES-TIPOS §8, link-kind.ts):
+   same metrics as the site icon; a 14 px box from the first paint, the
+   tone set inline from the theme's tone vars (never a hex). Not part of
+   the copied text. */
+.lk-ic {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -0.17em;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+.lk-ic:not([style*='color']) { opacity: 0.72; }
+.lk-ic.lk-strong path { stroke-width: 1.8; }
+.md-body a.md-lk {
+  box-decoration-break: slice;
+  -webkit-box-decoration-break: slice;
+  background-position: 18px calc(100% - 0.06em), 18px calc(100% - 0.06em);
+  background-size: calc(100% - 18px) 1px, 0% 1.5px;
+}
+.md-body a.md-lk:hover, .md-body a.md-lk:focus-visible { background-size: calc(100% - 18px) 1px, calc(100% - 18px) 1.5px; }
+/* Unresolved internal link (§8.2): quiet text, dashed hairline. */
+.md-body a.md-link-unresolved, .cm-lp-link.cm-lp-unresolved, .cm-lp-unresolved {
+  color: var(--ink-3, var(--color-text-dim));
+  background-image: none;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--hairline-strong, currentColor);
+  text-underline-offset: 3px;
+}
+.cm-lp-unresolved * { color: inherit; }
+.cm-lp-kind { display: inline; }
 
 /* Lists: markers hang in the margin, text aligns with the paragraph. */
 .md-body ul, .md-body ol { padding-left: 1.55em; }
@@ -741,6 +773,11 @@ a[data-fav]::before, .fav-ic {
 .md-body li.md-task-item.done li { color: var(--color-text); }
 .md-body li.md-task-item > input.md-task:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
 .md-body ul:has(> li.md-task-item) { padding-left: 1.5em; }
+/* Due date of an open task (SPEC-QUADRO-VIVO §7): overdue turns warning
+   with a ⚠ glyph (colour is never the only carrier). Reading, the split
+   preview (.md-due from the renderer) and Live (.cm-lp-due). */
+.md-due.md-overdue, .cm-lp-due.cm-lp-overdue { color: var(--color-warning); }
+.md-due.md-overdue::before, .cm-lp-due.cm-lp-overdue::before { content: '⚠\FE0E '; font-size: 0.9em; }
 
 /* Task statuses (SPEC-PROJECTS §2, §4): a non-GFM marker draws its icon
    (a line icon, --st-icon) in its tone (--st-tone); the classes come
@@ -829,6 +866,13 @@ a[data-fav]::before, .fav-ic {
 .md-callout[data-callout='warning'] { --c: var(--md-callout-warning); --ci: var(--md-callout-warning-ink, var(--c)); }
 .md-callout[data-callout='danger'] { --c: var(--md-callout-danger); --ci: var(--md-callout-danger-ink, var(--c)); }
 .md-callout[data-callout='quote'] { --c: var(--md-callout-quote); --ci: var(--md-callout-quote-ink, var(--c)); }
+.md-callout[data-callout='comment'] { --c: var(--color-secondary); --ci: var(--ink-2, var(--c)); }
+/* Comment callouts (LFM 1.4, SPEC-QUADRO-VIVO §10.1): a quiet thread entry;
+   the title is the header (`@autor · data`), resolved threads are folded. */
+.md-callout[data-callout='comment'] { --md-callout-a: 5%; border-left-width: 2px; }
+.md-callout[data-callout='comment'] > .md-callout-title { font-weight: 550; font-size: 0.85em; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.md-callout[data-callout='comment'] + .md-callout[data-callout='comment'] { margin-top: 0.4em; }
+details.md-callout[data-callout='comment']:not([open]) { --c: var(--ink-3); opacity: 0.78; }
 .md-callout-title {
   display: flex;
   align-items: center;
@@ -851,6 +895,7 @@ a[data-fav]::before, .fav-ic {
 .md-callout[data-callout='warning'], .md-callout[data-callout='danger'] { --md-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8 15 14H1z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 6v3.6' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='11.8' r='.95' fill='black'/%3E%3C/svg%3E"); }
 .md-callout[data-callout='tip'], .md-callout[data-callout='success'] { --md-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .md-callout[data-callout='question'] { --md-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M6.2 6.3a1.9 1.9 0 1 1 2.6 1.7c-.5.3-.8.6-.8 1.2' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='11.5' r='.9' fill='black'/%3E%3C/svg%3E"); }
+.md-callout[data-callout='comment'] { --md-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 3.5h11v7.2H7.2L4.3 13.2v-2.5H2.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .md-callout-body { margin-top: 0.35em; }
 .md-callout-body > :first-child { margin-top: 0; }
 .md-callout-body > :last-child { margin-bottom: 0; }
@@ -1253,7 +1298,7 @@ a.md-embed-file:not([href]) { cursor: progress; }
 }
 .cm-lp-link[data-lp-href], .cm-lp-link[data-lp-note], .cm-lp-link[data-wiki-link] { cursor: pointer; }
 .cm-lp-link:hover { text-decoration-color: currentColor; }
-.cm-lp-note-link { text-decoration-style: dotted; }
+/* Note links keep the solid line: dotted means ambiguous (SPEC-CORES-TIPOS C6). */
 .cm-line.cm-lp-quote {
   border-left: 3px solid var(--md-quote-bar);
   padding-left: 1.1em;

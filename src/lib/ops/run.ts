@@ -52,6 +52,12 @@ import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import { planBoardSettingsSet } from './board-settings.ts';
 import { projectPlanners } from './projects.ts';
 import { planIssueList2 } from './projects2.ts';
+import { planIssueMove2, planIssueSet2 } from './projects2-write.ts';
+import { planLinksConvertParts, planNoteMoveRefs } from './refpaths.ts';
+import { planTaskProgress } from './progress.ts';
+import { planCardTaskSetStatus } from './quadro-ops.ts';
+import { planBoardFlowSet } from './boardflow.ts';
+import { planCommentAdd, planCommentDelete, planCommentEdit, planCommentList, planCommentReopen, planCommentReply, planCommentResolve } from './comments.ts';
 // issue.create's template rendering (SPEC-TEMPLATES) registers itself.
 import './issue-templater.ts';
 import { planNoteCreate, planTaskPromote, planTemplateInsert, planTemplateList } from './templates.ts';
@@ -104,6 +110,17 @@ const planners: Record<string, Planner> = {
   'card.setStatus': planCardSetStatus,
   // SPEC-TEMPLATES
   'template.insert': planTemplateInsert,
+  // SPEC-QUADRO-VIVO
+  'task.progress': planTaskProgress,
+  'card.task.setStatus': planCardTaskSetStatus,
+  'board.flow.set': planBoardFlowSet,
+  'comment.list': planCommentList,
+  'comment.add': planCommentAdd,
+  'comment.reply': planCommentReply,
+  'comment.resolve': planCommentResolve,
+  'comment.reopen': planCommentReopen,
+  'comment.edit': planCommentEdit,
+  'comment.delete': planCommentDelete,
 };
 
 /** Multi-note (and vault-scope) planners, by registry name. */
@@ -115,6 +132,12 @@ const multiPlanners: Record<string, MultiPlanner> = {
   ...projectPlanners,
   // SPEC-PROJECTS-V2: the read side under projects.model 2 (writes are executor-planned)
   'issue.list': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueList2(inp, raw, ctx) : projectPlanners['issue.list'](inp, raw, ctx)),
+  // the status paths of the v2 writes (flow_policy block, trail; SPEC-QUADRO-VIVO §4.1, §5)
+  'issue.move': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueMove2(inp, raw, ctx) : projectPlanners['issue.move'](inp, raw, ctx)),
+  'issue.set': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueSet2(inp, raw, ctx) : projectPlanners['issue.set'](inp, raw, ctx)),
+  // frontmatter references as paths (SPEC-PROJECTS-V2 §3.4, SPEC-OPS §7.8)
+  'links.convert': planLinksConvertParts,
+  'note.move': planNoteMoveRefs,
   // SPEC-TEMPLATES
   'note.create': planNoteCreate,
   'template.list': planTemplateList,

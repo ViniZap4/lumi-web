@@ -35,9 +35,10 @@ describe('toggleTaskHeadless', () => {
     expect(opsMock).toHaveBeenCalledTimes(1);
     const [vault, calls] = opsMock.mock.calls[0];
     expect(vault).toBe('v1');
-    // A click is task.setStatus with the explicit next symbol (idempotent on retry).
-    expect(calls).toEqual([{ op: 'task.setStatus', note: 'compras', args: { task: { h: expect.stringMatching(/^[0-9a-f]{8}$/), n: 0 }, symbol: 'x' } }]);
-    expect(r).toEqual({ text: '# Compras\n\n- [x] café\n- [x] pão\n', changesetID: 'cs_1' });
+    // A click is task.setStatus with the explicit next symbol (idempotent on retry);
+    // the default cycle is [ ] → [/] → [x] (SPEC-QUADRO-VIVO §9.1, D8).
+    expect(calls).toEqual([{ op: 'task.setStatus', note: 'compras', args: { task: { h: expect.stringMatching(/^[0-9a-f]{8}$/), n: 0 }, symbol: '/' } }]);
+    expect(r).toEqual({ text: '# Compras\n\n- [/] café\n- [x] pão\n', changesetID: 'cs_1' });
   });
 
   it('a stale task comes back as the executor\'s pt-BR message', async () => {
@@ -59,7 +60,7 @@ describe('toggleTaskHeadless', () => {
     const r = await toggleTaskHeadless('v1', 'compras', 0, BODY);
     expect(opsMock).not.toHaveBeenCalled();
     expect(origins).toEqual([ORIGIN_OP]);
-    expect(r).toEqual({ text: 'Intro\n\n# Compras\n\n- [x] café\n- [x] pão\n' });
+    expect(r).toEqual({ text: 'Intro\n\n# Compras\n\n- [/] café\n- [x] pão\n' });
     undoManager.undo();
     expect(ytext.toString()).toBe('Intro\n\n' + BODY);
     peek.mockRestore();

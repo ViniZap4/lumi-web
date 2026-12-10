@@ -44,6 +44,8 @@
 
   // The note preview renders markdown / mini canvases: a lazy chunk.
   const FxNotePreview = lazyComponent(loadFxNotePreview);
+  // The folder style picker (`s`, SPEC-CORES-TIPOS §7.5): its own chunk.
+  const FolderStylePicker = lazyComponent(() => import('./explorer/FolderStylePicker.svelte'));
 
   interface Props {
     vaultID: string;
@@ -146,6 +148,7 @@
   >
     {#if sheet}<div class="fx-grab" aria-hidden="true"></div>{/if}
     <FxHead
+      {vaultID}
       {sheet}
       {crumbs}
       dir={nav.dir}
@@ -223,6 +226,11 @@
       </section>
     </div>
 
+    {#if c.styling && FolderStylePicker.current}
+      {#key c.styling.path}
+        <FolderStylePicker.current {vaultID} path={c.styling.path} name={c.styling.name} {sheet} anchor={c.styling.anchor} onclose={c.closeStyle} />
+      {/key}
+    {/if}
     <FxPromptBar bind:this={c.promptBar} bind:prompt={c.prompt} bind:busy={c.busy} dir={nav.dir} run={(p, plan) => ops.run(p, plan, nav)} ondone={() => void c.focusCol()} />
     {#if !c.prompt && c.pendingDelete}
       {@const ask = t.deleteAsk.split('{name}')}

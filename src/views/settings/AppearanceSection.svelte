@@ -52,6 +52,18 @@
       <input type="checkbox" class="ui-switch" checked={s.legend} onchange={(e) => editorSettings.update({ legend: checked(e) })} data-testid="legend-toggle" />
     </label>
   {/if}
+  {#if show('kindTones')}
+    <label class="row">
+      <div class="row-text"><span class="row-title">{t.appearance.kindTones.title}</span><span class="row-desc">{t.appearance.kindTones.desc}</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.kindTones} onchange={(e) => editorSettings.update({ kindTones: checked(e) })} data-testid="kind-tones-toggle" />
+    </label>
+  {/if}
+  {#if show('linkKindIcons')}
+    <label class="row">
+      <div class="row-text"><span class="row-title">{t.appearance.linkKindIcons.title}</span><span class="row-desc">{t.appearance.linkKindIcons.desc}</span></div>
+      <input type="checkbox" class="ui-switch" checked={s.linkKindIcons} onchange={(e) => editorSettings.update({ linkKindIcons: checked(e) })} data-testid="link-kind-icons-toggle" />
+    </label>
+  {/if}
   {#if show('divider')}
     <div class="row">
       <div class="row-text"><span class="row-title">{t.appearance.divider.title}</span><span class="row-desc">{@html t.appearance.divider.desc}</span></div>

@@ -1,7 +1,8 @@
 // Per-type icons (SPEC-NAVEGACAO §6) held to spec/vectors/icons/icons.json:
 // the registry covers exactly the ids and maps the extensions the same.
 import { describe, expect, it } from 'vitest';
-import { ATTACHMENT_EXTENSIONS, ICON_IDS, ICONS_CORE, asIconId, attachmentIcon, bookIconId, issueIconId, noteIconId } from './icons.ts';
+import { ATTACHMENT_EXTENSIONS, ICON_IDS, ICONS_CORE, asIconId, attachmentIcon, bookIconId, issueIconId } from './icons.ts';
+import { noteIconId } from './kindstyle.ts';
 import { ICONS_MORE } from './icons-more.ts';
 import { iconLabel } from './icon-labels.ts';
 
@@ -14,8 +15,11 @@ const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as
   | undefined;
 
 describe.skipIf(!doc)('icon vectors (web, enforced)', () => {
-  it('covers exactly the vector ids', () => {
-    expect([...ICON_IDS].sort()).toEqual(doc!.icons.map((i) => i.id).sort());
+  it('covers exactly the vector ids (plus the SPEC-CORES-TIPOS ids)', () => {
+    // §5.1 issue presets and §7.2 folder icons (kindstyle/kinds.json; A1 adds them to icons.json).
+    const extra = ['issue.hotfix', 'issue.test', 'issue.docs', 'folder.star', 'folder.archive', 'folder.inbox', 'folder.people', 'folder.code', 'folder.media', 'folder.journal'];
+    const want = [...new Set([...doc!.icons.map((i) => i.id), ...extra])].sort();
+    expect([...ICON_IDS].sort()).toEqual(want);
   });
   it('maps the extensions the same', () => {
     expect(ATTACHMENT_EXTENSIONS).toEqual(doc!.attachment_extensions);
@@ -44,6 +48,10 @@ describe('icon registry', () => {
     expect(noteIconId({ path: 'Modelos/x.md' })).toBe('note.template');
     expect(noteIconId({ path: 'Diário/2026-12-06.md' }, { dailyFolder: 'Diário' })).toBe('note.daily');
     expect(noteIconId({ path: 'p.md', frontmatter: { lumi: 'project', overview: true } })).toBe('project.overview');
+    // SPEC-CORES-TIPOS C4: `scope: all` is the overview; templates win over frontmatter, folder from the book.
+    expect(noteIconId({ path: 'p.md', frontmatter: { lumi: 'project', scope: 'all' } })).toBe('project.overview');
+    expect(noteIconId({ path: 'Modelos/Issue.md', frontmatter: { lumi: 'issue', type: 'bug' } })).toBe('note.template');
+    expect(noteIconId({ path: 'Templates/x.md' }, { templatesFolder: 'Templates' })).toBe('note.template');
     expect(noteIconId({ path: 'foto.PNG' })).toBe('attachment.image');
   });
   it('issue types: registry override, default, unknown', () => {

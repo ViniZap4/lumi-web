@@ -49,6 +49,7 @@ export default {
     rename: "rename",
     copy: "copy",
     hidden: "hidden",
+    style: "style",
     preview: "preview",
     history: "history",
     books: "books",

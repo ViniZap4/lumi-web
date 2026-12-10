@@ -263,7 +263,7 @@ describe('kanban keys', () => {
     expect(k.feed({ key: 'A' }, at(0, 0), shape)).toEqual({ kind: 'newLane' });
     expect(k.feed({ key: 'Enter' }, at(0, 0), shape)).toEqual({ kind: 'edit' });
     expect(k.feed({ key: 'i' }, at(1, -1), shape)).toBeNull();
-    expect(k.feed({ key: 'x' }, at(0, 0), shape)).toEqual({ kind: 'toggle' });
+    expect(k.feed({ key: 'x' }, at(0, 0), shape)).toEqual({ kind: 'advance' });
     expect(k.feed({ key: 'd' }, at(0, 0), shape)).toBeNull();
     expect(k.pending).toBe('d');
     expect(k.feed({ key: 'd' }, at(0, 0), shape)).toEqual({ kind: 'delete' });
@@ -277,7 +277,7 @@ describe('kanban keys', () => {
 
   it('gt toggles and md opens the due field (SPEC-KEYMAP board keys)', () => {
     expect(k.feed({ key: 'g' }, at(0, 0), shape)).toBeNull();
-    expect(k.feed({ key: 't' }, at(0, 0), shape)).toEqual({ kind: 'toggle' });
+    expect(k.feed({ key: 't' }, at(0, 0), shape)).toEqual({ kind: 'advance' });
     expect(k.feed({ key: 'g' }, at(0, 0), shape)).toBeNull();
     expect(k.feed({ key: 'S' }, at(0, 0), shape)).toEqual({ kind: 'status' });
     expect(k.feed({ key: 'm' }, at(0, 1), shape)).toBeNull();

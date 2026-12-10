@@ -204,5 +204,25 @@ export function proseVars(t: Theme): Record<string, string> {
     v[`--md-tag-${i}`] = c;
     v[`--md-tag-${i}-ink`] = e(c, FLOOR.text, s.tagBg(c));
   });
-  return v;
+  return { ...v, ...uiInkVars(t) };
+}
+
+/**
+ * The UI ink ramps of styles/tokens.css (`--ink-2`, `--ink-3`,
+ * `--accent-ink`) held to the body-text floor. The plain mixes fail on
+ * themes whose page is a mid-tone (catppuccin-latte's #ccd0da: ink-3
+ * lands at 2.8:1), so each is pulled toward the deep ink until it clears
+ * 4.5:1 on the surfaces it sits on: the page, a primary-tinted cursor
+ * row or mode pill, and a primary chip on that row.
+ */
+export function uiInkVars(t: Theme): Record<string, string> {
+  const bg = t.background;
+  const toward = t.isDark ? t.text : mix(t.text, '#000000', 0.45);
+  const surfaces = [bg, mix(t.primary, bg, 0.16), mix(t.primary, bg, 0.26)];
+  const held = (c: string) => surfaces.reduce((x, on) => ensureContrast(x, on, toward, FLOOR.text + 0.1), c);
+  return {
+    '--ink-2': held(mix(t.text, bg, 0.78)),
+    '--ink-3': held(mix(t.text, bg, t.isDark ? 0.58 : 0.66)),
+    '--accent-ink': held(mix(t.primary, t.text, 0.82)),
+  };
 }

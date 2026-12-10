@@ -5,7 +5,7 @@
 // body colour).
 import { describe, it, expect } from 'vitest';
 import { themes, themeOrder } from './themes.ts';
-import { proseVars, proseSurfaces, contrast, ensureContrast, mix, tagHue, TAG_HUES, themeGreen, calloutColours } from './prose-palette.ts';
+import { proseVars, proseSurfaces, contrast, ensureContrast, mix, tagHue, TAG_HUES, themeGreen, calloutColours, uiInkVars } from './prose-palette.ts';
 import { renderMarkdown } from './markdown.ts';
 
 describe('prose palette contrast (all themes)', () => {
@@ -33,6 +33,18 @@ describe('prose palette contrast (all themes)', () => {
       expect(distinct.size).toBeGreaterThanOrEqual(6);
       // Callouts keep semantic colours: warning ≠ danger ≠ tip.
       expect(new Set([v['--md-callout-warning'], v['--md-callout-danger'], v['--md-callout-tip']]).size).toBe(3);
+    });
+  }
+});
+
+describe('UI ink contrast (all themes)', () => {
+  for (const name of themeOrder) {
+    it(`${name}: ink-2, ink-3 and accent-ink are readable on the page, a cursor row and a chip`, () => {
+      const t = themes[name];
+      const v = uiInkVars(t);
+      for (const bg of [t.background, mix(t.primary, t.background, 0.16), mix(t.primary, t.background, 0.26)])
+        for (const k of ['--ink-2', '--ink-3', '--accent-ink']) expect(contrast(v[k], bg), `${name} ${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      expect(proseVars(t)['--ink-3']).toBe(v['--ink-3']);
     });
   }
 });

@@ -69,7 +69,21 @@ export async function settle(page: Page): Promise<void> {
 /** Opens a note by its title through the floating explorer. */
 export async function openNote(page: Page, title: string): Promise<void> {
   const fx = page.locator('[data-testid=floating-explorer]');
-  if (!(await fx.isVisible().catch(() => false))) {
+  // Início (the launch view, SPEC-KEYMAP context `home`) has no explorer:
+  // Esc goes back to the open book.
+  const home = page.locator('[data-testid=home-view]');
+  if (await home.isVisible().catch(() => false)) {
+    await page.keyboard.press('Escape');
+    await home.waitFor({ state: 'hidden', timeout: 5_000 });
+  }
+  // The book view mounts lazily and a fresh book brings the explorer up
+  // by itself once its list is in. Wait for that or for an open note, so
+  // `-` never races (and toggles shut) the auto-open.
+  await page
+    .locator('[data-testid=floating-explorer], [data-testid=md-body], .cm-editor, [data-testid=kanban-board], [data-testid=canvas-view]')
+    .first()
+    .waitFor({ state: 'visible', timeout: 15_000 });
+  if (!(await fx.isVisible())) {
     await page.keyboard.press('-');
     await fx.waitFor({ state: 'visible', timeout: 5_000 });
   }

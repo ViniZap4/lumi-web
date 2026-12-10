@@ -130,7 +130,7 @@
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--tint-active);
-    color: var(--color-primary);
+    color: var(--accent-ink);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -182,7 +182,8 @@
   .more { flex: none; margin-left: auto; width: 24px; color: var(--color-text-dim); font-weight: 700; }
   .keys { color: var(--color-text); font-weight: 600; }
   .legend.pending .keys { color: var(--color-warning); }
-  .label { color: var(--color-text-dim); }
+  /* Labels are read: ink-3 (contrast-held per theme), not text-dim. */
+  .label { color: var(--ink-3); }
   .measure {
     position: absolute;
     left: 0;

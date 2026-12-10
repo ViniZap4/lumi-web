@@ -4,7 +4,7 @@
 // every key maps to a minimal ranged edit, remote edits keep focus,
 // and keys the views do not own reach the shell (not defaultPrevented).
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, afterAll, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import KanbanBoard from './kanban/KanbanBoard.svelte';
 import CanvasView from './canvas/CanvasView.svelte';
@@ -49,6 +49,13 @@ afterEach(() => {
   if (cmp) unmount(cmp);
   cmp = null;
   target?.remove();
+});
+
+// The card panel lazy-loads its chunks (CardProps, SupportNotes); finish
+// loading them before teardown so no import resolves after the
+// environment is gone (EnvironmentTeardownError on a slow runner).
+afterAll(async () => {
+  await Promise.all([import('./kanban/CardProps.svelte'), import('./panel/SupportNotes.svelte')]);
 });
 
 async function mountBoard(text = BOARD) {

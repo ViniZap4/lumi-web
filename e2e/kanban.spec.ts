@@ -33,7 +33,9 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   await seed(page, { motion: 'reduced' });
   await page.goto('/');
   await signIn(page);
+  // Esc leaves Início for the book, whose calm home brings the explorer up.
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('floating-explorer')).toBeVisible();
 
   // Space n k → the explorer opens its prompt in board mode.
   await page.keyboard.press(' ');
@@ -41,7 +43,7 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   await page.keyboard.type('nk');
   await expect(page.getByTestId('palette')).toBeHidden();
   const fx = page.getByTestId('floating-explorer');
-  await expect(fx.getByText('board name · a/b/name')).toBeVisible();
+  await expect(fx.getByText('nome do quadro · a/b/nome')).toBeVisible();
   await page.keyboard.type('Quadro E2E');
   await page.keyboard.press('Enter');
 
@@ -57,7 +59,7 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   await expect(fx).toBeHidden();
   await expect(page.locator('.kb-lane-title')).toHaveText(['A fazer', 'Fazendo', 'Feito']);
   const bar = page.locator('.kb-bar');
-  await expect(bar.getByRole('button', { name: 'Edit' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
 
   // Edit mode: add two cards.
   await page.keyboard.press('e');
@@ -86,8 +88,12 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   await page.mouse.up();
   await expect.poll(() => lanes(page)).toEqual([[], ['Primeiro'], ['Segundo']]);
 
-  // Edit a card's text (Enter), then the text has it; settings survive.
+  // Edit a card's text, then the text has it; settings survive. Enter
+  // opens the card panel on its rows (SPEC-QUADRO-VIVO §11); the title
+  // is edited in place.
   await page.keyboard.press('Enter');
+  await expect(page.getByTestId('kanban-card-detail')).toBeVisible();
+  await page.getByTestId('kanban-detail-title').click();
   await expect(page.getByTestId('kanban-detail-title')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' editado');
@@ -96,9 +102,9 @@ test('Space n k creates a board; add, move, toggle, edit and Source all work', a
   expect(await noteBody(page, 'quadro-e2e')).toMatch(/%% kanban:settings\n```\n\{"kanban-plugin":"board"\}\n```\n%%$/);
 
   // Board ⇄ Source.
-  await bar.getByRole('button', { name: 'Source' }).click();
+  await bar.getByRole('button', { name: 'Fonte', exact: true }).click();
   await expect(page.locator('.cm-content')).toBeVisible();
-  await page.getByRole('button', { name: 'Board' }).first().click();
+  await page.getByRole('button', { name: 'Quadro', exact: true }).first().click();
   await expect(page.locator('.kb-lane')).toHaveCount(3);
 });
 
@@ -206,9 +212,19 @@ test('a card drag tracks the pointer 1:1, holds its slot on a wiggle and lands (
   await expect(page.locator('.kb-add').first()).toBeEnabled();
   const ghost = page.getByTestId('kanban-ghost');
   const card = page.locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' }).first();
-  const a = (await card.boundingBox())!;
   const gx = 50;
   const gy = 14;
+  // Wait until the card rests (no settle / FLIP in flight, no view
+  // transition over the page after `e`) and is what the pointer would hit.
+  let a = (await card.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const b = (await card.boundingBox())!;
+      const still = Math.abs(b.x - a.x) < 0.5 && Math.abs(b.y - a.y) < 0.5;
+      a = b;
+      return still && (await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.kb-card'), { x: b.x + gx, y: b.y + gy }));
+    })
+    .toBe(true);
   await page.mouse.move(a.x + gx, a.y + gy);
   await page.mouse.down();
   // Below the 4 px threshold nothing lifts.
@@ -304,7 +320,10 @@ test('chips, quick add and the card detail panel write card ops (batch 12-02)', 
   await panel.getByLabel('Adicionar tag').fill('ui');
   await panel.getByLabel('Adicionar tag').press('Enter');
   await expect.poll(() => noteBody(page, id)).toContain('- [ ] Dois e meio #p2 #ui\n');
-  // One undo step per field change.
+  // One undo step per field change. Esc leaves the tag field for the
+  // panel's rows (SPEC-QUADRO-VIVO §11), a second Esc closes the panel.
+  await page.keyboard.press('Escape');
+  await expect(panel.getByLabel('Adicionar tag')).not.toBeFocused();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await page.keyboard.press('u');

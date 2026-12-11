@@ -204,6 +204,7 @@ export default {
   "issue.parent": "parent",
   "issue.projects": "projects",
   "issue.release": "release",
+  "issue.props.toggle": "properties",
   "issue.type": "type",
   "project.fold": "fold or unfold",
   "project.lens": "lens",

@@ -14,7 +14,7 @@
 // form control that survives is a *disabled* checkbox (GFM task
 // lists); interactivity is added by the view, never by note content.
 
-import { isOverdue } from './overdue.ts';
+import { chipDatesHTML } from './date-chips.ts';
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
 import { parseCheckbox, statusDone, type StatusSet, type TaskStatus } from './ops/status.ts';
@@ -472,7 +472,7 @@ markedInstance.use({
         return embedBlockHTML(only[0]) + '\n';
       }
       const id = blockIdOf(token);
-      return `<p${id ? ` data-block="${escapeHTML(id)}"` : ''}>${this.parser.parseInline(tokens)}</p>\n`;
+      return `<p${id ? ` data-block="${escapeHTML(id)}"` : ''}>${chipDatesHTML(this.parser.parseInline(tokens), true)}</p>\n`;
     },
     blockquote(this: Renderer, token: Tokens.Blockquote) {
       const lines = token.text.split('\n');
@@ -540,23 +540,22 @@ markedInstance.use({
         // The due date as a chip that turns warning when overdue (SPEC-QUADRO-VIVO
         // §7): open tasks only, the item's own text (not its sublist).
         const ty = it.lumiStatus === undefined ? (item.checked ? 'DONE' : 'TODO') : renderTaskStatuses().of(it.lumiStatus).type;
-        if (ty !== 'DONE' && ty !== 'CANCELLED' && ty !== 'NON_TASK') html = dueChip(html);
+        html = headChips(html, ty !== 'DONE' && ty !== 'CANCELLED' && ty !== 'NON_TASK', true);
+      } else {
+        html = headChips(html, true, false);
       }
       return withBlockId(html, blockIdOf(item));
     },
   },
 });
 
-/** Wraps the first `📅 YYYY-MM-DD` of a task item's own text (before any
- *  nested list) in `.md-due`, `.md-overdue` when before today. */
-function dueChip(html: string): string {
+/** Date tokens of a list item's own text (before any nested list) as
+ *  chips (lib/date-chips.ts); the first due of an open task is also the
+ *  `.md-due` chip that turns overdue (SPEC-QUADRO-VIVO §7). */
+function headChips(html: string, open: boolean, dueMark: boolean): string {
   const cut = html.search(/<(?:ul|ol)[\s>]/);
-  const head = cut < 0 ? html : html.slice(0, cut);
-  const m = /📅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u.exec(head);
-  if (!m) return html;
-  const late = isOverdue(m[1]);
-  const chip = `<span class="md-due${late ? ' md-overdue' : ''}" data-due="${m[1]}">${m[0]}</span>`;
-  return html.slice(0, m.index) + chip + html.slice(m.index + m[0].length);
+  if (cut < 0) return chipDatesHTML(html, open, dueMark);
+  return chipDatesHTML(html.slice(0, cut), open, dueMark) + html.slice(cut);
 }
 
 function codeHTML({ text, lang }: Tokens.Code): string {

@@ -490,6 +490,7 @@
       bind:this={doc}
       bind:root={panelRoot}
       testid="issue2-view"
+      railable
       hidden={fields.filter((f) => !MAIN.includes(f.id)).length}
       label={`${fmt(t.issue.aria, { key: row?.key ?? '' })} ${title}`}
       composing={composing}

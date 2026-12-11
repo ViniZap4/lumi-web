@@ -773,11 +773,38 @@ a[data-fav]::before, .fav-ic {
 .md-body li.md-task-item.done li { color: var(--color-text); }
 .md-body li.md-task-item > input.md-task:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
 .md-body ul:has(> li.md-task-item) { padding-left: 1.5em; }
-/* Due date of an open task (SPEC-QUADRO-VIVO §7): overdue turns warning
-   with a ⚠ glyph (colour is never the only carrier). Reading, the split
-   preview (.md-due from the renderer) and Live (.cm-lp-due). */
-.md-due.md-overdue, .cm-lp-due.cm-lp-overdue { color: var(--color-warning); }
-.md-due.md-overdue::before, .cm-lp-due.cm-lp-overdue::before { content: '⚠\FE0E '; font-size: 0.9em; }
+/* Date chips (SPEC-DATES, lib/date-chips.ts): a date token reads as a
+   line icon of the dates set (DESIGN-LANGUAGE §5) and a short localized
+   date. Tone by state: overdue (an open task's past due; its own icon, so
+   colour is never the only carrier) danger, today accent, records and
+   closed tasks muted. Reading, the split preview, Live widgets, canvas. */
+.md-date {
+  display: inline-flex; align-items: center; gap: 0.28em;
+  padding: 0 0.4em; border-radius: 0.45em;
+  font-size: 0.86em; line-height: 1.5; font-variant-numeric: tabular-nums;
+  color: var(--ink-2); background: color-mix(in oklch, currentColor 7%, transparent);
+  white-space: nowrap; vertical-align: 0.04em; text-decoration: none;
+}
+.md-date::before {
+  content: ''; width: 0.95em; height: 0.95em; flex: none; background: currentColor;
+  -webkit-mask: var(--d-ic) center / contain no-repeat; mask: var(--d-ic) center / contain no-repeat;
+}
+.md-date-s-today { color: var(--color-accent); font-weight: 550; }
+.md-date-s-overdue { color: var(--color-error); font-weight: 550; }
+.md-date-s-done { color: var(--ink-3); background: transparent; }
+.md-body li.md-task-item.done > :not(ul):not(ol) .md-date, .md-body li.md-task-item.done .md-date { text-decoration: none; }
+.md-date-k-calendar { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.75 4.75a1.5 1.5 0 0 1 1.5-1.5h7.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7.5a1.5 1.5 0 0 1-1.5-1.5z M5.5 1.75v2.5 M10.5 1.75v2.5 M2.75 6.5h10.5' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-overdue { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.75 4.75a1.5 1.5 0 0 1 1.5-1.5h7.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7.5a1.5 1.5 0 0 1-1.5-1.5z M5.5 1.75v2.5 M10.5 1.75v2.5 M8 6.25v3.25 M8 11.4v.1' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-clock { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.25 8A5.25 5.25 0 1 1 2.75 8a5.25 5.25 0 0 1 10.5 0z M8 5v3.25l2.1 1.3' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-repeat { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.75 7.5v-.75a2 2 0 0 1 2-2h8 M10.75 2.75l2 2-2 2 M13.25 8.5v.75a2 2 0 0 1-2 2h-8 M5.25 13.25l-2-2 2-2' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-bell { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.25 10.75V7.25a3.75 3.75 0 0 1 7.5 0v3.5l1 1.5h-9.5z M6.6 13.75a1.5 1.5 0 0 0 2.8 0' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-scheduled { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.25 2.25h7.5 M4.25 13.75h7.5 M5.25 2.25v1.5c0 1.5 2.75 2.75 2.75 4.25S5.25 10.75 5.25 12.25v1.5 M10.75 2.25v1.5c0 1.5-2.75 2.75-2.75 4.25s2.75 2.75 2.75 4.25v1.5' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-start { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 14V2.5 M4 3h8l-1.75 2.75L12 8.5H4' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-done { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.25 8A5.25 5.25 0 1 1 2.75 8a5.25 5.25 0 0 1 10.5 0z M5.5 8.2l1.75 1.8 3.25-3.75' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-created { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.25 8A5.25 5.25 0 1 1 2.75 8a5.25 5.25 0 0 1 10.5 0z M8 5.4v5.2 M5.4 8h5.2' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.md-date-k-cancelled { --d-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.25 8A5.25 5.25 0 1 1 2.75 8a5.25 5.25 0 0 1 10.5 0z M6.1 6.1l3.8 3.8 M9.9 6.1l-3.8 3.8' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+/* Live Preview's overdue mark on the raw token while it is edited. */
+.cm-lp-due.cm-lp-overdue { color: var(--color-error); }
 
 /* Task statuses (SPEC-PROJECTS §2, §4): a non-GFM marker draws its icon
    (a line icon, --st-icon) in its tone (--st-tone); the classes come

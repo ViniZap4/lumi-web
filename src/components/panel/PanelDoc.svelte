@@ -51,8 +51,50 @@
     class?: string;
     role?: string;
     today?: string;
+    /** Issue notes: the properties may sit in a side rail (SPEC-QUADRO-VIVO
+     *  §11; placement and hidden state remembered per device). */
+    railable?: boolean;
   }
-  let { testid, label, head, props, hidden = 0, main, after, tail, composing = false, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '' }: Props = $props();
+  let { testid, label, head, props, hidden = 0, main, after, tail, composing = false, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '', railable = false }: Props = $props();
+
+  // The side rail (owner v0.4.1): properties as a vertical list on the
+  // right, label above value. `Space v p` / the button hide it; placement
+  // rail | top is a per-device setting; narrow panes fall back to the top
+  // line on their own.
+  const PLACE_KEY = 'lumi.issue.props.place';
+  const RAIL_KEY = 'lumi.issue.props.rail';
+  const stored = (k: string): string | null => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  };
+  const store = (k: string, v: string): void => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  let place = $state<'rail' | 'top'>(stored(PLACE_KEY) === 'top' ? 'top' : 'rail');
+  let railShown = $state(stored(RAIL_KEY) !== '0');
+  let width = $state(0);
+  const rail = $derived(railable && !!props && place === 'rail' && width >= 720);
+  function toggleRail(): void {
+    if (railable && place === 'rail' && width >= 720) {
+      railShown = !railShown;
+      store(RAIL_KEY, railShown ? '1' : '0');
+    } else toggleProps();
+  }
+  function setPlace(p: 'rail' | 'top'): void {
+    place = p;
+    store(PLACE_KEY, p);
+    if (p === 'rail' && !railShown) {
+      railShown = true;
+      store(RAIL_KEY, '1');
+    }
+  }
 
   const PROPS_KEY = 'lumi.panel.props';
   let propsOpen = $state(readOpen());
@@ -238,6 +280,9 @@
       case 'props.toggle':
         toggleProps();
         break;
+      case 'issue.props.toggle':
+        toggleRail();
+        break;
       case 'panel.close':
         // Esc leaves full screen first; a second Esc closes the panel.
         if (panel.zoomed && e.key === 'Escape') panel.setZoom(false);
@@ -264,20 +309,40 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events -->
-<section class="pd {cls}" bind:this={root} tabindex="0" {role} aria-label={label} data-testid={testid} data-space-leader {onkeydown} {onclick} use:legendWhileFocused={lg}>
+<section class="pd {cls}" bind:this={root} bind:clientWidth={width} tabindex="0" {role} aria-label={label} data-testid={testid} data-space-leader {onkeydown} {onclick} use:legendWhileFocused={lg}>
   {@render head()}
+  <div class="pd-cols" class:rail>
   <div class="pd-scroll">
-    {#if props}
+    {#if props && !rail}
       <div class="pd-props" data-testid="panel-props">
         {@render props(propsOpen)}
         {#if hidden > 0 || propsOpen}
           <button type="button" class="pd-more" data-prow="action" data-prow-id="props-more" aria-expanded={propsOpen} title={tq.panel.props} onclick={toggleProps} data-testid="panel-props-more">{propsOpen ? tq.panel.less : `+${hidden}`}</button>
         {/if}
+        {#if railable && width >= 720}<button type="button" class="pd-more pd-place" onclick={() => setPlace('rail')} title={tq.panel.railSide} aria-label={tq.panel.railSide} data-testid="panel-props-side">⇥</button>{/if}
       </div>
     {/if}
     <div class="pd-body">{@render main()}</div>
     {#if after}{@render after()}{/if}
     {#if tail}{@render tail()}{/if}
+  </div>
+  {#if rail && props}
+    {#if railShown}
+      <aside class="pd-props pd-rail" aria-label={tq.panel.props} data-testid="panel-props-rail">
+        <div class="pd-rail-head">
+          <span>{tq.panel.props}</span>
+          <button type="button" class="pd-more" onclick={() => setPlace('top')} title={tq.panel.railTop} aria-label={tq.panel.railTop} data-testid="panel-props-top">⤒</button>
+          <button type="button" class="pd-more" onclick={toggleRail} title={tq.panel.railHide} aria-label={tq.panel.railHide} data-testid="panel-props-hide">⇥</button>
+        </div>
+        {@render props(propsOpen)}
+        {#if hidden > 0 || propsOpen}
+          <button type="button" class="pd-more" data-prow="action" data-prow-id="props-more" aria-expanded={propsOpen} title={tq.panel.props} onclick={toggleProps} data-testid="panel-props-more">{propsOpen ? tq.panel.less : `+${hidden}`}</button>
+        {/if}
+      </aside>
+    {:else}
+      <button type="button" class="pd-more pd-rail-show" onclick={toggleRail} title={tq.panel.railShow} aria-label={tq.panel.railShow} data-testid="panel-props-show">⇤</button>
+    {/if}
+  {/if}
   </div>
 </section>
 
@@ -291,9 +356,19 @@
   .pd-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--ink-3); padding: 1px 6px; border-radius: 6px; }
   .pd-more:hover { color: var(--ink-1); }
   .pd-body { min-width: 0; }
+  .pd-cols { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .pd-cols.rail { flex-direction: row; }
+  .pd-cols.rail > .pd-scroll { flex: 1; min-width: 0; }
+  .pd-rail { flex: none; width: 232px; overflow: auto; margin: 0; padding: 6px 14px 20px; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; border-bottom: 0; border-left: 1px solid var(--hairline-soft, var(--hairline)); }
+  .pd-rail-head { display: flex; align-items: center; gap: 2px; font-size: 11.5px; letter-spacing: 0.02em; color: var(--ink-3); }
+  .pd-rail-head span { flex: 1; }
+  .pd-rail :global(.pchip) { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 2px 6px; }
+  .pd-rail :global(.pchip button) { flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; }
+  .pd-rail :global(.pchip .pl) { font-size: 11.5px; }
+  .pd-rail > .pd-more { align-self: flex-start; }
+  .pd-rail-show { position: absolute; top: 4px; right: 8px; z-index: 1; }
+  .pd-place { margin-left: auto; }
   /* The one row cursor (fields, body tasks, flow, notes, comments). */
   .pd :global(.pd-cur) { border-radius: 6px; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
   .pd-body :global(li.pd-cur) { margin-left: -6px; padding-left: 6px; }
-  .pd-body :global(.md-due) { font: 10.5px var(--font-mono); padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
-  .pd-body :global(.md-due.md-overdue) { color: var(--color-warning); background: color-mix(in oklch, var(--color-warning) 14%, transparent); }
 </style>

@@ -23,7 +23,7 @@
   import tn from '../lib/i18n/catalog/notes.ts';
   import tc from '../lib/i18n/catalog/common.ts';
   import { ambiguousTitle } from '../lib/link-ambiguous.ts';
-  import { markOverdue, watchDocumentOverdue } from '../lib/overdue.ts';
+  import { refreshDateChips, watchDocumentChips } from '../lib/date-chips.ts';
   import { noteMarkerFocus } from '../lib/focused-marker.ts';
   import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
   import type { StatusChange } from '../lib/task-status-edit.ts';
@@ -224,9 +224,9 @@
       markAmbiguous(element);
       // Overdue chips: re-marked here (a cached render from yesterday) and
       // at the next midnight for the whole document (one timer).
-      if (element.querySelector('.md-due')) {
-        markOverdue(element);
-        watchDocumentOverdue();
+      if (element.querySelector('.md-date')) {
+        refreshDateChips(element);
+        watchDocumentChips();
       }
       runTransclusion();
       const edit = untrack(() => onembededit);

@@ -328,6 +328,8 @@ function inline(n: Node): Inline[] {
       return Array.from(el.childNodes).flatMap(inline);
     case 'SPAN':
       if (el.classList.contains('md-tag')) return [{ t: 'tag', v: (el.textContent ?? '').replace(/^#/, '') }];
+      // A date chip is presentation of its token: the tree keeps the text.
+      if (el.classList.contains('md-date')) return [{ t: 'text', v: el.getAttribute('data-raw') ?? el.textContent ?? '' }];
       if (el.classList.contains('md-wiki-embed')) return [wikiEmbed(el)];
       // Click-to-load remote image placeholder (lib/remote-images.ts).
       if (el.classList.contains('md-remote-img')) return [{ t: 'img', src: el.getAttribute('data-remote-src') ?? '', alt: el.getAttribute('data-alt') ?? '' }];

@@ -14,6 +14,7 @@ import { hydrateAttachments } from './attachments/ref.ts';
 import { hydrateFavicons } from './favicons.ts';
 import te from './i18n/catalog/editor.ts';
 
+let commentTimeline: Promise<typeof import('./comment-timeline.ts')> | null = null;
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
 export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
@@ -114,6 +115,12 @@ export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
 
   // Site icons before external links (lazy chunk; globe until then).
   hydrateFavicons(root);
+
+  // `[!comment]` callouts read as a timeline (lazy chunk, only when one exists).
+  if (root.querySelector('.md-callout[data-callout="comment"]:not([data-cmt])')) {
+    commentTimeline ??= import('./comment-timeline.ts');
+    void commentTimeline.then((m) => m.enhanceComments(root));
+  }
 }
 
 

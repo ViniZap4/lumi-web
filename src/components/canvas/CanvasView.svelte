@@ -207,6 +207,29 @@
     return v;
   }
 
+  /** A date axis when the canvas reads as a timeline: ≥ 2 distinct
+   *  primary dates among text nodes, each date in one column (one x), x
+   *  growing with the date — what canvas.layout timeline produces. */
+  const axis = $derived.by((): { x0: number; x1: number; y: number; cols: { date: string; x: number; label: string }[] } | null => {
+    const byDate = new Map<string, number>();
+    let x1 = -Infinity;
+    let y = Infinity;
+    for (const n of nodes) {
+      if (n.type !== 'text') continue;
+      const p = primaryDate(nodeDates((n as TextNode).text));
+      if (!p) continue;
+      const x = byDate.get(p);
+      if (x !== undefined && x !== n.x) return null;
+      byDate.set(p, n.x);
+      x1 = Math.max(x1, n.x + n.width);
+      y = Math.min(y, n.y);
+    }
+    if (byDate.size < 2) return null;
+    const cols = [...byDate].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, x]) => ({ date, x, label: dueLabel(todayStr, date) }));
+    for (let i = 1; i < cols.length; i++) if (cols[i].x <= cols[i - 1].x) return null;
+    return { x0: cols[0].x, x1, y: y - 34, cols };
+  });
+
   /** "Linha do tempo" (SPEC-DATES §3.5): canvas.layout timeline over the
    *  selection (2+ nodes) or every node; one multi-hunk commit. */
   function layoutTimeline(): void {
@@ -1173,6 +1196,14 @@
 >
   <div class="cv-grid" aria-hidden="true" style={gridShift}></div>
   <div class="cv-world" class:ease={easing} style="transform: translate({view.x}px, {view.y}px) scale({view.zoom})">
+    {#if axis}
+      <!-- Linha do tempo: a quiet date axis over date-aligned columns (view only). -->
+      <div class="cv-axis" style="left: {axis.x0}px; top: {axis.y}px; width: {axis.x1 - axis.x0}px" aria-hidden="true" data-testid="canvas-axis">
+        {#each axis.cols as c (c.date)}
+          <span class="cv-tick" class:today={c.date === todayStr} class:past={c.date < todayStr} style="left: {c.x - axis.x0}px">{c.label}</span>
+        {/each}
+      </div>
+    {/if}
     {#each groups as g (g.id)}
       {@const c = colorCSS(g.color)}
       <div
@@ -1224,7 +1255,9 @@
         data-node-id={n.id}
         style="left: {n.x}px; top: {n.y}px; width: {n.width}px; height: {n.height}px; {c ? `--c: ${c};` : ''} {opening ? `--i: ${Math.min(ni, 14)}` : ''}"
       >
-        {#if n.type === 'text' || n.type === 'file'}
+        {#if n.type === 'file'}
+          <!-- Text nodes show their dates inline (lib/date-chips.ts); a
+               daily note's file node gets its day as a chip. -->
           {@const dc = dateChip(n)}
           {#if dc}<span class="cv-date tone-{dc.tone || 'none'}" title={dc.title} data-testid="canvas-date-chip"><DateIcon kind={dc.remind ? 'bell' : dc.tone === 'overdue' ? 'overdue' : dc.tone === 'done' ? 'done' : 'calendar'} size={11} />{dc.label}{#if dc.recur}<DateIcon kind="repeat" size={11} />{/if}</span>{/if}
         {/if}
@@ -1654,6 +1687,10 @@
   .cv-empty-title { font-size: var(--text-lg, 1.125rem); font-weight: 600; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
   .cv-empty kbd { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; color: var(--color-text); }
   .cv-empty .ui-btn { pointer-events: auto; margin-top: 4px; }
+  .cv-axis { position: absolute; height: 22px; border-bottom: 1px solid var(--hairline); pointer-events: none; }
+  .cv-tick { position: absolute; bottom: 0; padding: 0 0 5px 7px; border-left: 1px solid var(--hairline); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
+  .cv-tick.past { opacity: 0.75; }
+  .cv-tick.today { color: var(--color-accent); border-left-color: var(--color-accent); font-weight: 600; }
   .cv-date {
     position: absolute;
     top: -9px;

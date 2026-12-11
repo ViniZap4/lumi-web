@@ -31,6 +31,8 @@ import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode, Tree } from '@lezer/common';
 import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskStatusesCtx, withRenderTaskStatuses } from './markdown.ts';
 import { dueOf, isOverdue, localDay, onDayChange } from './overdue.ts';
+import { parseDateTokens } from './ops/dates.ts';
+import { chipOf } from './date-chips.ts';
 import { parseCheckbox, statusDone, type TaskStatus } from './ops/status.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { ambiguousTitle } from './link-ambiguous.ts';
@@ -183,7 +185,8 @@ export type LPWidget =
   | { kind: 'bullet' }
   | { kind: 'image'; src: string | null; alt: string; embed?: LPEmbed }
   | { kind: 'table'; source: string }
-  | { kind: 'mermaid'; source: string };
+  | { kind: 'mermaid'; source: string }
+  | { kind: 'date'; field: string; value: string; open: boolean; task: boolean; raw: string };
 
 /** An image / media / note embed's extras (LFM 1.1 §3.14). `block`:
  *  the embed is alone on its line, so it lays out as a block and gets
@@ -212,6 +215,39 @@ const HEADING_RE = /^ATXHeading([1-6])$/;
 const SETEXT_RE = /^SetextHeading([12])$/;
 
 /** Any line of [from, to] is in `active`. */
+const DATE_HINT = /[📅📆🗓⏳⌛🛫➕✅❌🔁]|@\{|\(@|::/u;
+const TASK_LINE = /^\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+\[(.)\]/u;
+const NO_CHIPS = new Set(['FencedCode', 'CodeBlock', 'HTMLBlock', 'CommentBlock', 'FrontMatter', 'InlineCode', 'CodeText']);
+
+function dateChipSpecs(state: EditorState, active: Set<number>, from: number, to: number, specs: LPSpec[]): void {
+  const doc = state.doc;
+  const tree = syntaxTree(state);
+  const a = doc.lineAt(from).number;
+  const b = doc.lineAt(to).number;
+  for (let n = a; n <= b; n++) {
+    if (active.has(n)) continue;
+    const line = doc.line(n);
+    if (!DATE_HINT.test(line.text)) continue;
+    const toks = parseDateTokens(line.text);
+    if (!toks.length) continue;
+    const m = TASK_LINE.exec(line.text);
+    let open = true;
+    if (m) {
+      const t = renderTaskStatuses().of(m[1]).type;
+      open = t !== 'DONE' && t !== 'CANCELLED' && t !== 'NON_TASK';
+    }
+    for (const t of toks) {
+      let skip = false;
+      for (let nd: SyntaxNode | null = tree.resolveInner(line.from + t.start, 1); nd; nd = nd.parent) {
+        if (NO_CHIPS.has(nd.name)) { skip = true; break; }
+      }
+      if (skip) continue;
+      if (!chipOf(t, open, liveToday, !!m)) continue;
+      specs.push({ type: 'widget', from: line.from + t.start, to: line.from + t.end, widget: { kind: 'date', field: t.field, value: t.value, open, task: !!m, raw: line.text.slice(t.start, t.end) } });
+    }
+  }
+}
+
 function anyRevealed(doc: Text, active: Set<number>, from: number, to: number): boolean {
   if (active.size === 0) return false;
   const a = doc.lineAt(from).number;
@@ -537,6 +573,9 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
       return;
     },
   });
+  // Date tokens as chips off the cursor lines (lib/date-chips.ts); raw
+  // while the line is being edited. Code, HTML and frontmatter keep them.
+  dateChipSpecs(state, active, rFrom, rTo, specs);
   if (!ranged) return specs;
   // Nodes that overlap the range can start or end outside it.
   return specs.filter((sp) => (sp.type === 'line' || sp.type === 'fav' || sp.type === 'kind' ? sp.pos >= rFrom && sp.pos <= rTo : sp.to >= rFrom && sp.from <= rTo));
@@ -712,6 +751,20 @@ class KindWidget extends WidgetType {
     s.appendChild(this.k.el());
     return s;
   }
+}
+
+class DateChipWidget extends WidgetType {
+  constructor(readonly field: string, readonly value: string, readonly open: boolean, readonly task: boolean, readonly raw: string) { super(); }
+  eq(o: DateChipWidget) { return o.field === this.field && o.value === this.value && o.open === this.open && o.task === this.task && o.raw === this.raw; }
+  toDOM(): HTMLElement {
+    const c = chipOf({ field: this.field, value: this.value }, this.open, liveToday, this.task);
+    const s = document.createElement('span');
+    s.className = `md-date cm-lp-date md-date-k-${c?.kind ?? 'calendar'} md-date-s-${c?.state ?? 'plain'}`;
+    s.textContent = c?.label ?? this.raw;
+    s.title = this.raw;
+    return s;
+  }
+  ignoreEvent() { return false; }
 }
 
 class BulletWidget extends WidgetType {
@@ -1007,6 +1060,7 @@ function widgetFor(w: LPWidget): WidgetType {
     case 'image': return new ImageWidget(w.src, w.alt, w.embed);
     case 'table': return new TableWidget(w.source);
     case 'mermaid': return new MermaidWidget(w.source);
+    case 'date': return new DateChipWidget(w.field, w.value, w.open, w.task, w.raw);
   }
 }
 

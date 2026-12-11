@@ -14,7 +14,7 @@ export type NavCommandId =
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
   // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
-  | 'project.item.toggle' | 'issue.release' | 'history.undo' | 'history.redo' | 'explorer.open';
+  | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'history.undo' | 'history.redo' | 'explorer.open';
 
 export interface NavResult {
   command: NavCommandId | 'pending';
@@ -49,7 +49,7 @@ const F_NOTICE: readonly NavContext[] = ['reader', 'board.read', 'canvas.read'];
 export const NAV_CHORD_MS = 800;
 
 export class NavKeymap {
-  private prefix: 'space' | 'space.w' | 'space.t' | 'ctrl-w' | null = null;
+  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | null = null;
   private at = 0;
   constructor(private now: () => number = Date.now) {}
 
@@ -63,7 +63,7 @@ export class NavKeymap {
   private expire(): void {
     if (this.prefix && this.now() - this.at >= NAV_CHORD_MS * (this.prefix === 'ctrl-w' ? 2 : 1)) this.prefix = null;
   }
-  private arm(p: 'space' | 'space.w' | 'space.t' | 'ctrl-w'): NavResult {
+  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w'): NavResult {
     this.prefix = p;
     this.at = this.now();
     return { command: 'pending' };
@@ -90,8 +90,14 @@ export class NavKeymap {
       if (k === 'w') return this.arm('space.w');
       // SPEC-QUADRO-VIVO §12: `Space t c` / `Space t r` on a panel task row.
       if (k === 't' && context === 'panel' && state.row === 'task') return this.arm('space.t');
+      // SPEC-QUADRO-VIVO §11: `Space v p` shows / hides the issue's properties rail.
+      if (k === 'v' && context === 'panel') return this.arm('space.v');
       if (isEditor(context) && k === 'h') return { command: 'hints.start' };
       if (isEditor(context) && k === 'H') return { command: 'hints.start', args: { split: true } };
+      return null;
+    }
+    if (p === 'space.v') {
+      if (k === 'p') return { command: 'issue.props.toggle' };
       return null;
     }
     if (p === 'space.t') {

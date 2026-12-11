@@ -208,6 +208,7 @@ export const messages = {
   "issue.parent": "pai",
   "issue.projects": "projetos",
   "issue.release": "release",
+  "issue.props.toggle": "propriedades",
   "issue.type": "tipo",
   "project.fold": "dobrar ou abrir",
   "project.lens": "lente",

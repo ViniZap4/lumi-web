@@ -31,6 +31,10 @@ export const messages = {
     days: 'há {n} dias',
   },
   date: {
+    /** Date chips (lib/date-chips.ts). */
+    today: 'hoje',
+    tomorrow: 'amanhã',
+    yesterday: 'ontem',
     monthsShort: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
     monthsLong: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
     weekdaysLong: ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'],

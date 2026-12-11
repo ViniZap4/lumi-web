@@ -1,7 +1,7 @@
 // The floating explorer's state and behaviour (FloatingExplorer.svelte
 // renders it): Miller navigation over the book's notes, prompts, delete
 // confirm, filter, context menu, drag-to-folder. It only navigates
-// inside the book: `h` at the book root and `gb` open the book switcher
+// inside the book: `h` at the book root and `gb` open Início (LUMI-144)
 // (the dropdown under the top bar's book chip). One keymap
 // (lib/shell-keymap) drives it.
 
@@ -251,7 +251,7 @@ export class FxController {
       case 'top': nav.top(); return;
       case 'bottom': nav.bottom(); return;
       case 'parent':
-        // Above the book root: the book switcher (under the chip).
+        // Above the book root: Início on the open book (LUMI-144).
         if (!nav.left()) this.p().onapp?.({ kind: 'picker' });
         return;
       case 'open': {
@@ -561,7 +561,7 @@ export class FxController {
     void this.focusCol();
   };
 
-  /** The book switcher (the head's Livros crumb, `h` at the root). */
+  /** Início on the open book (the head's Livros crumb, `h` at the root). */
   books = (): void => {
     this.p().onapp?.({ kind: 'picker' });
   };

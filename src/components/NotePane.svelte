@@ -4,6 +4,7 @@
   // session comes from the shared pool, so two panes on one note edit
   // one Y.Doc. The main pane (the note the explorer previews) is still
   // rendered by the view; this component is every other leaf.
+  import ReadOnlySeal from './books/ReadOnlySeal.svelte';
   import { kinds } from '../lib/kind-index.svelte.ts';
   import { lazyComponent as lazyNav } from '../views/vault/lazy.svelte.ts';
   const NavButtons = lazyNav(() => import('./NavButtons.svelte'));
@@ -413,6 +414,7 @@
       <span class="book-chip" data-testid="pane-book-chip" title={fmt(t.pane.otherBook, { book: p.bookName })}>
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span class="book-chip-name">{p.bookName}</span>
+        <ReadOnlySeal vaultID={p.vaultID} size={10} />
       </span>
     {/if}
     {#if stale}<span class="pane-stale">{t.pane.offlineCopy}</span>{/if}

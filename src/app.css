@@ -1415,6 +1415,20 @@ a.md-embed-file:not([href]) { cursor: progress; }
   background-image: none;
 }
 .md-tx-chip[data-tx-state='missing'] { font-style: italic; opacity: 0.8; }
+/* The floating panel's compact embed (SPEC-QUADRO-VIVO §11): one linked
+   line, a two-line excerpt, a quiet chevron that expands it in place. */
+.md-tx-compact > .md-tx-sum { list-style: none; cursor: pointer; display: grid; gap: 0.15em; padding: 0.1em 0; }
+.md-tx-compact > .md-tx-sum::-webkit-details-marker { display: none; }
+.md-tx-compact > .md-tx-sum:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius); }
+.md-tx-line { display: flex; align-items: baseline; gap: 0.4em; min-width: 0; }
+.md-body .md-tx-compact a.md-tx-head, .md-tx-compact .md-tx-head { margin: 0; font-size: 0.86em; font-weight: 600; letter-spacing: 0; color: var(--md-text, var(--ink-1)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-tx-compact .md-tx-head::after { content: ' ↗'; font-weight: 400; color: var(--md-dim); }
+.md-tx-chev { margin-left: auto; flex: none; width: 0.45em; height: 0.45em; border-right: 1.5px solid var(--md-dim); border-bottom: 1.5px solid var(--md-dim); transform: translateY(-0.15em) rotate(45deg); opacity: 0.7; transition: transform 160ms var(--ease, ease); }
+.md-tx-compact[open] .md-tx-chev { transform: translateY(0.05em) rotate(-135deg); }
+.md-tx-ex { font-size: 0.8em; line-height: 1.45; color: var(--md-dim); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.md-tx-compact[open] .md-tx-ex { display: none; }
+.md-tx-compact > .md-tx-body { margin-top: 0.4em; font-size: 0.94em; }
+@media (prefers-reduced-motion: reduce) { .md-tx-chev { transition: none; } }
 a.md-tx-chip:hover { color: var(--md-link); }
 .md-target-flash { animation: md-target-flash 1400ms var(--spring-gentle); border-radius: var(--radius); }
 @keyframes md-target-flash { 0%, 30% { background: color-mix(in srgb, var(--md-link) 16%, transparent); } 100% { background: transparent; } }

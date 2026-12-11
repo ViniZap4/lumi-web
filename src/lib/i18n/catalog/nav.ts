@@ -23,11 +23,11 @@ export const messages = {
     label: 'Painel lateral',
     close: 'Fechar painel',
     flip: 'Trocar de lado',
-    openFull: 'Abrir em tela cheia',
+    openFull: 'Abrir como nota (Enter)',
     open: 'Abrir no painel',
     noIssue: 'Nenhuma issue selecionada',
     gone: 'A issue do painel foi removida',
-    hint: 'Tab alterna o foco · Esc fecha · Enter abre em tela cheia',
+    hint: 'Tab alterna o foco · Esc fecha · Enter abre a nota',
   },
   window: {
     new: 'Nova aba',

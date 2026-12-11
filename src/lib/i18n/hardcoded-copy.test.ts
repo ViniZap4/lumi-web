@@ -22,7 +22,7 @@ const ALLOW: Record<string, readonly string[]> = {
   '/src/components/vault-settings/InvitesTab.svelte': ['alice@example.com'],
   // Início: leader keys (␣da), a test id and the palette's bilingual
   // search keywords (`group`), not copy.
-  '/src/views/HomeView.svelte': ['␣da', 'home-no-books', 'daily diário nota do dia today hoje', 'datas calendário mês semana', 'create nova nota', 'daily diário hoje', 'livro book abrir open', 'recentes filtro livro filter', 'livros books contas accounts sair gerenciar', 'livro book criar create', 'conta account servidor server entrar login', 'settings ajustes preferências'],
+  '/src/views/HomeView.svelte': ['␣da', 'home-no-books', 'daily diário nota do dia today hoje', 'datas calendário mês semana', 'create nova nota', 'daily diário hoje', 'livro book abrir open', 'recentes filtro livro filter', 'livros books contas accounts sair gerenciar', 'livro book criar create', 'conta account servidor server entrar login', 'settings ajustes preferências', 'livro book ligar link servidor server', 'contas accounts servidores servers'],
   // Projects: SVG `dy` lengths (`em`) and computed-state values from
   // project.status ('concluído'), compared, never shown.
   '/src/components/projects/BurndownChart.svelte': ['0.32em', '-0.5em'],

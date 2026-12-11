@@ -81,7 +81,6 @@ export class CommandController {
     const ws = this.ws;
     const ed = ws.edit;
     if (this.paletteMode) return 'palette';
-    if (ws.explorer.switcher) return 'books';
     if (ws.explorer.fx) return 'float';
     if (ws.hover.current?.keyboard) return 'hover';
     if (ws.pane === 'home') return 'home';
@@ -188,7 +187,7 @@ export class CommandController {
   }
 
   overlayOpen(): boolean {
-    return this.layerOpen() || !!this.ws.explorer.fx || this.ws.explorer.switcher;
+    return this.layerOpen() || !!this.ws.explorer.fx;
   }
 
   /** A layer other than the explorer has the keyboard (the empty-book
@@ -202,7 +201,7 @@ export class CommandController {
     const ws = this.ws;
     return !!(
       uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
-      this.paletteMode || this.hintsOpen || this.menu || ws.hover.current?.keyboard || ws.links.dialog || ws.creating || ws.projectPick
+      this.paletteMode || this.hintsOpen || this.menu || ws.links.dialog || ws.creating || ws.projectPick
     );
   }
 
@@ -226,12 +225,8 @@ export class CommandController {
       return;
     }
 
-    // A hover card shown by the pointer: Esc dismisses it.
-    if (ws.hover.current && !ws.hover.current.keyboard && e.key === 'Escape') {
-      e.preventDefault();
-      ws.hover.close();
-      return;
-    }
+    // The hover card's keys (and its Esc) are routed by HoverController
+    // from a capture listener, before this runs (SPEC-PARTE2 §4.1).
 
     if (this.overlayOpen()) return;
 

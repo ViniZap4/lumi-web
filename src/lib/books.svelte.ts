@@ -10,6 +10,7 @@
 // vault DTOs + selected vault id) so existing components keep working;
 // this store drives it.
 
+import { accessLevel, bookGroup, type AccessLevel, type BookGroup } from './book-access.ts';
 import { accounts as defaultAccounts, type AccountRegistry } from './accounts.svelte.ts';
 import {
   bookAccountKey,
@@ -132,6 +133,22 @@ export class BooksStore {
    *  (can_edit false) or the book is a read-only mirror on its server. */
   isReadOnly(vaultID: string): boolean {
     return this.canEdit[vaultID] === false || this.info[vaultID]?.federation?.role === 'mirror';
+  }
+
+  /** The signed-in account's access level in a book (SPEC-PARTE2 §2.2);
+   *  null while nothing is known about it. */
+  accessOf(vaultID: string): AccessLevel | null {
+    const v = this.info[vaultID];
+    const can = this.canEdit[vaultID];
+    if (!v && can === undefined) return null;
+    const b = this.bookForVault(vaultID);
+    const me = b ? this.accounts.get(this.accountKeyOf(b))?.user_id : undefined;
+    return accessLevel({ mirror: v?.federation?.role === 'mirror', can_edit: can ?? v?.can_edit, role: v?.role ?? null, owner: !!me && v?.owner_user_id === me });
+  }
+
+  /** The server's book group, if it reports one (§2.2). */
+  groupOf(vaultID: string): BookGroup | null {
+    return bookGroup(this.info[vaultID]?.group);
   }
 
   bookForVault(vaultID: string): Book | null {
@@ -500,7 +517,10 @@ export class BooksStore {
     this.revoked = r;
   }
 
-  setCanEdit(vaultID: string, can: boolean | undefined): void {
+  /** `vault.access` (and hello): can_edit and the role, live. */
+  setCanEdit(vaultID: string, can: boolean | undefined, role?: string): void {
+    const v = this.info[vaultID];
+    if (role && v && v.role !== role) this.info = { ...this.info, [vaultID]: { ...v, role } };
     if (typeof can !== 'boolean' || this.canEdit[vaultID] === can) return;
     this.canEdit = { ...this.canEdit, [vaultID]: can };
   }
@@ -512,6 +532,20 @@ export class BooksStore {
 
   dismissBanner(id: string): void {
     this.banners = this.banners.filter((b) => b.id !== id);
+  }
+
+  /** `J`/`K` on Início: swap the book with its neighbour (`other`, the
+   *  adjacent row of the same account in the displayed order). Per device:
+   *  `sort` (g1–g9) and the last-opened stamp (Início's order) trade places. */
+  swapBooks(a: string, b: string): void {
+    const x = this.list.find((v) => v.id === a);
+    const y = this.list.find((v) => v.id === b);
+    if (!x || !y || this.accountKeyOf(x) !== this.accountKeyOf(y)) return;
+    this.list = sortBooks(
+      this.list.map((v) => (v.id === a ? { ...v, sort: y.sort, last_opened_at: y.last_opened_at } : v.id === b ? { ...v, sort: x.sort, last_opened_at: x.last_opened_at } : v)),
+    );
+    void this.persist();
+    this.syncVaults();
   }
 
   /** Next `sort` value (passos de 10). */

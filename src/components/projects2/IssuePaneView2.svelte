@@ -443,6 +443,7 @@
   const legend = { mode: t.issue.legendMode, items: [{ keys: 'j k', label: t.issue.fieldsKey }, { keys: 'e ⏎', label: t.issue.edit }, { keys: 'gp', label: t.issue.openProject }, { keys: 'i', label: t.issue.markdown }] };
   /** The properties always shown as chips; the rest fold behind `+N` (§11). */
   const MAIN = ['status', 'type', 'priority', 'assignee', 'projects'];
+  const propOrder = $derived([...MAIN.map((id) => fields.find((f) => f.id === id)).filter((f): f is Field => !!f), ...fields.filter((f) => !MAIN.includes(f.id))]);
   /** A flow target's row (`x` / `Enter`): one status write, checked against the policy. */
   function moveTo(to: string): void {
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
@@ -500,7 +501,7 @@
       {#snippet head()}
         {@const ts = row ? issueStyle(row.type, reg?.types) : null}
         {@const st = row && reg ? (reg.status(row.status) ?? null) : null}
-        <PanelHead {title} key={row?.key ?? ''} done={hdrStats?.tasks.done ?? 0} doing={hdrStats?.tasks.doing ?? 0} todo={hdrStats?.tasks.todo ?? 0} late={hdrStats?.tasks.late ?? 0} canceled={hdrStats?.tasks.canceled ?? 0}>
+        <PanelHead kicker={p.panelKicker ?? tq.panel.kicker} {title} key={row?.key ?? ''} done={hdrStats?.tasks.done ?? 0} doing={hdrStats?.tasks.doing ?? 0} todo={hdrStats?.tasks.todo ?? 0} late={hdrStats?.tasks.late ?? 0} canceled={hdrStats?.tasks.canceled ?? 0}>
           {#snippet icon()}{#if ts}<span title={reg?.type(row!.type)?.name ?? row!.type} data-testid="issue-type-chip"><NoteIcon kind={ts.icon} size={15} tone={ts.tone} dash={!!ts.unregistered} /></span>{/if}{/snippet}
           {#snippet chips()}{#if st}<span class="ip-stage" style="--tone: {stageColor(st)}" data-testid="issue-status-chip"><StageIcon icon={stageIcon(st)} size={11} />{st.name}</span>{/if}{/snippet}
           {#snippet controls()}
@@ -514,7 +515,8 @@
       {#snippet props(all: boolean)}
         {#if store.error && !row}<p class="ip-err" role="alert">{store.error}</p>{/if}
         {#if !fields.length && store.loading}<p class="ip-load" aria-busy="true">{t.issue.loading}</p>{/if}
-        {#each fields as f, i (f.id)}
+        {#each propOrder as f (f.id)}
+          {@const i = fields.indexOf(f)}
           {#if all || MAIN.includes(f.id)}
             <span class="pchip" class:empty={!f.value} data-prow="field" data-prow-id={f.id} data-testid="issue-prop">
               {#if editing?.id === f.id}
@@ -545,7 +547,7 @@
         {#if row}<PanelFlow status={row.status} {reg} {flowList} trail={fm.trail} {readOnly} onmove={moveTo} />{/if}
       {/snippet}
       {#snippet tail()}
-        <PanelComments bind:this={comments} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} compose={panel.compose} onchanged={() => void reload(true)} oncomposer={(on) => (composing = on)} />
+        <PanelComments bind:this={comments} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} compose={panel.compose} trail={fm.trail} {reg} {flowList} onchanged={() => void reload(true)} oncomposer={(on) => (composing = on)} />
       {/snippet}
     </PanelDoc>
     {#if picker && pk}
@@ -597,7 +599,7 @@
 {#snippet readingView()}
   {#if shownSrc.trim()}
     <div class="ip-pbody lumi-prose">
-      <MarkdownView {blocks} source={shownSrc} rise={false} statusSet={taskStatuses.set(p.vaultID)} onlink={p.onlink} ontoggletask={readOnly ? undefined : (i, c) => void toggleBodyTask(i, c)} ontaskrecurrence={readOnly ? undefined : (i, box) => void recurBodyTask(i, box)} />
+      <MarkdownView {blocks} source={shownSrc} rise={false} compactEmbeds statusSet={taskStatuses.set(p.vaultID)} onlink={p.onlink} ontoggletask={readOnly ? undefined : (i, c) => void toggleBodyTask(i, c)} ontaskrecurrence={readOnly ? undefined : (i, box) => void recurBodyTask(i, box)} />
     </div>
   {:else}
     <p class="ip-empty">{tq.panel.emptyBody}</p>
@@ -617,18 +619,24 @@
   .ip-late { font: 11px var(--font-mono); color: var(--color-warning); }
   .ip-panel { position: relative; height: 100%; min-height: 0; background: var(--surface-1, var(--surface-0)); }
   .ip-stage { display: inline-flex; gap: 5px; align-items: center; color: var(--tone); padding: 1px 8px 1px 6px; border-radius: 999px; background: color-mix(in oklch, var(--tone) 12%, transparent); font-size: 11.5px; white-space: nowrap; }
-  .pchip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 22px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; color: var(--ink-1, var(--color-text)); }
-  .pchip.empty { background: transparent; border: 1px dashed var(--hairline); }
+  .pchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; padding: 1px 6px; border-radius: 6px; font-size: 13px; color: var(--ink-1, var(--color-text)); }
+  .pchip.empty { color: var(--ink-3); }
   .pchip button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pchip .pl { color: var(--ink-3); }
   .pchip .tag { color: var(--tag, var(--ink-2)); }
-  .pchip input { all: unset; min-width: 9ch; border-bottom: 1px solid var(--accent); font-size: 11.5px; }
+  .pchip input { all: unset; min-width: 9ch; border-bottom: 1px solid var(--accent); font-size: 13px; }
   .ip-props.compact { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); margin: 0; padding: 0; border: 0; }
   .ip-props.compact .ip-f { min-height: 24px; padding: 2px 6px; }
   .ip-props.compact dt { width: 8ch; }
   .ip-release { all: unset; cursor: pointer; display: inline-block; margin: 0; padding: 2px 6px; border-radius: 6px; font-size: var(--text-xs); color: var(--ink-3); }
   .ip-release:hover { color: var(--accent); }
   .ip-pbody { font-size: 14px; }
+  /* Panel scale: the body's headings stay modest (calm, §11). */
+  .ip-pbody :global(:is(h1, h2, h3, h4, h5, h6)) { color: var(--ink-1, var(--color-text)); border-bottom: 0; padding-bottom: 0; }
+  .ip-pbody :global(:is(h1, h2, h3, h4, h5, h6))::after { display: none; }
+  .ip-pbody :global(:is(h1, h2)) { font-size: 1.14em; line-height: 1.3; margin: 0.9em 0 0.35em; letter-spacing: -0.006em; }
+  .ip-pbody :global(:is(h3, h4, h5, h6)) { font-size: 1.02em; line-height: 1.3; margin: 0.8em 0 0.3em; }
+  :global(.side-panel.zoomed) .ip-pbody { font-size: 15px; }
   .ip-pbody :global(.md-body > .md-b:first-child > :first-child) { margin-top: 0; }
   .ip-empty { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
   .ip-title { margin: 0 0 var(--sp-3); font-size: 2.05em; line-height: 1.12; font-weight: 720; letter-spacing: -0.028em; color: var(--md-heading); text-wrap: balance; }
@@ -646,8 +654,8 @@
   .ip-ferr, .ip-err { color: var(--color-warning); font-size: var(--text-xs); }
   .ip-load { color: var(--ink-3); font-size: var(--text-sm); }
   .ip-kids { margin: 0 0 var(--sp-4); }
-  .ip-kids h2 { margin: 0 0 4px; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--ink-3); font-weight: 600; }
-  .ip-kids h2 span { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+  .ip-kids h2 { margin: 0 0 4px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+  .ip-kids h2 span { margin-left: 6px; }
   .ip-kids ul { list-style: none; margin: 0; padding: 0; }
   .ip-kids li button { all: unset; cursor: pointer; display: flex; gap: 8px; padding: 3px 4px; font-size: var(--text-sm); width: 100%; box-sizing: border-box; border-radius: var(--radius); }
   .ip-kids li button:hover, .ip-kids li button:focus-visible { background: var(--surface-2); }

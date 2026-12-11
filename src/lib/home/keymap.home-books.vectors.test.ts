@@ -1,7 +1,7 @@
-// SPEC-KEYMAP conformance for Início (`home`) and the books level
-// (`books`): spec/vectors/keymap/keymap.cases.json, fed through the web
-// keymaps (HomeKeymap, and ShellKeymap 'explorer' as the books level
-// uses it) and mapped to command ids by the table below.
+// SPEC-KEYMAP conformance for Início (`home`):
+// spec/vectors/keymap/keymap.cases.json, fed through the web HomeKeymap
+// and mapped to command ids by the table below. The `books` context (the
+// book switcher) is gone since LUMI-144.
 //
 // Skipped here: Space-leader sequences (the web still opens the palette
 // on a lone Space and resolves `Space d h`… inside it — SPEC-KEYMAP §3
@@ -10,7 +10,7 @@
 import { isNavVectorRow } from '../nav/vector-rows.ts';
 import { describe, it, expect } from 'vitest';
 import { HomeKeymap, type HomeAction } from './home-keymap.ts';
-import { ShellKeymap, type KeyLike } from '../shell-keymap.ts';
+import type { KeyLike } from '../shell-keymap.ts';
 
 interface Case {
   id: string;
@@ -27,7 +27,7 @@ const fromUmbrella = import.meta.glob('../../../../spec/vectors/keymap/keymap.ca
 const doc = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0]) as { cases: Case[] } | undefined;
 
 const cases = (doc?.cases ?? []).filter(
-  (c) => (c.context === 'home' || c.context === 'books') && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>' && !isNavVectorRow(c),
+  (c) => c.context === 'home' && (!c.clients || c.clients.includes('web')) && c.keys[0] !== '<Space>' && !isNavVectorRow(c),
 );
 
 function toKey(k: string): KeyLike {
@@ -44,7 +44,7 @@ function toKey(k: string): KeyLike {
 type Got = { command: string | null; args?: Record<string, unknown> };
 
 /** Web action → SPEC-KEYMAP command id (one table, SPEC-KEYMAP §8.1). */
-function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
+function command(a: HomeAction | null): Got {
   if (!a) return { command: null };
   switch (a.kind) {
     case 'pending': return { command: 'pending' };
@@ -52,7 +52,7 @@ function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
     case 'top': return { command: 'cursor.top' };
     case 'bottom': return { command: 'cursor.bottom' };
     case 'halfPage': return { command: 'scroll.half', args: { n: a.dir } };
-    case 'open': return { command: ctx === 'home' ? 'home.item.open' : 'explorer.enter' };
+    case 'open': return { command: 'home.item.open' };
     case 'parent': return { command: 'explorer.parent' };
     case 'clearOrBack': return { command: 'explorer.back' };
     case 'filter': return { command: 'explorer.filter' };
@@ -67,6 +67,9 @@ function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
     case 'split': return { command: 'explorer.open.split', args: { dir: 'vertical' } };
     case 'agenda': return { command: 'agenda.open' };
     case 'newBook': return { command: 'books.create' };
+    case 'linkBook': return { command: 'books.link' };
+    case 'accounts': return { command: 'accounts.open' };
+    case 'moveBook': return { command: 'books.move', args: { dir: a.dir } };
     case 'hints': return { command: 'hints.start' };
     case 'menu': return { command: 'menu.open' };
     case 'prevBook': return { command: 'books.prev' };
@@ -76,21 +79,13 @@ function command(a: HomeAction | null, ctx: 'home' | 'books'): Got {
 }
 
 function run(c: Case): Got & { pending: string | null } {
-  if (c.context === 'home') {
-    const km = new HomeKeymap(() => 0);
-    let a: HomeAction | null = null;
-    for (const k of c.keys) a = km.feed(toKey(k), false);
-    return { ...command(a, 'home'), pending: km.pending };
-  }
-  // The books level: the explorer keymap; Enter is read by the overlay
-  // itself (FxController.onKey) as `open`.
-  const km = new ShellKeymap(() => 0);
+  const km = new HomeKeymap(() => 0);
   let a: HomeAction | null = null;
-  for (const k of c.keys) a = k === '<CR>' ? { kind: 'open' } : km.feed(toKey(k), 'explorer', false);
-  return { ...command(a, 'books'), pending: km.pending };
+  for (const k of c.keys) a = km.feed(toKey(k), false);
+  return { ...command(a), pending: km.pending };
 }
 
-describe.skipIf(!doc)('keymap vectors: Início and the books level (web)', () => {
+describe.skipIf(!doc)('keymap vectors: Início (web)', () => {
   it('has cases to run', () => {
     expect(cases.length).toBeGreaterThan(20);
   });

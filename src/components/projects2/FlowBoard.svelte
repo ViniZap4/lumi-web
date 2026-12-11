@@ -49,6 +49,7 @@
   let ring = $state<HTMLElement | null>(null);
   let svgW = $state(0);
   let svgH = $state(0);
+  let stepsRO: ResizeObserver | null = null;
   let geom = $state.raw<{ i: number; a: string; b: string; kind: 'branch' | 'return'; d: string; color: string; lx?: number; ly?: number }[]>([]);
   let narrow = $state(false);
   let dragging = $state<{ path: string; from: string } | null>(null);
@@ -118,6 +119,7 @@
       }
       measure();
       placeRing();
+      board.querySelectorAll<HTMLElement>('.fb-step').forEach((el) => stepsRO?.observe(el));
     });
   });
 
@@ -149,11 +151,13 @@
     }
     const o = board.getBoundingClientRect();
     const a = el.getBoundingClientRect();
+    const v = el.closest<HTMLElement>('.fb-step')?.getBoundingClientRect();
+    const out = !!v && (a.bottom <= v.top + 1 || a.top >= v.bottom - 1);
     const x = a.left - valueOf(el, 'x') - o.left;
     const y = a.top - valueOf(el, 'y') - o.top;
     r.style.width = `${a.width}px`;
     r.style.height = `${a.height}px`;
-    r.style.opacity = ringHidden ? '0' : '1';
+    r.style.opacity = ringHidden || out ? '0' : '1';
     // First placement (and Reduce Motion) jumps; later ones glide from
     // wherever the ring is now (a retarget keeps position and velocity).
     if (!ringShown || !springTo(r, { x, y }, { spring: 'glide', from: { x: ringAt.x, y: ringAt.y }, absolute: true })) {
@@ -181,7 +185,12 @@
       const el = b.querySelector<HTMLElement>(`[data-stage="${CSS.escape(id)}"]`);
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      return { l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top };
+      // A step scrolls inside itself (LUMI-290): arrows leave and reach a
+      // stage at the step's visible edge.
+      const v = el.closest<HTMLElement>('.fb-step')?.getBoundingClientRect() ?? r;
+      const top = Math.min(Math.max(r.top, v.top), v.bottom);
+      const bot = Math.max(Math.min(r.bottom, v.bottom), v.top);
+      return { l: r.left - o.left, r: r.right - o.left, t: top - o.top, b: bot - o.top };
     };
     const out: typeof geom = [];
     let back = 0;
@@ -247,7 +256,21 @@
     mq?.addEventListener?.('change', upd);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { measure(); placeRing(); }) : null;
     if (board) ro?.observe(board);
+    // The board keeps the visible height (LUMI-290): the steps' own heights
+    // follow their cards ("mais", a card added), so watch them too.
+    stepsRO = ro;
+    board?.querySelectorAll<HTMLElement>('.fb-step').forEach((el) => ro?.observe(el));
+    // A step scrolled inside itself: arrows and the ring follow (one frame).
+    let raf = 0;
+    const onScroll = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.classList?.contains('fb-step')) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { measure(); placeRing(); });
+    };
+    board?.addEventListener('scroll', onScroll, true);
     return () => {
+      cancelAnimationFrame(raf);
+      board?.removeEventListener('scroll', onScroll, true);
       mq?.removeEventListener?.('change', upd);
       ro?.disconnect();
     };
@@ -361,7 +384,13 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    /* LUMI-290: the board scrolls sideways only; each step (its stacked
+       stages) is as tall as its cards up to the visible height, minus the
+       return tracks (the board's bottom padding), and scrolls inside. */
+    display: flex;
+    flex-direction: column;
+    overflow-x: auto;
+    overflow-y: hidden;
     padding: var(--sp-2) var(--sp-3) 0;
     padding-right: calc(var(--sp-3) + var(--inset, 0px));
     scroll-padding-inline: var(--sp-3) calc(var(--sp-3) + var(--inset, 0px));
@@ -369,7 +398,7 @@
     scrollbar-width: thin;
   }
   .fb-wrap.inset-left { padding-right: var(--sp-3); padding-left: calc(var(--sp-3) + var(--inset, 0px)); scroll-padding-inline: calc(var(--sp-3) + var(--inset, 0px)) var(--sp-3); }
-  .fb-board { position: relative; z-index: 1; display: grid; grid-auto-flow: column; grid-auto-columns: var(--fb-col); gap: 14px; min-width: min-content; padding-top: 2px; }
+  .fb-board { position: relative; z-index: 1; flex: 1; min-height: 0; box-sizing: border-box; display: grid; grid-auto-flow: column; grid-auto-columns: var(--fb-col); grid-template-rows: minmax(0, 1fr); align-items: start; gap: 14px; min-width: min-content; padding-top: 2px; }
   .fb-arrows { position: absolute; left: var(--sp-3); top: var(--sp-2); pointer-events: none; z-index: 0; overflow: visible; }
   .fb-wrap.inset-left .fb-arrows { left: calc(var(--sp-3) + var(--inset, 0px)); }
   .fb-arrows path { opacity: 0.5; transition: opacity 200ms, stroke-width 200ms; }
@@ -378,10 +407,10 @@
   .fb-arrows path.dim { opacity: 0.28; }
   .fb-arrows text { font: 10.5px var(--font-mono); opacity: 0.85; transition: opacity 200ms; }
   .fb-arrows text.dim { opacity: 0.35; }
-  .fb-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .fb-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 12px; }
   .fb-stage {
     --tone: var(--ink-3);
-    flex: 1;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     min-height: 150px;
@@ -394,7 +423,7 @@
     transition: border-color 180ms, background-color 180ms;
   }
   .fb-step.stacked .fb-stage { flex: none; min-height: 110px; }
-  .fb-step.stacked .fb-stage:last-child { flex: 1; }
+  .fb-step.stacked .fb-stage:last-child { flex: 1 0 auto; }
   .fb-stage.other { border-style: dashed; }
   .fb-stage.focus-stage { border-color: color-mix(in oklch, var(--accent) 32%, var(--hairline)); }
   .fb-stage.target-in { border-color: color-mix(in oklch, var(--tone) 45%, var(--hairline)); }
@@ -402,6 +431,8 @@
   .fb-stage.target-off { border-color: var(--color-warning); border-style: dashed; background-color: color-mix(in oklch, var(--color-warning) 6%, var(--surface-1, var(--surface-0))); }
   .fb-stage.target-block { border-color: var(--color-error); border-style: dashed; cursor: not-allowed; }
   .fb-head { display: flex; align-items: center; gap: 8px; margin: 0 4px 10px; font-size: var(--text-sm); min-width: 0; }
+  /* A long step scrolls inside itself (LUMI-290): its stage's name stays. */
+  .fb-head { position: sticky; top: 0; z-index: 2; margin: -12px -4px 4px; padding: 12px 8px 6px; border-radius: 12px 12px 0 0; background: inherit; }
   .fb-icon { color: var(--tone); display: inline-flex; }
   .fb-name { font-weight: 600; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fb-n { color: var(--ink-3); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }

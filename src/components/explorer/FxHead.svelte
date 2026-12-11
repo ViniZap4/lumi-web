@@ -1,11 +1,13 @@
 <script lang="ts">
   // The explorer's header: the "where you are" crumbs (Livros › book ›
-  // folders; Livros opens the book switcher), a pending key, and close.
+  // folders; Livros opens Início, LUMI-144; the book crumb carries the
+  // read-only seal, SPEC-PARTE2 §2.2), a pending key, and close.
   // On a sheet, an up button.
   import LvIcon from './LvIcon.svelte';
   import NoteIcon from '../NoteIcon.svelte';
   import { kinds } from '../../lib/kind-index.svelte.ts';
   import t from '../../lib/i18n/catalog/explorer.ts';
+  import ReadOnlySeal from '../books/ReadOnlySeal.svelte';
 
   interface Props {
     /** The book (folder styles, SPEC-CORES-TIPOS §7.5). */
@@ -16,7 +18,7 @@
     bookName: string;
     pending: string | null;
     onup: () => void;
-    /** "Livros": the book switcher. */
+    /** "Livros": Início on the open book. */
     onshelf: () => void;
     oncrumb: (path: string) => void;
     onclose: () => void;
@@ -39,7 +41,7 @@
     <button type="button" class="fx-crumb" data-level="shelf" onclick={onshelf} title={t.head.shelfTitle}><LvIcon kind="shelf" />{t.head.shelf}</button>
     {#each crumbs as c, i (c.path)}
       <span class="fx-sep" aria-hidden="true">›</span>
-      <button type="button" class="fx-crumb" data-level={i === 0 ? 'book' : 'folder'} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => oncrumb(c.path)}>{#if i > 0 && styleOf(c.path)}{@const fs = styleOf(c.path)!}<span class="fx-crumb-ic" data-styled="true"><NoteIcon kind={fs.icon} tone={fs.tone} size={12} /></span>{:else}<LvIcon kind={i === 0 ? 'book' : 'folder'} />{/if}{i === 0 ? bookName : c.name}</button>
+      <button type="button" class="fx-crumb" data-level={i === 0 ? 'book' : 'folder'} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => oncrumb(c.path)}>{#if i > 0 && styleOf(c.path)}{@const fs = styleOf(c.path)!}<span class="fx-crumb-ic" data-styled="true"><NoteIcon kind={fs.icon} tone={fs.tone} size={12} /></span>{:else}<LvIcon kind={i === 0 ? 'book' : 'folder'} />{/if}{i === 0 ? bookName : c.name}{#if i === 0}<ReadOnlySeal {vaultID} size={10} />{/if}</button>
     {/each}
   </nav>
   {#if pending}<span class="fx-pending mono">{pending}</span>{/if}

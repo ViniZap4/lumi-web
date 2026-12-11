@@ -8,9 +8,10 @@
   //
   // Interactive: it scrolls, links inside follow through the workspace
   // router (⌘/Ctrl-click: split), header actions "abrir" / "abrir ao
-  // lado". `K` focuses it: j/k scroll, d/u half a page, Enter opens,
-  // Ctrl-w f (or v) vertical split, Ctrl-w F (or s) horizontal, Esc/q close.
-  import { onDestroy, tick, untrack } from 'svelte';
+  // lado". It never takes focus (SPEC-PARTE2 §4.1): the shell's
+  // HoverController routes its keys (j/k scroll, Enter opens, Ctrl-w f/F
+  // split, Esc closes) and closes it on any other key.
+  import { onDestroy, untrack } from 'svelte';
   import { notes } from '../lib/notes.svelte.ts';
   import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
@@ -21,7 +22,6 @@
   import { findTarget } from '../lib/transclusion/reveal.ts';
   import { renderBlocks } from '../lib/markdown.ts';
   import { urlCard, type OpenWhere } from '../lib/link-open.ts';
-  import { PaneKeys } from '../lib/pane-nav.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { keyLabel } from '../lib/platform.ts';
@@ -39,7 +39,7 @@
     target: HoverTarget;
     vaultID: string;
     anchor: { left: number; top: number; bottom: number; right?: number };
-    /** Opened from the keyboard (`K`): focus the card. */
+    /** Opened from the keyboard (`K`, `gh`). */
     keyboard?: boolean;
     onopen: (where: OpenWhere) => void;
     onclose: () => void;
@@ -81,7 +81,6 @@
   let error = $state<string | null>(null);
   /** The fragment to scroll to once rendered (whole-note view). */
   let revealSub = $state<string | null>(null);
-  const keys = new PaneKeys();
 
   const note = $derived(target.kind === 'note' ? target.note : null);
   const ext = $derived(target.kind === 'external' ? urlCard(target.url) : null);
@@ -167,45 +166,6 @@
     setTimeout(() => el.classList.remove('md-target-flash'), 1400);
   }
 
-  // Opened by `K`, or `K` over a pointer-opened card: focus it.
-  $effect(() => {
-    if (keyboard) void tick().then(() => element?.focus({ preventScroll: true }));
-  });
-
-  function onKey(e: KeyboardEvent): void {
-    const pk = keys.feed(e, { ctrlHjkl: false });
-    if (pk) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (pk.kind === 'win') {
-        if (pk.cmd === 'linkV' || pk.cmd === 'vsplit') onopen('vsplit');
-        else if (pk.cmd === 'linkH' || pk.cmd === 'split') onopen('hsplit');
-        else if (pk.cmd === 'close') onclose();
-      }
-      return;
-    }
-    const sc = scroller;
-    const half = (sc?.clientHeight ?? 300) / 2;
-    let handled = true;
-    switch (e.key) {
-      case 'j': case 'ArrowDown': if (sc) sc.scrollTop += 48; break;
-      case 'k': case 'ArrowUp': if (sc) sc.scrollTop -= 48; break;
-      case 'd': case 'PageDown': case ' ': if (sc) sc.scrollTop += half; break;
-      case 'u': case 'PageUp': if (sc) sc.scrollTop -= half; break;
-      case 'g': if (sc) sc.scrollTop = 0; break;
-      case 'G': if (sc) sc.scrollTop = sc.scrollHeight; break;
-      case 'Enter': case 'o': onopen('current'); break;
-      case 'v': onopen('vsplit'); break;
-      case 's': onopen('hsplit'); break;
-      case 'Escape': case 'q': case 'K': onclose(); break;
-      case 'Tab': handled = false; break;
-      default: handled = e.key.length === 1;
-    }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }
   // The header's kind icon and tone (SPEC-CORES-TIPOS §6).
   const headKind = $derived(kinds.noteStyle(vaultID || notes.vaultID, note, content?.frontmatter));
 </script>
@@ -215,13 +175,13 @@
   class="hover-card"
   class:above={pos.above}
   class:ext={target.kind !== 'note'}
-  role="dialog"
+  role="tooltip"
+  id="lumi-hover-card"
   aria-label={note ? fmt(t.hover.previewOf, { title }) : t.hover.link}
-  tabindex="-1"
+  data-keyboard={keyboard ? '' : undefined}
   style="left: {pos.left}px; top: {pos.top}px; width: {pos.w}px; --ox: {pos.ox}px; {target.kind === 'note' ? `max-height: ${pos.h}px` : ''}"
   data-vt-target="hover-card"
   bind:this={element}
-  onkeydown={onKey}
   onpointerenter={onhold}
   onpointerleave={onleave}
   data-testid="hover-card"

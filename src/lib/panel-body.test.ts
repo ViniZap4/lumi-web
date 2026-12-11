@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts } from './panel-body.ts';
+import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, bodyEditEnd } from './panel-body.ts';
 import { parseComments } from './ops/comments.ts';
 import { taskMarkerInfo } from './markdown.ts';
 
@@ -58,5 +58,43 @@ describe('panel body (LUMI-271)', () => {
     const typeOf = (s: string) => (s === 'x' ? 'DONE' : s === '/' ? 'IN_PROGRESS' : s === '-' ? 'CANCELLED' : 'TODO');
     const t = '- [x] a\n- [/] b 📅 2026-12-01\n- [ ] c 📅 2026-12-20\n- [-] d 📅 2026-12-01\n- [ ] e';
     expect(textTaskCounts(t, typeOf, '2026-12-10')).toEqual({ done: 1, doing: 1, todo: 2, canceled: 1, late: 1 });
+  });
+});
+
+describe('linkOnlyTarget / resolveLinkOnly (LUMI-235)', () => {
+  const notes = [
+    { id: 'a', path: 'Notas/Teste LUMI-214.md', title: 'Teste LUMI-214' },
+    { id: 'b', path: 'Quadros/Ideia.md', title: 'Uma ideia' },
+  ];
+  it('takes a card that is only a link or an embed', () => {
+    expect(linkOnlyTarget('![[Teste LUMI-214]]')).toEqual({ target: 'Teste LUMI-214', md: false });
+    expect(linkOnlyTarget('  [[Teste LUMI-214|apelido]] ')).toEqual({ target: 'Teste LUMI-214', md: false });
+    expect(linkOnlyTarget('[x](../Quadros/Ideia.md)')).toEqual({ target: '../Quadros/Ideia.md', md: true });
+    expect(linkOnlyTarget('[x](<Ideia.md>)')).toEqual({ target: 'Ideia.md', md: true });
+  });
+  it('leaves cards with more text, or external links, alone', () => {
+    expect(linkOnlyTarget('Ver [[Teste]] amanhã')).toBeNull();
+    expect(linkOnlyTarget('[[a]] [[b]]')).toBeNull();
+    expect(linkOnlyTarget('[x](https://e.com/a.md)')).toBeNull();
+    expect(linkOnlyTarget('texto')).toBeNull();
+  });
+  it('resolves wikilinks by path, title, then name, and md links from the board folder', () => {
+    expect(resolveLinkOnly(notes, { target: 'Teste LUMI-214', md: false }, 'Quadros/B.md')?.id).toBe('a');
+    expect(resolveLinkOnly(notes, { target: 'uma ideia', md: false }, 'Quadros/B.md')?.id).toBe('b');
+    expect(resolveLinkOnly(notes, { target: 'Ideia.md', md: true }, 'Quadros/B.md')?.id).toBe('b');
+    expect(resolveLinkOnly(notes, { target: '../Notas/Teste LUMI-214.md', md: true }, 'Quadros/B.md')?.id).toBe('a');
+    expect(resolveLinkOnly(notes, { target: 'Nada', md: false }, 'Quadros/B.md')).toBeNull();
+  });
+});
+
+describe('bodyEditEnd (panel in-place editor)', () => {
+  it('stops before the trailing comments and their heading', () => {
+    const b = 'Texto\n\n- [ ] a\n\n## Comentários\n\n> [!comment] @a · 2026-12-07 21:02 ^c1\n> oi\n';
+    expect(b.slice(0, bodyEditEnd(b))).toBe('Texto\n\n- [ ] a');
+  });
+  it('cuts nothing without comments or when prose follows them', () => {
+    expect(bodyEditEnd('Texto\n')).toBe(6);
+    const b = 'A\n\n> [!comment] @a · 2026-12-07 21:02 ^c1\n> oi\n\nB\n';
+    expect(bodyEditEnd(b)).toBe(b.length);
   });
 });

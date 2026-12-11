@@ -46,6 +46,11 @@ class PanelState {
   /** The panel's own width on screen (px), measured by the panel: boards
    *  inset their viewport by it (SPEC-QUADRO-VIVO §11, LUMI-250). */
   shownWidth = $state(0);
+  /** Full screen (SPEC-QUADRO-VIVO §11, LUMI-291): the panel fills the
+   *  window's content area as the note (`Ctrl-w z`, the expand button). */
+  zoomed = $state(false);
+  /** The composer asked for full screen: it is focused and tall. */
+  composerTall = $state(false);
 
   get open(): boolean {
     return !!this.item;
@@ -66,6 +71,8 @@ class PanelState {
     if (!this.item) return;
     this.item = null;
     this.focused = false;
+    this.zoomed = false;
+    this.composerTall = false;
     this.source?.focusBack();
   }
 
@@ -81,6 +88,20 @@ class PanelState {
     if (!this.item) return;
     this.focused = !this.focused;
     if (!this.focused) this.source?.focusBack();
+  }
+
+  /** `Ctrl-w z` / the expand button: full screen on and off. */
+  setZoom(on: boolean): void {
+    if (on && !this.item) return;
+    this.zoomed = on;
+    if (on) this.focused = true;
+    else this.composerTall = false;
+  }
+
+  /** The composer's expand button: full screen with the composer tall. */
+  composerFull(): void {
+    this.setZoom(true);
+    this.composerTall = true;
   }
 
   setDock(side: PanelDock): void {

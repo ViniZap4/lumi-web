@@ -14,7 +14,7 @@ describe('hover timing', () => {
     vi.advanceTimersByTime(HOVER_DELAY_MS - 1);
     expect(show).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(show).toHaveBeenCalledWith('a');
+    expect(show).toHaveBeenCalledWith('a', false);
     expect(HOVER_DELAY_MS).toBe(350);
   });
 
@@ -37,7 +37,7 @@ describe('hover timing', () => {
     vi.advanceTimersByTime(300);
     expect(show).not.toHaveBeenCalled();
     vi.advanceTimersByTime(50);
-    expect(show).toHaveBeenCalledWith('b');
+    expect(show).toHaveBeenCalledWith('b', false);
   });
 
   it('leaving hides after a grace; moving onto the card keeps it', () => {
@@ -47,10 +47,10 @@ describe('hover timing', () => {
     vi.advanceTimersByTime(HOVER_DELAY_MS);
     h.leave();
     vi.advanceTimersByTime(HOVER_HIDE_MS / 2);
-    h.hold(); // pointer reached the card
+    h.enterCard(); // pointer reached the card
     vi.advanceTimersByTime(2000);
     expect(hide).not.toHaveBeenCalled();
-    h.leave();
+    h.leaveCard();
     vi.advanceTimersByTime(HOVER_HIDE_MS);
     expect(hide).toHaveBeenCalledTimes(1);
   });

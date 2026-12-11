@@ -13,8 +13,8 @@
   // overlay (a full-height sheet on narrow screens) with Miller columns
   // and a preview. Files level: the book's folders and notes, starting
   // at the current note's folder. It only navigates inside the book:
-  // `h` at the book root (and `gb`) open the book switcher under the
-  // top bar's book chip.
+  // `h` at the book root (and `gb`) open Início with the cursor on the
+  // open book (LUMI-144).
   //
   // The usual explorer keymap (lib/shell-keymap.ts) drives it; Enter
   // opens in the current pane, Ctrl-v in a vertical split, Ctrl-s in a
@@ -68,7 +68,7 @@
     /** Open a note straight in the editor (`e`). */
     onedit?: (noteID: string) => void;
     /** App keys that leave the overlay (palette, help, settings, and
-     *  `gb` / `h` at the book root → the book switcher). */
+     *  `gb` / `h` at the book root → Início). */
     onapp?: (a: ShellAction) => void;
     /** Closed; `dir` is the folder it was showing. */
     onclose: (dir?: string) => void;

@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The panel's compact flow strip (SPEC-QUADRO-VIVO §11, LUMI-271): one line
-  // "Daqui vai para: L Revisão · H reabrir" (forward L, branch J, returns H,
-  // or the reopen fallback; "Começo do fluxo" at the first step) and the
-  // bounded caminho (last stops, "… N antes", returns as ↺). One row.
+  // The panel's flow strip (SPEC-QUADRO-VIVO §11, LUMI-271/291): a quiet
+  // "Daqui vai para" head, then the targets as text rows with their key cap
+  // (forward L, branch J, returns H, or the reopen fallback; "Começo do
+  // fluxo" at the first step). The trail's hops live in the Atividade
+  // timeline (PanelComments).
   import type { IssueStatus } from '../../lib/ops/core.ts';
   import type { IssueRegistry } from '../../lib/ops/projects2-parse.ts';
   import { flowTransitions, flowStepOf } from '../../lib/ops/flow.ts';
@@ -40,48 +41,36 @@
   const colorOf = (id: string): string => stageColor(reg?.status(id));
 </script>
 
-{#snippet target(id: string, key: string, label: string)}
-  <button type="button" class="pf-t" style="--tone: {colorOf(id)}" data-prow="flow" data-prow-id={id} disabled={readOnly || !onmove} onclick={() => onmove?.(id)}><kbd>{key}</kbd>{label}</button>
+{#snippet target(id: string, key: string, label: string, quiet = false)}
+  <button type="button" class="pf-t" class:quiet style="--tone: {colorOf(id)}" data-prow="flow" data-prow-id={id} disabled={readOnly || !onmove} onclick={() => onmove?.(id)}><kbd>{key}</kbd><span class="lbl">{label}</span></button>
 {/snippet}
 
-{#if goes || (view && view.shown.length)}
+{#if goes}
   <section class="pf" aria-label={tq.panel.flowLabel} data-testid="panel-flow">
     {#if goes}
+      <h3 class="pf-k">{tq.panel.goesInline}</h3>
       <div class="pf-l">
-        <span class="pf-k">{tq.panel.goesInline}</span>
         {#each goes.t.forward as id (id)}{@render target(id, 'L', nameOf(id))}{/each}
         {#each goes.t.branch as id (id)}{@render target(id, 'J', nameOf(id))}{/each}
         {#each goes.t.return as id (id)}{@render target(id, 'H', fmt(tq.panel.goesReturn, { name: nameOf(id) }))}{/each}
-        {#if !goes.t.return.length && goes.step > goes.first && reopenTo}{@render target(reopenTo, 'H', tq.panel.reopenShort)}{/if}
+        {#if !goes.t.return.length && goes.step > goes.first && reopenTo}{@render target(reopenTo, 'H', tq.panel.reopen, true)}{/if}
         {#if !goes.t.return.length && goes.step <= goes.first && !goes.t.forward.length && !goes.t.branch.length}<span class="muted">{tq.panel.startOfFlow}</span>{/if}
-      </div>
-    {/if}
-    {#if view && view.shown.length}
-      <div class="pf-l pf-path" data-testid="issue-trail">
-        <span class="pf-k">{tq.panel.pathInline}</span>
-        {#if view.before > 0}<span class="more">{fmt(tq.panel.before, { n: view.before })}</span>{/if}
-        {#each view.shown as id, i (i)}
-          {#if i > 0}{#if view.return_hops[i - 1]}<span class="ret">↺</span>{:else}<span class="arr">→</span>{/if}{/if}
-          <span class="stop">{nameOf(id)}</span>
-        {/each}
       </div>
     {/if}
   </section>
 {/if}
 
 <style>
-  .pf { display: grid; gap: 4px; padding: 6px 8px; margin: 0 -8px; border-top: 1px solid var(--hairline-soft, var(--hairline)); font-size: var(--text-xs); }
-  .pf-l { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; color: var(--ink-2); line-height: 1.7; }
-  .pf-k { color: var(--ink-3); margin-right: 2px; }
-  .pf-k::after { content: ':'; }
-  .pf-t { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px 1px 2px; border-radius: 6px; color: var(--tone, var(--ink-2)); }
-  .pf-t:hover:not(:disabled) { background: var(--surface-2); }
+  .pf { display: grid; gap: 6px; padding-top: 4px; font-size: 13px; }
+  .pf-k { margin: 0; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+  .pf-l { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; color: var(--ink-2); line-height: 1.7; }
+  .pf-t { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 1px 6px 1px 0; border-radius: 6px; color: var(--ink-1, var(--color-text)); }
+  .pf-t::before { content: ''; order: 1; width: 6px; height: 6px; border-radius: 50%; background: var(--tone, var(--ink-3)); }
+  .pf-t .lbl { order: 2; }
+  .pf-t.quiet { color: var(--ink-3); }
+  .pf-t.quiet::before { display: none; }
+  .pf-t:hover:not(:disabled) .lbl { color: var(--accent); }
   .pf-t:disabled { cursor: default; }
-  kbd { font: 10px var(--font-mono); padding: 0 4px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--hairline); color: var(--ink-2); }
-  .arr { color: var(--ink-3); }
-  .pf-path { font: 11px var(--font-mono); color: var(--ink-3); }
-  .stop { color: var(--ink-2); }
-  .ret { color: var(--color-warning); }
-  .more { font-style: italic; }
+  kbd { order: 0; font: 10.5px var(--font-mono); min-width: 1.4em; text-align: center; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--hairline); color: var(--ink-2); background: none; }
   .muted { color: var(--ink-3); }
 </style>

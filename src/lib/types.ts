@@ -41,6 +41,8 @@ export interface Vault {
   role?: string;
   can_edit?: boolean;
   federation?: VaultFederationInfo | null;
+  /** Organization model (LUMI-155/159, SPEC-PARTE2 §2.2): not served yet. */
+  group?: { kind: string; name?: string } | null;
 }
 
 // SPEC-LIVROS §3.5: `federation` block on GET /api/vaults rows.

@@ -41,8 +41,15 @@ export const META_KEYS: ReadonlySet<string> = new Set([
   'milestone', 'epic', 'sprint', 'priority', 'labels', 'target', 'color', 'est', 'columns',
   // SPEC-DATES §1 (note dates)
   'scheduled', 'date', 'remind', 'recurrence',
+  // SPEC-PROJECTS-V2 §3 (issues as notes, projects as views); `type` on an
+  // issue is checked against the book's issue types (note.meta.set, 1.10.0)
+  'type', 'projects', 'parent', 'rank', 'cycle', 'release', 'closed_at', 'aliases', 'scope', 'filter', 'released_at',
+  // 1.8.0: project rules (§3.6) and the retired key of a released issue (§7.1)
+  'rules', 'released_key',
   // 1.9.0: the stage history and the note-board flow (SPEC-QUADRO-VIVO §5, §2.2)
   'trail', 'lumi-flow',
+  // written only by project.migrate (SPEC-PROJECTS-V2 §9)
+  'legacy', 'legacy_key', 'legacy_workflow',
 ]);
 
 /** Keys no op may change. */

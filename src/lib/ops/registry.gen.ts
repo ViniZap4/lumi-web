@@ -3,7 +3,7 @@
 
 import type { OpsRegistry } from './registry.ts';
 
-/** Every op of lumi-ops/1 1.9.0. */
+/** Every op of lumi-ops/1 1.10.0. */
 export type OpName =
   | 'agenda.read'
   | 'board.create'
@@ -97,7 +97,7 @@ export type OpName =
 export const OPS_REGISTRY: OpsRegistry = {
   "$schema": "./registry.schema.json",
   "contract": "lumi-ops/1",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "spec": "docs/SPEC-OPS.md",
   "$defs": {
     "date": {
@@ -303,6 +303,11 @@ export const OPS_REGISTRY: OpsRegistry = {
       "type": "string",
       "pattern": "^([1-6]|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})$"
     },
+    "tone": {
+      "type": "string",
+      "pattern": "^(ink|muted)$|^(primary|secondary|accent|success|warning|danger|info)(-strong)?$|^[1-6]$",
+      "description": "SPEC-CORES-TIPOS §2 stored tone: a theme tone name, its -strong variant, or palette slot 1-6; never hex (1.10.0)."
+    },
     "side": {
       "enum": [
         "top",
@@ -455,7 +460,23 @@ export const OPS_REGISTRY: OpsRegistry = {
         "est",
         "columns",
         "trail",
-        "lumi-flow"
+        "lumi-flow",
+        "type",
+        "projects",
+        "parent",
+        "rank",
+        "cycle",
+        "release",
+        "closed_at",
+        "aliases",
+        "scope",
+        "filter",
+        "released_at",
+        "rules",
+        "released_key",
+        "legacy",
+        "legacy_key",
+        "legacy_workflow"
       ]
     },
     "dateTarget": {
@@ -1124,7 +1145,8 @@ export const OPS_REGISTRY: OpsRegistry = {
           }
         },
         "additionalProperties": false
-      }
+      },
+      "notes": "1.10.0: the metaKey list matches the planners' allow-list (type, projects, parent, rank, cycle, release, closed_at, aliases, scope, filter, released_at, rules, released_key, legacy, legacy_key, legacy_workflow). `type` on a `lumi: issue` note must name a type of the book's issue_types (defaults when unset) and is written as its id; elsewhere it is a free string (LUMI-289)."
     },
     {
       "name": "note.move",
@@ -2195,8 +2217,7 @@ export const OPS_REGISTRY: OpsRegistry = {
             "description": "model 2"
           },
           "color": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/$defs/tone"
           },
           "start": {
             "$ref": "#/$defs/date"
@@ -3318,7 +3339,7 @@ export const OPS_REGISTRY: OpsRegistry = {
                   "tones": {
                     "type": "object",
                     "additionalProperties": {
-                      "$ref": "#/$defs/color"
+                      "$ref": "#/$defs/tone"
                     }
                   }
                 },
@@ -3689,8 +3710,7 @@ export const OPS_REGISTRY: OpsRegistry = {
             "type": "string"
           },
           "color": {
-            "type": "string",
-            "maxLength": 32
+            "$ref": "#/$defs/tone"
           },
           "start": {
             "$ref": "#/$defs/date"
@@ -4412,6 +4432,12 @@ export const OPS_REGISTRY: OpsRegistry = {
             "type": "string",
             "minLength": 1,
             "description": "cursor: the last path of the previous request"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "at most this many notes per request (default and maximum 500)"
           }
         },
         "additionalProperties": false

@@ -337,7 +337,7 @@ export class SyncCoordinator {
             if (!this.books.bookForVault(v.vault_id)) unknown = true;
             continue; // alternate: ignore
           }
-          this.books.setCanEdit(v.vault_id, v.can_edit);
+          this.books.setCanEdit(v.vault_id, v.can_edit, v.role);
           this.books.clearRevoked(v.vault_id);
           this.setHead(b, v.seq);
         }
@@ -366,7 +366,7 @@ export class SyncCoordinator {
       case 'vault.access': {
         const b = this.boundBook(key, ev.vault_id);
         if (b) {
-          this.books.setCanEdit(ev.vault_id, ev.can_edit);
+          this.books.setCanEdit(ev.vault_id, ev.can_edit, ev.role);
           this.books.clearRevoked(ev.vault_id);
         } else if (!this.books.bookForVault(ev.vault_id)) {
           await this.books.refreshAccount(key, true);

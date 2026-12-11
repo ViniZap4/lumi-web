@@ -1,4 +1,4 @@
-// Helpers for book rows (the book switcher, Início → Livros).
+// Helpers for book rows (Início, the books overview).
 
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';

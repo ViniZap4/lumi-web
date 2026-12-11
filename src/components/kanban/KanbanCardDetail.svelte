@@ -266,7 +266,7 @@
 <div class="kbd" class:moving={motionAllowed() && !embedded} class:embedded style={!embedded && panelW ? `width: min(${panelW}px, 100%)` : undefined} onkeydown={shield} data-testid="kanban-card-sheet">
   <PanelDoc bind:this={doc} bind:root testid="kanban-card-detail" hidden={emptyProps} role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled}>
     {#snippet head()}
-      <PanelHead done={counts.done} doing={counts.doing} todo={counts.todo} late={counts.late}>
+      <PanelHead kicker={tq.panel.kickerCard} done={counts.done} doing={counts.doing} todo={counts.todo} late={counts.late}>
         {#snippet icon()}
           {#if showCheck}<button class="kbd-check" class:on={checked} type="button" role="checkbox" aria-checked={checked} aria-label={checked ? tk.card.reopen : tk.card.complete} disabled={!editable} onclick={ontoggle}><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           {:else}<NoteIcon kind="task" size={15} tone="ink" dash />{/if}
@@ -398,9 +398,9 @@
   .kbd.moving { animation: kbd-in var(--spring-gentle-ms) var(--spring-gentle) both; }
   @keyframes kbd-in { from { transform: translateX(24px); opacity: 0; } }
   .kbd-done.on { color: var(--color-primary); }
-  .kbd-lane { font-size: 11.5px; color: var(--ink-2); padding: 1px 8px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
-  .kbd-chip { font: 10.5px var(--font-mono); padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
-  .kbd-chip.tone-overdue { color: var(--color-warning); background: color-mix(in oklch, var(--color-warning) 14%, transparent); }
+  .kbd-lane { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  .kbd-chip { font: 11px var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+  .kbd-chip.tone-overdue { color: var(--color-warning); }
   .kbd-chip.tone-soon { color: var(--color-accent, var(--accent)); }
   .kbd-chip.tone-done { color: var(--ink-3); }
   .kbd-title {
@@ -412,8 +412,8 @@
     background: transparent;
     color: var(--md-heading, var(--color-text));
     font: inherit;
-    font-size: 1.12rem;
-    font-weight: 680;
+    font-size: 1.02rem;
+    font-weight: 640;
     line-height: 1.3;
     padding: 0 6px;
     margin: -1px 0 0 -6px;
@@ -456,7 +456,7 @@
     padding: 6px 8px;
     outline: none;
   }
-  .kbd-promote h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font: 10.5px var(--font-mono); color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .kbd-promote h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
   .kbd-row { display: flex; gap: 6px; flex-wrap: wrap; }
   .kbd-promote { display: grid; gap: 6px; padding: 10px; border: 1px solid color-mix(in oklch, var(--accent) 40%, var(--hairline)); border-radius: 10px; background: var(--accent-wash); }
   .kbd-promote p { margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
@@ -464,7 +464,7 @@
   .kbd-pv pre { margin: 4px 0 0; font: 11px/1.45 var(--font-mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .kbd-muted { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
   .kbd-actions { display: grid; gap: 4px; padding-top: 8px; }
-  .kbd-actions h4 { margin: 0 0 2px; font: 10.5px var(--font-mono); color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .kbd-actions h4 { margin: 0 0 2px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
   .kbd-actions .kbd-row { justify-content: space-between; align-items: center; }
   .kbd-act { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 6px; margin: 0 -6px; border-radius: 6px; cursor: pointer; font-size: var(--text-sm); color: var(--ink-2); }
   .kbd-act:hover:not(:disabled) { background: var(--surface-2); }

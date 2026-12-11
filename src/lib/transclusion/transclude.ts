@@ -12,6 +12,7 @@
 import type { NoteSummary } from '../types.ts';
 import { renderBlocks, blocksToHTML, escapeHTML, wikiRaw } from '../markdown.ts';
 import { fragment } from './fragment.ts';
+import { embedExcerpt, withoutTitle } from './excerpt.ts';
 import { TransclusionBudget, chainKey } from './expand.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import tl from '../i18n/catalog/links.ts';
@@ -49,6 +50,9 @@ export interface TranscludeOptions {
   budget?: TransclusionBudget;
   depth?: number;
   chain?: string[];
+  /** The floating panel (SPEC-QUADRO-VIVO §11): a top-level note embed is
+   *  one linked line + a two-line excerpt, expandable in place. */
+  compact?: boolean;
 }
 
 const CARD = '.md-embed-note[data-wiki]';
@@ -121,8 +125,18 @@ export async function transclude(root: HTMLElement, host: TranscludeHost, self: 
       continue;
     }
     const head = `<a class="md-tx-head"${linkAttrs(host, p.note, p.target, p.sub) || ''}><span class="md-tx-src">${escapeHTML(label(p.target, p.sub, p.note))}</span></a>`;
-    const inner = frag ? blocksToHTML(renderBlocks(frag)) : '';
-    fill(p.el, `<div class="md-tx" data-tx-state="ok">${head}<div class="md-tx-body">${inner}</div></div>`, 'ok');
+    if (opts.compact && depth === 1) {
+      // One small linked line, a two-line excerpt and a quiet chevron that
+      // expands the fragment in place (never the target's `# Title`).
+      const rest = p.sub ? frag : withoutTitle(frag);
+      const ex = embedExcerpt(rest);
+      const inner = rest ? blocksToHTML(renderBlocks(rest)) : '';
+      const sum = `<summary class="md-tx-sum"><span class="md-tx-line">${head}<span class="md-tx-chev" aria-hidden="true"></span></span>${ex ? `<span class="md-tx-ex">${escapeHTML(ex)}</span>` : ''}</summary>`;
+      fill(p.el, `<details class="md-tx md-tx-compact" data-tx-state="ok">${sum}<div class="md-tx-body">${inner}</div></details>`, 'ok');
+    } else {
+      const inner = frag ? blocksToHTML(renderBlocks(frag)) : '';
+      fill(p.el, `<div class="md-tx" data-tx-state="ok">${head}<div class="md-tx-body">${inner}</div></div>`, 'ok');
+    }
     const bodyEl = p.el.querySelector<HTMLElement>(':scope > .md-tx > .md-tx-body');
     if (!bodyEl) continue;
     opts.enhance?.(bodyEl);

@@ -5,8 +5,8 @@
   // floating over a quiet backdrop (no note open; Esc on the backdrop
   // goes back to Início — HOME2 2026-12-03); `-`, <leader>e,
   // :explore, the top bar's Explorer button and the palette open it.
-  // `gb`, the book chip and `h` at the explorer's book root drop the
-  // book switcher under the chip (lazy chunk).
+  // `gb`, the book chip and `h` at the explorer's book root open Início
+  // on the open book (LUMI-144; there is no book switcher).
   //
   // State and behaviour live in the workspace controllers
   // (views/vault/*.svelte.ts); this file wires them to the window and
@@ -27,7 +27,7 @@
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
   import { adoptHost } from '../lib/projects2/adopt-host.svelte.ts';
-  import { loadHoverCard, loadBookSwitcher, preloadBookChunks } from './vault/chunks.ts';
+  import { loadHoverCard, preloadBookChunks } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
   import BookBanners from './vault/BookBanners.svelte';
   import BookHome from './vault/BookHome.svelte';
@@ -53,7 +53,6 @@
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
   const ReadingPill = lazyComponent(() => import('../components/ReadingPill.svelte'));
-  const BookSwitcher = lazyComponent(loadBookSwitcher);
   const SidePanel = lazyComponent(() => import('../components/SidePanel.svelte'));
   const LinksDialog = lazyComponent(() => import('../components/LinksDialog.svelte'));
   const ProjectCreateHost = lazyComponent(() => import('../components/projects/ProjectCreateHost.svelte'));
@@ -213,17 +212,6 @@
     {/key}
   {/if}
 
-  {#if ex.switcher && BookSwitcher.current}
-    <BookSwitcher.current
-      anchor={ex.chipEl}
-      onclose={ex.closeSwitcher}
-      onbook={ex.switchTo}
-      onsplit={ex.splitBook}
-      onaction={ex.switcherAction}
-      onapp={(a) => { ex.closeSwitcher(); cmd.runAction(a); }}
-    />
-  {/if}
-
   {#if hv.current && vaults.selectedID && HoverCard.current}
     <!-- Keyed by book: a card of a cross-book pane's link resolves its
          transclusions and statuses in that book (SPEC-PARTE2 §3.1). -->
@@ -236,7 +224,7 @@
       onopen={hv.openFrom}
       onclose={hv.close}
       onlink={hv.linkFrom}
-      onhold={() => hv.intent.hold()}
+      onhold={hv.enterCard}
       onleave={hv.leave}
       bind:element={hv.cardEl}
       onconvert={hv.current.src && !ws.readOnlyBook ? hv.convertFrom : undefined}

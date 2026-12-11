@@ -3,9 +3,12 @@
   // board's cursor, beside the board, without leaving it. A rounded card
   // that floats over the layout (it never reflows it), docked right or
   // left, a bottom sheet on narrow screens. Lazy chunk. Esc / q close,
-  // Tab moves focus back to the board, Enter opens the issue fullscreen
+  // Tab moves focus back to the board, Enter opens the issue in the pane
   // (a navigation: back returns to the board), j / k / e work on its
-  // fields (the issue view's own hands).
+  // fields (the issue view's own hands). `Ctrl-w z` / the expand button
+  // grow it to the window's content area as the note (SPEC-QUADRO-VIVO
+  // §11, LUMI-291); Esc leaves full screen first. A note-board card that is
+  // only a link / embed of a note shows that note (LUMI-235).
   import { onMount, tick, type Component } from 'svelte';
   import { panel } from '../lib/panel.svelte.ts';
   import { exitGhost, motionAllowed, springIn } from '../lib/motion.ts';
@@ -13,6 +16,8 @@
   import IssuePaneView2 from './projects2/IssuePaneView2.svelte';
   import PanelBodyEditor from './PanelBodyEditor.svelte';
   import tn from '../lib/i18n/catalog/nav.ts';
+  import tq from '../lib/i18n/catalog/quadro.ts';
+  import { linkOnlyTarget, resolveLinkOnly } from '../lib/panel-body.ts';
   import type { NoteViewProps } from '../lib/note-views.ts';
 
   const ws = maybeWorkspace();
@@ -20,10 +25,22 @@
   let el = $state<HTMLElement | null>(null);
   let narrow = $state(false);
 
+  /** LUMI-235: a card that is only a link / embed of a note → that note. */
+  const linked = $derived.by((): { id: string; path: string; title: string } | null => {
+    const it = item;
+    if (!it?.card) return null;
+    const c = it.card.props();
+    const l = c ? linkOnlyTarget(String(c.text ?? '')) : null;
+    if (!c || !l) return null;
+    const notes = (c.bookNotes as { id: string; path: string; title?: string | null }[] | null) ?? [];
+    const n = resolveLinkOnly(notes, l, String(c.boardPath ?? ''));
+    return n ? { id: n.id, path: n.path, title: n.title || (n.path.split('/').pop() ?? '').replace(/\.md$/, '') } : null;
+  });
+
   // A Kanban card: the board's own card detail, embedded (lazy chunk).
   let CardDetail = $state<Component<any> | null>(null);
   const cardProps = $derived.by(() => {
-    const c = item?.card ? item.card.props() : null;
+    const c = item?.card && !linked ? item.card.props() : null;
     return c ? { ...c, controls: ctl } : null;
   });
   $effect(() => {
@@ -31,9 +48,12 @@
   });
 
   const props = $derived.by((): NoteViewProps | null => {
-    const it = item;
-    if (!it || it.card) return null;
+    const it0 = item;
+    if (!it0) return null;
+    if (it0.card && !linked) return null;
+    const it = it0.card && linked ? { ...it0, noteID: linked.id, path: linked.path, title: linked.title } : it0;
     return {
+      panelKicker: it0.card ? tq.panel.kickerLinked : undefined,
       view: 'issue',
       vaultID: it.vault,
       noteID: it.noteID,
@@ -55,9 +75,13 @@
   /** Enter / o: the issue in the pane, fullscreen. */
   function fullscreen(): void {
     const it = panel.item;
-    if (!it || it.card) return;
+    const id = it?.card ? linked?.id : it?.noteID;
+    if (!it || !id) return;
     panel.close();
-    ws?.openIn(it.noteID, 'current');
+    ws?.openIn(id, 'current');
+  }
+  function zoom(): void {
+    panel.setZoom(!panel.zoomed);
   }
 
   $effect(() => {
@@ -69,6 +93,7 @@
     if (!panel.item?.card || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!(e.target as HTMLElement).matches('[data-testid="kanban-card-detail"]')) return;
     if (e.key === 'Tab' && !e.shiftKey) panel.swapFocus();
+    else if (e.key === 'Escape' && panel.zoomed) panel.setZoom(false);
     else if (e.key === 'q') panel.close();
     else if (e.key === 'f' || e.key === 'F') ws?.cmd.openHints(null, e.key === 'F');
     else return;
@@ -83,6 +108,9 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.key) {
       case 'Escape':
+        if (panel.zoomed) panel.setZoom(false);
+        else panel.close();
+        break;
       case 'q':
         panel.close();
         break;
@@ -149,13 +177,19 @@
 
 {#snippet ctl()}
   {#if !narrow}
+    <button type="button" class="ui-btn ghost sm icon" onclick={zoom} aria-label={panel.zoomed ? tq.panel.unzoom : tq.panel.zoom} title={panel.zoomed ? tq.panel.unzoom : tq.panel.zoom} aria-pressed={panel.zoomed} data-testid="panel-zoom">
+      {#if panel.zoomed}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M13.5 2.5 9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M6.5 13V9.5H3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      {:else}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
+    </button>
+  {/if}
+  {#if props}<button type="button" class="ui-btn ghost sm icon" onclick={fullscreen} aria-label={tn.panel.openFull} title={tn.panel.openFull} data-testid="panel-full">
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M7 3H3.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1H12a1 1 0 0 0 1-1V9M9.5 2.5h4v4M13.5 2.5 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>{/if}
+  {#if !narrow}
     <button type="button" class="ui-btn ghost sm icon" onclick={flipSide} aria-label={tn.panel.flip} title={tn.panel.flip} data-testid="panel-flip">
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 5.5h10M10.5 3 13 5.5 10.5 8M13 10.5H3M5.5 8 3 10.5 5.5 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
   {/if}
-  {#if props}<button type="button" class="ui-btn ghost sm icon" onclick={fullscreen} aria-label={tn.panel.openFull} title={tn.panel.openFull} data-testid="panel-full">
-    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </button>{/if}
   <button type="button" class="ui-btn ghost sm icon" onclick={() => panel.close()} aria-label={tn.panel.close} title={tn.panel.close} data-testid="panel-close">
     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
   </button>
@@ -169,7 +203,8 @@
     class:left={panel.dock === 'left'}
     class:sheet={narrow}
     class:focused={panel.focused}
-    style={!narrow && panel.width ? `width: ${panel.width}px` : undefined}
+    class:zoomed={panel.zoomed && !narrow}
+    style={!narrow && panel.width && !panel.zoomed ? `width: ${panel.width}px` : undefined}
     data-testid="side-panel"
     data-hint-layer
     aria-label={tn.panel.label}
@@ -177,7 +212,7 @@
     onkeydowncapture={onCardKey}
     onfocusin={() => (panel.focused = true)}
   >
-    {#if !narrow}<div class="grip" role="separator" aria-orientation="vertical" onpointerdown={drag}></div>{/if}
+    {#if !narrow && !panel.zoomed}<div class="grip" role="separator" aria-orientation="vertical" onpointerdown={drag}></div>{/if}
     <div class="pb">
       {#if props}
         {#key props.noteID}
@@ -207,6 +242,13 @@
     overflow: hidden;
   }
   .side-panel.left { right: auto; left: 12px; }
+  /* Full screen (§11): the frame grows from its docked edge to the window's
+     content area on the glide spring; the board does not reflow under it. */
+  .side-panel { transition: width var(--spring-glide-ms, 240ms) var(--spring-glide, ease); }
+  .side-panel.zoomed { width: calc(100vw - 24px); }
+  .side-panel.zoomed.left { left: 12px; }
+  :global([data-motion='reduce']) .side-panel { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .side-panel { transition: none; } }
   .side-panel.focused { border-color: color-mix(in oklch, var(--accent) 55%, var(--hairline)); }
   .side-panel.sheet {
     top: auto;

@@ -10,7 +10,7 @@ export type NavContext =
 
 export type NavCommandId =
   | 'nav.back' | 'nav.forward' | 'hints.start' | 'window.new' | 'window.open.note'
-  | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'project.display'
+  | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'panel.zoom' | 'project.display'
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
   // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
@@ -161,6 +161,8 @@ export class NavKeymap {
 
   private afterCtrlW(k: string, context: NavContext, state: NavState): NavResult | null {
     if (k === 'P' && PANEL_TOGGLE.includes(context)) return { command: 'panel.toggle' };
+    // SPEC-QUADRO-VIVO §11: the vim "zoom this window" key, on the panel.
+    if (k === 'z' && context === 'panel') return { command: 'panel.zoom' };
     if ((k === 'L' || k === 'H') && state.panel && PANEL_DOCK.includes(context)) return { command: 'panel.dock', args: { side: k === 'L' ? 'right' : 'left' } };
     if (k === 'N' && WIN_N.includes(context)) return { command: 'window.new' };
     if (k === 'T' && WIN_T.includes(context)) return { command: 'window.open.note' };

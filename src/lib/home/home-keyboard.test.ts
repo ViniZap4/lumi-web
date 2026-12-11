@@ -32,11 +32,15 @@ describe('HomeKeymap: the keyboard pass keys', () => {
     expect(feed('o')).toEqual({ kind: 'split' });
     expect(feed('g', 'g')).toEqual({ kind: 'top' });
   });
-  it('HOME3 dropped Tab, S-Tab, b, x, gS, u and .', () => {
-    for (const key of ['b', 'x', 'u', '.', 'S']) expect(feed(key)).toBeNull();
+  it('HOME3 dropped Tab, S-Tab, b, x, gS and .', () => {
+    for (const key of ['b', 'x', '.', 'S']) expect(feed(key)).toBeNull();
     expect(feed('Tab')).toBeNull();
     expect(feed(k('Tab', { shiftKey: true }))).toBeNull();
     expect(feed('g', 'S')).toBeNull();
+  });
+  it('LUMI-144: u links a book, s opens accounts and servers', () => {
+    expect(feed('u')).toEqual({ kind: 'linkBook' });
+    expect(feed('s')).toEqual({ kind: 'accounts' });
   });
   it('e and i open like ⏎ (the explorer’s edit key)', () => {
     expect(feed('e')).toEqual({ kind: 'open' });

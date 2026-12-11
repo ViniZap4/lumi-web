@@ -347,6 +347,7 @@ export class Workspace {
     this.panes.install();
     this.cmd.install();
     this.templates.install();
+    this.hover.install();
     setTimeout(() => {
       if (this.destroyed) return;
       void import('./nav.svelte.ts').then((m) => {

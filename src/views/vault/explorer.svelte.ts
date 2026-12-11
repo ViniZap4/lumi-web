@@ -1,18 +1,16 @@
 // The floating explorer (SPEC-PARTE2 §2) — the only navigation — and
 // the file operations it runs (create, rename/move, delete, paste,
-// drag a note onto a folder). Also the book switcher's open state (the
-// dropdown under the top bar's book chip: `gb`, the chip, `h` at the
-// explorer's book root).
+// drag a note onto a folder). `gb`, the book chip and `h` at the
+// explorer's book root open Início on the open book (LUMI-144: there is
+// no book switcher).
 
 import { tick } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import * as api from '../../lib/api.ts';
-import { rememberLastNote, lastNote } from '../../lib/book-home.ts';
-import { uiState } from '../../lib/uistate.svelte.ts';
-import type { Book } from '../../lib/books-model.ts';
-import type { SwitcherActionId } from '../../lib/book-switcher.ts';
+import { rememberLastNote } from '../../lib/book-home.ts';
+import { rememberCursor } from '../../lib/home/home-cursor.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
 import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/kanban.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
@@ -44,10 +42,6 @@ export function errText(e: unknown): string {
 
 export class ExplorerController {
   fx = $state<FxState | null>(null);
-  /** The book switcher is open (under the book chip). */
-  switcher = $state(false);
-  /** The top bar's book chip (the switcher's anchor). */
-  chipEl = $state<HTMLElement | null>(null);
   yanked = $state<Entry | null>(null);
   /** Transient hint for actions that need the network. */
   offlineHint = $state<string | null>(null);
@@ -62,7 +56,6 @@ export class ExplorerController {
   /** The book changed: forget the overlay and the yank. */
   reset(): void {
     this.fx = null;
-    this.switcher = false;
     this.dir = '';
     this.yanked = null;
   }
@@ -77,7 +70,6 @@ export class ExplorerController {
   open = (o: FxOpen = {}): void => {
     const ws = this.ws;
     ws.hover.intent.hide();
-    this.switcher = false;
     this.leaf = ws.panes.activeLeafId;
     const st = ws.panes.state;
     const l = st ? findLeaf(st.root, ws.panes.activeLeafId) : null;
@@ -86,39 +78,14 @@ export class ExplorerController {
     this.fx = { startNote: note, startDir: at ? dirOf(at.path) : o.root ? '' : (o.dir ?? this.dir), initial: o.initial ?? null, key: ++this.key };
   };
 
-  /** `gb`, the book chip, palette "Trocar de livro", `h` at the
-   *  explorer's book root: the book switcher. */
+  /** `gb`, the book chip, palette "Livros" / "Trocar de livro", `h` at
+   *  the explorer's book root: Início with the cursor on the open book's
+   *  row and the filter empty (SPEC-PARTE2 §2 "Books", LUMI-144). */
   openBooks = (): void => {
     this.ws.hover.intent.hide();
     if (this.fx) this.close();
-    this.switcher = true;
-  };
-
-  /** The switcher closed (Esc, q, a click outside, a book opened). */
-  closeSwitcher = (): void => {
-    this.switcher = false;
-  };
-
-  /** The switcher picked a book: it opens per "Ao abrir um livro". */
-  switchTo = (id: string): void => {
-    this.switcher = false;
-    if (id !== books.activeID) books.setActive(id);
-  };
-
-  /** Switcher `o`: the book's last note in a cross-book pane. */
-  splitBook = (b: Book): void => {
-    const note = lastNote(b.vault_id);
-    if (!note) return void this.ws.flash(fmt(t.flash.noRecent, { book: b.name }), 'warn');
-    this.switcher = false;
-    void this.ws.panes.splitWith('row', note, this.ws.panes.activeLeafId, false, b.vault_id === vaults.selectedID ? null : b.vault_id);
-  };
-
-  /** A switcher action row. */
-  switcherAction = (id: SwitcherActionId): void => {
-    this.switcher = false;
-    if (id === 'new') uiState.createBookOpen = true;
-    else if (id === 'link') uiState.openAddServer();
-    else books.openPicker();
+    if (books.activeID) rememberCursor({ key: 'b:' + books.activeID, hint: 0, touched: true });
+    books.openHome();
   };
 
   close = (dir?: string): void => {

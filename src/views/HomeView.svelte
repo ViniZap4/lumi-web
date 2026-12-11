@@ -11,8 +11,12 @@
   // Keys: the explorer's motions (lib/shell-keymap 'list' context +
   // lib/list-motion): j/k with counts, gg/G, ⌃d/⌃u, / filter with n/N,
   // h/Esc/q back (clears a filter), l/Enter open, o open a note in a
-  // split, t agenda, a new book, m the row menu, f hint mode, gb Livros,
-  // g1–g9 open a book, [ ] cycle, r refresh, Space the palette.
+  // split, t agenda, a new book, u link a book, s accounts and servers
+  // (LUMI-144: Início is the only place to switch books), m the row
+  // menu, f hint mode, gb back to the open book's row, g1–g9 open a
+  // book, [ ] cycle, r refresh, Space the palette. Books group under
+  // account (and server group) headers, and show their access level and
+  // the read-only seal (LUMI-165, SPEC-PARTE2 §2.2).
   // The count comes from bounded, cached agenda reads (lib/home/today).
   // The cursor is always visible and focused, survives toasts / menus /
   // overlays and returning from a book (lib/home/home-cursor). Own lazy
@@ -56,6 +60,8 @@
   import QuietBackdrop from '../components/QuietBackdrop.svelte';
   import WaysOut from '../components/WaysOut.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
+  import { homeSections } from '../lib/home/home-groups.ts';
+  import tb from '../lib/i18n/catalog/books.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
   import { conversations, type Conversation } from '../lib/home/conversations.svelte.ts';
@@ -64,6 +70,7 @@
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   // The row menu (right click / `m`) loads on use.
   const ItemMenu = lazyComponent(() => import('../components/dates/ItemMenu.svelte'));
+  import type { ItemAction } from '../components/dates/ItemMenu.svelte';
 
   const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
@@ -87,7 +94,6 @@
       .sort((x, y) => (y.b.last_opened_at ?? '').localeCompare(x.b.last_opened_at ?? '') || x.i - y.i)
       .map((x) => x.b),
   );
-  const multiAccount = $derived(accounts.list.length > 1);
   /** An account whose session ended and that has no book to show. */
   const reauth = $derived(accounts.list.filter((a) => a.status === 'needs_login' && !order.some((b) => books.accountKeyOf(b) === a.key)));
   function accountDot(a: Account): 'needs_login' | 'error' | 'offline' | 'syncing' | 'up_to_date' | 'read_only' | 'not_bound' {
@@ -190,7 +196,11 @@
     | { sec: 'books'; key: string; label: string; book: Book }
     | { sec: 'recentes'; key: string; label: string; row: RecentRow }
     | { sec: 'conversas'; key: string; label: string; conv: Conversation };
-  const bookRows = $derived(byOpened.filter((b) => matches(`${b.name} ${b.account}`, query)));
+  /** Account (and server group) sections, filtered; headers are not rows. */
+  const sections = $derived(
+    homeSections(byOpened, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: serverLabel }, query),
+  );
+  const bookRows = $derived(sections.flatMap((x) => x.books));
   const recRows = $derived(query.trim() ? allRecents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)) : []);
   // "Conversas" (SPEC-QUADRO-VIVO §10.3): your open threads, newest first;
   // hidden under the `/` filter, which lists books and recents.
@@ -314,7 +324,15 @@
   const menuActions = $derived.by(() => {
     const m = itemMenu?.item;
     if (!m) return [];
-    return homeMenu(m.sec === 'conversas' ? 'recentes' : m.sec).map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
+    const acts: ItemAction[] = homeMenu(m.sec === 'conversas' ? 'recentes' : m.sec).map((e) => ({ ...e, run: () => runMenu(m, e.id) }));
+    // A book's access, read-only at the top (SPEC-PARTE2 §2.2).
+    const level = m.sec === 'books' ? books.accessOf(m.book.vault_id) : null;
+    if (m.sec === 'books' && level) {
+      const role = books.info[m.book.vault_id]?.role;
+      const word = tb.access[level];
+      acts.unshift({ id: 'access', label: role ? fmt(tb.access.menuRole, { level: word, role }) : fmt(tb.access.menu, { level: word }), disabled: true, run: () => {} });
+    }
+    return acts;
   });
   function runMenu(m: NavItem, id: HomeMenuID): void {
     const i = navAt.get(m.key) ?? cursor;
@@ -376,6 +394,35 @@
     return false;
   }
 
+  /** `u` / books.link: the existing link flow (a server book). */
+  function linkBook(): void {
+    uiState.openAddServer();
+  }
+  /** `J`/`K` / books.move: the book under the cursor trades places with
+   *  its neighbour in the same account; off while the filter is active. */
+  function moveBook(dir: 'up' | 'down'): void {
+    if (query.trim() || filterOpen || cur?.sec !== 'books') return;
+    const me = cur.book;
+    const same = bookRows.filter((b) => books.accountKeyOf(b) === books.accountKeyOf(me));
+    const i = same.findIndex((b) => b.id === me.id);
+    const other = same[i + (dir === 'down' ? 1 : -1)];
+    if (!other) return;
+    books.swapBooks(me.id, other.id);
+  }
+  /** `s` / accounts.open: Configurações → Contas e servidores. */
+  function openAccounts(): void {
+    uiState.openSettings('accounts');
+  }
+  /** `gb` on Início: clear the filter, cursor on the open book's row. */
+  function atActiveBook(): void {
+    if (query || filterOpen) closeFilter(true);
+    const id = books.activeID;
+    if (!id || !books.list.some((b) => b.id === id)) return setCursor(0);
+    // By key: the row is found once the cleared filter re-lists the books.
+    cursorState = { key: 'b:' + id, hint: 0, touched: true };
+    rememberCursor(cursorState);
+  }
+
   /** `[` / `]`: the previous / next book (as everywhere). */
   function stepBook(dir: 1 | -1): void {
     if (order.length === 0) return;
@@ -401,6 +448,8 @@
     ...order.map((b, i) => ({ id: 'book:' + b.id, title: fmt(t.palette.openBook, { name: b.name }), keys: i < 9 ? `g${i + 1}` : undefined, group: 'livro book abrir open ' + b.account, run: () => openBook(b) })),
     { id: 'manage', title: t.palette.manage, group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
     { id: 'new-book', title: t.palette.newBook, keys: 'a', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
+    { id: 'link-book', title: t.palette.linkBook, keys: 'u', group: 'livro book ligar link servidor server', run: linkBook },
+    { id: 'accounts', title: t.palette.accounts, keys: 's', group: 'contas accounts servidores servers', run: openAccounts },
     { id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
@@ -438,7 +487,7 @@
 
   /** One key's action on Início. */
   function run(a: HomeAction): void {
-    const to = a.kind === 'split' || a.kind === 'agenda' || a.kind === 'newBook' ? null : stepCursor(a, cursor, nav.length, pageRows());
+    const to = a.kind === 'split' || a.kind === 'agenda' || a.kind === 'newBook' || a.kind === 'linkBook' || a.kind === 'accounts' || a.kind === 'moveBook' ? null : stepCursor(a, cursor, nav.length, pageRows());
     if (to != null) return setCursor(to);
     switch (a.kind) {
       // Opening counts as standing on the row: Space g h comes back to it.
@@ -469,9 +518,12 @@
         if (b) openBook(b);
         return;
       }
-      // `gb`: the list is the books level; go back to its top.
-      case 'picker':
+      // `gb`: the cursor back on the open book's row, the filter cleared.
+      case 'picker': return atActiveBook();
       case 'home': setCursor(0); return;
+      case 'linkBook': return linkBook();
+      case 'accounts': return openAccounts();
+      case 'moveBook': return moveBook(a.dir);
       case 'refresh': return refresh();
       case 'palette': paletteMode = 'all'; return;
       case 'command': paletteMode = 'command'; return;
@@ -529,6 +581,8 @@
     ...(cur?.sec === 'recentes' ? [{ keys: 'o', label: L.beside }] : []),
     { keys: 't', label: L.agenda },
     { keys: 'a', label: L.newBook },
+    { keys: 'u', label: L.link },
+    { keys: 's', label: L.accounts },
     ...(query ? [{ keys: 'Esc', label: L.clear }] : books.active ? [{ keys: 'Esc', label: L.backToBook }] : []),
     { keys: '/', label: L.filter },
     { keys: 'm', label: L.menu },
@@ -543,7 +597,6 @@
   ]);
   const ways = $derived([
     { keys: '-', label: t.ways.explorer, run: () => defaultBook && books.setActive(defaultBook.id) },
-    { keys: 'gb', label: t.ways.books, run: () => books.openPicker() },
     { keys: '␣', label: t.ways.commands, run: () => (paletteMode = 'all') },
     { keys: '/', label: t.ways.search, run: () => void openFilter() },
     { keys: '?', label: t.ways.keys, run: () => (uiState.helpOpen = true) },
@@ -609,14 +662,18 @@
     {:else}
       <section class="list" data-testid="home-books" aria-label={t.books.list}>
         <ul class="book-rows">
-          {#each bookRows as b (b.id)}
-            {@const i = navAt.get('b:' + b.id) ?? -1}
-            <li>
-              <button type="button" class="book-row" class:cursor={cursor === i} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); openBook(b); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
-                <BookRowContent book={b} n={order.indexOf(b) + 1} active={b.id === books.activeID} now={now.getTime()} />
-                {#if multiAccount}<span class="acct" title={`${b.account} @ ${serverLabel(b.server_url)}`}>{b.account}@{serverLabel(b.server_url)}</span>{/if}
-              </button>
-            </li>
+          {#each sections as sec (sec.key)}
+            {#if sec.header != null}
+              <li class="grp-h" class:sub={sec.level === 2} aria-hidden="true" data-testid="home-group">{sec.header}</li>
+            {/if}
+            {#each sec.books as b (b.id)}
+              {@const i = navAt.get('b:' + b.id) ?? -1}
+              <li>
+                <button type="button" class="book-row" class:cursor={cursor === i} data-nav={i} data-testid="home-book" tabindex={cursor === i ? 0 : -1} onclick={() => { setCursor(i); openBook(b); }} onfocus={() => onRowFocus(i)} oncontextmenu={(e) => { e.preventDefault(); openMenu(i, { x: e.clientX, y: e.clientY }); }}>
+                  <BookRowContent book={b} n={order.indexOf(b) + 1} active={b.id === books.activeID} now={now.getTime()} />
+                </button>
+              </li>
+            {/each}
           {/each}
           {#each recRows as r (r.account + r.vault + r.note)}
             {@const i = navAt.get('r:' + r.account + ':' + r.vault + ':' + r.note) ?? -1}
@@ -652,6 +709,16 @@
           <p class="calm small">{t.books.signInAgain} <button class="ui-link" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.books.signIn}</button></p>
         {/each}
       </section>
+    {/if}
+
+    {#if order.length > 0 || books.loading}
+      <nav class="book-actions" aria-label={t.actions.aria} data-testid="home-actions">
+        <button type="button" class="ba" onclick={() => (uiState.createBookOpen = true)} data-testid="home-action-new"><kbd>a</kbd> {t.actions.newBook}</button>
+        <span class="q-sep" aria-hidden="true">·</span>
+        <button type="button" class="ba" onclick={linkBook} data-testid="home-action-link"><kbd>u</kbd> {t.actions.link}</button>
+        <span class="q-sep" aria-hidden="true">·</span>
+        <button type="button" class="ba" onclick={openAccounts} data-testid="home-action-accounts"><kbd>s</kbd> {t.actions.accounts}</button>
+      </nav>
     {/if}
 
     <WaysOut items={ways} label={t.ways.aria} />
@@ -743,7 +810,6 @@
   @keyframes cursor-bar { from { transform: scaleY(0.25); opacity: 0.2; } }
   .book-row.cursor :global(.br-ic) { color: var(--color-primary); }
   .book-row.cursor:focus { box-shadow: inset 0 0 0 1px var(--accent-soft); }
-  .acct { flex: none; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--ink-4); }
   /* Recent notes under a filter: indented, kind icon · title · book. */
   .book-row.rec { padding-left: var(--sp-6); min-height: 30px; }
   .row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-sm); }
@@ -758,8 +824,16 @@
 
   @media (max-width: 560px) {
     .topbar { padding: 0 var(--sp-3); }
-    .row-book, .acct { display: none; }
+    .row-book { display: none; }
   }
+  .book-rows > li.grp-h { list-style: none; margin: var(--sp-3) 0 2px; padding: 0 12px; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); animation: none; }
+  .grp-h:first-child { margin-top: 0; }
+  .grp-h.sub { margin-top: var(--sp-2); padding-left: 24px; color: var(--ink-4); }
+  .book-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); }
+  .ba { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; transition: color var(--dur-tap) var(--ease), background var(--dur-tap) var(--ease); }
+  .ba:hover { color: var(--color-text); background: var(--tint-hover); }
+  .ba:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .ba kbd { opacity: 0.7; }
   .conv-h { font: 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-caps, .08em); color: var(--ink-3); margin: var(--sp-4) 0 var(--sp-1); font-weight: 500; }
   .conv-dot { color: var(--ink-3); font-size: 8px; }
   .conv-dot.unread { color: var(--accent); }

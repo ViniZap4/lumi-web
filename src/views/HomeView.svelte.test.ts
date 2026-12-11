@@ -99,7 +99,7 @@ afterEach(() => {
 });
 
 describe('Início (HOME3)', () => {
-  it('title, one status line, one list of books, the ways out; no Hoje, Recentes or actions', () => {
+  it('title, one status line, one list of books, the book actions, the ways out; no Hoje or Recentes', () => {
     expect(target.querySelector('h1')?.textContent).toBe('Início');
     expect(agenda.reads.sort()).toEqual(['v-a', 'v-b']);
     const status = target.querySelector('[data-testid=home-status]')?.textContent ?? '';
@@ -108,10 +108,14 @@ describe('Início (HOME3)', () => {
     expect(target.querySelectorAll('[data-testid=home-book]')).toHaveLength(2);
     expect(target.querySelectorAll('[data-testid=home-recent]')).toHaveLength(0);
     expect(target.querySelector('[data-testid=home-today]')).toBeNull();
-    expect(target.querySelector('[data-testid=home-actions]')).toBeNull();
-    expect(target.querySelector('.q-keys')?.textContent).toMatch(/explorador.*livros.*comandos.*buscar.*atalhos/);
-    // two accounts: each row carries user@server
-    expect(target.querySelector('[data-testid=home-books]')?.textContent).toContain('bia@b.example');
+    // LUMI-144: a Novo livro · u Ligar livro de um servidor · s Contas e servidores.
+    expect(target.querySelector('[data-testid=home-actions]')?.textContent).toMatch(/a\s*Novo livro.*u\s*Ligar livro de um servidor.*s\s*Contas e servidores/);
+    // gb is dropped from the ways out (it already is Início).
+    expect(target.querySelector('.q-keys')?.textContent).toMatch(/explorador.*comandos.*buscar.*atalhos/);
+    expect(target.querySelector('.q-keys')?.textContent).not.toContain('livros');
+    // two accounts: account headers (not rows), the most recent group first
+    const heads = [...target.querySelectorAll('[data-testid=home-group]')].map((e) => e.textContent);
+    expect(heads).toEqual(['ana@a.example', 'bia@b.example']);
   });
 
   it('the tasks segment is hidden at zero; one account shows no user@server', async () => {
@@ -152,8 +156,51 @@ describe('Início (HOME3)', () => {
     uiState.createBookOpen = false;
   });
 
-  it('removed keys do nothing: Tab, x, b, gS, u, .', () => {
-    for (const k of ['Tab', 'x', 'b', 'u', '.']) key(k);
+  it('u links a book, s opens Contas e servidores (LUMI-144)', () => {
+    key('u');
+    expect(uiState.accountModal).toEqual({ server: null, username: null });
+    uiState.accountModal = null;
+    key('s');
+    expect(uiState.settings).toBe('accounts');
+    uiState.settings = null;
+  });
+
+  it('access level and the read-only seal on rows; the menu names the role (LUMI-165)', async () => {
+    books.info = { 'v-a': { id: 'v-a', role: 'Viewer', can_edit: false } as never, 'v-b': { id: 'v-b', role: 'Commenter', can_edit: false } as never };
+    books.canEdit = { 'v-a': false, 'v-b': false };
+    await settle();
+    const rows = [...target.querySelectorAll('[data-testid=home-book]')];
+    expect(rows[0].querySelector('[data-testid=read-only-seal]')?.getAttribute('aria-label')).toBe('Somente leitura');
+    expect(rows[0].querySelector('[data-testid=book-access]')).toBeNull();
+    expect(rows[1].querySelector('[data-testid=book-access]')?.textContent).toBe('comentários');
+    key('m');
+    await until(() => !!document.querySelector('[data-testid=item-menu]'));
+    expect(document.querySelector('[data-testid=item-menu]')?.textContent).toContain('Acesso: leitura (Viewer)');
+    key('Escape');
+    (document.activeElement as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    books.info = {};
+    books.canEdit = {};
+    await settle();
+  });
+
+  it('gb puts the cursor back on the open book, clearing the filter', async () => {
+    books.activeID = 'b';
+    key('/');
+    await settle();
+    const input = target.querySelector<HTMLInputElement>('.filter-input')!;
+    input.value = 'zzz';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    key('g');
+    key('b');
+    await settle();
+    expect(target.querySelector('.filter-input')).toBeNull();
+    expect(cursorText()).toContain('B');
+  });
+
+  it('removed keys do nothing: Tab, x, b, gS, .', () => {
+    for (const k of ['Tab', 'x', 'b', '.']) key(k);
     key('g');
     key('S');
     expect(cursorText()).toContain('A');
@@ -161,7 +208,7 @@ describe('Início (HOME3)', () => {
     expect(target.querySelectorAll('[data-testid=home-book]')).toHaveLength(2);
   });
 
-  it('j / k move, Enter opens a book (leaves Início), gb goes to the top, g2 opens the second book', () => {
+  it('j / k move, Enter opens a book (leaves Início), gb goes back to the first row with no open book, g2 opens the second book', () => {
     expect(cursorText()).toContain('A');
     key('j');
     expect(cursorText()).toContain('B');
@@ -238,7 +285,8 @@ describe('Início (HOME3)', () => {
       expect(target.querySelector('h1')?.textContent).toBe('Home');
       expect(target.querySelector('[data-testid=home-status]')?.textContent).toContain('2 tasks today');
       expect(target.querySelector('[data-testid=home-manage]')?.textContent).toBe('Manage books');
-      expect(target.querySelector('.q-keys')?.textContent).toMatch(/explorer.*books.*commands.*search.*shortcuts/);
+      expect(target.querySelector('.q-keys')?.textContent).toMatch(/explorer.*commands.*search.*shortcuts/);
+      expect(target.querySelector('[data-testid=home-actions]')?.textContent).toMatch(/New book.*Link a book from a server.*Accounts and servers/);
       expect(target.textContent ?? '').not.toMatch(/Recentes|Livros|Gerenciar/);
     } finally {
       await setLocale('pt-BR');

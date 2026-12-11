@@ -61,8 +61,11 @@
     /** The status registry the blocks were rendered with (a cross-book
      *  pane's book, SPEC-PARTE2 §3.1). Absent: the open book's. */
     statusSet?: StatusSet | null;
+    /** The floating panel: note embeds are compact (one linked line and a
+     *  two-line excerpt, expandable; SPEC-QUADRO-VIVO §11). */
+    compactEmbeds?: boolean;
   }
-  let { blocks, ontoggletask, ontaskrecurrence, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null, statusSet = null }: Props = $props();
+  let { blocks, ontoggletask, ontaskrecurrence, onembededit, onlink, animateUpdates = false, element = $bindable(null), onrendered, rise = true, ontableedit, source = '', self = null, statusSet = null, compactEmbeds = false }: Props = $props();
 
   // ---- transclusion (SPEC-LFM 1.2 §3.16; lazy chunk) ----------------------
   const tx = getTranscludeHost();
@@ -97,7 +100,7 @@
     if (!tx || !element || !element.querySelector('.md-embed-note[data-wiki]')) return;
     const root = element;
     txMod ??= import('../lib/transclusion/transclude.ts');
-    void txMod.then((m) => m.transclude(root, tx, selfNote(), { enhance: (el) => enhanceRendered(el, { canToggle: false }) }))
+    void txMod.then((m) => m.transclude(root, tx, selfNote(), { compact: compactEmbeds, enhance: (el) => enhanceRendered(el, { canToggle: false }) }))
       .then(() => {
         linkKind?.decorateHostLinks(root, tx, selfNote());
         untrack(() => onrendered?.());

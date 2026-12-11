@@ -143,8 +143,8 @@
 {/if}
 
 <style>
-  .kbd-sec { display: grid; gap: 4px; border-top: 1px solid var(--hairline-soft, var(--hairline)); padding-top: 8px; }
-  .kbd-sec h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font: 10.5px var(--font-mono); color: var(--ink-3); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .kbd-sec { display: grid; gap: 4px; padding-top: 6px; }
+  .kbd-sec h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
   .kbd-sec h4 small { padding: 0 5px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); }
   .kbd-note { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 2px 6px; margin: 0 -6px; border-radius: 6px; cursor: pointer; font-size: var(--text-sm); color: var(--ink-1, var(--color-text)); }
   .kbd-note:hover { background: var(--surface-2); }

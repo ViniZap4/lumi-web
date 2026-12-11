@@ -450,6 +450,29 @@ if (process.env.MOCK_QV) {
     '## Backlog', '', '- [ ] Ideias soltas', '', '## A fazer', '', '- [ ] Escrever o post', '\t- [x] Rascunho', '\t- [ ] Revisar', '', '## Fazendo', '', '- [ ] Gravar o vídeo', '\t- [x] Roteiro', '\t- [/] Cenário', '\t- [ ] Edição', '',
     '## Revisão', '', '- [ ] Thumbnail', '', '## Reprovado', '', '- [ ] Legenda automática', '', '## Concluído', '', '**Complete**', '- [x] Microfone novo', '',
   ].join('\n'), 'markdown', { 'kanban-plugin': 'board', 'lumi-flow': { steps: [['Backlog'], ['A fazer'], ['Fazendo'], ['Revisão', 'Reprovado'], ['Concluído']], to: { 'Revisão': ['Concluído', 'Reprovado'], Reprovado: ['Fazendo'] }, policy: 'free', tones: { Reprovado: 'danger' } } });
+  // MOCK_QV2=1: the panel as a note (SPEC-QUADRO-VIVO §11, LUMI-291 shots):
+  // an issue with a link, tasks, a parent embed, a trail with a return and a
+  // timeline of threads; a note board whose card is only an embed (LUMI-235).
+  if (process.env.MOCK_QV2) {
+    addNote('qv-lumi-137', 'Notas/LUMI-137 Explorador do Mac.md', '# LUMI-137 Explorador do Mac\n\nA coluna do meio fica vazia ao navegar entre pastas várias vezes; os filhos aparecem deslocados.\n\n- [ ] reproduzir\n', 'markdown', { title: 'LUMI-137 Explorador do Mac' });
+    issue('LUMI-222', 'Teste do painel da issue', 'feature', 'doing', [
+      'Quadro: projeto [Meus testes](<../Projetos/Meus testes.md>)', '', '## O que conferir', '', '- [ ] Navegar pelo explorador entre pastas', '- [x] As pastas de projeto ficam escondidas', '',
+      '## Issue', '', '![[LUMI-137 Explorador do Mac]]', '', '## Comentários', '',
+      '> [!comment]- @vinizap · 2026-12-07 21:02 ^c1', '> Movi para Revisão e a issue sumiu do quadro. Era o filtro de status.', '',
+      '> [!comment]- @ana · 2026-12-07 21:20 · re ^c1 ^c2', '> Era o filtro.', '',
+      '> [!comment] @vinizap · 2026-12-08 09:10 ^c3', '> ## Resumo', '>', '> Voltou depois de reabrir o app:', '>', '> - o índice não reabria', '> - `reload()` agora roda no foco', '>', '> @ana pode olhar?', '',
+      '> [!comment] @ana · 2026-12-08 09:30 · re ^c3 ^c4', '> Olhei: **resolvido** no 8817556.', '',
+    ].join('\n'), { priority: 'p1', assignee: 'vinizap', trail: { path: 'todo doing review doing', visits: 'doing:2 review:1 todo:1', returns: 1, at: '2026-12-08T08:00:00-03:00' } });
+    addNote('qv-links', 'Quadros/Links.md', ['## A fazer', '', '- [ ] ![[LUMI-137 Explorador do Mac]]', '- [ ] Um cartão comum', '', '## Feito', '', '**Complete**', '- [x] Pronto', ''].join('\n'), 'markdown', { 'kanban-plugin': 'board' });
+  }
+  // MOCK_LONG=1: long columns (LUMI-290 shots): a plain note board and a
+  // flow board with a 30-card lane, and 24 more issues in Fazendo.
+  if (process.env.MOCK_LONG) {
+    const many = (n, p) => Array.from({ length: n }, (_, i) => `- [ ] ${p} ${i + 1}`).join('\n');
+    addNote('qv-long', 'Quadros/Longo.md', ['## A fazer', '', many(30, 'Cartão'), '', '## Fazendo', '', many(3, 'Em curso'), '', '## Feito', '', '**Complete**', '- [x] Pronto', ''].join('\n'), 'markdown', { 'kanban-plugin': 'board' });
+    addNote('qv-long-flow', 'Quadros/Fluxo longo.md', ['## Backlog', '', many(2, 'Ideia'), '', '## Fazendo', '', many(30, 'Cartão'), '', '## Revisão', '', many(3, 'Revisar'), '', '## Reprovado', '', many(2, 'Voltar'), '', '## Concluído', '', '**Complete**', '- [x] Feito', ''].join('\n'), 'markdown', { 'kanban-plugin': 'board', 'lumi-flow': { steps: [['Backlog'], ['Fazendo'], ['Revisão', 'Reprovado'], ['Concluído']], to: { 'Revisão': ['Concluído', 'Reprovado'], Reprovado: ['Fazendo'] }, policy: 'free', tones: { Reprovado: 'danger' } } });
+    for (let i = 0; i < 24; i++) issue(`LUMI-${400 + i}`, `Tarefa longa ${i + 1}`, 'task', 'doing', '- [ ] Fazer\n');
+  }
 }
 let calendars = [{ id: 'c0', name: 'Trabalho', prefix: 'lpc_Wq81Zr', books: [VAULT], created_at: NOW, last_used_at: NOW }];
 let planners = null;

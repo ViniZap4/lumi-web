@@ -22,11 +22,11 @@ export default {
     label: 'Side panel',
     close: 'Close panel',
     flip: 'Switch side',
-    openFull: 'Open fullscreen',
+    openFull: 'Open as a note (Enter)',
     open: 'Open in panel',
     noIssue: 'No issue selected',
     gone: 'The panel\'s issue was removed',
-    hint: 'Tab switches focus · Esc closes · Enter opens fullscreen',
+    hint: 'Tab switches focus · Esc closes · Enter opens the note',
   },
   window: {
     new: 'New tab',

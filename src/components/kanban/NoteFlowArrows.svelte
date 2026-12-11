@@ -92,11 +92,18 @@
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(measure);
     });
-    const t = setInterval(() => host && (ro.observe(host), clearInterval(t)), 50);
+    // The host keeps the visible height (LUMI-290): watch the lanes too,
+    // whose heights follow their cards.
+    const watch = () => host?.querySelectorAll<HTMLElement>('[data-flow-lane]').forEach((el) => ro.observe(el));
+    const t = setInterval(() => host && (ro.observe(host), watch(), clearInterval(t)), 50);
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(watch) : null;
+    const t2 = setInterval(() => host && (mo?.observe(host, { childList: true }), clearInterval(t2)), 50);
     return () => {
       clearInterval(t);
+      clearInterval(t2);
       cancelAnimationFrame(raf);
       ro.disconnect();
+      mo?.disconnect();
     };
   });
 </script>
@@ -117,8 +124,13 @@
 
 <style>
   /* The flow board's grid (the Kanban view keeps only the class toggles). */
-  :global(.kb .kb-lanes.flow) { display: grid; grid-auto-flow: column; grid-auto-columns: var(--kb-lane-w); grid-template-rows: repeat(var(--kb-flow-rows, 1), auto); align-items: start; row-gap: 22px; padding-bottom: 90px; min-height: 0; }
+  /* LUMI-290: the grid is the visible height minus the return tracks
+     (--kb-flow-pad); stacked lanes above take their content (at most 45 %
+     of the board), the last row takes the rest, so every column is as tall
+     as its cards up to the visible height and scrolls inside itself. */
+  :global(.kb .kb-lanes.flow) { display: grid; grid-auto-flow: column; grid-auto-columns: var(--kb-lane-w); grid-template-rows: var(--kb-flow-tpl, minmax(0, 1fr)); align-items: start; row-gap: 22px; padding-bottom: var(--kb-flow-pad, 90px); min-height: 0; }
   :global(.kb .kb-lanes.flow > .kb-lane) { position: relative; z-index: 1; width: auto; max-width: none; }
+  :global(.kb .kb-lanes.flow > .kb-lane.kb-stack-up) { max-height: 45cqh; }
   :global(.kb-flow-warn) { font: 11px var(--font-mono); color: var(--color-warning); border: 1px solid color-mix(in oklch, var(--color-warning) 45%, var(--hairline)); border-radius: 4px; padding: 0 6px; }
   .nfa { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 0; overflow: visible; }
   .nfa path { opacity: 0.5; transition: opacity 200ms, stroke-width 200ms; }

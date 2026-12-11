@@ -6,6 +6,7 @@
 // full text by its line. Pure; no DOM, no Svelte.
 
 import { taskMarkerInfo } from './markdown.ts';
+import { parseComments } from './ops/comments.ts';
 
 /** Fold accents and case (heading names). */
 function fold(s: string): string {
@@ -101,4 +102,66 @@ export function textTaskCounts(text: string, typeOf: (sym: string) => string, to
     }
   }
   return r;
+}
+
+/** A card whose whole text is one link or embed of a note (`[[nota]]`,
+ *  `![[nota]]`, `[t](nota.md)`; LUMI-235): its target (a wikilink name,
+ *  or a relative `.md` path with `md: true`), else null. */
+export function linkOnlyTarget(text: string): { target: string; md: boolean } | null {
+  const t = text.trim();
+  let m = /^!?\[\[([^\]\n|#^]+)(?:[#^][^\]\n|]*)?(?:\|[^\]\n]*)?\]\]$/.exec(t);
+  if (m) return { target: m[1].trim(), md: false };
+  m = /^!?\[[^\]\n]*\]\(<?([^)<>\n]+?\.md)>?(?:#[^)\s]*)?\)$/.exec(t);
+  if (!m || /^[a-z][a-z0-9+.-]*:/i.test(m[1])) return null;
+  let p = m[1];
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    /* keep as written */
+  }
+  return { target: p, md: true };
+}
+
+/** Resolve a `linkOnlyTarget` against the book's notes: a relative `.md`
+ *  path from `fromPath`'s folder, a wikilink by path, title, then name. */
+export function resolveLinkOnly<N extends { path: string; title?: string | null }>(notes: readonly N[], link: { target: string; md: boolean }, fromPath: string): N | null {
+  const norm = (p: string) => p.toLowerCase().replace(/\.md$/i, '');
+  if (link.md) {
+    const parts = fromPath.split('/').slice(0, -1);
+    for (const seg of link.target.split('/')) {
+      if (seg === '..') parts.pop();
+      else if (seg !== '.' && seg !== '') parts.push(seg);
+    }
+    const want = norm(parts.join('/'));
+    return notes.find((n) => norm(n.path) === want) ?? null;
+  }
+  const want = norm(link.target.trim());
+  if (!want) return null;
+  const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+  return notes.find((n) => norm(n.path) === want) ?? notes.find((n) => (n.title ?? '').trim().toLowerCase() === want) ?? notes.find((n) => base(norm(n.path)) === want) ?? null;
+}
+
+/** Where the panel's in-place editor stops (SPEC-QUADRO-VIVO §11): the
+ *  body edits without its trailing comment callouts and their heading.
+ *  The offset just after the last prose line before them; `body.length`
+ *  when the comments are not the tail of the note (then nothing is cut). */
+export function bodyEditEnd(body: string, heading = 'Comentários'): number {
+  const cs = parseComments(body).comments;
+  if (!cs.length) return body.length;
+  const lines = body.split('\n');
+  const inComment = new Set<number>();
+  for (const c of cs) for (let i = c.line - 1; i < c.end_line; i++) inComment.add(i);
+  const first = Math.min(...cs.map((c) => c.line)) - 1;
+  for (let i = first; i < lines.length; i++) if (lines[i].trim() !== '' && !inComment.has(i)) return body.length;
+  const want = new Set(['comentarios', 'comments', fold(heading)]);
+  let i = first - 1;
+  while (i >= 0 && lines[i].trim() === '') i--;
+  const h = i >= 0 ? /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]) : null;
+  if (h && want.has(fold(h[2]))) {
+    i--;
+    while (i >= 0 && lines[i].trim() === '') i--;
+  }
+  let off = 0;
+  for (let k = 0; k <= i; k++) off += lines[k].length + 1;
+  return Math.max(0, off - 1);
 }

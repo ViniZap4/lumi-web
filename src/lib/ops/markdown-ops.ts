@@ -29,6 +29,7 @@ import { nextOccurrenceLines } from './dates.ts';
 import { DEFAULT_STATUS_SET, parseCheckbox, statusDone, statusIsTask, statusView } from './status.ts';
 import { decodeStatusArgs, statusEdits, statusTarget } from './status-ops.ts';
 import { followArg, withTaskFollow } from './quadro-ops.ts';
+import { issueRegistry } from './projects2-parse.ts';
 import { appendTokenFirstLine, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText } from './tokens.ts';
 
 import type { Plan } from './plan.ts';
@@ -744,9 +745,27 @@ export function planNoteMetaSet(text: string, raw: unknown, ctx: PlanCtx): Plan 
   const p = decodeMetaPatch(raw);
   if (ctx.kind === 'canvas') throw errf(ErrWrongKind, 'canvases have no frontmatter');
   validateMetaPatch(p);
+  checkIssueType(text, ctx, p);
   const plan: Plan = { edits: [], result: { keys: Object.keys(p.set ?? {}).length + (p.unset ?? []).length } };
   withMeta(text, ctx, plan, p);
   return plan;
+}
+
+/** LUMI-289 (SPEC-PROJECTS-V2 §4.2): `type` on an issue (`lumi: issue`,
+ *  already or in the same patch) must name a type of the book's
+ *  issue_types registry (the defaults when the book sets none) and is
+ *  written as the type's id; on any other note it is a free string. */
+function checkIssueType(text: string, ctx: PlanCtx, p: MetaPatch): void {
+  const set = p.set;
+  if (!set || !Object.prototype.hasOwnProperty.call(set, 'type')) return;
+  const v = set.type;
+  if (typeof v !== 'string' || v.trim() === '') throw errf(ErrInvalidArgs, 'type is a non-empty string');
+  let lumi = currentMeta(text, ctx)?.lumi;
+  if (typeof set.lumi === 'string') lumi = set.lumi;
+  if (lumi !== 'issue') return;
+  const t = issueRegistry(ctx).type(v);
+  if (!t) throw errf(ErrInvalidArgs, `type ${JSON.stringify(v)} is not one of the book's issue types`);
+  set.type = t.id;
 }
 
 /** The ops address of the task on `line` (0-based) of `text`, or null

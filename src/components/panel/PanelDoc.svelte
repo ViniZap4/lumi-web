@@ -26,6 +26,7 @@
   import { legendWhileFocused, type ViewLegend } from '../../lib/view-legend.svelte.ts';
   import { dueLabel } from '../../lib/kanban/card-view.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
+  import { panel } from '../../lib/panel.svelte.ts';
 
   interface Props {
     testid: string;
@@ -237,6 +238,15 @@
       case 'props.toggle':
         toggleProps();
         break;
+      case 'panel.close':
+        // Esc leaves full screen first; a second Esc closes the panel.
+        if (panel.zoomed && e.key === 'Escape') panel.setZoom(false);
+        else done = run(cmd, row);
+        break;
+      case 'panel.zoom':
+        // `Ctrl-w z`: the panel full screen (SPEC-QUADRO-VIVO §11).
+        panel.setZoom(!panel.zoomed);
+        break;
       default:
         done = run(cmd, row);
     }
@@ -273,10 +283,13 @@
 
 <style>
   .pd { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; position: relative; font-size: var(--text-sm); color: var(--color-text); }
-  .pd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
-  .pd-props { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-  .pd-more { all: unset; cursor: pointer; font: 11px var(--font-mono); color: var(--ink-3); padding: 1px 7px; border-radius: 999px; border: 1px dashed var(--hairline); }
-  .pd-more:hover { color: var(--ink-2); }
+  .pd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  /* Full screen: the same document at the reader's measure, centred. */
+  :global(.side-panel.zoomed) .pd-scroll { padding-inline: max(16px, calc((100% - var(--md-measure, 72ch)) / 2)); }
+  .pd-props { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 -6px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline-soft, var(--hairline)); }
+  .pd-props:not(:has(*)) { display: none; }
+  .pd-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--ink-3); padding: 1px 6px; border-radius: 6px; }
+  .pd-more:hover { color: var(--ink-1); }
   .pd-body { min-width: 0; }
   /* The one row cursor (fields, body tasks, flow, notes, comments). */
   .pd :global(.pd-cur) { border-radius: 6px; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }

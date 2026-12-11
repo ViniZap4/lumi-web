@@ -92,6 +92,8 @@ export interface NoteViewProps {
   ontab?: (tab: string) => void;
   /** The side panel: edit the note body in place instead of reading it. */
   bodyEditor?: Component<BodyEditorProps>;
+  /** The side panel's quiet top-bar word ("Issue", "Nota vinculada"). */
+  panelKicker?: string;
   /** Open a book note by id in this pane or a split (issue cards, the
    *  project's rows). */
   opennote?: (noteID: string, split: boolean, from?: HTMLElement | null) => void;

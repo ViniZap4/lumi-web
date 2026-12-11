@@ -4,7 +4,9 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { setLocale } from '../i18n/core.svelte.ts';
 import { homeMenu } from './home-menu.ts';
 import { planCreate, planFolderRename, pathError, copyTitle } from '../fileops.ts';
-import { switcherModel, groupLabel } from '../book-switcher.ts';
+import { accountLabel } from './home-groups.ts';
+import tb from '../i18n/catalog/books.ts';
+import th from '../i18n/catalog/home.ts';
 
 afterEach(async () => {
   await setLocale('pt-BR');
@@ -33,11 +35,11 @@ describe('explorer file plans', () => {
   });
 });
 
-describe('book switcher model', () => {
-  it('local books and action rows in English', async () => {
+describe('Início book actions and groups (LUMI-144, LUMI-165)', () => {
+  it('local books, actions and access words in English', async () => {
     await setLocale('en');
-    expect(groupLabel({ server_url: '', account: '' })).toBe('This device');
-    const rows = switcherModel([], '').rows;
-    expect(rows.map((r) => (r.kind === 'action' ? r.label : ''))).toEqual(['New book', 'Link a book from a server', 'Accounts and servers']);
+    expect(accountLabel({ id: 'x', name: 'x', server_url: '', account: '' }, { thisDevice: tb.thisDevice, personal: th.groups.personal, org: th.groups.org, server: (u) => u })).toBe('This device');
+    expect([th.actions.newBook, th.actions.link, th.actions.accounts]).toEqual(['New book', 'Link a book from a server', 'Accounts and servers']);
+    expect([tb.access.read, tb.access.seal]).toEqual(['read', 'Read-only']);
   });
 });

@@ -17,6 +17,7 @@
   import { transcludeIn } from '../../lib/transclusion/action.ts';
   import { onDestroy, tick, untrack, type Component, type Snippet } from 'svelte';
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
+  import { linkOnlyTarget } from '../../lib/panel-body.ts';
   import type { AnimationConfig } from 'svelte/animate';
   import type { LiveText } from '../../lib/live-text.ts';
   import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
@@ -523,6 +524,16 @@
   let detailSeq = 0;
   function openDetail(vm: CardVM, focus: 'title' | 'due' = 'title'): void {
     focusKey = vm.key;
+    // LUMI-235: a card that is only a link / embed of a note opens that
+    // note in the floating panel (SPEC-QUADRO-VIVO §11), not the card sheet.
+    if (focus === 'title' && !vm.issue && linkOnlyTarget(vm.card.text)) {
+      const it = panelCardItem(vm);
+      if (it) {
+        panel.source = panelSource;
+        panel.show(it);
+        return;
+      }
+    }
     detail = { anchor: doc.anchor(vm.card.start), key: vm.key, focus, seq: ++detailSeq };
     if (!Detail) void import('./KanbanCardDetail.svelte').then((m) => (Detail = m.default as Component<any>));
   }
@@ -1708,6 +1719,14 @@
   });
   const flowState = $derived(flow != null && fv ? fv.flowLayout(flow, board.lanes) : null);
   const flowOn = $derived(!!flowState && 'place' in flowState && !calendarOn);
+  /** The flow grid (LUMI-290): stacked rows take their content, the last
+   *  row the rest of the visible height; the bottom padding is the return
+   *  tracks (NoteFlowArrows: 26 px, 24 px apart, a 24 px label). */
+  const flowGrid = (l: { rows: number; arrows: readonly { kind: string }[] }): string => {
+    const back = l.arrows.filter((a) => a.kind === 'return').length;
+    const tpl = l.rows > 1 ? `repeat(${l.rows - 1}, auto) minmax(0, 1fr)` : 'minmax(0, 1fr)';
+    return `--kb-flow-rows: ${l.rows}; --kb-flow-tpl: ${tpl}; --kb-flow-pad: ${back ? 26 + back * 24 + 24 : 20}px`;
+  };
   const flowPlace = (title: string): string | undefined => (flowState && 'place' in flowState && !drag ? flowState.place.get(title) : undefined);
   const flowColor = (title: string): string => (fv && flowState && 'place' in flowState ? fv.laneColor(flowState, title, !!board.lanes.find((l) => l.title === title)?.complete) : 'var(--ink-3)');
   let lanesEl = $state<HTMLElement | null>(null);
@@ -1870,7 +1889,7 @@
     </div>
   {/if}
   <div class="kb-scroll" class:inset-left={panel.dock === 'left'} bind:this={scroller} hidden={calendarOn} style="--kb-inset: {inset}px">
-    <div class="kb-lanes" class:flow={flowOn} bind:this={lanesEl} style={flowOn && flowState && 'rows' in flowState ? `--kb-flow-rows: ${flowState.rows}` : undefined}>
+    <div class="kb-lanes" class:flow={flowOn} bind:this={lanesEl} style={flowOn && flowState && 'rows' in flowState ? flowGrid(flowState) : undefined}>
       {#if fv && flowOn && flowState && 'arrows' in flowState}<fv.NoteFlowArrows host={lanesEl} arrows={flowState.arrows} colorOf={flowColor} hot={board.lanes[cur.lane]?.title ?? null} rev={text} />{/if}
       {#each displayLanes as l (l.key)}
         {@const laneIdx = l.lane.index}
@@ -1886,6 +1905,7 @@
           data-placeholder={l.placeholder ? '1' : undefined}
           data-lane-key={l.key}
           data-flow-lane={flowOn && !l.placeholder ? l.lane.title : undefined}
+          class:kb-stack-up={flowOn && !l.placeholder && !!flowState && 'below' in flowState && flowState.below.has(l.lane.title)}
           style={flowOn && !l.placeholder ? flowPlace(l.lane.title) : undefined}
           aria-hidden={l.placeholder ? 'true' : undefined}
           aria-label={l.placeholder ? undefined : l.lane.title || tk.lane.untitledLabel}
@@ -2155,9 +2175,11 @@
   }
   .kb-filter:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--ring); }
 
-  .kb-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-inline: 12px calc(12px + var(--kb-inset, 0px)); }
+  /* LUMI-290: the board scrolls sideways only; each lane is as tall as its
+     cards up to the visible height and scrolls inside itself (.kb-cards). */
+  .kb-scroll { flex: 1; min-height: 0; container-type: size; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-padding-inline: 12px calc(12px + var(--kb-inset, 0px)); }
   .kb-scroll.inset-left { scroll-padding-inline: calc(12px + var(--kb-inset, 0px)) 12px; }
-  .kb-lanes { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px calc(12px + var(--kb-inset, 0px)) 20px 12px; min-height: 100%; box-sizing: border-box; width: max-content; min-width: 100%; transition: padding 420ms var(--spring-glide, ease); }
+  .kb-lanes { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px calc(12px + var(--kb-inset, 0px)) 20px 12px; height: 100%; box-sizing: border-box; width: max-content; min-width: 100%; transition: padding 420ms var(--spring-glide, ease); }
   .kb-scroll.inset-left .kb-lanes { padding-left: calc(12px + var(--kb-inset, 0px)); padding-right: 12px; }
   :global([data-motion='reduce']) .kb-lanes { transition: none; }
 

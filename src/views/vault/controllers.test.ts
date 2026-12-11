@@ -74,6 +74,16 @@ describe('hover helpers', () => {
     expect(hoverLinkEl(null)).toBeNull();
     document.body.innerHTML = '';
   });
+
+  it('panel links preview too (regression: the side panel body and comments are .lumi-prose, not .md-body)', () => {
+    document.body.innerHTML = `
+      <aside class="side-panel"><div class="ip-body rendered lumi-prose"><a id="body" href="/one.md">b</a></div>
+      <div class="cbody lumi-prose"><a id="cmt" href="/one.md">c</a></div></aside>
+      <div class="cm-editor"><span id="lp" data-lp-note="one.md">l</span></div>
+      <div class="kb-card-body lumi-prose compact md-body"><a id="kb" href="/one.md">k</a></div>`;
+    for (const id of ['body', 'cmt', 'lp', 'kb']) expect(hoverLinkEl(document.getElementById(id))?.id).toBe(id);
+    document.body.innerHTML = '';
+  });
 });
 
 describe('small helpers', () => {

@@ -59,7 +59,9 @@ export function hoverTargetFor(list: readonly NoteSummary[], href: string, fromP
 /** The rendered link under a pointer event, if it can preview. */
 export function hoverLinkEl(t: EventTarget | null): HTMLElement | null {
   const el = t instanceof Element ? t.closest<HTMLElement>('a[href], [data-wiki-link], [data-lp-note], [data-lp-href]') : null;
-  if (!el || !el.closest('.md-body, .cm-editor') || el.closest('.hover-card, .fx')) return null;
+  // `.lumi-prose`: rendered markdown outside a note body (the side
+  // panel's body and comments) previews too.
+  if (!el || !el.closest('.md-body, .lumi-prose, .cm-editor') || el.closest('.hover-card, .fx')) return null;
   return el;
 }
 

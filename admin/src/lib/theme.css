@@ -5,7 +5,7 @@
 	--color-primary: #7aa2f7;
 	--color-secondary: #bb9af7;
 	--color-accent: #7dcfff;
-	--color-muted: #565f89;
+	--color-muted: #8f95b1;
 	--color-background: #16161e;
 	--color-surface: #1a1b26;
 	--color-surface-2: #1f2335;
@@ -13,7 +13,7 @@
 	--color-overlay-bg: #1a1b26;
 	--color-text: #c0caf5;
 	--color-text-2: #a9b1d6;
-	--color-text-dim: #737aa2;
+	--color-text-dim: #8f95b5;
 	--color-border: #2f3549;
 	--color-border-strong: #3b4261;
 	--color-separator: #24283b;
@@ -30,25 +30,25 @@
 
 @media (prefers-color-scheme: light) {
 	:root:not([data-theme='dark']) {
-		--color-primary: #2e7de9;
-		--color-secondary: #9854f1;
-		--color-accent: #007197;
-		--color-muted: #8990b3;
+		--color-primary: #225dac;
+		--color-secondary: #7440b7;
+		--color-accent: #006688;
+		--color-muted: #585c73;
 		--color-background: #e1e2e7;
 		--color-surface: #f4f4f7;
 		--color-surface-2: #e9e9ee;
 		--color-selected-bg: #d5d8e6;
 		--color-overlay-bg: #f4f4f7;
 		--color-text: #343b58;
-		--color-text-2: #3760bf;
-		--color-text-dim: #6172b0;
+		--color-text-2: #345ab4;
+		--color-text-dim: #4e5b8d;
 		--color-border: #c4c8da;
 		--color-border-strong: #a8aecb;
 		--color-separator: #dcdee8;
-		--color-error: #c41a4a;
-		--color-warning: #8c6c3e;
-		--color-info: #007197;
-		--color-success: #387068;
+		--color-error: #b81846;
+		--color-warning: #735933;
+		--color-info: #006688;
+		--color-success: #346760;
 		--color-on-primary: #ffffff;
 		--shadow-1: 0 1px 2px rgb(30 40 80 / 0.08);
 		--shadow-2: 0 8px 24px rgb(30 40 80 / 0.12);
@@ -58,25 +58,25 @@
 }
 
 :root[data-theme='light'] {
-	--color-primary: #2e7de9;
-	--color-secondary: #9854f1;
-	--color-accent: #007197;
-	--color-muted: #8990b3;
+	--color-primary: #225dac;
+	--color-secondary: #7440b7;
+	--color-accent: #006688;
+	--color-muted: #585c73;
 	--color-background: #e1e2e7;
 	--color-surface: #f4f4f7;
 	--color-surface-2: #e9e9ee;
 	--color-selected-bg: #d5d8e6;
 	--color-overlay-bg: #f4f4f7;
 	--color-text: #343b58;
-	--color-text-2: #3760bf;
-	--color-text-dim: #6172b0;
+	--color-text-2: #345ab4;
+	--color-text-dim: #4e5b8d;
 	--color-border: #c4c8da;
 	--color-border-strong: #a8aecb;
 	--color-separator: #dcdee8;
-	--color-error: #c41a4a;
-	--color-warning: #8c6c3e;
-	--color-info: #007197;
-	--color-success: #387068;
+	--color-error: #b81846;
+	--color-warning: #735933;
+	--color-info: #006688;
+	--color-success: #346760;
 	--color-on-primary: #ffffff;
 	--shadow-1: 0 1px 2px rgb(30 40 80 / 0.08);
 	--shadow-2: 0 8px 24px rgb(30 40 80 / 0.12);

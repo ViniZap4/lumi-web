@@ -18,7 +18,7 @@ const fromUmbrella = import.meta.glob('../../../../spec/vectors/props/cases.json
 const file = (Object.values(fromSubmodule)[0] ?? Object.values(fromUmbrella)[0]) as Cases | undefined;
 
 describe.skipIf(!file)('props vectors (lumi-spec vectors/props)', () => {
-  const c = file!;
+  const c: Cases = file ?? { today: '', notes: [], schema: {}, resolve: [], note_ref: [], date_input: [] };
   it.each(c.resolve.map((x) => [x.name, x] as const))('resolve: %s', (_n, x) => {
     expect(propResolve(x.key, x.value, { issue: x.issue, schema: x.schema ? c.schema : null, notes: c.notes })).toEqual(x.expect);
   });

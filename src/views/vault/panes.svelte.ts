@@ -20,7 +20,10 @@ import { panel } from '../../lib/panel.svelte.ts';
 import { layoutStore } from '../../lib/nav/window.ts';
 import { linkCandidates } from '../../lib/links.ts';
 import { withViewTransition, animate, SPRING, motionAllowed, springIn, exitGhost } from '../../lib/motion.ts';
-import { dropSide, noteIdOfKey, NOTE_DRAG_TYPE, type DropTarget } from '../../lib/pane-drop.ts';
+import { dropZone, noteIdOfKey, NOTE_DRAG_TYPE, type ZoneTarget } from '../../lib/pane-drop.ts';
+import { endLinkDrag, isLumiDrag, liveLinkDrag, readLinkDrag, writeLinkDrag, LINK_MIME } from '../../lib/link-drag.ts';
+import { classifyLink } from '../../lib/link-open.ts';
+import { hoverLinkEl } from './hover.svelte.ts';
 import { paneLayout, paneTarget, panesOf, type PaneId, type PaneDir, type WinCmd } from '../../lib/pane-nav.ts';
 import {
   single, splitPane, closePane, equalize, setNote, setView, setTab, setApp, focus as focusLeafState, resizeSplit, nudgePane,
@@ -43,7 +46,7 @@ export type NotePaneHandle = {
   notePath(): string;
 };
 
-export type DropAt = { leaf: string; t: DropTarget; rect: { left: number; top: number; width: number; height: number } };
+export type DropAt = { leaf: string; t: ZoneTarget; rect: { left: number; top: number; width: number; height: number } };
 
 export const PANES_KEY = 'lumi.panes.v1:';
 
@@ -646,23 +649,32 @@ export class PanesController {
     }
   };
 
-  // ---- drag a note from the explorer onto a pane edge ---------------------
+  // ---- drag a note (explorer row) or a lumi link onto a pane (SPEC-NAVEGACAO §5.6)
+  // Edges open a split on that side, the centre opens the note in that
+  // pane (not on the pane the drag started in: that is no navigation).
 
   private dropTargetAt(x: number, y: number): DropAt | null {
     const stage = this.ws.previewEl;
     if (!stage || this.ws.pane !== 'note') return null;
     const els = this.multi ? [...stage.querySelectorAll<HTMLElement>('[data-leaf]')] : [stage];
+    const from = liveLinkDrag()?.leaf ?? null;
     for (const el of els) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
-      const t = dropSide(r, x, y);
-      if (t) return { leaf: el.dataset.leaf ?? this.primaryLeaf, t, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+      const leaf = el.dataset.leaf ?? this.primaryLeaf;
+      const t = dropZone(r, x, y, { center: leaf !== from });
+      if (t) return { leaf, t, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
     }
     return null;
   }
 
   onStageDragOver = (e: DragEvent): void => {
-    if (!e.dataTransfer || ![...e.dataTransfer.types].includes(NOTE_DRAG_TYPE)) return;
+    // An inner target took it (a board lane, the editor's text).
+    if (e.defaultPrevented) {
+      this.dropAt = null;
+      return;
+    }
+    if (!e.dataTransfer || !isLumiDrag(e.dataTransfer.types)) return;
     const d = this.dropTargetAt(e.clientX, e.clientY);
     this.dropAt = d;
     if (d) {
@@ -672,14 +684,49 @@ export class PanesController {
   };
 
   onStageDrop = (e: DragEvent): void => {
+    if (e.defaultPrevented) return;
     const d = this.dropAt ?? this.dropTargetAt(e.clientX, e.clientY);
     this.dropAt = null;
-    const key = e.dataTransfer?.getData(NOTE_DRAG_TYPE);
-    const id = key ? noteIdOfKey(key) : null;
+    const link = readLinkDrag(e.dataTransfer);
+    const key = link ? null : e.dataTransfer?.getData(NOTE_DRAG_TYPE);
+    const id = link ? (link.note ?? this.ws.notesFor(link.vault).find((n) => n.path === link.path)?.id ?? null) : key ? noteIdOfKey(key) : null;
     if (!d || !id) return;
     e.preventDefault();
     this.ws.explorer.fx = null;
     this.noteDragging = false;
-    void this.splitWith(d.t.dir, id, d.leaf, d.t.before);
+    endLinkDrag();
+    const vault = link?.vault ?? vaults.selectedID;
+    const foreign = this.isForeignVault(vault);
+    if (foreign && vault && !books.bookForVault(vault)) return this.ws.flash(tS.toast.bookGone, 'warn');
+    if (d.t.side === 'center' || !d.t.dir) return this.ws.openIn(id, 'current', d.leaf, { vault });
+    void this.splitWith(d.t.dir, id, d.leaf, d.t.before, foreign ? vault : null);
+  };
+
+  /** A note link dragged from rendered text (reader, Live, a board card,
+   *  the panel): carries the lumi link (+ the deep link for outside the
+   *  window). External links keep the browser default. */
+  onLinkDragStart = (e: DragEvent): void => {
+    const dt = e.dataTransfer;
+    if (!dt || Array.from(dt.types).includes(LINK_MIME)) return;
+    const el = hoverLinkEl(e.target);
+    if (!el) return;
+    const wl = el.getAttribute('data-wiki-link');
+    const href = wl ?? el.getAttribute('data-lp-note') ?? el.getAttribute('href') ?? '';
+    if (!href || (wl == null && href.startsWith('#'))) return;
+    const leaf = el.closest<HTMLElement>('[data-leaf]')?.dataset.leaf ?? this.primaryLeaf;
+    const vault = this.leafVault(leaf);
+    const fromPath = el.closest<HTMLElement>('[data-note-path]')?.dataset.notePath ?? this.ws.leafPath(leaf);
+    const t = classifyLink(this.ws.notesFor(vault), fromPath, href, wl != null);
+    if (t.kind !== 'note' || !vault) return;
+    // The editor wrote its own text payload: a link drag replaces it.
+    if (el.closest('.cm-editor')) dt.clearData();
+    writeLinkDrag(dt, { vault, path: t.note.path, note: t.note.id }, leaf);
+    dt.effectAllowed = 'copyLink';
+    this.ws.hover.close();
+  };
+
+  onLinkDragEnd = (): void => {
+    endLinkDrag();
+    this.dropAt = null;
   };
 }

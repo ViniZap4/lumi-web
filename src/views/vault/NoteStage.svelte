@@ -59,7 +59,7 @@
     });
   });
 
-  const dropLabel = $derived({ left: t.stage.dropLeft, right: t.stage.dropRight, top: t.stage.dropTop, bottom: t.stage.dropBottom });
+  const dropLabel = $derived({ center: t.stage.dropCenter, left: t.stage.dropLeft, right: t.stage.dropRight, top: t.stage.dropTop, bottom: t.stage.dropBottom });
 </script>
 
 <!-- Right-click on the open note: the note's menu. -->
@@ -285,7 +285,7 @@
   .pane-slot > :global(*) { flex: 1; min-width: 0; }
   .pane-slot.hidden { display: none; }
 
-  /* drag a note from the explorer onto a pane edge */
+  /* drag a note or a lumi link onto a pane: an edge splits, the centre opens there */
   .drop-ghost {
     position: absolute;
     z-index: 30;
@@ -298,12 +298,13 @@
     border-radius: var(--radius-lg);
     background: linear-gradient(var(--accent-soft), var(--accent-wash));
     box-shadow: inset 0 0 0 1.5px var(--accent-line), 0 0 40px -8px var(--accent-glow);
-    transition: inset var(--spring-glide-ms) var(--spring-glide);
+    transition: inset var(--spring-snappy-ms) var(--spring-snappy);
     inset: 8px 8px 8px 50%;
   }
   .drop-ghost[data-side='left'] .drop-edge { inset: 8px 50% 8px 8px; }
   .drop-ghost[data-side='top'] .drop-edge { inset: 8px 8px 50% 8px; }
   .drop-ghost[data-side='bottom'] .drop-edge { inset: 50% 8px 8px 8px; }
+  .drop-ghost[data-side='center'] .drop-edge { inset: 8px; }
   .drop-label {
     position: absolute;
     left: 50%;

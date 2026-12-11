@@ -155,6 +155,7 @@ export const messages = {
     panes: "Painéis",
     calendar: "Calendário",
     agenda: "Agenda",
+    dropCenter: "Abrir aqui",
     dropLeft: "Abrir à esquerda",
     dropRight: "Abrir à direita",
     dropTop: "Abrir acima",

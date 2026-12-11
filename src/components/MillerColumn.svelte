@@ -8,6 +8,7 @@
   // `aria-activedescendant` points at exists. Keyboard handling lives
   // in the parent view (one dispatcher for the whole browser); this
   // component only renders and reports clicks.
+  import { endLinkDrag, writeLinkDrag } from '../lib/link-drag.ts';
   import { untrack } from 'svelte';
   import type { Entry } from '../lib/notetree.ts';
   import { kinds as kindIndex } from '../lib/kind-index.svelte.ts';
@@ -140,7 +141,9 @@
   function onDragStart(ev: DragEvent, e: Entry): void {
     if (e.kind !== 'note' || !ev.dataTransfer) return;
     ev.dataTransfer.setData(DRAG_TYPE, e.key);
-    ev.dataTransfer.effectAllowed = 'copyMove';
+    // Also a lumi link: a pane drop opens it, outside the window the deep link.
+    if (e.note.vault_id) writeLinkDrag(ev.dataTransfer, { vault: e.note.vault_id, path: e.note.path, note: e.note.id });
+    ev.dataTransfer.effectAllowed = 'all';
     // Deferred: changing the overlay inside dragstart can cancel the drag.
     if (ondragnote) setTimeout(() => ondragnote(true), 0);
   }
@@ -215,7 +218,7 @@
           ondragover={(ev) => onDragOver(ev, e)}
           ondragleave={() => { if (dropKey === e.key) dropKey = null; }}
           ondrop={(ev) => onDrop(ev, e)}
-          ondragend={() => { dropKey = null; if (e.kind === 'note') ondragnote?.(false); }}
+          ondragend={() => { dropKey = null; endLinkDrag(); if (e.kind === 'note') ondragnote?.(false); }}
         >
           <span class="icon" aria-hidden="true">
             <NoteIcon kind={icons[i]} tone={styles[i]?.tone} dash={!!styles[i]?.unregistered} />

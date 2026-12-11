@@ -154,6 +154,7 @@ export default {
     panes: "Panes",
     calendar: "Calendar",
     agenda: "Agenda",
+    dropCenter: "Open here",
     dropLeft: "Open left",
     dropRight: "Open right",
     dropTop: "Open above",

@@ -18,7 +18,7 @@
 // forwards a minimal Y.Text delete+insert.
 
 import { Prec, type Extension } from '@codemirror/state';
-import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
+import { EditorView, ViewPlugin, keymap, type KeyBinding } from '@codemirror/view';
 import {
   acceptCompletion,
   autocompletion,
@@ -36,6 +36,7 @@ import type { NoteSummary } from './types.ts';
 import { linkCandidates, linkFromPaste, type LinkCandidate } from './links.ts';
 import { markdownDestination, markdownNoteLink, noteLink, relativePath, type LinkFormat } from './link-format.ts';
 import { NOTE_DRAG_TYPE, dropSide, noteIdOfKey } from './pane-drop.ts';
+import { LINK_MIME, liveLinkDrag, readLinkDrag } from './link-drag.ts';
 import type { SuggestDeps } from './suggest/source.ts';
 import { suggestHint } from './suggest/hint.ts';
 import { softAnchor, suppressField, suppressSoft } from './suggest/suppress.ts';
@@ -255,33 +256,97 @@ export function looksLikeLumiLink(text: string): boolean {
   return /^\[(?:[^\]\\\n]|\\.)*\]\(<?\//.test(s) || (s.includes('#/b/') && !/\s/.test(s));
 }
 
-/** Drop a note from the explorer into the text (not on a pane edge,
- *  which splits) → a link to it at the drop point. */
-export function noteDropHandler(deps: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'selfID'>): Extension {
-  const atEdge = (e: DragEvent, view: EditorView): boolean => {
-    const host = (view.dom.closest('[data-leaf]') as HTMLElement | null) ?? view.dom;
-    const r = host.getBoundingClientRect();
-    return !!dropSide(r, e.clientX, e.clientY);
+/** SPEC-NAVEGACAO §5.6, Live: a note link mark can be dragged out (onto a pane, outside the
+ *  window). CodeMirror's press handler cancels native drags, so a plain
+ *  press on a link mark is held back from it: a drag carries the link
+ *  (the shell's dragstart writes the payload), a click without a drag
+ *  places the cursor as before. Modified presses (⌘-click opens) and
+ *  double clicks keep CodeMirror's handling. */
+const LINK_MARK = '[data-lp-note], .cm-lp-wikilink[data-wiki-link]';
+export const linkMarkDrag: Extension = ViewPlugin.define((view) => {
+  let held: HTMLElement | null = null;
+  const release = () => {
+    held?.removeAttribute('draggable');
+    held?.removeAttribute('contenteditable');
+    held = null;
   };
-  const isNote = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes(NOTE_DRAG_TYPE);
+  const onUp = (e: MouseEvent) => {
+    if (!held) return;
+    release();
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+    if (pos != null) view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' });
+    view.focus();
+  };
+  const onDown = (e: MouseEvent) => {
+    if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;
+    const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(LINK_MARK);
+    if (!el || !view.contentDOM.contains(el)) return;
+    e.stopPropagation();
+    release();
+    held = el;
+    el.draggable = true;
+    // Inside an editable root the browser only drags a non-editable island.
+    el.contentEditable = 'false';
+    window.addEventListener('mouseup', onUp, { once: true, capture: true });
+  };
+  // A drag began: the press was not a click.
+  const onDragStart = () => {
+    window.removeEventListener('mouseup', onUp, true);
+  };
+  // Draggable before the press: the browser picks the drag source then.
+  const onOver = (e: Event) => {
+    const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(LINK_MARK);
+    if (el && view.contentDOM.contains(el) && !el.draggable) el.draggable = true;
+  };
+  view.dom.addEventListener('pointerover', onOver);
+  view.dom.addEventListener('mousedown', onDown, true);
+  view.dom.addEventListener('dragstart', onDragStart, true);
+  view.dom.addEventListener('dragend', release);
+  return {
+    destroy() {
+      view.dom.removeEventListener('pointerover', onOver);
+      view.dom.removeEventListener('mousedown', onDown, true);
+      view.dom.removeEventListener('dragstart', onDragStart, true);
+      view.dom.removeEventListener('dragend', release);
+      window.removeEventListener('mouseup', onUp, true);
+    },
+  };
+});
+
+/** Drop a note from the explorer, or a lumi note link from another pane,
+ *  into the text (not on a pane edge, which splits) → a link to it at
+ *  the drop point. A link dragged inside its own pane drops nowhere. */
+export function noteDropHandler(deps: Pick<LinkHelperDeps, 'notes' | 'fromPath' | 'linkFormat' | 'selfID'>): Extension {
+  const hostOf = (view: EditorView): HTMLElement => (view.dom.closest('[data-leaf]') as HTMLElement | null) ?? view.dom;
+  const atEdge = (e: DragEvent, view: EditorView): boolean => !!dropSide(hostOf(view).getBoundingClientRect(), e.clientX, e.clientY);
+  const types = (e: DragEvent) => (e.dataTransfer ? [...e.dataTransfer.types] : []);
+  const isNote = (e: DragEvent) => types(e).includes(NOTE_DRAG_TYPE) || types(e).includes(LINK_MIME);
+  const ownPane = (view: EditorView): boolean => {
+    const live = liveLinkDrag();
+    return !!live?.leaf && live.leaf === (hostOf(view).dataset.leaf ?? null);
+  };
   return EditorView.domEventHandlers({
     dragover(e, view) {
       if (!isNote(e) || atEdge(e, view)) return false;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'link';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = ownPane(view) ? 'none' : 'link';
       return true;
     },
     drop(e, view) {
       if (!isNote(e) || atEdge(e, view)) return false;
-      const id = noteIdOfKey(e.dataTransfer?.getData(NOTE_DRAG_TYPE) ?? '');
+      // Never let the editor insert the drag's text (the deep link) itself.
+      if (ownPane(view)) return true;
+      const link = readLinkDrag(e.dataTransfer);
       const notes = deps.notes();
-      const n = id ? notes.find((x) => x.id === id) : null;
-      if (!n || view.state.readOnly) return false;
+      const id = link ? null : noteIdOfKey(e.dataTransfer?.getData(NOTE_DRAG_TYPE) ?? '');
+      const n = link ? notes.find((x) => (link.note ? x.id === link.note : x.path === link.path)) : id ? notes.find((x) => x.id === id) : null;
+      // Another book's note: the pane opens it (the stage's drop).
+      if (!n || (link && n.vault_id && link.vault !== n.vault_id) || view.state.readOnly) return false;
       e.preventDefault();
       e.stopPropagation();
       const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
-      const link = noteLink(deps.linkFormat?.() ?? 'markdown', notes, deps.fromPath(), { path: n.path || n.id + '.md', title: n.title });
-      view.dispatch({ changes: { from: pos, insert: link }, selection: { anchor: pos + link.length }, userEvent: 'input.drop' });
+      const text = noteLink(deps.linkFormat?.() ?? 'markdown', notes, deps.fromPath(), { path: n.path || n.id + '.md', title: n.title });
+      view.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length }, userEvent: 'input.drop' });
       view.focus();
       return true;
     },
@@ -365,6 +430,7 @@ export function linkHelper(deps: LinkHelperDeps, opts: LinkHelperOptions = {}): 
     }),
     pasteLinkHandler(deps),
     noteDropHandler(deps),
+    linkMarkDrag,
     EditorView.theme({
       '.cm-tooltip.cm-tooltip-autocomplete': {
         background: 'var(--color-overlay-bg, var(--color-background))',

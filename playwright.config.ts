@@ -39,7 +39,7 @@ export default defineConfig({
   },
   projects: [
     // PR smoke: visual (2 themes), motion and axe. Kept under ~2 min.
-    { name: 'smoke', testMatch: /(visual|motion|a11y|kanban|canvas)\.spec\.ts/, grepInvert: /@matrix/ },
+    { name: 'smoke', testMatch: /(visual|motion|a11y|kanban|canvas|links-dnd)\.spec\.ts/, grepInvert: /@matrix/ },
     // Nightly: the full visual matrix (and axe over every theme).
     ...(FULL ? [{ name: 'matrix', testMatch: /(visual|a11y)\.spec\.ts/, grep: /@matrix/ }] : []),
   ],

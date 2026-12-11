@@ -14,7 +14,8 @@ export interface DropTarget {
   before: boolean;
 }
 
-export const DROP_EDGE = 0.32;
+/** Edge zone: within 30 % of the pane's width / height (SPEC-NAVEGACAO §5.6). */
+export const DROP_EDGE = 0.3;
 
 /** The edge of `r` nearest to (x, y) when the point lies within `edge`
  *  (fraction of the pane's width/height) of it; null in the middle or
@@ -34,6 +35,27 @@ export function dropSide(r: { left: number; top: number; width: number; height: 
   const [side, d] = cands[0];
   if (d > edge) return null;
   return { side, dir: side === 'left' || side === 'right' ? 'row' : 'col', before: side === 'left' || side === 'top' };
+}
+
+/** SPEC-NAVEGACAO §5.6: where a lumi link dropped on a pane lands: an edge (a split on that
+ *  side) or the centre (opens in that pane). */
+export type DropZone = DropSide | 'center';
+
+export interface ZoneTarget {
+  side: DropZone;
+  /** The split an edge makes; null in the centre. */
+  dir: SplitDir | null;
+  before: boolean;
+}
+
+/** The zone of `r` under (x, y): an edge within `edge` of it, else the
+ *  centre; null outside the rect. `center: false` keeps edges only. */
+export function dropZone(r: { left: number; top: number; width: number; height: number }, x: number, y: number, o: { edge?: number; center?: boolean } = {}): ZoneTarget | null {
+  const t = dropSide(r, x, y, o.edge ?? DROP_EDGE);
+  if (t) return { side: t.side, dir: t.dir, before: t.before };
+  if (o.center === false || r.width <= 0 || r.height <= 0) return null;
+  const inside = x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
+  return inside ? { side: 'center', dir: null, before: false } : null;
 }
 
 /** Drag payload type of explorer note rows (MillerColumn). */

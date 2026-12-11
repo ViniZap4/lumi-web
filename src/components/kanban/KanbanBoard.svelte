@@ -33,8 +33,8 @@
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { ensureStatusStyles, iconSVG } from '../../lib/task-status-icons.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
-  import { motionAllowed, motionLevel, SPRING, springEase } from '../../lib/motion.ts';
-  import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP } from '../../lib/kanban/drag.ts';
+  import { motionAllowed, motionLevel, refuseShake, SPRING, springEase } from '../../lib/motion.ts';
+  import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, flowDrop, flowVerdict, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP, type DropAsk, type FlowVerdict } from '../../lib/kanban/drag.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
   import { withIssueTokens, issueKey, nonIssueCards } from '../../lib/projects/board-issues.ts';
   import type { Issue } from '../../lib/projects/api.ts';
@@ -1600,6 +1600,8 @@
     finishDrag(false);
   }
 
+  /** An out-of-flow drop waiting for its second drop (policy `confirm`). */
+  let dropAsk: DropAsk | null = null;
   function finishDrag(drop: boolean): void {
     const p = press;
     const d = drag;
@@ -1636,6 +1638,18 @@
         }
       });
       return;
+    }
+    if (drop && d.kind === 'card' && at.lane !== p.lane && flowOn && fv && flowState && 'place' in flowState) {
+      // A flow board (SPEC-QUADRO-VIVO §4.1): a drag obeys the keys' policy.
+      const from = board.lanes[p.lane]?.title ?? '';
+      const to = board.lanes[at.lane]?.title ?? '';
+      const r = flowDrop(fv.flowOutcome(flowState, from, to), dropAsk, d.key, at.lane, Date.now());
+      dropAsk = r.ask;
+      if (r.act !== 'move') {
+        flash(fv.dropNotice(r.act, from, to));
+        refuseShake(root?.querySelector(`[data-lane-index="${at.lane}"]`));
+        drop = false;
+      } else if (r.offFlow) flash(fv.dropNotice('off', from, to));
     }
     if (drop && d.kind === 'card') {
       if (!(at.lane === p.lane && at.index === p.index)) {
@@ -1727,6 +1741,18 @@
     const tpl = l.rows > 1 ? `repeat(${l.rows - 1}, auto) minmax(0, 1fr)` : 'minmax(0, 1fr)';
     return `--kb-flow-rows: ${l.rows}; --kb-flow-tpl: ${tpl}; --kb-flow-pad: ${back ? 26 + back * 24 + 24 : 20}px`;
   };
+  /** While a card is dragged on a flow board: how each lane receives it
+   *  (in flow, off flow, refused) — the lanes it cannot reach dim. */
+  const laneVerdict = $derived.by((): Map<number, FlowVerdict> | null => {
+    const d = drag;
+    if (d?.kind !== 'card' || !flowOn || !fv || !flowState || !('place' in flowState)) return null;
+    const home = lanesVM.findIndex((l) => l.cards.some((c) => c.key === d.key));
+    const from = board.lanes[home]?.title;
+    if (from == null) return null;
+    const m = new Map<number, FlowVerdict>();
+    board.lanes.forEach((l, i) => i !== home && m.set(i, flowVerdict(fv!.flowOutcome(flowState as FlowView.FlowLayout, from, l.title))));
+    return m;
+  });
   const flowPlace = (title: string): string | undefined => (flowState && 'place' in flowState && !drag ? flowState.place.get(title) : undefined);
   const flowColor = (title: string): string => (fv && flowState && 'place' in flowState ? fv.laneColor(flowState, title, !!board.lanes.find((l) => l.title === title)?.complete) : 'var(--ink-3)');
   let lanesEl = $state<HTMLElement | null>(null);
@@ -1818,7 +1844,7 @@
   data-testid="kanban-board"
   onfocusin={() => { panel.source = panelSource; panel.focused = false; }}
   {onkeydown}
-  ondragstart={(e) => e.preventDefault()}
+  ondragstart={(e) => { if (!(e.target as Element | null)?.closest?.('.kb-card-body a[href]')) e.preventDefault(); }}
 >
   <header class="kb-bar">
     <div class="kb-lead">
@@ -1899,7 +1925,10 @@
           class="kb-lane"
           class:kb-lane-ph={l.placeholder}
           class:active={!l.placeholder && cur.lane === laneIdx}
-          class:drop-target={!l.placeholder && drag?.kind === 'card' && dropAt.lane === laneIdx}
+          class:drop-target={!l.placeholder && drag?.kind === 'card' && dropAt.lane === laneIdx && laneVerdict?.get(laneIdx) !== 'block'}
+          class:flow-in={!l.placeholder && laneVerdict?.get(laneIdx) === 'in'}
+          class:flow-off={!l.placeholder && laneVerdict?.get(laneIdx) === 'off'}
+          class:flow-block={!l.placeholder && laneVerdict?.get(laneIdx) === 'block'}
           class:wip-over={tone === 'over'}
           data-lane-index={l.placeholder ? undefined : laneIdx}
           data-placeholder={l.placeholder ? '1' : undefined}
@@ -2206,6 +2235,11 @@
     background: linear-gradient(to bottom, var(--accent-wash), transparent 60%), var(--kb-surface);
     box-shadow: 0 0 0 1px var(--accent-soft), var(--edge-light);
   }
+  /* Flow boards while dragging (SPEC-QUADRO-VIVO §3): reachable lanes are
+     lit, an off-flow target warns, a refused lane dims. */
+  .kb-lane.flow-in { border-color: var(--accent-line); }
+  .kb-lane.flow-off { border-color: var(--color-warning); border-style: dashed; background: color-mix(in oklch, var(--color-warning) 6%, var(--kb-surface)); }
+  .kb-lane.flow-block { opacity: 0.45; border-style: dashed; }
   .kb-lane-ph {
     min-height: 120px;
     align-self: stretch;

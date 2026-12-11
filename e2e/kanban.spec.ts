@@ -329,3 +329,48 @@ test('chips, quick add and the card detail panel write card ops (batch 12-02)', 
   await page.keyboard.press('u');
   await expect.poll(() => noteBody(page, id)).toContain('- [ ] Dois e meio #p2\n');
 });
+
+// Flow boards (SPEC-QUADRO-VIVO §3, §4.1, owner v0.4.1): while a card is
+// dragged, lanes it cannot reach under `block` dim; a drop there is
+// refused (the card flies home, the text is unchanged, a notice says why);
+// an in-flow lane takes the card as before.
+test('a flow board refuses a drag to a blocked lane and takes an in-flow one', async ({ page }) => {
+  await seed(page, { motion: 'reduced' });
+  const title = `Fluxo ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const r = await page.request.post('/api/vaults/v1/notes', {
+    data: { title, body: BOARD, frontmatter: { 'kanban-plugin': 'board', 'lumi-flow': { steps: [['A fazer'], ['Fazendo'], ['Revisão'], ['Feito']], to: { 'A fazer': ['Fazendo'], Fazendo: ['Revisão'], Revisão: ['Feito'] }, policy: 'block' } } },
+  });
+  const id = ((await r.json()) as { id: string }).id;
+  await page.goto('/');
+  await signIn(page);
+  await page.goto(`/#/b/v1/n/${id}`);
+  await expect(page.locator('.kb-lane')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('e');
+  await expect(page.locator('.kb-add').first()).toBeEnabled();
+  await expect(page.locator('.kb-lanes.flow')).toHaveCount(1);
+  const card = page.locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' }).first();
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(400);
+  const body0 = await noteBody(page, id);
+  const drag = async (lane: number) => {
+    const a = (await card.boundingBox())!;
+    const t = (await page.locator('.kb-lane').nth(lane).boundingBox())!;
+    await page.mouse.move(a.x + 40, a.y + 12);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(a.x + 40 + ((t.x + t.width / 2 - a.x - 40) * i) / 10, a.y + 12 + ((t.y + 60 - a.y - 12) * i) / 10);
+    await expect(page.getByTestId('kanban-ghost')).toBeVisible();
+  };
+  // To "Feito" (not a transition of "A fazer"): dimmed, then refused.
+  await drag(3);
+  await expect(page.locator('.kb-lane.flow-block')).toHaveCount(2);
+  await expect(page.locator('.kb-lane.flow-in')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(page.locator('.kb-notice')).toContainText('bloqueado');
+  await expect(page.locator('.kb-lane').nth(0).locator('.kb-card').filter({ hasText: 'Desenhar a tela de login' })).toHaveCount(1);
+  expect(await noteBody(page, id)).toBe(body0);
+  // To "Fazendo" (the transition): moved.
+  await drag(1);
+  await page.mouse.up();
+  await expect.poll(() => noteBody(page, id)).toMatch(/## Fazendo\n\n(.|\n)*Desenhar a tela de login(.|\n)*## Revisão/);
+});

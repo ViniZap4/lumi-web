@@ -79,3 +79,40 @@ describe('tiltFor', () => {
     expect(tiltFor(-50)).toBe(-MAX_TILT);
   });
 });
+
+import { flowDrop, flowVerdict, DROP_ASK_MS } from './drag.ts';
+import { flowLayout, flowOutcome, type FlowLayout } from './flow-view.ts';
+
+describe('flow board drags (SPEC-QUADRO-VIVO §4.1)', () => {
+  const lanes = [{ title: 'A fazer' }, { title: 'Fazendo' }, { title: 'Revisão' }, { title: 'Feito', complete: true }];
+  const layout = (policy: string) =>
+    flowLayout({ steps: [['A fazer'], ['Fazendo'], ['Revisão'], ['Feito']], to: { 'A fazer': ['Fazendo'], Fazendo: ['Revisão'], Revisão: ['Feito', 'Fazendo'] }, policy }, lanes) as FlowLayout;
+
+  it('verdicts follow the keys: in flow, off flow, refused', () => {
+    expect(flowVerdict(flowOutcome(layout('free'), 'A fazer', 'Fazendo'))).toBe('in');
+    expect(flowVerdict(flowOutcome(layout('free'), 'A fazer', 'Feito'))).toBe('off');
+    expect(flowVerdict(flowOutcome(layout('confirm'), 'A fazer', 'Feito'))).toBe('off');
+    expect(flowVerdict(flowOutcome(layout('block'), 'A fazer', 'Feito'))).toBe('block');
+    expect(flowVerdict(flowOutcome(layout('block'), 'Revisão', 'Fazendo'))).toBe('in');
+  });
+
+  it('block refuses the drop (the card goes home)', () => {
+    const r = flowDrop(flowOutcome(layout('block'), 'A fazer', 'Feito'), null, 'k', 3, 0);
+    expect(r).toEqual({ act: 'refuse', offFlow: true, ask: null });
+  });
+
+  it('free moves an off-flow drop with a notice; an in-flow one quietly', () => {
+    expect(flowDrop(flowOutcome(layout('free'), 'A fazer', 'Feito'), null, 'k', 3, 0)).toEqual({ act: 'move', offFlow: true, ask: null });
+    expect(flowDrop(flowOutcome(layout('block'), 'A fazer', 'Fazendo'), null, 'k', 1, 0)).toEqual({ act: 'move', offFlow: false, ask: null });
+  });
+
+  it('confirm asks, and the same drop again in time moves', () => {
+    const o = flowOutcome(layout('confirm'), 'A fazer', 'Feito');
+    const first = flowDrop(o, null, 'k', 3, 1000);
+    expect(first.act).toBe('ask');
+    expect(flowDrop(o, first.ask, 'k', 3, 1000 + DROP_ASK_MS - 1).act).toBe('move');
+    expect(flowDrop(o, first.ask, 'k', 3, 1000 + DROP_ASK_MS).act).toBe('ask');
+    expect(flowDrop(o, first.ask, 'other', 3, 1100).act).toBe('ask');
+    expect(flowDrop(o, first.ask, 'k', 2, 1100).act).toBe('ask');
+  });
+});

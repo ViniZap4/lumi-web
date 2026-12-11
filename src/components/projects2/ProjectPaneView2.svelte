@@ -27,6 +27,8 @@
   import IssueListView, { type ListItem } from './IssueListView.svelte';
   import FlowBoard from './FlowBoard.svelte';
   import FlowPicker, { type FlowPickItem } from './FlowPicker.svelte';
+  import { flowVerdict } from '../../lib/kanban/drag.ts';
+  import type { LinkDrag } from '../../lib/link-drag.ts';
   import { flowArrows, flowCheck, flowColumns, flowPicker, flowResolve, validateIssueFlow, type FlowOutcome } from '../../lib/ops/flow.ts';
   import { trailRecord, trailReturns } from '../../lib/ops/trail.ts';
   import { apply as applyEdits } from '../../lib/ops/edits.ts';
@@ -604,8 +606,13 @@
   /** Drag: the same checks as the keys (§4.1). */
   function dragCheck(from: string, to: string): 'in' | 'off' | 'block' {
     if (from === '~other' || to === '~other') return 'in';
-    const o = flowCheck(flowList, policy, from, to);
-    return o.action === 'refuse' ? 'block' : o.in_flow ? 'in' : 'off';
+    return flowVerdict(flowCheck(flowList, policy, from, to));
+  }
+
+  /** A card dragged out of the board onto a pane opens its issue note. */
+  function linkOfRow(r: Row): LinkDrag | null {
+    const note = noteIdOf(r.path);
+    return { vault: p.vaultID, path: r.path, ...(note ? { note } : {}) };
   }
 
   function onFlowDrop(path: string, stage: string, before?: Row): void {
@@ -1315,6 +1322,7 @@
           onpickstage={(id) => { curStage = id; cur = null; root?.focus({ preventScroll: true }); }}
           onopen={(r) => openRow(r)}
           ondropcard={onFlowDrop}
+          linkOf={linkOfRow}
         />
       {/if}
     {/if}

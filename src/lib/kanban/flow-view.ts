@@ -4,7 +4,7 @@
 // boards keep the Kanban chunk as it was.
 
 import { normalizeBoardFlow, boardFlowColumns, boardFlowStages } from '../ops/boardflow.ts';
-import { flowArrows, flowResolve, flowPicker, type FlowArrow } from '../ops/flow.ts';
+import { flowArrows, flowCheck, flowResolve, flowPicker, type FlowArrow, type FlowOutcome } from '../ops/flow.ts';
 import type { IssueStatus } from '../ops/core.ts';
 import { toneVar } from '../tones.ts';
 import { fmt } from '../i18n/core.svelte.ts';
@@ -71,6 +71,17 @@ export function flowStep(l: FlowLayout, from: string, key: 'H' | 'L'): { to?: st
       return { to: o.to, msg: o.warn ? fmt(tq.move.offFlow, { from, to: o.to ?? '' }) : undefined };
   }
   return {};
+}
+
+/** A drag from lane `from` to lane `to` (titles): the policy outcome,
+ *  the same check as `m` and the keys (§4.1). */
+export function flowOutcome(l: FlowLayout, from: string, to: string): FlowOutcome {
+  return flowCheck(l.stages, l.policy, from, to);
+}
+
+/** The notice of a refused / asked drop (§4.1). */
+export function dropNotice(kind: 'refuse' | 'ask' | 'off', from: string, to: string): string {
+  return fmt(kind === 'refuse' ? tq.move.blocked : kind === 'ask' ? tq.move.dropAgain : tq.move.offFlow, { from, to });
 }
 
 /** A card's checklist as progress counts (§8.1); null without tasks. */

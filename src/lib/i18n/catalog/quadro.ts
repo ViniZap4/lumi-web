@@ -38,6 +38,7 @@ export const messages = {
     offFlow: '{from} → {to} não está no fluxo · movido assim mesmo',
     blocked: '{from} → {to} não está no fluxo: bloqueado',
     confirm: '{from} → {to} não está no fluxo. Mover?',
+    dropAgain: '{from} → {to} não está no fluxo. Solte de novo para mover',
     returned: '{key} voltou para {to} · {n}ª volta',
     moved: '{key} → {to}',
     pickTitle: 'mover para',

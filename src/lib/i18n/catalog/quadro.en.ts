@@ -36,6 +36,7 @@ export default {
     offFlow: '{from} → {to} is not in the flow · moved anyway',
     blocked: '{from} → {to} is not in the flow: blocked',
     confirm: '{from} → {to} is not in the flow. Move?',
+    dropAgain: '{from} → {to} is not in the flow. Drop again to move',
     returned: '{key} went back to {to} · return #{n}',
     moved: '{key} → {to}',
     pickTitle: 'move to',

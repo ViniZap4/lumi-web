@@ -87,3 +87,46 @@ export function tiltFor(vx: number, max = MAX_TILT): number {
   const t = vx * 1.2;
   return Math.max(-max, Math.min(max, t));
 }
+
+// ---- flow boards (SPEC-QUADRO-VIVO §4.1): a drag obeys the keys' policy ----
+
+/** How a lane receives a dragged card: in flow, out of flow (warn or
+ *  ask), or refused (`block`). */
+export type FlowVerdict = 'in' | 'off' | 'block';
+
+/** The verdict of a `flowCheck` outcome (lib/ops/flow.ts). */
+export function flowVerdict(o: { action: string; in_flow?: boolean }): FlowVerdict {
+  return o.action === 'refuse' ? 'block' : o.in_flow ? 'in' : 'off';
+}
+
+/** A drop waiting for its confirmation (policy `confirm`). */
+export interface DropAsk {
+  key: string;
+  lane: number;
+  at: number;
+}
+
+/** Window for the second drop that confirms an out-of-flow move (ms),
+ *  the same as the second `H`/`L` press. */
+export const DROP_ASK_MS = 2500;
+
+/**
+ * A card dropped on another lane of a flow board: move (with an
+ * off-flow notice when it left the flow), refuse (`block`), or ask
+ * (`confirm`: the card goes home; the same drop again within
+ * DROP_ASK_MS moves it).
+ */
+export function flowDrop(
+  o: { action: string; in_flow?: boolean },
+  ask: DropAsk | null,
+  key: string,
+  lane: number,
+  now: number,
+): { act: 'move' | 'refuse' | 'ask'; offFlow: boolean; ask: DropAsk | null } {
+  if (o.action === 'refuse') return { act: 'refuse', offFlow: true, ask: null };
+  if (o.action === 'confirm') {
+    if (ask && ask.key === key && ask.lane === lane && now - ask.at < DROP_ASK_MS) return { act: 'move', offFlow: true, ask: null };
+    return { act: 'ask', offFlow: true, ask: { key, lane, at: now } };
+  }
+  return { act: 'move', offFlow: o.in_flow === false, ask: null };
+}

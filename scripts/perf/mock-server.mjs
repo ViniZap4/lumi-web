@@ -889,6 +889,7 @@ const server = http.createServer((req, res) => {
       const fm = inp.frontmatter && typeof inp.frontmatter['kanban-plugin'] === 'string' ? { 'kanban-plugin': inp.frontmatter['kanban-plugin'] } : {};
       // Test hook (not the server's contract): seed WIP limits.
       if (inp.frontmatter?.['lumi-wip']) fm['lumi-wip'] = inp.frontmatter['lumi-wip'];
+      if (inp.frontmatter?.['lumi-flow']) fm['lumi-flow'] = inp.frontmatter['lumi-flow'];
       addNote(id, base + (canvas ? '.canvas' : '.md'), inp.body || (canvas ? '{"nodes":[],"edges":[]}\n' : ''), canvas ? 'canvas' : 'markdown', fm);
       json(res, 201, summary(notes.get(id)));
     });

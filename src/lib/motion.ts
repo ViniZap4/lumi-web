@@ -219,6 +219,18 @@ export function animate(el: Element | null | undefined, frames: Keyframe[], ms: 
   }
 }
 
+/** A refusal (DESIGN-LANGUAGE "error"): one damped shake of `el`
+ *  (app.css `.shake`, 360 ms). Reduce Motion: nothing moves. */
+export function refuseShake(el: Element | null | undefined): void {
+  if (!el || !motionAllowed()) return;
+  el.classList.remove('shake');
+  void (el as HTMLElement).offsetWidth; // restart the animation
+  el.classList.add('shake');
+  const done = () => el.classList.remove('shake');
+  el.addEventListener('animationend', done, { once: true });
+  setTimeout(done, 500);
+}
+
 type RectLike = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
 /** FLIP: `el` was at `first` before a layout change and is now at its

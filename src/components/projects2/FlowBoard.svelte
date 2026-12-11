@@ -8,7 +8,8 @@
   // Renders its final layout first and animates transforms only; 0 frames
   // at rest. Lazy chunk (projects).
   import { onMount, tick, untrack } from 'svelte';
-  import { animate, cascade, motionAllowed, springIn, springTo, stopSpring, valueOf } from '../../lib/motion.ts';
+  import { animate, cascade, motionAllowed, refuseShake, springIn, springTo, stopSpring, valueOf } from '../../lib/motion.ts';
+  import { endLinkDrag, writeLinkDrag, type LinkDrag } from '../../lib/link-drag.ts';
   import type { IssueRegistry } from '../../lib/ops/projects2-parse.ts';
   import type { IssueStats } from '../../lib/projects2/quadro.svelte.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -40,8 +41,10 @@
     onpickstage: (stage: string) => void;
     onopen: (r: Row) => void;
     ondropcard: (path: string, stage: string, before?: Row) => void;
+    /** The card's note as a lumi link drag (dropped on a pane: opens it). */
+    linkOf?: (r: Row) => LinkDrag | null;
   }
-  const { steps, arrows, reg, cur, curStage, selected, fresh, ringHidden = false, inset = 0, insetSide = 'right', stats, dragCheck, label, onpick, onpickstage, onopen, ondropcard }: Props = $props();
+  const { steps, arrows, reg, cur, curStage, selected, fresh, ringHidden = false, inset = 0, insetSide = 'right', stats, dragCheck, label, onpick, onpickstage, onopen, ondropcard, linkOf }: Props = $props();
 
   const LIMIT = 60;
   let wrap = $state<HTMLElement | null>(null);
@@ -282,8 +285,19 @@
     e.stopPropagation();
     over = null;
     const p = e.dataTransfer?.getData('text/x-lumi-issue') || dragging?.path;
+    // A refused stage (policy `block`) shakes once; the view says why.
+    if (p && dropState(stage) === 'block') refuseShake(board?.querySelector(`[data-stage="${CSS.escape(stage)}"]`));
     dragging = null;
     if (p && p !== beforeRow?.path) ondropcard(p, stage, beforeRow);
+  }
+  function startDrag(e: DragEvent, r: Row, from: string): void {
+    dragging = { path: r.path, from };
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    dt.setData('text/x-lumi-issue', r.path);
+    const l = linkOf?.(r);
+    if (l) writeLinkDrag(dt, l, (board?.closest('[data-leaf]') as HTMLElement | null)?.dataset.leaf ?? null);
+    dt.effectAllowed = l ? 'all' : 'move';
   }
   const dropState = (stage: string): 'in' | 'off' | 'block' | null => (dragging && dragging.from !== stage ? dragCheck(dragging.from, stage) : null);
 </script>
@@ -301,12 +315,13 @@
             class:focus-stage={g.id === hot && !g.rows.some((r) => r.path === cur) ? g.id === curStage : g.id === hot}
             class:drop={over === g.id}
             class:target-in={ds === 'in'}
-            class:target-off={over === g.id && ds === 'off'}
+            class:target-off={ds === 'off'}
             class:target-block={over === g.id && ds === 'block'}
+            class:target-dim={ds === 'block'}
             style="--tone: {g.color}"
             data-stage={g.id}
             aria-label={fmt(tq.board.stage, { name: g.name, n: g.rows.length })}
-            ondragover={(e) => { e.preventDefault(); over = g.id; if (e.dataTransfer) e.dataTransfer.dropEffect = ds === 'block' ? 'none' : 'move'; }}
+            ondragover={(e) => { e.preventDefault(); over = g.id; if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; }}
             ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) over = over === g.id ? null : over; }}
             ondrop={(e) => dropOn(e, g.id)}
           >
@@ -335,8 +350,8 @@
                     fresh={fresh.has(r.path)}
                     onpick={(e) => onpick(r, e)}
                     onopen={() => onopen(r)}
-                    ondragstart={(e) => { dragging = { path: r.path, from: g.id }; e.dataTransfer?.setData('text/x-lumi-issue', r.path); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
-                    ondragend={() => { dragging = null; over = null; }}
+                    ondragstart={(e) => startDrag(e, r, g.id)}
+                    ondragend={() => { dragging = null; over = null; endLinkDrag(); }}
                     ondrop={(e) => dropOn(e, g.id, r)}
                   />
                 </div>
@@ -429,6 +444,7 @@
   .fb-stage.target-in { border-color: color-mix(in oklch, var(--tone) 45%, var(--hairline)); }
   .fb-stage.drop { background-color: color-mix(in oklch, var(--tone) 8%, var(--surface-1, var(--surface-0))); border-color: color-mix(in oklch, var(--tone) 60%, var(--hairline)); }
   .fb-stage.target-off { border-color: var(--color-warning); border-style: dashed; background-color: color-mix(in oklch, var(--color-warning) 6%, var(--surface-1, var(--surface-0))); }
+  .fb-stage.target-dim { opacity: 0.5; }
   .fb-stage.target-block { border-color: var(--color-error); border-style: dashed; cursor: not-allowed; }
   .fb-head { display: flex; align-items: center; gap: 8px; margin: 0 4px 10px; font-size: var(--text-sm); min-width: 0; }
   /* A long step scrolls inside itself (LUMI-290): its stage's name stays. */

@@ -55,6 +55,20 @@ export const META_KEYS: ReadonlySet<string> = new Set([
 /** Keys no op may change. */
 export const IMMUTABLE_KEYS: ReadonlySet<string> = new Set(['id', 'created_at']);
 
+const reUserPropKey = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+const YAML_WORDS = new Set(['true', 'false', 'yes', 'no', 'on', 'off', 'null', 'y', 'n']);
+
+/** A user property key (1.11.0, SPEC-PROPRIEDADES §5): outside the
+ *  allow-list, ASCII (the unquoted form the scanner finds again), not
+ *  lumi's namespace, not immutable, not a YAML keyword. Port of Go
+ *  `UserPropKey`. */
+export function userPropKey(k: string): boolean {
+  if (META_KEYS.has(k) || IMMUTABLE_KEYS.has(k) || !reUserPropKey.test(k)) return false;
+  const l = k.toLowerCase();
+  if (l === 'lumi' || l.startsWith('lumi-') || l.startsWith('lumi_') || l.startsWith('lumi.')) return false;
+  return !YAML_WORDS.has(l);
+}
+
 export const reFMOpen = /^---[ \t]*$/;
 export const reFMClose = /^(?:---|\.\.\.)[ \t]*$/;
 
@@ -285,7 +299,9 @@ export function validateMetaPatch(p: MetaPatch): void {
   let size = 0;
   for (const k of keys) {
     if (IMMUTABLE_KEYS.has(k)) throw errf(ErrImmutable, `${k} is immutable`);
-    if (!META_KEYS.has(k)) throw errf(ErrInvalidArgs, `key "${k}" is not allowed`);
+    if (!META_KEYS.has(k) && !userPropKey(k)) throw errf(ErrInvalidArgs, `key "${k}" is not allowed`);
+    const v = set[k];
+    if (!META_KEYS.has(k) && v !== null && typeof v === 'object' && !Array.isArray(v)) throw errf(ErrInvalidArgs, `unsupported value for "${k}"`);
     const s = renderMetaKey(k, set[k], '\n');
     if (s == null) throw errf(ErrInvalidArgs, `unsupported value for "${k}"`);
     size += utf8Len(s);
@@ -293,7 +309,7 @@ export function validateMetaPatch(p: MetaPatch): void {
   if (size > 4096) throw errf(ErrInvalidArgs, 'meta values exceed 4 KB');
   for (const k of unset) {
     if (IMMUTABLE_KEYS.has(k)) throw errf(ErrImmutable, `${k} is immutable`);
-    if (!META_KEYS.has(k)) throw errf(ErrInvalidArgs, `key "${k}" is not allowed`);
+    if (!META_KEYS.has(k) && !userPropKey(k)) throw errf(ErrInvalidArgs, `key "${k}" is not allowed`);
     if (Object.prototype.hasOwnProperty.call(set, k)) throw errf(ErrInvalidArgs, `key "${k}" both set and unset`);
   }
 }

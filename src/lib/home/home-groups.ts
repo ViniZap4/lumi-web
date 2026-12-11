@@ -2,8 +2,8 @@
 //
 // - One account and no server groups: no headers, one plain list.
 // - More than one account: books under account headers (`user@server`,
-//   "Este aparelho" for local books), the group of the most recently
-//   opened book first, last-opened order inside.
+//   "Este aparelho" for local books), groups in the order of their first
+//   book in the manual order, manual order inside (LUMI-292).
 // - Inside an account, when the server reports `group` on a vault: a
 //   second level, "Pessoais", each group by name, "Organização", in that
 //   order (books without a group first, under no header).
@@ -41,7 +41,7 @@ export function accountLabel(b: GroupBook, l: GroupLabels): string {
   return b.server_url ? `${b.account}@${l.server(b.server_url)}` : l.thisDevice;
 }
 
-/** `books` in last-opened order → the sections to draw, filtered by `query`. */
+/** `books` in manual order → the sections to draw, filtered by `query`. */
 export function homeSections<B extends GroupBook>(books: readonly B[], groupOf: (b: B) => BookGroup | null, l: GroupLabels, query = ''): HomeSection<B>[] {
   const accounts: { key: string; label: string; books: B[] }[] = [];
   for (const b of books) {

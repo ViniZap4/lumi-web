@@ -131,13 +131,13 @@ describe('Início (HOME3)', () => {
     expect(target.querySelector('[data-testid=home-books]')?.textContent).not.toContain('@a.example');
   });
 
-  it('books are ordered by last opened', async () => {
+  it('books follow the manual order, never last opened (LUMI-292)', async () => {
     if (cmp) unmount(cmp);
     books.list = [{ ...book('a', A, 'ana', 10), last_opened_at: '2026-12-01T10:00:00Z' }, { ...book('b', B, 'bia', 20), last_opened_at: '2026-12-05T10:00:00Z' }];
     cmp = mount(HomeView, { target });
     await settle();
     const names = [...target.querySelectorAll('[data-testid=home-book] .br-name')].map((e) => e.textContent);
-    expect(names).toEqual(['B', 'A']);
+    expect(names).toEqual(['A', 'B']);
   });
 
   it('t and the tasks segment open the agenda of the default book', () => {

@@ -253,7 +253,7 @@ export const messages = {
     signedIn: 'conectada',
     books: {
       title: 'Livros e contas',
-      desc: 'Adicione um servidor, saia deste aparelho (com uma exportação do texto não enviado), gerencie livros.',
+      desc: 'Adicione um servidor, saia de uma conta neste navegador (com uma exportação do texto não enviado), gerencie livros.',
       addServer: 'Adicionar servidor',
       openBooks: 'Abrir livros',
     },

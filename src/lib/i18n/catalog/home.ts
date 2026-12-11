@@ -49,6 +49,7 @@ export const messages = {
     signInAgain: 'Entre de novo para ver os livros desta conta.',
     signIn: 'Entrar',
     noMatch: 'Nada com “{q}”.',
+    reorderFiltering: 'Limpe o filtro para reordenar',
   },
   flash: {
     bookGone: 'Esse livro não está mais neste aparelho.',

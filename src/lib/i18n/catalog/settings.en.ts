@@ -230,7 +230,7 @@ export default {
     signedIn: 'signed in',
     books: {
       title: 'Books & accounts',
-      desc: 'Add a server, sign out of this device (with an export of unsent text), manage books.',
+      desc: 'Add a server, sign out of an account in this browser (with an export of unsent text), manage books.',
       addServer: 'Add server',
       openBooks: 'Open books',
     },

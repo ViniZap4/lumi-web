@@ -176,7 +176,7 @@ class AuthStore {
     }
   }
 
-  /** "Sair deste aparelho" for one account (default: active). Its
+  /** "Sair de @user neste navegador" for one account (default: active). Its
    *  books leave the list too. */
   async signOut(key: string | null = this.accountKey): Promise<void> {
     if (!key) return;

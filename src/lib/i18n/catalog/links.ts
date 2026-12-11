@@ -82,6 +82,7 @@ export const messages = {
     readOnly: 'Este livro é somente leitura: não dá para criar o ^id do bloco.',
   },
   embed: {
+    open: 'abrir',
     missing: 'não encontrado: {target}',
   },
   ambiguousTitle: 'Ambíguo: {n} notas com este nome — converter em link explícito',

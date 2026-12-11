@@ -1462,6 +1462,15 @@ a.md-tx-chip:hover { color: var(--md-link); }
 @media (prefers-reduced-motion: reduce) { .md-target-flash { animation: none; } }
 /* Compact surfaces (kanban cards): the fragment is clipped with a fade. */
 .lumi-prose.compact .md-tx-body { max-height: 9em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+/* Board cards and canvas nodes (SPEC-QUADRO-VIVO §11 compact embeds): the
+   embedded note's headings stay at most one step over the body, and the
+   source line carries an "abrir" link. */
+.lumi-prose.compact .md-tx-card .md-tx-body :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; line-height: 1.3; letter-spacing: 0; margin: 0.4em 0 0.2em; }
+.lumi-prose.compact .md-tx-card .md-tx-body :is(h1, h2)::after { display: none; }
+.md-tx-top { display: flex; align-items: baseline; gap: 0.6em; min-width: 0; }
+.md-tx-top > .md-tx-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-body a.md-tx-open, .md-tx-open { margin-left: auto; flex: none; font-size: 0.74em; color: var(--md-dim); text-decoration: none; background-image: none; }
+.md-body a.md-tx-open:hover, .md-tx-open:focus-visible { color: var(--md-link); }
 /* Live: the transclusion box is rendered prose inside a CodeMirror line. */
 .cm-lp-tx { display: block; white-space: normal; margin: 0.2em 0; cursor: default; }
 .cm-lp-tx .md-embed-note { margin: 0; }

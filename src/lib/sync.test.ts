@@ -259,7 +259,7 @@ describe('offline data follows the account (LGPD wipes)', () => {
     expect(off.wipeVault).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-ana' }), 'va');
   });
 
-  it('sign-out ("Sair deste aparelho") wipes the account', async () => {
+  it('sign-out ("Sair de @user neste navegador") wipes the account', async () => {
     const off = withOffline();
     await accounts.signOut(`${B}#bia`);
     expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: B, user_id: 'u-bia' }), 'signed_out');

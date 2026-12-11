@@ -244,7 +244,7 @@ export class AccountRegistry {
     this.hooks.onNeedsLogin?.(key);
   }
 
-  /** "Sair deste aparelho": best-effort server logout, then forget the
+  /** "Sair de @user neste navegador": best-effort server logout, then forget the
    *  account (token, metadata) locally. */
   async signOut(key: string): Promise<void> {
     if (this.tokens.has(key)) {

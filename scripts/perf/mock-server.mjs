@@ -465,6 +465,17 @@ if (process.env.MOCK_QV) {
     ].join('\n'), { priority: 'p1', assignee: 'vinizap', trail: { path: 'todo doing review doing', visits: 'doing:2 review:1 todo:1', returns: 1, at: '2026-12-08T08:00:00-03:00' } });
     addNote('qv-links', 'Quadros/Links.md', ['## A fazer', '', '- [ ] ![[LUMI-137 Explorador do Mac]]', '- [ ] Um cartão comum', '', '## Feito', '', '**Complete**', '- [x] Pronto', ''].join('\n'), 'markdown', { 'kanban-plugin': 'board' });
   }
+  // MOCK_PROPS=1 (with MOCK_QV2): typed properties (docs/SPEC-PROPRIEDADES.md):
+  // LUMI-222 gets dates, tags and free keys of every type; the book settings
+  // carry a `properties:` schema; a few notes carry tags for the tags index.
+  if (process.env.MOCK_QV2 && process.env.MOCK_PROPS) {
+    const n = notes.get('qv-lumi-222');
+    Object.assign(n.frontmatter, { start: d(-2), due: d(5), labels: ['painel', 'web'], est: 3, cliente: 'Acme', revisao: d(9), aprovado: false, horas: 12.5, relacionado: 'Notas/LUMI-137 Explorador do Mac.md', revisor: '@ana', aliases: ['painel da issue'] });
+    Object.assign(bookSettings, { properties: { cliente: { type: 'select', options: ['Acme', 'Globex', 'Initech'] }, revisor: 'person', revisao: 'date', relacionado: 'note' } });
+    notes.get('qv-lumi-241').frontmatter.labels = ['teclado', 'painel'];
+    notes.get('qv-lumi-258').frontmatter.labels = ['links', 'mac'];
+    notes.get('qv-lumi-137').frontmatter.tags = ['explorador', 'mac'];
+  }
   // MOCK_LONG=1: long columns (LUMI-290 shots): a plain note board and a
   // flow board with a 30-card lane, and 24 more issues in Fazendo.
   if (process.env.MOCK_LONG) {
@@ -639,7 +650,7 @@ const vault = { id: VAULT, slug: 'book', name: 'Perf Book', created_by: 'u1', cr
 // MOCK_KINDS: the note DTO `meta` of SPEC-CORES-TIPOS §3.1 (CT3 server).
 const KIND_KEYS = ['lumi', 'type', 'scope', 'lumi-view', 'kanban-plugin', 'overview'];
 const kindMeta = (fm) => { const m = Object.fromEntries(KIND_KEYS.filter((k) => fm?.[k] != null).map((k) => [k, fm[k]])); return Object.keys(m).length ? { meta: m } : {}; };
-const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: NOW, kind: n.kind, crdt_epoch: 'e1', ...(process.env.MOCK_KINDS ? kindMeta(n.frontmatter) : {}) });
+const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: NOW, kind: n.kind, crdt_epoch: 'e1', ...(process.env.MOCK_KINDS ? kindMeta(n.frontmatter) : {}), ...(process.env.MOCK_PROPS && Array.isArray(n.frontmatter?.tags) ? { tags: n.frontmatter.tags } : {}) });
 const ADMIN_CAPS = ['vault.read', 'vault.manage', 'note.read', 'note.create', 'note.edit', 'note.delete', 'members.manage', 'roles.manage', 'invites.manage', 'comment'];
 
 function json(res, code, body) {
@@ -774,7 +785,7 @@ const server = http.createServer((req, res) => {
   }
   if (p === '/api/vaults') return json(res, 200, { vaults: [vault] });
   if (p === `/api/vaults/${VAULT}`) return json(res, 200, vault);
-  if (p === `/api/vaults/${VAULT}/members`) return json(res, 200, { members: [{ vault_id: VAULT, user_id: 'u1', role_id: 'r1', username: 'admin', display_name: 'Admin', role_name: 'Admin', capabilities: ADMIN_CAPS, joined_at: NOW }] });
+  if (p === `/api/vaults/${VAULT}/members`) return json(res, 200, { members: [{ vault_id: VAULT, user_id: 'u1', role_id: 'r1', username: 'admin', display_name: 'Admin', role_name: 'Admin', capabilities: ADMIN_CAPS, joined_at: NOW }, ...(process.env.MOCK_PROPS ? ['ana', 'vinizap', 'bruno'].map((u, i) => ({ vault_id: VAULT, user_id: 'u' + (i + 2), role_id: 'r1', username: u, display_name: u[0].toUpperCase() + u.slice(1), role_name: 'Editor', capabilities: ADMIN_CAPS, joined_at: NOW })) : [])] });
   if (p === `/api/vaults/${VAULT}/roles`) return json(res, 200, { roles: [{ id: 'r1', vault_id: VAULT, name: 'Admin', capabilities: ADMIN_CAPS, is_seed: true }] });
   if (p === `/api/vaults/${VAULT}/changes`) return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
   // Executor (SPEC-OPS §10), only what the board needs headless:

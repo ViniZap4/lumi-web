@@ -12,7 +12,7 @@ import { startCompletion, type Completion, type CompletionContext, type Completi
 import type { NoteSummary } from '../types.ts';
 import { suggest, ALL_PROVIDERS, SOFT_KINDS, type IndexView, type LangInfo, type ProviderFlags, type SuggestInput, type SuggestItem, type SuggestResult } from './providers.ts';
 import { minimalChange } from './accept.ts';
-import { BookIndex, crawl, indexOne, staleNotes, type FetchedNote } from './book-index.ts';
+import { BookIndex, crawl, indexOne, staleNotes, type Counted, type FetchedNote } from './book-index.ts';
 import { scanNote } from './scan.ts';
 import { suggestHint } from './hint.ts';
 import { isSuppressed, softAnchor } from './suppress.ts';
@@ -119,6 +119,17 @@ function indexFor(vaultID: string): BookIndex {
     lastCrawl = 0;
   }
   return book.index;
+}
+
+/** The book's tags as indexed so far (typed properties, SPEC-PROPRIEDADES
+ *  §3); empty for another book or before any editor indexed it. */
+export function indexedTags(vaultID: string): readonly Counted[] {
+  return book?.vaultID === vaultID ? book.index.tags() : [];
+}
+
+/** The book's frontmatter keys as indexed so far (the `a` key box). */
+export function indexedKeys(vaultID: string): readonly Counted[] {
+  return book?.vaultID === vaultID ? book.index.fmKeys() : [];
 }
 
 /** Drop the index (sign-out, book closed). */

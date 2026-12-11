@@ -5,7 +5,8 @@
   //   title    "Início"
   //   status   overall sync dot + label · N livros · N tarefas hoje
   //            (only when > 0; click or `t` opens the agenda)
-  //   list     ONE list: the books, last opened first. Recent notes show
+  //   list     ONE list: the books, in the device's manual order (J/K
+  //            move a book within its account). Recent notes show
   //            only under the `/` filter, indented under the books.
   //   ways out the backdrop's line (WaysOut)
   // Keys: the explorer's motions (lib/shell-keymap 'list' context +
@@ -61,6 +62,7 @@
   import WaysOut from '../components/WaysOut.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { homeSections } from '../lib/home/home-groups.ts';
+  import { manualOrder } from '../lib/home/books-order.ts';
   import tb from '../lib/i18n/catalog/books.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
@@ -87,13 +89,9 @@
   const order = $derived(books.ordered);
   /** The book the agenda opens in. */
   const defaultBook = $derived<Book | null>(books.active ?? order[0] ?? null);
-  /** The one list: last opened first (never opened keep selector order). */
-  const byOpened = $derived(
-    order
-      .map((b, i) => ({ b, i }))
-      .sort((x, y) => (y.b.last_opened_at ?? '').localeCompare(x.b.last_opened_at ?? '') || x.i - y.i)
-      .map((x) => x.b),
-  );
+  /** The one list: the device's manual order (`sort`), never last opened
+   *  (SPEC-PARTE2 §2.1, LUMI-292; spec/vectors/home). */
+  const manual = $derived(manualOrder(books.list));
   /** An account whose session ended and that has no book to show. */
   const reauth = $derived(accounts.list.filter((a) => a.status === 'needs_login' && !order.some((b) => books.accountKeyOf(b) === a.key)));
   function accountDot(a: Account): 'needs_login' | 'error' | 'offline' | 'syncing' | 'up_to_date' | 'read_only' | 'not_bound' {
@@ -198,7 +196,7 @@
     | { sec: 'conversas'; key: string; label: string; conv: Conversation };
   /** Account (and server group) sections, filtered; headers are not rows. */
   const sections = $derived(
-    homeSections(byOpened, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: serverLabel }, query),
+    homeSections(manual, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: serverLabel }, query),
   );
   const bookRows = $derived(sections.flatMap((x) => x.books));
   const recRows = $derived(query.trim() ? allRecents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)) : []);
@@ -399,15 +397,17 @@
     uiState.openAddServer();
   }
   /** `J`/`K` / books.move: the book under the cursor trades places with
-   *  its neighbour in the same account; off while the filter is active. */
+   *  its neighbour of the same account (and server group) in the manual
+   *  order; off while the filter is active (LUMI-292). */
   function moveBook(dir: 'up' | 'down'): void {
-    if (query.trim() || filterOpen || cur?.sec !== 'books') return;
+    if (cur?.sec !== 'books') return;
+    if (query.trim() || filterOpen) {
+      toasts.push(t.books.reorderFiltering);
+      return;
+    }
     const me = cur.book;
-    const same = bookRows.filter((b) => books.accountKeyOf(b) === books.accountKeyOf(me));
-    const i = same.findIndex((b) => b.id === me.id);
-    const other = same[i + (dir === 'down' ? 1 : -1)];
-    if (!other) return;
-    books.swapBooks(me.id, other.id);
+    const g = (b: Book): string => JSON.stringify(books.groupOf(b.vault_id));
+    books.moveBook(me.id, dir, (a, b) => g(a) === g(b));
   }
   /** `s` / accounts.open: Configurações → Contas e servidores. */
   function openAccounts(): void {

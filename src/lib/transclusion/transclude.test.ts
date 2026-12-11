@@ -59,6 +59,19 @@ describe('transclude', () => {
     expect(body.textContent).not.toContain('fim');
   });
 
+  it('card scale (board cards, canvas nodes): an "abrir" link beside the source, nested embeds plain', async () => {
+    const root = render('![[plano#Riscos]]\n\n![[a]]');
+    await transclude(root, host(), null, { card: true });
+    const cards = root.querySelectorAll(':scope .md-b > .md-embed-note > .md-tx-card');
+    expect(cards.length).toBe(2);
+    const open = cards[0].querySelector(':scope > .md-tx-top > a.md-tx-open')!;
+    expect(open.textContent).toBe('abrir');
+    expect(open.getAttribute('data-wiki-link')).toBe('plano#Riscos');
+    expect(cards[0].querySelector('.md-tx-body h2')!.textContent).toContain('Riscos');
+    // Depth 2 stays the plain frame (one "abrir" per card embed).
+    expect(cards[1].querySelectorAll('.md-tx-open').length).toBe(1);
+  });
+
   it('a block transclusion and a same-note one', async () => {
     const root = render('![[plano#^r1]]');
     await transclude(root, host(), null);

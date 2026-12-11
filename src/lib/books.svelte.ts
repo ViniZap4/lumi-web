@@ -26,6 +26,7 @@ import {
   type Alternate,
   type Book,
 } from './books-model.ts';
+import { moveInGroup } from './home/books-order.ts';
 import { openDurableStore, type DurableStore } from './storage.ts';
 import { offlineStore as defaultOfflineStore, scopeKey, type OfflineStore } from './offline-store.ts';
 import { serverLabel } from './serverurl.ts';
@@ -534,18 +535,17 @@ export class BooksStore {
     this.banners = this.banners.filter((b) => b.id !== id);
   }
 
-  /** `J`/`K` on Início: swap the book with its neighbour (`other`, the
-   *  adjacent row of the same account in the displayed order). Per device:
-   *  `sort` (g1–g9) and the last-opened stamp (Início's order) trade places. */
-  swapBooks(a: string, b: string): void {
-    const x = this.list.find((v) => v.id === a);
-    const y = this.list.find((v) => v.id === b);
-    if (!x || !y || this.accountKeyOf(x) !== this.accountKeyOf(y)) return;
-    this.list = sortBooks(
-      this.list.map((v) => (v.id === a ? { ...v, sort: y.sort, last_opened_at: y.last_opened_at } : v.id === b ? { ...v, sort: x.sort, last_opened_at: x.last_opened_at } : v)),
-    );
+  /** `J`/`K` on Início (books.move, SPEC-PARTE2 §2.1, LUMI-292): the
+   *  book trades places with its neighbour of the same account group in
+   *  the manual order (`sort`, per device). `last_opened_at` is never
+   *  touched. False when nothing moved. */
+  moveBook(id: string, dir: 'up' | 'down', same?: (a: Book, b: Book) => boolean): boolean {
+    const next = moveInGroup(this.list, id, dir, false, same);
+    if (!next) return false;
+    this.list = sortBooks(next);
     void this.persist();
     this.syncVaults();
+    return true;
   }
 
   /** Next `sort` value (passos de 10). */

@@ -47,7 +47,7 @@ export const messages = {
     accountsLabel: 'Contas neste aparelho',
     tabOnly: ' · só nesta aba',
     needsSignIn: 'precisa entrar',
-    signOut: 'Sair deste aparelho',
+    signOut: 'Sair de {account} neste navegador',
     pendingLabel: 'Alterações não enviadas',
     pendingTitle: 'Alterações ainda não enviadas',
     pendingBody: {
@@ -55,8 +55,8 @@ export const messages = {
       other: '{n} notas têm texto que não chegou a {server}. Sair apaga deste navegador as cópias offline, as listas guardadas e as cópias em conflito desta conta.',
     },
     cancel: 'Cancelar',
-    signOutNoDownload: 'Sair sem baixar',
-    downloadAndSignOut: 'Baixar e sair',
+    signOutNoDownload: 'Sair de {account} sem baixar',
+    downloadAndSignOut: 'Baixar e sair de {account}',
   },
 };
 

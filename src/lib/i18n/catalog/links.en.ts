@@ -82,6 +82,7 @@ export default {
     readOnly: 'This book is read-only: can\'t create the block\'s ^id.',
   },
   embed: {
+    open: 'open',
     missing: 'not found: {target}',
   },
   ambiguousTitle: 'Ambiguous: {n} notes with this name — convert to an explicit link',

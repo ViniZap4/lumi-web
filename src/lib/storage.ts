@@ -17,7 +17,7 @@
 // and it does not stop someone who copies the whole browser profile.
 // The real defences are elsewhere: strict CSP (`script-src 'self'`),
 // no runtime-loaded dependencies, the server's sliding TTL,
-// revocation and "Sair deste aparelho".
+// revocation and "Sair de @user neste navegador".
 
 export type StoreName = 'keys' | 'accounts' | 'books';
 

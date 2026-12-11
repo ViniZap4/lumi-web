@@ -46,7 +46,7 @@ export default {
     accountsLabel: 'Accounts on this device',
     tabOnly: ' · this tab only',
     needsSignIn: 'sign-in needed',
-    signOut: 'Sign out of this device',
+    signOut: 'Sign out of {account} in this browser',
     pendingLabel: 'Unsent changes',
     pendingTitle: 'Changes not sent yet',
     pendingBody: {
@@ -54,7 +54,7 @@ export default {
       other: "{n} notes have text that didn't reach {server}. Signing out deletes this account's offline copies, saved lists and conflict copies from this browser.",
     },
     cancel: 'Cancel',
-    signOutNoDownload: 'Sign out without downloading',
-    downloadAndSignOut: 'Download and sign out',
+    signOutNoDownload: 'Sign out of {account} without downloading',
+    downloadAndSignOut: 'Download and sign out of {account}',
   },
 } satisfies Catalog<typeof messages>;

@@ -2,6 +2,7 @@
 // element whose HTML comes from {@html} (Kanban cards, canvas nodes).
 // The transclusion chunk loads only when the element holds a note embed;
 // `key` (the HTML, the host version…) re-runs the pass when it changes.
+// Embeds here take the card scale (SPEC-QUADRO-VIVO §11 compact embeds).
 
 import type { TranscludeHost, TNote } from './transclude.ts';
 import { hydrateAttachments } from '../attachments/ref.ts';
@@ -29,7 +30,7 @@ function run(node: HTMLElement, a: TranscludeArg): void {
   queueMicrotask(() => {
     if (!node.isConnected || !node.querySelector('.md-embed-note[data-wiki]')) return;
     mod ??= import('./transclude.ts');
-    void mod.then((m) => m.transclude(node, host, a.self, { enhance: (el) => void import('../rendered-enhance.ts').then((r) => r.enhanceRendered(el, { canToggle: false })) })).then(() => decorateHostLinks(node, host, a.self));
+    void mod.then((m) => m.transclude(node, host, a.self, { card: true, enhance: (el) => void import('../rendered-enhance.ts').then((r) => r.enhanceRendered(el, { canToggle: false })) })).then(() => decorateHostLinks(node, host, a.self));
   });
 }
 

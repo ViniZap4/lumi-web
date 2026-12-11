@@ -49,6 +49,7 @@ export default {
     signInAgain: 'Sign in again to see this account’s books.',
     signIn: 'Sign in',
     noMatch: 'Nothing for “{q}”.',
+    reorderFiltering: 'Clear the filter to reorder',
   },
   flash: {
     bookGone: 'That book is no longer on this device.',

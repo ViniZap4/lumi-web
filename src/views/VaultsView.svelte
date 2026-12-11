@@ -1,8 +1,8 @@
 <script lang="ts">
   // Books selector, full screen (SPEC-LIVROS §5): what "← Livros"
   // opens. Same j/k/Enter navigation as before; rows grouped by server
-  // with their sync dot; accounts section with "Entrar" / "Sair deste
-  // aparelho"; first-time explanation and empty states.
+  // with their sync dot; accounts section with "Entrar" / "Sair de @user
+  // neste navegador"; first-time explanation and empty states.
   import { onMount, tick } from 'svelte';
   import { captureFocus, trapTab } from '../lib/list-keys.ts';
   import { books } from '../lib/books.svelte.ts';
@@ -11,6 +11,7 @@
   import { vaults } from '../lib/vaults.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
+  import { accountDisplay } from '../lib/account-display.ts';
   import { selectorOrder } from '../lib/books-model.ts';
   import { GChord, isEditableTarget } from '../lib/shortcuts.ts';
   import VaultCreateModal from '../components/VaultCreateModal.svelte';
@@ -27,7 +28,7 @@
 
   let showJoinFederated = $state(false);
 
-  // "Sair deste aparelho" wipes the account's offline replicas, list
+  // "Sair de @user neste navegador" wipes the account's offline replicas, list
   // caches and conflict copies (LGPD). Unsent text is offered for
   // export first; nothing leaves silently.
   let signOutAsk = $state<{ account: Account; items: RescuedText[] } | null>(null);
@@ -305,7 +306,7 @@
               <span class="needs">{t.list.needsSignIn}</span>
               <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.list.signIn}</button>
             {/if}
-            <button class="ui-btn ghost sm" type="button" onclick={() => void requestSignOut(a)}>{t.list.signOut}</button>
+            <button class="ui-btn ghost sm" type="button" onclick={() => void requestSignOut(a)}>{fmt(t.list.signOut, { account: accountDisplay(accounts.list, a) })}</button>
           </span>
         </li>
       {/each}
@@ -339,8 +340,8 @@
       </ul>
       <div class="modal-actions">
         <button class="ui-btn ghost" type="button" onclick={() => (signOutAsk = null)}>{t.list.cancel}</button>
-        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{t.list.signOutNoDownload}</button>
-        <button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{t.list.downloadAndSignOut}</button>
+        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{fmt(t.list.signOutNoDownload, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
+        <button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{fmt(t.list.downloadAndSignOut, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
       </div>
     </div>
   </div>

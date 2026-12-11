@@ -53,6 +53,11 @@ export interface TranscludeOptions {
   /** The floating panel (SPEC-QUADRO-VIVO §11): a top-level note embed is
    *  one linked line + a two-line excerpt, expandable in place. */
   compact?: boolean;
+  /** Board cards and canvas nodes (SPEC-QUADRO-VIVO §11 compact embeds):
+   *  a top-level embed carries an "abrir" link beside its source line;
+   *  the card scale (headings ≤ body + 1 step, clipped with a fade) is
+   *  `.lumi-prose.compact .md-tx-card` in app.css. */
+  card?: boolean;
 }
 
 const CARD = '.md-embed-note[data-wiki]';
@@ -133,6 +138,11 @@ export async function transclude(root: HTMLElement, host: TranscludeHost, self: 
       const inner = rest ? blocksToHTML(renderBlocks(rest)) : '';
       const sum = `<summary class="md-tx-sum"><span class="md-tx-line">${head}<span class="md-tx-chev" aria-hidden="true"></span></span>${ex ? `<span class="md-tx-ex">${escapeHTML(ex)}</span>` : ''}</summary>`;
       fill(p.el, `<details class="md-tx md-tx-compact" data-tx-state="ok">${sum}<div class="md-tx-body">${inner}</div></details>`, 'ok');
+    } else if (opts.card && depth === 1) {
+      const inner = frag ? blocksToHTML(renderBlocks(frag)) : '';
+      const link = linkAttrs(host, p.note, p.target, p.sub);
+      const open = link ? `<a class="md-tx-open"${link}>${escapeHTML(tl.embed.open)}</a>` : '';
+      fill(p.el, `<div class="md-tx md-tx-card" data-tx-state="ok"><div class="md-tx-top">${head}${open}</div><div class="md-tx-body">${inner}</div></div>`, 'ok');
     } else {
       const inner = frag ? blocksToHTML(renderBlocks(frag)) : '';
       fill(p.el, `<div class="md-tx" data-tx-state="ok">${head}<div class="md-tx-body">${inner}</div></div>`, 'ok');

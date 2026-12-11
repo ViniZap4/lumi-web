@@ -25,7 +25,10 @@ const isNavRow = (c: Case): boolean => {
   // The hint rows that join this wave.
   return cmd === 'hints.start' && c.context !== 'reading' && (c.change === 'parity' || (c.changes_for ?? []).includes('web'));
 };
-const cases = (doc?.cases ?? []).filter((c) => isNavRow(c) && (!c.clients || c.clients.includes('web')));
+// Rows whose `changes_for` still lists the web (the typed-property keys of
+// SPEC-PROPRIEDADES §9, `change: PROPS`) are not this resolver's yet.
+const pendingHere = (c: Case): boolean => c.context === 'panel' && c.change === 'PROPS' && (c.changes_for ?? []).includes('web');
+const cases = (doc?.cases ?? []).filter((c) => isNavRow(c) && !pendingHere(c) && (!c.clients || c.clients.includes('web')));
 
 function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };

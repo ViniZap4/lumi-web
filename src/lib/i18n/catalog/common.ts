@@ -35,6 +35,8 @@ export const messages = {
     today: 'hoje',
     tomorrow: 'amanhã',
     yesterday: 'ontem',
+    /** Recurrence chips: a rule as words (`🔁 every week` → "toda semana"). */
+    repeat: { day: 'todo dia', week: 'toda semana', month: 'todo mês', year: 'todo ano', weekday: 'dias úteis', every: 'a cada {n} {unit}', units: { day: 'dias', week: 'semanas', month: 'meses', year: 'anos' }, whenDone: '{rule} após concluir' },
     monthsShort: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
     monthsLong: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
     weekdaysLong: ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'],

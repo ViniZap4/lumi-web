@@ -8,7 +8,7 @@
 // §5, no node kind of its own). Shared by Reading, the split preview,
 // Live Preview widgets and canvas text nodes.
 
-import { parseDateTokens, type DateToken } from './ops/dates.ts';
+import { parseDateTokens, parseRecurrence, type DateToken } from './ops/dates.ts';
 import { localDay, onDayChange } from './overdue.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import tc from './i18n/catalog/common.ts';
@@ -47,6 +47,22 @@ export function shortDayLabel(date: string, today: string = localDay()): string 
   return date.slice(0, 4) === today.slice(0, 4) ? fmt(tc.date.dayMonth, { d, month }) : fmt(tc.date.dayMonthYear, { d, month, y: date.slice(0, 4) });
 }
 
+/** A recurrence rule in the UI language ("every week" → "toda semana");
+ *  the rule text when it does not parse. */
+export function ruleLabel(rule: string): string {
+  const r = parseRecurrence(rule);
+  if (!r) return rule;
+  const w = tc.date.repeat;
+  let s: string;
+  if (r.weekdays.length) {
+    const wk = r.weekdays.join(',');
+    s = wk === '1,2,3,4,5' ? w.weekday : r.weekdays.map((d) => tc.date.weekdaysShort[d]).join(', ');
+  } else if (r.unit && r.every === 1) s = w[r.unit as 'day' | 'week' | 'month' | 'year'];
+  else if (r.unit) s = fmt(w.every, { n: r.every, unit: w.units[r.unit as 'day' | 'week' | 'month' | 'year'] });
+  else return rule;
+  return r.whenDone ? fmt(w.whenDone, { rule: s }) : s;
+}
+
 export interface ChipInfo {
   kind: DateIconKind;
   state: ChipState;
@@ -60,7 +76,7 @@ export interface ChipInfo {
 export function chipOf(t: Pick<DateToken, 'field' | 'value'>, open: boolean, today: string = localDay(), task = true): ChipInfo | null {
   let kind = ICON[t.field];
   if (!kind) return null;
-  if (t.field === 'recurrence') return { kind, state: open ? 'plain' : 'done', label: t.value, date: '' };
+  if (t.field === 'recurrence') return { kind, state: open ? 'plain' : 'done', label: ruleLabel(t.value), date: '' };
   if (t.field === 'time') return { kind, state: open ? 'plain' : 'done', label: t.value, date: '' };
   const date = t.value.slice(0, 10);
   const time = t.value.length > 10 ? t.value.slice(11) : '';

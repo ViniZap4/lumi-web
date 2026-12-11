@@ -19,6 +19,9 @@ describe('date chips (SPEC-DATES)', () => {
     expect(chipOf({ field: 'done', value: '2026-12-08' }, true, T)?.state).toBe('done');
     expect(chipOf({ field: 'due', value: '2026-12-01' }, false, T)?.state).toBe('done');
     expect(chipOf({ field: 'remind', value: '2026-12-03 18:00' }, true, T)?.label).toBe('3 dez 18:00');
+    expect(chipOf({ field: 'recurrence', value: 'every week' }, true, T)?.label).toBe('toda semana');
+    expect(chipOf({ field: 'recurrence', value: 'every 2 days when done' }, true, T)?.label).toBe('a cada 2 dias após concluir');
+    expect(chipOf({ field: 'recurrence', value: 'every monday, friday' }, true, T)?.label).toBe('seg, sex');
     expect(chipOf({ field: 'priority', value: 'p1' }, true, T)).toBeNull();
   });
 

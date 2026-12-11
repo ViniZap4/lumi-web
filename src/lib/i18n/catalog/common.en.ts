@@ -34,6 +34,7 @@ export default {
     today: 'today',
     tomorrow: 'tomorrow',
     yesterday: 'yesterday',
+    repeat: { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly', weekday: 'weekdays', every: 'every {n} {unit}', units: { day: 'days', week: 'weeks', month: 'months', year: 'years' }, whenDone: '{rule} after done' },
     monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     monthsLong: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
     weekdaysLong: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],

@@ -26,10 +26,11 @@ const isNavRow = (c: Case): boolean => {
   return cmd === 'hints.start' && c.context !== 'reading' && (c.change === 'parity' || (c.changes_for ?? []).includes('web'));
 };
 // Rows whose `changes_for` still lists the web (the typed-property keys of
-// SPEC-PROPRIEDADES §9, `change: PROPS`, and project navigation,
-// SPEC-NAVEGACAO-PROJETOS, `change: PNAV`) are not this resolver's yet.
+// SPEC-PROPRIEDADES §9, `change: PROPS`, project navigation,
+// SPEC-NAVEGACAO-PROJETOS, `change: PNAV`, and the quiet note,
+// SPEC-QUADRO-VIVO §10.5, `change: NOTA`) are not this resolver's yet.
 const pendingHere = (c: Case): boolean =>
-  (c.changes_for ?? []).includes('web') && ((c.context === 'panel' && c.change === 'PROPS') || c.change === 'PNAV');
+  (c.changes_for ?? []).includes('web') && ((c.context === 'panel' && c.change === 'PROPS') || c.change === 'PNAV' || c.change === 'NOTA');
 const cases = (doc?.cases ?? []).filter((c) => isNavRow(c) && !pendingHere(c) && (!c.clients || c.clients.includes('web')));
 
 function toKey(k: string): KeyLike {

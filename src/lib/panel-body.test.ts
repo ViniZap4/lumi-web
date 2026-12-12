@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, bodyEditEnd } from './panel-body.ts';
-import { parseComments } from './ops/comments.ts';
 import { taskMarkerInfo } from './markdown.ts';
 
 const BODY = [
@@ -24,10 +23,11 @@ const BODY = [
 ].join('\n');
 
 describe('panel body (LUMI-271)', () => {
-  const shown = panelBodySource(BODY, parseComments(BODY).comments);
+  const shown = panelBodySource(BODY);
 
-  it('blanks the title line, the comment callouts and an emptied comments heading, keeping the lines', () => {
+  it('blanks the title line and the comments section, keeping the lines and offsets', () => {
     expect(shown.split('\n')).toHaveLength(BODY.split('\n').length);
+    expect(shown).toHaveLength(BODY.length);
     expect(shown).not.toContain('# LUMI-251');
     expect(shown).not.toContain('[!comment]');
     expect(shown).not.toContain('Comentários');
@@ -35,9 +35,10 @@ describe('panel body (LUMI-271)', () => {
     expect(shown).toContain('- [x] Dono do sink');
   });
 
-  it('keeps a comments heading that still has other content', () => {
-    const b = '## Comments\n\nnotes kept\n\n> [!comment] @a · 2026-12-07 22:24 ^c1\n> hi\n';
-    expect(panelBodySource(b, parseComments(b).comments)).toContain('## Comments');
+  it('a comment callout outside the section renders in place; the book heading counts', () => {
+    const b = 'Texto\n\n> [!comment] @a · 2026-12-07 22:24 ^c1\n> hi\n';
+    expect(panelBodySource(b)).toContain('[!comment]');
+    expect(panelBodySource('## Discussão\n> [!comment] @a · 2026-12-07 22:24 ^c1\n> hi\n', 'Discussão')).not.toContain('[!comment]');
   });
 
   it('maps a rendered task back to the full text by line (tasks inside comments skipped)', () => {

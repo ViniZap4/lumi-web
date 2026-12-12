@@ -1,41 +1,28 @@
-// Where an issue shows its properties (SPEC-QUADRO-VIVO §11,
-// SPEC-PROPRIEDADES §9.1). Two contexts:
-//
-// - `panel`: the issue panel (docked or floating) is already a side
-//   column, so the properties are always the compact top line (wrapping
-//   chips), never a second column. `Space v p` folds / unfolds the
-//   secondary properties there (`z a`).
-// - `full` ("nota inteira"): the panel in full screen (`Ctrl-w z`) or a
-//   pane at least PANE_RAIL_MIN px wide. The device's placement applies
-//   (rail by default, or the top line) and `Space v p` hides / shows them.
-//
-// Placement and the hidden state are remembered per device and apply to
-// the `full` context only.
+// Where a note's properties sit (docs/SPEC-QUADRO-VIVO.md §11.1,
+// SPEC-PROPRIEDADES §7, the quiet note). Closed by default everywhere: one
+// quiet line under the title. `Space v p` opens the grid in place of the
+// line; open / closed is remembered per device and per context (the issue
+// panel, a board card's panel, a whole note), never per note. The device preference `lateral` puts the
+// open grid in a 280 px right rail when a whole note is wide enough; the
+// panel never shows the rail.
 
-export type PropsPlace = 'rail' | 'top';
-export type PropsContext = 'panel' | 'full';
+export type PropsPlace = 'line' | 'lateral';
+export type PropsContext = 'panel' | 'note' | 'card';
 
-/** A pane at least this wide (px) is a whole note: the rail is allowed. */
-export const PANE_RAIL_MIN = 1100;
-/** A full-screen panel narrower than this keeps the top line. */
+/** A whole note at least this wide (px) may take the rail. */
+export const RAIL_MIN = 1100;
+/** The full-screen panel takes the rail from this width. */
 export const ZOOM_RAIL_MIN = 720;
 
-export function propsContext(o: { inPanel: boolean; zoomed: boolean; width: number }): PropsContext {
-  if (o.inPanel) return o.zoomed && o.width >= ZOOM_RAIL_MIN ? 'full' : 'panel';
-  return o.width >= PANE_RAIL_MIN ? 'full' : 'panel';
+/** The open grid goes to the rail (else in place of the line). */
+export function railed(place: PropsPlace, o: { panel: boolean; zoomed?: boolean; width: number }): boolean {
+  if (place !== 'lateral') return false;
+  if (o.panel) return !!o.zoomed && o.width >= ZOOM_RAIL_MIN;
+  return o.width >= RAIL_MIN;
 }
 
-/** What a surface shows: `rail`, `top` or `hidden`. The docked panel
- *  never hides or moves them; a pane of any width honours the hidden
- *  state, and only a whole note gets the rail. */
-export function propsLayout(context: PropsContext, place: PropsPlace, shown: boolean, pane = false): 'rail' | 'top' | 'hidden' {
-  if (context === 'panel' && !pane) return 'top';
-  if (!shown) return 'hidden';
-  return context === 'full' ? place : 'top';
-}
-
-const PLACE_KEY = 'lumi.issue.props.place';
-const SHOWN_KEY = 'lumi.issue.props.rail';
+const PLACE_KEY = 'lumi.note.props.place';
+const OPEN_KEY = 'lumi.note.props.open:';
 
 function read(k: string): string | null {
   try {
@@ -52,23 +39,32 @@ function write(k: string, v: string): void {
   }
 }
 
-/** The device's whole-note preference, shared by the panel and panes. */
-class IssuePropsPrefs {
-  place = $state<PropsPlace>(read(PLACE_KEY) === 'top' ? 'top' : 'rail');
-  shown = $state(read(SHOWN_KEY) !== '0');
+class NoteProps {
+  place = $state<PropsPlace>(read(PLACE_KEY) === 'lateral' ? 'lateral' : 'line');
+  private open = $state<Record<PropsContext, boolean>>({ panel: read(OPEN_KEY + 'panel') === '1', note: read(OPEN_KEY + 'note') === '1', card: read(OPEN_KEY + 'card') === '1' });
 
   setPlace(p: PropsPlace): void {
     this.place = p;
     write(PLACE_KEY, p);
-    if (!this.shown) this.setShown(true);
   }
-  setShown(on: boolean): void {
-    this.shown = on;
-    write(SHOWN_KEY, on ? '1' : '0');
+  isOpen(c: PropsContext): boolean {
+    return this.open[c];
   }
-  toggleShown(): void {
-    this.setShown(!this.shown);
+  setOpen(c: PropsContext, on: boolean): void {
+    this.open[c] = on;
+    write(OPEN_KEY + c, on ? '1' : '0');
+  }
+  toggle(c: PropsContext): void {
+    this.setOpen(c, !this.open[c]);
   }
 }
 
-export const issueProps = new IssuePropsPrefs();
+/** Keys of earlier placements (the issue rail, the panel disclosure): gone. */
+const DEAD = ['lumi.issue.props.place', 'lumi.issue.props.rail', 'lumi.panel.props'];
+try {
+  for (const k of DEAD) localStorage.removeItem(k);
+} catch {
+  /* storage unavailable */
+}
+
+export const noteProps = new NoteProps();

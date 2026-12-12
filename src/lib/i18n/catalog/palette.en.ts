@@ -30,6 +30,8 @@ export default {
     newCanvas: "New canvas…",
     newBoard: "New board (kanban)…",
     read: "Read with focus",
+    conversations: "Note conversations",
+    properties: "Note properties",
     home: "Home",
     agenda: "Agenda",
     agendaSplit: "Agenda beside",

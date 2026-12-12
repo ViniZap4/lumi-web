@@ -6,7 +6,9 @@
 
 export type NavContext =
   | 'reader' | 'preview' | 'explorer' | 'board.read' | 'board.edit' | 'canvas.read' | 'canvas.edit' | 'home'
-  | 'projects2' | 'project' | 'calendar' | 'settings' | 'books' | 'books.overview' | 'panel' | 'editor.normal' | 'editor.visual';
+  | 'projects2' | 'project' | 'calendar' | 'settings' | 'books' | 'books.overview' | 'panel' | 'editor.normal' | 'editor.visual'
+  // the conversation sheet of a note while it has the keyboard (SPEC-QUADRO-VIVO §10.5)
+  | 'comments';
 
 export type NavCommandId =
   | 'nav.back' | 'nav.forward' | 'hints.start' | 'window.new' | 'window.open.note'
@@ -14,7 +16,9 @@ export type NavCommandId =
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
   // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
-  | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'history.undo' | 'history.redo' | 'explorer.open';
+  | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'history.undo' | 'history.redo' | 'explorer.open'
+  // the quiet note (SPEC-KEYMAP §4.12)
+  | 'comment.sheet.toggle' | 'comment.sheet.close' | 'comment.back' | 'comment.compose.leave' | 'cursor.top' | 'cursor.bottom' | 'help.open';
 
 export interface NavResult {
   command: NavCommandId | 'pending';
@@ -30,7 +34,7 @@ export interface NavState {
   panel?: boolean;
   /** Panel: the kind of the row under the cursor (scopes x, X, r, Enter). */
   row?: 'field' | 'task' | 'comment';
-  /** Panel: the comment composer has the keyboard (it swallows keys). */
+  /** Panel / sheet: the comment composer has the keyboard (it swallows keys). */
   composer?: boolean;
 }
 
@@ -42,14 +46,17 @@ const WIN_N: readonly NavContext[] = ['reader', 'preview', 'editor.normal', 'boa
 const WIN_T: readonly NavContext[] = ['reader', 'preview', 'editor.normal', 'board.read', 'board.edit', 'canvas.read', 'canvas.edit'];
 const PANEL_TOGGLE: readonly NavContext[] = ['projects2', 'project', 'board.read', 'board.edit', 'panel'];
 const PANEL_DOCK: readonly NavContext[] = ['projects2', 'board.read', 'board.edit', 'panel'];
-const HINTS_F: readonly NavContext[] = ['reader', 'preview', 'explorer', 'board.read', 'canvas.read', 'home', 'books', 'books.overview', 'settings', 'panel', 'project', 'projects2', 'calendar'];
+const HINTS_F: readonly NavContext[] = ['reader', 'preview', 'explorer', 'board.read', 'canvas.read', 'home', 'books', 'books.overview', 'settings', 'panel', 'project', 'projects2', 'calendar', 'comments'];
+/** `Space v c` opens / closes the conversation sheet; `Space v p` the properties grid. */
+const SHEET_V: readonly NavContext[] = ['panel', 'reader', 'preview', 'editor.normal', 'comments'];
+const PROPS_V: readonly NavContext[] = ['panel', 'reader', 'editor.normal'];
 /** `f` is page-down-free hints here but the old key is worth a hint. */
 const F_NOTICE: readonly NavContext[] = ['reader', 'board.read', 'canvas.read'];
 
 export const NAV_CHORD_MS = 800;
 
 export class NavKeymap {
-  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | null = null;
+  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | null = null;
   private at = 0;
   constructor(private now: () => number = Date.now) {}
 
@@ -63,7 +70,7 @@ export class NavKeymap {
   private expire(): void {
     if (this.prefix && this.now() - this.at >= NAV_CHORD_MS * (this.prefix === 'ctrl-w' ? 2 : 1)) this.prefix = null;
   }
-  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w'): NavResult {
+  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g'): NavResult {
     this.prefix = p;
     this.at = this.now();
     return { command: 'pending' };
@@ -78,10 +85,12 @@ export class NavKeymap {
     const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
 
     // The comment composer: every key is text but the send chord.
-    if (context === 'panel' && state.composer) {
+    if ((context === 'panel' || context === 'comments') && state.composer) {
       if (k === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey) return { command: 'comment.send' };
+      if (context === 'comments' && k === 'Escape') return { command: 'comment.compose.leave' };
       return null;
     }
+    if (p === 'g') return k === 'g' && context === 'comments' ? { command: 'cursor.top' } : null;
 
     if (p === 'ctrl-w') return this.afterCtrlW(k, context, state);
     if (p === 'space') {
@@ -90,14 +99,15 @@ export class NavKeymap {
       if (k === 'w') return this.arm('space.w');
       // SPEC-QUADRO-VIVO §12: `Space t c` / `Space t r` on a panel task row.
       if (k === 't' && context === 'panel' && state.row === 'task') return this.arm('space.t');
-      // SPEC-QUADRO-VIVO §11: `Space v p` shows / hides the issue's properties rail.
-      if (k === 'v' && context === 'panel') return this.arm('space.v');
+      // SPEC-KEYMAP §4.12: `Space v c` the conversations, `Space v p` the properties grid.
+      if (k === 'v' && (SHEET_V.includes(context) || PROPS_V.includes(context))) return this.arm('space.v');
       if (isEditor(context) && k === 'h') return { command: 'hints.start' };
       if (isEditor(context) && k === 'H') return { command: 'hints.start', args: { split: true } };
       return null;
     }
     if (p === 'space.v') {
-      if (k === 'p') return { command: 'issue.props.toggle' };
+      if (k === 'p' && PROPS_V.includes(context)) return { command: 'issue.props.toggle' };
+      if (k === 'c' && SHEET_V.includes(context)) return { command: 'comment.sheet.toggle' };
       return null;
     }
     if (p === 'space.t') {
@@ -153,6 +163,26 @@ export class NavKeymap {
         case '-': return { command: 'explorer.open' };
       }
     }
+    if (context === 'comments') {
+      switch (k) {
+        case 'j': return { command: 'cursor.down' };
+        case 'k': return { command: 'cursor.up' };
+        case 'g': return this.arm('g');
+        case 'G': return { command: 'cursor.bottom' };
+        case 'Enter':
+        case 'l': return { command: 'comment.expand' };
+        case 'h':
+        case 'Backspace': return { command: 'comment.back' };
+        case 'x': return { command: 'comment.resolve.toggle' };
+        case 'r': return { command: 'comment.reply' };
+        case 'C': return { command: 'comment.new' };
+        case 'u': return { command: 'history.undo' };
+        case '?': return { command: 'help.open' };
+        case 'Escape': return { command: 'comment.sheet.close' };
+      }
+    }
+    // The reader's `C` comments (the editor keeps vim's change-to-end).
+    if (k === 'C' && context === 'reader') return { command: 'comment.new' };
     if (context === 'projects2') {
       if (k === 'v') return { command: 'project.display', args: { mode: 'next' } };
       if (k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };

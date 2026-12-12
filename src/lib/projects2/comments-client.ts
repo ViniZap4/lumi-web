@@ -1,59 +1,23 @@
 // Comment writes (docs/SPEC-QUADRO-VIVO.md §10.2): every `comment.*` op
 // goes to the executor, because the author comes from the server session
 // (never from args or text). Offline on a bound book a new comment or a
-// reply is kept as Pendente (per device, with its idempotency key) and
-// sent on reconnect (§10.2 "Live sessions"). Drafts are kept per note, per
-// device. Lazy chunk (projects).
+// reply is kept as Pendente (per device and account, with its idempotency
+// key; lib/conv-local.ts, wiped with the replicas) and sent on reconnect
+// through that same account only (§10.2 "Live sessions").
 
 import { isNetworkError, ops } from '../api.ts';
 import { ulid } from '../ops-wire.ts';
+import { offline } from '../offline.svelte.ts';
+import { addPending, dropPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
 
-export interface PendingComment {
-  key: string;
-  vault: string;
-  note: string;
-  op: 'comment.add' | 'comment.reply';
-  args: { body: string; re?: string };
-  at: number;
-}
+export type { PendingComment };
 
-const PKEY = 'lumi.comments.pending';
-const DKEY = 'lumi.comments.draft:';
+/** The account scope a note's comments are kept under (null: memory only). */
+const scopeOf = (vault: string): string | null => offline.scopeForVault(vault);
 
-function readPending(): PendingComment[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(PKEY) ?? '[]');
-    return Array.isArray(v) ? (v as PendingComment[]) : [];
-  } catch {
-    return [];
-  }
-}
-function writePending(l: PendingComment[]): void {
-  try {
-    localStorage.setItem(PKEY, JSON.stringify(l));
-  } catch {
-    /* quota or private mode */
-  }
-}
-
+/** The Pendente comments of a note, for the account that holds its book now. */
 export function pendingFor(vault: string, note: string): PendingComment[] {
-  return readPending().filter((p) => p.vault === vault && p.note === note);
-}
-
-export function draftOf(vault: string, note: string): string {
-  try {
-    return localStorage.getItem(DKEY + vault + ':' + note) ?? '';
-  } catch {
-    return '';
-  }
-}
-export function saveDraft(vault: string, note: string, text: string): void {
-  try {
-    if (text) localStorage.setItem(DKEY + vault + ':' + note, text);
-    else localStorage.removeItem(DKEY + vault + ':' + note);
-  } catch {
-    /* private mode */
-  }
+  return pendingOf(scopeOf(vault), vault, note);
 }
 
 export type CommentWrite = { ok: true; changeset?: string; result?: unknown } | { ok: false; offline?: boolean; pending?: boolean; message?: string };
@@ -68,7 +32,7 @@ export async function commentOp(vault: string, note: string, op: string, args: R
   } catch (e) {
     if (isNetworkError(e)) {
       if (op === 'comment.add' || op === 'comment.reply') {
-        writePending([...readPending(), { key, vault, note, op, args: args as PendingComment['args'], at: Date.now() }]);
+        addPending(scopeOf(vault), vault, note, { key, op, args: args as PendingComment['args'], at: Date.now() });
         return { ok: false, offline: true, pending: true };
       }
       return { ok: false, offline: true };
@@ -78,20 +42,24 @@ export async function commentOp(vault: string, note: string, op: string, args: R
 }
 
 let flushing = false;
-/** Sends the Pendente comments, oldest first, each with its own key. */
-export async function flushPendingComments(): Promise<number> {
-  if (flushing) return 0;
+/** Sends the Pendente comments of one book's account, oldest first, each
+ *  with its own key. Only entries kept under the scope that holds the book
+ *  now: another account's (or a signed-out one's) are never sent. */
+export async function flushPendingComments(vault: string): Promise<number> {
+  const scope = scopeOf(vault);
+  if (flushing || scope == null) return 0;
   flushing = true;
   let sent = 0;
   try {
-    for (const p of readPending()) {
+    for (const p of pendingIn(scope, vault).sort((a, b) => a.at - b.at)) {
+      if (scopeOf(p.vault) !== scope) continue;
       try {
         const r = await ops(p.vault, [{ op: p.op, note: p.note, args: p.args }], { key: p.key });
-        if (r.results[0]?.ok || r.results[0]?.error) writePending(readPending().filter((x) => x.key !== p.key));
+        if (r.results[0]?.ok || r.results[0]?.error) dropPending(scope, p.vault, p.note, p.key);
         if (r.results[0]?.ok) sent++;
       } catch (e) {
         if (isNetworkError(e)) break;
-        writePending(readPending().filter((x) => x.key !== p.key));
+        dropPending(scope, p.vault, p.note, p.key);
       }
     }
   } finally {

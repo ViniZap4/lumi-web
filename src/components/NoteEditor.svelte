@@ -32,6 +32,7 @@
   import { remotePresence, publishPresenceMode, type PresenceAwareness } from '../lib/remote-presence.ts';
   import { localPeerMode } from '../lib/presence-shape.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
+  import { taskStatuses as taskStatuses_ } from '../lib/task-statuses.svelte.ts';
   import { suggestionsOn, suggestProviders, type EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
@@ -183,7 +184,7 @@
     return s.lineWrapping ? EditorView.lineWrapping : [];
   }
   function previewExt(s: EffectiveSettings): Extension {
-    return s.editMode === 'live' ? livePreview() : [];
+    return s.editMode === 'live' ? livePreview(taskStatuses_.heading(session.vaultID)) : [];
   }
   function tabExt(s: EffectiveSettings): Extension {
     return [EditorState.tabSize.of(s.tabSize), indentUnit.of(s.indentWithSpaces ? ' '.repeat(s.indentWidth) : '\t')];

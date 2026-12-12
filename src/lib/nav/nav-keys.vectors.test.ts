@@ -2,6 +2,7 @@
 // navigation rows. Skips without spec/.
 import { describe, expect, it } from 'vitest';
 import { NavKeymap, type KeyLike, type NavContext } from './nav-keys.ts';
+import { isNavVectorRow, isQuietNoteRow } from './vector-rows.ts';
 
 interface Case {
   id: string;
@@ -18,24 +19,16 @@ const a = import.meta.glob('/spec/vectors/keymap/keymap.cases.json', { eager: tr
 const b = import.meta.glob('../../../../spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });
 const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as { cases: Case[] } | undefined;
 
-const NAV_COMMAND = /^(nav\.|window\.|panel\.|project\.display$)/;
-const isNavRow = (c: Case): boolean => {
-  const cmd = c.expect.command ?? '';
-  if (NAV_COMMAND.test(cmd) || c.context === 'panel') return true;
-  // The hint rows that join this wave.
-  return cmd === 'hints.start' && c.context !== 'reading' && (c.change === 'parity' || (c.changes_for ?? []).includes('web'));
-};
 // Rows whose `changes_for` still lists the web (the typed-property keys of
-// SPEC-PROPRIEDADES §9, `change: PROPS`, project navigation,
-// SPEC-NAVEGACAO-PROJETOS, `change: PNAV`, and the quiet note,
-// SPEC-QUADRO-VIVO §10.5, `change: NOTA`) are not this resolver's yet.
-const pendingHere = (c: Case): boolean =>
-  (c.changes_for ?? []).includes('web') && ((c.context === 'panel' && c.change === 'PROPS') || c.change === 'PNAV' || c.change === 'NOTA');
-const cases = (doc?.cases ?? []).filter((c) => isNavRow(c) && !pendingHere(c) && (!c.clients || c.clients.includes('web')));
+// SPEC-PROPRIEDADES §9, `change: PROPS`, and project navigation,
+// SPEC-NAVEGACAO-PROJETOS, `change: PNAV`) are not this resolver's yet.
+// The quiet note (`change: NOTA`, SPEC-KEYMAP §4.12) is gated here.
+const pendingHere = (c: Case): boolean => (c.changes_for ?? []).includes('web') && ((c.context === 'panel' && c.change === 'PROPS') || c.change === 'PNAV');
+const cases = (doc?.cases ?? []).filter((c) => isNavVectorRow(c) && !pendingHere(c) && (!c.clients || c.clients.includes('web')));
 
 function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
-  const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Space>': ' ', '<Tab>': 'Tab', '<A-Left>': 'ArrowLeft', '<A-Right>': 'ArrowRight' };
+  const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Space>': ' ', '<Tab>': 'Tab', '<BS>': 'Backspace', '<A-Left>': 'ArrowLeft', '<A-Right>': 'ArrowRight' };
   if (k === '<A-Left>' || k === '<A-Right>') return { ...base, key: named[k], altKey: true };
   if (k === '<D-CR>') return { ...base, key: 'Enter', metaKey: true };
   if (k === '<C-CR>') return { ...base, key: 'Enter', ctrlKey: true };
@@ -51,6 +44,8 @@ function toKey(k: string): KeyLike {
 
 describe.skipIf(!doc)('keymap vectors: navigation (web)', () => {
   it('has cases to run', () => expect(cases.length).toBeGreaterThan(100));
+  // The quiet note's cases (NOTA until 2026-12-12, gated since; §8.1): all run here.
+  it('runs the quiet-note cases the web takes', () => expect(cases.filter((c) => isQuietNoteRow(c) || (c.context === 'panel' && c.expect.command === 'comment.sheet.toggle')).length).toBe(31));
   for (const c of cases) {
     it(`${c.id}: ${c.keys.join(' ')} ${JSON.stringify(c.state ?? {})}`, () => {
       const km = new NavKeymap();

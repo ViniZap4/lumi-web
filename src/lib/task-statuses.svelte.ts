@@ -15,10 +15,23 @@ class TaskStatusRegistry {
   byVault = $state.raw<Record<string, TaskStatus[] | null>>({});
   /** vault → the registry is custom. */
   custom = $state.raw<Record<string, boolean>>({});
+  /** vault → the book's timezone and `comments.heading` (the same
+   *  settings answer; SPEC-DATES, SPEC-QUADRO-VIVO §10.1). */
+  prefs = $state.raw<Record<string, { tz: string; heading: string }>>({});
   /** Bumped when the active registry changes (views re-render). */
   rev = $state(0);
   private active: string | null = null;
   private loading = new Map<string, Promise<void>>();
+
+  /** The book's IANA zone ('' until it loads: callers use the default). */
+  zone(vaultID: string | null | undefined): string {
+    return (vaultID && this.prefs[vaultID]?.tz) || '';
+  }
+
+  /** The book's comments heading ('' = the default). */
+  heading(vaultID: string | null | undefined): string {
+    return (vaultID && this.prefs[vaultID]?.heading) || '';
+  }
 
   /** The registry of a vault (the defaults until it loads). */
   list(vaultID: string | null | undefined): readonly TaskStatus[] {
@@ -66,6 +79,7 @@ class TaskStatusRegistry {
     const p = getBookSettings(client, vaultID)
       .then((v) => {
         this.store(vaultID, v?.task_statuses ?? null, v?.task_statuses_custom);
+        this.prefs = { ...this.prefs, [vaultID]: { tz: v?.timezone ?? '', heading: v?.comments?.heading ?? '' } };
         // The same answer steers kind styles (SPEC-CORES-TIPOS §3: folders, issue types, folder styles).
         kinds.configure(vaultID, v as KindSettingsWire);
       }, () => this.store(vaultID, null, false))

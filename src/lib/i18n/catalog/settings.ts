@@ -193,6 +193,12 @@ export const messages = {
       /** html */
       desc: 'Uma faixa de uma linha acima da barra de status com as teclas do que você está fazendo agora (explorador, leitura, vim normal/inserção/visual), e as continuações depois de <kbd>g</kbd>, <kbd>z</kbd> ou do leader.',
     },
+    noteProps: {
+      title: 'Propriedades da nota',
+      desc: 'Abertas, as propriedades de uma nota ficam no lugar da linha (Linha) ou numa coluna à direita quando a nota inteira é larga (Lateral).',
+      line: 'Linha',
+      lateral: 'Lateral',
+    },
     divider: {
       title: 'Divisor',
       /** html */

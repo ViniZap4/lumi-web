@@ -4,6 +4,7 @@
   // preview until the server's SyncStep2 arrives.
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { notes } from '../../lib/notes.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
@@ -14,6 +15,8 @@
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
   import MarkdownView from '../../components/MarkdownView.svelte';
+  import ConversationLine from '../../components/note/ConversationLine.svelte';
+  import NoteMetaProps from '../../components/note/NoteMetaPropsLazy.svelte';
   import SourceSplit from '../../components/SourceSplit.svelte';
   import ZoomBadge from './ZoomBadge.svelte';
   import ZoomButton from './ZoomButton.svelte';
@@ -25,6 +28,7 @@
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const { session, NoteEditor }: { session: EditorSession; NoteEditor: NoteEditorComp } = $props();
+  const me = $derived(books.usernameFor(session.vaultID));
 
   const ws = useWorkspace();
   const { panes: pn, edit: ed, cmd } = ws;
@@ -147,6 +151,11 @@
       </article>
     </div>
   {:else}
+    {#if notes.content && notes.content.kind !== 'canvas' && editorSettings.value.editMode === 'live'}
+      {#key session.noteID}
+        <div class="ef-props"><NoteMetaProps vaultID={session.vaultID} noteID={session.noteID} frontmatter={notes.content.frontmatter} readOnly={session.readOnly} notePaths={notes.list.map((n) => n.path)} onchanged={() => notes.content && void notes.refreshContent(notes.content.id)} /></div>
+      {/key}
+    {/if}
     <SourceSplit
       bind:this={ed.splitRef}
       enabled={ed.splitOn}
@@ -187,9 +196,15 @@
       />
     </SourceSplit>
   {/if}
+  {#if notes.content && notes.content.kind !== 'canvas'}
+    {#key session.noteID}
+      <ConversationLine vaultID={session.vaultID} noteID={session.noteID} body={notes.content.body ?? ''} ytext={session.ytext} {me} readOnly={session.readOnly} onlink={ws.onMdLink} />
+    {/key}
+  {/if}
 </div>
 
 <style>
+  .ef-props { flex: none; width: 100%; max-width: calc(var(--md-measure) + 2px); margin: 0 auto; padding: 6px var(--sp-4, 16px) 0; box-sizing: border-box; }
   .editor-frame {
     position: relative;
     display: flex;

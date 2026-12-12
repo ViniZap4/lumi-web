@@ -41,6 +41,10 @@
   import type { LinkAt, OpenWhere } from '../lib/link-open.ts';
   import type { NoteContent } from '../lib/types.ts';
   import MarkdownView from './MarkdownView.svelte';
+  import ConversationLine from './note/ConversationLine.svelte';
+  import NoteMetaProps from './note/NoteMetaPropsLazy.svelte';
+  import { hideCommentSection } from '../lib/comment-section.ts';
+  import { mapTaskIndex } from '../lib/panel-body.ts';
   import NoteViewHost from './NoteViewHost.svelte';
   import NoteIcon from './NoteIcon.svelte';
   import { noteIconKind } from '../lib/note-icons.ts';
@@ -152,7 +156,11 @@
   });
   const body = $derived((live && !editing && live.noteID === content?.id ? live.text : null) ?? content?.body ?? '');
   const docCache = createDocRenderCache();
-  const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(body, paneStatuses ? { cache: docCache, taskStatuses: paneStatuses() } : { cache: docCache }) : []);
+  // The comments section shows as the conversation line (SPEC-QUADRO-VIVO §10.5).
+  const shown = $derived(hideCommentSection(body, taskStatuses.heading(p.vaultID)));
+  const fileTask = (i: number): number => (shown === body ? i : mapTaskIndex(shown, body, i));
+  const me = $derived(books.usernameFor(p.vaultID));
+  const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(shown, paneStatuses ? { cache: docCache, taskStatuses: paneStatuses() } : { cache: docCache }) : []);
   const titleInBody = $derived(!!content && startsWithTitle(body, title));
   const match = $derived({ path, kind: content?.kind ?? meta?.kind ?? null, frontmatter: content?.frontmatter ?? null, body });
   const views = $derived(viewsFor(match));
@@ -502,6 +510,7 @@
       />
     </div>
   {:else if editing && session && NoteEditor && session.editable && !(session.emptyAtSync && body !== '')}
+    {#if content && editorSettings.value.editMode === 'live'}<div class="pane-props">{@render noteMeta()}</div>{/if}
     <div class="pane-editor">
       <NoteEditor
         bind:this={editorRef}
@@ -539,12 +548,24 @@
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
-          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(i, c)} ontaskrecurrence={editing || books.isReadOnly(p.vaultID) ? undefined : recurTask} source={body} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          {@render noteMeta()}
+          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(fileTask(i), c)} ontaskrecurrence={editing || books.isReadOnly(p.vaultID) ? undefined : (i, box) => recurTask(fileTask(i), box)} source={shown} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>
   {/if}
+  {#if view === MARKDOWN_VIEW && content && !isCanvas}
+    {#key p.leaf.note}
+      <ConversationLine vaultID={p.vaultID} noteID={p.leaf.note} {body} ytext={editing ? (session?.ytext ?? null) : null} {me} readOnly={books.isReadOnly(p.vaultID)} scroller={editing ? null : scroller} onlink={(href, e) => p.onlink(href, e, path)} onchanged={() => void load(p.vaultID, p.leaf.note)} />
+    {/key}
+  {/if}
 </section>
+
+{#snippet noteMeta()}
+  {#key p.leaf.note}
+    <NoteMetaProps vaultID={p.vaultID} noteID={p.leaf.note} frontmatter={content?.frontmatter} readOnly={books.isReadOnly(p.vaultID)} notePaths={bookNotes().map((n) => n.path)} onchanged={() => void load(p.vaultID, p.leaf.note)} />
+  {/key}
+{/snippet}
 
 <style>
   .book-chip {
@@ -606,6 +627,7 @@
   .pane-zoom { color: var(--ink-3); }
   .pane-zoom:hover { color: var(--color-text); }
   /* The editing pane's mode edge (same as the primary pane's). */
+  .pane-props { padding: 6px 16px 0; flex: none; }
   .pane-editor { position: relative; }
   .note-pane.active .pane-editor::after {
     content: '';

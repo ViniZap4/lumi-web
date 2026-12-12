@@ -2,6 +2,7 @@
 // of the book shell. One `runAction` table serves the keymap, the
 // legend, the palette, the context menu and the explorer's app keys.
 
+import { convCommand } from '../../lib/conv-event.ts';
 import { untrack } from 'svelte';
 import { viewLegend } from '../../lib/view-legend.svelte.ts';
 import { setCmdlineOpener, setCommandRunner } from '../../lib/cmdline.ts';
@@ -547,6 +548,9 @@ export class CommandController {
         return;
       case 'zen':
         zen.toggle();
+        return;
+      case 'comment':
+        convCommand({ compose: true });
         return;
       case 'follow': {
         const l = ws.readerLinkTarget();

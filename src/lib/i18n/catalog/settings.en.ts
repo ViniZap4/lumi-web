@@ -175,6 +175,12 @@ export default {
       title: 'Command legend',
       desc: 'A one-line strip above the status bar with the keys for what you are doing now (explorer, reader, vim normal/insert/visual), and completions after <kbd>g</kbd>, <kbd>z</kbd> or the leader.',
     },
+    noteProps: {
+      title: 'Note properties',
+      desc: 'Open, a note’s properties take the place of its line (Line) or a column on the right when the whole note is wide (Lateral).',
+      line: 'Line',
+      lateral: 'Lateral',
+    },
     divider: {
       title: 'Divider',
       desc: 'How a <code>---</code> rule draws in notes. Line: a calm hairline. Gradient: a fading colour line in the theme’s accents.',

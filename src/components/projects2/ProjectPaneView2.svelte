@@ -71,10 +71,7 @@
     return tab === 'backlog' ? LENS_QUERY.backlog : tab === 'sprint' ? LENS_QUERY.cycle : '';
   }
 
-  const me = untrack(() => {
-    const b = books.bookForVault(p.vaultID);
-    return (b && books.accounts.get(books.accountKeyOf(b))?.username) || '';
-  });
+  const me = untrack(() => books.usernameFor(p.vaultID));
   const store = new ProjectsStore2(untrack(() => p.vaultID), untrack(() => p.notePath), me);
   const km = new Projects2Keymap();
 

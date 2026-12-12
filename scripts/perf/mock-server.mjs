@@ -454,6 +454,8 @@ if (process.env.MOCK_QV) {
   // an issue with a link, tasks, a parent embed, a trail with a return and a
   // timeline of threads; a note board whose card is only an embed (LUMI-235).
   if (process.env.MOCK_QV2) {
+    // A plain note with a comments section (the quiet note, §10.5).
+    addNote('qv-ata', 'Notas/Ata da revisão.md', ['# Ata da revisão', '', 'Revisamos o painel e o quadro. Ficou combinado:', '', '- [x] Linha de propriedades fechada por padrão', '- [ ] Conversas no rodapé da nota', '', '## Comentários', '', '> [!comment] @ana · 2026-12-09 18:40 ^c1', '> Fechamos a ordem das propriedades?', '', '> [!comment] @vinizap · 2026-12-10 09:05 · re ^c1 ^c2', '> Sim: status, prioridade, responsável, data.', '', '> [!comment] @bruno · 2026-12-10 11:30 ^c3', '> Falta o print do tema claro.', ''].join('\n'), 'markdown', { title: 'Ata da revisão', tags: ['revisão', 'design'], fonte: 'reunião semanal' });
     addNote('qv-lumi-137', 'Notas/LUMI-137 Explorador do Mac.md', '# LUMI-137 Explorador do Mac\n\nA coluna do meio fica vazia ao navegar entre pastas várias vezes; os filhos aparecem deslocados.\n\n- [ ] reproduzir\n', 'markdown', { title: 'LUMI-137 Explorador do Mac' });
     issue('LUMI-222', 'Teste do painel da issue', 'feature', 'doing', [
       'Quadro: projeto [Meus testes](<../Projetos/Meus testes.md>)', '', '## O que conferir', '', '- [ ] Navegar pelo explorador entre pastas', '- [x] As pastas de projeto ficam escondidas', '',

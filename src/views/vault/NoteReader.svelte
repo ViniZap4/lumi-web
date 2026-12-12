@@ -32,6 +32,10 @@
   import type { ReaderLive } from '../../lib/reader-live.svelte.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
+  import { hideCommentSection } from '../../lib/comment-section.ts';
+  import { mapTaskIndex } from '../../lib/panel-body.ts';
+  import ConversationLine from '../../components/note/ConversationLine.svelte';
+  import NoteMetaProps from '../../components/note/NoteMetaPropsLazy.svelte';
 
   const ws = useWorkspace();
   const { panes: pn, edit: ed, explorer: ex } = ws;
@@ -57,8 +61,14 @@
   const readerBody = $derived(
     (live && live.noteID === notes.content?.id ? live.text : null) ?? notes.content?.body ?? '',
   );
-  const previewBlocks = $derived(notes.content && taskStatuses.rev >= 0 ? renderBlocks(readerBody, { cache: docCache }) : []);
-  const readingWords = $derived(notes.content ? countWords(readerBody) : 0);
+  // The comments section shows as the conversation line, not in the page
+  // (SPEC-QUADRO-VIVO §10.5); blanked to spaces, so offsets still map.
+  const shownBody = $derived(hideCommentSection(readerBody, taskStatuses.heading(vaults.selectedID)));
+  /** A task index of the page in the file (the hidden section's tasks are gone). */
+  const fileTask = (i: number): number => (shownBody === readerBody ? i : mapTaskIndex(shownBody, readerBody, i));
+  const previewBlocks = $derived(notes.content && taskStatuses.rev >= 0 ? renderBlocks(shownBody, { cache: docCache }) : []);
+  const me = $derived(books.usernameFor(vaults.selectedID));
+  const readingWords = $derived(notes.content ? countWords(shownBody) : 0);
   const readingMinutes = $derived(readingTime(readingWords));
   /** The body opens with `# <title>`: don't print the title twice. */
   const titleInBody = $derived(!!notes.content && startsWithTitle(readerBody, notes.selected?.title ?? ''));
@@ -220,8 +230,19 @@
     </div>
   </header>
   {#if !titleInBody}<h1 class="rendered-title" data-vt-target="note-title">{notes.selected?.title}</h1>{/if}
+  {#if notes.content && !isCanvas && vaults.selectedID}
+    {#key notes.content.id}
+      <NoteMetaProps vaultID={vaults.selectedID} noteID={notes.content.id} frontmatter={notes.content.frontmatter} readOnly={ws.readOnlyBook} notePaths={notes.list.map((n) => n.path)} onchanged={() => notes.content && void notes.refreshContent(notes.content.id)} />
+    {/key}
+  {/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(i, c)} ontaskrecurrence={ws.readOnlyBook ? undefined : recurFromReader} source={readerBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(fileTask(i), c)} ontaskrecurrence={ws.readOnlyBook ? undefined : (i, box) => recurFromReader(fileTask(i), box)} source={shownBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <div class="rd-gap" aria-hidden="true"></div>
+  {#if notes.content && !isCanvas && vaults.selectedID}
+    {#key notes.content.id}
+      <ConversationLine vaultID={vaults.selectedID} noteID={notes.content.id} body={readerBody} {me} readOnly={ws.readOnlyBook} sticky onlink={ws.onMdLink} onchanged={() => notes.content && void notes.refreshContent(notes.content.id)} />
+    {/key}
+  {/if}
 </article>
 
 <style>
@@ -230,8 +251,13 @@
   .rendered {
     max-width: calc(var(--md-measure) + 2px);
     margin: 0 auto;
-    padding-bottom: 20vh;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    --qc-pad: 0px;
   }
+  /* The text ends 20vh above the line; a short note pushes it down. */
+  .rd-gap { flex: 1 0 20vh; }
   .reading-head {
     --zoom-badge-gap: var(--sp-2);
     position: sticky;

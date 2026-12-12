@@ -14,6 +14,7 @@
   import { diffRange } from '../lib/text-diff.ts';
   import { renderMarkdown } from '../lib/markdown.ts';
   import { bodyEditEnd } from '../lib/panel-body.ts';
+  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
   import { panel } from '../lib/panel.svelte.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import { motionAllowed } from '../lib/motion.ts';
@@ -42,7 +43,7 @@
   /** The editable span of the live text: [from, to). */
   function span(text: string): { from: number; to: number } {
     const from = bodyStart(text);
-    return { from, to: from + bodyEditEnd(text.slice(from)) };
+    return { from, to: from + bodyEditEnd(text.slice(from), taskStatuses.heading(vaultID)) };
   }
   const html = $derived(renderMarkdown((latest ?? body).replace(/^\s*#\s[^\n]*\n+/, '')));
 

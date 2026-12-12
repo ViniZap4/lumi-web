@@ -1,41 +1,21 @@
 // The floating panel's body helpers (SPEC-QUADRO-VIVO §11, LUMI-271/272):
 // "the panel IS the note". The body renders interactive (task toggles,
 // status picker, due chips) without its title line and without the
-// comment callouts (the panel shows those at the end, GitHub-style).
+// comments section (the conversation line shows it, §10.5).
 // Blanking keeps the line numbers, so a rendered task maps back to the
 // full text by its line. Pure; no DOM, no Svelte.
 
 import { taskMarkerInfo } from './markdown.ts';
-import { parseComments } from './ops/comments.ts';
+import { commentSectionLines, hideCommentSection } from './comment-section.ts';
 
-/** Fold accents and case (heading names). */
-function fold(s: string): string {
-  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-}
-
-/** The body the panel renders: the leading `# title` line and the comment
- *  callouts (1-based inclusive line ranges) blanked, and a comments heading
- *  left empty by that blanked too. Same line count as `body`. */
-export function panelBodySource(body: string, comments: readonly { line: number; end_line: number }[], heading = 'Comentários'): string {
-  const lines = body.split('\n');
+/** The body the panel renders: the leading `# title` line and the
+ *  comments section (comment-section.ts, the book's `heading`) blanked;
+ *  a comment callout outside the section renders in place. Same lines
+ *  and offsets as `body`. */
+export function panelBodySource(body: string, heading = ''): string {
+  const lines = hideCommentSection(body, heading).split('\n');
   const first = lines.findIndex((l) => l.trim() !== '');
-  if (first >= 0 && /^#\s/.test(lines[first].trimStart())) lines[first] = '';
-  for (const c of comments) for (let i = c.line - 1; i < c.end_line && i < lines.length; i++) if (i >= 0) lines[i] = '';
-  const want = new Set(['comentarios', 'comments', fold(heading)]);
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]);
-    if (!m || !want.has(fold(m[2]))) continue;
-    let empty = true;
-    for (let j = i + 1; j < lines.length; j++) {
-      const h = /^(#{1,6})\s/.exec(lines[j]);
-      if (h && h[1].length <= m[1].length) break;
-      if (lines[j].trim() !== '') {
-        empty = false;
-        break;
-      }
-    }
-    if (empty) lines[i] = '';
-  }
+  if (first >= 0 && /^#\s/.test(lines[first].trimStart())) lines[first] = lines[first].replace(/[^\r]/g, ' ');
   return lines.join('\n');
 }
 
@@ -141,26 +121,16 @@ export function resolveLinkOnly<N extends { path: string; title?: string | null 
   return notes.find((n) => norm(n.path) === want) ?? notes.find((n) => (n.title ?? '').trim().toLowerCase() === want) ?? notes.find((n) => base(norm(n.path)) === want) ?? null;
 }
 
-/** Where the panel's in-place editor stops (SPEC-QUADRO-VIVO §11): the
- *  body edits without its trailing comment callouts and their heading.
- *  The offset just after the last prose line before them; `body.length`
- *  when the comments are not the tail of the note (then nothing is cut). */
-export function bodyEditEnd(body: string, heading = 'Comentários'): number {
-  const cs = parseComments(body).comments;
-  if (!cs.length) return body.length;
+/** Where the panel's in-place editor stops (SPEC-QUADRO-VIVO §11): before
+ *  the comments section when it is the tail of the note (it is written
+ *  through `comment.*` only). The offset just after the last prose line
+ *  before it; `body.length` when there is none or prose follows it. */
+export function bodyEditEnd(body: string, heading = ''): number {
+  const s = commentSectionLines(body, heading);
   const lines = body.split('\n');
-  const inComment = new Set<number>();
-  for (const c of cs) for (let i = c.line - 1; i < c.end_line; i++) inComment.add(i);
-  const first = Math.min(...cs.map((c) => c.line)) - 1;
-  for (let i = first; i < lines.length; i++) if (lines[i].trim() !== '' && !inComment.has(i)) return body.length;
-  const want = new Set(['comentarios', 'comments', fold(heading)]);
-  let i = first - 1;
+  if (!s || lines.slice(s.end).some((l) => l.trim() !== '')) return body.length;
+  let i = s.start - 1;
   while (i >= 0 && lines[i].trim() === '') i--;
-  const h = i >= 0 ? /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]) : null;
-  if (h && want.has(fold(h[2]))) {
-    i--;
-    while (i >= 0 && lines[i].trim() === '') i--;
-  }
   let off = 0;
   for (let k = 0; k <= i; k++) off += lines[k].length + 1;
   return Math.max(0, off - 1);

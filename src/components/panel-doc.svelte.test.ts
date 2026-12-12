@@ -11,6 +11,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import KanbanCardDetail from './kanban/KanbanCardDetail.svelte';
 import { cardView } from '../lib/kanban/card-view.ts';
+import { noteProps } from '../lib/props/placement.svelte.ts';
 
 const EP = Element.prototype as any;
 EP.getAnimations ??= () => [];
@@ -75,6 +76,24 @@ function key(el: HTMLElement, k: string, o: KeyboardEventInit = {}) {
 }
 
 describe('panel document: card shape', () => {
+  it('the card keeps its own grid state; +N opens it; Esc closes the card in one press', async () => {
+    noteProps.setOpen('panel', false);
+    noteProps.setOpen('card', false);
+    let closed = 0;
+    const { root } = await open({ onclose: () => closed++ });
+    const more = root.querySelector<HTMLElement>('[data-testid="card-props-more"]')!;
+    expect(more.textContent).toBe('+2 propriedades');
+    more.click();
+    await settle();
+    expect(noteProps.isOpen('card')).toBe(true);
+    expect(noteProps.isOpen('panel')).toBe(false);
+    expect(root.querySelector('[data-testid="card-props-more"]')).toBeNull();
+    root.focus();
+    key(root, 'Escape');
+    expect(closed).toBe(1);
+    noteProps.setOpen('card', false);
+  });
+
   it('renders one interactive task list, the due as a chip and the progress line', async () => {
     const { root } = await open();
     expect(root.querySelectorAll('.pd-body input[data-task]')).toHaveLength(2);
@@ -85,8 +104,10 @@ describe('panel document: card shape', () => {
 
   it('j walks rows in order; x changes the body task under the cursor (one card edit); Space stays the leader', async () => {
     const { root, edits } = await open();
-    key(root, 'j'); // the properties' +N
-    expect(root.querySelector('.pd-cur')?.getAttribute('data-testid')).toBe('panel-props-more');
+    key(root, 'j'); // the card's properties are fields; the closed grid's `+N` is its one row
+    expect(root.querySelector('.pd-cur')?.getAttribute('data-testid')).toBe('card-props-more');
+    key(root, 'j'); // then the first task
+    expect(root.querySelector('.pd-cur')?.textContent).toContain('Roteiro');
     key(root, 'K');
     key(root, 'J'); // first row after the properties: the first task
     await settle();

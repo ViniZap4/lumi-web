@@ -59,6 +59,8 @@ export type ShellAction =
   | { kind: 'follow' }
   /** `<leader>z` (and `:zen`): toggle Modo zen. */
   | { kind: 'zen' }
+  /** `C` in the reader: the note's conversation composer (SPEC-KEYMAP §4.12). */
+  | { kind: 'comment' }
   /** First key of a chord (`g`, `z`) or a count digit: consumed. */
   | { kind: 'pending' };
 
@@ -73,7 +75,7 @@ export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKe
 export const CHORD_TIMEOUT_MS = 800;
 export const MAX_COUNT = 9999;
 /** Printable keys the shell binds on their own (never a shell leader). */
-const SHELL_BOUND = new Set(Array.from('0123456789gzjkGhlHL~: ?,[]ieRF-/nNardyp.fqubK'));
+const SHELL_BOUND = new Set(Array.from('0123456789gzjkGhlHL~: ?,[]ieRF-/nNardyp.fqubKC'));
 
 export class ShellKeymap {
   private prefix: 'g' | 'z' | 'leader' | null = null;
@@ -255,6 +257,7 @@ export class ShellKeymap {
       case 'b': return { kind: 'page', dir: -1 };
       case 'y': return { kind: 'yank' };
       case 'K': return { kind: 'hover' };
+      case 'C': return { kind: 'comment' };
       default: return null;
     }
   }

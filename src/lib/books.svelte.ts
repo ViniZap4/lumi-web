@@ -156,6 +156,12 @@ export class BooksStore {
     return this.list.find((b) => b.vault_id === vaultID) ?? null;
   }
 
+  /** The username of the account a book is bound to ('' when none). */
+  usernameFor(vaultID: string | null | undefined): string {
+    const b = vaultID ? this.bookForVault(vaultID) : null;
+    return (b && this.accounts.get(this.accountKeyOf(b))?.username) || '';
+  }
+
   /** Account key of the active book, else the first usable account. */
   activeAccountKey(): string | null {
     const b = this.active;

@@ -33,6 +33,8 @@ export interface BookSettings {
   /** SPEC-TEMPLATES §3 (lumi-ops 1.4.0; absent on older servers). */
   templates?: { folder: string };
   rules?: FolderRuleSetting[];
+  /** SPEC-QUADRO-VIVO §10.1 `comments.heading` (absent: the default). */
+  comments?: { heading?: string };
   /** SPEC-CORES-TIPOS §7.1 `explorer.folders` (absent on older servers). */
   explorer?: { folders?: FolderStyleEntry[] | null };
 }

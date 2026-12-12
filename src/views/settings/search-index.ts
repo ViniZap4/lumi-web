@@ -32,6 +32,7 @@ export const SETTINGS_INDEX: Record<string, [SettingsSection, string]> = {
   legend: ['appearance', 'legenda de comandos command legend bottom bar barra hints dicas which-key keys teclas'],
   kindTones: ['appearance', 'cores por tipo colours colors by kind ícones icones icons issues pastas folders tipo type tom tone'],
   linkKindIcons: ['appearance', 'ícones nos links internos icons internal links tipo kind destino target wikilink'],
+  noteProps: ['appearance', 'propriedades da nota note properties linha line lateral rail coluna column grade grid issue frontmatter'],
   divider: ['appearance', 'divisor divider horizontal rule régua regua hr line linha gradient gradiente personalização personalizacao de tema theme ornament'],
   motion: ['appearance', 'movimento motion reduce reduzir reduzido animation animação animacao transitions transições accessibility acessibilidade vestibular'],
   keymap: ['keys', 'teclas keymap mapa atalhos shortcuts keys reference referência referencia yazi help ajuda'],

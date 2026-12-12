@@ -13,6 +13,8 @@
 //     when it had unsent edits, and is dropped either way, so a later
 //     note with the same id never merges into the dead lineage.
 
+// Comment drafts, read markers and Pendente (SPEC-QUADRO-VIVO §10.5): a lazy chunk, off the shell.
+const convLocal = () => import('./conv-local.ts');
 import {
   offlineStore as defaultStore,
   scopeKey,
@@ -235,6 +237,7 @@ export class OfflineCoordinator {
     for (const c of await this.store.listConflicts(scope)) {
       out.push({ vaultID: c.vaultID, noteID: c.noteID, title: c.title, text: c.text });
     }
+    out.push(...(await convLocal()).convDrafts(scope));
     return out;
   }
 
@@ -242,17 +245,23 @@ export class OfflineCoordinator {
    *  server-initiated end (session.ended) the unsent text is kept in
    *  memory for export; for a sign-out the caller already offered it. */
   async wipeAccount(a: AccountLike, reason: Rescue['reason']): Promise<RescuedText[]> {
-    const items = await this.store.wipeScope(this.scopeOfAccount(a));
+    const conv = await convLocal();
+    const drafts = conv.convDrafts(this.scopeOfAccount(a));
+    const items = [...(await this.store.wipeScope(this.scopeOfAccount(a))), ...drafts];
     await (await readingPositions()).wipeScope(this.scopeOfAccount(a)); // reading positions go with the replicas (SPEC-LEITURA §5)
     await (await issueIndexStore()).wipeScope(this.scopeOfAccount(a));
+    conv.wipeConvScope(this.scopeOfAccount(a)); // comment drafts, read markers and Pendente (SPEC-QUADRO-VIVO §10.5)
     if (items.length && reason !== 'signed_out') this.pushRescue(reason, items);
     return items;
   }
 
   async wipeVault(a: AccountLike, vaultID: string): Promise<RescuedText[]> {
-    const items = await this.store.wipeVault(this.scopeOfAccount(a), vaultID);
+    const conv = await convLocal();
+    const drafts = conv.convDrafts(this.scopeOfAccount(a), vaultID);
+    const items = [...(await this.store.wipeVault(this.scopeOfAccount(a), vaultID)), ...drafts];
     await (await readingPositions()).wipeVault(this.scopeOfAccount(a), vaultID);
     await (await issueIndexStore()).wipeVault(this.scopeOfAccount(a), vaultID);
+    conv.wipeConvVault(this.scopeOfAccount(a), vaultID);
     if (items.length) this.pushRescue('revoked', items);
     return items;
   }
@@ -269,6 +278,7 @@ export class OfflineCoordinator {
       await this.store.sweepOrphans(known);
       await (await readingPositions()).sweepOrphans(known);
       await (await issueIndexStore()).sweepOrphans(known);
+      (await convLocal()).sweepConvLocal(known);
       await this.refreshAllDirty();
     } catch (e) {
       console.warn('offline: sweep failed', e);

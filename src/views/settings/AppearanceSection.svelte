@@ -7,6 +7,7 @@
   import { themes, themeOrder } from '../../lib/themes.ts';
   import type { ThemeMode } from '../../lib/types.ts';
   import { checked, type ShowRow } from './form.ts';
+  import { noteProps, type PropsPlace } from '../../lib/props/placement.svelte.ts';
   import t from '../../lib/i18n/catalog/settings.ts';
 
   const { show }: { show: ShowRow } = $props();
@@ -63,6 +64,16 @@
       <div class="row-text"><span class="row-title">{t.appearance.linkKindIcons.title}</span><span class="row-desc">{t.appearance.linkKindIcons.desc}</span></div>
       <input type="checkbox" class="ui-switch" checked={s.linkKindIcons} onchange={(e) => editorSettings.update({ linkKindIcons: checked(e) })} data-testid="link-kind-icons-toggle" />
     </label>
+  {/if}
+  {#if show('noteProps')}
+    <div class="row">
+      <div class="row-text"><span class="row-title">{t.appearance.noteProps.title}</span><span class="row-desc">{t.appearance.noteProps.desc}</span></div>
+      <div class="ui-seg" data-testid="note-props-place">
+        {#each [['line', t.appearance.noteProps.line], ['lateral', t.appearance.noteProps.lateral]] as [v, label] (v)}
+          <button type="button" aria-pressed={noteProps.place === v} onclick={() => noteProps.setPlace(v as PropsPlace)}>{label}</button>
+        {/each}
+      </div>
+    </div>
   {/if}
   {#if show('divider')}
     <div class="row">

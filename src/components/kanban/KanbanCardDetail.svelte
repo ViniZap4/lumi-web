@@ -22,6 +22,7 @@
   import type { NoteSummary } from '../../lib/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import MarkdownView from '../MarkdownView.svelte';
+  import { noteProps } from '../../lib/props/placement.svelte.ts';
   import PanelDoc, { type PanelRow, type PanelRowKind } from '../panel/PanelDoc.svelte';
   import PanelHead from '../panel/PanelHead.svelte';
   import tk from '../../lib/i18n/catalog/kanban.ts';
@@ -107,7 +108,7 @@
 
   // ---- focus on open -------------------------------------------------------
   let dueEl = $state<HTMLInputElement | null>(null);
-  let doc = $state<{ focus(): void } | null>(null);
+  let doc = $state<{ focus(): void; toggleProps(): void } | null>(null);
   let root = $state<HTMLElement | null>(null);
   $effect(() => {
     void tick().then(() => {
@@ -128,16 +129,13 @@
       } else root?.focus();
     });
   });
-  /** Open the properties disclosure (focus on a field). */
+  /** Open the properties grid (focus on a field). */
   function propsOpen(): void {
-    const b = root?.querySelector<HTMLButtonElement>('.pd-more[aria-expanded="false"]');
-    b?.click();
+    noteProps.setOpen('card', true);
   }
 
   // ---- metadata (the properties: a lazy chunk, loaded with the panel) -----------
   const meta = $derived(view.meta);
-  /** Empty optional properties fold behind `+N` (§11). */
-  const emptyProps = $derived([view.dates.remind, meta.est != null ? 1 : null].filter((x) => !x).length);
   let Props = $state<Component<any> | null>(null);
   void import('./CardProps.svelte').then((m) => (Props = m.default as Component<any>));
 
@@ -264,7 +262,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="kbd" class:moving={motionAllowed() && !embedded} class:embedded style={!embedded && panelW ? `width: min(${panelW}px, 100%)` : undefined} onkeydown={shield} data-testid="kanban-card-sheet">
-  <PanelDoc bind:this={doc} bind:root testid="kanban-card-detail" hidden={emptyProps} role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled}>
+  <PanelDoc bind:this={doc} bind:root propsContext="card" escClosesProps={false} testid="kanban-card-detail" role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled}>
     {#snippet head()}
       <PanelHead kicker={tq.panel.kickerCard} done={counts.done} doing={counts.doing} todo={counts.todo} late={counts.late}>
         {#snippet icon()}
@@ -303,8 +301,8 @@
       </PanelHead>
     {/snippet}
 
-    {#snippet props(all: boolean)}
-      {#if Props}<Props {view} {editable} {today} {onmeta} {fmtDate} {all} bind:dueEl onback={() => doc?.focus()} />{/if}
+    {#snippet props(all: boolean, _rail: boolean)}
+      {#if Props}<Props {view} {editable} {today} {onmeta} {fmtDate} {all} bind:dueEl onback={() => doc?.focus()} onmore={() => doc?.toggleProps()} />{/if}
     {/snippet}
 
     {#snippet main()}

@@ -14,10 +14,10 @@
   // The floating panel's one document (SPEC-QUADRO-VIVO §11, LUMI-271/272),
   // shared by both issue shapes so they look and key the same: a note issue
   // ("the panel IS the note") and an issue / card without its own note.
-  // Top to bottom: compact header, properties (collapsible, remembered per
-  // device), the body (rendered, directly interactive), what comes after
-  // (flow strip, supporting notes) and the tail (comments + composer, or
-  // the card's actions). One scroll. `j`/`k` walk ONE list of rows in
+  // Top to bottom: compact header, the properties line (or its grid,
+  // SPEC-QUADRO-VIVO §11.1), the body (rendered, directly interactive), what
+  // comes after (supporting notes) and the tail (the card's actions). One
+  // scroll, with the conversation line pinned below it (§10.5). `j`/`k` walk ONE list of rows in
   // document order (`[data-prow]` plus the body's task markers); the row's
   // kind scopes `x`/Space, `X`, `r`, `Enter` (E18). The keyboard stays on
   // this element: the cursor is a highlight, never a DOM focus move.
@@ -27,22 +27,25 @@
   import { dueLabel } from '../../lib/kanban/card-view.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import { panel } from '../../lib/panel.svelte.ts';
-  import { issueProps, propsContext, propsLayout } from '../../lib/props/placement.svelte.ts';
+  import { noteProps, railed } from '../../lib/props/placement.svelte.ts';
 
   interface Props {
     testid: string;
     label: string;
     head: Snippet;
-    /** The properties: always the main ones, the rest when `all` (`+N`,
-     *  `z a`; remembered per device). */
-    props?: Snippet<[boolean]>;
-    /** How many properties fold behind `+N` (0: no toggle). */
-    hidden?: number;
+    /** The properties: the quiet line (`open` false) or the open grid;
+     *  `rail`: this copy is the full-screen rail's. Open / closed is
+     *  remembered per device for the panel. */
+    props?: Snippet<[boolean, boolean]>;
+    /** Whose open / closed state the grid keeps (a card is not an issue). */
+    propsContext?: 'panel' | 'card';
+    /** Esc closes an open grid first (the issue panel); a card closes at once. */
+    escClosesProps?: boolean;
     main: Snippet;
     after?: Snippet;
     tail?: Snippet;
-    /** The comment composer holds the keyboard (every key is text). */
-    composing?: boolean;
+    /** The conversation line, pinned under the scroll (§10.5). */
+    conv?: Snippet;
     legend: (kind: PanelRowKind) => ViewLegend;
     /** A command on the row under the cursor; true = handled. */
     oncommand: (cmd: string, row: PanelRow | null) => boolean;
@@ -52,46 +55,23 @@
     class?: string;
     role?: string;
     today?: string;
-    /** Issue notes: in full screen the properties may sit in a side rail
-     *  (SPEC-QUADRO-VIVO §11; placement and hidden state per device). */
-    railable?: boolean;
   }
-  let { testid, label, head, props, hidden = 0, main, after, tail, composing = false, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '', railable = false }: Props = $props();
+  let { testid, label, head, props, propsContext = 'panel', escClosesProps = true, main, after, tail, conv, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '' }: Props = $props();
 
-  // Where the properties sit (SPEC-QUADRO-VIVO §11, owner 2026-12-11):
-  // docked / floating the panel is already a side column, so they are
-  // always the compact top line (`Space v p` folds the secondary ones,
-  // like `z a`). In full screen the panel is a whole note: the device's
-  // placement applies (rail by default, or top) and `Space v p` hides /
-  // shows them.
+  // The grid opens in place of the line; full screen with the device's
+  // `Lateral` preference it takes a right rail (§11.1).
   let width = $state(0);
-  const ctx = $derived(railable ? propsContext({ inPanel: true, zoomed: panel.zoomed, width }) : 'panel');
-  const layout = $derived(propsLayout(ctx, issueProps.place, issueProps.shown));
-  const rail = $derived(!!props && layout === 'rail');
-  function toggleRail(): void {
-    if (ctx === 'full') issueProps.toggleShown();
-    else toggleProps();
-  }
-  function setPlace(p: 'rail' | 'top'): void {
-    issueProps.setPlace(p);
-  }
-
-  const PROPS_KEY = 'lumi.panel.props';
-  let propsOpen = $state(readOpen());
-  function readOpen(): boolean {
-    try {
-      return localStorage.getItem(PROPS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-  function toggleProps(): void {
-    propsOpen = !propsOpen;
-    try {
-      localStorage.setItem(PROPS_KEY, propsOpen ? '1' : '0');
-    } catch {
-      /* storage unavailable */
-    }
+  const open = $derived(noteProps.isOpen(propsContext));
+  const rail = $derived(!!props && open && railed(noteProps.place, { panel: true, zoomed: panel.zoomed, width }));
+  export function toggleProps(): void {
+    noteProps.toggle(propsContext);
+    // Opening lands on the first property; closing back on the line.
+    curKey = noteProps.isOpen(propsContext) ? '' : 'action:props-line';
+    void tick().then(() => {
+      const rows = rowsNow();
+      const i = curKey ? rows.findIndex((r) => keyOf(r) === curKey) : rows.findIndex((r) => r.closest('.pd-props, .pd-rail') && r.dataset.prow === 'field');
+      if (i >= 0) go(i);
+    });
   }
 
   const ROWS = '[data-prow], .pd-body input[data-task], .pd-body span.md-task[data-task]';
@@ -211,16 +191,13 @@
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const row = current();
     let cmd: string | null = null;
-    if (plain && !composing && nk.pending == null) {
-      // Space toggles the task under the cursor; `c` comments (owner, LUMI-271).
+    if (plain && nk.pending == null) {
       // `c` comments from any row but a property (there it stays issue.cycle);
-      // J / K jump past the properties / back to the first row; gg / G the ends;
-      // z a folds the properties (SPEC-QUADRO-VIVO §11).
+      // J / K jump past the properties / back to the first row; gg / G the ends.
       const pre = prefix;
       prefix = '';
-      if (pre === 'z' && e.key === 'a') cmd = 'props.toggle';
-      else if (pre === 'g' && e.key === 'g') cmd = 'cursor.top';
-      else if (e.key === 'z' || e.key === 'g') {
+      if (pre === 'g' && e.key === 'g') cmd = 'cursor.top';
+      else if (e.key === 'g') {
         prefix = e.key;
         e.preventDefault();
         e.stopPropagation();
@@ -232,7 +209,7 @@
     }
     if (!cmd) {
       const navRow = row?.kind === 'task' || row?.kind === 'comment' ? row.kind : 'field';
-      const res = nk.feed(e, 'panel', { row: navRow, composer: composing, panel: true });
+      const res = nk.feed(e, 'panel', { row: navRow, panel: true });
       if (!res) return void onunhandled?.(e);
       if (res.command === 'pending') return;
       cmd = res.command;
@@ -253,19 +230,17 @@
         break;
       case 'cursor.body': {
         const rows = rowsNow();
-        const i = rows.findIndex((r) => !r.closest('.pd-props'));
+        const i = rows.findIndex((r) => !r.closest('.pd-props, .pd-rail'));
         go(i < 0 ? rows.length - 1 : i);
         break;
       }
-      case 'props.toggle':
+      case 'issue.props.toggle':
         toggleProps();
         break;
-      case 'issue.props.toggle':
-        toggleRail();
-        break;
       case 'panel.close':
-        // Esc leaves full screen first; a second Esc closes the panel.
-        if (panel.zoomed && e.key === 'Escape') panel.setZoom(false);
+        // Esc closes the grid first, then leaves full screen, then the panel.
+        if (open && escClosesProps && e.key === 'Escape') toggleProps();
+        else if (panel.zoomed && e.key === 'Escape') panel.setZoom(false);
         else done = run(cmd, row);
         break;
       case 'panel.zoom':
@@ -283,7 +258,7 @@
 
   const lg = $derived(legend(kind));
   $effect(() => {
-    void propsOpen;
+    void open;
     void tick().then(() => paint());
   });
 </script>
@@ -291,37 +266,16 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events -->
 <section class="pd {cls}" bind:this={root} bind:clientWidth={width} tabindex="0" {role} aria-label={label} data-testid={testid} data-space-leader {onkeydown} {onclick} use:legendWhileFocused={lg}>
   {@render head()}
-  <div class="pd-cols" class:rail>
-  <div class="pd-scroll">
-    {#if props && layout === 'top'}
-      <div class="pd-props" data-testid="panel-props">
-        {@render props(propsOpen)}
-        {#if hidden > 0 || propsOpen}
-          <button type="button" class="pd-more" data-prow="action" data-prow-id="props-more" aria-expanded={propsOpen} title={tq.panel.props} onclick={toggleProps} data-testid="panel-props-more">{propsOpen ? tq.panel.less : `+${hidden}`}</button>
-        {/if}
-        {#if ctx === 'full'}<button type="button" class="pd-more pd-place" onclick={() => setPlace('rail')} title={tq.panel.railSide} aria-label={tq.panel.railSide} data-testid="panel-props-side">⇥</button>{/if}
-      </div>
-    {/if}
-    <div class="pd-body">{@render main()}</div>
-    {#if after}{@render after()}{/if}
-    {#if tail}{@render tail()}{/if}
+  <div class="pd-cols">
+    <div class="pd-scroll">
+      {#if props}<div class="pd-props" class:open={open && !rail} data-testid="panel-props">{@render props(open && !rail, false)}</div>{/if}
+      <div class="pd-body">{@render main()}</div>
+      {#if after}{@render after()}{/if}
+      {#if tail}{@render tail()}{/if}
+    </div>
+    {#if rail && props}<aside class="pd-rail" aria-label={tq.panel.props} data-testid="panel-props-rail">{@render props(true, true)}</aside>{/if}
   </div>
-  {#if rail && props}
-      <aside class="pd-props pd-rail" aria-label={tq.panel.props} data-testid="panel-props-rail">
-        <div class="pd-rail-head">
-          <span>{tq.panel.props}</span>
-          <button type="button" class="pd-more" onclick={() => setPlace('top')} title={tq.panel.railTop} aria-label={tq.panel.railTop} data-testid="panel-props-top">⤒</button>
-          <button type="button" class="pd-more" onclick={toggleRail} title={tq.panel.railHide} aria-label={tq.panel.railHide} data-testid="panel-props-hide">⇥</button>
-        </div>
-        {@render props(propsOpen)}
-        {#if hidden > 0 || propsOpen}
-          <button type="button" class="pd-more" data-prow="action" data-prow-id="props-more" aria-expanded={propsOpen} title={tq.panel.props} onclick={toggleProps} data-testid="panel-props-more">{propsOpen ? tq.panel.less : `+${hidden}`}</button>
-        {/if}
-      </aside>
-  {:else if props && layout === 'hidden'}
-      <button type="button" class="pd-more pd-rail-show" onclick={toggleRail} title={tq.panel.railShow} aria-label={tq.panel.railShow} data-testid="panel-props-show">⇤</button>
-  {/if}
-  </div>
+  {#if conv}{@render conv()}{/if}
 </section>
 
 <style>
@@ -329,20 +283,12 @@
   .pd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
   /* Full screen: the same document at the reader's measure, centred. */
   :global(.side-panel.zoomed) .pd-scroll { padding-inline: max(16px, calc((100% - var(--md-measure, 72ch)) / 2)); }
-  .pd-props { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 -6px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline-soft, var(--hairline)); }
+  .pd-props { display: grid; gap: 6px; }
   .pd-props:not(:has(*)) { display: none; }
-  .pd-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--ink-3); padding: 1px 6px; border-radius: 6px; }
-  .pd-more:hover { color: var(--ink-1); }
   .pd-body { min-width: 0; }
-  .pd-cols { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-  .pd-cols.rail { flex-direction: row; }
-  .pd-cols.rail > .pd-scroll { flex: 1; min-width: 0; }
-  .pd-rail { flex: none; width: 264px; overflow: auto; margin: 0; padding: 6px 10px 20px; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1px; border-bottom: 0; border-left: 1px solid var(--hairline-soft, var(--hairline)); }
-  .pd-rail-head { display: flex; align-items: center; gap: 2px; padding: 0 0 6px 6px; font-size: 11.5px; letter-spacing: 0.02em; color: var(--ink-3); }
-  .pd-rail-head span { flex: 1; }
-  .pd-rail > .pd-more { align-self: flex-start; margin-top: 4px; }
-  .pd-rail-show { position: absolute; top: 4px; right: 8px; z-index: 1; }
-  .pd-place { margin-left: auto; }
+  .pd-cols { flex: 1; min-height: 0; display: flex; }
+  .pd-cols > .pd-scroll { flex: 1; min-width: 0; }
+  .pd-rail { flex: none; width: 280px; box-sizing: border-box; overflow: auto; padding: 6px 10px 20px; border-left: 1px solid var(--hairline-soft, var(--hairline)); }
   /* The one row cursor (fields, body tasks, flow, notes, comments). */
   .pd :global(.pd-cur) { border-radius: 6px; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
   .pd-body :global(li.pd-cur) { margin-left: -6px; padding-left: 6px; }

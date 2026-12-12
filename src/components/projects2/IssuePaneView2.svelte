@@ -1,9 +1,11 @@
 <script lang="ts">
   // The issue note view of model 2 (SPEC-PROJECTS-V2 §6.1): the note IS the
-  // issue. Its properties header shows type, status, projects (chips), parent,
-  // cycle, release, priority, estimate, assignee and dates, with a computed
-  // Subissues strip; every edit is ONE `issue.set` through the executor.
-  // Keys: j/k field · e / ⏎ edit · i markdown (Nota) · gp the project.
+  // issue. The quiet note (SPEC-QUADRO-VIVO §10.5, §11.1): one properties
+  // line under the title opens the typed grid (set rows only, `Caminho`,
+  // `Sub-issues`, `+ propriedade`); the conversation line sits at the
+  // bottom. Every property edit is ONE `issue.set` / `note.meta.set`.
+  // Keys: Space v p grid · j/k field · e / ⏎ edit · a add · dd remove ·
+  // Space v c / C conversations · i markdown (Nota) · gp the project.
   import { onMount, tick, untrack } from 'svelte';
   import type { NoteViewProps } from '../../lib/note-views.ts';
   import { usePaneNotes } from '../../lib/pane-notes.ts';
@@ -12,7 +14,7 @@
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { loadNote } from '../../lib/note-content.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
-  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import type { Row } from '../../lib/projects2/types.ts';
@@ -23,12 +25,10 @@
   import { issueStyle } from '../../lib/kindstyle.ts';
   import { isStrongTone, toneVar } from '../../lib/tones.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
-  import TaskProgressBar from './TaskProgressBar.svelte';
   import StageIcon from './StageIcon.svelte';
   import { statsOf, stageColor, stageIcon } from '../../lib/projects2/quadro.svelte.ts';
   import { validateIssueFlow } from '../../lib/ops/flow.ts';
   import { categoryClosed } from '../../lib/ops/projects2-parse.ts';
-  import { parseComments } from '../../lib/ops/comments.ts';
   import { panel } from '../../lib/panel.svelte.ts';
   import { renderBlocks, createDocRenderCache, taskMarkerInfo } from '../../lib/markdown.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
@@ -38,7 +38,12 @@
   import PanelDoc, { type PanelRow, type PanelRowKind } from '../panel/PanelDoc.svelte';
   import PanelHead from '../panel/PanelHead.svelte';
   import PanelFlow from '../panel/PanelFlow.svelte';
-  import PanelComments from '../panel/PanelComments.svelte';
+  import PropLine, { gridIn } from '../note/PropLine.svelte';
+  import ConversationLine from '../note/ConversationLine.svelte';
+  import { compose } from '../../lib/notaline.ts';
+  import { hideCommentSection } from '../../lib/comment-section.ts';
+  import { trailDisplay } from '../../lib/ops/trail.ts';
+  import tn from '../../lib/i18n/catalog/quiet.ts';
   import * as api from '../../lib/api.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import tpr from '../../lib/i18n/catalog/props.ts';
@@ -46,7 +51,7 @@
   import { planPropRemove, planPropWrite, type PropWrite } from '../../lib/props/write.ts';
   import { META_KEYS, userPropKey } from '../../lib/ops/meta.ts';
   import { bookMembers, propSchema } from '../../lib/props/sources.ts';
-  import { issueProps, propsContext, propsLayout } from '../../lib/props/placement.svelte.ts';
+  import { noteProps, railed } from '../../lib/props/placement.svelte.ts';
   import { shortDayLabel } from '../../lib/date-chips.ts';
   import { kinds } from '../../lib/kind-index.svelte.ts';
   import type { PanelRow as _PR } from '../panel/PanelDoc.svelte';
@@ -56,10 +61,7 @@
   const p: NoteViewProps = $props();
   const readOnly = $derived(books.isReadOnly(p.vaultID));
 
-  const me = untrack(() => {
-    const b = books.bookForVault(p.vaultID);
-    return (b && books.accounts.get(books.accountKeyOf(b))?.username) || '';
-  });
+  const me = untrack(() => books.usernameFor(p.vaultID));
   // The whole book's rows: the issue's own, its parents' and its children.
   const store = new ProjectsStore2(untrack(() => p.vaultID), 'all', me);
   let fm = $state<Record<string, unknown>>({});
@@ -75,14 +77,34 @@
   let bookTags = $state<string[]>([]);
   let bookKeys = $state<string[]>([]);
 
-  // A pane at least 1100 px wide is a whole note: the device's placement
-  // applies (rail by default); narrower panes keep the properties on top
-  // (SPEC-QUADRO-VIVO §11). `Space v p` hides / shows them.
+  // A whole note: the grid opens in place of the line, or in a right rail
+  // with the device's `Lateral` preference from 1100 px (§11.1).
   let paneWidth = $state(0);
-  const paneLayout = $derived(propsLayout(propsContext({ inPanel: false, zoomed: false, width: paneWidth }), issueProps.place, issueProps.shown, true));
+  const gridOpen = $derived(noteProps.isOpen('note'));
+  const rail = $derived(gridOpen && railed(noteProps.place, { panel: false, width: paneWidth }));
+  let convLine = $state<{ open(c?: boolean): void; toggle(): void } | null>(null);
+  let scrollEl = $state<HTMLElement | null>(null);
+  let kidsOpen = $state(false);
+  function toggleGrid(): void {
+    noteProps.toggle('note');
+    cur = Math.max(0, visible[0] ?? 0);
+    refocus();
+  }
+  /** The line's click (`key`: the item's property, its editor opens). */
+  function openGrid(key: string | null): void {
+    noteProps.setOpen(inPanel ? 'panel' : 'note', true);
+    // The clicked line leaves the DOM: the keyboard stays on the note.
+    if (inPanel) doc?.focus();
+    else refocus();
+    if (!key) return;
+    void tick().then(() => {
+      const i = fields.findIndex((f) => f.id === key);
+      if (i >= 0) start(i, anchorOf(key));
+    });
+  }
   let chord = '';
   let chordAt = 0;
-  /** `Space v p` in the pane (the shell still sees Space as its leader). */
+  /** `Space v p` / `Space v c` in the pane (the shell still sees Space as its leader). */
   function propsChord(e: KeyboardEvent): boolean {
     const now = Date.now();
     if (now - chordAt > 800) chord = '';
@@ -97,11 +119,12 @@
       e.preventDefault();
       return true;
     }
-    if (chord === ' v' && e.key === 'p') {
+    if (chord === ' v' && (e.key === 'p' || e.key === 'c')) {
       chord = '';
       e.preventDefault();
       e.stopPropagation();
-      issueProps.toggleShown();
+      if (e.key === 'c') convLine?.toggle();
+      else toggleGrid();
       return true;
     }
     chord = '';
@@ -110,8 +133,8 @@
 
   const meta = $derived(paneNotes().find((n) => n.id === p.noteID) ?? null);
   // In the floating panel (SPEC-QUADRO-VIVO §11, LUMI-271) the panel IS the
-  // note: compact header, properties, the body rendered and interactive,
-  // the flow strip, then the comments (PanelDoc: one j/k list of rows).
+  // note: compact header, the properties line, the flow line, the body
+  // rendered and interactive, the conversation line (PanelDoc: one j/k list).
   const inPanel = $derived(!!p.bodyEditor);
   // The header shows the body's task progress and overdue (§6.2, §7).
   const hdrToday = (() => {
@@ -119,13 +142,11 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
   const hdrStats = $derived(body ? statsOf(body, fm.trail, p.vaultID, hdrToday) : null);
-  let composing = $state(false);
   let doc = $state<{ focus(): void; current(): _PR | null } | null>(null);
-  let comments = $state<{ run(cmd: string, root: string | null): boolean } | null>(null);
   let panelRoot = $state<HTMLElement | null>(null);
   const docCache = createDocRenderCache();
-  // The rendered body: no title line, no comment callouts (they close the panel).
-  const shownSrc = $derived(inPanel ? panelBodySource(body, parseComments(body).comments) : '');
+  // The rendered body: no title line, no comments section (the conversation line).
+  const shownSrc = $derived(inPanel ? panelBodySource(body, taskStatuses.heading(p.vaultID)) : '');
   const blocks = $derived(inPanel && taskStatuses.rev >= 0 ? renderBlocks(shownSrc, { cache: docCache, taskStatuses: taskStatuses.list(p.vaultID) }) : []);
   const flowList = $derived.by(() => {
     const l = store.model?.reg.statuses ?? [];
@@ -135,7 +156,7 @@
   const reg = $derived(store.model?.reg ?? null);
   const kids = $derived(store.rows.filter((r) => r.parent === p.notePath));
   const title = $derived(String(fm.title ?? p.title ?? ''));
-  const html = $derived(renderMarkdown(body.replace(/^\s*#\s[^\n]*\n+/, '')));
+  const html = $derived(renderMarkdown(hideCommentSection(body.replace(/^\s*#\s[^\n]*\n+/, ''), taskStatuses.heading(p.vaultID))));
   const stem = (x: string): string => (x.split('/').pop() ?? x).replace(/\.md$/, '');
 
   /** Priority tones (SPEC-PROPRIEDADES §7). */
@@ -263,6 +284,8 @@
 
   function validateKey(k: string): string | null {
     const key = k.trim();
+    // An empty built-in is offered first (the grid only shows set rows).
+    if (fields.some((f) => f.id === key && f.builtin && f.empty)) return null;
     if (!(META_KEYS.has(key) || userPropKey(key)) || propResolve(key, null, {}).type === 'hidden') return tpr.badKey;
     if (ISSUE_FIELDS.includes(key) || Object.prototype.hasOwnProperty.call(fm, key)) return fmt(tpr.exists, { key });
     return null;
@@ -382,12 +405,16 @@
     const r = row;
     if (!e || !reg || !r) return [];
     if (e.adding) {
+      const empty = fields.filter((f) => f.builtin && f.empty).map((f) => ({ id: f.id, label: f.label, hint: tpr.types[f.desc.type] }));
       const keys = new Set<string>();
-      for (const k of [...Object.keys(schema), ...bookKeys]) if (!validateKey(k)) keys.add(k);
-      return [...keys].map((k) => {
-        const d = propResolve(k, undefined, { issue: true, schema });
-        return { id: k, label: k, hint: tpr.types[d.type] };
-      });
+      for (const k of [...Object.keys(schema), ...bookKeys]) if (!validateKey(k) && !empty.some((x) => x.id === k)) keys.add(k);
+      return [
+        ...empty,
+        ...[...keys].map((k) => {
+          const d = propResolve(k, undefined, { issue: true, schema });
+          return { id: k, label: k, hint: tpr.types[d.type] };
+        }),
+      ];
     }
     const f = edField;
     if (!f) return [];
@@ -451,7 +478,7 @@
     if (e.adding) {
       const k = String(v ?? '').trim();
       if (!k) return cancelEdit();
-      editing = { id: k, anchor: e.anchor, fresh: true };
+      editing = { id: k, anchor: e.anchor, fresh: !fields.some((f) => f.id === k) };
       return;
     }
     const f = edField;
@@ -555,11 +582,9 @@
         void recurBodyTask(r.index, r.el);
         return true;
       case 'comment.new':
-        return !!comments?.run('comment.new', null);
-      case 'comment.resolve.toggle':
-      case 'comment.reply':
-      case 'comment.expand':
-        return kind === 'comment' && !!r && !!comments?.run(cmd, r.id.replace(/^c:/, ''));
+        return convLine?.open(true), true;
+      case 'comment.sheet.toggle':
+        return convLine?.toggle(), true;
       case 'project.item.toggle': {
         if (kind !== 'field' || !row || !reg) return kind !== 'field';
         const closing = !categoryClosed(row.category);
@@ -583,6 +608,7 @@
           const i = fields.findIndex((f) => f.id === r.id);
           if (i >= 0) return start(i, r.el.querySelector<HTMLElement>('.pv') ?? r.el), true;
           if (r.id === 'prop-add') return addProp(r.el), true;
+          if (r.id === 'subissues') return (kidsOpen = !kidsOpen), true;
           return false;
         }
         if (kind === 'task' || kind === 'flow' || !r) return p.onsource?.(), true;
@@ -596,7 +622,7 @@
    *  (SPEC-PROPRIEDADES §9); the panel's own keys run first. */
   let dAt = 0;
   function propKeys(e: KeyboardEvent, i: number): boolean {
-    if (e.ctrlKey || e.metaKey || e.altKey || composing) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === 'a') {
       e.preventDefault();
       e.stopPropagation();
@@ -619,7 +645,7 @@
   function panelUnhandled(e: KeyboardEvent): void {
     const pr = doc?.current();
     if (propKeys(e, pr?.kind === 'field' ? fields.findIndex((f) => f.id === pr.id) : -1)) return;
-    if (e.key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey && !composing) {
+    if (e.key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const i = fields.findIndex((f) => f.id === 'cycle');
       if (i >= 0) {
         e.preventDefault();
@@ -628,7 +654,7 @@
       }
       return;
     }
-    if (e.key === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey && !composing) {
+    if (e.key === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       e.stopPropagation();
       p.onsource?.();
@@ -637,14 +663,12 @@
 
   function panelLegend(kind: PanelRowKind): { mode: string; items: { keys: string; label: string }[] } {
     const k = tq.keys;
-    if (composing) return { mode: k.composerMode, items: [{ keys: '⌘⏎', label: k.send }, { keys: 'Esc', label: k.leave }] };
     const rowKeys =
       kind === 'task' ? [{ keys: 'x', label: k.status }, { keys: 'X', label: k.cancel }, { keys: '␣tr', label: k.repeat }]
-      : kind === 'comment' ? [{ keys: 'x', label: k.resolve }, { keys: 'r', label: k.reply }, { keys: '⏎', label: k.expand }]
       : kind === 'note' || kind === 'action' ? [{ keys: '⏎', label: k.open }]
       : kind === 'flow' ? [{ keys: 'x ⏎', label: k.move }]
       : [{ keys: 'e', label: k.edit }, { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: 'x', label: k.done }];
-    return { mode: k.panelMode, items: [{ keys: 'j k', label: k.row }, ...rowKeys, { keys: 'i', label: k.text }, { keys: kind === 'field' ? 'C' : 'c', label: k.comment }, { keys: 'J K', label: k.jump }, { keys: 'u', label: k.undo }, { keys: 'Tab', label: k.panel }, { keys: 'Esc', label: k.close }] };
+    return { mode: k.panelMode, items: [{ keys: 'j k', label: k.row }, ...rowKeys, { keys: '␣vp', label: k.props }, { keys: 'i', label: k.text }, { keys: kind === 'field' ? 'C' : 'c', label: k.comment }, { keys: '␣vc', label: tn.keys.mode }, { keys: 'u', label: k.undo }, { keys: 'Esc', label: k.close }] };
   }
 
   let gPending = false;
@@ -653,19 +677,28 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement).closest('input, select, textarea, a[href], .ip-body')) return;
     if (propsChord(e)) return;
-    if (propKeys(e, cur)) return;
+    if (propKeys(e, gridOpen ? cur : -1)) return;
     const g = gPending;
     gPending = false;
+    const v = visible.indexOf(cur);
     switch (e.key) {
       case 'j':
-        cur = Math.min(fields.length - 1, cur + 1);
+        if (gridOpen) cur = visible[Math.min(visible.length - 1, v + 1)] ?? cur;
         break;
       case 'k':
-        cur = Math.max(0, cur - 1);
+        if (gridOpen) cur = visible[Math.max(0, v - 1)] ?? cur;
         break;
       case 'e':
       case 'Enter':
-        start(cur);
+        if (gridOpen && v >= 0) start(cur);
+        else toggleGrid();
+        break;
+      case 'Escape':
+        if (!gridOpen) return;
+        toggleGrid();
+        break;
+      case 'C':
+        convLine?.open(true);
         break;
       case 'g':
         gPending = true;
@@ -695,12 +728,26 @@
     p.onlink?.(a.getAttribute('href') ?? '', e);
   }
 
-  const legend = { mode: t.issue.legendMode, items: [{ keys: 'j k', label: t.issue.fieldsKey }, { keys: 'e ⏎', label: t.issue.edit }, { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: 'gp', label: t.issue.openProject }, { keys: 'i', label: t.issue.markdown }] };
-  /** Always shown; the other properties show when set and fold behind
-   *  `+N` when empty (SPEC-QUADRO-VIVO §11). */
-  const MAIN = ['status', 'type', 'priority', 'assignee', 'projects'];
-  const folded = $derived(fields.filter((f) => !MAIN.includes(f.id) && f.empty).length);
+  const legend = $derived({ mode: t.issue.legendMode, items: [...(gridOpen ? [{ keys: 'j k', label: t.issue.fieldsKey }, { keys: 'e ⏎', label: t.issue.edit }] : [{ keys: '␣vp ⏎', label: tq.keys.props }]), { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: '␣vc C', label: tn.keys.mode }, { keys: 'gp', label: t.issue.openProject }, { keys: 'i', label: t.issue.markdown }] });
   const closed = $derived(!!row && categoryClosed(row.category));
+  /** The grid's rows: set properties only (§11.1); `a` adds the others. */
+  const visible = $derived(fields.flatMap((f, i) => (f.empty ? [] : [i])));
+  const tasks = $derived.by(() => {
+    const x = hdrStats?.tasks;
+    return x ? { total: x.done + x.doing + x.todo, done: x.done, doing: x.doing, late: x.late } : { total: 0, done: 0, doing: 0, late: 0 };
+  });
+  const pline = $derived(compose({ today: hdrToday, closed, props: visible.map((i) => ({ key: fields[i].id, type: fields[i].desc.type, value: fields[i].value })), tasks }));
+  const lineKeys = $derived(visible.map((i) => ({ key: fields[i].id, label: fields[i].label })));
+  const statusOf = (id: string): { name: string; color: string } => {
+    const st = reg?.status(id) ?? null;
+    return { name: st?.name ?? id, color: stageColor(st) };
+  };
+  /** The grid's `Caminho`: the trail's last stops (ops/trail.ts). */
+  const path = $derived.by(() => {
+    const v = trailDisplay(flowList, fm.trail);
+    if (!v || v.shown.length < 2) return null;
+    return { before: v.before, stops: v.shown.map((id, i) => ({ name: reg?.status(id)?.name ?? id, ret: i > 0 && v.return_hops[i - 1] })) };
+  });
   /** A flow target's row (`x` / `Enter`): one status write, checked against the policy. */
   function moveTo(to: string): void {
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
@@ -749,23 +796,37 @@
 {/snippet}
 
 {#snippet addRow()}
-  {#if row && !readOnly}<button type="button" class="pr-add" data-prow="action" data-prow-id="prop-add" onclick={(e) => addProp(e.currentTarget)} data-testid="prop-add">+ {tpr.add}</button>{/if}
+  {#if row && !readOnly}<button type="button" class="pr-add" data-prow="action" data-prow-id="prop-add" onclick={(e) => addProp(e.currentTarget)} data-testid="prop-add">{tn.props.add}</button>{/if}
 {/snippet}
 
-{#snippet fieldGrid()}
-  <div class="ip-props" aria-label={t.issue.fieldsKey}>
-    {#each fields as f, i (f.id)}{@render propRow(f, i, i === cur)}{/each}
-    {@render addRow()}
+{#snippet line(rowed: boolean)}
+  <PropLine line={pline} today={hdrToday} status={statusOf} keys={lineKeys} {tasks} row={rowed} onopen={openGrid} />
+{/snippet}
+
+<!-- The open grid (§11.1): set rows, `Caminho`, `Sub-issues`, `+ propriedade`. -->
+{#snippet grid()}
+  <div class="ip-grid" use:gridIn aria-label={tq.panel.props} data-testid="prop-grid">
+    {#each visible as i (fields[i].id)}{@render propRow(fields[i], i, !inPanel && i === cur)}{/each}
+    {#if path}
+      <div class="pr ro" data-prow="field" data-prow-id="path" data-testid="prop-path">
+        <span class="pl">{tn.props.path}</span>
+        <span class="pv-path">{#if path.before}<span class="none">… </span>{/if}{#each path.stops as s, k (k)}{#if k}<span class="none" class:ret={s.ret}>{s.ret ? ' ↺ ' : ' → '}</span>{/if}{s.name}{/each}</span>
+      </div>
+    {/if}
+    {#if kids.length}
+      <div class="pr" data-prow="field" data-prow-id="subissues" data-testid="prop-subissues">
+        <span class="pl">{tn.props.subissues}</span>
+        <button type="button" class="pv" tabindex="-1" aria-expanded={kidsOpen} onclick={() => (kidsOpen = !kidsOpen)}>{fmt(t.issue.progress, { done: kids.filter((k) => k.category === 'done').length, leaves: kids.length })}</button>
+      </div>
+      {#if kidsOpen}
+        <ul class="ip-kids">{#each kids as k (k.path)}<li><button type="button" data-prow={inPanel ? 'note' : undefined} data-prow-id={inPanel ? k.path : undefined} onclick={() => openPath(k.path)}><span class="kk">{k.key}</span> {k.title} <span class="ks" data-cat={k.category}>{reg?.status(k.status)?.name ?? k.status}</span></button></li>{/each}</ul>
+      {/if}
+    {/if}
+    <div class="ip-gfoot">
+      {@render addRow()}
+      {#if row && !readOnly}<button type="button" class="ip-release" data-prow="action" data-prow-id="release" onclick={release} title={tp21.release.buttonTitle} data-testid="issue-release">{tp21.release.button}</button>{/if}
+    </div>
   </div>
-{/snippet}
-
-{#snippet kidsList(rows: boolean)}
-  {#if kids.length}
-    <section class="ip-kids" aria-label={t.issue.subissues}>
-      <h2>{t.issue.subissues} <span>{fmt(t.issue.progress, { done: kids.filter((k) => k.category === 'done').length, leaves: kids.length })}</span></h2>
-      <ul>{#each kids as k (k.path)}<li><button type="button" data-prow={rows ? 'note' : undefined} data-prow-id={rows ? k.path : undefined} onclick={() => openPath(k.path)}><span class="kk">{k.key}</span> {k.title} <span class="ks" data-cat={k.category}>{reg?.status(k.status)?.name ?? k.status}</span></button></li>{/each}</ul>
-    </section>
-  {/if}
 {/snippet}
 
 {#if inPanel}
@@ -774,10 +835,7 @@
       bind:this={doc}
       bind:root={panelRoot}
       testid="issue2-view"
-      railable
-      hidden={folded}
       label={`${fmt(t.issue.aria, { key: row?.key ?? '' })} ${title}`}
-      composing={composing}
       today={hdrToday}
       legend={panelLegend}
       oncommand={panelCommand}
@@ -785,10 +843,8 @@
     >
       {#snippet head()}
         {@const ts = row ? issueStyle(row.type, reg?.types) : null}
-        {@const st = row && reg ? (reg.status(row.status) ?? null) : null}
-        <PanelHead kicker={p.panelKicker ?? tq.panel.kicker} {title} key={row?.key ?? ''} done={hdrStats?.tasks.done ?? 0} doing={hdrStats?.tasks.doing ?? 0} todo={hdrStats?.tasks.todo ?? 0} late={hdrStats?.tasks.late ?? 0} canceled={hdrStats?.tasks.canceled ?? 0}>
+        <PanelHead kicker={p.panelKicker ?? tq.panel.kicker} {title} key={row?.key ?? ''}>
           {#snippet icon()}{#if ts}<span title={reg?.type(row!.type)?.name ?? row!.type} data-testid="issue-type-chip"><NoteIcon kind={ts.icon} size={15} tone={ts.tone} dash={!!ts.unregistered} /></span>{/if}{/snippet}
-          {#snippet chips()}{#if st}<span class="ip-stage" style="--tone: {stageColor(st)}" data-testid="issue-status-chip"><StageIcon icon={stageIcon(st)} size={11} />{st.name}</span>{/if}{/snippet}
           {#snippet controls()}
             {#if p.onsource && !readOnly}<button type="button" class="ui-btn ghost sm icon" onclick={() => p.onsource?.()} aria-label={tq.panel.edit} title={tq.panel.editTitle} data-testid="panel-edit-body">
               <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 13l.6-2.6L10.8 3.2a1.4 1.4 0 0 1 2 2L5.6 12.4z M9.8 4.2l2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg>
@@ -797,31 +853,26 @@
           {/snippet}
         </PanelHead>
       {/snippet}
-      {#snippet props(all: boolean)}
-        {#if store.error && !row}<p class="ip-err" role="alert">{store.error}</p>{/if}
-        {#if !fields.length && store.loading}<p class="ip-load" aria-busy="true">{t.issue.loading}</p>{/if}
-        {#each fields as f, i (f.id)}
-          {#if all || MAIN.includes(f.id) || !f.empty}{@render propRow(f, i, false)}{/if}
-        {/each}
-        {@render addRow()}
-        {#if all && row && !readOnly}<button type="button" class="ip-release" data-prow="action" data-prow-id="release" onclick={release} title={tp21.release.buttonTitle} data-testid="issue-release">{tp21.release.button}</button>{/if}
+      {#snippet props(open: boolean, inRail: boolean)}
+        {#if inRail}{@render grid()}
+        {:else}
+          {#if store.error && !row}<p class="ip-err" role="alert">{store.error}</p>{/if}
+          {#if !fields.length && store.loading}<p class="ip-load" aria-busy="true">{t.issue.loading}</p>{/if}
+          {#if row}{#if open}{@render grid()}{:else}{@render line(true)}{/if}<PanelFlow status={row.status} {reg} {flowList} trail={fm.trail} {readOnly} onmove={moveTo} />{/if}
+        {/if}
       {/snippet}
       {#snippet main()}
         {@const Editor = p.bodyEditor!}
         <Editor vaultID={p.vaultID} noteID={p.noteID} {body} {readOnly} onlink={p.onlink} reading={readingView} onleave={() => void reload(true)} />
       {/snippet}
-      {#snippet after()}
-        {@render kidsList(true)}
-        {#if row}<PanelFlow status={row.status} {reg} {flowList} trail={fm.trail} {readOnly} onmove={moveTo} />{/if}
-      {/snippet}
-      {#snippet tail()}
-        <PanelComments bind:this={comments} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} compose={panel.compose} trail={fm.trail} {reg} {flowList} onchanged={() => void reload(true)} oncomposer={(on) => (composing = on)} />
+      {#snippet conv()}
+        <ConversationLine bind:this={convLine} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} row compose={panel.compose} onlink={p.onlink} scroller={panelRoot?.querySelector<HTMLElement>('.pd-scroll') ?? null} onchanged={() => void reload(true)} />
       {/snippet}
     </PanelDoc>
   </div>
 {:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-<section class="ip" data-space-leader bind:this={root} bind:clientWidth={paneWidth} tabindex="0" onkeydown={onkey} use:legendWhileFocused={legend} aria-label={`${fmt(t.issue.aria, { key: row?.key ?? '' })} ${title}`} data-testid="issue2-view">
+<section class="ip" data-conv-host data-space-leader bind:this={root} bind:clientWidth={paneWidth} tabindex="0" onkeydown={onkey} use:legendWhileFocused={legend} aria-label={`${fmt(t.issue.aria, { key: row?.key ?? '' })} ${title}`} data-testid="issue2-view">
   <header class="ip-bar">
     {#if row}
       <!-- Type icon + chip (SPEC-CORES-TIPOS §5.3); the key stays ink. -->
@@ -831,42 +882,28 @@
       <span class="ip-key">{row.key}</span>
     {/if}
     <span class="ip-sp"></span>
-    {#if row && !readOnly}<button type="button" class="ui-btn ghost sm" onclick={release} title={tp21.release.buttonTitle} data-testid="issue-release">{tp21.release.button}</button>{/if}
     {#if p.onsource}<button type="button" class="ui-btn ghost sm" onclick={() => p.onsource?.()} title={t.issue.editMarkdown}>{t.issue.note}</button>{/if}
-    {#if paneLayout === 'hidden'}<button type="button" class="ui-btn ghost sm icon" onclick={() => issueProps.setShown(true)} title={tq.panel.railShow} aria-label={tq.panel.railShow} data-testid="issue-props-show">⇤</button>{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
   <div class="ip-cols">
-  <div class="ip-scroll">
-    <article class="ip-page">
-      <h1 class="ip-title">{title}</h1>
-      {#if hdrStats && hdrStats.tasks.done + hdrStats.tasks.doing + hdrStats.tasks.todo > 0}
-        <div class="ip-progress" data-testid="issue-progress">
-          <TaskProgressBar done={hdrStats.tasks.done} doing={hdrStats.tasks.doing} todo={hdrStats.tasks.todo} canceled={hdrStats.tasks.canceled} full />
-          {#if hdrStats.tasks.late}<span class="ip-late">⚠ {plural(tq.progress.lateHeader, hdrStats.tasks.late)}</span>{/if}
-        </div>
-      {/if}
-      {#if store.error && !row}<p class="ip-err" role="alert">{store.error}</p>{/if}
-      {#if fields.length}
-        {#if paneLayout === 'top'}{@render fieldGrid()}{/if}
-      {:else if store.loading}
-        <p class="ip-load" aria-busy="true">{t.issue.loading}</p>
-      {/if}
-      {@render kidsList(false)}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="ip-body rendered lumi-prose" onclick={bodyClick}>{@html html}</div>
-    </article>
+    <div class="ip-scroll" bind:this={scrollEl}>
+      <article class="ip-page">
+        <h1 class="ip-title">{title}</h1>
+        {#if store.error && !row}<p class="ip-err" role="alert">{store.error}</p>{/if}
+        {#if row}
+          <!-- A whole note has no flow line (§11.1): the panel's only. -->
+          <div class="ip-props">{#if gridOpen && !rail}{@render grid()}{:else}{@render line(false)}{/if}</div>
+        {:else if store.loading}
+          <p class="ip-load" aria-busy="true">{t.issue.loading}</p>
+        {/if}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="ip-body rendered lumi-prose" onclick={bodyClick}>{@html html}</div>
+      </article>
+    </div>
+    {#if rail && row}<aside class="ip-rail" aria-label={tq.panel.props} data-testid="issue-props-rail">{@render grid()}</aside>{/if}
   </div>
-  {#if paneLayout === 'rail' && fields.length}
-    <aside class="ip-rail" aria-label={tq.panel.props} data-testid="issue-props-rail">
-      <div class="ip-rail-head">
-        <span>{tq.panel.props}</span>
-        <button type="button" class="ui-btn ghost sm icon" onclick={() => issueProps.setPlace('top')} title={tq.panel.railTop} aria-label={tq.panel.railTop} data-testid="issue-props-top">⤒</button>
-        <button type="button" class="ui-btn ghost sm icon" onclick={() => issueProps.setShown(false)} title={tq.panel.railHide} aria-label={tq.panel.railHide} data-testid="issue-props-hide">⇥</button>
-      </div>
-      {@render fieldGrid()}
-    </aside>
-  {/if}
+  <div class="ip-conv">
+    <ConversationLine bind:this={convLine} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} scroller={scrollEl} onlink={p.onlink} onchanged={() => void reload(true)} />
   </div>
 </section>
 {/if}
@@ -890,33 +927,31 @@
 <style>
   .ip-type { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2, var(--ink-1)); white-space: nowrap; }
   .ip-type.filled { padding: 0 6px; border-radius: 8px; background: var(--chip); color: var(--color-background); font-weight: 600; }
-  .ip { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--surface-0); position: relative; }
+  .ip { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--surface-0); --qc-bg: var(--surface-0); position: relative; }
   .ip-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 3px 8px 3px 14px; box-sizing: border-box; border-bottom: 1px solid var(--hairline); font-size: var(--text-sm); }
   .ip-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent-ink, var(--accent)); background: var(--accent-wash); border-radius: 5px; padding: 1px 6px; }
   .ip-sp { flex: 1; }
   .ip-cols { flex: 1; min-height: 0; display: flex; }
   .ip-rail { flex: 0 0 280px; min-height: 0; overflow: auto; padding: var(--sp-4) var(--sp-3); box-sizing: border-box; border-left: 1px solid var(--hairline); }
-  .ip-rail-head { display: flex; align-items: center; gap: 2px; margin: 0 0 var(--sp-2); padding: 0 6px; font-size: 12px; color: var(--ink-3); }
-  .ip-rail-head span { flex: 1; }
+  .ip-props { display: grid; gap: 6px; margin: 0 0 var(--sp-4); }
   .ip-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--sp-5) clamp(var(--sp-4), 3vw, var(--sp-6)) var(--sp-7); }
   .ip-page { max-width: calc(var(--md-measure) + 2px); margin: 0 auto; }
-  .ip-progress { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin: 0 0 var(--sp-3); }
-  .ip-late { font: 11px var(--font-mono); color: var(--color-warning); }
-  .ip-panel { position: relative; height: 100%; min-height: 0; background: var(--surface-1, var(--surface-0)); }
-  .ip-stage { display: inline-flex; gap: 5px; align-items: center; color: var(--tone); padding: 1px 8px 1px 6px; border-radius: 999px; background: color-mix(in oklch, var(--tone) 12%, transparent); font-size: 11.5px; white-space: nowrap; }
-  /* Typed properties (SPEC-PROPRIEDADES §7): a calm label / value grid.
-     Top line: compact `label value` chips; rail and page: two aligned
-     columns. Hover shows the affordance only; the cursor is the panel's. */
-  .pr { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 24px; padding: 1px 6px; border-radius: 6px; font-size: 13px; color: var(--ink-1, var(--color-text)); }
-  .pr .pl { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pv { all: unset; cursor: pointer; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; max-width: 100%; border-radius: 5px; padding: 0 3px; margin: 0 -3px; transition: background-color 120ms var(--ease, ease-out); }
+  /* The conversation line sits under the page's column. */
+  .ip-conv { flex: none; --qc-pad: 0px; padding: 0 clamp(var(--sp-4), 3vw, var(--sp-6)); }
+  .ip-conv > :global(.qc) { max-width: calc(var(--md-measure) + 2px); margin: 0 auto; }
+  .ip-panel { position: relative; height: 100%; min-height: 0; background: var(--surface-1, var(--surface-0)); --qc-bg: var(--surface-1, var(--surface-0)); }
+  /* The open grid (SPEC-PROPRIEDADES §7, SPEC-QUADRO-VIVO §11.1): two
+     aligned columns; hover shows the affordance only. */
+  .ip-grid { display: grid; gap: 0; }
+  .pr { display: grid; grid-template-columns: 9ch minmax(0, 1fr); align-items: baseline; gap: 8px; min-height: 28px; padding: 3px 6px; box-sizing: border-box; width: 100%; border-radius: 6px; font-size: 13px; color: var(--ink-1, var(--color-text)); }
+  .pr .pl { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pv { all: unset; cursor: pointer; justify-self: start; line-height: 1.45; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; max-width: 100%; border-radius: 5px; padding: 0 3px; margin: 0 -3px; transition: background-color 120ms var(--ease, ease-out); }
   .pr:not(.ro) .pv:hover { background: var(--surface-2); }
   .pr.ro .pv { cursor: default; }
   .pv:focus-visible { box-shadow: var(--focus-ring); }
-  :global(.pd-rail) .pr, .ip-props .pr { display: grid; grid-template-columns: 9ch minmax(0, 1fr); align-items: baseline; gap: 8px; min-height: 28px; padding: 3px 6px; box-sizing: border-box; width: 100%; }
-  :global(.pd-rail) .pr .pl, .ip-props .pr .pl { font-size: 12px; }
-  :global(.pd-rail) .pv, .ip-props .pv { justify-self: start; line-height: 1.45; }
-  .ip-props { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 var(--sp-4); margin: 0 0 var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--hairline); }
+  .pv-path { font-size: 12.5px; color: var(--ink-2); }
+  .pv-path .ret { color: var(--color-warning); }
+  .ip-gfoot { display: flex; gap: var(--sp-3); align-items: center; padding-top: 2px; }
   .pr.cur { background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
   .none { color: var(--ink-3); }
   .pv-pill { --tone: var(--ink-3); display: inline-flex; gap: 5px; align-items: center; color: var(--tone); padding: 0 8px 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--tone) 12%, transparent); font-size: 12px; line-height: 20px; white-space: nowrap; }
@@ -949,10 +984,7 @@
   .ip-title { margin: 0 0 var(--sp-3); font-size: 2.05em; line-height: 1.12; font-weight: 720; letter-spacing: -0.028em; color: var(--md-heading); text-wrap: balance; }
   .none { color: var(--ink-3); }
   .ip-load { color: var(--ink-3); font-size: var(--text-sm); }
-  .ip-kids { margin: 0 0 var(--sp-4); }
-  .ip-kids h2 { margin: 0 0 4px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
-  .ip-kids h2 span { margin-left: 6px; }
-  .ip-kids ul { list-style: none; margin: 0; padding: 0; }
+  .ip-kids { list-style: none; margin: 0 0 4px; padding: 0 0 0 calc(9ch + 14px); }
   .ip-kids li button { all: unset; cursor: pointer; display: flex; gap: 8px; padding: 3px 4px; font-size: var(--text-sm); width: 100%; box-sizing: border-box; border-radius: var(--radius); }
   .ip-kids li button:hover, .ip-kids li button:focus-visible { background: var(--surface-2); }
   .kk { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }

@@ -11,6 +11,7 @@ import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { READING_LEADER, readingEnabled } from '../../lib/reading/entry.svelte.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
+import { convCommand, propsCommand } from '../../lib/conv-event.ts';
 import { settingsPaletteCommands } from '../../lib/settings/palette-hook.svelte.ts';
 import t from '../../lib/i18n/catalog/palette.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
@@ -69,6 +70,13 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     // SPEC-LEITURA §6: `Space v r`, `:ler` (behind appearance.reading.enabled)
     ...(readingEnabled() && ws.pane === 'note'
       ? [{ id: 'read', title: t.cmd.read, keys: '␣vr :ler', leader: READING_LEADER, group: 'ler leitura reading focus foco ritmo paced pacer rsvp ppm', run: () => ws.cmd.startReading() }]
+      : []),
+    // The quiet note (SPEC-KEYMAP §4.12): the conversation sheet of the note on screen.
+    ...(ws.pane === 'note'
+      ? [
+          { id: 'comment.sheet.toggle', title: t.cmd.conversations, keys: '␣vc C', leader: 'vc', group: 'conversas comentários comments conversations discussão thread', run: () => void convCommand({ toggle: true }) },
+          { id: 'issue.props.toggle', title: t.cmd.properties, keys: '␣vp', leader: 'vp', group: 'propriedades properties frontmatter metadados metadata campos fields', run: () => void propsCommand() },
+        ]
       : []),
     { id: 'new-board', title: t.cmd.newBoard, keys: '␣nk', leader: 'nk', group: 'create new board kanban obsidian lanes cards novo', run: ex.beginCreateBoard },
     { id: 'home', title: t.cmd.home, keys: '␣gh :inicio', leader: 'gh', group: 'inicio início home começo hoje recentes livros books start', run: () => books.openHome() },

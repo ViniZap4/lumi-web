@@ -15,7 +15,7 @@ import { ErrInvalidArgs, ErrStaleAddress, argStr, argsObj, eolOf, errf, trimSet,
 import { diffRange, type Edit } from './edits.ts';
 import { ctxWallNow } from './instant.ts';
 import { needMarkdown, scanMarkdown, type MdLine } from './markdown-ops.ts';
-import { foldStatus } from './status.ts';
+import { commentSectionLines } from '../comment-section.ts';
 import type { Plan } from './plan.ts';
 
 /** The default section heading (book setting comments.heading). */
@@ -249,26 +249,6 @@ function commentsHeading(ctx: PlanCtx): string {
   return h !== '' ? h : CommentsHeading;
 }
 
-/** The comments section: the first heading folded to comentarios /
- *  comments (or the book's), up to the next heading of the same or a
- *  higher level. */
-function commentSection(ls: MdLine[], heading: string): { head: number; end: number } | null {
-  const want = new Set(['comentarios', 'comments', foldStatus(heading)]);
-  for (let i = 0; i < ls.length; i++) {
-    const l = ls[i];
-    if (l.inFence || l.heading === 0 || !want.has(foldStatus(l.headingText))) continue;
-    let end = ls.length;
-    for (let j = i + 1; j < ls.length; j++) {
-      if (!ls[j].inFence && ls[j].heading > 0 && ls[j].heading <= l.heading) {
-        end = j;
-        break;
-      }
-    }
-    return { head: i, end };
-  }
-  return null;
-}
-
 /** block after line i as its own paragraph. */
 function insertAfterLine(ls: MdLine[], i: number, block: string, eol: string): Edit {
   const l = ls[i];
@@ -372,10 +352,10 @@ function planCommentWrite(text: string, bodyArg: string, re: string, ctx: PlanCt
     for (const x of thread) if (x.fold === '-') es.push({ from: x.foldAt, to: x.foldAt + 1, insert: '' }); // replying reopens
     es.push(insertAfterLine(ls, last.endIdx, withEOL(serializeComment(c), eol), eol));
   } else {
-    const sec = commentSection(ls, commentsHeading(ctx));
+    const sec = commentSectionLines(text, commentsHeading(ctx));
     if (sec) {
-      let at2 = sec.head;
-      for (let k = sec.head + 1; k < sec.end; k++) if (trimSpace(ls[k].s) !== '') at2 = k;
+      let at2 = sec.start;
+      for (let k = sec.start + 1; k < sec.end; k++) if (trimSpace(ls[k].s) !== '') at2 = k;
       es.push(insertAfterLine(ls, at2, withEOL(serializeComment(c), eol), eol));
     } else {
       let b = '';

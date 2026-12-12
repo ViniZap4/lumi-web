@@ -8,7 +8,8 @@
   import { askNotifyOnFirstReminder } from '../../lib/dates/notify.ts';
   import DateIcon from '../DateIcon.svelte';
   import tk from '../../lib/i18n/catalog/kanban.ts';
-  import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  import tqt from '../../lib/i18n/catalog/quiet.ts';
 
   interface Props {
     view: CardView;
@@ -18,10 +19,14 @@
     fmtDate: (d: string) => string;
     dueEl?: HTMLInputElement | null;
     onback: () => void;
-    /** Show the empty ones too (`+N`). */
+    /** Show the empty ones too (`Space v p`, or the `+N` row). */
     all?: boolean;
+    /** The `+N` row: open the whole grid. */
+    onmore?: () => void;
   }
-  let { view, editable, today: _today, onmeta, fmtDate, dueEl = $bindable(null), onback, all = false }: Props = $props();
+  let { view, editable, today: _today, onmeta, fmtDate, dueEl = $bindable(null), onback, all = false, onmore }: Props = $props();
+  /** The empty ones the closed grid leaves out (reminder, estimate). */
+  const hidden = $derived((view.dates.remind ? 0 : 1) + (view.meta.est != null ? 0 : 1));
 
   // ---- metadata ----------------------------------------------------------
   const meta = $derived(view.meta);
@@ -151,6 +156,7 @@
         <small>{tk.detail.points}</small>
       </span>
     </label>
+    {#if !all && hidden && onmore}<button type="button" class="kbd-more" data-prow="action" data-prow-id="props-line" onclick={onmore} data-testid="card-props-more">{plural(tqt.props.more, hidden)}</button>{/if}
     {#if fieldError}<p class="kbd-error" role="alert">{fieldError}</p>{/if}
     {#if meta.created || meta.done}
       <p class="kbd-stamps">
@@ -193,4 +199,6 @@
   .kbd-error { margin: 0; color: var(--color-error); font-size: var(--text-xs); }
   .kbd-stamps { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
   .kbd-f.off { display: none; }
+  .kbd-more { all: unset; cursor: pointer; justify-self: start; min-height: 26px; padding: 0 6px; margin: 0 -6px; border-radius: 6px; font-size: var(--text-xs); color: var(--ink-3); }
+  .kbd-more:hover, .kbd-more:focus-visible, .kbd-more:global(.pd-cur) { color: var(--ink-2); background: var(--tint-hover); }
 </style>

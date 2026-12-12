@@ -45,11 +45,21 @@ class ViewLegendState {
 
 export const viewLegend = new ViewLegendState();
 
+/** Nested views (a sheet inside a panel): the innermost one that took the
+ *  focus publishes; its ancestors see the same focusin and skip it. */
+const taken = new WeakSet<Event>();
+
 /** Svelte action: publish `l` while `node` holds focus. */
 export function legendWhileFocused(node: HTMLElement, l: ViewLegend): { update(l: ViewLegend): void; destroy(): void } {
   const owner = {};
   let cur = l;
-  const on = () => untrack(() => viewLegend.set(owner, cur));
+  const on = (e?: Event) => {
+    if (e) {
+      if (taken.has(e)) return;
+      taken.add(e);
+    }
+    untrack(() => viewLegend.set(owner, cur));
+  };
   const off = (e: FocusEvent) => {
     if (!node.contains(e.relatedTarget as Node | null)) viewLegend.clear(owner);
   };

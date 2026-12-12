@@ -41,7 +41,7 @@ class PanelState {
   source: PanelSource | null = null;
   /** Bumped by `i` / "Nota" in the panel: its body opens for editing. */
   bodyEdit = $state(0);
-  /** Bumped by `C` (comment.new): the panel focuses its comment composer. */
+  /** Bumped by `C` (comment.new): the panel opens its conversation composer. */
   compose = $state(0);
   /** The panel's own width on screen (px), measured by the panel: boards
    *  inset their viewport by it (SPEC-QUADRO-VIVO §11, LUMI-250). */
@@ -49,8 +49,6 @@ class PanelState {
   /** Full screen (SPEC-QUADRO-VIVO §11, LUMI-291): the panel fills the
    *  window's content area as the note (`Ctrl-w z`, the expand button). */
   zoomed = $state(false);
-  /** The composer asked for full screen: it is focused and tall. */
-  composerTall = $state(false);
 
   get open(): boolean {
     return !!this.item;
@@ -72,7 +70,6 @@ class PanelState {
     this.item = null;
     this.focused = false;
     this.zoomed = false;
-    this.composerTall = false;
     this.source?.focusBack();
   }
 
@@ -95,13 +92,6 @@ class PanelState {
     if (on && !this.item) return;
     this.zoomed = on;
     if (on) this.focused = true;
-    else this.composerTall = false;
-  }
-
-  /** The composer's expand button: full screen with the composer tall. */
-  composerFull(): void {
-    this.setZoom(true);
-    this.composerTall = true;
   }
 
   setDock(side: PanelDock): void {

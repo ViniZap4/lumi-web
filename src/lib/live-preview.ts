@@ -25,6 +25,7 @@
 //   decorations for the viewport only.
 // Plain cursor moves within a line are free for both layers.
 
+import { liveComments } from './live-comments.ts';
 import { EditorState, StateEffect, StateField, Facet, Range, type Extension, type Text, type ChangeSpec, type ChangeSet, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
@@ -1530,6 +1531,7 @@ const headingLinkClicks = EditorView.domEventHandlers({
 
 /** The Live Preview extension (block field + viewport plugin + click
  *  handling; styles live in app.css). */
-export function livePreview(): Extension {
-  return [blockLayerField, inlineLayer, linkClicks, headingLinkClicks];
+/** `commentsHeading`: the book's `comments.heading` (the hidden section). */
+export function livePreview(commentsHeading = ''): Extension {
+  return [blockLayerField, inlineLayer, linkClicks, headingLinkClicks, liveComments(commentsHeading)];
 }

@@ -39,8 +39,15 @@ class PanelState {
   /** Remembered width in px (0 = the default 38 %). */
   width = $state(Number(read(WIDTH_KEY)) || 0);
   source: PanelSource | null = null;
-  /** Bumped by `i` / "Nota" in the panel: its body opens for editing. */
+  /** Bumped by `e` / `i` / `a` / the pencil in the panel: its body opens
+   *  for editing (SPEC-QUADRO-VIVO §11 "Reading first"); `bodyMode` is how
+   *  the editor starts (vim Normal, Insert before / after the caret). */
   bodyEdit = $state(0);
+  bodyMode: 'normal' | 'insert' | 'append' = 'normal';
+  editBody(mode: 'normal' | 'insert' | 'append' = 'normal'): void {
+    this.bodyMode = mode;
+    this.bodyEdit++;
+  }
   /** Bumped by `C` (comment.new): the panel opens its conversation composer. */
   compose = $state(0);
   /** The panel's own width on screen (px), measured by the panel: boards

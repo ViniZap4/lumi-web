@@ -49,14 +49,21 @@ export interface BodyEditorProps {
   /** Latest REST body (without frontmatter). */
   body: string;
   readOnly: boolean;
-  onlink?: (href: string, e: MouseEvent) => void;
   /** The panel's own reading view (interactive body, LUMI-271): shown
-   *  instead of the editor's plain render; a double-click still edits. */
-  reading?: Snippet;
-  /** The text area closed (the caller re-reads the note). */
-  onleave?: () => void;
-  /** The text area opened / closed. */
+   *  until an entry mounts the editor; a double-click edits. */
+  reading: Snippet;
+  /** The editor closed (the caller re-reads the note and takes the keyboard). */
+  onleave?: (body?: string) => void;
+  /** The editor mounted / unmounted. */
   onediting?: (on: boolean) => void;
+  /** The note's title (a first H1 that repeats it is not rendered, and
+   *  the entry caret skips it; SPEC-QUADRO-VIVO §11 "Reading first"). */
+  title?: string | null;
+  /** Follow a link from the editor (gf / Enter / Cmd-click). */
+  onfollow?: (href: string, where: 'current' | 'vsplit' | 'hsplit', wiki?: boolean) => void;
+  /** The book's notes and this note's path (the editor's link helper). */
+  notes?: () => readonly import('./types.ts').NoteSummary[];
+  notePath?: () => string;
 }
 
 export interface NoteViewProps {

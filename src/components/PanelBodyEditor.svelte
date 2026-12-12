@@ -1,216 +1,171 @@
 <script lang="ts">
-  // The side panel's note body, edited in place (SPEC-QUADRO-VIVO §11,
-  // LUMI-291/245): `e` / `i`, the pencil or a double-click turn the body
-  // (its trailing comment callouts and their heading excluded) into a text
-  // area for people who can write. The text is a draft: `⌘⏎` / `Ctrl-⏎`
-  // saves it as ONE minimal ranged edit of the changed span on the pooled
-  // live session (lib/editor-boot.ts: one session per note, shared with any
-  // pane that holds it), in one transaction (CRDT protocol §3.2), never a
-  // replace-all; `Esc` cancels. Reading shows the panel's interactive view.
-  import { onDestroy, tick, untrack } from 'svelte';
-  import * as Y from 'yjs';
+  // The side panel's note body (SPEC-QUADRO-VIVO §11 "Reading first"): it
+  // opens in Reading (the panel's interactive render, `reading`), with no
+  // editor mounted. `e` / `Enter` / `i` / `a` on the body row, the pencil
+  // or a double click mount the note's live editor (NoteEditor, lazy: the
+  // CodeMirror chunk loads on the first entry) over the pooled session
+  // (lib/editor-boot.ts: one session per note, shared with any pane), in
+  // Live, showing only the editable window (the frontmatter hidden, the
+  // comments section hidden by Live). Edits land as typed (ranged ops, own
+  // undo). `Esc` in idle Normal unmounts it: back to Reading, the caret
+  // kept for the next entry while the panel stays on this note.
+  import { onDestroy, untrack, type Component } from 'svelte';
   import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
-  import { diffRange } from '../lib/text-diff.ts';
-  import { renderMarkdown } from '../lib/markdown.ts';
-  import { bodyEditEnd } from '../lib/panel-body.ts';
-  import { taskStatuses } from '../lib/task-statuses.svelte.ts';
+  import { bodyStart } from '../lib/frontmatter-range.ts';
+  import { entryCaret, spotOffset } from '../lib/panel-body.ts';
+  import { clickSpot } from '../lib/panel-click.ts';
+  import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { panel } from '../lib/panel.svelte.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
-  import { motionAllowed } from '../lib/motion.ts';
   import ta from '../lib/i18n/catalog/navapp.ts';
   import type { BodyEditorProps } from '../lib/note-views.ts';
 
-  const { vaultID, noteID, body, readOnly, onlink, reading, onleave, onediting }: BodyEditorProps = $props();
+  const { vaultID, noteID, body, readOnly, reading, onleave, onediting, title = null, onfollow, notes, notePath }: BodyEditorProps = $props();
 
-  const ORIGIN = 'lumi:panel-body';
+  type Mode = 'normal' | 'insert' | 'append';
+  type EditorRef = { editorView(): import('@codemirror/view').EditorView | null; focus(): void };
+  let Editor = $state<Component<any> | null>(null);
   let session = $state.raw<EditorSession | null>(null);
   let editing = $state(false);
-  let area = $state<HTMLTextAreaElement | null>(null);
-  /** The draft (the editable span of the body). */
-  let value = $state('');
-  /** The span as it was when the editor opened (the save diffs against it). */
-  let orig = '';
-  /** The last text shown while reading after a save (until REST catches up). */
-  let latest = $state<string | null>(null);
-  let off: (() => void) | null = null;
+  let ref = $state<any>(null);
+  let entering = false;
+  let alive = true;
+  let entry: { mode: Mode; at: ((text: string, from: number) => number | null) | null } = { mode: 'normal', at: null };
+  /** The caret at the last leave, from the window's start (in memory, per note). */
+  const kept = new Map<string, number>();
+  const keyOf = () => `${vaultID}/${noteID}`;
 
-  /** Where the body starts: after the frontmatter block, if any. */
-  function bodyStart(text: string): number {
-    const m = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
-    return m ? m[0].length : 0;
-  }
-  /** The editable span of the live text: [from, to). */
-  function span(text: string): { from: number; to: number } {
+  /** The caret for this entry (read at mount, on the synced text). */
+  function caretFor(text: string): { pos: number; mode: Mode } {
     const from = bodyStart(text);
-    return { from, to: from + bodyEditEnd(text.slice(from), taskStatuses.heading(vaultID)) };
+    const at = entry.at?.(text, from);
+    if (at != null) return { pos: at, mode: 'normal' };
+    const vim = editorSettings.value.vim;
+    const k = kept.get(keyOf());
+    if (k != null) return { pos: Math.min(text.length, from + k), mode: vim ? entry.mode : 'normal' };
+    // The default landing is the first paragraph's last character: Normal
+    // sits on it; Insert (i or a) and a modeless editor write after it.
+    return { pos: from + entryCaret(text.slice(from), title), mode: vim && entry.mode === 'normal' ? 'normal' : 'append' };
   }
-  const html = $derived(renderMarkdown((latest ?? body).replace(/^\s*#\s[^\n]*\n+/, '')));
 
-  async function start(): Promise<void> {
-    if (editing) return;
+  /** Mount the editor: `mode` for the keys, `at` for a double click. */
+  export async function enter(mode: Mode = 'normal', at: typeof entry.at = null): Promise<void> {
+    if (editing || entering) return;
     if (readOnly) return void toasts.push(ta.body.readOnly, 'warn');
-    const got = await acquireEditorSession(vaultID, noteID);
-    if (typeof got === 'string') return void toasts.push(got, 'warn');
+    entry = { mode, at };
+    const v0 = vaultID;
+    const n0 = noteID;
+    entering = true;
+    let got: EditorSession | string;
+    try {
+      const [s, mod] = await Promise.all([acquireEditorSession(v0, n0), Editor ? null : import('./NoteEditor.svelte')]);
+      got = s;
+      if (mod && alive) Editor = mod.default as Component<any>;
+    } finally {
+      entering = false;
+    }
+    if (typeof got === 'string') return void (alive && toasts.push(got, 'warn'));
+    // Unmounted, or another note, while the session or the chunk loaded:
+    // never keep the pooled session (its socket) or mount the old note.
+    if (!alive || vaultID !== v0 || noteID !== n0 || editing) return void editorPool.release(got, { defer: true });
     session = got;
-    got.undoManager.addTrackedOrigin(ORIGIN);
-    // The text may still be arriving (first sync) or change remotely: while
-    // the draft is untouched it follows the live span.
-    const h = (_ev: Y.YTextEvent, tr: Y.Transaction) => {
-      if (tr.origin === ORIGIN || value !== orig) return;
-      const t2 = got.ytext.toString();
-      const r2 = span(t2);
-      orig = t2.slice(r2.from, r2.to);
-      value = orig;
-      void tick().then(fit);
-    };
-    got.ytext.observe(h);
-    off = () => got.ytext.unobserve(h);
-    const t = got.ytext.toString();
-    const r = span(t);
-    orig = t.slice(r.from, r.to);
-    value = orig;
     editing = true;
     onediting?.(true);
-    await tick();
-    fit();
-    area?.focus();
-    area?.setSelectionRange(0, 0);
   }
 
-  /** `⌘⏎`: the draft lands as one minimal ranged edit. */
-  function save(): void {
-    const s = session;
-    if (!s || !area) return;
-    if (!s.editable || s.stopped || s.lineageConflict) return void toasts.push(ta.body.connecting, 'warn');
-    const t = s.ytext.toString();
-    const r = span(t);
-    const cur = t.slice(r.from, r.to);
-    // The user's change is the diff against the text they started from; a
-    // remote edit meanwhile falls back to the diff against the live span.
-    const e = cur === orig ? diffRange(orig, area.value, r.from) : diffRange(cur, area.value, r.from);
-    if (e) {
-      s.ytext.doc!.transact(() => {
-        if (e.to > e.from) s.ytext.delete(e.from, e.to - e.from);
-        if (e.insert) s.ytext.insert(e.from, e.insert);
-      }, ORIGIN);
-    }
-    const after = s.ytext.toString();
-    latest = after.slice(bodyStart(after));
-    leave();
-  }
-
-  function leave(): void {
+  /** Esc in idle Normal: unmount, keep the caret, hand the keyboard back. */
+  export function leave(): void {
     const s = session;
     if (!s) return;
-    off?.();
-    off = null;
+    const v = (ref as EditorRef | null)?.editorView();
+    const text = s.ytext.toString();
+    if (v) kept.set(keyOf(), Math.max(0, v.state.selection.main.head - bodyStart(text)));
     editing = false;
     session = null;
+    ref = null;
     editorPool.release(s, { defer: true });
-    const root = area?.closest<HTMLElement>('[data-testid="issue2-view"]');
-    area = null;
     onediting?.(false);
-    onleave?.();
-    void tick().then(() => root?.focus({ preventScroll: true }));
+    // Reading shows what was just typed, before the REST read catches up.
+    onleave?.(text.slice(bodyStart(text)));
   }
 
-  function fit(): void {
-    if (!area) return;
-    area.style.height = 'auto';
-    area.style.height = `${Math.min(area.scrollHeight + 2, Math.round(window.innerHeight * 0.7))}px`;
+  function ondblclick(e: MouseEvent): void {
+    if (readOnly || (e.target as HTMLElement).closest('a, input, button, summary, .md-task')) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    const spot = clickSpot(e, body, e.currentTarget as HTMLElement);
+    void enter('normal', spot ? (text, from) => from + spotOffset(text.slice(from), spot) : null);
   }
 
-  function onkey(e: KeyboardEvent): void {
-    // The area's keys are its own; ⌘⏎ saves, Esc cancels.
-    e.stopPropagation();
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey) {
-      e.preventDefault();
-      save();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      leave();
-    }
-  }
-
-  function bodyClick(e: MouseEvent): void {
-    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
-    if (a) {
-      e.preventDefault();
-      onlink?.(a.getAttribute('href') ?? '', e);
-      return;
-    }
-    if (!readOnly && window.getSelection()?.isCollapsed !== false) void start();
-  }
-
-  // `e` / `i` / the header's pencil (SidePanel → panel.bodyEdit).
+  // `e` / `i` / `a` / the header's pencil (SidePanel → panel.editBody).
   let seen = untrack(() => panel.bodyEdit);
   $effect(() => {
     const n = panel.bodyEdit;
     if (n !== seen) {
       seen = n;
-      untrack(() => void start());
+      untrack(() => void enter(panel.bodyMode));
     }
   });
 
-  onDestroy(() => {
-    off?.();
-    if (session) editorPool.release(session, { defer: true });
+  // Another note in the panel: its caret memory starts over.
+  $effect(() => {
+    void noteID;
+    untrack(() => {
+      if (editing) leave();
+      kept.clear();
+    });
   });
+
+  onDestroy(() => {
+    alive = false;
+    if (session) editorPool.release(session, { defer: true });
+    session = null;
+  });
+
+  const settings = $derived({ ...editorSettings.value, editMode: 'live' as const });
 </script>
 
-{#if editing}
-  <div class="pbe" data-testid="panel-body-editor">
-    <textarea
-      bind:this={area}
-      bind:value
-      class="pbe-area"
-      oninput={fit}
-      onkeydown={onkey}
-      spellcheck="true"
-      aria-label={ta.body.label}
-      readonly={!session?.editable}
-    ></textarea>
-    <div class="pbe-bar">
-      <p class="pbe-hint" role="status">{session?.editable ? ta.body.hint : ta.body.connecting}</p>
-      <button type="button" class="pbe-btn" onclick={leave} data-testid="panel-body-cancel">{ta.body.cancel}</button>
-      <button type="button" class="pbe-btn save" onclick={save} disabled={!session?.editable} data-testid="panel-body-save">{ta.body.save}</button>
+{#if editing && session && Editor}
+  {#if session.editable}
+    <div class="pbe" data-testid="panel-body-editor">
+      <Editor
+        bind:this={ref}
+        {session}
+        {settings}
+        panelWindow
+        initialCaret={caretFor}
+        onidleesc={leave}
+        onexit={leave}
+        notes={notes}
+        notePath={notePath}
+        onfollow={onfollow ? (l: { href: string; wiki?: boolean }, where: 'current' | 'vsplit' | 'hsplit') => onfollow(l.href, where, l.wiki) : undefined}
+      />
     </div>
-  </div>
-{:else if reading}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="pbe-read" ondblclick={(e) => { if (!readOnly && !(e.target as HTMLElement).closest('a, input, button, summary, .md-task')) void start(); }} data-testid="panel-body">{@render reading()}</div>
+  {:else}
+    <p class="pbe-hint" role="status">{ta.body.connecting}</p>
+    <div class="pbe-read">{@render reading()}</div>
+  {/if}
 {:else}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="ip-body rendered lumi-prose pbe-view" class:calm={motionAllowed()} onclick={bodyClick} title={readOnly ? undefined : ta.body.edit} data-testid="panel-body">
-    {#if (latest ?? body).trim()}{@html html}{:else}<p class="pbe-empty">{ta.body.empty}</p>{/if}
-  </div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="pbe-read" {ondblclick} data-testid="panel-body" data-reading="true">{@render reading()}</div>
 {/if}
 
 <style>
-  .pbe { display: flex; flex-direction: column; gap: 4px; }
-  .pbe-area {
-    width: 100%;
-    box-sizing: border-box;
-    min-height: 10em;
-    resize: vertical;
-    border: 0;
-    border-radius: var(--radius);
-    background: color-mix(in oklch, var(--surface-0) 70%, transparent);
-    color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-    padding: 8px 10px;
-    outline: none;
+  /* The editor at the panel's scale (the reading view's 14 px, modest
+     headings): no pane padding, no 40vh tail, its own height. */
+  .pbe { display: flex; min-height: 6em; }
+  .pbe :global(.note-editor-host) {
+    height: auto;
+    --editor-pad-x: 0px;
+    --editor-pad-top: 0px;
+    --editor-measure: none;
+    --prose-size: 14px;
   }
-  .pbe-area:focus-visible { box-shadow: var(--focus-ring); }
-  .pbe-bar { display: flex; align-items: center; gap: 14px; }
-  .pbe-hint { margin: 0 auto 0 0; font-size: var(--text-xs); color: var(--ink-3); }
-  .pbe-btn { all: unset; cursor: pointer; font-size: var(--text-sm); color: var(--ink-3); }
-  .pbe-btn:hover, .pbe-btn:focus-visible { color: var(--ink-1); }
-  .pbe-btn.save { color: var(--accent); font-weight: 600; }
-  .pbe-btn:disabled { opacity: 0.5; cursor: default; }
-  .pbe-view { cursor: text; outline: none; }
-  .pbe-empty { color: var(--ink-3); font-size: var(--text-sm); }
+  :global(.side-panel.zoomed) .pbe :global(.note-editor-host) { --prose-size: 15px; }
+  .pbe :global(.cm-editor) { background: transparent; }
+  .pbe :global(.cm-content) { padding-bottom: 12px; }
+  .pbe :global(.cm-line.cm-lp-h1), .pbe :global(.cm-line.cm-lp-h2) { font-size: 1.14em; padding-top: 0.6em; letter-spacing: -0.006em; }
+  .pbe :global(.cm-line.cm-lp-h3), .pbe :global(.cm-line.cm-lp-h4), .pbe :global(.cm-line.cm-lp-h5), .pbe :global(.cm-line.cm-lp-h6) { font-size: 1.02em; padding-top: 0.5em; }
+  .pbe-hint { margin: 0 0 6px; font-size: var(--text-xs); color: var(--ink-3); }
 </style>

@@ -142,11 +142,12 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
   const hdrStats = $derived(body ? statsOf(body, fm.trail, p.vaultID, hdrToday) : null);
-  let doc = $state<{ focus(): void; current(): _PR | null } | null>(null);
+  let doc = $state<{ focus(): void; focusBody(): void; current(): _PR | null } | null>(null);
   let panelRoot = $state<HTMLElement | null>(null);
   const docCache = createDocRenderCache();
   // The rendered body: no title line, no comments section (the conversation line).
-  const shownSrc = $derived(inPanel ? panelBodySource(body, taskStatuses.heading(p.vaultID)) : '');
+  const title = $derived(String(fm.title ?? p.title ?? ''));
+  const shownSrc = $derived(inPanel ? panelBodySource(body, taskStatuses.heading(p.vaultID), title) : '');
   const blocks = $derived(inPanel && taskStatuses.rev >= 0 ? renderBlocks(shownSrc, { cache: docCache, taskStatuses: taskStatuses.list(p.vaultID) }) : []);
   const flowList = $derived.by(() => {
     const l = store.model?.reg.statuses ?? [];
@@ -155,7 +156,6 @@
   const row = $derived<Row | null>(store.rows.find((r) => r.path === p.notePath) ?? null);
   const reg = $derived(store.model?.reg ?? null);
   const kids = $derived(store.rows.filter((r) => r.parent === p.notePath));
-  const title = $derived(String(fm.title ?? p.title ?? ''));
   const html = $derived(renderMarkdown(hideCommentSection(body.replace(/^\s*#\s[^\n]*\n+/, ''), taskStatuses.heading(p.vaultID))));
   const stem = (x: string): string => (x.split('/').pop() ?? x).replace(/\.md$/, '');
 
@@ -566,7 +566,7 @@
   }
 
   /** The panel's row-scoped commands (SPEC-QUADRO-VIVO §12, E18). */
-  function panelCommand(cmd: string, r: PanelRow | null): boolean {
+  function panelCommand(cmd: string, r: PanelRow | null, args?: Record<string, unknown>): boolean {
     const kind = r?.kind ?? 'field';
     switch (cmd) {
       case 'task.cycle':
@@ -611,7 +611,9 @@
           if (r.id === 'subissues') return (kidsOpen = !kidsOpen), true;
           return false;
         }
-        if (kind === 'task' || kind === 'flow' || !r) return p.onsource?.(), true;
+        // The body row's editor (SPEC-QUADRO-VIVO §11 "Reading first").
+        if (kind === 'body' || kind === 'task' || !r) return panel.editBody(args?.mode === 'insert' || args?.mode === 'append' ? args.mode : 'normal'), true;
+        if (kind === 'flow') return p.onsource?.(), true;
         return false;
       }
     }
@@ -657,7 +659,7 @@
     if (e.key === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       e.stopPropagation();
-      p.onsource?.();
+      panel.editBody('insert');
     }
   }
 
@@ -667,6 +669,7 @@
       kind === 'task' ? [{ keys: 'x', label: k.status }, { keys: 'X', label: k.cancel }, { keys: '␣tr', label: k.repeat }]
       : kind === 'note' || kind === 'action' ? [{ keys: '⏎', label: k.open }]
       : kind === 'flow' ? [{ keys: 'x ⏎', label: k.move }]
+      : kind === 'body' ? [{ keys: 'e ⏎', label: k.edit }]
       : [{ keys: 'e', label: k.edit }, { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: 'x', label: k.done }];
     return { mode: k.panelMode, items: [{ keys: 'j k', label: k.row }, ...rowKeys, { keys: '␣vp', label: k.props }, { keys: 'i', label: k.text }, { keys: kind === 'field' ? 'C' : 'c', label: k.comment }, { keys: '␣vc', label: tn.keys.mode }, { keys: 'u', label: k.undo }, { keys: 'Esc', label: k.close }] };
   }
@@ -840,6 +843,7 @@
       legend={panelLegend}
       oncommand={panelCommand}
       onunhandled={panelUnhandled}
+      bodyRow
     >
       {#snippet head()}
         {@const ts = row ? issueStyle(row.type, reg?.types) : null}
@@ -863,7 +867,7 @@
       {/snippet}
       {#snippet main()}
         {@const Editor = p.bodyEditor!}
-        <Editor vaultID={p.vaultID} noteID={p.noteID} {body} {readOnly} onlink={p.onlink} reading={readingView} onleave={() => void reload(true)} />
+        <Editor vaultID={p.vaultID} noteID={p.noteID} {body} {readOnly} {title} reading={readingView} notes={paneNotes} notePath={() => p.notePath} onfollow={(href, where) => p.openLink(href, where)} onleave={(b) => { if (b != null) body = b; else void reload(true); doc?.focusBody(); }} />
       {/snippet}
       {#snippet conv()}
         <ConversationLine bind:this={convLine} vaultID={p.vaultID} noteID={p.noteID} {body} {me} {readOnly} row compose={panel.compose} onlink={p.onlink} scroller={panelRoot?.querySelector<HTMLElement>('.pd-scroll') ?? null} onchanged={() => void reload(true)} />

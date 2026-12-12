@@ -7,7 +7,7 @@
 // change the task under the cursor as ONE card edit; the supporting notes
 // list the card's links; "Promover a nota" shows a preview first.
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import KanbanCardDetail from './kanban/KanbanCardDetail.svelte';
 import { cardView } from '../lib/kanban/card-view.ts';
@@ -81,6 +81,8 @@ describe('panel document: card shape', () => {
     noteProps.setOpen('card', false);
     let closed = 0;
     const { root } = await open({ onclose: () => closed++ });
+    // CardProps is a lazy chunk: a cold import can outlast settle().
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="card-props-more"]')).not.toBeNull());
     const more = root.querySelector<HTMLElement>('[data-testid="card-props-more"]')!;
     expect(more.textContent).toBe('+2 propriedades');
     more.click();
@@ -106,17 +108,68 @@ describe('panel document: card shape', () => {
     const { root, edits } = await open();
     key(root, 'j'); // the card's properties are fields; the closed grid's `+N` is its one row
     expect(root.querySelector('.pd-cur')?.getAttribute('data-testid')).toBe('card-props-more');
+    key(root, 'j'); // then the body, one row (SPEC-QUADRO-VIVO §11 "Reading first")
+    expect(root.querySelector('.pd-cur')?.getAttribute('data-prow')).toBe('body');
     key(root, 'j'); // then the first task
     expect(root.querySelector('.pd-cur')?.textContent).toContain('Roteiro');
     key(root, 'K');
-    key(root, 'J'); // first row after the properties: the first task
+    key(root, 'J'); // first row after the properties: the body
     await settle();
-    expect(root.querySelector('.pd-cur')?.textContent).toContain('Roteiro');
+    expect(root.querySelector('.pd-cur')?.getAttribute('data-prow')).toBe('body');
+    key(root, 'j');
     key(root, 'j');
     key(root, 'x');
     expect(edits.at(-1)).toContain('- [/] Edição');
     key(root, ' ');
     expect(edits).toHaveLength(1);
+  });
+
+  it('reads first: e on the body row opens its editor, Esc writes one card edit and reads again', async () => {
+    const { root, edits } = await open();
+    expect(root.querySelector('textarea.kbd-desc')).toBeNull();
+    key(root, 'J');
+    await settle();
+    key(root, 'e');
+    await settle();
+    const area = root.querySelector<HTMLTextAreaElement>('textarea.kbd-desc')!;
+    expect(area).not.toBeNull();
+    // The caret lands after the first paragraph's last character.
+    expect(area.selectionStart).toBe(area.value.indexOf('antes.') + 'antes.'.length);
+    area.value = area.value.replace('antes.', 'antes de gravar.');
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    area.setSelectionRange(5, 5);
+    key(area, 'Escape');
+    area.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(root.querySelector('textarea.kbd-desc')).toBeNull();
+    expect(edits).toHaveLength(1);
+    expect(edits.at(-1)).toContain('antes de gravar.');
+    // The caret is remembered for the next entry.
+    key(root, 'e');
+    await settle();
+    expect(root.querySelector<HTMLTextAreaElement>('textarea.kbd-desc')!.selectionStart).toBe(5);
+    expect(root.querySelector('.pd-cur')?.getAttribute('data-prow')).toBe('body');
+  });
+
+  it('a read-only card never opens its editor', async () => {
+    const { toasts } = await import('../lib/toasts.svelte.ts');
+    const { root } = await open({ editable: false });
+    const before = toasts.list.length;
+    key(root, 'i');
+    await settle();
+    expect(root.querySelector('textarea.kbd-desc')).toBeNull();
+    expect(toasts.list.length).toBeGreaterThan(before);
+  });
+
+  it('a link click in the body follows without editing; a first H1 repeating the title is hidden', async () => {
+    const text = 'Gravar\n# Gravar\n\nVer [doc](doc.md).';
+    const links: string[] = [];
+    const { root } = await open({ view: cardView(text, false, '2026-12-10'), text, onlink: (h: string, e: MouseEvent) => (e.preventDefault(), links.push(h)) });
+    expect(root.querySelector('[data-testid="kanban-detail-body"] h1')).toBeNull();
+    root.querySelector<HTMLAnchorElement>('[data-testid="kanban-detail-body"] a[href]')!.click();
+    await settle();
+    expect(links).toEqual(['doc.md']);
+    expect(root.querySelector('textarea.kbd-desc')).toBeNull();
   });
 
   it('lists the card’s supporting notes and links an existing one through the picker', async () => {

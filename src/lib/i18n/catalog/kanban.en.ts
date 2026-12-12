@@ -156,7 +156,7 @@ export default {
     createdNote: 'Note created and linked',
     createFailed: 'Could not create the note.',
     noNotes: 'No notes in this book',
-    editHint: '⌘⏎ saves · Esc cancels',
+    editHint: 'Esc saves and goes back to reading',
     editDesc: 'Edit description (e)',
     actionsHead: 'Actions',
     repeatChip: 'repeats',

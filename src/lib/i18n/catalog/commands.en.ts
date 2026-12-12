@@ -174,6 +174,7 @@ export default {
   "comment.sheet.close": "close conversations",
   "comment.back": "back to conversations",
   "comment.compose.leave": "leave, keep the draft",
+  "panel.body.read": "back to reading",
   "task.cancel": "cancel / reopen",
   "task.cycle": "task status",
   "task.recurrence.edit": "repeat",

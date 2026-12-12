@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, bodyEditEnd } from './panel-body.ts';
+import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, titleH1Lines, hideTitleH1, entryCaret, sameTitle, spotOffset } from './panel-body.ts';
 import { taskMarkerInfo } from './markdown.ts';
 
 const BODY = [
@@ -23,7 +23,7 @@ const BODY = [
 ].join('\n');
 
 describe('panel body (LUMI-271)', () => {
-  const shown = panelBodySource(BODY);
+  const shown = panelBodySource(BODY, '', 'LUMI-251 hjkl');
 
   it('blanks the title line and the comments section, keeping the lines and offsets', () => {
     expect(shown.split('\n')).toHaveLength(BODY.split('\n').length);
@@ -88,14 +88,59 @@ describe('linkOnlyTarget / resolveLinkOnly (LUMI-235)', () => {
   });
 });
 
-describe('bodyEditEnd (panel in-place editor)', () => {
-  it('stops before the trailing comments and their heading', () => {
-    const b = 'Texto\n\n- [ ] a\n\n## Comentários\n\n> [!comment] @a · 2026-12-07 21:02 ^c1\n> oi\n';
-    expect(b.slice(0, bodyEditEnd(b))).toBe('Texto\n\n- [ ] a');
+
+describe('reading first: the repeated title (SPEC-QUADRO-VIVO §11)', () => {
+  it('compares trimmed, whitespace-collapsed and case-folded', () => {
+    expect(sameTitle('  Ação   Rápida ', 'ação rápida')).toBe(true);
+    expect(sameTitle('Aprender C#', 'Aprender C')).toBe(false);
+    expect(sameTitle('Ação', 'Acao')).toBe(false);
+    expect(sameTitle('', '')).toBe(false);
   });
-  it('cuts nothing without comments or when prose follows them', () => {
-    expect(bodyEditEnd('Texto\n')).toBe(6);
-    const b = 'A\n\n> [!comment] @a · 2026-12-07 21:02 ^c1\n> oi\n\nB\n';
-    expect(bodyEditEnd(b)).toBe(b.length);
+  it('hides a first ATX or setext H1 equal to the title, keeping lines', () => {
+    expect(titleH1Lines('\n# Corrigir  o SYNC\n\ntexto', 'corrigir o sync')).toEqual({ start: 1, end: 2 });
+    expect(titleH1Lines('# **Corrigir** o sync #\n', 'Corrigir o sync')).toEqual({ start: 0, end: 1 });
+    expect(titleH1Lines('Corrigir o sync\n===\n\nx', 'Corrigir o sync')).toEqual({ start: 0, end: 2 });
+    const b = '# Corrigir o sync\n\n- [ ] a';
+    expect(hideTitleH1(b, 'Corrigir o sync')).toHaveLength(b.length);
+    expect(hideTitleH1(b, 'Corrigir o sync')).not.toContain('#');
+  });
+  it('keeps a different first heading, an H2, or a heading that is not first', () => {
+    expect(titleH1Lines('# Outra coisa\n', 'Corrigir o sync')).toBeNull();
+    expect(titleH1Lines('## Corrigir o sync\n', 'Corrigir o sync')).toBeNull();
+    expect(titleH1Lines('texto\n# Corrigir o sync\n', 'Corrigir o sync')).toBeNull();
+    expect(titleH1Lines('# Corrigir o sync\n', null)).toBeNull();
+    expect(panelBodySource('# Outra\n\nx', '', 'Título')).toContain('# Outra');
+  });
+});
+
+describe('reading first: where a keyboard entry lands (SPEC-QUADRO-VIVO §11)', () => {
+  it('the last character of the first paragraph after the hidden title', () => {
+    const b = '# Título\n\nPrimeira linha\ncontinua aqui.\n\nOutro.';
+    expect(b[entryCaret(b, 'Título')]).toBe('.');
+    expect(entryCaret(b, 'Título')).toBe(b.indexOf('aqui.') + 4);
+  });
+  it('skips lists, headings and fences to find a paragraph', () => {
+    const b = '## Seção\n\n- [ ] tarefa\n\n```\ncode\n```\n\nTexto.';
+    expect(entryCaret(b, 'x')).toBe(b.length - 1);
+  });
+  it('with no paragraph, the end of the first non-blank line, never a heading mark', () => {
+    const b = '# Título\n\n- [ ] tarefa um\n- [ ] dois';
+    expect(entryCaret(b, 'Título')).toBe(b.indexOf('tarefa um') + 'tarefa um'.length - 1);
+    expect(entryCaret('# Título\n', 'Título')).toBe('# Título'.length - 1);
+    expect(entryCaret('', 'Título')).toBe(0);
+  });
+});
+
+describe('spotOffset (a double click in the rendered body)', () => {
+  it('matches both sides of the click, so a repeated word lands where clicked', () => {
+    const text = 'um dois um tres';
+    // clicked between "um " and "tres": before = "dois um ", after = "tres"
+    expect(spotOffset(text, { line: 0, lineText: text, before: 'dois um ', after: 'tres' })).toBe(text.indexOf('tres'));
+    expect(spotOffset(text, { line: 0, lineText: text, before: 'dois ', after: 'um tres' })).toBe(8);
+  });
+  it('finds the line by its text near the hint, else the line start', () => {
+    const text = 'a\nb\nalvo aqui\n';
+    expect(spotOffset(text, { line: 1, lineText: 'alvo aqui', before: '', after: 'aqui' })).toBe(text.indexOf('aqui'));
+    expect(spotOffset(text, { line: 1, lineText: 'zz', before: '', after: '' })).toBe(2);
   });
 });

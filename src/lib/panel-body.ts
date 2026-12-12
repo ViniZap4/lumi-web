@@ -6,17 +6,130 @@
 // full text by its line. Pure; no DOM, no Svelte.
 
 import { taskMarkerInfo } from './markdown.ts';
-import { commentSectionLines, hideCommentSection } from './comment-section.ts';
+import { hideCommentSection } from './comment-section.ts';
 
-/** The body the panel renders: the leading `# title` line and the
- *  comments section (comment-section.ts, the book's `heading`) blanked;
- *  a comment callout outside the section renders in place. Same lines
- *  and offsets as `body`. */
-export function panelBodySource(body: string, heading = ''): string {
-  const lines = hideCommentSection(body, heading).split('\n');
-  const first = lines.findIndex((l) => l.trim() !== '');
-  if (first >= 0 && /^#\s/.test(lines[first].trimStart())) lines[first] = lines[first].replace(/[^\r]/g, ' ');
+/** The body the panel renders: a leading H1 that repeats the title
+ *  (`titleH1Lines`) and the comments section (comment-section.ts, the
+ *  book's `heading`) blanked; a comment callout outside the section
+ *  renders in place. Same lines and offsets as `body`. */
+export function panelBodySource(body: string, heading = '', title: string | null = null): string {
+  return hideTitleH1(hideCommentSection(body, heading), title);
+}
+
+// ---- Reading first (SPEC-QUADRO-VIVO §11): the repeated title H1 and the
+// entry caret, held to spec/vectors/panelread (Go reference go/panelread).
+
+/** Title comparison form: whitespace runs collapsed, trimmed, Unicode
+ *  lower case (simple mapping, not locale-aware). */
+export function foldTitle(s: string): string {
+  return s.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** A heading's plain text: a closing `#` run removed only after a space or
+ *  tab (CommonMark: `C#` keeps it), links / wikilinks as their visible
+ *  text, `*`, backticks, `~~`, `==` dropped (`_` stays). */
+export function headingText(raw: string): string {
+  return raw
+    .replace(/(?:^|[ \t]+)#+[ \t]*$/, '')
+    .replace(/!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, a: string, b?: string) => (b ? b : a))
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*|`|~~|==/g, '');
+}
+
+/** Whether a heading's text equals the title. */
+export function sameTitle(heading: string, title: string): boolean {
+  const t = foldTitle(title);
+  return t !== '' && foldTitle(headingText(heading)) === t;
+}
+
+const ATX_H1 = /^ {0,3}#(?:[ \t]+(.*?))?[ \t]*$/;
+const SETEXT_H1 = /^ {0,3}=+[ \t]*$/;
+const SETEXT_ANY = /^ {0,3}(?:=+|-+)[ \t]*$/;
+/** A line that opens a block other than a paragraph. */
+const BLOCK_START = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+][ \t]|\d{1,9}[.)][ \t]|>|```|~~~|\||<|\$\$|!\[\[|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/;
+const FENCE = /^ {0,3}(```+|~~~+)/;
+const isBlank = (l: string) => l.trim() === '';
+const splitLines = (body: string) => body.split('\n').map((l) => l.replace(/\r$/, ''));
+
+/** The 0-based, half-open lines of a first-block H1 (ATX, or a one-line
+ *  setext heading with its `===`) equal to `title`; null otherwise. */
+export function titleH1Lines(body: string, title: string | null | undefined): { start: number; end: number } | null {
+  if (!title || foldTitle(title) === '') return null;
+  const lines = splitLines(body);
+  let i = 0;
+  while (i < lines.length && isBlank(lines[i])) i++;
+  if (i === lines.length) return null;
+  const atx = ATX_H1.exec(lines[i]);
+  if (atx) return sameTitle(atx[1] ?? '', title) ? { start: i, end: i + 1 } : null;
+  if (i + 1 < lines.length && SETEXT_H1.test(lines[i + 1]) && !BLOCK_START.test(lines[i]) && sameTitle(lines[i], title)) return { start: i, end: i + 2 };
+  return null;
+}
+
+/** `body` with a title-repeating first H1 blanked (same lines and offsets). */
+export function hideTitleH1(body: string, title: string | null | undefined): string {
+  const h = titleH1Lines(body, title);
+  if (!h) return body;
+  const lines = body.split('\n');
+  for (let k = h.start; k < h.end; k++) lines[k] = lines[k].replace(/[^\r]/g, ' ');
   return lines.join('\n');
+}
+
+/** The offset (UTF-16) of the last code point of `t` from `start`. */
+function lastCodePoint(t: string, start: number): number {
+  if (!t) return start;
+  const cps = Array.from(t);
+  return start + t.length - cps[cps.length - 1].length;
+}
+
+/** Where a keyboard entry puts the caret (the character vim Normal sits
+ *  on): the last character of the first paragraph after a hidden title;
+ *  headings (ATX, setext), lists, quotes, tables, breaks, fences, `$$`,
+ *  HTML blocks and `![[embed]]` lines are not paragraphs. Else the first
+ *  non-blank line's last character; else the body's last (only a title);
+ *  else 0. */
+export function entryCaret(body: string, title: string | null | undefined): number {
+  const raw = body.split('\n');
+  const lines = splitLines(body);
+  const starts: number[] = [];
+  let off = 0;
+  for (const l of raw) {
+    starts.push(off);
+    off += l.length + 1;
+  }
+  const lastChar = (k: number) => lastCodePoint(lines[k].replace(/[ \t]+$/, ''), starts[k]);
+  const h = titleH1Lines(body, title);
+  let first = -1;
+  for (let k = h ? h.end : 0; k < lines.length; k++) {
+    const l = lines[k];
+    if (isBlank(l)) continue;
+    if (first < 0) first = k;
+    const f = FENCE.exec(l);
+    if (f) {
+      const mark = f[1].slice(0, 3);
+      for (k++; k < lines.length && !lines[k].trimStart().startsWith(mark); k++);
+      continue;
+    }
+    const t = l.trim();
+    if (t.startsWith('$$')) {
+      if (!(t.length > 4 && t.endsWith('$$'))) for (k++; k < lines.length && !lines[k].includes('$$'); k++);
+      continue;
+    }
+    if (l.replace(/^ +/, '').startsWith('<')) {
+      while (k + 1 < lines.length && !isBlank(lines[k + 1])) k++;
+      continue;
+    }
+    if (BLOCK_START.test(l)) continue;
+    let e = k;
+    while (e + 1 < lines.length && !isBlank(lines[e + 1]) && !BLOCK_START.test(lines[e + 1]) && !SETEXT_ANY.test(lines[e + 1])) e++;
+    if (e + 1 < lines.length && SETEXT_ANY.test(lines[e + 1])) {
+      k = e + 1; // a setext heading, not a paragraph
+      continue;
+    }
+    return lastChar(e);
+  }
+  if (first >= 0) return lastChar(first);
+  if (h) return lastCodePoint(body.replace(/\s+$/, ''), 0);
+  return 0;
 }
 
 function lineOf(text: string, offset: number): number {
@@ -121,17 +234,39 @@ export function resolveLinkOnly<N extends { path: string; title?: string | null 
   return notes.find((n) => norm(n.path) === want) ?? notes.find((n) => (n.title ?? '').trim().toLowerCase() === want) ?? notes.find((n) => base(norm(n.path)) === want) ?? null;
 }
 
-/** Where the panel's in-place editor stops (SPEC-QUADRO-VIVO §11): before
- *  the comments section when it is the tail of the note (it is written
- *  through `comment.*` only). The offset just after the last prose line
- *  before it; `body.length` when there is none or prose follows it. */
-export function bodyEditEnd(body: string, heading = ''): number {
-  const s = commentSectionLines(body, heading);
-  const lines = body.split('\n');
-  if (!s || lines.slice(s.end).some((l) => l.trim() !== '')) return body.length;
-  let i = s.start - 1;
-  while (i >= 0 && lines[i].trim() === '') i--;
-  let off = 0;
-  for (let k = 0; k <= i; k++) off += lines[k].length + 1;
-  return Math.max(0, off - 1);
+/** A double click in the rendered body (SPEC-QUADRO-VIVO §11 "Reading
+ *  first"): the clicked block's first source line (its text, for finding
+ *  it again) and the clicked text node's text around the click. */
+export interface ClickSpot {
+  line: number;
+  lineText: string;
+  after: string;
+  before: string;
+}
+
+/** The offset of a `ClickSpot` in `text` (the live window, which can be
+ *  a few lines off the rendered source): the clicked line found by its
+ *  text nearest to `spot.line`, then the clicked characters inside the
+ *  block; else that line's start. */
+export function spotOffset(text: string, spot: ClickSpot): number {
+  const lines = text.split('\n');
+  let best = -1;
+  for (let i = 0; i < lines.length; i++) if (lines[i] === spot.lineText && (best < 0 || Math.abs(i - spot.line) < Math.abs(best - spot.line))) best = i;
+  if (best < 0) best = Math.max(0, Math.min(spot.line, lines.length - 1));
+  let start = 0;
+  for (let i = 0; i < best; i++) start += lines[i].length + 1;
+  const block = lines.slice(best, best + 40).join('\n');
+  // The text around the click, both sides first (a word that repeats in
+  // the block is found where the click was), then each side alone.
+  let i = -1;
+  if (spot.before.trim() && spot.after.trim()) {
+    const j = block.indexOf(spot.before + spot.after);
+    if (j >= 0) i = j + spot.before.length;
+  }
+  if (i < 0 && spot.before.trim()) {
+    const j = block.indexOf(spot.before);
+    if (j >= 0) i = j + spot.before.length;
+  }
+  if (i < 0 && spot.after.trim()) i = block.indexOf(spot.after);
+  return start + Math.max(0, i);
 }

@@ -18,7 +18,9 @@ export type NavCommandId =
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
   | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'history.undo' | 'history.redo' | 'explorer.open'
   // the quiet note (SPEC-KEYMAP §4.12)
-  | 'comment.sheet.toggle' | 'comment.sheet.close' | 'comment.back' | 'comment.compose.leave' | 'cursor.top' | 'cursor.bottom' | 'help.open';
+  | 'comment.sheet.toggle' | 'comment.sheet.close' | 'comment.back' | 'comment.compose.leave' | 'cursor.top' | 'cursor.bottom' | 'help.open'
+  // the panel body reads first (SPEC-KEYMAP §4.13)
+  | 'panel.body.read';
 
 export interface NavResult {
   command: NavCommandId | 'pending';
@@ -33,9 +35,11 @@ export interface NavState {
   /** A panel is open. */
   panel?: boolean;
   /** Panel: the kind of the row under the cursor (scopes x, X, r, Enter). */
-  row?: 'field' | 'task' | 'comment';
+  row?: 'field' | 'task' | 'body' | 'comment';
   /** Panel / sheet: the comment composer has the keyboard (it swallows keys). */
   composer?: boolean;
+  /** Editor: it is the panel's body editor (Esc in idle Normal reads again). */
+  in_panel?: boolean;
 }
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean };
@@ -137,6 +141,8 @@ export class NavKeymap {
     }
 
     // Plain keys.
+    // SPEC-KEYMAP §4.13: Esc in the panel's editor (idle Normal) reads again.
+    if (k === 'Escape' && context === 'editor.normal' && state.in_panel) return { command: 'panel.body.read' };
     if (k === ' ' && !e.shiftKey && (isEditor(context) || context !== 'explorer')) return this.arm('space');
     if (context === 'panel') {
       const row = state.row;
@@ -146,8 +152,11 @@ export class NavKeymap {
         case 'q': return { command: 'panel.close' };
         case 'j': return { command: 'cursor.down' };
         case 'k': return { command: 'cursor.up' };
-        case 'Enter': return { command: row === 'comment' ? 'comment.expand' : 'project.item.open' };
+        case 'Enter': return { command: row === 'comment' ? 'comment.expand' : row === 'body' ? 'project.item.edit' : 'project.item.open' };
         case 'e': return { command: 'project.item.edit' };
+        // SPEC-KEYMAP §4.13: the body row enters its editor in Insert, as vim.
+        case 'i': return row === 'body' ? { command: 'project.item.edit', args: { mode: 'insert' } } : null;
+        case 'a': return row === 'body' ? { command: 'project.item.edit', args: { mode: 'append' } } : null;
         case 'x':
           if (row === 'task') return { command: 'task.cycle' };
           if (row === 'comment') return { command: 'comment.resolve.toggle' };

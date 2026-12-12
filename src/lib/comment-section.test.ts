@@ -73,6 +73,15 @@ describe('Live hides it as one atomic, read-only block', () => {
     expect(s.update({ changes: { from: h.to, to: h.to + 1 } }).state.doc.toString()).toBe(NOTE); // a join below
     expect(s.update({ changes: { from: 0, insert: 'x' } }).state.doc.toString()).toBe('x' + NOTE);
   });
+  it('a section that opens the note: no insert at 0, :%s/^/x/ leaves it whole', () => {
+    const doc = '## Comentários\n> [!comment] @ana · 2026-12-10 10:00 ^c1\n> oi\n# Fim\nx';
+    const s = state(doc);
+    expect(s.update({ changes: { from: 0, insert: '> ' } }).state.doc.toString()).toBe(doc);
+    const all = Array.from({ length: s.doc.lines }, (_, i) => ({ from: s.doc.line(i + 1).from, insert: 'x' }));
+    const t = s.update({ changes: all }).state;
+    expect(t.doc.toString()).toBe('## Comentários\n> [!comment] @ana · 2026-12-10 10:00 ^c1\n> oi\nx# Fim\nxx');
+    expect(hiddenCommentRange(t)!.from).toBe(0);
+  });
   it('a remote edit passes and is followed: a rename, a join below, a new comment', () => {
     const remote = ySyncAnnotation.of();
     let s = state();

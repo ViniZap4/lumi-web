@@ -178,6 +178,7 @@ export const messages = {
   "comment.sheet.close": "fechar conversas",
   "comment.back": "voltar às conversas",
   "comment.compose.leave": "sair e guardar o rascunho",
+  "panel.body.read": "voltar à leitura",
   "task.cancel": "cancelar / reabrir",
   "task.cycle": "status da tarefa",
   "task.recurrence.edit": "repetir",

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type PanelRowKind = 'field' | 'task' | 'flow' | 'comment' | 'note' | 'action';
+  export type PanelRowKind = 'field' | 'task' | 'flow' | 'body' | 'comment' | 'note' | 'action';
   export interface PanelRow {
     kind: PanelRowKind;
     el: HTMLElement;
@@ -48,7 +48,10 @@
     conv?: Snippet;
     legend: (kind: PanelRowKind) => ViewLegend;
     /** A command on the row under the cursor; true = handled. */
-    oncommand: (cmd: string, row: PanelRow | null) => boolean;
+    oncommand: (cmd: string, row: PanelRow | null, args?: Record<string, unknown>) => boolean;
+    /** The body is one row (`row: body`, SPEC-QUADRO-VIVO §11 "Reading
+     *  first"): `e` / `Enter` / `i` / `a` on it enter its editor. */
+    bodyRow?: boolean;
     /** Keys nobody took (the card sheet closes on Esc, keeps the board out). */
     onunhandled?: (e: KeyboardEvent) => void;
     root?: HTMLElement | null;
@@ -56,7 +59,7 @@
     role?: string;
     today?: string;
   }
-  let { testid, label, head, props, propsContext = 'panel', escClosesProps = true, main, after, tail, conv, legend, oncommand, onunhandled, root = $bindable(null), class: cls = '', role, today = '' }: Props = $props();
+  let { testid, label, head, props, propsContext = 'panel', escClosesProps = true, main, after, tail, conv, legend, oncommand, bodyRow = false, onunhandled, root = $bindable(null), class: cls = '', role, today = '' }: Props = $props();
 
   // The grid opens in place of the line; full screen with the device's
   // `Lateral` preference it takes a right rail (§11.1).
@@ -124,6 +127,15 @@
   export function focus(): void {
     root?.focus({ preventScroll: true });
   }
+  /** The keyboard back on the panel, the cursor on the body row (the
+   *  editor's `Esc`, SPEC-QUADRO-VIVO §11 "Reading first"). */
+  export function focusBody(): void {
+    void tick().then(() => {
+      const i = rowsNow().findIndex((r) => r.dataset.prow === 'body');
+      if (i >= 0) go(i);
+      focus();
+    });
+  }
 
   // Dates in the body read as chips ("7 dez", "hoje"), not raw tokens;
   // the overdue state stays the renderer's (`md-overdue`).
@@ -139,7 +151,9 @@
 
   onMount(() => {
     let raf = 0;
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver((recs) => {
+      // Typing in the body's editor never repaints the rows.
+      if (recs.every((r) => (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('.cm-editor'))) return;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         chipDates();
@@ -166,8 +180,8 @@
     }
   }
 
-  function run(cmd: string, row: PanelRow | null): boolean {
-    if (oncommand(cmd, row)) return true;
+  function run(cmd: string, row: PanelRow | null, args?: Record<string, unknown>): boolean {
+    if (oncommand(cmd, row, args)) return true;
     // Generic: Enter / e on a note or action row presses it; e on a field
     // row puts the caret in its first control.
     if (row && (row.kind === 'note' || row.kind === 'action' || row.kind === 'flow') && (cmd === 'project.item.open' || cmd === 'project.item.edit' || (row.kind === 'flow' && cmd === 'project.item.toggle'))) {
@@ -191,6 +205,7 @@
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const row = current();
     let cmd: string | null = null;
+    let args: Record<string, unknown> | undefined;
     if (plain && nk.pending == null) {
       // `c` comments from any row but a property (there it stays issue.cycle);
       // J / K jump past the properties / back to the first row; gg / G the ends.
@@ -208,11 +223,12 @@
       else if (e.key === 'K') cmd = 'cursor.top';
     }
     if (!cmd) {
-      const navRow = row?.kind === 'task' || row?.kind === 'comment' ? row.kind : 'field';
+      const navRow = row?.kind === 'task' || row?.kind === 'comment' || row?.kind === 'body' ? row.kind : 'field';
       const res = nk.feed(e, 'panel', { row: navRow, panel: true });
       if (!res) return void onunhandled?.(e);
       if (res.command === 'pending') return;
       cmd = res.command;
+      args = res.args;
     }
     let done = true;
     switch (cmd) {
@@ -248,7 +264,7 @@
         panel.setZoom(!panel.zoomed);
         break;
       default:
-        done = run(cmd, row);
+        done = run(cmd, row, args);
     }
     if (done) {
       e.preventDefault();
@@ -269,7 +285,7 @@
   <div class="pd-cols">
     <div class="pd-scroll">
       {#if props}<div class="pd-props" class:open={open && !rail} data-testid="panel-props">{@render props(open && !rail, false)}</div>{/if}
-      <div class="pd-body">{@render main()}</div>
+      <div class="pd-body" data-prow={bodyRow ? 'body' : undefined} data-prow-id={bodyRow ? 'body' : undefined}>{@render main()}</div>
       {#if after}{@render after()}{/if}
       {#if tail}{@render tail()}{/if}
     </div>
@@ -292,4 +308,8 @@
   /* The one row cursor (fields, body tasks, flow, notes, comments). */
   .pd :global(.pd-cur) { border-radius: 6px; background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
   .pd-body :global(li.pd-cur) { margin-left: -6px; padding-left: 6px; }
+  /* The body row: a quiet bar beside the text, never a wash over it. */
+  .pd-body.pd-cur { position: relative; background: none; box-shadow: none; border-radius: 0; }
+  .pd-body.pd-cur::before { content: ''; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--accent); }
+  .pd-body.pd-cur:has(:global([data-testid='panel-body-editor']))::before { display: none; }
 </style>

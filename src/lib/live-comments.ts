@@ -8,15 +8,9 @@
 // typed or deleted, or any change on its heading line or the line after
 // it (joins); other edits map it. Part of livePreview().
 
-import { EditorSelection, EditorState, Facet, StateField, type Extension, type Transaction } from '@codemirror/state';
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
-import { ySyncFacet } from 'y-codemirror.next';
+import { EditorState, Facet, StateField, type Extension, type Transaction } from '@codemirror/state';
 import { commentSectionLines } from './comment-section.ts';
-
-interface Hidden {
-  from: number;
-  to: number;
-}
+import { guardHidden, provideHidden, type Hidden } from './live-hidden.ts';
 
 /** The book's `comments.heading` ('' = the default). */
 const headingFacet = Facet.define<string, string>({ combine: (v) => v[0] ?? '' });
@@ -52,47 +46,16 @@ const hidden = StateField.define<Hidden | null>({
     const to = tr.changes.mapPos(v.to, 1);
     return from < to ? { from, to } : find(tr.state);
   },
-  provide: (f) => {
-    const decos = (s: EditorState): DecorationSet => {
-      const h = s.field(f);
-      return h ? Decoration.set(Decoration.replace({ block: true }).range(h.from, h.to)) : Decoration.none;
-    };
-    return [EditorView.decorations.compute([f], decos), EditorView.atomicRanges.of((view) => decos(view.state))];
-  },
+  provide: (f) => provideHidden(f),
 });
-
-/** A change y-codemirror applied from the Y.Text (another client, the
- *  executor, an undo): its sync annotation carries the binding's config,
- *  the ySyncFacet value (the annotation type itself is not exported). */
-function isRemote(tr: Transaction): boolean {
-  const conf = tr.startState.facet(ySyncFacet) as unknown;
-  if (!conf) return false;
-  return ((tr as unknown as { annotations: readonly { value: unknown }[] }).annotations ?? []).some((a) => a.value === conf);
-}
 
 /** Where a cursor goes when it lands in or on the block. */
 function outside(h: Hidden, len: number): number {
   return h.from > 0 ? h.from - 1 : Math.min(len, h.to + 1);
 }
 
-const keepOut = EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection) return tr;
-  const h = tr.state.field(hidden, false);
-  if (!h || !tr.selection.ranges.some((r) => r.head >= h.from && r.head <= h.to)) return tr;
-  return [tr, { selection: EditorSelection.cursor(outside(h, tr.state.doc.length)), sequential: true }];
-});
-
-/** The block is read-only here: a local change touching it (or the line
- *  breaks around it) is dropped; remote ones pass. */
-const readOnly = EditorState.changeFilter.of((tr) => {
-  if (isRemote(tr)) return true;
-  const h = tr.startState.field(hidden, false);
-  if (!h) return true;
-  return [Math.max(0, h.from - 1), Math.min(tr.startState.doc.length, h.to + 1)];
-});
-
 export function liveComments(heading = ''): Extension {
-  return [headingFacet.of(heading), hidden, keepOut, readOnly];
+  return [headingFacet.of(heading), hidden, guardHidden(hidden, outside)];
 }
 
 /** The hidden range (tests). */

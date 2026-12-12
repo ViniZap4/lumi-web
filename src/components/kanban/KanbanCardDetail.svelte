@@ -16,7 +16,10 @@
   import { renderBlocks, renderTaskStatuses, createDocRenderCache } from '../../lib/markdown.ts';
   import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
   import { applyChanges, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
-  import { textTaskCounts } from '../../lib/panel-body.ts';
+  import { textTaskCounts, entryCaret, hideTitleH1, spotOffset } from '../../lib/panel-body.ts';
+  import { clickSpot } from '../../lib/panel-click.ts';
+  import { toasts } from '../../lib/toasts.svelte.ts';
+  import tnav from '../../lib/i18n/catalog/navapp.ts';
   import { panel as sidePanel } from '../../lib/panel.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import type { NoteSummary } from '../../lib/types.ts';
@@ -108,7 +111,7 @@
 
   // ---- focus on open -------------------------------------------------------
   let dueEl = $state<HTMLInputElement | null>(null);
-  let doc = $state<{ focus(): void; toggleProps(): void } | null>(null);
+  let doc = $state<{ focus(): void; focusBody(): void; toggleProps(): void } | null>(null);
   let root = $state<HTMLElement | null>(null);
   $effect(() => {
     void tick().then(() => {
@@ -141,7 +144,15 @@
 
   // ---- body: one rendered, interactive text (description + tasks) -------------
   const cache = createDocRenderCache();
-  const blocks = $derived(renderBlocks(view.rest, { cache, taskStatuses: statuses ?? undefined }));
+  // A first H1 that repeats the card's title is not rendered (same lines).
+  const shown = $derived(hideTitleH1(view.rest, view.title));
+  const blocks = $derived(renderBlocks(shown, { cache, taskStatuses: statuses ?? undefined }));
+  function dblEdit(e: MouseEvent): void {
+    if ((e.target as HTMLElement).closest('a, input, button, .md-task')) return;
+    const spot = clickSpot(e, view.rest, e.currentTarget as HTMLElement);
+    window.getSelection()?.removeAllRanges();
+    editDesc(spot ? spotOffset(view.rest, spot) : null);
+  }
   const counts = $derived(textTaskCounts(view.rest, (s) => set.of(s).type, today));
   /** A task in the card's text: one card.edit (one undo step). */
   function changeTask(i: number, change: StatusChange = { cycle: true }): void {
@@ -166,24 +177,35 @@
   let descEditing = $state(false);
   let descDraft = $state('');
   let descEl = $state<HTMLTextAreaElement | null>(null);
-  function editDesc(): void {
-    if (!editable) return;
+  /** The description's editor (SPEC-QUADRO-VIVO §11 "Reading first"): the
+   *  body reads until `e` / `Enter` / `i` / `a` on its row, the pencil or a
+   *  double click; the caret lands after the first paragraph's last
+   *  character (the text area is modeless), or at the clicked spot. */
+  /** The caret at the last leave, per card (by title), while the panel lives. */
+  const keptCaret = new Map<string, number>();
+  function editDesc(at: number | null = null): void {
+    if (!editable) return void toasts.push(tnav.body.readOnly, 'warn');
     descDraft = view.rest;
     descEditing = true;
-    void tick().then(() => descEl?.focus());
+    const pos = Math.min(descDraft.length, at ?? keptCaret.get(view.title) ?? (descDraft.trim() ? entryCaret(descDraft, view.title) + 1 : 0));
+    void tick().then(() => {
+      descEl?.focus();
+      descEl?.setSelectionRange(pos, pos);
+    });
   }
+  /** Leaving commits the one `card.edit`; the keyboard returns to the body row. */
   function commitDesc(): void {
     if (!descEditing) return;
+    if (descEl) keptCaret.set(view.title, descEl.selectionStart);
     descEditing = false;
     if (descDraft.replace(/\s+$/, '') !== view.rest.replace(/\s+$/, '')) onedit(withRest(text, descDraft));
-    doc?.focus();
+    doc?.focusBody();
   }
   function onDescKey(e: KeyboardEvent): void {
     e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
-      descEditing = false;
-      doc?.focus();
+      commitDesc();
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       commitDesc();
@@ -202,7 +224,7 @@
   let promoting = $state(false);
 
   // ---- keys (the panel's one row list, E18) ------------------------------------
-  function command(cmd: string, r: PanelRow | null): boolean {
+  function command(cmd: string, r: PanelRow | null, _args?: Record<string, unknown>): boolean {
     const kind = r?.kind ?? 'field';
     switch (cmd) {
       case 'task.cycle':
@@ -218,7 +240,7 @@
         if (editable) ontoggle();
         return true;
       case 'project.item.edit':
-        if (kind === 'task' || !r) return editDesc(), true;
+        if (kind === 'body' || kind === 'task' || !r) return editDesc(), true;
         if (kind === 'field' && r.id === 'title') return titleEl?.focus(), true;
         return false;
     }
@@ -226,7 +248,7 @@
   }
   function unhandled(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'i' && editable) {
+    if (e.key === 'i') {
       e.preventDefault();
       editDesc();
     } else if (e.key === 'p' && editable && onpromote) {
@@ -262,7 +284,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="kbd" class:moving={motionAllowed() && !embedded} class:embedded style={!embedded && panelW ? `width: min(${panelW}px, 100%)` : undefined} onkeydown={shield} data-testid="kanban-card-sheet">
-  <PanelDoc bind:this={doc} bind:root propsContext="card" escClosesProps={false} testid="kanban-card-detail" role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled}>
+  <PanelDoc bind:this={doc} bind:root propsContext="card" escClosesProps={false} testid="kanban-card-detail" role="dialog" label={tk.detail.label} {today} {legend} oncommand={command} onunhandled={unhandled} bodyRow>
     {#snippet head()}
       <PanelHead kicker={tq.panel.kickerCard} done={counts.done} doing={counts.doing} todo={counts.todo} late={counts.late}>
         {#snippet icon()}
@@ -295,7 +317,7 @@
         {/snippet}
         {#snippet controls()}
           <button class="ui-btn ghost sm kbd-done" class:on={checked} type="button" aria-pressed={checked} disabled={!editable} onclick={ontoggle} title={checked ? tk.detail.reopenTitle : tk.detail.completeTitle} data-testid="kanban-detail-done">{checked ? tk.detail.reopen : tk.detail.complete}</button>
-          {#if editable}<button type="button" class="ui-btn ghost sm icon" onclick={editDesc} aria-label={tk.detail.edit} title={tq.panel.editTitle}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 13l.6-2.6L10.8 3.2a1.4 1.4 0 0 1 2 2L5.6 12.4z M9.8 4.2l2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg></button>{/if}
+          {#if editable}<button type="button" class="ui-btn ghost sm icon" onclick={() => editDesc()} aria-label={tk.detail.edit} title={tq.panel.editTitle}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 13l.6-2.6L10.8 3.2a1.4 1.4 0 0 1 2 2L5.6 12.4z M9.8 4.2l2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /></svg></button>{/if}
           {#if ctlSnippet}{@render ctlSnippet()}{:else if !embedded}<button class="ui-btn ghost sm icon" type="button" onclick={onclose} aria-label={tk.detail.close} title={tk.detail.closeTitle}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>{/if}
         {/snippet}
       </PanelHead>
@@ -311,14 +333,14 @@
         <p class="kbd-muted">{tk.detail.editHint}</p>
       {:else if view.rest.trim()}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="kbd-body lumi-prose compact" ondblclick={(e) => { if (!(e.target as HTMLElement).closest('a, input, button, .md-task')) editDesc(); }} data-testid="kanban-detail-body">
-          <MarkdownView {blocks} source={view.rest} rise={false} statusSet={set} {onlink} ontoggletask={editable ? (i, c) => changeTask(i, c) : undefined} />
+        <div class="kbd-body lumi-prose compact" ondblclick={dblEdit} data-testid="kanban-detail-body" data-reading="true">
+          <MarkdownView {blocks} source={shown} rise={false} statusSet={set} {onlink} ontoggletask={editable ? (i, c) => changeTask(i, c) : undefined} />
         </div>
       {:else}
         <p class="kbd-muted">{editable ? tk.detail.noDescriptionEditable : tk.detail.noDescription}</p>
       {/if}
       {#if !descEditing}
-        <button class="kbd-act edit" type="button" data-prow="action" data-prow-id="edit-desc" disabled={!editable} onclick={editDesc} data-testid="kanban-edit-desc">
+        <button class="kbd-act edit" type="button" data-prow="action" data-prow-id="edit-desc" disabled={!editable} onclick={() => editDesc()} data-testid="kanban-edit-desc">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 3H4a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1V8M7 9l.4-2L12 2.5l1.5 1.5L9 8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
           {tk.detail.editDesc}
         </button>

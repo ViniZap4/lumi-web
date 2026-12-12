@@ -157,7 +157,7 @@ export const messages = {
     createdNote: 'Nota criada e vinculada',
     createFailed: 'Não foi possível criar a nota.',
     noNotes: 'Nenhuma nota no livro',
-    editHint: '⌘⏎ grava · Esc cancela',
+    editHint: 'Esc grava e volta à leitura',
     editDesc: 'Editar descrição (e)',
     actionsHead: 'Ações',
     repeatChip: 'repete',

@@ -14,6 +14,7 @@
   import { EditorState, Compartment, Prec, type Extension } from '@codemirror/state';
   import { defaultKeymap } from '@codemirror/commands';
   import { searchKeymap } from '@codemirror/search';
+  import { completionStatus } from '@codemirror/autocomplete';
   import { lumiMarkdown, loadHTMLSupport, hasHTML } from '../lib/markdown-lang.ts';
   import { languages } from '@codemirror/language-data';
   import { syntaxHighlighting, indentUnit, codeFolding, foldGutter } from '@codemirror/language';
@@ -47,6 +48,8 @@
   import { panel } from '../lib/panel.svelte.ts';
   import { maybeWorkspace } from '../views/vault/context.ts';
   import { jumpsLeft } from '../lib/nav/jumps.ts';
+  import { NavKeymap } from '../lib/nav/nav-keys.ts';
+  import { liveFrontmatter } from '../lib/live-frontmatter.ts';
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
   import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, linkKindIcon, liveRefresh, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
@@ -120,9 +123,19 @@
     /** The note's book's task status registry when it is not the open
      *  book (a cross-book pane, SPEC-PARTE2 §3.1). */
     taskStatuses?: () => readonly TaskStatus[] | null;
+    /** The side panel's body editor (SPEC-QUADRO-VIVO §11): the frontmatter
+     *  is hidden and read-only (the panel's header shows it). */
+    panelWindow?: boolean;
+    /** Where the caret starts, read from the text at mount; `insert` /
+     *  `append` enter vim Insert before / after it ("Reading first"). */
+    initialCaret?: ((text: string) => { pos: number; mode: 'normal' | 'insert' | 'append' } | null) | null;
+    /** `Esc` in idle Normal (or with vim off): the panel reads again
+     *  (`panel.body.read`, SPEC-KEYMAP §4.13). */
+    onidleesc?: () => void;
   };
 
-  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, onlinks, initialLine = null, taskStatuses }: Props = $props();
+  const { session, settings, onexit, onopensettings, ontogglemode, ontogglesplit, onstats, notes, notePath, onopennote, onvimstate, onpane, onpanepending, onquit, onwin, onfollow, onhover, onexplore, onfocus, onlinks, initialLine = null, taskStatuses, panelWindow = false, initialCaret = null, onidleesc }: Props = $props();
+  const escKeys = new NavKeymap();
   const paneKeys = new PaneKeys();
 
   // The vimrc's `set` options override the device settings while vim
@@ -287,6 +300,18 @@
       // token so a leader that is also a command still reaches maps.
       Prec.highest(EditorView.domEventHandlers({
         keydown: (e, v) => {
+          // The panel's editor: Esc in idle Normal (vim off: at once) reads
+          // again, unless a vim `/` `:` prompt or a suggestion popup is open
+          // (Esc closes those first).
+          if (onidleesc && e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('.cm-vim-panel, .cm-panels') && completionStatus(v.state) == null) {
+            const c0 = eff.vim ? getCM(v) : null;
+            if ((!eff.vim || (c0 && normalIdle(c0))) && escKeys.feed(e, 'editor.normal', { in_panel: true })?.command === 'panel.body.read') {
+              e.preventDefault();
+              e.stopPropagation();
+              onidleesc();
+              return true;
+            }
+          }
           if (!eff.vim) return false;
           const cm = getCM(v);
           if (!cm) return false;
@@ -418,6 +443,7 @@
         });
       }),
       previewC.of(previewExt(s)),
+      ...(panelWindow ? [liveFrontmatter()] : []),
       // Read-only live view (viewer, mirror): Y → editor only; no undo.
       ...(session.readOnly
         ? [readOnlyYSync(session.ytext, session.provider?.awareness ?? null)]
@@ -491,6 +517,8 @@
       gotoLine(initialLine);
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }) });
     }
+    const ic = initialCaret?.(initialDoc);
+    if (ic) placeCaret(ic.pos, ic.mode);
     view.focus();
   }
 
@@ -622,6 +650,17 @@
     const doc = view.state.doc;
     const line = doc.line(Math.min(doc.lines, Math.max(1, Math.round(n))));
     view.dispatch({ selection: { anchor: line.from } });
+  }
+
+  /** Put the caret at `pos`; `insert` / `append` enter vim Insert before /
+   *  after it, as vim's `i` / `a` would (vim off: `append` is one later). */
+  export function placeCaret(pos: number, mode: 'normal' | 'insert' | 'append' = 'normal'): void {
+    if (!view) return;
+    const len = view.state.doc.length;
+    const cm = eff.vim ? getCM(view) : null;
+    const at = Math.max(0, Math.min(len, !cm && mode === 'append' ? pos + 1 : pos));
+    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'nearest' }) });
+    if (cm && mode !== 'normal') Vim.handleKey(cm, mode === 'insert' ? 'i' : 'a', 'user');
   }
 
   /** Focus the editor (pane navigation, click). */

@@ -8,7 +8,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'comment'; composer?: boolean };
+  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; notice?: string };
   clients?: string[];
   change?: string;
@@ -71,6 +71,15 @@ describe('NavKeymap', () => {
     km.feed(k(' '), 'reader');
     t = 900;
     expect(km.feed(k('['), 'reader')).toBeNull();
+  });
+  it('the body row enters its editor; Esc in the panel editor reads again (SPEC-KEYMAP §4.13)', () => {
+    const km = new NavKeymap();
+    expect(km.feed(k('i'), 'panel', { row: 'body' })).toEqual({ command: 'project.item.edit', args: { mode: 'insert' } });
+    expect(km.feed(k('a'), 'panel', { row: 'body' })).toEqual({ command: 'project.item.edit', args: { mode: 'append' } });
+    expect(km.feed(k('Enter'), 'panel', { row: 'body' })?.command).toBe('project.item.edit');
+    expect(km.feed(k('Enter'), 'panel', { row: 'field' })?.command).toBe('project.item.open');
+    expect(km.feed(k('Escape'), 'editor.normal', { in_panel: true })?.command).toBe('panel.body.read');
+    expect(km.feed(k('Escape'), 'editor.normal')).toBeNull();
   });
   it('ctrl-w L is unbound without a panel', () => {
     const km = new NavKeymap();

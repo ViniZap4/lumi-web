@@ -2,7 +2,8 @@
 // Início's manual order, grouped by account, and J/K within the group.
 // Skips without the spec submodule.
 import { describe, it, expect } from 'vitest';
-import { manualOrder, moveInGroup, type OrderBook } from './books-order.ts';
+import { moveInGroup, type OrderBook } from './books-order.ts';
+import { sortBooks } from '../books-model.ts';
 import { homeSections } from './home-groups.ts';
 
 interface VBook { id: string; account: string; sort: number; last_opened_at?: string | null }
@@ -30,7 +31,7 @@ describe.skipIf(!doc)('home books order vectors', () => {
         if (next) list = next;
       }
       for (const x of list) expect(x.last_opened_at).toBe(before.get(x.id));
-      const order = homeSections(manualOrder(list), () => null, labels).flatMap((s) => s.books.map((x) => x.id));
+      const order = homeSections(sortBooks(list), () => null, labels).flatMap((s) => s.books.map((x) => x.id));
       expect(order).toEqual(c.expect.order);
     });
   }

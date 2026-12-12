@@ -20,7 +20,10 @@ interface Case {
 const a = import.meta.glob('/spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });
 const b = import.meta.glob('../../../../spec/vectors/keymap/keymap.cases.json', { eager: true, import: 'default' });
 const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as { cases: Case[] } | undefined;
-const cases = (doc?.cases ?? []).filter((c) => c.context === 'projects2' && (!c.clients || c.clients.includes('web')));
+// Project-navigation cases (SPEC-NAVEGACAO-PROJETOS, `change: PNAV`) that
+// still list the web in `changes_for` are report-only until the web's N1–N5.
+const pnavPending = (c: Case): boolean => c.change === 'PNAV' && (c.changes_for ?? []).includes('web');
+const cases = (doc?.cases ?? []).filter((c) => c.context === 'projects2' && (!c.clients || c.clients.includes('web')) && !pnavPending(c));
 
 function toKey(k: string): KeyLike {
   const base = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
@@ -37,8 +40,8 @@ function toKey(k: string): KeyLike {
 
 describe.skipIf(!doc)('keymap vectors: projects2 (web, enforced)', () => {
   it('has cases to run', () => expect(cases.length).toBeGreaterThan(100));
-  it('is enforced here: no case lists web in changes_for', () => {
-    for (const c of cases) expect(c.changes_for ?? [], c.id).not.toContain('web');
+  it('is enforced here: only PNAV cases list web in changes_for', () => {
+    for (const c of doc?.cases ?? []) if (c.context === 'projects2' && (c.changes_for ?? []).includes('web')) expect(c.change, c.id).toBe('PNAV');
   });
   for (const c of cases) {
     it(`${c.id}: ${c.keys.join(' ')} ${c.state?.tab ?? ''}`, () => {

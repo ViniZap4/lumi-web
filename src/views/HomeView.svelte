@@ -48,7 +48,7 @@
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
   import { accountState, relTime } from '../lib/home/today.ts';
   import { stateLabel } from '../lib/bookstatus.ts';
-  import type { Book } from '../lib/books-model.ts';
+  import { sortBooks, type Book } from '../lib/books-model.ts';
   import type { PaletteCommand } from '../lib/palette.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import type { LegendItem } from '../lib/legend.ts';
@@ -62,7 +62,6 @@
   import WaysOut from '../components/WaysOut.svelte';
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { homeSections } from '../lib/home/home-groups.ts';
-  import { manualOrder } from '../lib/home/books-order.ts';
   import tb from '../lib/i18n/catalog/books.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
@@ -91,7 +90,7 @@
   const defaultBook = $derived<Book | null>(books.active ?? order[0] ?? null);
   /** The one list: the device's manual order (`sort`), never last opened
    *  (SPEC-PARTE2 §2.1, LUMI-292; spec/vectors/home). */
-  const manual = $derived(manualOrder(books.list));
+  const manual = $derived(sortBooks(books.list));
   /** An account whose session ended and that has no book to show. */
   const reauth = $derived(accounts.list.filter((a) => a.status === 'needs_login' && !order.some((b) => books.accountKeyOf(b) === a.key)));
   function accountDot(a: Account): 'needs_login' | 'error' | 'offline' | 'syncing' | 'up_to_date' | 'read_only' | 'not_bound' {

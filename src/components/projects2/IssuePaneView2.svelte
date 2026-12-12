@@ -17,7 +17,7 @@
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import type { Row } from '../../lib/projects2/types.ts';
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
-  import { knownLabels, labelName, labelStyle, labelsDelta, toneColor } from '../../lib/projects2/labels.ts';
+  import { knownLabels, labelName, labelStyle, toneColor } from '../../lib/projects2/labels.ts';
   import tp21 from '../../lib/i18n/catalog/p21.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import { issueStyle } from '../../lib/kindstyle.ts';
@@ -42,7 +42,8 @@
   import * as api from '../../lib/api.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import tpr from '../../lib/i18n/catalog/props.ts';
-  import { ISSUE_FIELDS, asList, isoDateTime, noteRef, propResolve, propWriteValue, type PropDesc } from '../../lib/props/types.ts';
+  import { ISSUE_FIELDS, asList, isoDateTime, noteRef, propResolve, type PropDesc } from '../../lib/props/types.ts';
+  import { planPropRemove, planPropWrite, type PropWrite } from '../../lib/props/write.ts';
   import { META_KEYS, userPropKey } from '../../lib/ops/meta.ts';
   import { bookMembers, propSchema } from '../../lib/props/sources.ts';
   import { issueProps, propsContext, propsLayout } from '../../lib/props/placement.svelte.ts';
@@ -137,10 +138,6 @@
   const html = $derived(renderMarkdown(body.replace(/^\s*#\s[^\n]*\n+/, '')));
   const stem = (x: string): string => (x.split('/').pop() ?? x).replace(/\.md$/, '');
 
-  /** Built-in fields written through `issue.set` (SPEC-PROJECTS-V2 §3). */
-  const ISSUE_SET = new Set(['type', 'status', 'priority', 'est', 'assignee', 'start', 'due', 'labels', 'cycle', 'release', 'parent', 'projects']);
-  /** Built-ins `issue.set` cannot unset. */
-  const KEEP = new Set(['type', 'status', 'projects']);
   /** Priority tones (SPEC-PROPRIEDADES §7). */
   const PRIO_TONE: Record<string, string> = { p0: 'danger', p1: 'warning', p2: 'info', p3: 'muted' };
 
@@ -276,60 +273,40 @@
     void tick().then(() => refocus());
   }
 
-  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-  /** A value typed into a new untyped key reads as its YAML type (§2.5). */
-  function coerce(v: unknown, d: PropDesc): unknown {
-    if (d.source !== 'default' || typeof v !== 'string') return v;
-    if (v === 'true' || v === 'false') return v === 'true';
-    if (/^-?\d+(?:[.,]\d+)?$/.test(v) && !/^0\d/.test(v)) return Number(v.replace(',', '.'));
-    return v;
+  /** Runs one property write (§4): one op, one changeset, one undo unit. */
+  function runWrite(w: PropWrite, label: string, after: () => void): boolean {
+    const r = row;
+    if (!r) return false;
+    if (w.kind === 'issue.set') void store.setMany([r], w.field, w.value, label).then(after);
+    else if (w.kind === 'note.meta.set') void store.mutate({ calls: [{ op: 'note.meta.set', note: p.noteID, args: w.args }], label }).then(after);
+    else return false;
+    return true;
   }
 
-  /** One edit = one write = one undo unit (§4): `issue.set` for the
-   *  built-in issue fields, `note.meta.set` for every other key. */
+  /** One edit = one write = one undo unit (§4; the route and the value
+   *  shape come from lib/props/write.ts). */
   function commitField(f: Field, raw: unknown): void {
     editing = null;
-    const r = row;
-    if (!r) return;
-    const viaIssue = f.builtin && ISSUE_SET.has(f.id);
-    const v = propWriteValue(f.desc, raw, viaIssue);
-    const label = fmt(t.issue.updated, { field: f.label });
+    if (!row) return;
+    const w = planPropWrite(f, raw);
+    if (w.kind === 'need-one') return void toasts.push(t.picker.needOne, 'warn');
     const done = (): void => {
       refocus();
       void reload(true);
     };
-    if (viaIssue) {
-      if (f.id === 'labels' || f.id === 'projects') {
-        const next = asList(v);
-        if (f.id === 'projects' && !next.length) return void toasts.push(t.picker.needOne, 'warn');
-        const d = labelsDelta(asList(f.value), next);
-        if (!d.add.length && !d.remove.length) return refocus();
-        void store.setMany([r], f.id, d, label).then(done);
-        return;
-      }
-      if ((v == null && KEEP.has(f.id)) || same(v, f.value)) return refocus();
-      void store.setMany([r], f.id, v, label).then(done);
-      return;
-    }
-    if (same(v, f.value) || (v == null && f.empty)) return refocus();
-    void store.mutate({ calls: [{ op: 'note.meta.set', note: p.noteID, args: v == null ? { unset: [f.id] } : { set: { [f.id]: v } } }], label }).then(done);
+    if (!runWrite(w, fmt(t.issue.updated, { field: f.label }), done)) refocus();
   }
 
   /** `d d`: remove the property (unset); `u` / "Desfazer" undoes it. */
   function removeField(i: number): void {
     const f = fields[i];
-    const r = row;
-    if (!f || !r) return;
+    if (!f || !row) return;
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
-    if (f.desc.readonly) return void toasts.push(fmt(tpr.readOnly, { field: f.label }), 'info');
-    if (f.builtin && KEEP.has(f.id)) return void toasts.push(fmt(tpr.cantRemove, { field: f.label }), 'warn');
-    if (f.empty && f.builtin) return;
+    const w = planPropRemove(f);
+    if (w.kind === 'read-only') return void toasts.push(fmt(tpr.readOnly, { field: f.label }), 'info');
+    if (w.kind === 'keep') return void toasts.push(fmt(tpr.cantRemove, { field: f.label }), 'warn');
     const label = fmt(tpr.removed, { field: f.label });
-    const after = (): void => void reload(true);
-    if (f.builtin && ISSUE_SET.has(f.id)) void store.setMany([r], f.id, null, label).then(after);
-    else void store.mutate({ calls: [{ op: 'note.meta.set', note: p.noteID, args: { unset: [f.id] } }], label }).then(after);
-    toasts.push(label, 'info');
+    if (runWrite(w, label, () => void reload(true))) toasts.push(label, 'info');
   }
 
   // ---- the open editor's data (SPEC-PROPRIEDADES §3) ---------------------------
@@ -479,7 +456,7 @@
     }
     const f = edField;
     if (!f) return cancelEdit();
-    commitField(f, e.fresh ? coerce(v, f.desc) : v);
+    commitField(f, v);
   }
 
   function release(): void {

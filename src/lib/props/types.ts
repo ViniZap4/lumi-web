@@ -4,7 +4,7 @@
 // reads (`noteRef`) and how a typed date reads (`parseDateInput`). Pure; a
 // port of lumi-spec go/ops/props.go held to spec/vectors/props.
 
-import { META_KEYS, userPropKey } from '../ops/meta.ts';
+import { HIDDEN_PROP_KEYS, META_KEYS, userPropKey } from '../ops/meta.ts';
 
 export type PropType =
   | 'text' | 'number' | 'date' | 'datetime' | 'checkbox' | 'list' | 'tags' | 'select' | 'multiselect' | 'person' | 'note' | 'status'
@@ -30,10 +30,6 @@ export interface PropCtx {
 /** The types a schema may name. */
 export const PROP_TYPES: readonly PropType[] = ['text', 'number', 'date', 'datetime', 'checkbox', 'list', 'tags', 'select', 'multiselect', 'person', 'note'];
 
-const HIDDEN = new Set([
-  'id', 'title', 'lumi', 'key', 'rank', 'trail', 'closed_at', 'released_at', 'released_key', 'created_at', 'updated_at', 'scope', 'filter',
-  'rules', 'legacy', 'legacy_key', 'legacy_workflow', 'kanban-plugin', 'columns', 'workflow', 'cadence', 'lumi-wip', 'lumi-view', 'lumi-flow',
-]);
 
 const ISSUE: Record<string, Omit<PropDesc, 'source'>> = {
   status: { type: 'status', options: ['registry:issue_statuses'] },
@@ -54,6 +50,30 @@ const ISSUE: Record<string, Omit<PropDesc, 'source'>> = {
 
 /** The built-in issue fields, in display order. */
 export const ISSUE_FIELDS: readonly string[] = ['status', 'type', 'priority', 'assignee', 'projects', 'parent', 'cycle', 'release', 'est', 'start', 'due', 'labels'];
+
+/** The op that writes a property (SPEC-PROPRIEDADES §4). */
+export type PropRoute = 'issue.set' | 'note.meta.set';
+
+/** The built-in issue fields `issue.set` writes (projects.model 2).
+ *  `target` and `epic` resolve as built-ins but belong to model 1. */
+const ISSUE_SET = new Set(['status', 'type', 'priority', 'assignee', 'start', 'due', 'labels', 'parent', 'cycle', 'release', 'projects', 'est']);
+
+/** PropRoute: `issue.set` for the built-in fields it takes on an issue,
+ *  `note.meta.set` for every other key. */
+export function propRoute(key: string, issue: boolean): PropRoute {
+  return issue && ISSUE_SET.has(key) ? 'issue.set' : 'note.meta.set';
+}
+
+const reNumber = /^-?(?:0|[1-9]\d{0,14})(?:[.,]\d{1,15})?$/;
+
+/** PropCoerce: the inline text of a key with no type yet (§9), typed as
+ *  inference reads it (§2.5): `true` / `false` a bool, a number (`,` read
+ *  as `.`) a number, anything else the trimmed text. */
+export function propCoerce(s: string): string | number | boolean {
+  const t = s.trim();
+  if (t === 'true' || t === 'false') return t === 'true';
+  return reNumber.test(t) ? Number(t.replace(',', '.')) : t;
+}
 
 const KNOWN: Record<string, Omit<PropDesc, 'source'>> = {
   tags: { type: 'tags' },
@@ -97,7 +117,7 @@ export function isoDateTime(s: string): [string, string] {
 
 /** PropResolve: built-in issue field > schema > known key > inference > text. */
 export function propResolve(key: string, v: unknown, c: PropCtx = {}): PropDesc {
-  if (HIDDEN.has(key) || key.toLowerCase().startsWith('lumi-')) return { type: 'hidden', source: 'builtin' };
+  if (HIDDEN_PROP_KEYS.has(key) || key.toLowerCase().startsWith('lumi-')) return { type: 'hidden', source: 'builtin' };
   const ro = !META_KEYS.has(key) && !userPropKey(key);
   const mark = (d: PropDesc): PropDesc => (ro || d.type === 'raw' ? { ...d, readonly: true } : d);
   if (c.issue && ISSUE[key]) return mark({ ...ISSUE[key], source: 'builtin' });

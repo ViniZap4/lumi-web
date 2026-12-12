@@ -55,15 +55,24 @@ export const META_KEYS: ReadonlySet<string> = new Set([
 /** Keys no op may change. */
 export const IMMUTABLE_KEYS: ReadonlySet<string> = new Set(['id', 'created_at']);
 
+/** Keys that never show as property rows and are never user property keys:
+ *  identity, derived (`updated_at`), op-owned and structural keys
+ *  (lumi-spec props.go hiddenKeys; `lumi-*` is refused by prefix). */
+export const HIDDEN_PROP_KEYS: ReadonlySet<string> = new Set([
+  'id', 'title', 'lumi', 'key', 'rank', 'trail', 'closed_at', 'released_at', 'released_key', 'created_at', 'updated_at', 'scope', 'filter',
+  'rules', 'legacy', 'legacy_key', 'legacy_workflow', 'kanban-plugin', 'columns', 'workflow', 'cadence', 'lumi-wip', 'lumi-view', 'lumi-flow',
+]);
+
 const reUserPropKey = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
 const YAML_WORDS = new Set(['true', 'false', 'yes', 'no', 'on', 'off', 'null', 'y', 'n']);
 
 /** A user property key (1.11.0, SPEC-PROPRIEDADES §5): outside the
  *  allow-list, ASCII (the unquoted form the scanner finds again), not
- *  lumi's namespace, not immutable, not a YAML keyword. Port of Go
+ *  lumi's namespace, not immutable, not a key lumi derives or hides
+ *  (`updated_at`, HIDDEN_PROP_KEYS), not a YAML keyword. Port of Go
  *  `UserPropKey`. */
 export function userPropKey(k: string): boolean {
-  if (META_KEYS.has(k) || IMMUTABLE_KEYS.has(k) || !reUserPropKey.test(k)) return false;
+  if (META_KEYS.has(k) || IMMUTABLE_KEYS.has(k) || HIDDEN_PROP_KEYS.has(k) || !reUserPropKey.test(k)) return false;
   const l = k.toLowerCase();
   if (l === 'lumi' || l.startsWith('lumi-') || l.startsWith('lumi_') || l.startsWith('lumi.')) return false;
   return !YAML_WORDS.has(l);

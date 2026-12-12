@@ -61,8 +61,9 @@ export function bookAccountKey(b: Pick<Book, 'server_url' | 'account'>): string 
   return accountKey(b.server_url, b.account);
 }
 
-/** Selector / shortcut order: `sort`, then `id` (§2.3). */
-export function sortBooks(books: readonly Book[]): Book[] {
+/** The manual book order (selector, shortcuts, Início): `sort`, then `id`
+ *  bytewise (§2.3; spec/vectors/home). */
+export function sortBooks<B extends Pick<Book, 'id' | 'sort'>>(books: readonly B[]): B[] {
   return [...books].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

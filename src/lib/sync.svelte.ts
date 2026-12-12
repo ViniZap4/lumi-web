@@ -23,6 +23,7 @@ import { filesChanged } from './attachments/host.ts';
 import { untrack } from 'svelte';
 import { remoteActivity } from './remote-activity.svelte.ts';
 import { aiShell } from './ai-shell.svelte.ts';
+import { forgetPropSources } from './props/sources.ts';
 import { FeedConnection, changesCursor, changedFilePaths, type FeedEvent, type FeedState, type FeedStateInfo } from './feed.ts';
 import {
   bookStatus,
@@ -123,6 +124,7 @@ export class SyncCoordinator {
         this.stopFeed(k);
         this.forgetAccount(k);
         this.books.removeAccount(k);
+        forgetPropSources();
         // LGPD: the account's replicas, caches and conflict copies leave
         // the device with it (the sign-out UI offered the export first).
         if (acct?.user_id) void this.offline.wipeAccount(acct, 'signed_out');
@@ -376,6 +378,8 @@ export class SyncCoordinator {
       case 'vault.updated': {
         const b = this.boundBook(key, ev.vault_id);
         if (!b) return;
+        // The book settings changed: the property schema is read again.
+        if (ev.fields.includes('settings')) forgetPropSources(ev.vault_id);
         try {
           const v = await this.accounts.client(key).getVault(ev.vault_id);
           if (this.boundBook(key, ev.vault_id)) this.books.applyVaultUpdate(ev.vault_id, v);
@@ -397,6 +401,7 @@ export class SyncCoordinator {
         if (!b) return;
         this.books.markRevoked(ev.vault_id, key, ev.reason);
         conversations.forget((c) => c.vault === ev.vault_id);
+        forgetPropSources(ev.vault_id);
         this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
         const acct = this.accounts.get(key);
         if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id);
@@ -406,6 +411,7 @@ export class SyncCoordinator {
         const acct = this.accounts.get(key);
         this.accounts.markNeedsLogin(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
         conversations.forget((c) => c.account === key);
+        forgetPropSources();
         if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
         return;
       }

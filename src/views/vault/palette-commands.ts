@@ -8,6 +8,7 @@ import { books } from '../../lib/books.svelte.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
+import { viewLegend } from '../../lib/view-legend.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { READING_LEADER, readingEnabled } from '../../lib/reading/entry.svelte.ts';
 import type { PaletteCommand } from '../../lib/palette.ts';
@@ -16,7 +17,7 @@ import { settingsPaletteCommands } from '../../lib/settings/palette-hook.svelte.
 import t from '../../lib/i18n/catalog/palette.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
-import type { Workspace } from './workspace.svelte.ts';
+import type { ProjectOpenView, Workspace } from './workspace.svelte.ts';
 
 /** Palette → the focused canvas: replay a zoom key on its root (the
  *  canvas keymap is the one place that owns zoom keys). */
@@ -52,6 +53,14 @@ function adoptNote(ws: Workspace, mode: 'adopt' | 'release'): void {
   else ws.flash(t.cmd.issueAdopt, 'warn');
 }
 
+/** `Space P <x>` and `Space P o <x>` (beside): one project view, two entries. */
+function projectPair(ws: Workspace, view: ProjectOpenView, title: string, k: string, group: string, ex = ''): PaletteCommand[] {
+  return [
+    { id: 'project-' + view, title, keys: `␣P${k}${ex && ' ' + ex}`, leader: 'P' + k, group, run: () => void ws.openProject(view) },
+    { id: `project-${view}-split`, title: `${title} ${t.cmd.beside}`, keys: '␣Po' + k, leader: 'Po' + k, group: group + ' split lado', run: () => void ws.openProject(view, { split: true }) },
+  ];
+}
+
 export function paletteCommands(ws: Workspace): PaletteCommand[] {
   const ex = ws.explorer;
   const pn = ws.panes;
@@ -59,6 +68,8 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
   const s = editorSettings.value;
   return [
     ...structuredCommands(),
+    // The view that had the keyboard last (a project's Regras, Nota, Adotar).
+    ...(viewLegend.commands?.list ?? []),
     { id: 'explorer', title: t.cmd.explorer, keys: '-', group: 'files browse yazi floating overlay open navigate', run: () => ex.open() },
     { id: 'books', title: t.cmd.books, keys: 'gb', group: 'livros trocar de livro navigate books switch vault accounts contas', run: ex.openBooks },
     { id: 'root', title: t.cmd.root, keys: 'gh', group: 'navigate home files', run: () => ex.open({ root: true }) },
@@ -92,22 +103,19 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'new-daily', title: t.cmd.newDaily, keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
     // SPEC-PROJECTS v2: Space P … opens the project NOTE at a tab in the
     // active pane; Space P o … opens it beside (a split).
-    { id: 'project-home', title: t.cmd.projectHome, keys: '␣Pp :projeto', leader: 'Pp', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar', run: () => void ws.openProject('home') },
-    { id: 'project-home-split', title: t.cmd.projectHomeSplit, keys: '␣Pop', leader: 'Pop', group: 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar split lado', run: () => void ws.openProject('home', { split: true }) },
-    { id: 'project-backlog', title: t.cmd.projectBacklog, keys: '␣Pb :backlog', leader: 'Pb', group: 'projeto backlog scrum cartões cards', run: () => void ws.openProject('backlog') },
-    { id: 'project-backlog-split', title: t.cmd.projectBacklogSplit, keys: '␣Pob', leader: 'Pob', group: 'projeto backlog scrum cartões cards split lado', run: () => void ws.openProject('backlog', { split: true }) },
-    { id: 'project-sprint', title: t.cmd.projectSprint, keys: '␣Ps :sprint', leader: 'Ps', group: 'projeto sprint atual burndown capacidade fechar scrum', run: () => void ws.openProject('sprint') },
-    { id: 'project-sprint-split', title: t.cmd.projectSprintSplit, keys: '␣Pos', leader: 'Pos', group: 'projeto sprint atual burndown capacidade fechar scrum split lado', run: () => void ws.openProject('sprint', { split: true }) },
-    { id: 'project-roadmap', title: t.cmd.projectRoadmap, keys: '␣Pr :roadmap', leader: 'Pr', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt', run: () => void ws.openProject('roadmap') },
-    { id: 'project-roadmap-split', title: t.cmd.projectRoadmapSplit, keys: '␣Por', leader: 'Por', group: 'projeto roadmap linha do tempo timeline marcos épicos gantt split lado', run: () => void ws.openProject('roadmap', { split: true }) },
-    { id: 'project-issues', title: t.cmd.projectIssues, keys: '␣Pi :issues', leader: 'Pi', group: 'projeto issues tabela table tarefas filtro agrupar', run: () => void ws.openProject('issues') },
-    { id: 'project-issues-split', title: t.cmd.projectIssuesSplit, keys: '␣Poi', leader: 'Poi', group: 'projeto issues tabela table tarefas filtro agrupar split lado', run: () => void ws.openProject('issues', { split: true }) },
-    { id: 'project-reports', title: t.cmd.projectReports, keys: '␣Pg :relatorios', leader: 'Pg', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', run: () => void ws.openProject('reports') },
-    { id: 'project-reports-split', title: t.cmd.projectReportsSplit, keys: '␣Pog', leader: 'Pog', group: 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts split lado', run: () => void ws.openProject('reports', { split: true }) },
-    { id: 'project-board', title: t.cmd.projectBoard, keys: '␣Pk', leader: 'Pk', group: 'quadro board kanban', run: () => void ws.openProject('board') },
-    { id: 'project-tree', title: t.cmd.projectTree, keys: '␣Pt', leader: 'Pt', group: 'árvore tree', run: () => void ws.openProject('tree') },
+    ...projectPair(ws, 'home', t.cmd.projectHome, 'p', 'projeto project scrum sprint marcos milestones épicos epics issues gerenciar', ':projeto'),
+    ...projectPair(ws, 'backlog', t.cmd.projectBacklog, 'b', 'projeto backlog scrum cartões cards', ':backlog'),
+    ...projectPair(ws, 'sprint', t.cmd.projectSprint, 's', 'projeto sprint atual burndown capacidade fechar scrum', ':sprint'),
+    ...projectPair(ws, 'roadmap', t.cmd.projectRoadmap, 'r', 'projeto roadmap linha do tempo timeline marcos épicos gantt', ':roadmap'),
+    ...projectPair(ws, 'issues', t.cmd.projectIssues, 'i', 'projeto issues tabela table tarefas filtro agrupar', ':issues'),
+    ...projectPair(ws, 'reports', t.cmd.projectReports, 'g', 'projeto relatórios reports velocidade velocity burndown burnup gráficos charts', ':relatorios'),
+    ...projectPair(ws, 'cycle', t.cmd.projectCycle, 'c', 'projeto ciclo cycle sprint planejar'),
+    ...projectPair(ws, 'board', t.cmd.projectBoard, 'k', 'quadro board kanban'),
+    ...projectPair(ws, 'tree', t.cmd.projectTree, 't', 'árvore tree'),
     { id: 'project-overview', title: t.cmd.projectOverview, keys: '␣Pv', leader: 'Pv', group: 'overview todos', run: () => void ws.openProject('list', { scope: 'all' }) },
+    { id: 'project-overview-split', title: `${t.cmd.projectOverview} ${t.cmd.beside}`, keys: '␣Pov', leader: 'Pov', group: 'overview todos split lado', run: () => void ws.openProject('list', { scope: 'all', split: true }) },
     { id: 'project-plan', title: t.cmd.projectPlan, keys: '␣Pl :plan', leader: 'Pl', group: 'projeto planejar planejamento sprint planning capacidade backlog scrum', run: () => void ws.openProject('backlog', { plan: true }) },
+    { id: 'project-plan-split', title: `${t.cmd.projectPlan} ${t.cmd.beside}`, keys: '␣Pol', leader: 'Pol', group: 'projeto planejar split lado', run: () => void ws.openProject('backlog', { plan: true, split: true }) },
     // SPEC-PROJECTS-V2 §7.1: the open note becomes an issue (and back).
     ...(ws.readOnlyBook || ws.pane !== 'note' || !notes.selected || notes.selected.kind === 'canvas'
       ? []

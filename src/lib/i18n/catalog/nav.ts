@@ -35,15 +35,6 @@ export const messages = {
     openNote: 'Abrir nota em nova aba',
     blocked: 'O navegador bloqueou a nova aba',
   },
-  display: {
-    list: 'Lista',
-    board: 'Quadro',
-    tree: 'Árvore',
-    label: 'Exibição',
-    issues: 'Issues',
-    roadmap: 'Roadmap',
-    status: 'Issues · {display}',
-  },
   cmd: {
     back: 'Voltar no histórico do painel',
     forward: 'Avançar no histórico do painel',
@@ -54,7 +45,6 @@ export const messages = {
     panelToggle: 'Abrir no painel',
     panelLeft: 'Painel à esquerda',
     panelRight: 'Painel à direita',
-    display: 'Alternar exibição das issues',
   },
 };
 

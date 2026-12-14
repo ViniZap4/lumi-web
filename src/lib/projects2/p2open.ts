@@ -5,6 +5,7 @@
 import { books } from '../books.svelte.ts';
 import { patchBookSettings } from '../dates/settings-api.ts';
 import { loadBookModel } from './p2book.ts';
+import { projectOpen } from './nav/leader.ts';
 import { P2Error, readProjects } from './p2api.ts';
 import type { ProjectNote } from './types.ts';
 import t from '../i18n/catalog/projects2.ts';
@@ -37,12 +38,14 @@ export async function enableOverview(vaultID: string): Promise<{ path: string } 
   }
 }
 
-/** `Space P l` / `Space P v` routing: the overview note, or the model-2 Lista instead of "planejar". */
-export async function routeProject(vaultID: string, view: string, o: { plan?: boolean; scope?: 'all' }): Promise<{ view?: string; path?: string; error?: string }> {
+/** `Space P …` routing by the book's model (nav/leader.ts): the tab to open,
+ *  v1's plan mode, the overview note for `Space P v`. */
+export async function routeProject(vaultID: string, view: string, o: { plan?: boolean; split?: boolean; scope?: 'all' }): Promise<{ view: string; plan?: boolean; path?: string } | { error: string }> {
   const m = await loadBookModel(vaultID);
-  if (o.scope === 'all') {
+  const a = projectOpen(view, o, m.model);
+  if (a.scope) {
     const ov = await findOverview(vaultID);
-    return 'error' in ov ? { error: ov.error } : { view, path: ov.path };
+    return 'error' in ov ? { error: ov.error } : { view: a.view ?? view, path: ov.path };
   }
-  return m.model === 2 ? { view: 'list' } : { view };
+  return { view: a.view ?? view, plan: a.plan };
 }

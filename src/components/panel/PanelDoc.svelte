@@ -23,6 +23,7 @@
   // this element: the cursor is a highlight, never a DOM focus move.
   import { onMount, tick, type Snippet } from 'svelte';
   import { NavKeymap } from '../../lib/nav/nav-keys.ts';
+  import { refuseShake } from '../../lib/motion.ts';
   import { legendWhileFocused, type ViewLegend } from '../../lib/view-legend.svelte.ts';
   import { dueLabel } from '../../lib/kanban/card-view.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
@@ -83,6 +84,9 @@
   let kind = $state<PanelRowKind>('field');
   const nk = new NavKeymap();
   let prefix = '';
+  /** A board key was refused here: the margin notice, 1.2 s. */
+  let refused = $state(false);
+  let refusedAt: ReturnType<typeof setTimeout> | undefined;
 
   function rowsNow(): HTMLElement[] {
     return root ? [...root.querySelectorAll<HTMLElement>(ROWS)].filter((el) => !el.closest('[data-prow-skip]')) : [];
@@ -211,7 +215,16 @@
       // J / K jump past the properties / back to the first row; gg / G the ends.
       const pre = prefix;
       prefix = '';
-      if (pre === 'g' && e.key === 'g') cmd = 'cursor.top';
+      if (pre === 'g') {
+        if (e.key === 'g') cmd = 'cursor.top';
+        else if (e.key === 'a') cmd = 'refuse'; // the sprint ruler is the board's
+        else {
+          // Prefixes belong to the shell (SPEC-NAVEGACAO-PROJETOS §3.1): replay
+          // the `g` to it and let this key bubble on (`g b` is the book switcher).
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g' }));
+          return;
+        }
+      }
       else if (e.key === 'g') {
         prefix = e.key;
         e.preventDefault();
@@ -263,6 +276,13 @@
         // `Ctrl-w z`: the panel full screen (SPEC-QUADRO-VIVO §11).
         panel.setZoom(!panel.zoomed);
         break;
+      case 'refuse':
+        // The focused panel owns its keys: a board key shakes here, never acts there.
+        refuseShake(root);
+        refused = true;
+        clearTimeout(refusedAt);
+        refusedAt = setTimeout(() => (refused = false), 1200);
+        break;
       default:
         done = run(cmd, row, args);
     }
@@ -292,6 +312,7 @@
     {#if rail && props}<aside class="pd-rail" aria-label={tq.panel.props} data-testid="panel-props-rail">{@render props(true, true)}</aside>{/if}
   </div>
   {#if conv}{@render conv()}{/if}
+  {#if refused}<p class="pd-refused" role="status" data-testid="panel-refused">{tq.panel.boardKey}</p>{/if}
 </section>
 
 <style>
@@ -299,6 +320,7 @@
   .pd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
   /* Full screen: the same document at the reader's measure, centred. */
   :global(.side-panel.zoomed) .pd-scroll { padding-inline: max(16px, calc((100% - var(--md-measure, 72ch)) / 2)); }
+  .pd-refused { position: absolute; left: 16px; bottom: 8px; margin: 0; font-size: var(--text-xs); color: var(--ink-3); pointer-events: none; }
   .pd-props { display: grid; gap: 6px; }
   .pd-props:not(:has(*)) { display: none; }
   .pd-body { min-width: 0; }

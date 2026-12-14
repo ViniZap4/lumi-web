@@ -34,15 +34,6 @@ export default {
     openNote: 'Open note in new tab',
     blocked: 'The browser blocked the new tab',
   },
-  display: {
-    list: 'List',
-    board: 'Board',
-    tree: 'Tree',
-    label: 'Display',
-    issues: 'Issues',
-    roadmap: 'Roadmap',
-    status: 'Issues · {display}',
-  },
   cmd: {
     back: 'Back in the pane history',
     forward: 'Forward in the pane history',
@@ -53,6 +44,5 @@ export default {
     panelToggle: 'Open in panel',
     panelLeft: 'Panel on the left',
     panelRight: 'Panel on the right',
-    display: 'Cycle issues display',
   },
 } satisfies Catalog<typeof messages>;

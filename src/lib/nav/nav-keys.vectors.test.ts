@@ -3,12 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { NavKeymap, type KeyLike, type NavContext } from './nav-keys.ts';
 import { isNavVectorRow, isQuietNoteRow } from './vector-rows.ts';
+import { pnavPending } from '../../test/pnav-gate.ts';
 
 interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean };
+  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean; selection?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; notice?: string };
   clients?: string[];
   change?: string;
@@ -23,7 +24,7 @@ const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as { cases: Case[] } | 
 // SPEC-PROPRIEDADES §9, `change: PROPS`, and project navigation,
 // SPEC-NAVEGACAO-PROJETOS, `change: PNAV`) are not this resolver's yet.
 // The quiet note (`change: NOTA`, SPEC-KEYMAP §4.12) is gated here.
-const pendingHere = (c: Case): boolean => (c.changes_for ?? []).includes('web') && ((c.context === 'panel' && c.change === 'PROPS') || c.change === 'PNAV');
+const pendingHere = (c: Case): boolean => ((c.changes_for ?? []).includes('web') && c.context === 'panel' && c.change === 'PROPS') || pnavPending(c);
 const cases = (doc?.cases ?? []).filter((c) => isNavVectorRow(c) && !pendingHere(c) && (!c.clients || c.clients.includes('web')));
 
 function toKey(k: string): KeyLike {

@@ -66,6 +66,7 @@ export default {
   },
   panel: {
     props: 'Properties',
+    boardKey: 'That key belongs to the board · Tab goes back',
     edit: 'Edit text',
     editTitle: 'Edit the note text (e, i)',
     emptyBody: 'This note has no text. i to write.',

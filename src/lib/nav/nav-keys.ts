@@ -12,7 +12,9 @@ export type NavContext =
 
 export type NavCommandId =
   | 'nav.back' | 'nav.forward' | 'hints.start' | 'window.new' | 'window.open.note'
-  | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'panel.zoom' | 'project.display'
+  | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'panel.zoom'
+  // a key the focused panel does not bind: consumed with a shake, never passed to the board
+  | 'refuse'
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
   // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
@@ -40,6 +42,8 @@ export interface NavState {
   composer?: boolean;
   /** Editor: it is the panel's body editor (Esc in idle Normal reads again). */
   in_panel?: boolean;
+  /** Project body: a visual selection is active (it clears before the panel closes). */
+  selection?: boolean;
 }
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean };
@@ -58,9 +62,10 @@ const PROPS_V: readonly NavContext[] = ['panel', 'reader', 'editor.normal'];
 const F_NOTICE: readonly NavContext[] = ['reader', 'board.read', 'canvas.read'];
 
 export const NAV_CHORD_MS = 800;
+const REFUSE: NavResult = { command: 'refuse' };
 
 export class NavKeymap {
-  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | null = null;
+  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket' | null = null;
   private at = 0;
   constructor(private now: () => number = Date.now) {}
 
@@ -74,7 +79,7 @@ export class NavKeymap {
   private expire(): void {
     if (this.prefix && this.now() - this.at >= NAV_CHORD_MS * (this.prefix === 'ctrl-w' ? 2 : 1)) this.prefix = null;
   }
-  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g'): NavResult {
+  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket'): NavResult {
     this.prefix = p;
     this.at = this.now();
     return { command: 'pending' };
@@ -94,7 +99,10 @@ export class NavKeymap {
       if (context === 'comments' && k === 'Escape') return { command: 'comment.compose.leave' };
       return null;
     }
-    if (p === 'g') return k === 'g' && context === 'comments' ? { command: 'cursor.top' } : null;
+    // In the panel only the ruler's `g a` refuses; other `g` keys are the shell's (§3.1).
+    if (p === 'g') return k === 'g' && context === 'comments' ? { command: 'cursor.top' } : context === 'panel' && k === 'a' ? REFUSE : null;
+    // The focused panel owns its keys (SPEC-NAVEGACAO-PROJETOS §3.1): `]c`, `g a` … are the board's.
+    if (p === 'bracket') return REFUSE;
 
     if (p === 'ctrl-w') return this.afterCtrlW(k, context, state);
     if (p === 'space') {
@@ -170,7 +178,11 @@ export class NavKeymap {
         case 'C': return { command: 'comment.new' };
         case 'u': return { command: 'history.undo' };
         case '-': return { command: 'explorer.open' };
+        case 'g':
+        case '[':
+        case ']': return this.arm(k === 'g' ? 'g' : 'bracket');
       }
+      if (/^[hlHLv0-9]$/.test(k)) return REFUSE;
     }
     if (context === 'comments') {
       switch (k) {
@@ -193,8 +205,9 @@ export class NavKeymap {
     // The reader's `C` comments (the editor keeps vim's change-to-end).
     if (k === 'C' && context === 'reader') return { command: 'comment.new' };
     if (context === 'projects2') {
-      if (k === 'v') return { command: 'project.display', args: { mode: 'next' } };
       if (k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };
+      // The Esc ladder (§3.3): the selection first (the view's), then the panel.
+      if (k === 'Escape' && state.panel && !state.selection) return { command: 'panel.close' };
     }
     // Board Reading: Tab is the panel (it was a cursor.down alias; j stays).
     if (context === 'board.read' && k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };

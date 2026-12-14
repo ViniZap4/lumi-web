@@ -34,7 +34,8 @@
 
   const p: NoteViewProps = $props();
   const readOnly = $derived(books.isReadOnly(p.vaultID));
-  const tab = $derived<ProjectTab>(PROJECT_TABS.some((t) => t.id === p.tab) ? (p.tab as ProjectTab) : 'home');
+  // `Space P c` (the v2 Ciclo) reads as the Sprint tab here.
+  const tab = $derived<ProjectTab>(p.tab === 'cycle' ? 'sprint' : PROJECT_TABS.some((t) => t.id === p.tab) ? (p.tab as ProjectTab) : 'home');
 
   const store = new ProjectStore(untrack(() => p.vaultID));
   let root = $state<HTMLElement | null>(null);

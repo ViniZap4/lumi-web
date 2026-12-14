@@ -17,6 +17,9 @@ import { modeOf, modeStep, scrollFraction, scrollTopFor } from '../../lib/nav/re
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
+import { projectPane, type ProjectPaneState } from '../../lib/projects2/nav/pane-state.ts';
+import { navKey, setProjectState } from '../../lib/projects2/nav/history.ts';
+import { lastModel } from '../../lib/projects2/p2book.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
 /** The history entry's kind icon and tone (SPEC-CORES-TIPOS §6). */
@@ -41,6 +44,7 @@ export interface NavData {
 export type NavItem = NavEntry<NavData>;
 
 export const NAV_KEY = 'lumi.nav.v1:';
+
 const SETTLE_MS = 90;
 const NOTICE_MS = 1200;
 
@@ -79,6 +83,15 @@ export class NavController {
     if (this.dispose) return;
     this.dispose = $effect.root(() => this.watch());
     this.offInput = this.listen();
+    projectPane.connect((el, note, s) => this.projectState(el, note, s));
+  }
+
+  /** A project view's filter, grouping or cursor changed: the entry it
+   *  shows takes it (SPEC-NAVEGACAO-PROJETOS §5: an update, never a push). */
+  private projectState(el: Element, note: string, s: ProjectPaneState): void {
+    const id = el.closest<HTMLElement>('[data-leaf]')?.dataset.leaf ?? this.ws.panes.primaryLeaf;
+    const h = this.hist.get(id);
+    if (h && setProjectState(h, note, s)) this.save(id, h);
   }
 
   destroy(): void {
@@ -86,6 +99,7 @@ export class NavController {
     this.dispose = null;
     this.offInput?.();
     this.offInput = null;
+    projectPane.connect(null);
     if (this.timer) clearTimeout(this.timer);
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
   }
@@ -231,7 +245,9 @@ export class NavController {
     if (!note) return null;
     const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
     const title = own?.title || own?.path?.split('/').pop() || note;
-    return { key: `${vault}|${note}|${app ?? ''}|${tab ?? ''}`, title, ...(app || tab ? {} : { mode: modeOf(this.isEditing(id), editorSettings.value.editMode) }), data: { vault, note, tab, app, ...(app ? { icon: 'view.calendar' } : kindData(vault, own)) } };
+    // A v2 project's view is state of its entry, not an address: a view
+    // change updates the entry (SPEC-NAVEGACAO-PROJETOS §5, D2).
+    return { key: navKey(vault, note, app, tab, !!tab && lastModel(vault) === 2), title, ...(app || tab ? {} : { mode: modeOf(this.isEditing(id), editorSettings.value.editMode) }), data: { vault, note, tab, app, ...(app ? { icon: 'view.calendar' } : kindData(vault, own)) } };
   }
 
   // ---- mode and scroll of a pane (SPEC-NAVEGACAO §1.2) ---------------------------
@@ -433,6 +449,7 @@ export class NavController {
     const d = e?.data;
     if (!e || !d) return;
     this.restoring.set(id, { key: e.key, at: Date.now() });
+    projectPane.stash(d.note, d.tab && e.cursor ? (e.cursor as ProjectPaneState) : null);
     const ws = this.ws;
     ws.openIn(d.note, 'current', id, { history: false, vault: d.vault, tab: d.tab });
     if (d.vault === vaults.selectedID) ws.panes.setLeafApp(id, d.app);

@@ -1,0 +1,29 @@
+// Which project-navigation keymap cases (`change: PNAV`) the web runs
+// (SPEC-NAVEGACAO-PROJETOS §10). A PNAV case that lists the web in
+// `changes_for` is report-only, except the ids the web's N1 wave satisfies:
+// those always run as gating, whatever `changes_for` says (the TUI keeps the
+// same kind of allowlist). Test helper only.
+
+const N1 = new Set([
+  ...['1', '2', '3', '4', '5', '6', '3.board', '2j', '4j', '7j', '71j', '99999j', 'board.7l', 'R'].map((x) => 'km.projects2.' + x),
+  ...['list', 'board', 'tree', 'cycle', 'roadmap', 'reports'].map((x) => 'km.projects2.v.tab' + x),
+  ...['_Space_Pb', '_Space_Pc', '_Space_Pg', '_Space_Pob', '_Space_Poc', '_Space_Pog'].map((x) => 'km.projects2.' + x),
+  ...['selection', 'selectionPanel', 'panel', 'nothing'].map((x) => 'km.projects2._3cEsc3e_.' + x),
+  ...['g42', 'g4_3cEsc3e_j', 'g4j', 'g_3cCR3e_', 'g0', '_5d_', '_3cTab3e_.reports', '_3cSpace3e_vs'].map((x) => 'km.projects2.' + x),
+  // `g42⏎` and the sprint ruler parse (they answer "em breve" in place until Ciclo, N3)
+  ...['g42_3cCR3e_', 'g42_3cCR3e_.board', 'g1_3cCR3e_', 'ga', 'ga.board'].map((x) => 'km.projects2.' + x),
+  ...['_5b_c.cycle', '_5d_c.cycle', '_5b_C.cycle', '_5d_C.cycle', '7_5d_c.cycle', '_5d_c.board'].map((x) => 'km.projects2.' + x),
+  ...['h', 'l', 'H', 'L', 'v', '1', '6', '_5d_c', 'ga.comment'].map((x) => 'km.panel.' + x),
+  'km.reader._3cSpace3e_Pb.v1',
+]);
+
+/** The shell's v2 `Space P` cases (`km.<context>._3cSpace3e_P….v2`) and the picker (the `v` picker). */
+const N1_RE = /^km\.[a-z.]+\._3cSpace3e_P[a-z]+\.v2$|^km\.picker\./;
+
+export const webSatisfiesPnav = (id: string): boolean => N1.has(id) || N1_RE.test(id);
+
+/** True while the case is report-only for the web. */
+export function pnavPending(c: { id: string; change?: string; changes_for?: string[] }): boolean {
+  if (c.change !== 'PNAV' || !(c.changes_for ?? []).includes('web')) return false;
+  return !webSatisfiesPnav(c.id);
+}

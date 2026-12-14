@@ -6,6 +6,7 @@
 
 import { untrack } from 'svelte';
 import type { LegendItem } from './legend.ts';
+import type { PaletteCommand } from './palette.ts';
 
 export interface ViewLegend {
   /** Mode chip at the start of the line (`projeto`, `calendário`). */
@@ -14,15 +15,20 @@ export interface ViewLegend {
   /** `:` commands of the view (true = handled). Kept for the view that
    *  had the keyboard last: the command line takes focus first. */
   ex?: (line: string) => boolean;
+  /** Palette (and leader) entries of the view, kept like `ex`. */
+  commands?: PaletteCommand[];
 }
 
 class ViewLegendState {
   current = $state.raw<(ViewLegend & { owner: object }) | null>(null);
   private last: { owner: object; ex: (line: string) => boolean } | null = null;
+  /** The commands of the view that had the keyboard last. */
+  commands = $state.raw<{ owner: object; list: PaletteCommand[] } | null>(null);
 
   set(owner: object, l: ViewLegend): void {
     this.current = { ...l, owner };
     this.last = l.ex ? { owner, ex: l.ex } : null;
+    if (this.commands?.list !== l.commands) this.commands = l.commands ? { owner, list: l.commands } : null;
   }
 
   /** Run a `:` line in the last focused view; false = not its command. */
@@ -33,6 +39,7 @@ class ViewLegendState {
   /** The view unmounted: its commands go too. */
   drop(owner: object): void {
     if (this.last?.owner === owner) this.last = null;
+    if (this.commands?.owner === owner) this.commands = null;
     this.clear(owner);
   }
 

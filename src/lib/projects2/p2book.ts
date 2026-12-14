@@ -41,7 +41,8 @@ function policyOf(v: unknown): 'free' | 'confirm' | 'block' {
 }
 const cache = new Map<string, Promise<BookModel>>();
 
-function lastModel(vaultID: string): 1 | 2 {
+/** The last model seen for the book on this device (sync; the pane history reads it). */
+export function lastModel(vaultID: string): 1 | 2 {
   try {
     return localStorage.getItem(KEY + vaultID) === '2' ? 2 : 1;
   } catch {

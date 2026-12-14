@@ -60,8 +60,9 @@ export interface ReleaseNote {
   status: string;
 }
 
-export type ViewId = 'list' | 'board' | 'tree' | 'roadmap';
-export const VIEW_IDS: readonly ViewId[] = ['list', 'board', 'tree', 'roadmap'];
+/** The six project views in bar order: `1`–`6` (SPEC-NAVEGACAO-PROJETOS §2). */
+export type ViewId = 'board' | 'list' | 'tree' | 'cycle' | 'roadmap' | 'reports';
+export const VIEW_IDS: readonly ViewId[] = ['board', 'list', 'tree', 'cycle', 'roadmap', 'reports'];
 export type GroupBy = 'status' | 'none' | 'project' | 'type' | 'cycle';
 export const GROUPS: readonly GroupBy[] = ['status', 'none', 'project', 'type', 'cycle'];
 export type Lens = 'backlog' | 'cycle' | 'mine' | 'open' | 'none' | 'all';

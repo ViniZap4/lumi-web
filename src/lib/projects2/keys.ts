@@ -6,11 +6,15 @@
 // the `projects2` cases by keys.vectors.test.ts.
 
 import { CHORD_TIMEOUT_MS, MAX_COUNT, type KeyLike } from '../shell-keymap.ts';
-import type { ViewId } from './types.ts';
+import { VIEW_IDS, type ViewId } from './types.ts';
+import { byDigit } from './nav/views.ts';
+import { gotoKeys } from './nav/goto.ts';
 
 export interface P2Command {
   command: string;
   args?: Record<string, unknown>;
+  /** A transitional key: the view says what replaced it (`R`). */
+  notice?: boolean;
 }
 export type P2Key = P2Command | { command: 'pending'; pending: string };
 
@@ -22,10 +26,14 @@ interface Binding {
   tab?: readonly ViewId[];
   /** Only while the side panel is open. */
   panel?: boolean;
+  notice?: boolean;
 }
 
 const LB: readonly ViewId[] = ['list', 'board'];
-const ANY_BUT_ROADMAP: readonly ViewId[] = ['list', 'board', 'tree'];
+/** The views whose body lists issues (Ciclo's columns from N3). */
+const ISSUES: readonly ViewId[] = ['list', 'board', 'tree', 'cycle'];
+/** Every view with an issue cursor: Relatórios has none (`Tab` refuses). */
+const CURSOR: readonly ViewId[] = VIEW_IDS.filter((v) => v !== 'reports');
 const RM: readonly ViewId[] = ['roadmap'];
 
 const b = (keys: string, command: string, args?: Record<string, unknown>, tab?: readonly ViewId[], panel?: boolean): Binding => ({ seq: keys.split(' '), command, args, tab, panel });
@@ -100,25 +108,32 @@ const TABLE: Binding[] = [
   b('<D-]>', 'nav.forward'),
   b('<A-Left>', 'nav.back'),
   b('<A-Right>', 'nav.forward'),
-  b('v', 'project.display', { mode: 'next' }, ANY_BUT_ROADMAP),
-  b('<Tab>', 'panel.toggle', undefined, ANY_BUT_ROADMAP),
+  b('v', 'project.views'),
+  b('<Tab>', 'panel.toggle', undefined, CURSOR),
+  b('<Tab>', 'refuse', undefined, ['reports']),
   b('<C-w> P', 'panel.toggle'),
   b('<C-w> L', 'panel.dock', { side: 'right' }, undefined, true),
   b('<C-w> H', 'panel.dock', { side: 'left' }, undefined, true),
   b('<C-w> N', 'window.new'),
   b('<Space> w N', 'window.new'),
-  // views
-  b('1', 'project.tab', { view: 'list' }),
-  b('2', 'project.tab', { view: 'board' }),
-  b('3', 'project.tab', { view: 'tree' }),
-  b('4', 'project.tab', { view: 'roadmap' }),
+  // views (the digits are immediate: feed())
   b('] v', 'project.tab.next'),
+  // the sprint ruler (§6.2): from any view; a count multiplies
+  b('[ c', 'cycle.prev', { n: 1 }),
+  b('] c', 'cycle.next', { n: 1 }),
+  b('[ C', 'cycle.prev', { n: 6 }),
+  b('] C', 'cycle.next', { n: 6 }),
+  b('g a', 'cycle.active'),
   b('[ v', 'project.tab.prev'),
   b('<Space> P p', 'project.open', { pick: true }),
   b('<Space> P l', 'project.open', { view: 'list' }),
   b('<Space> P o l', 'project.open', { view: 'list', split: 'vertical' }),
-  b('<Space> P b', 'project.open', { view: 'list', lens: 'backlog' }),
-  b('<Space> P o b', 'project.open', { view: 'list', lens: 'backlog', split: 'vertical' }),
+  b('<Space> P b', 'project.open', { view: 'cycle' }),
+  b('<Space> P o b', 'project.open', { view: 'cycle', split: 'vertical' }),
+  b('<Space> P c', 'project.open', { view: 'cycle' }),
+  b('<Space> P o c', 'project.open', { view: 'cycle', split: 'vertical' }),
+  b('<Space> P g', 'project.open', { view: 'reports' }),
+  b('<Space> P o g', 'project.open', { view: 'reports', split: 'vertical' }),
   b('<Space> P k', 'project.open', { view: 'board' }),
   b('<Space> P o k', 'project.open', { view: 'board', split: 'vertical' }),
   b('<Space> P t', 'project.open', { view: 'tree' }),
@@ -127,6 +142,7 @@ const TABLE: Binding[] = [
   b('<Space> P o r', 'project.open', { view: 'roadmap', split: 'vertical' }),
   b('<Space> P v', 'project.open', { view: 'list', scope: 'all' }),
   b('<Space> P o v', 'project.open', { view: 'list', scope: 'all', split: 'vertical' }),
+  b('<Space> v s', 'project.note'),
   b('s b', 'project.lens', { lens: 'backlog' }),
   b('s c', 'project.lens', { lens: 'cycle' }),
   b('s m', 'project.lens', { lens: 'mine' }),
@@ -152,7 +168,7 @@ const TABLE: Binding[] = [
   b('<Space> t r', 'task.recurrence.edit'),
   b('m', 'task.status.pick'),
   b('g S', 'task.status.pick'),
-  b('t', 'issue.type', undefined, ANY_BUT_ROADMAP),
+  b('t', 'issue.type', undefined, ISSUES),
   b('p', 'issue.projects'),
   b('>', 'issue.parent', { action: 'set' }),
   b('<', 'issue.parent', { action: 'clear' }),
@@ -164,10 +180,11 @@ const TABLE: Binding[] = [
   b('e', 'project.item.edit'),
   b('a', 'project.item.add'),
   b('A', 'project.item.add', { child: true }),
-  b('R', 'project.reports'),
-  b('z o', 'project.fold', { op: 'open' }, ANY_BUT_ROADMAP),
-  b('z c', 'project.fold', { op: 'close' }, ANY_BUT_ROADMAP),
-  b('z a', 'project.fold', { op: 'toggle' }, ANY_BUT_ROADMAP),
+  // Relatórios is view 6; R stays its alias for one release, with a notice.
+  { ...b('R', 'project.tab', { view: 'reports' }), notice: true },
+  b('z o', 'project.fold', { op: 'open' }, ISSUES),
+  b('z c', 'project.fold', { op: 'close' }, ISSUES),
+  b('z a', 'project.fold', { op: 'toggle' }, ISSUES),
   b('J', 'cursor.down', { n: 1 }, RM),
   b('K', 'cursor.up', { n: 1 }, RM),
   b('u', 'history.undo'),
@@ -178,12 +195,12 @@ const TABLE: Binding[] = [
 export const VIEW_COMMANDS: ReadonlySet<string> = new Set([
   'cursor.down', 'cursor.up', 'cursor.top', 'cursor.bottom', 'scroll.half', 'cursor.left', 'cursor.right',
   'explorer.filter', 'explorer.match.next', 'explorer.match.prev',
-  'project.tab', 'project.tab.next', 'project.tab.prev', 'project.lens', 'project.group',
+  'project.tab', 'project.tab.next', 'project.tab.prev', 'project.views', 'project.lens', 'project.group',
   'board.card.move', 'project.item.open', 'project.item.toggle', 'task.status.pick', 'issue.type', 'issue.projects',
   'issue.parent', 'issue.cycle', 'issue.release', 'project.select', 'project.item.delete', 'project.item.yank',
-  'project.item.edit', 'project.item.add', 'project.reports', 'project.fold', 'history.undo', 'history.redo',
-  'project.zoom', 'project.today', 'project.date.shift', 'project.display', 'panel.toggle', 'panel.focus', 'panel.dock',
-  'card.advance', 'task.cancel', 'comment.new', 'task.recurrence.edit',
+  'project.item.edit', 'project.item.add', 'project.fold', 'history.undo', 'history.redo',
+  'project.zoom', 'project.today', 'project.date.shift', 'panel.toggle', 'panel.focus', 'panel.dock', 'panel.close',
+  'card.advance', 'task.cancel', 'comment.new', 'task.recurrence.edit', 'cycle.goto', 'cycle.prev', 'cycle.next', 'cycle.active', 'mode.escape', 'noop', 'refuse',
 ]);
 
 /** The keymap token of a keydown (`<Space>`, `<C-w>`, `<D-k>`, `j`, `J`). */
@@ -199,18 +216,26 @@ export function tokenOf(e: KeyLike): string {
   return k;
 }
 
-/** Commands a count repeats (`7j`, `3l`). */
+/** Commands a count repeats (`7j`, `7l`). */
 const COUNTED: ReadonlySet<string> = new Set(['cursor.down', 'cursor.up', 'cursor.left', 'cursor.right']);
-const VIEW_BY_DIGIT: Record<string, ViewId> = { '1': 'list', '2': 'board', '3': 'tree', '4': 'roadmap' };
 
 const pendingText = (seq: string[]): string => seq.map((t) => (t === '<Space>' ? 'Space' : t)).join(' ');
+
+/** What the body has open when `Esc` comes (SPEC-NAVEGACAO-PROJETOS §3.3). */
+export interface P2State {
+  tab: ViewId;
+  panel?: boolean;
+  selection?: boolean;
+}
 
 export class Projects2Keymap {
   /** The unfinished chord, as the legend shows it ('' = none). */
   get pending(): string {
-    return this.buf.length ? pendingText(this.buf) : '';
+    return this.go.length ? (gotoKeys(this.go) as { text: string }).text : this.buf.length ? pendingText(this.buf) : '';
   }
   private buf: string[] = [];
+  /** The `g`-digits sequence (`g42`), while one is being typed. */
+  private go: string[] = [];
   private at = 0;
   private count = '';
 
@@ -218,6 +243,7 @@ export class Projects2Keymap {
 
   reset(): void {
     this.buf = [];
+    this.go = [];
     this.count = '';
   }
 
@@ -230,51 +256,44 @@ export class Projects2Keymap {
     return TABLE.filter((x) => (!x.tab || x.tab.includes(tab)) && (!x.panel || panel));
   }
 
-  /** A lone `1`–`4` typed on the board waits for a motion (`3l`); when
-   *  none follows, the view takes the tab it names (`takeTab`). */
-  private tabDigit = '';
-
-  feed(e: KeyLike, st: { tab: ViewId; panel?: boolean } = { tab: 'list' }): P2Key | null {
+  feed(e: KeyLike, st: P2State = { tab: 'board' }): P2Key | null {
     if (this.buf.length && this.now() - this.at >= CHORD_TIMEOUT_MS) this.buf = [];
     const tok = tokenOf(e);
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(tok)) return null;
-    const lone = this.tabDigit;
-    this.tabDigit = '';
-    // counts: 5-9 start one (1-4 are views), then any digit; motions take it.
-    // On the board 1-4 also start one, resolved by the next key (`3l`).
+    // `g` + digits + Enter jumps to a cycle (D4): before any digit handling.
+    if (this.go.length || (this.buf.length === 1 && this.buf[0] === 'g' && /^[1-9]$/.test(tok))) {
+      const r = gotoKeys([...(this.go.length ? this.go : this.buf), tok]);
+      this.buf = [];
+      this.go = r.result === 'pending' ? [...(this.go.length ? this.go : ['g']), tok] : [];
+      if (r.result === 'pending') return { command: 'pending', pending: r.text };
+      if (r.result === 'goto') return { command: 'cycle.goto', args: { n: r.n } };
+      if (r.result === 'cancel') return { command: 'noop' };
+      // drop: the key runs alone
+    }
+    // Digits: 1–6 pick a view at once; 7–9 start a count, later digits continue it (E12).
     if (this.buf.length === 0 && /^[0-9]$/.test(tok) && !e.ctrlKey && !e.metaKey) {
-      if (this.count !== '' || /^[5-9]$/.test(tok)) {
+      if (this.count !== '' || /^[7-9]$/.test(tok)) {
         this.count = (this.count + tok).slice(0, String(MAX_COUNT).length);
         return { command: 'pending', pending: this.count };
       }
-      if (st.tab === 'board' && /^[1-4]$/.test(tok)) {
-        this.count = tok;
-        this.tabDigit = tok;
-        this.at = this.now();
-        return { command: 'pending', pending: tok };
-      }
+      const v = byDigit(Number(tok));
+      return v ? { command: 'project.tab', args: { view: v } } : null;
+    }
+    // The Esc ladder of the body: the selection, then the panel, then nothing (consumed).
+    if (tok === '<Esc>') {
+      const chord = this.buf.length > 0 || this.count !== '';
+      this.reset();
+      if (chord) return { command: 'noop' };
+      return { command: st.selection ? 'mode.escape' : st.panel ? 'panel.close' : 'noop' };
     }
     const n = this.count === '' ? 1 : Math.min(MAX_COUNT, Number(this.count));
     const res = this.step(tok, st.tab, !!st.panel);
-    if (res && res.command !== 'pending') {
-      this.count = '';
-      if (COUNTED.has(res.command) && (n > 1 || lone)) return { command: res.command, args: { ...((res as P2Command).args ?? {}), n } };
-      // A lone board digit not followed by a motion is still the tab key.
-      if (lone) return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[lone] } };
-    } else if (!res) {
-      this.count = '';
-      if (lone) return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[lone] } };
-    }
-    return res;
-  }
-
-  /** The tab a lone board digit names once its wait expired (null: none). */
-  takeTab(): P2Command | null {
-    const d = this.tabDigit;
-    if (!d) return null;
-    this.tabDigit = '';
+    if (res?.command === 'pending') return res;
     this.count = '';
-    return { command: 'project.tab', args: { view: VIEW_BY_DIGIT[d] } };
+    if (res && COUNTED.has(res.command) && n > 1) return { ...res, args: { ...(res as P2Command).args, n } };
+    // `7]c`: a count multiplies the ruler step.
+    if (res && /^cycle\.(prev|next)$/.test(res.command) && n > 1) return { ...res, args: { n: n * Number((res as P2Command).args?.n ?? 1) } };
+    return res;
   }
 
   private step(tok: string, tab: ViewId, panel: boolean): P2Key | null {
@@ -285,7 +304,7 @@ export class Projects2Keymap {
       this.buf = [];
       // `Tab` opens the panel, then moves focus into / out of it.
       if (hit.command === 'panel.toggle' && hit.seq[0] === '<Tab>' && panel) return { command: 'panel.focus' };
-      return { command: hit.command, ...(hit.args ? { args: hit.args } : {}) };
+      return { command: hit.command, ...(hit.args ? { args: hit.args } : {}), ...(hit.notice ? { notice: true } : {}) };
     }
     if (cs.some((x) => x.seq.length > seq.length && seq.every((t, i) => t === x.seq[i]))) {
       this.buf = seq;

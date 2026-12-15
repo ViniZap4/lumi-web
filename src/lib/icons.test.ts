@@ -17,7 +17,7 @@ const doc = (Object.values(a)[0] ?? Object.values(b)[0]) as
 describe.skipIf(!doc)('icon vectors (web, enforced)', () => {
   it('covers exactly the vector ids (plus the SPEC-CORES-TIPOS ids)', () => {
     // §5.1 issue presets and §7.2 folder icons (kindstyle/kinds.json; A1 adds them to icons.json).
-    const extra = ['issue.hotfix', 'issue.test', 'issue.docs', 'folder.star', 'folder.archive', 'folder.inbox', 'folder.people', 'folder.code', 'folder.media', 'folder.journal'];
+    const extra = ['issue.hotfix', 'issue.test', 'issue.docs', 'folder.star', 'folder.archive', 'folder.inbox', 'folder.people', 'folder.code', 'folder.media', 'folder.journal', 'folder.lock'];
     const want = [...new Set([...doc!.icons.map((i) => i.id), ...extra])].sort();
     expect([...ICON_IDS].sort()).toEqual(want);
   });

@@ -13,7 +13,8 @@ import type { NoteSummary } from './types.ts';
 
 // removeAccount lazy-imports these (LGPD wipes); mocked so the import cannot
 // resolve after the test environment is torn down.
-vi.mock('./home/recents.ts', () => ({ clearRecents: () => {} }));
+const forgetRecents = vi.fn();
+vi.mock('./home/recents.ts', () => ({ clearRecents: () => {}, forgetRecents: (...a: unknown[]) => forgetRecents(...a) }));
 vi.mock('../views/vault/nav.svelte.ts', () => ({ clearNavStorage: () => {} }));
 
 const A = 'https://a.example';
@@ -239,6 +240,67 @@ describe('offline data follows the account (LGPD wipes)', () => {
     sync.start();
     return off;
   }
+
+  it('vault.updated{folders}: a note that leaves the resynced list reads "sem acesso" (SPEC-ENTERPRISE §8.8)', async () => {
+    sync.stop();
+    const { noteAccess } = await import('./note-access.svelte.ts');
+    noteAccess.forget();
+    let list = [note('n1'), note('n2')];
+    const off = { onFoldersChanged: vi.fn(async () => {}), wipeVault: vi.fn(async () => []), wipeAccount: vi.fn(async () => []), allowAccount: vi.fn(), pendingNotes: () => [] };
+    sync = new SyncCoordinator({
+      accounts, books, headless: true, offline: off as any,
+      notes: { vaultID: 'va', get list() { return list; }, async refresh() { list = [note('n1')]; }, applyChanges: () => true },
+      feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
+    });
+    sync.start();
+    await flush();
+    sa.last.send('hello', HELLO_A);
+    await flush();
+    list = [note('n1'), note('n2')];
+    sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
+    await flush();
+    expect(off.onFoldersChanged).toHaveBeenCalledWith('va');
+    expect(noteAccess.isLost('va', 'n2')).toBe(true);
+    expect(noteAccess.isLost('va', 'n1')).toBe(false);
+    expect(noteAccess.resyncing).toBeNull();
+    // Início's recents of that book keep only the listed notes.
+    expect(forgetRecents).toHaveBeenCalledWith(`${A}#ana`, 'va', ['n1']);
+    // vault.revoked forgets the marks of that book.
+    sa.last.send('vault.revoked', { vault_id: 'va', reason: 'removed' });
+    await flush();
+    expect(noteAccess.isLost('va', 'n2')).toBe(false);
+    noteAccess.forget();
+  });
+
+  it('vault.updated{folders}: a note really deleted meanwhile reads as deleted, not "sem acesso"', async () => {
+    sync.stop();
+    const { noteAccess } = await import('./note-access.svelte.ts');
+    noteAccess.forget();
+    let list = [note('n1'), note('n2'), note('n3')];
+    const off = { onFoldersChanged: vi.fn(async () => {}), wipeVault: vi.fn(async () => []), wipeAccount: vi.fn(async () => []), allowAccount: vi.fn(), pendingNotes: () => [] };
+    sync = new SyncCoordinator({
+      accounts, books, headless: true, offline: off as any,
+      notes: { vaultID: 'va', get list() { return list; }, async refresh() { list = [note('n1')]; }, applyChanges: () => true },
+      feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
+    });
+    sync.start();
+    await flush();
+    sa.last.send('hello', HELLO_A);
+    await flush();
+    list = [note('n1'), note('n2'), note('n3')];
+    sa.changes.set('va', () => json(200, { notes: [], deleted: [{ id: 'n2', seq: 4, reason: 'deleted' }, { id: 'n3', seq: 5, reason: 'hidden' }], files: [], more: false, head: 5 }));
+    let announced: boolean | null = null;
+    noteAccess.openGone = { vault: 'va', id: 'n2', announce: (lost) => (announced = lost) };
+    sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
+    await flush();
+    expect(noteAccess.isLost('va', 'n2')).toBe(false);
+    expect(noteAccess.isLost('va', 'n3')).toBe(true);
+    expect(announced).toBe(false);
+    // Sign-out of the account forgets its books' marks.
+    await accounts.signOut(`${A}#ana`);
+    expect(noteAccess.isLost('va', 'n3')).toBe(false);
+    noteAccess.forget();
+  });
 
   it('session.ended wipes that account only, keeping the unsent text for export', async () => {
     const off = withOffline();

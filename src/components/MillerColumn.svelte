@@ -220,14 +220,14 @@
           ondrop={(ev) => onDrop(ev, e)}
           ondragend={() => { dropKey = null; endLinkDrag(); if (e.kind === 'note') ondragnote?.(false); }}
         >
-          <span class="icon" aria-hidden="true">
+          <span class="icon" aria-hidden="true" title={styles[i]?.restricted ? t.row.restricted : undefined} data-restricted={styles[i]?.restricted ? 'true' : undefined}>
             <NoteIcon kind={icons[i]} tone={styles[i]?.tone} dash={!!styles[i]?.unregistered} />
           </span>
           <span class="name">{names[i] ?? e.name}</span>
           {#if e.kind === 'folder'}
             <span class="count" aria-hidden="true">{e.virtual ? t.row.newBadge : e.count}</span>
             <span class="chev" aria-hidden="true">›</span>
-            <span class="sr-only">{plural(t.row.folderItems, e.count)}</span>
+            <span class="sr-only">{plural(t.row.folderItems, e.count)}{#if styles[i]?.restricted}. {t.row.restricted}{/if}</span>
           {:else if onrowaction}
             <span class="row-acts" role="group" aria-label={fmt(t.row.openName, { name: e.name })}>
               <button type="button" tabindex="-1" title={t.row.openTitle} onclick={(ev) => { ev.stopPropagation(); onrowaction(i, e, 'current'); }}>{t.row.open}</button>

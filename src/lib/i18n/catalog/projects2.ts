@@ -145,6 +145,7 @@ export const messages = {
     help: 'teclas',
     column: 'coluna',
     reorder: 'reordenar',
+    window: 'painel e painéis vizinhos',
     fold: 'dobrar',
     parent: 'pai',
   },

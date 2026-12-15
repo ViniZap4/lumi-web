@@ -48,6 +48,7 @@ export default {
     belowTitle: 'Open below (⌃s)',
     newBadge: 'new',
     folderItems: { one: ', folder, {n} item', other: ', folder, {n} items' },
+    restricted: 'Restricted folder',
   },
   prompt: {
     tagNew: 'new',

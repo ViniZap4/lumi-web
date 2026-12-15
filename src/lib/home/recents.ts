@@ -152,6 +152,28 @@ export function clearRecents(account: string, stores: ReadonlyArray<Storage | nu
   }
 }
 
+/** A folder rule changed (SPEC-ENTERPRISE §8.8): the book's recents whose
+ *  note is not in the resynced list go (a hidden note's title must not stay
+ *  on Início). Other books' entries are untouched. Returns how many went. */
+export function forgetRecents(account: string, vault: string, keep: Iterable<string>, stores: ReadonlyArray<Storage | null> = [storage('localStorage'), storage('sessionStorage')]): number {
+  const ok = new Set(keep);
+  let n = 0;
+  for (const s of stores) {
+    const list = readRecents(account, s);
+    const next = list.filter((e) => e.vault !== vault || ok.has(e.note));
+    if (next.length === list.length) continue;
+    n += list.length - next.length;
+    try {
+      s?.setItem(RECENTS_KEY + account, JSON.stringify(next));
+    } catch {
+      /* blocked storage */
+    }
+  }
+  // Início's remembered cursor may name a dropped note.
+  if (n) forgetCursor();
+  return n;
+}
+
 /** Drop lists of accounts that are no longer on this device (a sign-out
  *  that happened in another tab, an account removed while offline). */
 export function sweepRecents(keep: ReadonlySet<string>, stores: ReadonlyArray<Storage | null> = [storage('localStorage'), storage('sessionStorage')]): void {

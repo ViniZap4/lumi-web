@@ -12,6 +12,8 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import type { PaneLeaf, SplitDir } from '../lib/pane-tree.ts';
   import { notes } from '../lib/notes.svelte.ts';
+  import { noteAccess } from '../lib/note-access.svelte.ts';
+  import tS from '../lib/i18n/catalog/shell.ts';
   import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
   import { setPaneNotes } from '../lib/pane-notes.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
@@ -135,8 +137,10 @@
     });
   }
   const meta = $derived(bookNotes().find((n) => n.id === p.leaf.note) ?? null);
-  const path = $derived(meta?.path ?? content?.path ?? '');
-  const title = $derived(meta?.title ?? content?.id ?? p.leaf.note);
+  // Hidden by a folder rule: no path and no title (the id may be title-derived).
+  const lost = $derived(!meta && noteAccess.isLost(p.vaultID, p.leaf.note));
+  const path = $derived(lost ? '' : (meta?.path ?? content?.path ?? ''));
+  const title = $derived(lost ? t.pane.noAccess : (meta?.title ?? content?.id ?? p.leaf.note));
   const folder = $derived(path ? dirOf(path) : '');
   // Reading is live per keystroke (lib/reader-live.svelte.ts): the
   // note's Y.Text once synced, else the REST body. The editor brings
@@ -547,6 +551,9 @@
         <div class="pane-error" role="alert">{error}</div>
       {:else if session?.accessLost}
         <div class="pane-error" role="alert">{session.lastError}</div>
+      {:else if lost}
+        <!-- A folder rule hid the note (SPEC-ENTERPRISE §8.8): no text, no title. -->
+        <div class="pane-error" role="alert" data-testid="pane-access-lost">{tS.toast.noteHidden}</div>
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}

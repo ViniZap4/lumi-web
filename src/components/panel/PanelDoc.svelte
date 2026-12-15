@@ -28,6 +28,8 @@
   import { dueLabel } from '../../lib/kanban/card-view.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import { panel } from '../../lib/panel.svelte.ts';
+  import { paneLetter, toBody } from '../../lib/panel-window.ts';
+  import { maybeWorkspace } from '../../views/vault/context.ts';
   import { noteProps, railed } from '../../lib/props/placement.svelte.ts';
 
   interface Props {
@@ -83,9 +85,12 @@
   let curKey = '';
   let kind = $state<PanelRowKind>('field');
   const nk = new NavKeymap();
+  const ws = maybeWorkspace();
   let prefix = '';
   /** A board key was refused here: the margin notice, 1.2 s. */
   let refused = $state(false);
+  /** The refused key was a window move in full screen (no window beside it). */
+  let refusedWin = $state(false);
   let refusedAt: ReturnType<typeof setTimeout> | undefined;
 
   function rowsNow(): HTMLElement[] {
@@ -209,6 +214,7 @@
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const row = current();
     let cmd: string | null = null;
+    let winMove = false;
     let args: Record<string, unknown> | undefined;
     if (plain && nk.pending == null) {
       // `c` comments from any row but a property (there it stays issue.cycle);
@@ -237,10 +243,23 @@
     }
     if (!cmd) {
       const navRow = row?.kind === 'task' || row?.kind === 'comment' || row?.kind === 'body' ? row.kind : 'field';
-      const res = nk.feed(e, 'panel', { row: navRow, panel: true });
+      const docked = !!root?.closest('.side-panel');
+      const afterCtrlW = nk.pending === '⌃w';
+      const res = nk.feed(e, 'panel', { row: navRow, panel: true, dock: panel.side, zoom: panel.zoomed });
       if (!res) return void onunhandled?.(e);
       if (res.command === 'pending') return;
-      cmd = res.command;
+      // A window move (SPEC-NAVEGACAO-PROJETOS §3.2): spatial in the side
+      // panel; anywhere else (the issue full screen) the shell's pane keys.
+      const win = (afterCtrlW || e.ctrlKey) && (res.command === 'panel.focus' || res.command === 'pane.focus' || res.command === 'refuse');
+      if (win && !docked) return void onunhandled?.(e);
+      if (win) {
+        winMove = true;
+        // The shell armed its own `Ctrl-w` too: this key ends that chord.
+        ws?.cmd.paneKeys.reset();
+        if (ws) ws.cmd.panePending = false;
+        if (res.command === 'panel.focus') cmd = 'panel.toBody';
+      }
+      cmd ??= res.command;
       args = res.args;
     }
     let done = true;
@@ -272,6 +291,16 @@
         else if (panel.zoomed && e.key === 'Escape') panel.setZoom(false);
         else done = run(cmd, row);
         break;
+      case 'panel.toBody':
+        // Toward the body it is docked beside (§3.2).
+        toBody();
+        break;
+      case 'pane.focus': {
+        // Beyond the panel: the neighbour pane of the pane that owns it.
+        const d = paneLetter(args?.dir);
+        if (d && ws?.panes.navigate(d)) panel.focused = false;
+        break;
+      }
       case 'panel.zoom':
         // `Ctrl-w z`: the panel full screen (SPEC-QUADRO-VIVO §11).
         panel.setZoom(!panel.zoomed);
@@ -279,6 +308,7 @@
       case 'refuse':
         // The focused panel owns its keys: a board key shakes here, never acts there.
         refuseShake(root);
+        refusedWin = winMove;
         refused = true;
         clearTimeout(refusedAt);
         refusedAt = setTimeout(() => (refused = false), 1200);
@@ -312,7 +342,7 @@
     {#if rail && props}<aside class="pd-rail" aria-label={tq.panel.props} data-testid="panel-props-rail">{@render props(true, true)}</aside>{/if}
   </div>
   {#if conv}{@render conv()}{/if}
-  {#if refused}<p class="pd-refused" role="status" data-testid="panel-refused">{tq.panel.boardKey}</p>{/if}
+  {#if refused}<p class="pd-refused" role="status" data-testid="panel-refused">{refusedWin ? tq.panel.noWindow : tq.panel.boardKey}</p>{/if}
 </section>
 
 <style>

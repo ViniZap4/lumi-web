@@ -69,6 +69,7 @@ export const messages = {
   panel: {
     props: 'Propriedades',
     boardKey: 'Essa tecla é do quadro · Tab volta a ele',
+    noWindow: 'Tela cheia: nenhuma janela ao lado · Esc sai',
     edit: 'Editar texto',
     editTitle: 'Editar o texto da nota (e, i)',
     emptyBody: 'Nota sem texto. i para escrever.',

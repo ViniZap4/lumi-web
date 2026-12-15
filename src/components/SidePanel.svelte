@@ -92,7 +92,7 @@
   function onCardKey(e: KeyboardEvent): void {
     if (!panel.item?.card || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!(e.target as HTMLElement).matches('[data-testid="kanban-card-detail"]')) return;
-    if (e.key === 'Tab' && !e.shiftKey) panel.swapFocus();
+    if (e.key === 'Tab') panel.swapFocus();
     else if (e.key === 'Escape' && panel.zoomed) panel.setZoom(false);
     else if (e.key === 'q') panel.close();
     else if (e.key === 'f' || e.key === 'F') ws?.cmd.openHints(null, e.key === 'F');
@@ -134,7 +134,7 @@
 
   onMount(() => {
     const mq = window.matchMedia?.('(max-width: 640px)');
-    const upd = () => (narrow = !!mq?.matches);
+    const upd = () => (narrow = panel.sheet = !!mq?.matches);
     upd();
     mq?.addEventListener?.('change', upd);
     // Slides in from its docked edge on the glide spring while boards inset
@@ -152,17 +152,52 @@
     return () => {
       mq?.removeEventListener?.('change', upd);
       ro?.disconnect();
+      panel.sheet = false;
       panel.shownWidth = 0;
       // Closing reverses faster (an exit, ≤ 140 ms).
       if (motionAllowed() && el) exitGhost(el, narrow ? { y: 32, opacity: 0 } : { x: (dock === 'right' ? 1 : -1) * 40, opacity: 0 }, { spring: 'snappy' });
     };
   });
 
+  // The panel belongs to its pane (SPEC-NAVEGACAO-PROJETOS §3.2): in a split
+  // layout it docks inside the pane that owns the view, so the pane beside
+  // stays a window of its own (`Ctrl-w l` from the panel reaches it).
+  let pane = $state<{ left: number; right: number; width: number } | null>(null);
+  $effect(() => {
+    void panel.item;
+    const leaf = panel.source?.host?.()?.closest<HTMLElement>('[data-leaf]') ?? null;
+    if (!leaf || typeof ResizeObserver === 'undefined') return void (pane = null);
+    const measure = () => {
+      const r = leaf.getBoundingClientRect();
+      // One pane across the window: the window's edges, as before.
+      pane = r.width > 0 && r.width < window.innerWidth - 48 ? { left: r.left, right: window.innerWidth - r.right, width: r.width } : null;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(leaf);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  });
+  const frame = $derived.by((): string | undefined => {
+    if (narrow) return undefined;
+    const parts: string[] = [];
+    // Full screen covers the window: there is no window beside it (`Ctrl-w h/l` refuse).
+    if (pane && !panel.zoomed) {
+      parts.push(panel.dock === 'left' ? `left: ${pane.left + 12}px` : `right: ${pane.right + 12}px`);
+      parts.push(`max-width: ${Math.max(0, pane.width - 24)}px`);
+    }
+    if (panel.width && !panel.zoomed) parts.push(`width: ${panel.width}px`);
+    return parts.length ? parts.join('; ') : undefined;
+  });
+
   // Resize by dragging the inner edge; remembered per device.
   function drag(e: PointerEvent): void {
     if (narrow) return;
     e.preventDefault();
-    const move = (m: PointerEvent) => panel.setWidth(panel.dock === 'right' ? window.innerWidth - m.clientX - 12 : m.clientX - 12);
+    const move = (m: PointerEvent) => panel.setWidth(panel.dock === 'right' ? window.innerWidth - (pane?.right ?? 0) - m.clientX - 12 : m.clientX - (pane?.left ?? 0) - 12);
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -204,7 +239,7 @@
     class:sheet={narrow}
     class:focused={panel.focused}
     class:zoomed={panel.zoomed && !narrow}
-    style={!narrow && panel.width && !panel.zoomed ? `width: ${panel.width}px` : undefined}
+    style={frame}
     data-testid="side-panel"
     data-hint-layer
     aria-label={tn.panel.label}

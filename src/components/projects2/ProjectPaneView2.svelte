@@ -14,6 +14,7 @@
   import { motionAllowed, animate, refuseShake, SPRING } from '../../lib/motion.ts';
   import tnApp from '../../lib/i18n/catalog/navapp.ts';
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
+  import { insetOf } from '../../lib/panel-window.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { parseCaptureLabels, categoryClosed } from '../../lib/ops/projects2-parse.ts';
@@ -423,6 +424,8 @@
     // Ciclo / Roadmap "em breve" show no row: the panel takes the shared cursor issue.
     current: () => panelItem(curRow ?? store.rows.find((r) => r.path === shared) ?? null),
     focusBack: () => void tick().then(() => root?.focus({ preventScroll: true })),
+    // The panel docks inside this pane (SPEC-NAVEGACAO-PROJETOS §3.2).
+    host: () => root,
   };
   // The panel previews the selection: it follows the cursor.
   $effect(() => {
@@ -802,6 +805,8 @@
     untrack(() => toasts.push(tq.refs.offer, 'info', 12000, { label: tq.refs.open, run: () => (books.pendingSettingsTab = 'projects') }));
   });
 
+  // §4: the body keeps at least 320 px beside the panel, else the panel overlays.
+
   /** `C`: the panel, focused in its composer. */
   function newComment(): void {
     const it = panelItem(curRow);
@@ -812,8 +817,10 @@
 
   // The board makes room for the panel (LUMI-250): its viewport insets by
   // the panel's width instead of being covered; the focused card stays in view.
+  // Lista and Árvore make room too (SPEC-NAVEGACAO-PROJETOS §4): the
+  // body keeps at least 320 px beside the panel, else the panel overlays.
   $effect(() => {
-    const open = panel.open && view === 'board';
+    const open = panel.open && (view === 'board' || view === 'list' || view === 'tree');
     void panel.shownWidth;
     void panel.dock;
     untrack(() => {
@@ -822,11 +829,8 @@
         return;
       }
       void tick().then(() => {
-        const pr = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
-        const me = root?.getBoundingClientRect();
-        if (!pr || !me || pr.width > me.width * 0.9) return void (inset = 0);
-        inset = panel.dock === 'left' ? Math.max(0, pr.right - me.left + 24) : Math.max(0, me.right - pr.left + 24);
-        if (cur) setTimeout(() => boardRef?.reveal(cur!), 60);
+        inset = insetOf(root);
+        if (cur) setTimeout(() => (view === 'board' ? boardRef : view === 'tree' ? treeRef : listRef)?.reveal(cur!), 60);
       });
     });
   });
@@ -1060,7 +1064,7 @@
       case 'panel.toggle':
         return panel.toggle();
       case 'panel.focus':
-        return panel.swapFocus();
+        return panel.focusIn();
       case 'panel.dock':
         return panel.setDock(a.side === 'left' ? 'left' : 'right');
       case 'project.lens':
@@ -1151,12 +1155,14 @@
     }
     // Space belongs to the shell (leader); ⌘ chords too, but ⌘K is the palette.
     if (e.key === ' ' || e.metaKey) return;
-    const res = km.feed(e, { tab: view, panel: panel.open, selection: !!anchor });
+    const res = km.feed(e, { tab: view, panel: panel.open, selection: !!anchor, dock: panel.side });
     pendingKeys = km.pending || km.typedCount;
     if (!res) return;
     if (res.command === 'pending') {
       // `g` also starts the shell's `g b` / `g s`: leave the key to it.
-      if (km.pending !== 'g') e.preventDefault();
+      // `Ctrl-w` too: the shell's pane keys arm with it, and run the
+      // second key unless it reaches the docked panel (§3.2, `panel.focus`).
+      if (km.pending !== 'g' && km.pending !== '<C-w>') e.preventDefault();
       return;
     }
     if (!VIEW_COMMANDS.has(res.command)) {
@@ -1225,11 +1231,13 @@
   const legendItems = $derived.by(() => {
     const k = t.keys;
     const q = tq.keys;
+    const win = { keys: '⌃w hjkl', label: k.window };
     if (soon) return [...viewsKeys, { keys: ']v [v', label: k.views }, { keys: '/', label: k.filter }, { keys: 'f', label: tnApp.hints }, { keys: '?', label: k.help }];
     const base = [
       { keys: 'j k', label: k.cursor },
       { keys: '⏎', label: k.open },
       { keys: '⇥', label: q.panel },
+      win,
       { keys: 'a', label: k.add },
       { keys: '/', label: k.filter },
       { keys: 'x', label: k.done },
@@ -1250,6 +1258,7 @@
         { keys: 'm', label: q.move },
         { keys: 'x', label: q.advance },
         { keys: '⇥', label: q.panel },
+        win,
         { keys: 'C', label: q.comment },
         { keys: 'a', label: k.add },
         { keys: '/', label: k.filter },
@@ -1340,7 +1349,7 @@
     </ul>
   {/if}
 
-  <div class="p2-body">
+  <div class="p2-body" style={view !== 'board' && inset ? `padding-${panel.dock}: ${inset}px` : undefined}>
     {#if store.error && !store.rows.length}
       <p class="p2-err" role="alert">{store.error}</p>
     {:else if store.loading && !store.rows.length}

@@ -105,6 +105,16 @@ class KindIndex {
     this.bump();
   }
 
+  /** The book's restricted folders (SPEC-ENTERPRISE §8.9, lib/folder-rules.ts). */
+  setRestricted(vaultID: string, prefixes: readonly string[]): void {
+    const prev = this.books.get(vaultID) ?? {};
+    const next = prefixes.length ? [...prefixes] : null;
+    if (JSON.stringify(prev.restricted ?? null) === JSON.stringify(next)) return;
+    this.books.set(vaultID, { ...prev, restricted: next });
+    this.memo.clear();
+    this.bump();
+  }
+
   /** A note list page (GET /notes, /changes): the CT3 `meta` feeds the
    *  index (§3.1). Once a book's list carries `meta`, an entry without it
    *  has none of the keys (its frontmatter lost them). */

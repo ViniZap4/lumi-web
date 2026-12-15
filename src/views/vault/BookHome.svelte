@@ -10,6 +10,8 @@
   import tc from '../../lib/i18n/catalog/common.ts';
   import { plural } from '../../lib/i18n/core.svelte.ts';
   import SyncDot from '../../components/SyncDot.svelte';
+  import NoteIcon from '../../components/NoteIcon.svelte';
+  import { kinds } from '../../lib/kind-index.svelte.ts';
   import QuietBackdrop from '../../components/QuietBackdrop.svelte';
   import WaysOut, { type Way } from '../../components/WaysOut.svelte';
   import { useWorkspace } from './context.ts';
@@ -29,6 +31,8 @@
   const name = $derived(books.active?.name ?? vaults.selected?.name ?? t.bookHome.book);
   const loading = $derived(notes.loadingList && notes.list.length === 0);
   const emptyBook = $derived(!notes.loadingList && notes.list.length === 0);
+  // Restricted folders this user can see (SPEC-ENTERPRISE §8.9): a quiet count with the lock.
+  const restricted = $derived(kinds.book(vaults.selectedID).restricted?.length ?? 0);
   // Sync state, lower case as on Início ("atualizado", "offline").
   const stateLabel = $derived.by(() => {
     const st = ws.activeStatus;
@@ -51,6 +55,10 @@
         {#if stateLabel}<span class="q-sep" aria-hidden="true">·</span>{/if}
         <span data-testid="home-count">{plural(tc.count.notes, notes.list.length)}</span>
       {/if}
+      {#if restricted}
+        <span class="q-sep" aria-hidden="true">·</span>
+        <span class="q-lock" data-testid="home-restricted"><NoteIcon kind="folder.lock" tone="warning" size={12} />{plural(t.bookHome.restricted, restricted)}</span>
+      {/if}
     </p>
     {#if emptyBook}
       <p class="q-empty">
@@ -63,6 +71,7 @@
 <style>
   .q-book { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-3); }
   .q-sep { opacity: 0.5; }
+  .q-lock { display: inline-flex; align-items: center; gap: 4px; }
   .q-loading { animation: q-breathe 1.6s var(--ease-breath) infinite; }
   @keyframes q-breathe { 50% { opacity: 0.45; } }
   .q-empty { margin: 0; font-size: var(--text-sm); }

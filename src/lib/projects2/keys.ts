@@ -71,6 +71,7 @@ const TABLE: Binding[] = [
   b('<C-w> p', 'pane.prev'),
   b('<C-w> h', 'pane.focus', { dir: 'left' }),
   b('<C-w> l', 'pane.focus', { dir: 'right' }),
+  b('<C-w> j', 'pane.focus', { dir: 'down' }),
   b('<C-h>', 'pane.focus', { dir: 'left' }),
   b('<C-j>', 'pane.focus', { dir: 'down' }),
   b('<C-k>', 'pane.focus', { dir: 'up' }),
@@ -209,6 +210,7 @@ export function tokenOf(e: KeyLike): string {
   if (k === ' ') return '<Space>';
   if (k === 'Enter') return '<CR>';
   if (k === 'Escape') return '<Esc>';
+  // `S-Tab` is `Tab` (SPEC-NAVEGACAO-PROJETOS §3.2).
   if (k === 'Tab') return '<Tab>';
   if (e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) return k === 'ArrowLeft' ? '<A-Left>' : '<A-Right>';
   if (e.metaKey && k.length === 1) return `<D-${k.toLowerCase()}>`;
@@ -226,6 +228,17 @@ export interface P2State {
   tab: ViewId;
   panel?: boolean;
   selection?: boolean;
+  /** Where the open panel is docked (§3.2): it is the window on that side. */
+  dock?: PanelSide;
+}
+
+export type PanelSide = 'left' | 'right' | 'bottom';
+
+/** SPEC-NAVEGACAO-PROJETOS §3.2: the docked panel counts as the window on
+ *  its side, so a pane move toward it reaches it (`panel.focus`). */
+export function towardPanel(res: P2Key | null, st: P2State): P2Key | null {
+  const dir = st.panel && res?.command === 'pane.focus' ? (res as P2Command).args?.dir : 0;
+  return dir && dir === (st.dock === 'bottom' ? 'down' : (st.dock ?? 'right')) ? { command: 'panel.focus' } : res;
 }
 
 export class Projects2Keymap {
@@ -293,7 +306,7 @@ export class Projects2Keymap {
     if (res && COUNTED.has(res.command) && n > 1) return { ...res, args: { ...(res as P2Command).args, n } };
     // `7]c`: a count multiplies the ruler step.
     if (res && /^cycle\.(prev|next)$/.test(res.command) && n > 1) return { ...res, args: { n: n * Number((res as P2Command).args?.n ?? 1) } };
-    return res;
+    return towardPanel(res, st);
   }
 
   private step(tok: string, tab: ViewId, panel: boolean): P2Key | null {

@@ -13,6 +13,8 @@ export type NavContext =
 export type NavCommandId =
   | 'nav.back' | 'nav.forward' | 'hints.start' | 'window.new' | 'window.open.note'
   | 'panel.toggle' | 'panel.focus' | 'panel.close' | 'panel.dock' | 'panel.zoom'
+  // a window move out of the panel (SPEC-NAVEGACAO-PROJETOS §3.2): the neighbour pane
+  | 'pane.focus'
   // a key the focused panel does not bind: consumed with a shake, never passed to the board
   | 'refuse'
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
@@ -44,6 +46,38 @@ export interface NavState {
   in_panel?: boolean;
   /** Project body: a visual selection is active (it clears before the panel closes). */
   selection?: boolean;
+  /** Where the panel is docked (SPEC-NAVEGACAO-PROJETOS §3.2): it is the window on that side. */
+  dock?: 'left' | 'right' | 'bottom';
+  /** The panel is full screen (`Ctrl-w z`): no window beside it. */
+  zoom?: boolean;
+}
+
+type Dir = 'left' | 'right' | 'down' | 'up';
+const DIR_OF: Record<string, Dir> = { h: 'left', l: 'right', j: 'down', k: 'up' };
+/** The side the panel's body lies on, seen from the panel. */
+const BODY_SIDE: Record<'left' | 'right' | 'bottom', Dir> = { right: 'left', left: 'right', bottom: 'up' };
+/** The side the panel lies on, seen from its body. */
+const PANEL_SIDE: Record<'left' | 'right' | 'bottom', Dir> = { right: 'right', left: 'left', bottom: 'down' };
+
+/**
+ * A window move (`Ctrl-w h/j/k/l`, `Ctrl-h/j/k/l`) with the docked panel
+ * as the window on its side (SPEC-NAVEGACAO-PROJETOS §3.2). From the panel
+ * (or its body editor): toward its body → `panel.focus`, else the neighbour
+ * pane beyond it; full screen refuses `h` / `l`. From the body: toward the
+ * open panel → `panel.focus`, else null (the shell's pane keys).
+ */
+export function spatialMove(key: string, context: NavContext, state: NavState): NavResult | null {
+  const dir = DIR_OF[key];
+  if (!dir) return null;
+  const dock = state.dock ?? 'right';
+  const inPanel = context === 'panel' || (context === 'editor.normal' && !!state.in_panel);
+  if (inPanel) {
+    if (state.zoom && (dir === 'left' || dir === 'right')) return REFUSE;
+    if (!state.zoom && dir === BODY_SIDE[dock]) return { command: 'panel.focus' };
+    return { command: 'pane.focus', args: { dir } };
+  }
+  if (context === 'projects2' && state.panel && dir === PANEL_SIDE[dock]) return { command: 'panel.focus' };
+  return null;
 }
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean };
@@ -144,6 +178,11 @@ export class NavKeymap {
     if (ctrl && e.shiftKey && (k === 'h' || k === 'H')) return { command: 'hints.start' };
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if (ctrl && !e.shiftKey && k === 'w') return this.arm('ctrl-w');
+      // `Ctrl-h/j/k/l` = `Ctrl-w h/j/k/l` around the panel (§3.2; the editor keeps vim's).
+      if (ctrl && !e.shiftKey && !isEditor(context)) {
+        const m = spatialMove(k, context, state);
+        if (m) return m;
+      }
       if (ctrl && !e.shiftKey && k === 'r' && context === 'panel') return { command: 'history.redo' };
       return null;
     }
@@ -205,7 +244,8 @@ export class NavKeymap {
     // The reader's `C` comments (the editor keeps vim's change-to-end).
     if (k === 'C' && context === 'reader') return { command: 'comment.new' };
     if (context === 'projects2') {
-      if (k === 'Tab' && !e.shiftKey) return { command: state.panel ? 'panel.focus' : 'panel.toggle' };
+      // `S-Tab` is `Tab` (SPEC-NAVEGACAO-PROJETOS §3.2).
+      if (k === 'Tab') return { command: state.panel ? 'panel.focus' : 'panel.toggle' };
       // The Esc ladder (§3.3): the selection first (the view's), then the panel.
       if (k === 'Escape' && state.panel && !state.selection) return { command: 'panel.close' };
     }
@@ -224,6 +264,6 @@ export class NavKeymap {
     if ((k === 'L' || k === 'H') && state.panel && PANEL_DOCK.includes(context)) return { command: 'panel.dock', args: { side: k === 'L' ? 'right' : 'left' } };
     if (k === 'N' && WIN_N.includes(context)) return { command: 'window.new' };
     if (k === 'T' && WIN_T.includes(context)) return { command: 'window.open.note' };
-    return null;
+    return spatialMove(k, context, state);
   }
 }

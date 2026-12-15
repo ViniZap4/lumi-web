@@ -12,6 +12,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import KanbanCardDetail from './kanban/KanbanCardDetail.svelte';
 import { cardView } from '../lib/kanban/card-view.ts';
 import { noteProps } from '../lib/props/placement.svelte.ts';
+import { panel } from '../lib/panel.svelte.ts';
 
 const EP = Element.prototype as any;
 EP.getAnimations ??= () => [];
@@ -192,5 +193,68 @@ describe('panel document: card shape', () => {
     expect(promoted()).toBe(0);
     root.querySelector<HTMLElement>('[data-testid="kanban-promote-yes"]')!.click();
     expect(promoted()).toBe(1);
+  });
+});
+
+// SPEC-NAVEGACAO-PROJETOS §3.2 (N2): the docked panel is the window on its side.
+describe('panel document: the panel as a window', () => {
+  const item = { vault: 'v1', noteID: 'n1', path: 'Quadros/Fluxo.md', title: 'Fluxo' };
+  afterEach(() => {
+    panel.item = null;
+    panel.source = null;
+    panel.zoomed = false;
+    panel.setDock('right');
+  });
+  function ctrlW(root: HTMLElement, k: string): KeyboardEvent {
+    key(root, 'w', { ctrlKey: true });
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    root.dispatchEvent(e);
+    flushSync();
+    return e;
+  }
+
+  it('docked right: Ctrl-w h and Ctrl-h go back to the body', async () => {
+    let back = 0;
+    const { root } = await open();
+    target.classList.add('side-panel');
+    panel.source = { current: () => item, focusBack: () => back++ };
+    panel.setDock('right');
+    panel.show(item);
+    expect(ctrlW(root, 'h').defaultPrevented).toBe(true);
+    expect(panel.focused).toBe(false);
+    expect(back).toBe(1);
+    panel.focused = true;
+    key(root, 'h', { ctrlKey: true });
+    expect(back).toBe(2);
+  });
+
+  it('docked left: Ctrl-w l goes back to the body', async () => {
+    let back = 0;
+    const { root } = await open();
+    target.classList.add('side-panel');
+    panel.source = { current: () => item, focusBack: () => back++ };
+    panel.setDock('left');
+    panel.show(item);
+    ctrlW(root, 'l');
+    expect(back).toBe(1);
+  });
+
+  it('full screen: Ctrl-w h / l refuse with the margin notice, the body is not reached', async () => {
+    let back = 0;
+    const { root } = await open();
+    target.classList.add('side-panel');
+    panel.source = { current: () => item, focusBack: () => back++ };
+    panel.show(item);
+    panel.setZoom(true);
+    expect(ctrlW(root, 'h').defaultPrevented).toBe(true);
+    expect(back).toBe(0);
+    expect(root.querySelector('[data-testid="panel-refused"]')?.textContent).toContain('nenhuma janela ao lado');
+    ctrlW(root, 'l');
+    expect(back).toBe(0);
+  });
+
+  it('outside the side panel (the issue full screen) Ctrl-w h stays the shell pane key', async () => {
+    const { root } = await open();
+    expect(ctrlW(root, 'h').defaultPrevented).toBe(false);
   });
 });

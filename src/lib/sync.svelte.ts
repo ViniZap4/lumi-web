@@ -18,6 +18,7 @@
 // /api/info every few minutes and switches over by itself once the
 // server gains the endpoint.
 
+import { noteAccess } from './note-access.svelte.ts';
 import { conversations } from './home/conversations.svelte.ts';
 import { filesChanged } from './attachments/host.ts';
 import { untrack } from 'svelte';
@@ -59,6 +60,8 @@ export interface BookError {
 
 interface NotesLike {
   vaultID: string | null;
+  /** The open book's notes (a folder resync compares before / after). */
+  list?: readonly { id: string }[];
   refresh(): Promise<void>;
   applyChanges(vaultID: string, changed: any[], deleted: Array<{ id: string }>): boolean;
 }
@@ -123,6 +126,7 @@ export class SyncCoordinator {
       onRemoved: (k, acct) => {
         this.stopFeed(k);
         this.forgetAccount(k);
+        for (const b of this.books.list) if (this.books.accountKeyOf(b) === k) noteAccess.forget(b.vault_id);
         this.books.removeAccount(k);
         forgetPropSources();
         // LGPD: the account's replicas, caches and conflict copies leave
@@ -384,8 +388,26 @@ export class SyncCoordinator {
         // for a 410; the full list drops every replica no longer visible.
         if (ev.fields.includes('folders')) {
           await this.offline.onFoldersChanged(ev.vault_id);
-          if (this.notes.vaultID === ev.vault_id) await this.fullReload(b, this.cu(b.id).head);
-          else {
+          // The lock on folder rows follows the new rules (lazy chunk).
+          const client = this.accounts.client(key);
+          const fr = import('./folder-rules.ts');
+          void fr.then((m) => m.loadFolderRules(client, ev.vault_id)).catch(() => {});
+          if (this.notes.vaultID === ev.vault_id) {
+            // A note that leaves the list now was hidden by a rule: panes
+            // showing it say "sem acesso" (never a title, never a copy).
+            const before = (this.notes.list ?? []).map((n) => n.id);
+            const cursor = this.cu(b.id).cursor;
+            noteAccess.resyncing = ev.vault_id;
+            try {
+              await this.fullReload(b, this.cu(b.id).head);
+            } finally {
+              noteAccess.resyncing = null;
+            }
+            if (this.notes.vaultID === ev.vault_id) {
+              const now = (this.notes.list ?? []).map((n) => n.id);
+              await fr.then((m) => m.afterResync(client, key, ev.vault_id, before, now, cursor)).catch(() => noteAccess.settle(ev.vault_id, before, now));
+            }
+          } else {
             filesChanged(ev.vault_id);
             await this.dropHiddenReplicas(key, ev.vault_id);
           }
@@ -412,6 +434,7 @@ export class SyncCoordinator {
         this.books.markRevoked(ev.vault_id, key, ev.reason);
         conversations.forget((c) => c.vault === ev.vault_id);
         forgetPropSources(ev.vault_id);
+        noteAccess.forget(ev.vault_id);
         this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
         const acct = this.accounts.get(key);
         if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id, ev.reason);
@@ -516,7 +539,9 @@ export class SyncCoordinator {
     try {
       const client = this.accounts.client(key);
       const { listAll } = await import('./note-loss.ts');
-      await this.offline.onFullList(vaultID, await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset })));
+      const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
+      await this.offline.onFullList(vaultID, all);
+      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, all.map((n) => n.id));
     } catch {
       // Offline or refused: the next full list (book open) does it.
     }

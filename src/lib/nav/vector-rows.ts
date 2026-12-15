@@ -5,6 +5,8 @@
 export function isNavVectorRow(c: { id?: string; context: string; expect: { command: string | null }; change?: string; changes_for?: string[] }): boolean {
   const cmd = c.expect.command ?? '';
   if (/^(nav\.|window\.|panel\.|project\.display$)/.test(cmd) || c.context === 'panel' || c.change === 'NOTA') return true;
+  // The panel editor's spatial `Ctrl-w` (SPEC-NAVEGACAO-PROJETOS §3.2).
+  if (c.context === 'editor.normal' && /\.inPanel\./.test(c.id ?? '')) return true;
   // The quiet note (SPEC-KEYMAP §4.12; marked NOTA until the clients gated it).
   if (isQuietNoteRow(c)) return true;
   return cmd === 'hints.start' && c.context !== 'reading' && (c.change === 'parity' || (c.changes_for ?? []).includes('web'));

@@ -4,6 +4,7 @@ import type { messages } from './notes.ts';
 export default {
   pane: {
     label: 'Pane: {title}',
+    noAccess: 'no access',
     otherBook: 'Note from the book {book} (another book)',
     offlineCopy: 'offline copy',
     zoomed: 'zoomed',

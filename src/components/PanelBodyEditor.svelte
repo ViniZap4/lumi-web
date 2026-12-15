@@ -17,6 +17,11 @@
   import { clickSpot } from '../lib/panel-click.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { panel } from '../lib/panel.svelte.ts';
+  import { paneLetter, toBody } from '../lib/panel-window.ts';
+  import { spatialMove } from '../lib/nav/nav-keys.ts';
+  import { refuseShake } from '../lib/motion.ts';
+  import { maybeWorkspace } from '../views/vault/context.ts';
+  import type { PaneDir, WinCmd } from '../lib/pane-nav.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import ta from '../lib/i18n/catalog/navapp.ts';
   import type { BodyEditorProps } from '../lib/note-views.ts';
@@ -124,11 +129,35 @@
   });
 
   const settings = $derived({ ...editorSettings.value, editMode: 'live' as const });
+
+  // SPEC-NAVEGACAO-PROJETOS §3.2 (amends SPEC-QUADRO-VIVO §11): `Ctrl-w
+  // h/j/k/l` (and `Ctrl-hjkl` with pane keys on) leave the panel's editor
+  // spatially: to the body when it lies that way, else the neighbour pane;
+  // full screen refuses `h` / `l`. `Ctrl-w z` / `Ctrl-w P` keep their meaning.
+  const ws = maybeWorkspace();
+  let host = $state<HTMLElement | null>(null);
+  function onpane(dir: PaneDir): boolean {
+    if (dir === 'w' || dir === 'p') {
+      panel.focused = false;
+      return ws?.panes.navigate(dir) ?? false;
+    }
+    const r = spatialMove(dir, 'editor.normal', { in_panel: true, dock: panel.side, zoom: panel.zoomed });
+    if (r?.command === 'panel.focus') return toBody(), true;
+    if (r?.command === 'refuse') return refuseShake(host), true;
+    const d = r?.command === 'pane.focus' ? paneLetter(r.args?.dir) : null;
+    if (!d || !ws?.panes.navigate(d)) return true;
+    panel.focused = false;
+    return true;
+  }
+  function onwin(cmd: WinCmd): void {
+    if (cmd === 'zoom') panel.setZoom(!panel.zoomed);
+    else if (cmd === 'panel') panel.close();
+  }
 </script>
 
 {#if editing && session && Editor}
   {#if session.editable}
-    <div class="pbe" data-testid="panel-body-editor">
+    <div class="pbe" data-testid="panel-body-editor" bind:this={host}>
       <Editor
         bind:this={ref}
         {session}
@@ -137,6 +166,8 @@
         initialCaret={caretFor}
         onidleesc={leave}
         onexit={leave}
+        {onpane}
+        {onwin}
         notes={notes}
         notePath={notePath}
         onfollow={onfollow ? (l: { href: string; wiki?: boolean }, where: 'current' | 'vsplit' | 'hsplit') => onfollow(l.href, where, l.wiki) : undefined}

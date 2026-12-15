@@ -25,6 +25,7 @@ import { flushPending, editorPool } from '../../lib/editor-boot.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
+import { noteAccess } from '../../lib/note-access.svelte.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
@@ -739,6 +740,15 @@ export class Workspace {
    *  folder — unless it holds edits not yet sent, which keep it open. */
   readonly onSelectedGone = (vaultID: string, id: string, was: NoteSummary | null): boolean => {
     if (vaultID !== vaults.selectedID) return false;
+    // A folder rule hid it (SPEC-ENTERPRISE §8.8): "sem acesso", no name,
+    // never kept open (its replica is dropped, no conflict copy).
+    if (noteAccess.resyncing === vaultID) {
+      // Hidden or really deleted: the resync's tombstone lookup says which.
+      const name = was?.title || id;
+      const shown = this.pane === 'note';
+      noteAccess.openGone = { vault: vaultID, id, announce: (lost) => shown && this.flash(lost ? tS.toast.noteHidden : fmt(tS.toast.noteLeft, { name }), 'warn') };
+      return false;
+    }
     const s = this.edit.session;
     const unsent = (!!s && s.noteID === id && (s.pending || s.unsent)) || offline.pendingNotes(vaultID).includes(id);
     const name = was?.title || (was ? (normalizePath(was.path).split('/').pop() ?? '').replace(/\.md$/i, '') : '') || id;

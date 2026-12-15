@@ -10,6 +10,8 @@ export const ICON_IDS = [
   // SPEC-CORES-TIPOS §5.1 (issue presets) and §7.2 (folder icons).
   'issue.hotfix', 'issue.test', 'issue.docs',
   'folder.star', 'folder.archive', 'folder.inbox', 'folder.people', 'folder.code', 'folder.media', 'folder.journal',
+  // SPEC-ENTERPRISE §8: a restricted folder (server-derived, never a picker choice).
+  'folder.lock',
   'canvas', 'board', 'view.table', 'view.calendar', 'sheet', 'slides',
   'attachment.image', 'attachment.pdf', 'attachment.audio', 'attachment.video', 'attachment.archive', 'attachment.other',
   'link.external', 'link.note',

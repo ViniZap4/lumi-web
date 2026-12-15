@@ -9,7 +9,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean; selection?: boolean };
+  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean; selection?: boolean; dock?: 'left' | 'right' | 'bottom'; zoom?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; notice?: string };
   clients?: string[];
   change?: string;
@@ -33,6 +33,7 @@ function toKey(k: string): KeyLike {
   if (k === '<A-Left>' || k === '<A-Right>') return { ...base, key: named[k], altKey: true };
   if (k === '<D-CR>') return { ...base, key: 'Enter', metaKey: true };
   if (k === '<C-CR>') return { ...base, key: 'Enter', ctrlKey: true };
+  if (k === '<S-Tab>') return { ...base, key: 'Tab', shiftKey: true };
   if (named[k]) return { ...base, key: named[k] };
   let m = /^<C-S-(.)>$/.exec(k);
   if (m) return { ...base, key: m[1].toUpperCase(), ctrlKey: true, shiftKey: true };

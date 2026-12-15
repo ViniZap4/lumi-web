@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { RECENTS_CAP, RECENTS_KEY, clearRecents, cycleFilter, recentsOfBook, mergeRecents, pushRecent, readRecents, recordRecent, sanitizeRecents, sweepRecents, type RecentEntry } from './recents.ts';
+import { RECENTS_CAP, RECENTS_KEY, clearRecents, cycleFilter, forgetRecents, recentsOfBook, mergeRecents, pushRecent, readRecents, recordRecent, sanitizeRecents, sweepRecents, type RecentEntry } from './recents.ts';
 
 const A = 'https://a.example#ana';
 const B = 'https://b.example#bia';
@@ -47,6 +47,19 @@ describe('recents (Início, per device, per account)', () => {
     );
     expect(rows.map((r) => [r.account, r.note])).toEqual([[B, '3'], [A, '1']]);
     expect(mergeRecents([{ account: A, entries: [e('va', '1', '2026-12-01T03:00:00Z'), e('va', '2', '2026-12-01T04:00:00Z')] }], 1)).toHaveLength(1);
+  });
+
+  it('a folder resync drops the book\'s recents absent from the new list, in both storages (SPEC-ENTERPRISE §8.8)', () => {
+    recordRecent(A, { vault: 'va', note: 'x', title: 'Salários', kind: 'markdown' }, localStorage);
+    recordRecent(A, { vault: 'va', note: 'y', title: 'Plano', kind: 'markdown' }, localStorage);
+    recordRecent(A, { vault: 'vz', note: 'x', title: 'Outro livro', kind: 'markdown' }, localStorage);
+    recordRecent(A, { vault: 'va', note: 'x', title: 'Salários', kind: 'markdown' }, sessionStorage);
+    recordRecent(B, { vault: 'va', note: 'x', title: 'Outra conta', kind: 'markdown' }, localStorage);
+    expect(forgetRecents(A, 'va', ['y'])).toBe(2);
+    expect(readRecents(A, localStorage).map((r) => r.title).sort()).toEqual(['Outro livro', 'Plano']);
+    expect(readRecents(A, sessionStorage)).toEqual([]);
+    expect(readRecents(B, localStorage)).toHaveLength(1);
+    expect(forgetRecents(A, 'va', ['y'])).toBe(0);
   });
 
   it('sign-out clears the account from both storages (LGPD); the other account stays', () => {

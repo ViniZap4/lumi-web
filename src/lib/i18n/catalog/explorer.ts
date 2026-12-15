@@ -49,6 +49,7 @@ export const messages = {
     belowTitle: 'Abrir abaixo (⌃s)',
     newBadge: 'nova',
     folderItems: { one: ', pasta, {n} item', other: ', pasta, {n} itens' },
+    restricted: 'Pasta restrita',
   },
   prompt: {
     tagNew: 'novo',

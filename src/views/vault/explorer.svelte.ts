@@ -286,6 +286,18 @@ export class ExplorerController {
       this.followStyles(from, to);
       return;
     }
+    // A restricted folder on, under or around it (SPEC-ENTERPRISE §8.8): the
+    // server moves its notes and rules in one step; an older server (404)
+    // keeps the per-note moves below. Lazy chunk.
+    const vid = vaults.selectedID;
+    const client = vid ? books.clientForVault(vid) : null;
+    const r = vid && client && kinds.book(vid).restricted?.length ? await (await import('../../lib/folder-rules.ts')).renameRestricted(client, vid, from, to) : -1;
+    if (r >= 0) {
+      ex.goTo(dirOf(to), 'd:' + to);
+      this.followStyles(from, to);
+      this.ws.flash(plural(t.flash.movedNotes, r, { to }));
+      return;
+    }
     const moves = notes.list
       .map((n) => ({ n, path: movedPath(n.path || n.id + '.md', from, to) }))
       .filter((m): m is { n: (typeof notes.list)[number]; path: string } => m.path != null);

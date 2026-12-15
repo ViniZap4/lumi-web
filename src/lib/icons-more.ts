@@ -42,5 +42,7 @@ export const ICONS_MORE: Partial<Record<IconId, IconDef>> = {
   'folder.code': { path: 'M5.5 4.5 2.5 8l3 3.5 M10.5 4.5l3 3.5-3 3.5 M9 3 7 13' },
   'folder.media': { path: 'M4.5 3.5h9V11h-9z M2.5 5.5V13h9 M4.5 9.5 7 7l2 2 1.5-1.5 3 3' },
   'folder.journal': { path: 'M4 2.5h8.5v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z M5.5 2.5v11 M7.5 5.5h3' },
+  // SPEC-ENTERPRISE §8: a restricted folder: a folder with a padlock.
+  'folder.lock': { path: 'M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0 1 14 6v1 M8 13H3.5A1.5 1.5 0 0 1 2 11.5v-7 M9.5 10h4.5v4H9.5z M10.5 10V8.8a1.25 1.25 0 0 1 2.5 0V10' },
   'link.note': { path: 'M6.5 9.5l3-3 M7 5l1-1a2.8 2.8 0 0 1 4 4l-1 1 M9 11l-1 1a2.8 2.8 0 0 1-4-4l1-1' },
 };

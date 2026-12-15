@@ -11,7 +11,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { tab?: ViewId; panel?: boolean; selection?: boolean } | null;
+  state?: { tab?: ViewId; panel?: boolean; selection?: boolean; dock?: 'left' | 'right' | 'bottom' } | null;
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string; notice?: string };
   clients?: string[];
   changes_for?: string[];
@@ -31,6 +31,7 @@ function toKey(k: string): KeyLike {
   const named: Record<string, string> = { '<CR>': 'Enter', '<Esc>': 'Escape', '<Space>': ' ' };
   if (named[k]) return { ...base, key: named[k] };
   if (k === '<Tab>') return { ...base, key: 'Tab' };
+  if (k === '<S-Tab>') return { ...base, key: 'Tab', shiftKey: true };
   if (k === '<A-Left>' || k === '<A-Right>') return { ...base, key: k === '<A-Left>' ? 'ArrowLeft' : 'ArrowRight', altKey: true };
   let m = /^<C-(.)>$/.exec(k);
   if (m) return { ...base, key: m[1], ctrlKey: true };
@@ -49,7 +50,7 @@ describe.skipIf(!doc)('keymap vectors: projects2 (web, enforced)', () => {
       const km = new Projects2Keymap();
       let got: ReturnType<Projects2Keymap['feed']> = null;
       // No state: the default view (Quadro, SPEC-NAVEGACAO-PROJETOS §2).
-      for (const k of c.keys) got = km.feed(toKey(k), { tab: c.state?.tab ?? 'board', panel: c.state?.panel === true, selection: c.state?.selection === true });
+      for (const k of c.keys) got = km.feed(toKey(k), { tab: c.state?.tab ?? 'board', panel: c.state?.panel === true, selection: c.state?.selection === true, dock: c.state?.dock });
       expect(got?.command ?? null).toBe(c.expect.command);
       if (c.expect.args) expect((got as { args?: unknown }).args).toEqual(c.expect.args);
       if (c.expect.notice) expect((got as { notice?: boolean }).notice).toBe(true);

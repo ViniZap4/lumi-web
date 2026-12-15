@@ -4,6 +4,7 @@ import { namespace } from '../core.svelte.ts';
 export const messages = {
   pane: {
     label: 'Painel: {title}',
+    noAccess: 'sem acesso',
     otherBook: 'Nota do livro {book} (outro livro)',
     offlineCopy: 'cópia offline',
     zoomed: 'ampliado',

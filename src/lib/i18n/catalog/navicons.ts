@@ -30,6 +30,7 @@ export const messages = {
     'folder.code': 'Pasta de código',
     'folder.media': 'Pasta de mídia',
     'folder.journal': 'Pasta de diário',
+    'folder.lock': 'Pasta restrita',
     cycle: 'Ciclo',
     release: 'Versão',
     canvas: 'Canvas',

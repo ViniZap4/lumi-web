@@ -63,6 +63,9 @@
   $effect(() => {
     const vid = vaults.selectedID ?? null;
     untrack(() => taskStatuses.activate(vid));
+    // Its restricted folders (SPEC-ENTERPRISE §8.9): the lock on folder rows (lazy).
+    const c = vid ? untrack(() => books.clientForVault(vid)) : null;
+    if (vid && c) void import('../lib/folder-rules.ts').then((m) => m.loadFolderRules(c, vid));
   });
   const TemplateDialog = lazyComponent(() => import('../components/TemplateDialog.svelte'));
 

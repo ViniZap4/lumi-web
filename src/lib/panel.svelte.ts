@@ -18,7 +18,14 @@ export interface PanelSource {
   current(): PanelItem | null;
   /** Put the keyboard back on the board / list. */
   focusBack(): void;
+  /** The pane that owns the view: the panel docks inside it
+   *  (SPEC-NAVEGACAO-PROJETOS §3.2), else it docks to the window. */
+  host?(): HTMLElement | null;
 }
+
+/** The window side the panel takes (SPEC-NAVEGACAO-PROJETOS §3.2, keymap state `dock`). */
+export type PanelSide = PanelDock | 'bottom';
+
 
 const DOCK_KEY = 'lumi.panel.dock';
 const WIDTH_KEY = 'lumi.panel.width';
@@ -56,9 +63,21 @@ class PanelState {
   /** Full screen (SPEC-QUADRO-VIVO §11, LUMI-291): the panel fills the
    *  window's content area as the note (`Ctrl-w z`, the expand button). */
   zoomed = $state(false);
+  /** Narrow window: the panel is a bottom sheet (set by the panel). */
+  sheet = $state(false);
 
   get open(): boolean {
     return !!this.item;
+  }
+
+  /** Where the panel is: the window on that side of its body (§3.2). */
+  get side(): PanelSide {
+    return this.sheet ? 'bottom' : this.dock;
+  }
+
+  /** `Ctrl-w` toward the open panel from its body: the panel takes the keyboard. */
+  focusIn(): void {
+    if (this.item) this.focused = true;
   }
 
   show(item: PanelItem, focus = true): void {

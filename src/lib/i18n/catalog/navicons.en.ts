@@ -28,6 +28,7 @@ export default {
     'folder.code': 'Code folder',
     'folder.media': 'Media folder',
     'folder.journal': 'Journal folder',
+    'folder.lock': 'Restricted folder',
     cycle: 'Cycle',
     release: 'Release',
     canvas: 'Canvas',

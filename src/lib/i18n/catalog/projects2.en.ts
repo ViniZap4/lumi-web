@@ -145,6 +145,7 @@ export default {
     help: 'keys',
     column: 'column',
     reorder: 'reorder',
+    window: 'panel and neighbour panes',
     fold: 'fold',
     parent: 'parent',
   },

@@ -49,6 +49,8 @@ export interface KindBook {
   /** The effective registry (absent: the default registry). */
   issue_types?: readonly IssueTypeEntry[] | null;
   folders?: readonly FolderStyleEntry[] | null;
+  /** Restricted folder prefixes the server shows (SPEC-ENTERPRISE §8.9), as folder paths. */
+  restricted?: readonly string[] | null;
 }
 
 export interface KindStyle {
@@ -57,6 +59,8 @@ export interface KindStyle {
   icon: IconId;
   tone: string;
   unregistered?: true;
+  /** A restricted folder (SPEC-ENTERPRISE §8): the lock, whatever its style. */
+  restricted?: true;
 }
 
 export interface IconTone {
@@ -84,6 +88,8 @@ export const KIND_TONE: Readonly<Record<string, string>> = {
   sheet: 'success',
   slides: 'accent',
   folder: 'muted',
+  // SPEC-ENTERPRISE §8 (proposed for SPEC-CORES-TIPOS §4): a restricted folder.
+  'folder.restricted': 'warning',
   'attachment.image': 'muted',
   'attachment.pdf': 'muted',
   'attachment.audio': 'muted',
@@ -154,6 +160,12 @@ export function defaultIssueType(registry?: readonly IssueTypeEntry[] | null): s
   return (reg.find((t) => t.default) ?? reg[0])?.id ?? 'task';
 }
 
+/** A folder that is itself a restricted prefix (case-folded, as the server's `prefix_fold`). */
+export function isRestricted(path: string, prefixes: readonly string[]): boolean {
+  const p = nfc(path).replace(/^\/+|\/+$/g, '').toLowerCase();
+  return !!p && prefixes.some((x) => x.toLowerCase() === p);
+}
+
 /** §7.3: a folder's effective icon and tone. Invalid entry values are ignored. */
 export function folderStyle(path: string, folders?: readonly FolderStyleEntry[] | null): { icon: IconId; tone: string } {
   const p = nfc(path).replace(/^\/+|\/+$/g, '');
@@ -183,7 +195,11 @@ const kind = (k: string, extra: Partial<KindStyle> = {}): KindStyle => ({ kind: 
 /** §3: the kind of an item, first match wins. */
 export function kindOf(item: KindItem, book: KindBook = {}): KindStyle {
   const path = nfc(item.path ?? '').replace(/^\/+/, '');
-  if (item.is_dir) return { kind: 'folder', ...folderStyle(path, book.folders) };
+  if (item.is_dir) {
+    // The lock wins over a folder style: it is the server's access state.
+    if (book.restricted?.length && isRestricted(path, book.restricted)) return { kind: 'folder.restricted', icon: 'folder.lock', tone: KIND_TONE['folder.restricted'], restricted: true };
+    return { kind: 'folder', ...folderStyle(path, book.folders) };
+  }
   const e = ext(path);
   if (e && !NOTE_EXTS.has(e) && e !== 'canvas') {
     const k = attachmentIcon(path);

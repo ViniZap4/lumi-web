@@ -31,6 +31,13 @@ export function codeMessage(err: ApiError): string | null {
     case 'no_account':
     case 'forbidden':
     case 'stale_address':
+    case 'folder_declassify':
+    case 'folder_denied':
+    case 'folder_has_files':
+    case 'rule_exists':
+    case 'folder_conflict':
+    case 'invalid_folder':
+    case 'folder_nothing':
       return c[err.code];
     case 'validation_failed':
     case 'validation':

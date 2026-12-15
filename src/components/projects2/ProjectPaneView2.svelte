@@ -45,7 +45,6 @@
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
   import LabelSuggest from './LabelSuggest.svelte';
-  import RulesDialog from './RulesDialog.svelte';
   import { knownLabels } from '../../lib/projects2/labels.ts';
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
   import tp21 from '../../lib/i18n/catalog/p21.ts';
@@ -1436,7 +1435,10 @@
   {#if rulesOpen && reg && store.current}
     {@const nid = paneNotes().find((n) => n.path === store.project)?.id}
     {#if nid}
-      <RulesDialog vaultID={p.vaultID} noteID={nid} path={store.project} {reg} rows={store.rows} onclose={() => { rulesOpen = false; void tick().then(() => root?.focus({ preventScroll: true })); }} onsaved={(w) => { store.ruleWarnings = w; }} />
+      <!-- Lazy: the rules dialog opens rarely, so it stays out of this chunk. -->
+      {#await import('./RulesDialog.svelte') then { default: RulesDialog }}
+        <RulesDialog vaultID={p.vaultID} noteID={nid} path={store.project} {reg} rows={store.rows} onclose={() => { rulesOpen = false; void tick().then(() => root?.focus({ preventScroll: true })); }} onsaved={(w) => { store.ruleWarnings = w; }} />
+      {/await}
     {/if}
   {/if}
 

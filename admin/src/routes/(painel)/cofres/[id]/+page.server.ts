@@ -2,7 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import { isInviteId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
-import { act, field, invalid, read, readOptional } from '#lib/server/api.ts';
+import { act, field, invalid, isPerson, privileged, read, readOptional } from '#lib/server/api.ts';
+import { BOOK_KINDS, type BookKind } from '#lib/enterprise.ts';
 import { confirmed } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -21,7 +22,16 @@ export const load: PageServerLoad = async (event) => {
 		readOptional(event, (api) => api.invites({ vault: id, state: 'all', limit: 50 })),
 		readOptional(event, (api) => api.audit({ vault: id, limit: 12 }))
 	]);
+	// Enterprise (SPEC-ENTERPRISE §5–§7): only once an organization exists (the vault then carries `kind`). A personal
+	// book shows metadata only: no grants, no self-add, no kind change (§7.2).
+	const enterprise = vault.kind !== null;
+	const personal = vault.kind === 'personal';
+	const [grants, groups] = await Promise.all([
+		enterprise && !personal ? readOptional(event, (api) => api.grants(id)) : Promise.resolve(null),
+		enterprise && !personal ? readOptional(event, (api) => api.groups()) : Promise.resolve(null)
+	]);
 	return {
+		enterprise: enterprise ? { grants, groups: groups ?? [], person: isPerson(event) } : null,
 		vault,
 		federations: federations.items,
 		members: members.members,
@@ -31,16 +41,74 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+const ADMIN_KINDS: readonly BookKind[] = BOOK_KINDS.filter((k) => k !== 'personal');
+
 export const actions: Actions = {
+	/** Creates or changes the grant of a group or the organization (§6.1). Needs a person (§15.1); managing roles step up. */
+	grant: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const t = event.locals.t.vaults.detail.access;
+		const data = await event.request.formData();
+		const kind = field(data, 'subject_kind');
+		const subject = field(data, 'subject_id').toLowerCase();
+		const role = field(data, 'role_id').toLowerCase();
+		if (kind !== 'group' && kind !== 'org') return invalid(t.grantInvalid);
+		if (kind === 'group' && !isUUID(subject)) return invalid(t.grantInvalid);
+		if (!isUUID(role)) return invalid(t.grantInvalid);
+		const noInherit = field(data, 'no_inherit') === 'on';
+		return privileged(event, data, t.grantMessage, (api) =>
+			api.putGrant(id, { subjectKind: kind, subjectId: kind === 'group' ? subject : null, roleId: role, noInherit })
+		);
+	},
+	deleteGrant: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const t = event.locals.t.vaults.detail.access;
+		const data = await event.request.formData();
+		const grant = field(data, 'grant').toLowerCase();
+		if (!isUUID(grant)) return invalid(t.grantInvalid);
+		return privileged(event, data, t.grantRemoved, (api) =>
+			api.deleteGrant(id, grant)
+		);
+	},
+	/** Org admins may join group and org books, audited and announced (§7.3). Always step-up; needs a person. */
+	selfAdd: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const t = event.locals.t.vaults.detail.access;
+		const data = await event.request.formData();
+		const role = field(data, 'role_id').toLowerCase();
+		if (!isUUID(role)) return invalid(t.grantInvalid);
+		return privileged(event, data, t.selfAddMessage, (api) =>
+			api.selfAdd(id, role)
+		);
+	},
+	kind: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const t = event.locals.t.vaults.detail.access;
+		const data = await event.request.formData();
+		const kind = field(data, 'kind') as BookKind;
+		const group = field(data, 'group_id').toLowerCase();
+		if (!ADMIN_KINDS.includes(kind)) return invalid(t.kindInvalid);
+		if (kind === 'group' && !isUUID(group)) return invalid(t.kindNeedsGroup);
+		return privileged(event, data, t.kindMessage, (api) =>
+			api.patchVault(id, { kind, groupId: kind === 'group' ? group : undefined })
+		);
+	},
+	readOnly: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const t = event.locals.t.vaults.detail.access;
+		const on = field(await event.request.formData(), 'read_only') === 'true';
+		return act(event, on ? t.readOnlyOn : t.readOnlyOff, (api) => api.patchVault(id, { readOnly: on }));
+	},
 	/** Deletes notes, roles, members, invites, federation links and the directory. The slug is checked here too. */
 	delete: async (event) => {
 		const id = vaultId(event.params.id, event.locals.t);
 		const t = event.locals.t.vaults.detail;
 		const vault = await read(event, (api) => api.vault(id));
-		if (!confirmed(field(await event.request.formData(), 'confirm'), vault.slug)) {
+		const data = await event.request.formData();
+		if (!confirmed(field(data, 'confirm'), vault.slug)) {
 			return invalid(t.delete.typeError);
 		}
-		const result = await act(event, fmt(t.delete.message, { slug: vault.slug }), (api) => api.deleteVault(id));
+		const result = await privileged(event, data, fmt(t.delete.message, { slug: vault.slug }), (api) => api.deleteVault(id));
 		if ('ok' in result && result.ok) redirect(303, `/cofres?apagado=${encodeURIComponent(vault.slug)}`);
 		return result;
 	},
@@ -64,6 +132,6 @@ export const actions: Actions = {
 		if (!confirmed(field(data, 'confirm'), vault.slug)) {
 			return invalid(t.revokeFederation.typeError);
 		}
-		return act(event, fmt(t.revokeFederation.message, { peer: fed.peerUrl }), (api) => api.revokeFederation(fid));
+		return privileged(event, data, fmt(t.revokeFederation.message, { peer: fed.peerUrl }), (api) => api.revokeFederation(fid));
 	}
 };

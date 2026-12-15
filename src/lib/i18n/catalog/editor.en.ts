@@ -19,6 +19,7 @@ export default {
   session: {
     expired: 'Your session expired. Sign in again.',
     forbidden: 'You no longer have permission to edit this note.',
+    accessLost: 'You no longer have access to this note.',
     gone: 'This note no longer exists.',
     lineage: 'This local copy belongs to another version of the note; it was saved as an offline conflict copy.',
     tooMany: 'Too many connections open on this server; trying again shortly.',

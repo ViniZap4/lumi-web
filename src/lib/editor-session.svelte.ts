@@ -50,6 +50,7 @@ import { wsBase } from './serverurl.ts';
 import type { EditorState } from './bookstatus.ts';
 import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type WsAuthMode } from './ws-ticket.ts';
 import { ApiError } from './types.ts';
+import { moveReplica, type LossVerdict } from './note-loss.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord } from './offline-store.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
@@ -92,6 +93,9 @@ export const FATAL_CLOSE_CODES: Record<number, string> = {
   get 4401() { return te.session.expired; },
   get 4403() { return te.session.forbidden; },
   get 4404() { return te.session.gone; },
+  // access_lost (SPEC-ENTERPRISE §8.8): the note became hidden to this
+  // user. Terminal: the doc and its replica are dropped, no copy.
+  get 4410() { return te.session.accessLost; },
   // Client-side only (never sent by the server): the lineage gate
   // refused to merge a persisted replica into another CRDT history.
   get 4409() { return te.session.lineage; },
@@ -108,6 +112,8 @@ export function tooManyBackoffMs(attempt: number, rand: () => number = Math.rand
 /** Client-side close code raised by the lineage gate. */
 export const LINEAGE_CLOSE_CODE = 4409;
 const NOTE_GONE_CLOSE_CODE = 4404;
+/** Close `4410 access_lost` (SPEC-ENTERPRISE §8.8, CRDT protocol §5). */
+export const ACCESS_LOST_CLOSE_CODE = 4410;
 /** Server restart/rebuild ("mirror_rebuild" on a read-only view). */
 export const MIRROR_REBUILD_CLOSE_CODE = 1012;
 export const readOnlyRefused = (): string => te.session.readOnlyRefused;
@@ -168,6 +174,12 @@ export interface OfflineOptions {
   probe: (full: boolean) => Promise<ServerProbe>;
   /** A conflict copy was saved (lineage mismatch / note deleted). */
   onConflict?: (c: ConflictCopy) => void;
+  /** After a 404 / 4404 with unsent edits: deleted (copy), hidden (drop),
+   *  re-keyed (move) or unknown (keep), read from /changes
+   *  (SPEC-ENTERPRISE §8.8). Omitted = every 404 is a deletion. */
+  goneVerdict?: () => Promise<LossVerdict>;
+  /** Close 4410: the coordinator drops this note's conflict copies too. */
+  onAccessLost?: () => Promise<void> | void;
   title?: () => string | null;
   /** pagehide/visibilitychange target (tests pass null). */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
@@ -275,6 +287,10 @@ export class EditorSession {
    *  mirror_rebuild): this doc must not be reused. The view joins a
    *  NEW empty session (protocol rule 4). */
   rejoin = $state(false);
+  /** Close 4410 access_lost (SPEC-ENTERPRISE §8.8): the note became
+   *  hidden to this user. The view hides the body and shows lastError. */
+  accessLost = $state(false);
+  private goneHandled = false;
 
   /** CRDT-CLIENT-PROTOCOL §2.1 state, for the book sync indicator. */
   get protocolState(): EditorState {
@@ -288,7 +304,7 @@ export class EditorSession {
   /** The editor may be mounted: first SyncStep2 seen, or a replica
    *  restored (a valid local replica, never a seed). */
   get editable(): boolean {
-    return this.synced || this.restored;
+    return !this.accessLost && (this.synced || this.restored);
   }
 
   // ---- plain, owned by Yjs ----
@@ -383,6 +399,12 @@ export class EditorSession {
       this.status = 'closed';
       this.rejoin = true;
       try { this.provider.disconnect(); } catch {}
+      return;
+    }
+    if (code === ACCESS_LOST_CLOSE_CODE) {
+      // Never reconnect, never copy, never offer the text for export.
+      this.stop(FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE]);
+      void this.handleAccessLost();
       return;
     }
     if (this.readOnly && code === 4403) {
@@ -684,16 +706,42 @@ export class EditorSession {
     this.stop(FATAL_CLOSE_CODES[LINEAGE_CLOSE_CODE]);
   }
 
-  /** The note is gone on the server (4404 / probe 404 / tombstone):
-   *  unsent text becomes a conflict copy, the replica is dropped. */
+  /** The note is gone on the server (4404 / probe 404 / tombstone).
+   *  Unsent text becomes a conflict copy only when the server says the
+   *  note was deleted (SPEC-ENTERPRISE §8.8): a hidden note's replica is
+   *  dropped without a copy, a re-keyed one moves to its new id, and an
+   *  unanswered lookup keeps the replica for a later decision. */
   private async handleNoteGone(): Promise<void> {
     const off = this.offline;
     const p = this.persistence;
-    if (!off || !p || p.isKilled) return;
+    if (!off || !p || p.isKilled || this.goneHandled) return;
+    this.goneHandled = true;
     const unsent = p.unsent;
     const text = this.ydoc.isDestroyed ? '' : this.ytext.toString();
+    let verdict: LossVerdict = { kind: 'copy' };
+    if (unsent && text !== '' && off.goneVerdict) {
+      try {
+        verdict = await off.goneVerdict();
+      } catch {
+        verdict = { kind: 'keep' };
+      }
+    }
+    if (verdict.kind === 'keep') {
+      // Stop persisting from this session; the stored row stays as is.
+      await p.close();
+      return;
+    }
+    if (verdict.kind === 'move') {
+      await p.close();
+      await moveReplica(off.store, off.key, verdict.newID);
+      this.unsent = false;
+      this.updatePending();
+      return;
+    }
     await p.discardStored();
-    if (unsent && text !== '') {
+    if (verdict.kind === 'drop') {
+      await off.onAccessLost?.();
+    } else if (unsent && text !== '') {
       const copy = await off.store.addConflict({
         scope: scopeOf(off.key),
         vaultID: off.key.vaultID,
@@ -705,6 +753,22 @@ export class EditorSession {
       if (copy) off.onConflict?.(copy);
     }
     this.unsent = false;
+    this.updatePending();
+  }
+
+  /** Close 4410: drop the replica (and the in-memory text), no copy. */
+  private async handleAccessLost(): Promise<void> {
+    const off = this.offline;
+    const p = this.persistence;
+    this.goneHandled = true;
+    if (p && !p.isKilled) await p.discardStored();
+    else if (off) await off.store.deleteReplica(off.key);
+    if (off) await off.onAccessLost?.();
+    this.unsent = false;
+    // The view hides the body when this is set (the doc itself is left
+    // alone: a local delete could reach other tabs through y-websocket's
+    // BroadcastChannel).
+    this.accessLost = true;
     this.updatePending();
   }
 

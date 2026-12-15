@@ -183,5 +183,48 @@ export function cookieOptions(url: URL) {
 	};
 }
 
+/**
+ * Second-factor challenges of the password login (SPEC-ENTERPRISE §13.3): the API's mfa_token stays in this
+ * process; the browser holds only a random id in a hidden field. Five minutes, single use, at most 200 at once.
+ */
+export class MfaChallenges {
+	readonly #items = new Map<string, { mfaToken: string; username: string; expiresAt: number }>();
+	readonly #now: () => number;
+	static readonly TTL_MS = 5 * 60 * 1000;
+
+	constructor(now: () => number = Date.now) {
+		this.#now = now;
+	}
+
+	create(mfaToken: string, username: string): string {
+		const now = this.#now();
+		for (const [id, c] of this.#items) if (c.expiresAt <= now) this.#items.delete(id);
+		while (this.#items.size >= MAX_SESSIONS) {
+			const oldest = this.#items.keys().next().value;
+			if (oldest === undefined) break;
+			this.#items.delete(oldest);
+		}
+		const id = randomId();
+		this.#items.set(id, { mfaToken, username, expiresAt: now + MfaChallenges.TTL_MS });
+		return id;
+	}
+
+	get(id: string): { mfaToken: string; username: string } | null {
+		if (id.length !== 43) return null;
+		const c = this.#items.get(id);
+		if (!c) return null;
+		if (c.expiresAt <= this.#now()) {
+			this.#items.delete(id);
+			return null;
+		}
+		return { mfaToken: c.mfaToken, username: c.username };
+	}
+
+	delete(id: string): void {
+		this.#items.delete(id);
+	}
+}
+
 export const sessions = new SessionStore();
+export const mfaChallenges = new MfaChallenges();
 export const loginThrottle = new LoginThrottle();

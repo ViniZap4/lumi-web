@@ -34,7 +34,7 @@ import { fmt, plural } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/booksShell.ts';
 import { errorMessage } from './error-message.ts';
 import { vaults } from './vaults.svelte.ts';
-import type { Vault } from './types.ts';
+import type { Vault, VaultAccess } from './types.ts';
 import { setClientResolver, type ApiClient } from './api.ts';
 
 export const ACTIVE_BOOK_KEY = 'lumi.activeBook';
@@ -144,12 +144,14 @@ export class BooksStore {
     if (!v && can === undefined) return null;
     const b = this.bookForVault(vaultID);
     const me = b ? this.accounts.get(this.accountKeyOf(b))?.user_id : undefined;
-    return accessLevel({ mirror: v?.federation?.role === 'mirror', can_edit: can ?? v?.can_edit, role: v?.role ?? null, owner: !!me && v?.owner_user_id === me });
+    const level = v?.access?.level ?? null;
+    return accessLevel({ mirror: v?.federation?.role === 'mirror', can_edit: can ?? v?.can_edit, role: v?.role ?? null, owner: !!me && v?.owner_user_id === me, level });
   }
 
   /** The server's book group, if it reports one (§2.2). */
   groupOf(vaultID: string): BookGroup | null {
-    return bookGroup(this.info[vaultID]?.group);
+    const v = this.info[vaultID];
+    return bookGroup(v?.group, v?.kind);
   }
 
   bookForVault(vaultID: string): Book | null {
@@ -525,9 +527,11 @@ export class BooksStore {
   }
 
   /** `vault.access` (and hello): can_edit and the role, live. */
-  setCanEdit(vaultID: string, can: boolean | undefined, role?: string): void {
+  setCanEdit(vaultID: string, can: boolean | undefined, role?: string, access?: VaultAccess | null): void {
     const v = this.info[vaultID];
     if (role && v && v.role !== role) this.info = { ...this.info, [vaultID]: { ...v, role } };
+    // SPEC-ENTERPRISE §5.5: vault.access carries the same access object.
+    if (access && this.info[vaultID]) this.info = { ...this.info, [vaultID]: { ...this.info[vaultID], access } };
     if (typeof can !== 'boolean' || this.canEdit[vaultID] === can) return;
     this.canEdit = { ...this.canEdit, [vaultID]: can };
   }

@@ -11,10 +11,16 @@ export interface AccessInput {
   role?: string | null;
   /** The account owns the book (an Admin-equivalent grant). */
   owner?: boolean;
+  /** SPEC-ENTERPRISE §6.6 `access.level`, when the server sends it. */
+  level?: string | null;
 }
 
 export function accessLevel(v: AccessInput): AccessLevel {
   if (v.mirror) return 'mirror';
+  // The server's effective level wins (grants, ceilings): it is the
+  // union of every source, which role/can_edit alone cannot tell.
+  if (v.level === 'admin' || v.level === 'edit' || v.level === 'read') return v.level;
+  if (v.level === 'comment') return 'comments';
   if (v.can_edit === false) return v.role === 'Commenter' ? 'comments' : 'read';
   if (v.role === 'Admin' || v.owner) return 'admin';
   return 'edit';
@@ -31,17 +37,47 @@ export function rowWord(l: AccessLevel | null | undefined): AccessLevel | null {
   return l === 'mirror' || l === 'comments' || l === 'edit' ? l : null;
 }
 
-/** A server's book group (organization model, LUMI-155/159; not served
- *  yet). Unknown kinds count as no group. */
+/** A server's book group (SPEC-ENTERPRISE §5: `kind` plus the owning
+ *  `group` object). `standard` and unknown kinds count as no group. */
 export type BookGroupKind = 'personal' | 'group' | 'org';
 export interface BookGroup {
   kind: BookGroupKind;
   name: string;
 }
 
-export function bookGroup(raw: unknown): BookGroup | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const g = raw as { kind?: unknown; name?: unknown };
-  if (g.kind !== 'personal' && g.kind !== 'group' && g.kind !== 'org') return null;
-  return { kind: g.kind, name: typeof g.name === 'string' ? g.name : '' };
+export function bookGroup(raw: unknown, kind?: unknown): BookGroup | null {
+  const g = raw && typeof raw === 'object' ? (raw as { kind?: unknown; name?: unknown; slug?: unknown }) : null;
+  const k = kind ?? g?.kind;
+  if (k !== 'personal' && k !== 'group' && k !== 'org') return null;
+  const name = typeof g?.name === 'string' && g.name ? g.name : typeof g?.slug === 'string' ? g.slug : '';
+  // A group book whose group the caller may not name (a guest, §6.1)
+  // falls under no header rather than an empty one.
+  if (k === 'group' && !name) return null;
+  return { kind: k, name };
+}
+
+export interface ViaLabels {
+  owner: string;
+  direct: string;
+  org: string;
+  /** "via grupo {group}" */
+  group: string;
+  /** "dono do grupo {group}" */
+  groupOwner: string;
+}
+
+/** Human words for `via`, joined by " · ". Empty for no access payload. */
+export function viaText(via: readonly string[] | null | undefined, l: ViaLabels): string {
+  const out: string[] = [];
+  for (const v of via ?? []) {
+    const m = /^(group|group-owner):(.+)$/.exec(v);
+    if (m) out.push((m[1] === 'group' ? l.group : l.groupOwner).replace('{group}', m[2]));
+    else if (v === 'owner' || v === 'direct' || v === 'org') out.push(l[v]);
+  }
+  return out.join(' · ');
+}
+
+/** The book-wide read-only flag clamps this account (§6.4). */
+export function readOnlyBook(ceilings: readonly string[] | null | undefined): boolean {
+  return !!ceilings?.includes('read_only_book');
 }

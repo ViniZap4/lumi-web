@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { type AdminVault, isSessionId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
-import { act, field, invalid, read, readOptional, signOut } from '#lib/server/api.ts';
+import { act, field, invalid, privileged, read, readOptional, signOut } from '#lib/server/api.ts';
 import { generatePassword } from '#lib/server/password.ts';
 import { confirmed, passwordProblem } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,11 +17,13 @@ function userId(raw: string, t: Bundle): string {
 
 export const load: PageServerLoad = async (event) => {
 	const id = userId(event.params.id, event.locals.t);
-	const [[user, sessions, vaults], activity] = await Promise.all([
+	const [[user, sessions, vaults], activity, groups] = await Promise.all([
 		read(event, (api) =>
 			Promise.all([api.user(id), api.sessions({ user: id, limit: 200 }), api.vaults({ user: id, limit: 200 })])
 		),
-		readOptional(event, (api) => api.audit({ user: id, limit: 12 }))
+		readOptional(event, (api) => api.audit({ user: id, limit: 12 })),
+		// Enterprise (SPEC-ENTERPRISE §15.1): null without an organization (422), so the section stays hidden.
+		readOptional(event, async (api) => ((await api.org()) ? api.userGroups(id) : null))
 	]);
 	return {
 		user,
@@ -29,7 +31,8 @@ export const load: PageServerLoad = async (event) => {
 		sessionsMore: sessions.more,
 		vaults: vaults.items,
 		vaultsMore: vaults.more,
-		activity: activity?.entries ?? null
+		activity: activity?.entries ?? null,
+		groups
 	};
 };
 
@@ -44,10 +47,24 @@ export const actions: Actions = {
 		const problem = passwordProblem(password, t);
 		if (problem) return invalid(problem);
 		if (!generate && password !== field(data, 'password_repeat')) return invalid(t.errors.rules.mismatch);
-		const result = await act(event, t.users.detail.password.message, (api) =>
-			api.setPassword(id, password)
-		);
+		// An admin password set needs step-up once E4 lands (SPEC-ENTERPRISE §7.4): a 428 brings the password field.
+		const result = await privileged(event, data, t.users.detail.password.message, (api) => api.setPassword(id, password));
 		return 'ok' in result && result.ok ? { ...result, generated: generate ? password : null } : result;
+	},
+	/**
+	 * Resets the person's second factors (SPEC-ENTERPRISE §7.4, §13.5): step-up, username re-typed, every session ends
+	 * and the person is told at the next sign-in. A server without MFA (before E4) answers 404.
+	 */
+	mfaReset: async (event) => {
+		const id = userId(event.params.id, event.locals.t);
+		const t = event.locals.t.users.detail.mfa;
+		const data = await event.request.formData();
+		const user = await read(event, (api) => api.user(id));
+		const typed = field(data, 'confirm');
+		if (!confirmed(typed, user.username)) return invalid(t.typeError);
+		return privileged(event, data, fmt(t.message, { name: user.username }), (api) => api.resetMFA(id, user.username), {
+			notFound: t.unavailable
+		});
 	},
 	/** Force logout: every session of the user, on every device. */
 	logoutAll: async (event) => {
@@ -72,14 +89,13 @@ export const actions: Actions = {
 	 */
 	serverAdmin: async (event) => {
 		const id = userId(event.params.id, event.locals.t);
-		const raw = field(await event.request.formData(), 'enabled');
+		const data = await event.request.formData();
+		const raw = field(data, 'enabled');
 		const t = event.locals.t.users.detail;
 		if (raw !== 'true' && raw !== 'false') return invalid(t.admin.invalidValue);
 		const enabled = raw === 'true';
-		const result = await act(
-			event,
-			enabled ? t.admin.madeMessage : t.admin.removedMessage,
-			(api) => api.setServerAdmin(id, enabled)
+		const result = await privileged(event, data, enabled ? t.admin.madeMessage : t.admin.removedMessage, (api) =>
+			api.setServerAdmin(id, enabled)
 		);
 		// Losing the flag ends this panel's own session too when it was that account's (the API revoked it).
 		const self = event.locals.session;
@@ -109,8 +125,9 @@ export const actions: Actions = {
 			return invalid(t.typeError);
 		}
 		const withVaults = field(data, 'delete_owned_vaults') === 'true';
-		const result = await act(
+		const result = await privileged(
 			event,
+			data,
 			fmt(t.message, { name: user.username }),
 			(api) => api.deleteUser(id, withVaults),
 			{},

@@ -133,9 +133,11 @@
       <div class="placeholder" data-testid="editor-syncing">
         {session.stopped ? t.editor.unavailable : t.editor.connecting}
       </div>
-      <article class="rendered lumi-prose readonly-preview" data-prose={editorSettings.value.proseFont}>
-        <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} />
-      </article>
+      {#if !session.accessLost}
+        <article class="rendered lumi-prose readonly-preview" data-prose={editorSettings.value.proseFont}>
+          <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} />
+        </article>
+      {/if}
     </div>
   {:else if session.emptyAtSync && (notes.content?.body ?? '') !== ''}
     <!-- Legacy note: server CRDT never initialised. Editing an empty doc

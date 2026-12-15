@@ -117,6 +117,9 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
             o.onConflict?.(c);
           },
           title: () => foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? null,
+          // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
+          goneVerdict: () => offline.goneVerdict(vaultID, noteID),
+          onAccessLost: () => offline.onAccessLost(vaultID, noteID),
         }
       : undefined,
   };

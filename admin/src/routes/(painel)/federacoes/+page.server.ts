@@ -1,6 +1,6 @@
 import { isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
-import { act, field, invalid, read } from '#lib/server/api.ts';
+import { act, field, invalid, privileged, read } from '#lib/server/api.ts';
 import { cursorOf } from '#lib/server/guard.ts';
 import { confirmed } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -31,7 +31,7 @@ export const actions: Actions = {
 		if (!confirmed(field(data, 'confirm'), fed.vault.slug)) {
 			return invalid(t.typeError);
 		}
-		return act(event, fmt(t.message, { slug: fed.vault.slug, peer: fed.peerUrl }), (api) =>
+		return privileged(event, data, fmt(t.message, { slug: fed.vault.slug, peer: fed.peerUrl }), (api) =>
 			api.revokeFederation(id)
 		);
 	},

@@ -108,4 +108,24 @@ describe('auth guard', () => {
 		const pt = await handle({ event: post('pt-BR'), resolve });
 		expect(await pt.text()).toBe('Origem não permitida.\n');
 	});
+
+	it('guards the enterprise pages like every other (SPEC-ENTERPRISE §15.3): session, Origin on POST', async () => {
+		const pages = ['/organizacao', '/grupos', '/grupos/22222222-3333-4444-8555-666666666666', '/acesso', '/acesso/exportar', '/provedores', '/politicas'];
+		const resolve = async () => new Response('page');
+		for (const p of pages) {
+			expect(isPublic(p), p).toBe(false);
+			const res = await handle({ event: event(`http://localhost${p}`), resolve });
+			expect(res.status, p).toBe(303);
+			const s = sessions.create('lpa_x', { id: 't', name: 'painel', expiresAt: Number.MAX_SAFE_INTEGER });
+			const post = {
+				url: new URL(`http://localhost${p}?/create`),
+				cookies: { get: (n: string) => (n === 'lumi_admin' ? s.id : undefined) },
+				request: new Request(`http://localhost${p}?/create`, { method: 'POST', headers: { origin: 'http://evil.example' } }),
+				locals: {}
+			} as unknown as RequestEvent;
+			const refused = await handle({ event: post, resolve });
+			expect(refused.status, p).toBe(403);
+			sessions.delete(s.id);
+		}
+	});
 });

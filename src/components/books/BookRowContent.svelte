@@ -6,7 +6,7 @@
   import type { Book } from '../../lib/books-model.ts';
   import { stateLabel } from '../../lib/bookstatus.ts';
   import { relTime } from '../../lib/reltime.ts';
-  import { plural } from '../../lib/i18n/core.svelte.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import tc from '../../lib/i18n/catalog/common.ts';
   import t from '../../lib/i18n/catalog/books.ts';
   import SyncDot from '../SyncDot.svelte';
@@ -14,7 +14,7 @@
   import { bookIconId } from '../../lib/icons.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { noteCount, statusOf } from '../explorer/fx-books.ts';
-  import { rowWord } from '../../lib/book-access.ts';
+  import { rowWord, viaText } from '../../lib/book-access.ts';
   import ReadOnlySeal from './ReadOnlySeal.svelte';
 
   interface Props {
@@ -35,6 +35,8 @@
   const quiet = $derived(st.state === 'up_to_date' && !st.pending);
   /** The access word when it is not full access (SPEC-PARTE2 §2.2). */
   const word = $derived(rowWord(books.accessOf(book.vault_id)));
+  /** "via grupo engenharia" (SPEC-ENTERPRISE §6.6), only with an organization. */
+  const via = $derived(viaText(books.info[book.vault_id]?.access?.via, t.access.via));
 </script>
 
 <span class="br" class:tall class:active>
@@ -43,7 +45,7 @@
   <ReadOnlySeal vaultID={book.vault_id} />
   {#if active}<span class="br-badge open">{t.open}</span>{/if}
   {#if !quiet}<span class="br-badge state" data-state={st.state}><SyncDot state={st.state} pending={st.pending} vaultID={book.vault_id} />{stateLabel(st.state).toLowerCase()}</span>{/if}
-  {#if word}<span class="br-access" data-testid="book-access">{t.access[word]}</span>{/if}
+  {#if word}<span class="br-access" data-testid="book-access" title={via ? fmt(t.access.viaTitle, { level: t.access[word], via }) : undefined}>{t.access[word]}</span>{/if}
   <span class="br-meta">{cnt != null ? plural(tc.count.notes, cnt) : ''}</span>
   <span class="br-when">{book.last_opened_at ? relTime(book.last_opened_at, now) : '—'}</span>
   <kbd class="br-kbd" class:none={!(n != null && n > 0 && n <= 9)} aria-hidden="true">{n != null && n > 0 && n <= 9 ? `g${n}` : ''}</kbd>

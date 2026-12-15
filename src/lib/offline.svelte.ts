@@ -11,7 +11,9 @@
 //     before (sign-out) or right after (server-initiated) the wipe;
 //   - note tombstones: a deleted note's replica becomes a conflict copy
 //     when it had unsent edits, and is dropped either way, so a later
-//     note with the same id never merges into the dead lineage.
+//     note with the same id never merges into the dead lineage; a hidden
+//     note's replica is dropped without a copy and a re-keyed one moves
+//     (SPEC-ENTERPRISE §8.8, lib/note-loss.ts).
 
 // Comment drafts, read markers and Pendente (SPEC-QUADRO-VIVO §10.5): a lazy chunk, off the shell.
 const convLocal = () => import('./conv-local.ts');
@@ -27,6 +29,9 @@ import { accounts as defaultAccounts, type AccountRegistry } from './accounts.sv
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
+import type { ChangesFetcher, LossVerdict, Tombstone } from './note-loss.ts';
+/** Tombstone verdicts and the /changes lookup (SPEC-ENTERPRISE §8.8): a lazy chunk. */
+const noteLoss = () => import('./note-loss.ts');
 import t from './i18n/catalog/sync.ts';
 /** Reading positions live in a lazy chunk (SPEC-LEITURA §5); wipes load it on demand. */
 const readingPositions = () => import('./reading/positions.ts').then((m) => m.positions);
@@ -42,6 +47,8 @@ export interface OfflineDeps {
   store?: OfflineStore;
   accounts?: AccountRegistry;
   books?: BooksStore;
+  /** GET /changes on the book's account (tests inject a fake). */
+  changes?: ChangesFetcher;
 }
 
 export interface Rescue {
@@ -63,6 +70,7 @@ export class OfflineCoordinator {
   readonly store: OfflineStore;
   private accounts: AccountRegistry;
   private books: BooksStore;
+  readonly changes: ChangesFetcher;
   private watched: { scope: string; vaultID: string } | null = null;
   private rescueSeq = 0;
   private refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -71,6 +79,7 @@ export class OfflineCoordinator {
     this.store = deps.store ?? defaultStore;
     this.accounts = deps.accounts ?? defaultAccounts;
     this.books = deps.books ?? defaultBooks;
+    this.changes = deps.changes ?? ((v, after) => import('./api.ts').then((m) => m.getChanges(v, after)));
     this.store.subscribe((scope, vaultID) => this.onStoreChange(scope, vaultID));
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => (this.browserOnline = true));
@@ -190,38 +199,40 @@ export class OfflineCoordinator {
   }
 
   // ---- tombstones ------------------------------------------------------------------------
+  //
+  // SPEC-ENTERPRISE §8.8 (T24): a note that left this user's view is not
+  // always deleted. Only `reason: "deleted"` (or no reason, older
+  // servers) may turn unsent text into a conflict copy; `hidden` drops the
+  // replica without a copy (never offered for export); `rekeyed` moves it
+  // to the note's new id.
 
-  /** Notes deleted on the server (GET /changes `deleted`). */
-  async onNotesDeleted(vaultID: string, ids: string[]): Promise<void> {
-    if (!ids.length) return;
-    const scope = this.scopeForVault(vaultID);
-    if (!scope) return;
-    const gone = new Set(ids);
-    for (const r of await this.store.listReplicas(scope, vaultID)) {
-      if (gone.has(r.noteID)) await this.dropDeleted(r.vaultID, r.noteID);
-    }
+  /** Latest tombstone seen per `${vaultID}|${noteID}` (from catch-ups),
+   *  so an editor that meets a 404 need not read /changes again. */
+  readonly tombstones = new Map<string, Tombstone>();
+
+  /** Notes that left the server's list (GET /changes `deleted`). */
+  async onNotesDeleted(vaultID: string, entries: Array<Tombstone | string>): Promise<void> {
+    if (entries.length) await (await noteLoss()).onNotesDeleted(this, vaultID, entries);
   }
 
-  /** A successful FULL note list is authoritative: replicas of notes
-   *  missing from it were deleted (or renamed to a new id). */
+  /** A successful FULL note list: replicas missing from it go (§8.8). */
   async onFullList(vaultID: string, list: NoteSummary[]): Promise<void> {
-    const scope = this.scopeForVault(vaultID);
-    if (!scope) return;
-    const present = new Set(list.map((n) => n.id));
-    for (const r of await this.store.listReplicas(scope, vaultID)) {
-      if (!present.has(r.noteID)) await this.dropDeleted(r.vaultID, r.noteID);
-    }
+    await (await noteLoss()).onFullList(this, vaultID, list);
   }
 
-  private async dropDeleted(vaultID: string, noteID: string): Promise<void> {
-    const k = this.keyFor(vaultID, noteID);
-    if (!k || this.store.isAttached(k)) return; // the open editor handles its own 4404
-    const r = await this.store.loadReplica(k, false);
-    if (!r) return;
-    if (r.dirty && r.text !== '') {
-      await this.store.addConflict({ scope: r.scope, vaultID, noteID, text: r.text, reason: 'deleted' });
-    }
-    await this.store.deleteReplica(k);
+  /** `vault.updated{fields:["folders"]}` (§8.8); the caller resyncs. */
+  async onFoldersChanged(vaultID: string): Promise<void> {
+    await (await noteLoss()).onFoldersChanged(this, vaultID);
+  }
+
+  /** Close 4410 `access_lost`: replica and conflict copies go, no export. */
+  async onAccessLost(vaultID: string, noteID: string): Promise<void> {
+    await (await noteLoss()).onAccessLost(this, vaultID, noteID);
+  }
+
+  /** What an editor that met a 404 / 4404 does with its unsent text. */
+  async goneVerdict(vaultID: string, noteID: string): Promise<LossVerdict> {
+    return (await (await noteLoss()).lossVerdicts(this, vaultID, [noteID])).get(noteID) ?? { kind: 'keep' };
   }
 
   // ---- wipes (LGPD) ------------------------------------------------------------------------
@@ -255,13 +266,17 @@ export class OfflineCoordinator {
     return items;
   }
 
-  async wipeVault(a: AccountLike, vaultID: string): Promise<RescuedText[]> {
+  /** `vault.revoked`. SPEC-ENTERPRISE T24: when access was lost (not the
+   *  book deleted) the replicas go without an export offer: the text
+   *  holds content the account may no longer read. */
+  async wipeVault(a: AccountLike, vaultID: string, reason = 'deleted'): Promise<RescuedText[]> {
     const conv = await convLocal();
     const drafts = conv.convDrafts(this.scopeOfAccount(a), vaultID);
     const items = [...(await this.store.wipeVault(this.scopeOfAccount(a), vaultID)), ...drafts];
     await (await readingPositions()).wipeVault(this.scopeOfAccount(a), vaultID);
     await (await issueIndexStore()).wipeVault(this.scopeOfAccount(a), vaultID);
     conv.wipeConvVault(this.scopeOfAccount(a), vaultID);
+    if (reason !== 'deleted') return [];
     if (items.length) this.pushRescue('revoked', items);
     return items;
   }

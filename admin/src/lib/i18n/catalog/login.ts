@@ -30,6 +30,15 @@ export const messages = {
 		saiu: 'Você saiu do painel.'
 	},
 	tooMany: 'Muitas tentativas. Tente de novo em {s} s.',
+	mfa: {
+		prompt: 'Senha certa. Agora o código do seu segundo fator.',
+		code: 'Código',
+		hint: 'Os 6 dígitos do app autenticador, ou um código de recuperação.',
+		submit: 'Confirmar',
+		restart: 'Começar de novo',
+		badCode: 'Código incorreto.',
+		expired: 'A verificação expirou. Entre de novo com usuário e senha.'
+	},
 	badLogin: 'Usuário ou senha inválidos, ou a conta não é administradora do servidor.',
 	notAToken: 'Isso não parece um token de administração do lumi (lpa_…, 47 caracteres).',
 	badToken: 'Token inválido, expirado ou revogado.'

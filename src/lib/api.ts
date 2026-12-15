@@ -753,6 +753,7 @@ export async function addFederatedMember(v: string, m: string, r: string) { retu
 export async function updateFederatedMemberRole(v: string, m: string, r: string) { return vc(v).updateFederatedMemberRole(v, m, r); }
 export async function removeFederatedMember(v: string, m: string) { return vc(v).removeFederatedMember(v, m); }
 export async function listNotes(v: string, o: ListNotesOpts = {}) { return vc(v).listNotes(v, o); }
+export async function getChanges(v: string, after: number, limit?: number) { return vc(v).getChanges(v, after, limit); }
 export async function getNote(v: string, n: string) { return vc(v).getNote(v, n); }
 export async function getNoteContent(v: string, n: string, s?: AbortSignal) { return vc(v).getNoteContent(v, n, s); }
 export async function createNote(v: string, i: CreateNoteInput) { return vc(v).createNote(v, i); }

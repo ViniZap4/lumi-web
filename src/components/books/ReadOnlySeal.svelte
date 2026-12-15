@@ -4,7 +4,7 @@
   // a cross-book pane's header and the explorer's root crumb. Shown only
   // when the account cannot write the book (read, comments, mirror).
   import { books } from '../../lib/books.svelte.ts';
-  import { sealed } from '../../lib/book-access.ts';
+  import { readOnlyBook, sealed, viaText } from '../../lib/book-access.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/books.ts';
@@ -16,7 +16,14 @@
   const { vaultID, size = 11 }: Props = $props();
   const level = $derived(vaultID ? books.accessOf(vaultID) : null);
   const label = $derived.by(() => {
-    if (level !== 'mirror' || !vaultID) return t.access.seal;
+    if (level !== 'mirror' || !vaultID) {
+      // SPEC-ENTERPRISE §5.5: the book-wide flag and where access comes
+      // from ("via grupo …"), when the server sends them.
+      const a = vaultID ? books.info[vaultID]?.access : null;
+      const base = readOnlyBook(a?.ceilings) ? t.access.sealBook : t.access.seal;
+      const via = viaText(a?.via, t.access.via);
+      return via ? `${base} · ${via}` : base;
+    }
     const home = books.info[vaultID]?.federation?.home_url;
     return fmt(t.access.sealMirror, { home: home ? serverLabel(home) : '…' });
   });

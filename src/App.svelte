@@ -68,11 +68,23 @@
     offAmbient = installAmbient();
     // Launch rule (SPEC-PARTE2 §2.1): Início unless the setting says
     // "Última nota aberta" or the URL is a deep link (it wins either way).
+    // SSO return (SPEC-ENTERPRISE §9.3): the code rides in the fragment;
+    // it is cleared at once and never treated as a deep link. The
+    // handoff runs after boot (accounts loaded).
+    const ssoHash = /^#sso/.test(window.location.hash) ? window.location.hash : null;
+    if (ssoHash) {
+      try {
+        history.replaceState(history.state, '', location.pathname + location.search);
+      } catch {
+        /* sandboxed */
+      }
+    }
     const launchLink = parseDeepLink(window.location.hash);
     initWindowRole();
     // A new window (tab) opened on #/home?window=new starts at Início.
     if (launchesHome(editorSettings.value.onLaunch, window.location.hash) || (!launchLink && windowParam(window.location.hash))) books.homeOpen = true;
     await boot();
+    if (ssoHash) void import('./lib/sso-return.ts').then((m) => m.handleSsoReturn(ssoHash));
     // "Última nota aberta": the active book restores fully (saved layout,
     // last note, scroll), whatever "Ao abrir um livro" says.
     if (!books.homeOpen && !launchLink && books.active) uiState.launchRestore = true;

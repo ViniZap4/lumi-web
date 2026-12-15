@@ -545,6 +545,8 @@
         <div class="pane-skel" aria-busy="true" aria-label={t.pane.loading}><span class="skeleton t"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton short"></span></div>
       {:else if error}
         <div class="pane-error" role="alert">{error}</div>
+      {:else if session?.accessLost}
+        <div class="pane-error" role="alert">{session.lastError}</div>
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}

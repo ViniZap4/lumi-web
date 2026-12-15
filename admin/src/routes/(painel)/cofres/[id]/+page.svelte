@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AdminFederation, AdminInvite } from '#lib/admin.ts';
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
+	import BookAccess from '#lib/components/BookAccess.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -58,6 +59,11 @@
 	<div class="fact"><span class="k">{t.facts.seq}</span><span class="v mono">#{f.formatInt(v.headSeq)}</span></div>
 	<div class="fact"><span class="k">{t.facts.invites}</span><span class="v">{f.formatInt(v.invitesActive)}</span></div>
 </div>
+
+{#if data.enterprise}
+	<BookAccess vault={v} grants={data.enterprise.grants} groups={data.enterprise.groups}
+		roles={data.roles.map((r) => ({ id: r.id, name: r.name }))} person={data.enterprise.person} />
+{/if}
 
 <div class="grid-2">
 	<div>

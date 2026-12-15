@@ -256,7 +256,7 @@ describe('offline data follows the account (LGPD wipes)', () => {
     await flush();
     sa.last.send('vault.revoked', { vault_id: 'va', reason: 'removed' });
     await flush();
-    expect(off.wipeVault).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-ana' }), 'va');
+    expect(off.wipeVault).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-ana' }), 'va', 'removed');
   });
 
   it('sign-out ("Sair de @user neste navegador") wipes the account', async () => {

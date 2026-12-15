@@ -1,0 +1,144 @@
+<script lang="ts">
+  // Groups in Pessoas (SPEC-ENTERPRISE §6.1): the book's group and
+  // organization grants, with add and remove for members.manage. Shown
+  // only when the server answers GET /grants (an organization exists);
+  // any error hides the section, so servers without one look unchanged.
+  // A 428 step_up_required asks the password inline (§13.4) and retries.
+  import { onMount } from 'svelte';
+  import { deleteGrant, listGrants, listGroups, putGrant, stepUp as stepUpReq } from '../../lib/enterprise-api.ts';
+  import { ApiError, type BookGrant, type OrgGroup, type RemoteRole } from '../../lib/types.ts';
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import StepUpForm from '../security/StepUpForm.svelte';
+
+  interface Props {
+    vaultID: string;
+    canManage: boolean;
+    roles: RemoteRole[];
+  }
+  const { vaultID, canManage, roles }: Props = $props();
+
+  let grants = $state<BookGrant[] | null>(null);
+  let groups = $state<OrgGroup[]>([]);
+  let pickGroup = $state('');
+  let pickRole = $state('');
+  let pendingRemove = $state<BookGrant | null>(null);
+  let error = $state<string | null>(null);
+  let busy = $state(false);
+  /** The action waiting for a fresh step-up. */
+  let stepUp = $state<{ retry: () => Promise<void> } | null>(null);
+
+  const visible = $derived(grants !== null && (grants.length > 0 || (canManage && groups.length > 0)));
+  const available = $derived(groups.filter((g) => !grants?.some((x) => x.subject_kind === 'group' && x.subject_id === g.id)));
+
+  async function load(): Promise<void> {
+    try {
+      grants = await listGrants(vaultID);
+    } catch {
+      grants = null; // no organization (or no access): hide
+      return;
+    }
+    if (!canManage) return;
+    try {
+      groups = await listGroups(vaultID);
+    } catch {
+      groups = [];
+    }
+  }
+  onMount(() => void load());
+  // Default role of a new grant: Editor, as the server's group books (§5.2).
+  $effect(() => {
+    if (!pickRole && roles.length) pickRole = roles.find((r) => r.name === 'Editor')?.id ?? roles[0].id;
+  });
+
+  function nameOf(g: BookGrant): string {
+    if (g.subject_kind === 'org') return tb.groups.org;
+    return g.group?.name || tb.groups.otherGroup;
+  }
+
+  async function run(action: () => Promise<void>): Promise<void> {
+    error = null;
+    busy = true;
+    try {
+      await action();
+      await load();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 428) {
+        stepUp = { retry: () => run(action) };
+      } else {
+        error = e instanceof ApiError && e.detail ? e.detail : tb.groups.error;
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  function add(): void {
+    const roleID = pickRole;
+    if (!pickGroup || !roleID) return;
+    const subject = pickGroup;
+    void run(async () => {
+      await putGrant(vaultID, subject === 'org' ? { subject_kind: 'org', role_id: roleID } : { subject_kind: 'group', subject_id: subject, role_id: roleID });
+      pickGroup = '';
+    });
+  }
+
+  function remove(g: BookGrant): void {
+    pendingRemove = null;
+    void run(() => deleteGrant(vaultID, g.id));
+  }
+</script>
+
+{#if visible && grants}
+  <section class="grants" data-testid="book-grants" aria-label={tb.groups.title}>
+    <h3>{tb.groups.title}</h3>
+    <p class="hint">{tb.groups.hint}</p>
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
+    {#if grants.length}
+      <ul class="rows">
+        {#each grants as g (g.id)}
+          <li tabindex="-1" class="row" data-testid="grant-row">
+            <div class="row-main">
+              <div class="name">{nameOf(g)}</div>
+              <div class="meta">
+                {#if g.group?.slug}{g.group.slug} · {/if}<span class="badge">{g.role}</span>{#if g.no_inherit} · {tb.groups.noInherit}{/if}
+              </div>
+            </div>
+            {#if canManage}
+              <div class="row-actions">
+                {#if pendingRemove?.id === g.id}
+                  <span class="meta" role="alert">{fmt(tb.groups.removeAsk, { name: nameOf(g) })}</span>
+                  <button type="button" class="link danger" disabled={busy} onclick={() => remove(g)}>{tb.members.removeYes}</button>
+                  <button type="button" class="link" onclick={() => (pendingRemove = null)}>{tb.common.cancel}</button>
+                {:else}
+                  <button type="button" class="link danger" onclick={() => (pendingRemove = g)}>{tb.common.remove}</button>
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if canManage && (available.length > 0 || !grants.some((g) => g.subject_kind === 'org'))}
+      <div class="add">
+        <select class="select" bind:value={pickGroup} aria-label={tb.groups.pick}>
+          <option value="">{tb.groups.pick}</option>
+          {#if !grants.some((g) => g.subject_kind === 'org')}<option value="org">{tb.groups.org}</option>{/if}
+          {#each available as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+        </select>
+        <select class="select" bind:value={pickRole} aria-label={tb.common.role}>
+          {#each roles as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+        </select>
+        <button type="button" class="ui-btn sm" disabled={!pickGroup || busy} onclick={add}>{tb.groups.add}</button>
+      </div>
+    {/if}
+    {#if stepUp}
+      <StepUpForm send={(b) => stepUpReq(vaultID, b)} ondone={() => { const r = stepUp?.retry; stepUp = null; void r?.(); }} oncancel={() => (stepUp = null)} />
+    {/if}
+  </section>
+{/if}
+
+<style>
+  h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--text-md); }
+  .add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+</style>

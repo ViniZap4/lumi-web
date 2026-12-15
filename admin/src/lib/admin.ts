@@ -6,6 +6,29 @@
 
 import { fmt } from './i18n/format.ts';
 import { type Bundle, pt } from './i18n/index.ts';
+import {
+	type BookKind,
+	type Grant,
+	type Group,
+	type GroupMember,
+	type GroupNode,
+	type MatrixRow,
+	type Org,
+	type OrgMember,
+	type OrgRole,
+	type GroupRole,
+	type UserGroup,
+	BOOK_KINDS,
+	decodeGrant,
+	decodeGroup,
+	decodeGroupMember,
+	decodeMatrixRow,
+	decodeOrg,
+	decodeOrgMember,
+	decodeTree,
+	decodeUserGroup,
+	items
+} from './enterprise.ts';
 
 export type UserState = 'active' | 'disabled' | 'locked';
 export type TokenState = 'active' | 'expired' | 'revoked';
@@ -118,6 +141,10 @@ export interface AdminVault {
 	readonly headSeq: number;
 	readonly lastChangeAt: string | null;
 	readonly invitesActive: number;
+	/** Present only once an organization exists (SPEC-ENTERPRISE §2): null otherwise. */
+	readonly kind: BookKind | null;
+	readonly group: { readonly id: string; readonly slug: string; readonly name: string } | null;
+	readonly readOnly: boolean | null;
 }
 
 export interface Ref {
@@ -264,7 +291,17 @@ export type AdminErrorKind =
 	| 'server'
 	| 'offline'
 	| 'invalidResponse'
-	| 'unexpectedStatus';
+	| 'unexpectedStatus'
+	/** 428: the action needs a fresh step-up (SPEC-ENTERPRISE §13.4, SPEC-ADMIN §7.3). */
+	| 'stepUp'
+	/** 403 session_required: the route needs a person's lps_ session, an lpa_ token can't (SPEC-ENTERPRISE §15.1). */
+	| 'sessionRequired'
+	/** Any other coded 403 (forbidden, read_only_book): refused, but the credential still works. */
+	| 'forbidden'
+	/** 422 org_required: the server has no organization yet. */
+	| 'orgRequired'
+	/** Other 422s (unknown_group, unknown_role). */
+	| 'unprocessable';
 
 export class AdminError extends Error {
 	override readonly name = 'AdminError';
@@ -276,6 +313,11 @@ export class AdminError extends Error {
 			readonly field?: string;
 			readonly retryAfter?: number | null;
 			readonly vaultIds?: readonly string[];
+			/** The API's stable error code (`group_cycle`, `last_org_owner`, ...). */
+			readonly code?: string;
+			/** 401 mfa_required at POST /session: the single-use challenge for POST /session/mfa (kept server-side). */
+			readonly mfaToken?: string;
+			readonly methods?: readonly string[];
 		} = {},
 		options?: ErrorOptions
 	) {
@@ -317,8 +359,25 @@ export function adminErrorFor(
 	const code = typeof body?.error === 'string' ? body.error : undefined;
 	const detail = typeof body?.detail === 'string' && body.detail ? body.detail : undefined;
 	const field = typeof body?.field === 'string' && body.field ? body.field : undefined;
-	// The API answers every bad token with the same 401; a 403 never comes from it, but means the same here.
-	if (status === 401 || status === 403) return new AdminError('unauthorized', status);
+	// The API answers every bad token with the same 401. A bare 403 means the same here; a coded 403 from the enterprise
+	// routes is a refusal that leaves the credential valid, so it must never sign the panel out.
+	if (status === 401) {
+		if (code === 'mfa_required' && typeof body?.mfa_token === 'string' && /^[\x21-\x7e]{1,512}$/.test(body.mfa_token)) {
+			const methods = Array.isArray(body.methods) ? body.methods.filter((m): m is string => typeof m === 'string') : [];
+			return new AdminError('unauthorized', status, { code, mfaToken: body.mfa_token, methods });
+		}
+		return new AdminError('unauthorized', status, code ? { code } : {});
+	}
+	if (status === 403) {
+		if (code === 'session_required') return new AdminError('sessionRequired', status, { code, detail });
+		if (code && code !== 'unauthorized') return new AdminError('forbidden', status, { code, detail });
+		return new AdminError('unauthorized', status);
+	}
+	if (status === 428) return new AdminError('stepUp', status, { code, detail });
+	if (status === 422) {
+		if (code === 'org_required') return new AdminError('orgRequired', status, { code, detail });
+		return new AdminError('unprocessable', status, { code, detail });
+	}
 	if (status === 404) return new AdminError('notFound', status);
 	if (status === 400) return new AdminError('invalid', status, { detail, field });
 	if (status === 409 && code === 'sole_admin_vaults') {
@@ -327,7 +386,7 @@ export function adminErrorFor(
 			: [];
 		return new AdminError('soleAdminVaults', status, { vaultIds: ids });
 	}
-	if (status === 409) return new AdminError('conflict', status, { detail });
+	if (status === 409) return new AdminError('conflict', status, { detail, code });
 	if (status === 413) return new AdminError('tooLarge', status);
 	if (status === 429) {
 		return new AdminError('rateLimited', status, { retryAfter: retrySeconds(retryAfter, body) });
@@ -365,7 +424,22 @@ export function adminErrorMessage(
 			if (f && f in m.field) return m.field[f as keyof typeof m.field];
 			return error.details.detail ? fmt(m.refusedWith, { detail: error.details.detail }) : m.refused;
 		}
+		case 'stepUp':
+			return m.stepUp;
+		case 'sessionRequired':
+			return m.sessionRequired;
+		case 'forbidden':
+			return error.details.code === 'read_only_book' ? m.readOnlyBook : m.forbidden;
+		case 'orgRequired':
+			return m.orgRequired;
+		case 'unprocessable': {
+			const c = error.details.code ?? '';
+			if (c in m.codes) return m.codes[c as keyof typeof m.codes];
+			return m.refused;
+		}
 		case 'conflict': {
+			const c = error.details.code ?? '';
+			if (c in m.codes) return m.codes[c as keyof typeof m.codes];
 			const d = error.details.detail ?? '';
 			for (const [re, key] of CONFLICTS) if (re.test(d)) return m.conflicts[key];
 			return d ? fmt(m.conflictWith, { detail: d }) : m.conflict;
@@ -517,7 +591,16 @@ export function decodeVault(raw: unknown): AdminVault {
 		createdAt: str(o.created_at),
 		headSeq: int(o.head_seq),
 		lastChangeAt: strOrNull(o.last_change_at),
-		invitesActive: int(o.invites_active)
+		invitesActive: int(o.invites_active),
+		kind: o.kind === undefined || o.kind === null ? null : oneOf(o.kind, BOOK_KINDS),
+		group:
+			o.group === undefined || o.group === null
+				? null
+				: (() => {
+						const g = object(o.group);
+						return { id: uuid(g.id), slug: str(g.slug), name: str(g.name) };
+					})(),
+		readOnly: o.read_only === undefined || o.read_only === null ? null : bool(o.read_only)
 	};
 }
 
@@ -748,6 +831,14 @@ export class AdminClient {
 		return this.#json('POST', '/session', { username, password }, decodeLogin);
 	}
 
+	/**
+	 * POST /session/mfa {mfa_token, method, code} (no token): the second step of a login that answered mfa_required
+	 * (SPEC-ENTERPRISE §13.3). 401 invalid_code spends an attempt; 401 invalid_mfa_token means start again.
+	 */
+	async loginMFA(mfaToken: string, method: 'totp' | 'recovery', code: string): Promise<AdminLogin> {
+		return this.#json('POST', '/session/mfa', { mfa_token: mfaToken, method, code }, decodeLogin);
+	}
+
 	/** DELETE /session: revokes this client's own lps_ session ("Sair"). */
 	async logout(): Promise<void> {
 		return this.#empty('DELETE', '/session');
@@ -914,6 +1005,200 @@ export class AdminClient {
 			const o = object(raw);
 			return { entries: list(o.entries, decodeAudit), more: bool(o.more), next: strOrNull(o.next) };
 		});
+	}
+
+	// ---- step-up (SPEC-ADMIN §7.3, SPEC-ENTERPRISE §13.4) -----------------------------------
+
+	/**
+	 * POST /step-up {password, method?, code?} (lps_ sessions only): proves the person is still at the keyboard and
+	 * leaves a 5-minute mark on the session, so the refused call can be sent again (SPEC-ENTERPRISE §13.4). With a
+	 * second factor enrolled the API answers 401 mfa_required until a code comes too. The password goes to the API
+	 * once and is never stored or logged by the panel.
+	 */
+	async stepUp(password: string, factor?: { method: 'totp' | 'recovery'; code: string }): Promise<string | null> {
+		const body: Record<string, string> = { password };
+		if (factor) {
+			body.method = factor.method;
+			body.code = factor.code;
+		}
+		return this.#json('POST', '/step-up', body, (raw) => {
+			const o = object(raw);
+			return typeof o.expires_at === 'string' ? o.expires_at : null;
+		});
+	}
+
+	/** POST /users/{id}/mfa/reset {username} (re-typed; SPEC-ENTERPRISE §7.4, §13.5): how many factors went. */
+	async resetMFA(id: string, username: string): Promise<number> {
+		return this.#json('POST', `/users/${pathId(id)}/mfa/reset`, { username }, (r) => int(object(r).factors));
+	}
+
+	// ---- organization (SPEC-ENTERPRISE §15.1) ------------------------------------------
+
+	/** GET /org: null when the server has no organization (404). */
+	async org(): Promise<Org | null> {
+		try {
+			return await this.#json('GET', '/org', undefined, decodeOrg);
+		} catch (e) {
+			if (e instanceof AdminError && (e.kind === 'notFound' || e.kind === 'orgRequired')) return null;
+			throw e;
+		}
+	}
+
+	async createOrg(input: {
+		name: string;
+		slug: string;
+		defaultRole: 'member' | 'guest';
+		auditRetentionDays: number;
+		owners: readonly string[];
+	}): Promise<Org> {
+		return this.#json(
+			'POST',
+			'/org',
+			{
+				name: input.name,
+				slug: input.slug,
+				default_role: input.defaultRole,
+				audit_retention_days: input.auditRetentionDays,
+				owners: input.owners
+			},
+			decodeOrg
+		);
+	}
+
+	async updateOrg(patch: { name?: string; defaultRole?: 'member' | 'guest' }): Promise<Org> {
+		const body: Record<string, string> = {};
+		if (patch.name !== undefined) body.name = patch.name;
+		if (patch.defaultRole !== undefined) body.default_role = patch.defaultRole;
+		return this.#json('PATCH', '/org', body, decodeOrg);
+	}
+
+	async deleteOrg(): Promise<void> {
+		return this.#empty('DELETE', '/org');
+	}
+
+	async orgMembers(o: PageOptions & { q?: string } = {}): Promise<Page<OrgMember>> {
+		return this.#json('GET', `/org/members${query({ q: o.q, after: o.after, limit: o.limit })}`, undefined, (r) =>
+			page(r, decodeOrgMember)
+		);
+	}
+
+	async setOrgRole(user: string, role: OrgRole): Promise<void> {
+		return this.#empty('PATCH', `/org/members/${pathId(user)}`, { role });
+	}
+
+	// ---- groups --------------------------------------------------------------------------
+
+	async groups(): Promise<Group[]> {
+		return this.#json('GET', '/groups', undefined, (r) => items(r, decodeGroup));
+	}
+
+	async groupTree(): Promise<GroupNode[]> {
+		return this.#json('GET', '/groups/tree', undefined, decodeTree);
+	}
+
+	async group(id: string): Promise<Group> {
+		return this.#json('GET', `/groups/${pathId(id)}`, undefined, decodeGroup);
+	}
+
+	async createGroup(input: { slug: string; name: string; parentId?: string | null; description?: string }): Promise<Group> {
+		const body: Record<string, unknown> = { slug: input.slug, name: input.name };
+		if (input.parentId) body.parent_id = pathId(input.parentId);
+		if (input.description) body.description = input.description;
+		return this.#json('POST', '/groups', body, decodeGroup);
+	}
+
+	async updateGroup(id: string, patch: { name?: string; description?: string }): Promise<Group> {
+		return this.#json('PATCH', `/groups/${pathId(id)}`, patch, decodeGroup);
+	}
+
+	async deleteGroup(id: string): Promise<void> {
+		return this.#empty('DELETE', `/groups/${pathId(id)}`);
+	}
+
+	async reparentGroup(id: string, parentId: string | null): Promise<void> {
+		return this.#empty('POST', `/groups/${pathId(id)}/parent`, { parent_id: parentId === null ? null : pathId(parentId) });
+	}
+
+	async groupMembers(id: string): Promise<GroupMember[]> {
+		return this.#json('GET', `/groups/${pathId(id)}/members`, undefined, (r) => items(r, decodeGroupMember));
+	}
+
+	async setGroupMember(id: string, user: string, role: GroupRole): Promise<void> {
+		return this.#empty('PUT', `/groups/${pathId(id)}/members/${pathId(user)}`, { role });
+	}
+
+	async removeGroupMember(id: string, user: string): Promise<void> {
+		return this.#empty('DELETE', `/groups/${pathId(id)}/members/${pathId(user)}`);
+	}
+
+	async userGroups(user: string): Promise<UserGroup[]> {
+		return this.#json('GET', `/users/${pathId(user)}/groups`, undefined, (r) => items(r, decodeUserGroup));
+	}
+
+	// ---- books -----------------------------------------------------------------------------
+
+	async grants(vault: string): Promise<Grant[]> {
+		return this.#json('GET', `/vaults/${pathId(vault)}/grants`, undefined, (r) => items(r, decodeGrant));
+	}
+
+	async putGrant(
+		vault: string,
+		input: { subjectKind: 'group' | 'org'; subjectId?: string | null; roleId: string; noInherit: boolean }
+	): Promise<Grant> {
+		const body: Record<string, unknown> = {
+			subject_kind: input.subjectKind,
+			role_id: pathId(input.roleId),
+			no_inherit: input.noInherit
+		};
+		if (input.subjectKind === 'group' && input.subjectId) body.subject_id = pathId(input.subjectId);
+		return this.#json('PUT', `/vaults/${pathId(vault)}/grants`, body, decodeGrant);
+	}
+
+	async deleteGrant(vault: string, grant: string): Promise<void> {
+		return this.#empty('DELETE', `/vaults/${pathId(vault)}/grants/${pathId(grant)}`);
+	}
+
+	async selfAdd(vault: string, roleId: string): Promise<void> {
+		return this.#empty('POST', `/vaults/${pathId(vault)}/self-add`, { role_id: pathId(roleId) });
+	}
+
+	async patchVault(
+		vault: string,
+		patch: { kind?: BookKind; groupId?: string; readOnly?: boolean }
+	): Promise<AdminVault> {
+		const body: Record<string, unknown> = {};
+		if (patch.kind !== undefined) body.kind = patch.kind;
+		if (patch.groupId !== undefined) body.group_id = pathId(patch.groupId);
+		if (patch.readOnly !== undefined) body.read_only = patch.readOnly;
+		return this.#json('PATCH', `/vaults/${pathId(vault)}`, body, decodeVault);
+	}
+
+	// ---- access ----------------------------------------------------------------------------
+
+	async accessMatrix(filter: { user: string } | { group: string } | { vault: string }): Promise<MatrixRow[]> {
+		const [k, v] = Object.entries(filter)[0] as [string, string];
+		return this.#json('GET', `/access/matrix?${k}=${pathId(v)}`, undefined, (r) => items(r, decodeMatrixRow));
+	}
+
+	/**
+	 * A read of a route that a newer server wave adds (providers E2, policies E4): null when this server does not
+	 * have it yet (404 or 405), so the page can hide the section instead of failing.
+	 */
+	async optional<T>(path: string, decode: (raw: unknown) => T): Promise<T | null> {
+		if (!/^\/[a-z0-9/_-]{1,64}$/.test(path)) throw new AdminError('notFound', 404);
+		try {
+			return await this.#json('GET', path, undefined, decode);
+		} catch (e) {
+			if (e instanceof AdminError && (e.kind === 'notFound' || e.status === 405)) return null;
+			throw e;
+		}
+	}
+
+	/** A JSON change on a route of a newer wave; the caller has checked the route exists. */
+	async change(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<void> {
+		if (!/^\/[a-z0-9/_-]{1,128}$/.test(path)) throw new AdminError('notFound', 404);
+		const res = await this.#send(method, path, body);
+		await res.body?.cancel();
 	}
 
 	async #json<T>(method: string, path: string, body: unknown, decode: (raw: unknown) => T): Promise<T> {

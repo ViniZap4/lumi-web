@@ -55,6 +55,17 @@ export default {
     publishConsent: 'Confirm you understand the notes will be public.',
     roleName: 'Role name is required.',
   },
+  groups: {
+    title: 'Groups',
+    hint: 'Anyone in a group (or one of its sub-groups) gets the group’s role in this book.',
+    org: 'The whole organization',
+    otherGroup: 'Another group',
+    noInherit: 'no sub-groups',
+    add: 'Give access',
+    pick: 'Group',
+    removeAsk: 'Remove access for {name}?',
+    error: 'Could not change the group’s access.',
+  },
   members: {
     none: 'No members yet.',
     removeAsk: 'Remove {name} from the book?',

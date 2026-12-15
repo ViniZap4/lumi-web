@@ -28,6 +28,7 @@
 	let disableOpen = $state(false);
 	let deleteOpen = $state(false);
 	let logoutOpen = $state(false);
+	let mfaOpen = $state(false);
 	let adminOpen = $state(false);
 	let revoking = $state<{ id: string; label: string } | null>(null);
 	let revokeOpen = $state(false);
@@ -99,6 +100,7 @@
 		{#if user.sessions > 0}
 			<button class="btn" type="button" onclick={() => (logoutOpen = true)}><Icon name="logout" size={16} /> {t.endSessions}</button>
 		{/if}
+		<button class="btn" type="button" onclick={() => (mfaOpen = true)}><Icon name="shield" size={16} /> {t.mfa.open}</button>
 		{#if user.state === 'disabled'}
 			<form method="POST" action="?/enable" use:enhance={track('enable')}>
 				<button class="btn" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}><Icon name="check" size={16} /> {t.enable}</button>
@@ -124,6 +126,24 @@
 	<div class="fact" class:warn={user.failedLogins > 0}><span class="k">{t.facts.failures}</span><span class="v">{f.formatInt(user.failedLogins)}</span></div>
 	<div class="fact"><span class="k">{t.facts.serverAdmin}</span><span class="v">{user.serverAdmin ? t.facts.yes : t.facts.no}</span></div>
 </div>
+
+{#if data.groups}
+	<section class="block">
+		<div class="card-head">
+			<h2>{t.groups.title}</h2>
+			<a href="/acesso?usuario={user.id}">{t.groups.access}</a>
+		</div>
+		{#if data.groups.length === 0}
+			<p class="muted">{t.groups.empty}</p>
+		{:else}
+			<ul class="chips">
+				{#each data.groups as g (g.id)}
+					<li><a href="/grupos/{g.id}">{g.name}</a> <span class="muted">{i.t.groups.roles[g.myRole]}</span></li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
 
 <div class="grid-2">
 	<div>
@@ -216,6 +236,11 @@
 <SecretDialog bind:open={generatedOpen} title={fmt(t.password.doneTitle, { name: user.username })} secret={generated}>
 	<p>{t.password.doneBody}</p>
 </SecretDialog>
+
+<ConfirmDialog bind:open={mfaOpen} title={fmt(t.mfa.title, { name: user.username })} action="?/mfaReset" confirmLabel={t.mfa.confirm}
+	danger requireText={user.username} requireLabel={t.mfa.typeLabel}>
+	<p>{t.mfa.body}</p>
+</ConfirmDialog>
 
 <ConfirmDialog bind:open={logoutOpen} title={fmt(t.logout.title, { name: user.username })} action="?/logoutAll" confirmLabel={t.logout.confirm} danger>
 	<p>{fmt(t.logout.body, { sessions: f.plural(t.logout.sessions, user.sessions) })}</p>
@@ -320,6 +345,20 @@
 	}
 	.fact.warn .v {
 		color: var(--color-warning);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chips li {
+		padding: 0.2rem 0.6rem;
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		background: var(--color-surface);
 	}
 	.vaults {
 		margin: 0.5rem 0;

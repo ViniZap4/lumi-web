@@ -41,8 +41,52 @@ export interface Vault {
   role?: string;
   can_edit?: boolean;
   federation?: VaultFederationInfo | null;
-  /** Organization model (LUMI-155/159, SPEC-PARTE2 §2.2): not served yet. */
-  group?: { kind: string; name?: string } | null;
+  /** SPEC-ENTERPRISE §5.5: sent only once the server has an organization.
+   *  `group` names the owning group of a `group` book. */
+  kind?: 'standard' | 'personal' | 'group' | 'org' | string;
+  group?: { id?: string; slug?: string; name?: string; kind?: string } | null;
+  access?: VaultAccess | null;
+}
+
+/** GET /api/auth/sso/providers (SPEC-ENTERPRISE §9.1). */
+export interface SsoProvider {
+  id: string;
+  slug: string;
+  display_name: string;
+  kind: 'oidc' | 'github' | string;
+}
+
+/** A book grant (SPEC-ENTERPRISE §6.1, GET /api/vaults/:vault/grants). */
+export interface BookGrant {
+  id: string;
+  subject_kind: 'group' | 'org' | 'remote_group' | string;
+  subject_id: string | null;
+  role_id: string;
+  role: string;
+  no_inherit: boolean;
+  created_at: string;
+  /** For group subjects; a guest sees "Outro grupo" for groups not theirs. */
+  group?: { slug: string; name: string };
+}
+
+/** An organization group (GET /api/groups). */
+export interface OrgGroup {
+  id: string;
+  slug: string;
+  name: string;
+  parent_id?: string | null;
+  depth?: number;
+  members?: number;
+}
+
+/** SPEC-ENTERPRISE §5.5 / §6.6: the effective access of the caller. */
+export interface VaultAccess {
+  level: 'admin' | 'edit' | 'comment' | 'read' | string;
+  read_only: boolean;
+  /** Sorted sources: owner, direct, group:<slug>, group-owner:<slug>, org. */
+  via: string[];
+  /** Ceilings that removed something: archived, read_only_book, mirror, agent. */
+  ceilings: string[];
 }
 
 // SPEC-LIVROS §3.5: `federation` block on GET /api/vaults rows.
@@ -77,7 +121,9 @@ export interface FileChange {
 // GET /api/vaults/:vault/changes?after=N. SPEC-LIVROS §3.5.
 export interface ChangesResponse {
   notes: Array<NoteSummary & { change_seq: number }>;
-  deleted: Array<{ id: string; seq: number }>;
+  /** `reason`/`new_id`: SPEC-ENTERPRISE §8.8 (absent on servers without
+   *  restricted folders, which only delete). */
+  deleted: Array<{ id: string; seq: number; reason?: 'deleted' | 'hidden' | 'rekeyed' | string; new_id?: string }>;
   /** Book files (attachments, ATTACHMENTS.md amendment 2). Absent on older servers. */
   files?: FileChange[];
   head: number;

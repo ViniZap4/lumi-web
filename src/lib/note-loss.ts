@@ -1,0 +1,255 @@
+// What to do with a note's offline replica once the server says the note
+// is gone (docs/SPEC-ENTERPRISE.md §8.8, threat T24; CRDT-CLIENT-PROTOCOL §5).
+//
+// A 404 / 4404 no longer means "deleted": with restricted folders a note
+// can also be hidden from this user (`reason: "hidden"`) or re-keyed to an
+// opaque id (`reason: "rekeyed"`, `new_id`). Only a real deletion may turn
+// unsent text into a "conflito offline" copy: a copy of a hidden note
+// would keep, and offer for export, content the user may no longer read.
+//
+// Pure and tiny (part of the eager offline coordinator): no Yjs, no DOM.
+
+import type { ChangesResponse, NoteSummary } from './types.ts';
+import { scopeKey, type OfflineStore, type ReplicaKey } from './offline-store.ts';
+
+export type LossReason = 'deleted' | 'hidden' | 'rekeyed';
+
+/** One `/changes` `deleted` entry. `reason` is absent on servers without
+ *  restricted folders (they only ever delete). */
+export interface Tombstone {
+  id: string;
+  seq: number;
+  reason?: string;
+  new_id?: string;
+}
+
+/**
+ * - `copy`: deleted; unsent text becomes a conflict copy, replica dropped.
+ * - `drop`: hidden (or no tombstone visible to us): replica dropped, never
+ *   copied, never offered for export.
+ * - `move`: re-keyed; the replica moves to `newID` (same CRDT history).
+ * - `keep`: the server could not be asked; touch nothing, decide later.
+ */
+export type LossVerdict =
+  | { kind: 'copy' }
+  | { kind: 'drop' }
+  | { kind: 'move'; newID: string }
+  | { kind: 'keep' };
+
+export const COPY: LossVerdict = { kind: 'copy' };
+export const DROP: LossVerdict = { kind: 'drop' };
+export const KEEP: LossVerdict = { kind: 'keep' };
+
+/** The verdict for one tombstone. No tombstone at all means the server
+ *  does not show this user the note's old path: treat it as hidden. An
+ *  unknown reason is treated as hidden too (the safe side). */
+export function verdictOf(t: Tombstone | null | undefined): LossVerdict {
+  if (!t) return DROP;
+  if (t.reason == null || t.reason === '' || t.reason === 'deleted') return COPY;
+  if (t.reason === 'rekeyed') {
+    return typeof t.new_id === 'string' && t.new_id !== '' && t.new_id !== t.id ? { kind: 'move', newID: t.new_id } : DROP;
+  }
+  return DROP;
+}
+
+export type ChangesFetcher = (vaultID: string, after: number) => Promise<Pick<ChangesResponse, 'deleted' | 'notes' | 'files' | 'more' | 'head'>>;
+
+/** Pages read at most per lookup (500 entries each). */
+export const MAX_LOOKUP_PAGES = 40;
+
+/**
+ * Find the latest tombstone of each id by reading `/changes` from
+ * `after`. Returns:
+ * - a Map id → tombstone (ids without one are absent from the map);
+ * - `'resync'` on `410 resync_required` (the client cannot tell hidden
+ *   from deleted, residual R9);
+ * - `'error'` on anything else (network, 5xx, …).
+ */
+export async function findTombstones(
+  fetch: ChangesFetcher,
+  vaultID: string,
+  ids: Iterable<string>,
+  after = 0,
+  maxPages = MAX_LOOKUP_PAGES,
+): Promise<Map<string, Tombstone> | 'resync' | 'error'> {
+  const want = new Set(ids);
+  const found = new Map<string, Tombstone>();
+  let cursor = Math.max(0, after);
+  try {
+    for (let page = 0; page < maxPages; page++) {
+      const r = await fetch(vaultID, cursor);
+      for (const d of (r.deleted ?? []) as Tombstone[]) {
+        if (want.has(d.id)) found.set(d.id, d); // ascending seq: the last one wins
+      }
+      // A note listed again after its tombstone was recreated: not gone.
+      for (const n of r.notes ?? []) {
+        const t = found.get(n.id);
+        if (t && (n.change_seq ?? 0) > t.seq) found.delete(n.id);
+      }
+      let next = cursor;
+      for (const d of r.deleted ?? []) next = Math.max(next, d.seq ?? 0);
+      for (const n of r.notes ?? []) next = Math.max(next, n.change_seq ?? 0);
+      for (const f of r.files ?? []) next = Math.max(next, f.seq ?? 0);
+      if (!r.more || next <= cursor) break;
+      cursor = next;
+    }
+  } catch (e) {
+    const status = (e as { status?: unknown } | null)?.status;
+    return status === 410 ? 'resync' : 'error';
+  }
+  return found;
+}
+
+/** Verdicts for `ids` from a lookup result. */
+export function verdictsFrom(res: Map<string, Tombstone> | 'resync' | 'error', ids: Iterable<string>): Map<string, LossVerdict> {
+  const out = new Map<string, LossVerdict>();
+  for (const id of ids) {
+    if (res === 'error') out.set(id, KEEP);
+    // R9: after a 410 the client cannot tell; it MAY copy (SPEC-ENTERPRISE §8.8).
+    else if (res === 'resync') out.set(id, COPY);
+    else out.set(id, verdictOf(res.get(id)));
+  }
+  return out;
+}
+
+// ---- replica moves (the offline coordinator and the editor) ---------------------
+
+/** A note was re-keyed to an opaque id (SPEC-ENTERPRISE §8.7): its replica
+ *  moves to `newNoteID` (same CRDT history and epoch). A row already
+ *  under the new id wins (it is newer). */
+export async function moveReplica(store: OfflineStore, k: ReplicaKey, newNoteID: string): Promise<boolean> {
+  const rec = await store.loadReplica(k, false);
+  if (!rec) return false;
+  let moved = false;
+  await store.saveReplica(
+    { ...k, noteID: newNoteID },
+    {
+      localClients: rec.localClients,
+      ackSV: rec.ackSV,
+      lineage: rec.lineage,
+      merge: (stored) => {
+        if (stored) return { state: stored.state, text: stored.text, dirty: stored.dirty };
+        moved = true;
+        return { state: rec.state, text: rec.text, dirty: rec.dirty };
+      },
+    },
+  );
+  await store.deleteReplica(k);
+  return moved;
+}
+
+/** Conflict copies of one note (dropped when it becomes hidden: never
+ *  offered for export, §8.8). */
+export async function deleteConflictsOf(store: OfflineStore, scope: string, vaultID: string, noteID: string): Promise<void> {
+  for (const c of await store.listConflicts(scope, vaultID, noteID)) await store.deleteConflict(c.id);
+}
+
+// ---- the offline coordinator's side (lib/offline.svelte.ts delegates here) ------
+
+/** What the coordinator lends this lazy module. */
+export interface LossHost {
+  readonly store: OfflineStore;
+  readonly changes: ChangesFetcher;
+  /** Latest tombstone per `${vaultID}|${noteID}` (from catch-ups). */
+  readonly tombstones: Map<string, Tombstone>;
+  scopeForVault(vaultID: string): string | null;
+  keyFor(vaultID: string, noteID: string): ReplicaKey | null;
+  reloadConflicts(): Promise<void>;
+}
+
+function remember(h: LossHost, vaultID: string, t: Tombstone): void {
+  if (h.tombstones.size > 2000) h.tombstones.clear();
+  h.tombstones.set(`${vaultID}|${t.id}`, t);
+}
+
+export async function lossVerdicts(h: LossHost, vaultID: string, ids: string[]): Promise<Map<string, LossVerdict>> {
+  const out = new Map<string, LossVerdict>();
+  const ask: string[] = [];
+  for (const id of ids) {
+    const t = h.tombstones.get(`${vaultID}|${id}`);
+    if (t) out.set(id, verdictOf(t));
+    else ask.push(id);
+  }
+  if (ask.length) {
+    const res = await findTombstones(h.changes, vaultID, ask);
+    if (res instanceof Map) for (const t of res.values()) remember(h, vaultID, t);
+    for (const [id, v] of verdictsFrom(res, ask)) out.set(id, v);
+  }
+  return out;
+}
+
+async function applyLoss(h: LossHost, vaultID: string, noteID: string, v: LossVerdict): Promise<void> {
+  const k = h.keyFor(vaultID, noteID);
+  if (!k || h.store.isAttached(k)) return; // the open editor handles its own 4404 / 4410
+  if (v.kind === 'keep') return;
+  if (v.kind === 'move') {
+    await moveReplica(h.store, k, v.newID);
+    return;
+  }
+  if (v.kind === 'drop') {
+    await h.store.deleteReplica(k);
+    await deleteConflictsOf(h.store, scopeKey(k.origin, k.userID), vaultID, noteID);
+    return;
+  }
+  const r = await h.store.loadReplica(k, false);
+  if (!r) return;
+  if (r.dirty && r.text !== '') await h.store.addConflict({ scope: r.scope, vaultID, noteID, text: r.text, reason: 'deleted' });
+  await h.store.deleteReplica(k);
+}
+
+/** GET /changes `deleted` entries. Plain ids (no reason) are deletions. */
+export async function onNotesDeleted(h: LossHost, vaultID: string, entries: Array<Tombstone | string>): Promise<void> {
+  const scope = h.scopeForVault(vaultID);
+  if (!scope || !entries.length) return;
+  const byID = new Map<string, Tombstone>();
+  for (const e of entries) {
+    const t: Tombstone = typeof e === 'string' ? { id: e, seq: 0 } : e;
+    byID.set(t.id, t);
+    remember(h, vaultID, t);
+  }
+  for (const r of await h.store.listReplicas(scope, vaultID)) {
+    if (byID.has(r.noteID)) await applyLoss(h, r.vaultID, r.noteID, verdictOf(byID.get(r.noteID)));
+  }
+}
+
+/** A FULL list is authoritative: replicas of notes missing from it were
+ *  deleted, hidden or re-keyed. Dirty ones ask /changes (one lookup for
+ *  all); clean ones hold nothing unsent and just go. */
+export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary[]): Promise<void> {
+  const scope = h.scopeForVault(vaultID);
+  if (!scope) return;
+  const present = new Set(list.map((n) => n.id));
+  const absent = (await h.store.listReplicas(scope, vaultID)).filter((r) => !present.has(r.noteID));
+  if (!absent.length) return;
+  const dirty = absent.filter((r) => r.dirty && r.text !== '').map((r) => r.noteID);
+  const verdicts = dirty.length ? await lossVerdicts(h, vaultID, dirty) : new Map<string, LossVerdict>();
+  for (const r of absent) await applyLoss(h, r.vaultID, r.noteID, verdicts.get(r.noteID) ?? COPY);
+}
+
+/** Folder rules changed (`vault.updated{fields:["folders"]}`): forget the
+ *  book's cached tombstones and its list cache. */
+export async function onFoldersChanged(h: LossHost, vaultID: string): Promise<void> {
+  for (const k of [...h.tombstones.keys()]) if (k.startsWith(`${vaultID}|`)) h.tombstones.delete(k);
+  const scope = h.scopeForVault(vaultID);
+  if (scope) await h.store.putCache(scope, `notes:${vaultID}`, []);
+}
+
+/** Close 4410: drop the replica and every conflict copy of the note. */
+export async function onAccessLost(h: LossHost, vaultID: string, noteID: string): Promise<void> {
+  const k = h.keyFor(vaultID, noteID);
+  if (!k) return;
+  await h.store.deleteReplica(k);
+  await deleteConflictsOf(h.store, scopeKey(k.origin, k.userID), vaultID, noteID);
+  void h.reloadConflicts();
+}
+
+/** Every note of a book that is not open (folder change, §8.8). */
+export async function listAll(list: (offset: number) => Promise<{ notes: NoteSummary[] }>, page = 200): Promise<NoteSummary[]> {
+  const all: NoteSummary[] = [];
+  for (let i = 0; i < 500; i++) {
+    const r = await list(i * page);
+    all.push(...r.notes);
+    if (r.notes.length < page) break;
+  }
+  return all;
+}

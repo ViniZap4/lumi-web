@@ -2,9 +2,9 @@ import { fail, redirect } from '@sveltejs/kit';
 import { AdminError, adminErrorMessage } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import { addressOf, field } from '#lib/server/api.ts';
-import { startPasswordSession, startSession } from '#lib/server/auth.ts';
+import { startMfaSession, startPasswordSession, startSession } from '#lib/server/auth.ts';
 import { TOKEN_RE } from '#lib/server/guard.ts';
-import { loginThrottle } from '#lib/server/sessions.ts';
+import { loginThrottle, mfaChallenges } from '#lib/server/sessions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Tab = 'usuario' | 'token';
@@ -58,6 +58,11 @@ export const actions: Actions = {
 		try {
 			await startPasswordSession(event, username, password, addressOf(event));
 		} catch (error) {
+			// Right password, second factor enrolled: ask for the code (SPEC-ENTERPRISE §13.3). Not a failure.
+			if (error instanceof AdminError && error.details.code === 'mfa_required' && error.details.mfaToken) {
+				const mfa = mfaChallenges.create(error.details.mfaToken, username);
+				return fail(401, { ...keep, mfa, message: t.login.mfa.prompt });
+			}
 			if (error instanceof AdminError && error.kind === 'unauthorized') {
 				for (const k of keys) loginThrottle.fail(k);
 				return fail(401, { ...keep, message: BAD_LOGIN });
@@ -70,6 +75,43 @@ export const actions: Actions = {
 						: 502;
 			return fail(status, { ...keep, message: adminErrorMessage(error, {}, t) });
 		}
+		for (const k of keys) loginThrottle.succeed(k);
+		redirect(303, '/');
+	},
+
+	/** The code of the second factor after a password that answered mfa_required. */
+	mfa: async (event) => {
+		const ip = addressOf(event) ?? 'unknown';
+		const t = event.locals.t;
+		const data = await event.request.formData();
+		const id = field(data, 'mfa');
+		const code = field(data, 'code').replace(/[\s-]/g, '').toLowerCase();
+		const challenge = mfaChallenges.get(id);
+		if (!challenge) return fail(401, { tab: 'usuario' as const, username: '', message: t.login.mfa.expired });
+		const keep = { tab: 'usuario' as const, username: challenge.username, mfa: id };
+		const keys = [ip, `user:${challenge.username}`];
+		const left = wait(keys);
+		if (left > 0) return fail(429, { ...keep, message: fmt(t.login.tooMany, { s: left }) });
+		if (!/^[a-z0-9]{6,32}$/.test(code)) return fail(400, { ...keep, message: t.login.mfa.badCode });
+		const method = /^\d{6}$/.test(code) ? ('totp' as const) : ('recovery' as const);
+		try {
+			await startMfaSession(event, challenge.mfaToken, method, code, addressOf(event));
+		} catch (error) {
+			if (error instanceof AdminError && error.kind === 'unauthorized') {
+				for (const k of keys) loginThrottle.fail(k);
+				if (error.details.code === 'invalid_code') return fail(401, { ...keep, message: t.login.mfa.badCode });
+				mfaChallenges.delete(id);
+				return fail(401, { tab: 'usuario' as const, username: challenge.username, message: t.login.mfa.expired });
+			}
+			const status =
+				error instanceof AdminError && error.kind === 'rateLimited'
+					? 429
+					: error instanceof AdminError && error.kind === 'accountLocked'
+						? 423
+						: 502;
+			return fail(status, { ...keep, message: adminErrorMessage(error, {}, t) });
+		}
+		mfaChallenges.delete(id);
 		for (const k of keys) loginThrottle.succeed(k);
 		redirect(303, '/');
 	},

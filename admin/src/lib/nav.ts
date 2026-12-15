@@ -36,6 +36,17 @@ export const SECTIONS: readonly NavSection[] = [
 		]
 	},
 	{
+		// Enterprise pages (SPEC-ENTERPRISE §15.3, SPEC-KEYMAP §4.14).
+		id: 'organization',
+		items: [
+			{ href: '/organizacao', id: 'org', key: 'o', icon: 'server' },
+			{ href: '/grupos', id: 'groups', key: 'm', icon: 'users' },
+			{ href: '/acesso', id: 'access', key: 'x', icon: 'lock' },
+			{ href: '/provedores', id: 'providers', key: 'v', icon: 'link' },
+			{ href: '/politicas', id: 'policies', key: 'p', icon: 'filter' }
+		]
+	},
+	{
 		id: 'server',
 		items: [
 			{ href: '/tokens', id: 'tokens', key: 't', icon: 'key' },

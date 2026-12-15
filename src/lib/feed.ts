@@ -17,7 +17,7 @@
 // re-probe every few minutes instead of erroring or hammering.
 
 import { SSEParser } from './sse.ts';
-import type { ChangesResponse } from './types.ts';
+import type { ChangesResponse, VaultAccess } from './types.ts';
 import t from './i18n/catalog/sync.ts';
 import { fmt } from './i18n/core.svelte.ts';
 
@@ -33,7 +33,7 @@ export interface HelloVault {
 export type FeedEvent =
   | { type: 'hello'; protocol: number; server_time?: string; user_id?: string; vaults: HelloVault[] }
   | { type: 'vault.head'; vault_id: string; seq: number }
-  | { type: 'vault.access'; vault_id: string; role?: string; can_edit?: boolean }
+  | { type: 'vault.access'; vault_id: string; role?: string; can_edit?: boolean; access?: VaultAccess }
   | { type: 'vault.updated'; vault_id: string; fields: string[] }
   | { type: 'vault.revoked'; vault_id: string; reason: string }
   | { type: 'session.ended'; reason: string }
@@ -142,7 +142,7 @@ export function parseFeedEvent(event: string, data: string): FeedEvent | null {
       return str(p.vault_id) && num(p.seq) ? { type: 'vault.head', vault_id: p.vault_id, seq: p.seq } : null;
     case 'vault.access':
       return str(p.vault_id)
-        ? { type: 'vault.access', vault_id: p.vault_id, role: p.role, can_edit: p.can_edit }
+        ? { type: 'vault.access', vault_id: p.vault_id, role: p.role, can_edit: p.can_edit, ...(p.access && typeof p.access === 'object' && Array.isArray(p.access.via) ? { access: p.access } : {}) }
         : null;
     case 'vault.updated':
       return str(p.vault_id)

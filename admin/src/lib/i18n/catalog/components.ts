@@ -2,7 +2,10 @@
 
 export const messages = {
 	confirm: {
-		typeToConfirm: 'Para confirmar, digite'
+		typeToConfirm: 'Para confirmar, digite',
+		stepUpCode: 'Código do segundo fator',
+		stepUpLabel: 'Sua senha',
+		stepUpHint: 'Ações de privilégio pedem a senha de novo. Ela vai só para o servidor do lumi, uma vez.'
 	},
 	password: {
 		legend: 'Senha',

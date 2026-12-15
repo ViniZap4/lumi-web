@@ -41,7 +41,37 @@
 		<a href="?aba=usuario" aria-current={tab === 'usuario' ? 'page' : undefined} data-sveltekit-replacestate>{t.tabUser}</a>
 		<a href="?aba=token" aria-current={tab === 'token' ? 'page' : undefined} data-sveltekit-replacestate>{t.tabToken}</a>
 	</nav>
-	{#if tab === 'usuario'}
+	{#if tab === 'usuario' && form && 'mfa' in form && form.mfa}
+		<!-- Second factor (SPEC-ENTERPRISE §13.3): the password was right; the code finishes the sign-in. -->
+		<form method="POST" action="?/mfa" class="card" use:enhance={submit}>
+			<input type="hidden" name="mfa" value={form.mfa} />
+			<div class="field">
+				<label for="mfa-code">{t.mfa.code}</label>
+				<!-- svelte-ignore a11y_autofocus -->
+				<input
+					id="mfa-code"
+					name="code"
+					type="text"
+					inputmode="text"
+					autocomplete="one-time-code"
+					autocapitalize="off"
+					spellcheck="false"
+					maxlength="32"
+					required
+					autofocus
+					aria-describedby="mfa-hint{userError ? ' login-error' : ''}"
+				/>
+				<span class="hint" id="mfa-hint">{t.mfa.hint}</span>
+			</div>
+			{#if userError}
+				<p class="error" id="login-error" role="alert">{userError}</p>
+			{/if}
+			<button class="btn primary wide" type="submit" disabled={pending} aria-busy={pending}>
+				{pending ? t.checking : t.mfa.submit}
+			</button>
+			<a class="hint" href="?aba=usuario">{t.mfa.restart}</a>
+		</form>
+	{:else if tab === 'usuario'}
 		<form method="POST" action="?/usuario" class="card" use:enhance={submit}>
 			<div class="field">
 				<label for="username">{t.user}</label>

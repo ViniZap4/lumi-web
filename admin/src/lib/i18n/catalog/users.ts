@@ -48,6 +48,21 @@ export const messages = {
 		message: 'Usuário “{name}” criado.'
 	},
 	detail: {
+		mfa: {
+			open: 'Redefinir segundo fator',
+			title: 'Redefinir o segundo fator de {name}?',
+			confirm: 'Redefinir segundo fator',
+			body: 'Apaga os fatores (app autenticador, chaves de acesso, códigos de recuperação), encerra todas as sessões e avisa a pessoa no próximo login. Pede sua senha.',
+			typeLabel: 'Para confirmar, digite o nome de usuário',
+			typeError: 'O nome digitado não confere.',
+			unavailable: 'Este servidor ainda não tem segundo fator (MFA).',
+			message: 'Segundo fator de {name} redefinido; as sessões dele foram encerradas.'
+		},
+		groups: {
+			title: 'Grupos',
+			access: 'Ver o acesso desta conta',
+			empty: 'Em nenhum grupo.'
+		},
 		crumbs: 'Trilha',
 		pageTitle: '{name} · Usuários',
 		createdOn: 'conta criada em {date}',

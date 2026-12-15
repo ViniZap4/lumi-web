@@ -46,6 +46,12 @@
 	let typed = $state('');
 	let pending = $state(false);
 	let error = $state('');
+	/** The API answered 428: the same form goes again with the person's password (SPEC-ENTERPRISE §13.4). */
+	let stepUp = $state(false);
+	let password = $state('');
+	/** The step-up answered mfa_required: the person's second-factor code goes too. */
+	let needsCode = $state(false);
+	let code = $state('');
 	const matches = $derived(!requireText || confirmed(typed, requireText));
 
 	let form: HTMLFormElement | undefined = $state();
@@ -69,6 +75,10 @@
 		if (open && !dialog.open) {
 			typed = '';
 			error = '';
+			stepUp = false;
+			password = '';
+			needsCode = false;
+			code = '';
 			dialog.showModal();
 		} else if (!open && dialog.open) {
 			dialog.close();
@@ -99,6 +109,15 @@
 			},
 			failure: (message, data) => {
 				error = message;
+				if (data?.stepUp === true) {
+					stepUp = true;
+					const wantsCode = data.stepUpCode === true;
+					if (wantsCode) needsCode = true;
+					else password = '';
+					code = '';
+					const focus = wantsCode ? 'stepup_code' : 'stepup_password';
+					queueMicrotask(() => dialog?.querySelector<HTMLInputElement>(`input[name="${focus}"]`)?.focus());
+				}
 				onfailure?.(message, data);
 			}
 		})}
@@ -126,6 +145,37 @@
 					/>
 				</div>
 			{/if}
+			{#if stepUp}
+				<div class="field stepup">
+					<label for="{uid}-stepup">{i.t.components.confirm.stepUpLabel}</label>
+					<input
+						id="{uid}-stepup"
+						type="password"
+						name="stepup_password"
+						bind:value={password}
+						autocomplete="current-password"
+						required
+					/>
+					<small class="muted">{i.t.components.confirm.stepUpHint}</small>
+				</div>
+				{#if needsCode}
+					<div class="field">
+						<label for="{uid}-code">{i.t.components.confirm.stepUpCode}</label>
+						<input
+							id="{uid}-code"
+							type="text"
+							name="stepup_code"
+							bind:value={code}
+							inputmode="text"
+							autocomplete="one-time-code"
+							autocapitalize="off"
+							spellcheck="false"
+							maxlength="32"
+							required
+						/>
+					</div>
+				{/if}
+			{/if}
 			{#if error}
 				<p class="error" role="alert">{error}</p>
 			{/if}
@@ -135,7 +185,7 @@
 			<button
 				type="submit"
 				class="btn {danger ? 'danger solid' : 'primary'}"
-				disabled={!matches || !ready || pending}
+				disabled={!matches || !ready || pending || (stepUp && !password) || (needsCode && !code)}
 				aria-busy={pending}
 			>
 				{pending ? i.t.common.action.pending : confirmLabel}
@@ -156,6 +206,9 @@
 	}
 	dialog[open] {
 		animation: pop 160ms ease-out;
+	}
+	.stepup {
+		margin-top: 0.75rem;
 	}
 	@keyframes pop {
 		from {

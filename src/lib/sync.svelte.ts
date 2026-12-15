@@ -368,7 +368,7 @@ export class SyncCoordinator {
       case 'vault.access': {
         const b = this.boundBook(key, ev.vault_id);
         if (b) {
-          this.books.setCanEdit(ev.vault_id, ev.can_edit, ev.role);
+          this.books.setCanEdit(ev.vault_id, ev.can_edit, ev.role, ev.access);
           this.books.clearRevoked(ev.vault_id);
         } else if (!this.books.bookForVault(ev.vault_id)) {
           await this.books.refreshAccount(key, true);
@@ -380,6 +380,16 @@ export class SyncCoordinator {
         if (!b) return;
         // The book settings changed: the property schema is read again.
         if (ev.fields.includes('settings')) forgetPropSources(ev.vault_id);
+        // Folder rules changed (SPEC-ENTERPRISE §8.8): resync the list as
+        // for a 410; the full list drops every replica no longer visible.
+        if (ev.fields.includes('folders')) {
+          await this.offline.onFoldersChanged(ev.vault_id);
+          if (this.notes.vaultID === ev.vault_id) await this.fullReload(b, this.cu(b.id).head);
+          else {
+            filesChanged(ev.vault_id);
+            await this.dropHiddenReplicas(key, ev.vault_id);
+          }
+        }
         try {
           const v = await this.accounts.client(key).getVault(ev.vault_id);
           if (this.boundBook(key, ev.vault_id)) this.books.applyVaultUpdate(ev.vault_id, v);
@@ -404,7 +414,7 @@ export class SyncCoordinator {
         forgetPropSources(ev.vault_id);
         this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
         const acct = this.accounts.get(key);
-        if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id);
+        if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id, ev.reason);
         return;
       }
       case 'session.ended': {
@@ -464,7 +474,7 @@ export class SyncCoordinator {
         const r = await client.getChanges(b.vault_id, cursor);
         if (!this.boundBook(key, b.vault_id)) return; // rebound meanwhile
         this.notes.applyChanges(b.vault_id, r.notes ?? [], r.deleted ?? []);
-        if (r.deleted?.length) await this.offline.onNotesDeleted(b.vault_id, r.deleted.map((d) => d.id));
+        if (r.deleted?.length) await this.offline.onNotesDeleted(b.vault_id, r.deleted);
         // Book files changed (attachments): refetch the list, reload those paths.
         const paths = changedFilePaths(r);
         if (paths.length) filesChanged(b.vault_id, paths);
@@ -497,6 +507,18 @@ export class SyncCoordinator {
     const after = this.cu(b.id);
     if (after.state === 'idle' && after.head > after.cursor && after.cursor > cur.cursor) {
       await this.maybeCatchUp(b);
+    }
+  }
+
+  /** A book that is not open: list it once so replicas of notes that
+   *  are no longer visible go now, not when it is next opened (§8.8). */
+  private async dropHiddenReplicas(key: string, vaultID: string): Promise<void> {
+    try {
+      const client = this.accounts.client(key);
+      const { listAll } = await import('./note-loss.ts');
+      await this.offline.onFullList(vaultID, await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset })));
+    } catch {
+      // Offline or refused: the next full list (book open) does it.
     }
   }
 

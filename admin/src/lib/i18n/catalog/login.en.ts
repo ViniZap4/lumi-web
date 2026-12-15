@@ -31,6 +31,15 @@ export default {
 		saiu: 'You signed out of the panel.'
 	},
 	tooMany: 'Too many attempts. Try again in {s} s.',
+	mfa: {
+		prompt: 'Right password. Now the code of your second factor.',
+		code: 'Code',
+		hint: 'The 6 digits of your authenticator app, or a recovery code.',
+		submit: 'Confirm',
+		restart: 'Start again',
+		badCode: 'Wrong code.',
+		expired: 'The check expired. Sign in again with username and password.'
+	},
 	badLogin: 'Invalid username or password, or the account is not a server administrator.',
 	notAToken: 'That doesn\'t look like a lumi admin token (lpa_…, 47 characters).',
 	badToken: 'Invalid, expired or revoked token.'

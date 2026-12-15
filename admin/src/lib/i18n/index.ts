@@ -15,6 +15,11 @@ import { messages as sessions } from './catalog/sessions.ts';
 import { messages as tokens } from './catalog/tokens.ts';
 import { messages as users } from './catalog/users.ts';
 import { messages as vaults } from './catalog/vaults.ts';
+import { messages as org } from './catalog/org.ts';
+import { messages as groups } from './catalog/groups.ts';
+import { messages as access } from './catalog/access.ts';
+import { messages as providers } from './catalog/providers.ts';
+import { messages as policies } from './catalog/policies.ts';
 import type { Locale } from './locale.ts';
 
 /** Every catalog namespace, in pt-BR. */
@@ -34,6 +39,11 @@ export const pt = {
 	tokens,
 	users,
 	vaults,
+	org,
+	groups,
+	access,
+	providers,
+	policies,
 };
 
 export type Bundle = typeof pt;

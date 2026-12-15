@@ -5,6 +5,11 @@
   // re-entering an account that "Precisa entrar".
   import { onMount, untrack, tick } from 'svelte';
   import { auth, type ProbeResult } from '../lib/auth.svelte.ts';
+  import type { MfaChallenge } from '../lib/auth-second.ts';
+  import { lazyComponent } from './vault/lazy.svelte.ts';
+  // SPEC-ENTERPRISE §9.3, §13.3: lazy, off this chunk.
+  const SecondStep = lazyComponent(() => import('./login/LoginSecondStep.svelte'));
+  const SsoButtons = lazyComponent(() => import('./login/SsoButtons.svelte'));
   import { vaults } from '../lib/vaults.svelte.ts';
   import { DEFAULT_SERVER_URL } from '../lib/api.ts';
   import { isInsecure, serverLabel } from '../lib/serverurl.ts';
@@ -52,6 +57,15 @@
   // Tunable: the consent fields show only when the user types a value
   // OR the server told us they're required.
   let showConsent = $state(false);
+
+  // SPEC-ENTERPRISE §13.3: a password login that asked for a second factor.
+  let mfa = $state<MfaChallenge | null>(null);
+
+  function cancelSecondStep(): void {
+    mfa = null;
+    auth.ssoPending = null;
+    auth.lastError = null;
+  }
 
   // Invite acceptance: read ?invite=<token> off the URL on mount.
   let inviteToken = $state<string | null>(null);
@@ -190,8 +204,13 @@
           : await auth.signUp(signupBody);
       password = '';
       ondone?.(key);
-    } catch {
-      // auth.lastError is already populated; nothing to do.
+    } catch (e) {
+      // auth.lastError is already populated; a second factor shows its step.
+      if (e instanceof Error && (e as { code?: string }).code === 'mfa_required' && probe?.ok) {
+        const p = probe;
+        mfa = (await import('../lib/auth-second.ts')).mfaChallenge(e, { serverUrl: p.serverUrl, remember, publicKey: p.info?.public_key ?? null });
+        password = '';
+      }
     } finally {
       submitting = false;
     }
@@ -221,6 +240,11 @@
       </div>
     {/if}
 
+    {#if mfa || auth.ssoPending}
+      {#if SecondStep.current}
+        <SecondStep.current challenge={mfa} ondone={(k: string) => { mfa = null; password = ''; ondone?.(k); }} oncancel={cancelSecondStep} />
+      {/if}
+    {:else}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div class="ui-seg mode-tabs" role="tablist" aria-label={t.login.tabsLabel} onkeydown={onTabsKey}>
       <button
@@ -385,6 +409,10 @@
         <button class="ui-btn ghost cancel" type="button" onclick={oncancel}>{t.login.cancel}</button>
       {/if}
     </form>
+    {#if mode === 'signin' && !inviteToken && SsoButtons.current}
+      <SsoButtons.current server={serverInput} {remember} disabled={submitting} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
+    {/if}
+    {/if}
   </div>
   {#if !embedded}
     <footer class="foot">{t.login.footer}</footer>

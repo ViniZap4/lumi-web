@@ -36,3 +36,15 @@ export async function startPasswordSession(
 	const login = await new AdminClient(LUMI_ADMIN_API_URL, '', { forwardedFor: address }).login(username, password);
 	return begin(event, login.token, login.ref);
 }
+
+/** The second step of a password login with a second factor (POST /admin/v1/session/mfa). */
+export async function startMfaSession(
+	event: { cookies: Cookies; url: URL },
+	mfaToken: string,
+	method: 'totp' | 'recovery',
+	code: string,
+	address: string | undefined
+): Promise<PanelSession> {
+	const login = await new AdminClient(LUMI_ADMIN_API_URL, '', { forwardedFor: address }).loginMFA(mfaToken, method, code);
+	return begin(event, login.token, login.ref);
+}

@@ -40,6 +40,9 @@ export type ProbeResult =
 class AuthStore {
   initialising = $state(true);
   lastError = $state<string | null>(null);
+  /** An SSO return that still needs the local password or a factor
+   *  (`#sso_pending`, SPEC-ENTERPRISE §9.3 step 5): the login view asks. */
+  ssoPending = $state<{ code: string; need: 'link' | 'mfa'; serverUrl: string } | null>(null);
 
   /** User of the active book's account (null when signed out). */
   user = $derived.by<SessionUser | null>(() => {
@@ -119,7 +122,9 @@ class AuthStore {
       const sess = await accounts.anonymous(serverUrl).login(input.username, input.password);
       return await this.acceptSession(serverUrl, sess, input.remember, input.publicKey);
     } catch (e) {
-      this.lastError = describeError(e);
+      // A second factor is a step, not an error (SPEC-ENTERPRISE §13.3):
+      // the login view asks for it (lib/auth-second.ts).
+      if (!(e instanceof ApiError && e.code === 'mfa_required')) this.lastError = describeError(e);
       throw e;
     }
   }
@@ -181,6 +186,12 @@ class AuthStore {
   async signOut(key: string | null = this.accountKey): Promise<void> {
     if (!key) return;
     await accounts.signOut(key);
+  }
+
+  /** A session obtained by another flow (SSO handoff, second factor;
+   *  lib/auth-second.ts) becomes an account like a password login. */
+  adoptSession(serverUrl: string, sess: SessionResponse, remember: boolean, publicKey?: string | null): Promise<string> {
+    return this.acceptSession(serverUrl, sess, remember, publicKey);
   }
 
   private async acceptSession(

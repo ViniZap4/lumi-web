@@ -5,6 +5,10 @@
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { fmtDate } from './format.ts';
   import InvitesTab from './InvitesTab.svelte';
+  import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
+  // SPEC-ENTERPRISE §6.1: lazy, off the settings chunk.
+  const GroupGrants = lazyComponent(() => import('./GroupGrants.svelte'));
+  import { vaults } from '../../lib/vaults.svelte.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
@@ -77,6 +81,10 @@
   {/if}
 
   {#if !s.canManageMembers}<p class="hint">{tb.members.noManage}</p>{/if}
+
+  {#if vaults.selectedID && GroupGrants.current}
+    {#key vaults.selectedID}<GroupGrants.current vaultID={vaults.selectedID} canManage={s.canManageMembers} roles={vaultMembers.roles} />{/key}
+  {/if}
 
   <h3>{tb.members.inviteTitle}</h3>
   <InvitesTab {s} embedded />

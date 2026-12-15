@@ -3,7 +3,10 @@ import type { messages } from './components.ts';
 
 export default {
 	confirm: {
-		typeToConfirm: 'To confirm, type'
+		typeToConfirm: 'To confirm, type',
+		stepUpCode: 'Second-factor code',
+		stepUpLabel: 'Your password',
+		stepUpHint: 'Privilege actions ask for your password again. It goes only to the lumi server, once.'
 	},
 	password: {
 		legend: 'Password',

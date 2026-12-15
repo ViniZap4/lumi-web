@@ -88,3 +88,42 @@ describe('account_locked (423)', () => {
     expect(target.textContent).not.toContain('Conta bloqueada');
   });
 });
+
+describe('SSO buttons and the MFA step (SPEC-ENTERPRISE §9.3, §13.3)', () => {
+  it('a server without SSO (404) shows no provider button', async () => {
+    cmp = mount(LoginView, { target, props: { presetServer: S } });
+    await new Promise((r) => setTimeout(r, 800));
+    await settle();
+    expect(target.querySelector('[data-testid="sso-providers"]')).toBeNull();
+  });
+
+  it('listed providers show one button each', async () => {
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === `${S}/api/auth/sso/providers` ? json(200, [{ id: 'p1', slug: 'entra', display_name: 'Microsoft', kind: 'oidc' }]) : json(404, { error: 'not_found' }),
+    );
+    cmp = mount(LoginView, { target, props: { presetServer: S } });
+    for (let i = 0; i < 40 && !target.querySelector('[data-testid="sso-providers"]'); i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      await settle();
+    }
+    const btns = [...target.querySelectorAll('[data-testid="sso-providers"] button')].map((b) => b.textContent?.trim());
+    expect(btns).toEqual(['Entrar com Microsoft']);
+  });
+
+  it('mfa_required swaps the form for a code step', async () => {
+    loginReply = () => json(401, { error: 'mfa_required', mfa_token: 'lmf_1', methods: ['totp'] });
+    cmp = mount(LoginView, { target, props: { presetServer: S } });
+    await settle();
+    fill('lumi-username', 'ana');
+    fill('lumi-password', 'pw');
+    target.querySelector<HTMLFormElement>('form.login-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 40 && !target.querySelector('#lumi-2-code'); i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      await settle();
+    }
+    expect(target.querySelector('[data-testid="login-second-step"]')).not.toBeNull();
+    expect(target.querySelector('#lumi-2-code')).not.toBeNull();
+    expect(target.querySelector('form.login-form')).toBeNull();
+    expect(target.textContent).not.toContain('Usar um código de recuperação'); // totp only
+  });
+});

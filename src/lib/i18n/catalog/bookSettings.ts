@@ -57,6 +57,17 @@ export const messages = {
     publishConsent: 'Confirme que entende que as notas ficarão públicas.',
     roleName: 'O nome do papel é obrigatório.',
   },
+  groups: {
+    title: 'Grupos',
+    hint: 'Quem está num grupo (ou num subgrupo dele) recebe o papel do grupo neste livro.',
+    org: 'Toda a organização',
+    otherGroup: 'Outro grupo',
+    noInherit: 'sem subgrupos',
+    add: 'Dar acesso',
+    pick: 'Grupo',
+    removeAsk: 'Tirar o acesso de {name}?',
+    error: 'Não foi possível mudar o acesso do grupo.',
+  },
   members: {
     none: 'Nenhum membro ainda.',
     removeAsk: 'Remover {name} do livro?',

@@ -49,6 +49,21 @@ export default {
 		message: 'User "{name}" created.'
 	},
 	detail: {
+		mfa: {
+			open: 'Reset second factor',
+			title: 'Reset the second factor of {name}?',
+			confirm: 'Reset second factor',
+			body: 'Deletes their factors (authenticator app, passkeys, recovery codes), ends every session and tells them at the next sign-in. Asks for your password.',
+			typeLabel: 'To confirm, type the username',
+			typeError: 'The name you typed does not match.',
+			unavailable: 'This server has no second factor (MFA) yet.',
+			message: 'Second factor of {name} reset; their sessions were ended.'
+		},
+		groups: {
+			title: 'Groups',
+			access: 'See this account\'s access',
+			empty: 'In no groups.'
+		},
 		crumbs: 'Breadcrumb',
 		pageTitle: '{name} · Users',
 		createdOn: 'account created on {date}',

@@ -91,9 +91,92 @@ export async function act(
 		if (error.kind === 'unauthorized') signOut(event, session);
 		const custom = await onError?.(error);
 		if (custom) return custom;
-		const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
-		return fail(status, { ok: false, message: adminErrorMessage(error, overrides, event.locals.t) });
+		// `act` never reads a step-up password, so a 428 here is a plain message: no dialog may ask and loop.
+		if (error.kind === 'stepUp') {
+			return fail(428, { ok: false, message: adminErrorMessage(error, overrides, event.locals.t) });
+		}
+		return failureOf(event, error, overrides);
 	}
+}
+
+function failureOf(
+	event: Context,
+	error: AdminError,
+	overrides: Partial<Record<AdminErrorKind, string>> = {}
+): ActionFailure<Failure> {
+	const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 502;
+	const message = adminErrorMessage(error, overrides, event.locals.t);
+	// 428: the page reopens its confirm with a password field and sends the same form again (SPEC-ENTERPRISE §13.4).
+	if (error.kind === 'stepUp') return fail(428, { ok: false, message, stepUp: true });
+	if (error.kind === 'sessionRequired') return fail(403, { ok: false, message, sessionRequired: true });
+	return fail(status, { ok: false, message });
+}
+
+/** The form fields that carry the step-up password and second-factor code; never echoed back, never logged. */
+export const STEP_UP_FIELD = 'stepup_password';
+export const STEP_UP_CODE_FIELD = 'stepup_code';
+/** 401 codes of POST /step-up that refuse the person's proof, not the panel's credential. */
+const STEP_UP_REFUSALS = new Set(['invalid_credentials', 'mfa_required', 'invalid_code']);
+
+/**
+ * A privilege change (SPEC-ENTERPRISE §15.2). Without a password it runs like `act`; a 428 step_up_required asks the
+ * page for the password (`stepUp: true`). With one (the same form sent again), the BFF first calls POST /step-up
+ * {password, method?, code?}, which marks the session for 5 minutes, then sends the change again. A refused step-up
+ * never signs the panel out (it is the person's password, not the credential); 401 mfa_required asks for the code
+ * too (`stepUpCode: true`).
+ */
+export async function privileged(
+	event: Context,
+	data: FormData,
+	success: string,
+	run: (api: AdminClient) => Promise<unknown>,
+	overrides: Partial<Record<AdminErrorKind, string>> = {},
+	onError?: (error: AdminError) => Promise<ActionFailure<Failure> | undefined> | ActionFailure<Failure> | undefined
+): Promise<ActResult> {
+	const session = requireSession(event);
+	const password = field(data, STEP_UP_FIELD);
+	const code = field(data, STEP_UP_CODE_FIELD).replace(/[\s-]/g, '');
+	const api = clientFor(session.token, addressOf(event));
+	const m = event.locals.t.errors;
+	if (password) {
+		if (password.length > 1024 || code.length > 32) return fail(400, { ok: false, message: m.stepUpFailed, stepUp: true });
+		try {
+			const factor = code ? { method: /^\d{6}$/.test(code) ? ('totp' as const) : ('recovery' as const), code } : undefined;
+			await api.stepUp(password, factor);
+		} catch (error) {
+			if (!(error instanceof AdminError)) throw error;
+			// The credential itself died (revoked, expired, or ended after too many wrong step-ups): sign out as usual.
+			if (error.kind === 'unauthorized' && !STEP_UP_REFUSALS.has(error.details.code ?? '')) signOut(event, session);
+			return stepUpFailure(event, error);
+		}
+	}
+	try {
+		await run(api);
+		return { ok: true, message: success };
+	} catch (error) {
+		if (!(error instanceof AdminError)) throw error;
+		if (error.kind === 'unauthorized') signOut(event, session);
+		const custom = await onError?.(error);
+		if (custom) return custom;
+		return failureOf(event, error, overrides);
+	}
+}
+
+/** Why a step-up was refused, as a failure that keeps the password field open. */
+function stepUpFailure(event: Context, error: AdminError): ActionFailure<Failure> {
+	const m = event.locals.t.errors;
+	const code = error.details.code;
+	if (error.kind === 'rateLimited') return fail(429, { ok: false, message: adminErrorMessage(error, {}, event.locals.t), stepUp: true });
+	if (code === 'mfa_required') return fail(401, { ok: false, message: m.stepUpNeedsCode, stepUp: true, stepUpCode: true });
+	if (code === 'invalid_code') return fail(401, { ok: false, message: m.stepUpBadCode, stepUp: true, stepUpCode: true });
+	if (error.kind === 'conflict') return fail(403, { ok: false, message: m.sessionRequired, sessionRequired: true });
+	if (error.kind === 'notFound') return fail(428, { ok: false, message: m.stepUpUnavailable, stepUp: true });
+	return fail(401, { ok: false, message: m.stepUpFailed, stepUp: true });
+}
+
+/** Whether this panel session is a person (lps_) rather than an lpa_ token: some routes need one (§15.1). */
+export function isPerson(event: Pick<Context, 'locals'>): boolean {
+	return event.locals.session?.meta.kind === 'session';
 }
 
 export function invalid(message: string, extra: Record<string, unknown> = {}): ActionFailure<Failure> {

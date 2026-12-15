@@ -258,7 +258,12 @@ describe('offline data follows the account (LGPD wipes)', () => {
     await flush();
     list = [note('n1'), note('n2')];
     sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
-    await flush();
+    // The resync loads folder-rules.ts lazily: wait for its end, not one tick.
+    await vi.waitFor(() => {
+      expect(noteAccess.isLost('va', 'n2')).toBe(true);
+      expect(forgetRecents).toHaveBeenCalledWith(`${A}#ana`, 'va', ['n1']);
+      expect(noteAccess.resyncing).toBeNull();
+    });
     expect(off.onFoldersChanged).toHaveBeenCalledWith('va');
     expect(noteAccess.isLost('va', 'n2')).toBe(true);
     expect(noteAccess.isLost('va', 'n1')).toBe(false);
@@ -292,7 +297,10 @@ describe('offline data follows the account (LGPD wipes)', () => {
     let announced: boolean | null = null;
     noteAccess.openGone = { vault: 'va', id: 'n2', announce: (lost) => (announced = lost) };
     sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
-    await flush();
+    await vi.waitFor(() => {
+      expect(announced).not.toBeNull();
+      expect(noteAccess.isLost('va', 'n3')).toBe(true);
+    });
     expect(noteAccess.isLost('va', 'n2')).toBe(false);
     expect(noteAccess.isLost('va', 'n3')).toBe(true);
     expect(announced).toBe(false);

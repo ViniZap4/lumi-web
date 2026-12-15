@@ -166,7 +166,8 @@ describe('reconcile on hello + catch-up', () => {
     });
     sa.last.send('hello', { protocol: 1, vaults: [{ vault_id: 'va', seq: 5 }, { vault_id: 'fed', seq: 1 }] });
     sb.last.send('hello', HELLO_B);
-    await flush();
+    // Paging is several async hops; under CI load one tick is not enough.
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 5, head: 5, state: 'idle' }));
     expect(calls).toEqual([0, 2]);
     expect(notesState.list.map((n) => n.id).sort()).toEqual(['n2', 'n3']);
     expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 5, head: 5, state: 'idle' });
@@ -175,7 +176,7 @@ describe('reconcile on hello + catch-up', () => {
     calls = [];
     sa.changes.set('va', (after) => { calls.push(after); return json(200, { notes: [note('n4', 6)], deleted: [], head: 6, more: false }); });
     sa.last.send('vault.head', { vault_id: 'va', seq: 6 });
-    await flush();
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 6, state: 'idle' }));
     expect(calls).toEqual([5]);
     expect(notesState.list.some((n) => n.id === 'n4')).toBe(true);
   });

@@ -11,6 +11,7 @@
 import { ApiError, type SessionResponse, type SsoProvider } from './types.ts';
 import { accounts } from './accounts.svelte.ts';
 import { auth } from './auth.svelte.ts';
+import { uiState } from './uistate.svelte.ts';
 import { CLIENT_KIND } from './api.ts';
 import { errorMessage } from './error-message.ts';
 import ts from './i18n/catalog/sso.ts';
@@ -34,6 +35,7 @@ export function mfaChallenge(e: unknown, input: { serverUrl: string; remember: b
 
 const ALIAS: Record<string, keyof typeof ts.code> = {
   invalid_code: 'mfa_invalid_code',
+  invalid_mfa_token: 'mfa_token_invalid',
   tenant_not_allowed: 'sso_not_provisioned',
   hd_mismatch: 'sso_not_provisioned',
   org_not_allowed: 'sso_not_provisioned',
@@ -63,7 +65,11 @@ function deviceLabel(): string {
 async function adopt(p: { serverUrl: string; remember: boolean; publicKey: string | null }, run: () => Promise<SessionResponse>): Promise<string> {
   auth.lastError = null;
   try {
-    return await auth.adoptSession(p.serverUrl, await run(), p.remember, p.publicKey);
+    const sess = await run();
+    const key = await auth.adoptSession(p.serverUrl, sess, p.remember, p.publicKey);
+    // Enrolment-only session (§13.3): straight to Conta → Segundo fator.
+    if (sess.restricted) uiState.openSettings('accounts');
+    return key;
   } catch (e) {
     auth.lastError = describe(e);
     throw e;
@@ -113,18 +119,24 @@ export function confirmSsoPending(
 ): Promise<string> {
   const code = digits(input.code ?? '');
   const method = input.method ?? 'totp';
-  return adopt(p, () =>
-    need === 'mfa'
-      ? post(p.serverUrl, '/api/auth/mfa/verify', { mfa_token: pending, method, code, client: CLIENT_KIND })
-      : post(p.serverUrl, '/api/auth/sso/link/confirm', {
-          pending,
-          ticket: pending,
-          username: (input.username ?? '').trim(),
-          password: input.password ?? '',
-          ...(p.verifier ? { verifier: p.verifier } : {}),
-          ...(code ? { mfa: { method, code } } : {}),
-          label: deviceLabel(),
-          client: CLIENT_KIND,
-        }),
-  );
+  return adopt(p, async () => {
+    if (need === 'mfa') {
+      // POST /api/auth/sso/mfa → {sso: handoff}, redeemed exactly like a
+      // `#sso=` code, with this tab's PKCE verifier.
+      if (!p.verifier) throw new ApiError(400, { error: 'sso_handoff_lost' });
+      const r = (await post(p.serverUrl, '/api/auth/sso/mfa', { mfa_token: pending, method, code })) as unknown as { sso?: unknown };
+      if (typeof r?.sso !== 'string' || !r.sso) throw new ApiError(502, { error: 'sso_token_invalid' });
+      return post(p.serverUrl, '/api/auth/device-links/redeem', { code: r.sso, verifier: p.verifier, client: CLIENT_KIND, label: deviceLabel() });
+    }
+    return post(p.serverUrl, '/api/auth/sso/link/confirm', {
+      pending,
+      ticket: pending,
+      username: (input.username ?? '').trim(),
+      password: input.password ?? '',
+      ...(p.verifier ? { verifier: p.verifier } : {}),
+      ...(code ? { mfa: { method, code } } : {}),
+      label: deviceLabel(),
+      client: CLIENT_KIND,
+        });
+  });
 }

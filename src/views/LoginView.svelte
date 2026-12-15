@@ -203,6 +203,7 @@
           ? await auth.signIn({ serverUrl, username: username.trim(), password, remember, publicKey })
           : await auth.signUp(signupBody);
       password = '';
+      if (mode === 'signin') void import('../lib/mfa/api.ts').then((m) => m.openIfRestricted(key));
       ondone?.(key);
     } catch (e) {
       // auth.lastError is already populated; a second factor shows its step.

@@ -21,7 +21,7 @@
   }
   const { challenge, ondone, oncancel }: Props = $props();
   const kind = $derived<'mfa' | 'sso-link' | 'sso-mfa'>(challenge ? 'mfa' : auth.ssoPending?.need === 'mfa' ? 'sso-mfa' : 'sso-link');
-  const methods = $derived(challenge ? challenge.methods : ['totp', 'recovery']);
+  const methods = $derived(challenge ? challenge.methods : auth.ssoPending?.methods ?? ['totp', 'recovery']);
   const error = $derived(auth.lastError);
   let busy = $state(false);
 
@@ -32,7 +32,8 @@
       ondone(key);
     } catch (e) {
       // A dead or used token cannot be retried: back to the start.
-      if (e instanceof ApiError && e.code === 'mfa_token_invalid') oncancel();
+      // (The SSO factor step ends itself and keeps its message.)
+      if (e instanceof ApiError && (e.code === 'mfa_token_invalid' || e.code === 'invalid_mfa_token')) oncancel();
     } finally {
       busy = false;
     }

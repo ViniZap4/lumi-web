@@ -8,7 +8,9 @@
 //    &return_to=<this origin>/.
 // 2. The server answers back to return_to with the result in the
 //    FRAGMENT (never the query, never sent to a server): `#sso=<code>`,
-//    `#sso_error=<code>` or `#sso_pending=<code>[&need=link|mfa]`.
+//    `#sso_error=<code>`, `#sso_pending=<code>[&need=link|mfa]` or, for an
+//    account with a lumi factor, `#sso_mfa=<mfa_token>&sso_methods=totp,…`
+//    (the code goes to POST /api/auth/sso/mfa, which answers a handoff).
 // 3. The app clears the fragment at once, then redeems the code with v
 //    (POST /api/auth/device-links/redeem). The verifier never leaves the
 //    app before that call; the code alone is useless (T12, T13).
@@ -29,6 +31,7 @@ export type SsoFragment =
   | { kind: 'code'; code: string }
   | { kind: 'error'; code: string }
   | { kind: 'pending'; code: string; need: 'link' | 'mfa' }
+  | { kind: 'mfa'; code: string; methods: string[] }
   | { kind: 'linked' };
 
 function b64url(bytes: Uint8Array): string {
@@ -71,11 +74,16 @@ export async function startSso(
 /** The SSO result in a URL fragment, or null when there is none. */
 export function parseSsoFragment(hash: string): SsoFragment | null {
   const h = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (!/^sso(_error|_pending|_linked)?=/.test(h)) return null;
+  if (!/^sso(_error|_pending|_linked|_mfa)?=/.test(h)) return null;
   const q = new URLSearchParams(h);
   const clean = (v: string | null) => (v && /^[A-Za-z0-9._~-]{1,512}$/.test(v) ? v : null);
   const code = clean(q.get('sso'));
   if (code) return { kind: 'code', code };
+  const mfa = clean(q.get('sso_mfa'));
+  if (mfa) {
+    const methods = (q.get('sso_methods') ?? '').split(',').filter((m) => m === 'totp' || m === 'recovery');
+    return { kind: 'mfa', code: mfa, methods: methods.length ? methods : ['totp', 'recovery'] };
+  }
   const err = clean(q.get('sso_error'));
   const pend = clean(q.get('sso_pending'));
   // `#sso_error=link_confirm_required&sso_pending=<t>` (or mfa_required):

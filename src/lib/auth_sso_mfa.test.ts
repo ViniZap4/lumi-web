@@ -156,3 +156,53 @@ describe('MFA at password login', () => {
     expect(key).toBe(`${S}#ana`);
   });
 });
+
+describe('SSO with a lumi factor (#sso_mfa)', () => {
+  it('parses the token and methods; junk methods drop out', () => {
+    expect(parseSsoFragment('#sso_mfa=lmf_abc&sso_methods=totp,recovery')).toEqual({ kind: 'mfa', code: 'lmf_abc', methods: ['totp', 'recovery'] });
+    expect(parseSsoFragment('#sso_mfa=lmf_abc&sso_methods=recovery,webauthn')).toEqual({ kind: 'mfa', code: 'lmf_abc', methods: ['recovery'] });
+  });
+
+  it('clears the fragment, asks the code, retries a wrong one, then redeems the handoff with the verifier', async () => {
+    await startSso({ serverUrl: S, provider: 'p-1', remember: false, publicKey: null }, { navigate: () => {} });
+    const verifier = JSON.parse(sessionStorage.getItem('lumi.sso.pending')!).verifier;
+    history.replaceState(null, '', '/#sso_mfa=lmf_tok&sso_methods=totp,recovery');
+    expect(await handleSsoReturn(location.hash)).toBe(true);
+    expect(location.hash).toBe('');
+    expect(auth.ssoPending).toEqual({ code: 'lmf_tok', need: 'mfa', serverUrl: S, methods: ['totp', 'recovery'] });
+
+    const { finishSsoPending } = await import('./sso-return.ts');
+    routes[`POST ${S}/api/auth/sso/mfa`] = () => json(401, { error: 'invalid_code' });
+    await expect(finishSsoPending({ method: 'totp', code: '000 000' })).rejects.toThrow();
+    expect(auth.lastError).toBe('Código inválido. Confira o app autenticador e tente de novo.');
+    expect(auth.ssoPending).not.toBeNull(); // retry allowed
+    expect(sessionStorage.getItem('lumi.sso.pending')).not.toBeNull();
+
+    routes[`POST ${S}/api/auth/sso/mfa`] = () => json(200, { sso: 'hand-off-2' });
+    routes[`POST ${S}/api/auth/device-links/redeem`] = () => session('tk-sso-mfa');
+    await finishSsoPending({ method: 'recovery', code: 'abcde-fghij' });
+    expect(bodies.filter((b) => b.url.endsWith('/api/auth/sso/mfa')).at(-1)!.body).toEqual({ mfa_token: 'lmf_tok', method: 'recovery', code: 'abcde-fghij' });
+    expect(bodies.find((b) => b.url.endsWith('/device-links/redeem'))!.body).toMatchObject({ code: 'hand-off-2', verifier, client: 'web' });
+    expect(accounts.list.map((a) => a.key)).toEqual([`${S}#ana`]);
+    expect(auth.ssoPending).toBeNull();
+    expect(sessionStorage.getItem('lumi.sso.pending')).toBeNull();
+  });
+
+  for (const [status, code, msg] of [
+    [401, 'invalid_mfa_token', 'A confirmação expirou. Entre de novo.'],
+    [429, 'rate_limited', null],
+  ] as const) {
+    it(`${code} → back to the login screen with a message, no redeem`, async () => {
+      await startSso({ serverUrl: S, provider: 'p-1', remember: false, publicKey: null }, { navigate: () => {} });
+      await handleSsoReturn('#sso_mfa=lmf_tok&sso_methods=totp');
+      routes[`POST ${S}/api/auth/sso/mfa`] = () => json(status, { error: code });
+      const { finishSsoPending } = await import('./sso-return.ts');
+      await expect(finishSsoPending({ method: 'totp', code: '123456' })).rejects.toThrow('sso_mfa_ended');
+      expect(auth.ssoPending).toBeNull();
+      expect(auth.lastError).toBeTruthy();
+      if (msg) expect(auth.lastError).toBe(msg);
+      expect(sessionStorage.getItem('lumi.sso.pending')).toBeNull();
+      expect(bodies.some((b) => b.url.endsWith('/redeem'))).toBe(false);
+    });
+  }
+});

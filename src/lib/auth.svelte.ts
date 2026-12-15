@@ -42,7 +42,7 @@ class AuthStore {
   lastError = $state<string | null>(null);
   /** An SSO return that still needs the local password or a factor
    *  (`#sso_pending`, SPEC-ENTERPRISE §9.3 step 5): the login view asks. */
-  ssoPending = $state<{ code: string; need: 'link' | 'mfa'; serverUrl: string } | null>(null);
+  ssoPending = $state<{ code: string; need: 'link' | 'mfa'; serverUrl: string; methods?: string[] } | null>(null);
 
   /** User of the active book's account (null when signed out). */
   user = $derived.by<SessionUser | null>(() => {

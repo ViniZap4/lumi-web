@@ -6,6 +6,10 @@
   import { serverLabel } from '../../lib/serverurl.ts';
   import type { ShowRow } from './form.ts';
   import t from '../../lib/i18n/catalog/settings.ts';
+  import { lazyComponent } from '../vault/lazy.svelte.ts';
+  // Segundo fator (SPEC-ENTERPRISE §13): its own chunk, hidden per
+  // account when the server answers 404 on the MFA routes.
+  const MfaSection = lazyComponent(() => import('./mfa/MfaSection.svelte'));
 
   const { show }: { show: ShowRow } = $props();
   const close = () => uiState.closeSettings();
@@ -37,5 +41,6 @@
         <button class="ui-btn sm" type="button" onclick={() => { close(); books.openPicker(); }}>{t.account.books.openBooks}</button>
       </span>
     </div>
+    {#if MfaSection.current}<MfaSection.current />{/if}
   {/if}
 </section>

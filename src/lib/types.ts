@@ -14,6 +14,8 @@ export interface SessionResponse {
   token: string;
   expires_at: string;
   user: SessionUser;
+  /** "mfa_enrolment": an enrolment-only session (SPEC-ENTERPRISE §13.3). */
+  restricted?: string;
 }
 
 // Provenance stamp on a vault created via "share a copy" (v3 Phase O).

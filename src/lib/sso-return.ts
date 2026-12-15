@@ -1,9 +1,10 @@
 // The browser came back from an identity provider (SPEC-ENTERPRISE §9.3):
-// the URL fragment holds `#sso=<code>`, `#sso_error=<code>` or a pending
+// the URL fragment holds `#sso=<code>`, `#sso_error=<code>`, `#sso_mfa=<t>` or a pending
 // link/factor step. Lazy: App imports this only when the fragment starts
 // with `#sso`. The fragment is cleared before anything else runs.
 
 import { auth } from './auth.svelte.ts';
+import { ApiError } from './types.ts';
 import { confirmSsoPending, describe, redeemSso } from './auth-second.ts';
 import { accounts } from './accounts.svelte.ts';
 import { uiState } from './uistate.svelte.ts';
@@ -36,6 +37,18 @@ export async function handleSsoReturn(hash: string, deps: { storage?: Storage } 
       if (accounts.list.length > 0) uiState.openAddServer();
       return true;
     }
+    case 'mfa': {
+      // An account with a lumi factor: the login view asks for the code;
+      // POST /api/auth/sso/mfa answers a handoff redeemed with the verifier.
+      const p = peekPending(storage);
+      if (!p) {
+        fail('sso_handoff_lost');
+        return true;
+      }
+      auth.ssoPending = { code: f.code, need: 'mfa', serverUrl: p.serverUrl, methods: f.methods };
+      if (accounts.list.length > 0) uiState.openAddServer();
+      return true;
+    }
     case 'code': {
       const p = takePending(storage);
       if (!p) {
@@ -62,7 +75,19 @@ export async function finishSsoPending(input: { username?: string; password?: st
     auth.lastError = describe('sso_handoff_lost');
     throw new Error('sso_handoff_lost');
   }
-  const key = await confirmSsoPending({ serverUrl: p.serverUrl, remember: p.remember, publicKey: p.publicKey, verifier: p.verifier }, pend.code, pend.need, input);
+  let key: string;
+  try {
+    key = await confirmSsoPending({ serverUrl: p.serverUrl, remember: p.remember, publicKey: p.publicKey, verifier: p.verifier }, pend.code, pend.need, input);
+  } catch (e) {
+    // A wrong code may be retried; a dead, used or rate-limited token
+    // cannot: back to the login screen with the message (auth.lastError).
+    if (pend.need === 'mfa' && !(e instanceof ApiError && e.code === 'invalid_code')) {
+      takePending(storage);
+      auth.ssoPending = null;
+      throw new Error('sso_mfa_ended');
+    }
+    throw e;
+  }
   takePending(storage);
   auth.ssoPending = null;
   return key;

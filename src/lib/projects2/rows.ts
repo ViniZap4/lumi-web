@@ -23,7 +23,7 @@ export interface Group {
 const stem = (p: string): string => (p.split('/').pop() ?? p).replace(/\.md$/, '');
 
 /** Rows grouped for the Lista (`s g` cycles `by`); empty groups are dropped. */
-export function groupRows(rows: readonly Row[], by: GroupBy, reg: IssueRegistry, projects: ReadonlyMap<string, ProjectNote>, labels: { none: string; other: string; noProject: string; noCycle: string }): Group[] {
+export function groupRows(rows: readonly Row[], by: GroupBy, reg: IssueRegistry, projects: ReadonlyMap<string, ProjectNote>, labels: { none: string; other: string; noProject: string; noCycle: string; noParent?: string }): Group[] {
   if (by === 'none') return [{ id: '*', label: '', rows: [...rows] }];
   const out = new Map<string, Group>();
   const put = (id: string, label: string, r: Row, status?: string): void => {
@@ -51,6 +51,9 @@ export function groupRows(rows: readonly Row[], by: GroupBy, reg: IssueRegistry,
       if (!r.projects.length) put('~none', labels.noProject, r);
       for (const p of r.projects) put(p, projects.get(p)?.title ?? stem(p), r);
     }
+  } else if (by === 'parent') {
+    const title = new Map(rows.map((r) => [r.path, r.key ? `${r.key} ${r.title}` : r.title]));
+    for (const r of rows) put(r.parent ?? '~none', r.parent ? (title.get(r.parent) ?? stem(r.parent)) : (labels.noParent ?? labels.none), r);
   } else {
     for (const r of rows) put(r.cycle ?? '~none', r.cycle ? stem(r.cycle) : labels.noCycle, r);
   }

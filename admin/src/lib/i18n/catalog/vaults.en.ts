@@ -140,6 +140,33 @@ export default {
 			actions: 'Actions',
 			revoke: 'Revoke'
 		},
+		folders: {
+			title: 'Restricted folders',
+			hint: 'Read-only. Shows the prefix, who may enter and how many notes it holds; never the note paths.',
+			prefix: 'Folder',
+			subjects: 'Who may enter',
+			notes: 'Notes',
+			emptyTitle: 'No restricted folders',
+			emptyDesc: 'Every folder of this book follows the book access.',
+			unavailable: 'This server does not report restricted folders yet.',
+			personal: 'Personal book: restricted folders are not shown to admins.',
+			error: 'Could not read the restricted folders right now.',
+			ownerOnly: 'Owner only',
+			org: 'Organization',
+			kinds: {
+				user: 'Person',
+				group: 'Group',
+				org: 'Organization'
+			},
+			levels: {
+				read: 'read',
+				write: 'write'
+			},
+			noteCount: {
+				one: '{n} note',
+				other: '{n} notes'
+			}
+		},
 		activity: {
 			title: 'Activity',
 			openIn: 'Audit log of this book',

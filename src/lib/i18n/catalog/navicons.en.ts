@@ -45,5 +45,8 @@ export default {
     'attachment.other': 'Attachment',
     'link.external': 'External link',
     'link.note': 'Note link',
+    'link.commit': 'Commit',
+    'link.pr': 'Pull request',
+    'link.repo': 'Repository',
   },
 } satisfies Catalog<typeof messages>;

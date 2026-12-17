@@ -12,6 +12,7 @@ import {
 	type Group,
 	type GroupMember,
 	type GroupNode,
+	type FolderRule,
 	type MatrixRow,
 	type Org,
 	type OrgMember,
@@ -19,6 +20,7 @@ import {
 	type GroupRole,
 	type UserGroup,
 	BOOK_KINDS,
+	decodeFolderRules,
 	decodeGrant,
 	decodeGroup,
 	decodeGroupMember,
@@ -1139,6 +1141,14 @@ export class AdminClient {
 
 	async grants(vault: string): Promise<Grant[]> {
 		return this.#json('GET', `/vaults/${pathId(vault)}/grants`, undefined, (r) => items(r, decodeGrant));
+	}
+
+	/**
+	 * A book's restricted folders (SPEC-ENTERPRISE §8.9): prefixes, subjects and counts, read-only. Null when the
+	 * server predates the route or the book is personal (both answer 404): the page shows a note, not an error.
+	 */
+	async folderRules(vault: string): Promise<FolderRule[] | null> {
+		return this.optional(`/vaults/${pathId(vault)}/folders`, decodeFolderRules);
 	}
 
 	async putGrant(

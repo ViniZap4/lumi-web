@@ -5,6 +5,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FolderRules from '#lib/components/FolderRules.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
@@ -24,6 +25,10 @@
 	let inviteOpen = $state(false);
 	let fed = $state<AdminFederation | null>(null);
 	let fedOpen = $state(false);
+
+	// Names the page already loaded, for the folder subjects; anything else shows as a short id.
+	const userNames = $derived(new Map(data.members.map((m) => [m.user.id, m.user.username])));
+	const groupNames = $derived(new Map((data.enterprise?.groups ?? []).map((g) => [g.id, g.name])));
 
 	const activeInvites = $derived((data.invites ?? []).filter((i) => i.state === 'active'));
 	const otherInvites = $derived((data.invites ?? []).filter((i) => i.state !== 'active').slice(0, 10));
@@ -64,6 +69,8 @@
 	<BookAccess vault={v} grants={data.enterprise.grants} groups={data.enterprise.groups}
 		roles={data.roles.map((r) => ({ id: r.id, name: r.name }))} person={data.enterprise.person} />
 {/if}
+
+<FolderRules folders={data.folders} users={userNames} groups={groupNames} />
 
 <div class="grid-2">
 	<div>

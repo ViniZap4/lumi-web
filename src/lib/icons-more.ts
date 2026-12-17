@@ -44,5 +44,9 @@ export const ICONS_MORE: Partial<Record<IconId, IconDef>> = {
   'folder.journal': { path: 'M4 2.5h8.5v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z M5.5 2.5v11 M7.5 5.5h3' },
   // SPEC-ENTERPRISE §8: a restricted folder: a folder with a padlock.
   'folder.lock': { path: 'M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0 1 14 6v1 M8 13H3.5A1.5 1.5 0 0 1 2 11.5v-7 M9.5 10h4.5v4H9.5z M10.5 10V8.8a1.25 1.25 0 0 1 2.5 0V10' },
+  // Issue links (SPEC-CORES-TIPOS, LUMI-345): no tone, the link colour.
+  'link.commit': { path: 'M1.5 8h4 M10.5 8h4 M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z' },
+  'link.pr': { path: 'M4.5 5v6 M4.5 3a1.5 1.5 0 1 1 0 .01 M4.5 11.5a1.5 1.5 0 1 1 0 .01 M11.5 11.5a1.5 1.5 0 1 1 0 .01 M11.5 10V6.5a2 2 0 0 0-2-2H7 M8.5 3 7 4.5 8.5 6' },
+  'link.repo': { path: 'M3 2.5h7.5a1 1 0 0 1 1 1v9H4a1 1 0 0 1-1-1z M3 11.5a1 1 0 0 1 1-1h7.5 M5.5 2.5v6' },
   'link.note': { path: 'M6.5 9.5l3-3 M7 5l1-1a2.8 2.8 0 0 1 4 4l-1 1 M9 11l-1 1a2.8 2.8 0 0 1-4-4l1-1' },
 };

@@ -139,6 +139,33 @@ export const messages = {
 			actions: 'Ações',
 			revoke: 'Revogar'
 		},
+		folders: {
+			title: 'Pastas restritas',
+			hint: 'Somente leitura. Mostra o prefixo, quem entra e quantas notas há; nunca os caminhos das notas.',
+			prefix: 'Pasta',
+			subjects: 'Quem entra',
+			notes: 'Notas',
+			emptyTitle: 'Nenhuma pasta restrita',
+			emptyDesc: 'Todas as pastas deste cofre seguem o acesso do cofre.',
+			unavailable: 'Este servidor ainda não informa pastas restritas.',
+			personal: 'Cofre pessoal: as pastas restritas não aparecem para administradores.',
+			error: 'Não foi possível ler as pastas restritas agora.',
+			ownerOnly: 'Só o dono',
+			org: 'Organização',
+			kinds: {
+				user: 'Pessoa',
+				group: 'Grupo',
+				org: 'Organização'
+			},
+			levels: {
+				read: 'leitura',
+				write: 'escrita'
+			},
+			noteCount: {
+				one: '{n} nota',
+				other: '{n} notas'
+			}
+		},
 		activity: {
 			title: 'Atividade',
 			openIn: 'Auditoria deste cofre',

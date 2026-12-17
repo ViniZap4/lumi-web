@@ -42,6 +42,7 @@ export default {
   "note.history.back": "previous note",
   "note.history.forward": "next note",
   "palette.open": "commands",
+  "device.approve": "approve device sign-in",
   "cmdline.open": "command line",
   "help.open": "help",
   "settings.open": "settings",

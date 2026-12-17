@@ -198,9 +198,11 @@ describe('SyncStatusPopover', () => {
     const trigger = target.querySelector<HTMLButtonElement>('[data-testid="sync-indicator"]')!;
     trigger.focus();
     key('ArrowDown', trigger);
+    // The details are a lazy chunk: wait for it, then for the focus move.
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="sync-panel"]')).not.toBeNull());
     await settle();
     const panel = target.querySelector<HTMLElement>('[data-testid="sync-panel"]')!;
-    expect(panel).not.toBeNull();
+    expect(document.activeElement).toBe(panel);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
 
     const btns = () => [...panel.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];

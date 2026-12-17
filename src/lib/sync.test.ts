@@ -79,6 +79,11 @@ beforeEach(async () => {
     feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
   });
   sync.start();
+  // Both feeds connect over several async hops (/api/info, /api/events).
+  await vi.waitFor(() => {
+    expect(sa.streams.length).toBe(1);
+    expect(sb.streams.length).toBe(1);
+  });
   await flush();
 });
 
@@ -107,6 +112,12 @@ describe('account isolation', () => {
   it("A's events never touch B's books (including the federated book bound to B)", async () => {
     sa.last.send('hello', HELLO_A);
     sb.last.send('hello', HELLO_B);
+    await vi.waitFor(() => {
+      expect(sync.feeds[`${A}#ana`].state).toBe('open');
+      expect(sync.feeds[`${B}#bia`].state).toBe('open');
+      expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3 });
+      expect(sync.catchUp[bookOf('fed').id]?.head).toBe(7);
+    });
     await flush();
     // A says "fed" is at 99 and editable; B (bound) says 7 / read-only.
     expect(sync.catchUp[bookOf('fed').id]?.head).toBe(7);
@@ -115,6 +126,10 @@ describe('account isolation', () => {
     sa.last.send('vault.head', { vault_id: 'fed', seq: 500 });
     sa.last.send('vault.revoked', { vault_id: 'fed', reason: 'removed' });
     sa.last.send('vault.revoked', { vault_id: 'vb', reason: 'removed' });
+    // Nothing may change: let every event run to its end (a marker event
+    // after them, then the usual ticks), then check.
+    sa.last.send('vault.head', { vault_id: 'va', seq: 4 });
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]?.head).toBe(4));
     await flush();
     expect(sync.catchUp[bookOf('fed').id]?.head).toBe(7);
     expect(books.revoked).toEqual({});
@@ -124,8 +139,12 @@ describe('account isolation', () => {
   it('session.ended on A → A "Precisa entrar"; B stays up to date and its feed stays open', async () => {
     sa.last.send('hello', HELLO_A);
     sb.last.send('hello', HELLO_B);
-    await flush();
+    await vi.waitFor(() => {
+      expect(sync.statusOf(bookOf('va')).state).toBe('up_to_date');
+      expect(sync.statusOf(bookOf('vb')).state).toBe('up_to_date');
+    });
     sa.last.send('session.ended', { reason: 'revoked' });
+    await vi.waitFor(() => expect(sync.statusOf(bookOf('va')).state).toBe('needs_login'));
     await flush();
     expect(accounts.get(`${A}#ana`)?.status).toBe('needs_login');
     expect(sync.statusOf(bookOf('va')).state).toBe('needs_login');
@@ -136,7 +155,7 @@ describe('account isolation', () => {
 
   it('REST health is per account', async () => {
     sb.last.send('hello', HELLO_B);
-    await flush();
+    await vi.waitFor(() => expect(sync.statusOf(bookOf('vb')).state).toBe('up_to_date'));
     sa.routes.set('GET /api/vaults', () => json(500, { error: 'boom' }));
     for (let i = 0; i < 3; i++) await books.refreshAccount(`${A}#ana`);
     expect(sync.health[`${A}#ana`].nonTransientFailures).toBe(3);
@@ -149,7 +168,11 @@ describe('reconcile on hello + catch-up', () => {
   it('a bound book missing from hello is revoked; unknown vaults become books', async () => {
     sa.routes.set('GET /api/vaults', () => json(200, { vaults: [vault('new1', 'Novo')] }));
     sa.last.send('hello', { protocol: 1, vaults: [{ vault_id: 'new1', seq: 1 }] });
-    await flush();
+    // Reconcile refetches the book list: wait for the new book.
+    await vi.waitFor(() => {
+      expect(books.bookForVault('new1')).toBeTruthy();
+      expect(books.revoked[bookOf('va').id]).toBe('removed');
+    });
     expect(books.revoked[bookOf('va').id]).toBe('removed');
     expect(sync.statusOf(bookOf('va')).state).toBe('error');
     expect(bookOf('new1').account).toBe('ana');
@@ -185,7 +208,11 @@ describe('reconcile on hello + catch-up', () => {
     notesState.vaultID = 'va';
     sa.changes.set('va', () => json(410, { error: 'resync_required', head: 40 }));
     sa.last.send('hello', { protocol: 1, vaults: [{ vault_id: 'va', seq: 42 }, { vault_id: 'fed', seq: 1 }] });
-    await flush();
+    // 410 → full reload → another round: several hops.
+    await vi.waitFor(() => {
+      expect(notesState.refreshes).toBeGreaterThanOrEqual(1);
+      expect(sync.catchUp[bookOf('va').id].cursor).toBeGreaterThanOrEqual(40);
+    });
     expect(notesState.refreshes).toBeGreaterThanOrEqual(1);
     // cursor 40 < head 42 → another round (now 410 again) → eventually cursor follows.
     expect(sync.catchUp[bookOf('va').id].cursor).toBeGreaterThanOrEqual(40);
@@ -194,6 +221,7 @@ describe('reconcile on hello + catch-up', () => {
   it('server without /changes (404) → falls back to a full list reload', async () => {
     notesState.vaultID = 'va';
     sa.last.send('hello', { protocol: 1, vaults: [{ vault_id: 'va', seq: 9 }, { vault_id: 'fed', seq: 1 }] });
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 9, head: 9 }));
     await flush();
     expect(notesState.refreshes).toBe(1);
     expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 9, head: 9 });
@@ -201,6 +229,7 @@ describe('reconcile on hello + catch-up', () => {
 
   it('non-open books just follow the head (no list cache to update)', async () => {
     sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3 }));
     await flush();
     expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3 });
     expect(sa.requests.some((r) => r.url.includes('/changes'))).toBe(false);
@@ -212,6 +241,7 @@ describe('degradation without the feed endpoint', () => {
     sync.stop();
     sa.infoStatus = 404;
     sync.restartFeed(`${A}#ana`);
+    await vi.waitFor(() => expect(sync.feeds[`${A}#ana`].state).toBe('disabled'));
     await flush();
     expect(sync.feeds[`${A}#ana`].state).toBe('disabled');
     const st = sync.statusOf(bookOf('va'));
@@ -254,9 +284,9 @@ describe('offline data follows the account (LGPD wipes)', () => {
       feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
     });
     sync.start();
-    await flush();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false)); // the new feed's stream
     sa.last.send('hello', HELLO_A);
-    await flush();
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3, state: 'idle' }));
     list = [note('n1'), note('n2')];
     sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
     // The resync loads folder-rules.ts lazily: wait for its end, not one tick.
@@ -273,8 +303,7 @@ describe('offline data follows the account (LGPD wipes)', () => {
     expect(forgetRecents).toHaveBeenCalledWith(`${A}#ana`, 'va', ['n1']);
     // vault.revoked forgets the marks of that book.
     sa.last.send('vault.revoked', { vault_id: 'va', reason: 'removed' });
-    await flush();
-    expect(noteAccess.isLost('va', 'n2')).toBe(false);
+    await vi.waitFor(() => expect(noteAccess.isLost('va', 'n2')).toBe(false));
     noteAccess.forget();
   });
 
@@ -290,9 +319,9 @@ describe('offline data follows the account (LGPD wipes)', () => {
       feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
     });
     sync.start();
-    await flush();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false)); // the new feed's stream
     sa.last.send('hello', HELLO_A);
-    await flush();
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3, state: 'idle' }));
     list = [note('n1'), note('n2'), note('n3')];
     sa.changes.set('va', () => json(200, { notes: [], deleted: [{ id: 'n2', seq: 4, reason: 'deleted' }, { id: 'n3', seq: 5, reason: 'hidden' }], files: [], more: false, head: 5 }));
     let announced: boolean | null = null;
@@ -313,8 +342,9 @@ describe('offline data follows the account (LGPD wipes)', () => {
 
   it('session.ended wipes that account only, keeping the unsent text for export', async () => {
     const off = withOffline();
-    await flush();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false)); // the new feed's stream
     sa.last.send('session.ended', { reason: 'revoked' });
+    await vi.waitFor(() => expect(off.wipeAccount).toHaveBeenCalled());
     await flush();
     expect(off.wipeAccount).toHaveBeenCalledTimes(1);
     expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: A, user_id: 'u-ana' }), 'session_ended');
@@ -322,11 +352,11 @@ describe('offline data follows the account (LGPD wipes)', () => {
 
   it('vault.revoked wipes that book of that account', async () => {
     const off = withOffline();
-    await flush();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false)); // the new feed's stream
     sa.last.send('hello', HELLO_A);
-    await flush();
+    await vi.waitFor(() => expect(sync.feeds[`${A}#ana`].state).toBe('open'));
     sa.last.send('vault.revoked', { vault_id: 'va', reason: 'removed' });
-    await flush();
+    await vi.waitFor(() => expect(off.wipeVault).toHaveBeenCalled());
     expect(off.wipeVault).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-ana' }), 'va', 'removed');
   });
 

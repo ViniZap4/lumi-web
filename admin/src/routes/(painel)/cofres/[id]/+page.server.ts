@@ -4,6 +4,7 @@ import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
 import { act, field, invalid, isPerson, privileged, read, readOptional } from '#lib/server/api.ts';
 import { BOOK_KINDS, type BookKind } from '#lib/enterprise.ts';
+import { folderStateOf, type FolderState } from '#lib/folders.ts';
 import { confirmed } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,6 +12,15 @@ function vaultId(raw: string, t: Bundle): string {
 	const id = raw.toLowerCase();
 	if (!isUUID(id)) error(404, t.vaults.detail.notFound);
 	return id;
+}
+
+/**
+ * Restricted folders, read-only (SPEC-ENTERPRISE §8.9). A personal book is metadata only for admins (§7.1); an older
+ * server has no route (404) and says "unavailable"; any other failure is an error state, never a failed page.
+ */
+async function loadFolders(event: Parameters<PageServerLoad>[0], id: string): Promise<FolderState> {
+	const out = await readOptional(event, async (api) => folderStateOf(await api.folderRules(id)));
+	return out ?? { state: 'error' };
 }
 
 export const load: PageServerLoad = async (event) => {
@@ -26,12 +36,14 @@ export const load: PageServerLoad = async (event) => {
 	// book shows metadata only: no grants, no self-add, no kind change (§7.2).
 	const enterprise = vault.kind !== null;
 	const personal = vault.kind === 'personal';
-	const [grants, groups] = await Promise.all([
+	const [grants, groups, folders] = await Promise.all([
 		enterprise && !personal ? readOptional(event, (api) => api.grants(id)) : Promise.resolve(null),
-		enterprise && !personal ? readOptional(event, (api) => api.groups()) : Promise.resolve(null)
+		enterprise && !personal ? readOptional(event, (api) => api.groups()) : Promise.resolve(null),
+		personal ? Promise.resolve<FolderState>({ state: 'personal' }) : loadFolders(event, id)
 	]);
 	return {
 		enterprise: enterprise ? { grants, groups: groups ?? [], person: isPerson(event) } : null,
+		folders,
 		vault,
 		federations: federations.items,
 		members: members.members,

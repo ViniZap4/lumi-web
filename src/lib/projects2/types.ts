@@ -63,8 +63,10 @@ export interface ReleaseNote {
 /** The six project views in bar order: `1`–`6` (SPEC-NAVEGACAO-PROJETOS §2). */
 export type ViewId = 'board' | 'list' | 'tree' | 'cycle' | 'roadmap' | 'reports';
 export const VIEW_IDS: readonly ViewId[] = ['board', 'list', 'tree', 'cycle', 'roadmap', 'reports'];
-export type GroupBy = 'status' | 'none' | 'project' | 'type' | 'cycle';
-export const GROUPS: readonly GroupBy[] = ['status', 'none', 'project', 'type', 'cycle'];
+/** Lista's groupings, in the `s g` picker's order (SPEC-NAVEGACAO-PROJETOS §7):
+ *  categoria · nenhum · projeto · tipo · ciclo · pai. */
+export type GroupBy = 'status' | 'none' | 'project' | 'type' | 'cycle' | 'parent';
+export const GROUPS: readonly GroupBy[] = ['status', 'none', 'project', 'type', 'cycle', 'parent'];
 export type Lens = 'backlog' | 'cycle' | 'mine' | 'open' | 'none' | 'all';
 
 /** The filter text each quick lens (`s b` …) sets (SPEC-PROJECTS-V2 §6.1). */

@@ -14,7 +14,7 @@ export const ICON_IDS = [
   'folder.lock',
   'canvas', 'board', 'view.table', 'view.calendar', 'sheet', 'slides',
   'attachment.image', 'attachment.pdf', 'attachment.audio', 'attachment.video', 'attachment.archive', 'attachment.other',
-  'link.external', 'link.note',
+  'link.external', 'link.note', 'link.commit', 'link.pr', 'link.repo',
 ] as const;
 export type IconId = (typeof ICON_IDS)[number];
 

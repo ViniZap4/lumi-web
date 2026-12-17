@@ -47,6 +47,9 @@ const TABLE: Binding[] = [
   b('l', 'project.date.shift', { edge: 'both', n: 1 }, RM),
   b('H', 'project.date.shift', { edge: 'end', n: -1 }, RM),
   b('L', 'project.date.shift', { edge: 'end', n: 1 }, RM),
+  // Lista: h / l fold / unfold the group under the cursor (N5, §7).
+  b('h', 'project.fold', { op: 'close' }, ['list']),
+  b('l', 'project.fold', { op: 'open' }, ['list']),
   // the shell
   b('<Space> <Space>', 'palette.open'),
   b('<D-k>', 'palette.open'),
@@ -150,7 +153,8 @@ const TABLE: Binding[] = [
   b('s o', 'project.lens', { lens: 'open' }),
   b('s n', 'project.lens', { lens: 'none' }),
   b('s a', 'project.lens', { lens: 'all' }),
-  b('s g', 'project.group', { by: 'next' }),
+  b('s g', 'project.group', { pick: true }),
+  b('s s', 'project.filter.save'),
   // hands
   b('H', 'board.card.move', { dir: 'left' }, LB),
   b('L', 'board.card.move', { dir: 'right' }, LB),
@@ -196,7 +200,7 @@ const TABLE: Binding[] = [
 export const VIEW_COMMANDS: ReadonlySet<string> = new Set([
   'cursor.down', 'cursor.up', 'cursor.top', 'cursor.bottom', 'scroll.half', 'cursor.left', 'cursor.right',
   'explorer.filter', 'explorer.match.next', 'explorer.match.prev',
-  'project.tab', 'project.tab.next', 'project.tab.prev', 'project.views', 'project.lens', 'project.group',
+  'project.tab', 'project.tab.next', 'project.tab.prev', 'project.views', 'project.lens', 'project.group', 'project.filter.save',
   'board.card.move', 'project.item.open', 'project.item.toggle', 'task.status.pick', 'issue.type', 'issue.projects',
   'issue.parent', 'issue.cycle', 'issue.release', 'project.select', 'project.item.delete', 'project.item.yank',
   'project.item.edit', 'project.item.add', 'project.fold', 'history.undo', 'history.redo',

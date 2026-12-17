@@ -25,10 +25,13 @@ const N2 = new Set([
   ...['h.inPanel.dockRight', 'l.inPanel.dockRight', 'j.inPanel.dockRight', 'l.inPanel.dockLeft'].map((x) => 'km.editor.normal._3cC2dw3e_' + x),
 ]);
 
+/** N4 (Roadmap v2 over `roadmap.read`) and N5 (§7: the grouping picker, `s s`, Lista folds). */
+const N45 = new Set(['km.projects2.sg', 'km.projects2.ss', 'km.projects2.h.list', 'km.projects2.l.list', 'km.projects2.h.board']);
+
 /** The shell's v2 `Space P` cases (`km.<context>._3cSpace3e_P….v2`) and the picker (the `v` picker). */
 const N1_RE = /^km\.[a-z.]+\._3cSpace3e_P[a-z]+\.v2$|^km\.picker\./;
 
-export const webSatisfiesPnav = (id: string): boolean => N1.has(id) || N2.has(id) || N1_RE.test(id);
+export const webSatisfiesPnav = (id: string): boolean => N1.has(id) || N2.has(id) || N45.has(id) || N1_RE.test(id);
 
 /** True while the case is report-only for the web. */
 export function pnavPending(c: { id: string; change?: string; changes_for?: string[] }): boolean {

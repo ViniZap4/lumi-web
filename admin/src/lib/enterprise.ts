@@ -90,6 +90,27 @@ export interface Grant {
 	readonly group: { readonly slug: string; readonly name: string } | null;
 }
 
+/** A restricted folder's subject (SPEC-ENTERPRISE §8): a person, a group or the whole organization. */
+export type FolderSubject = 'user' | 'group' | 'org';
+export type FolderLevel = 'read' | 'write';
+
+export interface FolderACL {
+	readonly subjectKind: FolderSubject;
+	readonly subjectId: string | null;
+	readonly level: FolderLevel;
+}
+
+/**
+ * A restricted folder as the admin API shows it (§8.9): the prefix, who may enter and how many notes it holds. Never a
+ * note path below the prefix.
+ */
+export interface FolderRule {
+	readonly id: string;
+	readonly prefix: string;
+	readonly notes: number;
+	readonly acl: readonly FolderACL[];
+}
+
 export interface MatrixRow {
 	readonly user: string;
 	readonly vault: string;
@@ -238,6 +259,23 @@ export function decodeGrant(raw: unknown): Grant {
 }
 
 /** The server sends `user`/`vault` (enterprise.go); ADMIN.md once wrote `user_id`/`vault_id`: both are read. */
+function decodeFolderACL(raw: unknown): FolderACL {
+	const o = object(raw);
+	const subjectKind = oneOf(o.subject_kind, ['user', 'group', 'org'] as const);
+	const subjectId = uuidOrNull(o.subject_id);
+	if (subjectKind !== 'org' && subjectId === null) throw new Shape('subject_id');
+	return { subjectKind, subjectId: subjectKind === 'org' ? null : subjectId, level: oneOf(o.level, ['read', 'write'] as const) };
+}
+
+/** GET /vaults/{id}/folders → { rules: [...] }, sorted by prefix for reading. */
+export function decodeFolderRules(raw: unknown): FolderRule[] {
+	const o = object(raw);
+	return list(o.rules, (r) => {
+		const x = object(r);
+		return { id: uuid(x.id), prefix: str(x.prefix), notes: int(x.notes), acl: list(x.acl, decodeFolderACL) };
+	}).sort((a, b) => a.prefix.localeCompare(b.prefix));
+}
+
 export function decodeMatrixRow(raw: unknown): MatrixRow {
 	const o = object(raw);
 	return {

@@ -48,6 +48,7 @@
   import { knownLabels } from '../../lib/projects2/labels.ts';
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
   import tp21 from '../../lib/i18n/catalog/p21.ts';
+  import { ancestorsOf, roadmapModel, shiftChange, type Zoom } from '../../lib/projects2/roadmap.ts';
 
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
@@ -79,6 +80,21 @@
   let listRef = $state<{ reveal(path: string): void; page(): number } | null>(null);
   let boardRef = $state<{ reveal(path: string): void; pulse(from: string, to: string): void } | null>(null);
   let treeRef = $state<{ reveal(path: string): void; page(): number } | null>(null);
+  let roadRef = $state<{ reveal(id: string): void; scrollToday(): void; page(): number } | null>(null);
+  /** Roadmap zoom (`+` / `-`), per device. */
+  let zoom = $state<Zoom>(untrack(() => {
+    try {
+      return localStorage.getItem('lumi.p2.roadmap.zoom') === 'months' ? 'months' : 'weeks';
+    } catch {
+      return 'weeks';
+    }
+  }));
+  /** Lista: the folded groups (`h` / `l`, §7); a filter with text opens them. */
+  let listFold = $state<ReadonlySet<string>>(new Set());
+  /** The `s g` grouping picker (§7). */
+  let groupPick = $state(false);
+  /** The pane's width: under 640 px the bar's views collapse into one menu chip (§2). */
+  let paneW = $state(1024);
 
   let view = $state<ViewId>(untrack(() => viewOf(p.tab) ?? 'board'));
   let filterText = $state(restored?.filter ?? '');
@@ -163,20 +179,21 @@
   const effective = $derived(view === 'board' && !/(^|\s)status:/i.test(filterText) ? `${filterText} status:all`.trim() : filterText);
   const hits = $derived(mctx ? filterRows(mctx, store.rows, effective) : []);
   const projectMap = $derived(new Map(store.projects.map((x) => [x.path, x])));
-  const groupLabels = $derived({ none: t.group.none, other: t.group.others, noProject: t.group.noProject, noCycle: t.group.noCycle });
+  const groupLabels = $derived({ none: t.group.none, other: t.group.others, noProject: t.group.noProject, noCycle: t.group.noCycle, noParent: t.group.noParent });
 
   const listItems = $derived.by((): ListItem[] => {
     if (view !== 'list' || !reg) return [];
     const gs = groupRows(hits, group, reg, projectMap, groupLabels);
     const out: ListItem[] = [];
     const seenRow = new Set<string>();
+    const open = filterText.trim() !== '';
     for (const g of gs) {
-      if (group !== 'none') out.push({ kind: 'head', id: 'h:' + g.id, label: g.label, count: g.rows.length });
+      const shut = group !== 'none' && !open && listFold.has(g.id);
+      if (group !== 'none') out.push({ kind: 'head', id: 'h:' + g.id, label: g.label, count: g.rows.length, folded: shut });
+      if (shut) continue;
       for (const r of g.rows) {
-        const dup = group === 'project' && seenRow.has(r.path);
         seenRow.add(r.path);
-        out.push({ kind: 'row', id: g.id + '|' + r.path, row: r, shared: group === 'project' && r.projects.length > 1 });
-        void dup;
+        out.push({ kind: 'row', id: g.id + '|' + r.path, gid: g.id, row: r, shared: group === 'project' && r.projects.length > 1 });
       }
     }
     return out;
@@ -238,6 +255,14 @@
     if (view === 'board') return flowSteps.flatMap((s) => s.stages.flatMap((g) => g.rows));
     return [];
   });
+  /** Roadmap (N4): releases, cycles and the filtered dated issues (`roadmap.read` shapes). */
+  const road = $derived(view === 'roadmap' ? roadmapModel(hits, store.rows, store.cycles, store.releases, store.today) : null);
+  /** Where the cursor can stop, in order: Lista adds its group headers, Roadmap its bars. */
+  const stops = $derived.by((): string[] => {
+    if (view === 'list') return listItems.map((i) => (i.kind === 'head' ? i.id : i.row.path));
+    if (view === 'roadmap') return road?.bars.map((b) => b.id) ?? [];
+    return nav.map((r) => r.path);
+  });
   const curRow = $derived(cur ? (store.rows.find((r) => r.path === cur) ?? null) : null);
   const selection = $derived.by((): ReadonlySet<string> => {
     if (!anchor || !cur) return new Set();
@@ -259,38 +284,54 @@
   // it, else the view's fallback (`cursorIn`); the shared issue stays.
   $effect(() => {
     const ns = nav;
+    const ids = stops;
     untrack(() => {
-      if (cur && ns.some((r) => r.path === cur)) {
+      if (cur && ids.includes(cur)) {
         if (view === 'board') curStage = stageOfPath(flowSteps, cur);
         return;
       }
       if (view === 'board' && !cur && curStage && flowSteps.some((s) => s.stages.some((g) => g.id === curStage))) return;
-      cur = cursorIn(view, shared ?? '', ns.map((r) => r.path)) || null;
+      // Lista: a row hidden by a fold leaves the cursor on its group header.
+      const head = view === 'list' && cur && !cur.startsWith('h:') ? listItems.find((i) => i.kind === 'head' && i.folded && listFold.has(i.id.slice(2)) && groupHas(i.id.slice(2), cur!)) : undefined;
+      if (head) cur = head.id;
+      else cur = cursorIn(view, shared ?? '', ids.filter((x) => !x.startsWith('h:')), view === 'roadmap' && shared ? ancestorsOf(shared, store.rows) : []) || ids[0] || null;
       if (view === 'board') curStage = cur ? stageOfPath(flowSteps, cur) : (firstSlot(flowSteps)?.stage ?? null);
       if (anchor && !ns.some((r) => r.path === anchor)) anchor = null;
     });
   });
 
+  /** Lista: is `path` a row of group `gid` (folded rows are not drawn)? */
+  function groupHas(gid: string, path: string): boolean {
+    if (!reg) return false;
+    return groupRows(hits, group, reg, projectMap, groupLabels).some((g) => g.id === gid && g.rows.some((r) => r.path === path));
+  }
+
   // ---- cursor ----------------------------------------------------------------------
 
   function setCur(path: string | null, reveal = true): void {
     cur = path;
-    if (path) shared = path;
+    // A Lista group header is a stop, not an issue: the shared cursor stays.
+    if (path && !path.startsWith('h:')) shared = path;
     if (view === 'board' && path) curStage = stageOfPath(flowSteps, path) ?? curStage;
     if (path && reveal) {
       void tick().then(() => {
         listRef?.reveal(path);
         treeRef?.reveal(path);
         boardRef?.reveal(path);
+        roadRef?.reveal(path);
       });
     }
   }
 
   function moveCur(d: number): void {
-    if (!nav.length) return;
-    if (view === 'board') return moveCard(d);
-    const i = nav.findIndex((r) => r.path === cur);
-    setCur(nav[Math.max(0, Math.min(nav.length - 1, i < 0 ? 0 : i + d))].path);
+    if (view === 'board') return nav.length ? moveCard(d) : undefined;
+    const ids = stops;
+    if (!ids.length) return;
+    const i = ids.indexOf(cur ?? '');
+    const to = Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + d));
+    // Roadmap edges refuse with the notice (§3.2); the other lists stop quietly.
+    if (view === 'roadmap' && i >= 0 && to === i && d !== 0) return refuse(d < 0 ? t.edge.firstBar : t.edge.lastBar);
+    setCur(ids[to]);
   }
 
   /** Board: j / k walk the step's cards through its stacked stages (§12). */
@@ -341,7 +382,7 @@
   }
 
   function pageBy(n: number): void {
-    const k = (view === 'tree' ? treeRef?.page() : listRef?.page()) ?? 10;
+    const k = (view === 'tree' ? treeRef?.page() : view === 'roadmap' ? roadRef?.page() : listRef?.page()) ?? 10;
     moveCur(n * k);
   }
 
@@ -397,10 +438,29 @@
     anchor = null;
   }
 
-  function nextGroup(): void {
-    if (view !== 'list') return;
-    group = GROUPS[(GROUPS.indexOf(group) + 1) % GROUPS.length];
-    toasts.push(fmt(t.group.now, { by: t.group.names[group] }));
+  /** `s g`: the grouping picker (§7); it applies to Lista only. */
+  function openGroups(): void {
+    if (view !== 'list') return say(t.group.listOnly);
+    groupPick = true;
+  }
+
+  function groupPicked(id: string): void {
+    groupPick = false;
+    void tick().then(() => root?.focus({ preventScroll: true }));
+    if (!GROUPS.includes(id as GroupBy) || id === group) return;
+    group = id as GroupBy;
+    listFold = new Set();
+    say(fmt(t.group.now, { by: t.group.names[group] }));
+  }
+
+  /** `s s`: the current filter becomes the project's default (`note.meta.set` of `filter`). */
+  function saveFilter(): void {
+    if (readOnly) return void toasts.push(t.pane.readOnly, 'warn');
+    const nid = paneNotes().find((n) => n.path === store.project)?.id;
+    if (!nid) return refuse(t.pane.noteNotFound);
+    const f = filterText.trim();
+    if ((store.current?.filter ?? '') === f) return say(t.group.saveNothing);
+    void store.mutate({ calls: [{ op: 'note.meta.set', note: nid, args: f ? { set: { filter: f } } : { unset: ['filter'] } }], label: t.group.saved });
   }
 
   // ---- opening notes ----------------------------------------------------------------
@@ -419,16 +479,25 @@
     const n = r ? paneNotes().find((x) => x.path === r.path) : null;
     return r && n ? { vault: p.vaultID, noteID: n.id, path: r.path, title: r.title } : null;
   }
+  /** Roadmap: the panel shows the selected bar's issue or release (§4). */
+  function panelAt(path: string | null): PanelItem | null {
+    if (!path || path.startsWith('h:')) return null;
+    const r = store.rows.find((x) => x.path === path);
+    if (r) return panelItem(r);
+    const rel = store.releases.find((x) => x.path === path);
+    const n = rel ? paneNotes().find((x) => x.path === path) : null;
+    return rel && n ? { vault: p.vaultID, noteID: n.id, path, title: rel.title } : null;
+  }
   const panelSource = {
-    // Ciclo / Roadmap "em breve" show no row: the panel takes the shared cursor issue.
-    current: () => panelItem(curRow ?? store.rows.find((r) => r.path === shared) ?? null),
+    // Ciclo "em breve" shows no row: the panel takes the shared cursor issue.
+    current: () => (view === 'roadmap' ? panelAt(cur) : panelItem(curRow ?? store.rows.find((r) => r.path === shared) ?? null)),
     focusBack: () => void tick().then(() => root?.focus({ preventScroll: true })),
     // The panel docks inside this pane (SPEC-NAVEGACAO-PROJETOS §3.2).
     host: () => root,
   };
   // The panel previews the selection: it follows the cursor.
   $effect(() => {
-    const it = panelItem(curRow);
+    const it = view === 'roadmap' ? panelAt(cur) : panelItem(curRow);
     untrack(() => {
       if (panel.item?.vault === p.vaultID) panel.follow(it);
     });
@@ -819,7 +888,7 @@
   // Lista and Árvore make room too (SPEC-NAVEGACAO-PROJETOS §4): the
   // body keeps at least 320 px beside the panel, else the panel overlays.
   $effect(() => {
-    const open = panel.open && (view === 'board' || view === 'list' || view === 'tree');
+    const open = panel.open && (view === 'board' || view === 'list' || view === 'tree' || view === 'roadmap');
     void panel.shownWidth;
     void panel.dock;
     untrack(() => {
@@ -829,7 +898,7 @@
       }
       void tick().then(() => {
         inset = insetOf(root);
-        if (cur) setTimeout(() => (view === 'board' ? boardRef : view === 'tree' ? treeRef : listRef)?.reveal(cur!), 60);
+        if (cur) setTimeout(() => (view === 'board' ? boardRef : view === 'tree' ? treeRef : view === 'roadmap' ? roadRef : listRef)?.reveal(cur!), 60);
       });
     });
   });
@@ -991,6 +1060,7 @@
   // ---- fold --------------------------------------------------------------------------------
 
   function fold(op: 'open' | 'close' | 'toggle', path = cur): void {
+    if (view === 'list') return foldGroup(op, path);
     if (view !== 'tree' || !path) return;
     const l = lines.find((x) => x.row.path === path);
     if (!l?.parent) return;
@@ -999,6 +1069,28 @@
     if (op === 'toggle' ? shut : op === 'open') n.delete(path);
     else n.add(path);
     folded = n;
+  }
+
+  /** Lista `h` / `l` (§7): fold / unfold the group under the cursor; the
+   *  cursor rests on its header. `h` on a folded header is the top level. */
+  function foldGroup(op: 'open' | 'close' | 'toggle', at: string | null = cur): void {
+    if (!at) return;
+    if (group === 'none') return op === 'close' ? refuse(t.edge.topLevel) : undefined;
+    const item = at.startsWith('h:') ? null : listItems.find((i) => i.kind === 'row' && i.row.path === at);
+    const gid = at.startsWith('h:') ? at.slice(2) : item?.kind === 'row' ? item.gid : null;
+    if (!gid) return;
+    const shut = listFold.has(gid);
+    const want = op === 'toggle' ? !shut : op === 'close';
+    if (want === shut) {
+      if (op === 'close' && at.startsWith('h:')) refuse(t.edge.topLevel);
+      else if (op === 'close') setCur('h:' + gid);
+      return;
+    }
+    const n = new Set(listFold);
+    if (want) n.add(gid);
+    else n.delete(gid);
+    listFold = n;
+    setCur('h:' + gid);
   }
 
   function toggleColumn(id: string): void {
@@ -1019,17 +1111,24 @@
         return moveCur(-Number(a.n ?? 1));
       case 'cursor.top':
         if (view === 'board') return void (slotNow() && goSlot(flowEdge(flowSteps, slotNow()!, true)));
-        return setCur(nav[0]?.path ?? null);
+        return setCur(stops[0] ?? null);
       case 'cursor.bottom':
         if (view === 'board') return void (slotNow() && goSlot(flowEdge(flowSteps, slotNow()!, false)));
-        return setCur(nav[nav.length - 1]?.path ?? null);
+        return setCur(stops[stops.length - 1] ?? null);
       case 'scroll.half':
         return pageBy(Number(a.n ?? 1));
       case 'cursor.left':
-        // Lista has no levels yet (folds are N5): h is at the top level.
-        return view === 'board' ? moveCol(-Number(a.n ?? 1)) : view === 'tree' ? treeLeft() : view === 'list' ? refuse(t.edge.topLevel) : undefined;
+        return view === 'board' ? moveCol(-Number(a.n ?? 1)) : view === 'tree' ? treeLeft() : view === 'list' ? foldGroup('close') : undefined;
       case 'cursor.right':
-        return view === 'board' ? moveCol(Number(a.n ?? 1)) : view === 'tree' ? fold('open') : undefined;
+        return view === 'board' ? moveCol(Number(a.n ?? 1)) : view === 'tree' ? fold('open') : view === 'list' ? foldGroup('open') : undefined;
+      case 'project.date.shift':
+        return shiftDates(a.edge === 'end' ? 'end' : 'both', Number(a.n ?? 1));
+      case 'project.zoom':
+        return setZoom(a.dir === 'in' ? 'weeks' : 'months');
+      case 'project.today':
+        return void roadRef?.scrollToday();
+      case 'project.filter.save':
+        return saveFilter();
       case 'explorer.filter':
         return void filterEl?.focus();
       case 'explorer.match.next':
@@ -1069,7 +1168,7 @@
       case 'project.lens':
         return lens(a.lens as Lens);
       case 'project.group':
-        return nextGroup();
+        return openGroups();
       case 'board.card.move':
         if (view === 'board' && targets().length <= 1) return flowGesture(a.dir === 'left' ? 'H' : a.dir === 'right' ? 'L' : a.dir === 'down' ? 'J' : 'K');
         if (a.dir === 'left' || a.dir === 'right') return view === 'list' && targets().length <= 1 ? flowGesture(a.dir === 'left' ? 'H' : 'L') : shiftStatus(a.dir);
@@ -1083,6 +1182,7 @@
       case 'task.recurrence.edit':
         return void repeatTask();
       case 'project.item.open':
+        if (view === 'roadmap' && cur && !curRow) return openPath(cur, a.split !== 'none');
         return curRow ? openRow(curRow, a.split !== 'none') : undefined;
       case 'project.item.toggle':
         return toggleDone();
@@ -1127,6 +1227,44 @@
     for (let i = at - 1; i >= 0; i--) {
       if (lines[i].depth < l.depth && !lines[i].ghost) return setCur(lines[i].row.path);
     }
+  }
+
+  // ---- Roadmap (N4) ------------------------------------------------------------------
+
+  function setZoom(z: Zoom): void {
+    if (view !== 'roadmap') return;
+    if (z === zoom) return say(fmt(t.roadmap.zoomed, { zoom: z === 'weeks' ? t.roadmap.weeks : t.roadmap.months }));
+    zoom = z;
+    try {
+      localStorage.setItem('lumi.p2.roadmap.zoom', z);
+    } catch {
+      /* storage unavailable */
+    }
+    say(fmt(t.roadmap.zoomed, { zoom: z === 'weeks' ? t.roadmap.weeks : t.roadmap.months }));
+    if (cur) void tick().then(() => roadRef?.reveal(cur!));
+  }
+
+  /** `h l` move the bar's dates, `H L` its end: a day in the months zoom, a
+   *  week in the weeks zoom. One request, one changeset, `u` undoes. */
+  function shiftDates(edge: 'both' | 'end', n: number): void {
+    if (view !== 'roadmap') return;
+    if (readOnly) return void toasts.push(t.roadmap.readOnly, 'warn');
+    const bar = road?.bars.find((b) => b.id === cur);
+    if (!bar) return void toasts.push(t.pane.noItem, 'warn');
+    const ch = shiftChange(bar, edge, n * (zoom === 'weeks' ? 7 : 1));
+    const keys = Object.keys(ch);
+    if (!keys.length) return refuse(t.roadmap.noDates);
+    const what = bar.key || bar.title;
+    if (bar.kind === 'release') {
+      void store.mutate({ calls: [{ op: 'release.set', args: { release: bar.id, field: 'due', value: ch.due } }], label: fmt(t.roadmap.shifted, { what }) }).then(() => store.reload());
+      return;
+    }
+    const r = bar.row!;
+    void store.mutate({
+      calls: keys.map((k) => ({ op: 'issue.set', args: { issue: r.key || r.path, field: k, value: ch[k] } })),
+      label: fmt(t.roadmap.shifted, { what }),
+      optimistic: (all) => all.map((x) => (x.path === r.path ? keys.reduce((y, k) => store.patch(y, k, ch[k]), x) : x)),
+    });
   }
 
   function onkey(e: KeyboardEvent): void {
@@ -1193,10 +1331,11 @@
     // The bar's hidden verbs (§8): :regras, :nota.
     if (/^(?:regras|rules)$/i.test(s)) return openRules(), true;
     if (/^(?:nota|note)$/i.test(s) && p.onsource) return p.onsource(), true;
-    const v = /^(list|lista|board|quadro|tree|arvore|árvore|ciclo|cycle)$/i.exec(s);
+    const v = /^(list|lista|board|quadro|tree|arvore|árvore|ciclo|cycle|roadmap)(?:\s+(semanas|weeks|meses|months))?$/i.exec(s);
     if (v) {
       const w = v[1].toLowerCase();
-      setView(w === 'list' || w === 'lista' ? 'list' : w === 'board' || w === 'quadro' ? 'board' : w === 'ciclo' || w === 'cycle' ? 'cycle' : 'tree');
+      setView(w === 'list' || w === 'lista' ? 'list' : w === 'board' || w === 'quadro' ? 'board' : w === 'ciclo' || w === 'cycle' ? 'cycle' : w === 'roadmap' ? 'roadmap' : 'tree');
+      if (w === 'roadmap' && v[2]) void tick().then(() => setZoom(/^(semanas|weeks)$/i.test(v[2]) ? 'weeks' : 'months'));
       return true;
     }
     return false;
@@ -1210,8 +1349,8 @@
   /** The view's palette entries (the bar keeps only the views and + Nova, §1). */
   const commands = $derived(projectCommands({ rules: !readOnly && store.current ? openRules : undefined, note: p.onsource ? () => p.onsource?.() : undefined, adopt: readOnly ? undefined : openAdoptPicker }));
 
-  /** Views with an issue body in N1; Ciclo, Roadmap and Relatórios say "em breve" (§2). */
-  const soon = $derived(view === 'cycle' || view === 'roadmap' || view === 'reports');
+  /** Ciclo and Relatórios say "em breve" until N3 (§2); Roadmap is real (N4). */
+  const soon = $derived(view === 'cycle' || view === 'reports');
   const viewsKeys = $derived([
     { keys: '1–6', label: t.keys.views },
     { keys: 'v', label: t.keys.views },
@@ -1222,9 +1361,10 @@
     const q = tq.keys;
     const tail = [{ keys: '⇥', label: q.panel }, { keys: 'a', label: k.add }, { keys: '/', label: k.filter }, { keys: '?', label: k.help }];
     if (soon) return [...viewsKeys, { keys: '?', label: k.help }];
+    if (view === 'roadmap') return [{ keys: 'h l', label: t.roadmap.keys.time }, { keys: 'j k', label: t.roadmap.keys.bar }, { keys: '⇥', label: q.panel }, { keys: '+ −', label: t.roadmap.keys.zoom }, { keys: '/', label: k.filter }, { keys: '?', label: k.help }];
     if (view === 'board') return [{ keys: 'h l', label: k.column }, { keys: 'x', label: q.advance }, ...tail];
     if (view === 'tree') return [{ keys: 'j k', label: k.cursor }, { keys: 'h l', label: k.fold }, ...tail];
-    return [{ keys: 'j k', label: k.cursor }, { keys: 'H L', label: k.status }, ...tail];
+    return [{ keys: 'j k', label: k.cursor }, { keys: 'h l', label: k.fold }, ...tail];
   });
   /** The `?` card: every key of the view. */
   const legendItems = $derived.by(() => {
@@ -1232,6 +1372,24 @@
     const q = tq.keys;
     const win = { keys: '⌃w hjkl', label: k.window };
     if (soon) return [...viewsKeys, { keys: ']v [v', label: k.views }, { keys: '/', label: k.filter }, { keys: 'f', label: tnApp.hints }, { keys: '?', label: k.help }];
+    if (view === 'roadmap') {
+      return [
+        { keys: 'j k J K', label: t.roadmap.keys.bar },
+        { keys: 'gg G', label: t.roadmap.keys.bar },
+        { keys: 'h l', label: t.roadmap.keys.time },
+        { keys: 'H L', label: t.roadmap.keys.end },
+        { keys: '+ −', label: t.roadmap.keys.zoom },
+        { keys: 't', label: t.roadmap.keys.today },
+        { keys: '⏎ o', label: k.open },
+        { keys: '⇥', label: q.panel },
+        win,
+        { keys: '/', label: k.filter },
+        { keys: 'u', label: k.undo },
+        ...viewsKeys,
+        { keys: 'f', label: tnApp.hints },
+        { keys: '?', label: k.help },
+      ];
+    }
     const base = [
       { keys: 'j k', label: k.cursor },
       { keys: '⏎', label: k.open },
@@ -1267,7 +1425,7 @@
         { keys: '?', label: k.help },
       ];
     }
-    if (view === 'list') base.splice(2, 0, { keys: 'H L', label: k.status }, { keys: 'J K', label: k.reorder });
+    if (view === 'list') base.splice(2, 0, { keys: 'h l', label: k.fold }, { keys: 'H L', label: k.status }, { keys: 'J K', label: k.reorder }, { keys: 's g', label: t.group.pickTitle }, { keys: 's s', label: k.saveFilter });
     if (view === 'tree') base.splice(2, 0, { keys: 'h l z a', label: k.fold }, { keys: '> <', label: k.parent });
     return base;
   });
@@ -1283,6 +1441,7 @@
   class:p2-calm={!motionAllowed()}
   data-space-leader
   bind:this={root}
+  bind:clientWidth={paneW}
   tabindex="-1"
   onkeydown={onkey}
   onfocus={(e) => { if (e.target === root && !picker && !cap) root?.focus(); }}
@@ -1295,11 +1454,16 @@
   <!-- The bar is not a focus stop (§3.1): keys and `f` reach its buttons. -->
   <header class="p2-bar">
     <span class="p2-name" title={p.notePath}>{title}{#if store.overview}<span class="p2-ov"> · {t.overview.name}</span>{/if}</span>
+    {#if paneW > 0 && paneW < 640}
+      <!-- Narrow (§2): one menu chip opens the view picker; the keys do not change. -->
+      <button type="button" tabindex="-1" class="p2-menu" onclick={() => (viewPick = true)} aria-haspopup="dialog" aria-label={fmt(t.views.menu, { view: viewLabels[view] })} data-testid="p2-view-menu">▾ {viewLabels[view]}</button>
+    {:else}
     <div class="p2-views" role="tablist" aria-label={t.pane.views} data-testid="p2-views">
       {#each VIEW_IDS as v, i (v)}
         <button type="button" role="tab" tabindex="-1" aria-selected={view === v} class:active={view === v} onclick={() => setView(v)} title={fmt(t.pane.viewTitle, { label: viewLabels[v], n: i + 1 })} data-testid={`p2-view-${v}`}><kbd aria-hidden="true">{i + 1}</kbd>{viewLabels[v]}</button>
       {/each}
     </div>
+    {/if}
     {#if store.model}<span class="p2-meta">{plural(t.head.open, counts)}{#if store.offline} · {t.head.offline}{/if}</span>{/if}
     <span class="p2-sp"></span>
     {#if store.ruleWarnings.length}<button type="button" tabindex="-1" class="ui-btn ghost sm p2-warn" onclick={() => (rulesOpen = true)} title={fmt(tp21.rules.warnTitle, { text: store.ruleWarnings[0] })} data-testid="p2-rule-warn">⚠ {tp21.rules.warnings}</button>{/if}
@@ -1332,7 +1496,7 @@
     <LabelSuggest input={filterEl} {known} {reg} onapply={(x) => { filterText = x; filterTouched = true; }} />
     {#if filterText}<button type="button" tabindex="-1" class="p2-x" aria-label={t.filter.clear} title={t.filter.clear} onclick={() => { filterText = ''; filterTouched = true; root?.focus(); }}>×</button>{/if}
     {#if view === 'reports'}{#if filterText}<span class="p2-count">{t.views.filterReports}</span>{/if}{:else if filterText}<span class="p2-count" aria-live="polite">{plural(t.filter.count, hits.length)}</span>{/if}
-    {#if view === 'list' && group !== 'status'}<button type="button" tabindex="-1" class="ui-btn ghost sm" onclick={nextGroup} title={t.group.title}>{fmt(t.group.by, { by: t.group.names[group] })}</button>{/if}
+    {#if view === 'list' && group !== 'status'}<button type="button" tabindex="-1" class="ui-btn ghost sm" onclick={openGroups} title={t.group.title} data-testid="p2-group-chip">{fmt(t.group.by, { by: t.group.names[group] })}</button>{/if}
   </div>
 
   {#if pendingList.length}
@@ -1357,11 +1521,20 @@
       <p class="p2-err" role="alert">{t.err.needsServer}</p>
     {:else if soon}
       <p class="p2-soon" data-testid="p2-soon">{fmt(t.views.soon, { view: viewLabels[view] })}</p>
+    {:else if view === 'roadmap' && road}
+      {#if road.bars.length === 0}
+        <p class="p2-empty" data-testid="p2-roadmap-empty">{filtering ? t.filter.empty : t.roadmap.empty}</p>
+      {:else}
+        <!-- Lazy: the timeline is its own chunk, loaded on the first Roadmap. -->
+        {#await import('./RoadmapView2.svelte') then { default: RoadmapView2 }}
+          <RoadmapView2 bind:this={roadRef} model={road} {cur} {zoom} fresh={store.fresh} label={t.roadmap.aria} onpick={(id) => { setCur(id, false); root?.focus({ preventScroll: true }); }} onopen={(id) => openPath(id)} />
+        {/await}
+      {/if}
     {:else if reg && nav.length === 0 && view !== 'board'}
       <p class="p2-empty">{emptyText}</p>
     {:else if reg}
       {#if view === 'list'}
-        <IssueListView bind:this={listRef} items={listItems} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.list} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} />
+        <IssueListView bind:this={listRef} items={listItems} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.list} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onhead={(id) => { setCur(id, false); foldGroup('toggle', id); root?.focus({ preventScroll: true }); }} />
       {:else if view === 'tree'}
         <IssueTreeView bind:this={treeRef} {lines} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.tree} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onfold={(r) => fold('toggle', r.path)} />
       {:else}
@@ -1442,6 +1615,10 @@
     {/if}
   {/if}
 
+  {#if groupPick}
+    <Picker title={t.group.pickTitle} items={GROUPS.map((g) => ({ id: g, label: t.group.names[g] }))} current={group} onpick={groupPicked} onclose={() => { groupPick = false; void tick().then(() => root?.focus({ preventScroll: true })); }} />
+  {/if}
+
   {#if notePick}
     <Picker title={tp21.adopt.pickNote} items={adoptable} empty={tp21.adopt.pickNoteEmpty} onpick={adoptPicked} onclose={closeNotePick} />
   {/if}
@@ -1472,6 +1649,8 @@
   .p2-views button:hover { color: var(--ink-1); background: var(--surface-2); }
   .p2-views button.active { color: var(--ink-1); background: var(--accent-wash); box-shadow: inset 0 -2px 0 var(--accent); }
   .p2-views kbd { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
+  .p2-menu { all: unset; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 6px; cursor: pointer; font-size: var(--text-sm); color: var(--ink-1); background: var(--accent-wash); white-space: nowrap; }
+  .p2-menu:hover { background: var(--surface-2); }
   .p2-soon { margin: auto; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }
   .p2-notice { position: absolute; left: var(--sp-4); bottom: var(--sp-3); z-index: 6; margin: 0; font-size: var(--text-xs); color: var(--ink-3); pointer-events: none; }
   .p2-sp { flex: 1; }

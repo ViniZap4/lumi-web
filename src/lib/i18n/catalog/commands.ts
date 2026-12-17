@@ -46,6 +46,7 @@ export const messages = {
   "note.history.back": "nota anterior",
   "note.history.forward": "nota seguinte",
   "palette.open": "comandos",
+  "device.approve": "aprovar login de dispositivo",
   "cmdline.open": "linha de comando",
   "help.open": "ajuda",
   "settings.open": "ajustes",

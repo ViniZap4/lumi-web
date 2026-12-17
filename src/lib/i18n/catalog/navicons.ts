@@ -47,6 +47,9 @@ export const messages = {
     'attachment.other': 'Anexo',
     'link.external': 'Link externo',
     'link.note': 'Link para nota',
+    'link.commit': 'Commit',
+    'link.pr': 'Pull request',
+    'link.repo': 'Repositório',
   },
 };
 

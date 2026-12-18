@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type PanelRowKind = 'field' | 'task' | 'flow' | 'body' | 'comment' | 'note' | 'action';
+  export type PanelRowKind = 'field' | 'task' | 'flow' | 'body' | 'comment' | 'note' | 'action' | 'link';
   export interface PanelRow {
     kind: PanelRowKind;
     el: HTMLElement;
@@ -242,7 +242,7 @@
       else if (e.key === 'K') cmd = 'cursor.top';
     }
     if (!cmd) {
-      const navRow = row?.kind === 'task' || row?.kind === 'comment' || row?.kind === 'body' ? row.kind : 'field';
+      const navRow = row?.kind === 'task' || row?.kind === 'comment' || row?.kind === 'body' || row?.kind === 'link' ? row.kind : 'field';
       const docked = !!root?.closest('.side-panel');
       const afterCtrlW = nk.pending === '⌃w';
       const res = nk.feed(e, 'panel', { row: navRow, panel: true, dock: panel.side, zoom: panel.zoomed });

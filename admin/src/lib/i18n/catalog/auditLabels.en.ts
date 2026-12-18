@@ -48,7 +48,18 @@ export default {
 		'note.move': 'Note moved',
 		'federation.invite': 'Federation invite',
 		'federation.accept': 'Federation accepted',
-		'federation.revoke': 'Federation revoked'
+		'federation.revoke': 'Federation revoked',
+		'folder.rule.create': 'Restricted folder created',
+		'folder.rule.update': 'Restricted folder rule changed',
+		'folder.rule.delete': 'Restricted folder rule deleted',
+		'folder.rename': 'Restricted folder renamed',
+		'federation.trust.approve': 'Trusted server approved',
+		'federation.trust.update': 'Server trust changed',
+		'federation.trust.revoke': 'Server trust revoked',
+		'federation.trust.repin': 'Trusted server key pinned',
+		'federation.trust.expire': 'Server trust expired',
+		'federation.trust.rotate': 'Trusted server rotated its key',
+		'federation.trust.key_refused': 'Unsigned key refused'
 	},
 	filters: {
 		all: 'All actions',

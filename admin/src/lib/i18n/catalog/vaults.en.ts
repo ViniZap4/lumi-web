@@ -142,7 +142,7 @@ export default {
 		},
 		folders: {
 			title: 'Restricted folders',
-			hint: 'Read-only. Shows the prefix, who may enter and how many notes it holds; never the note paths.',
+			hint: 'Shows the prefix, who may enter and how many notes it holds; never the note paths. Creating and deleting ask for your password.',
 			prefix: 'Folder',
 			subjects: 'Who may enter',
 			notes: 'Notes',
@@ -156,7 +156,9 @@ export default {
 			kinds: {
 				user: 'Person',
 				group: 'Group',
-				org: 'Organization'
+				org: 'Organization',
+				remote_user: 'Person on another server',
+				remote_group: 'Group on another server'
 			},
 			levels: {
 				read: 'read',
@@ -165,6 +167,52 @@ export default {
 			noteCount: {
 				one: '{n} note',
 				other: '{n} notes'
+			},
+			actions: 'Actions',
+			add: 'New rule',
+			edit: 'Edit',
+			delete: 'Delete',
+			addManager: 'Manager',
+			remoteOnly: 'Has subjects from another server: edit it through the trusted server.',
+			form: {
+				createTitle: 'New restricted folder in {slug}',
+				editTitle: 'Edit {prefix}',
+				create: 'Create rule',
+				save: 'Save',
+				prefix: 'Folder',
+				prefixHint: 'The folder path inside the book, like HR/ or HR/Salaries/. Nested folders only narrow access.',
+				prefixLocked: 'To move the folder, rename it in a client: the rule goes along.',
+				who: 'Who may enter',
+				whoHint: 'At least one manager (write). Book, organization and server admins are not added on their own.',
+				kind: 'Kind',
+				subject: 'Who',
+				level: 'Level',
+				pick: 'Choose…',
+				addRow: 'Add row',
+				removeRow: 'Remove {name}',
+				rekey: 'Notes already in this folder get new opaque ids; links by the old id stop opening. Links by path or title keep working.',
+				created: 'Folder {prefix} restricted.',
+				updated: 'Rule for {prefix} saved.',
+				badPrefix: 'Invalid folder path: use something like HR/, with no .. and no control characters.',
+				badACL: 'Invalid access list: check each row.',
+				emptyACL: 'Put at least one person or group on the list.',
+				duplicate: 'The same subject appears twice on the list.',
+				noManager: 'Add at least one manager (write level), or nobody can change the rule.',
+				gone: 'That rule no longer exists in this book. Reload the page.',
+				unsupported: 'This server does not take restricted-folder changes from the panel yet.'
+			},
+			remove: {
+				title: 'Delete the rule for {prefix}?',
+				body: 'The notes stay where they are and follow the book access again: everyone who reads the book will see this folder.',
+				typeError: 'The typed path does not match.',
+				message: 'Rule for {prefix} deleted.'
+			},
+			manager: {
+				title: 'Add a manager to {prefix}',
+				body: 'For when every manager has left. The person or group gets write level on this folder; the rest of the list and the book admins are told.',
+				confirm: 'Add manager',
+				onlyShared: 'Only group and organization books take a manager from the panel; on the others the owner is always on the list.',
+				message: 'Manager added to {prefix}.'
 			}
 		},
 		activity: {

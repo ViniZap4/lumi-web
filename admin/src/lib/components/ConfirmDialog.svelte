@@ -52,6 +52,8 @@
 	/** The step-up answered mfa_required: the person's second-factor code goes too. */
 	let needsCode = $state(false);
 	let code = $state('');
+	/** 403 reauth_required: only a fresh sign-in clears it, so the dialog offers one (admin-v1.yaml, conventions). */
+	let reauth = $state(false);
 	const matches = $derived(!requireText || confirmed(typed, requireText));
 
 	let form: HTMLFormElement | undefined = $state();
@@ -79,6 +81,7 @@
 			password = '';
 			needsCode = false;
 			code = '';
+			reauth = false;
 			dialog.showModal();
 		} else if (!open && dialog.open) {
 			dialog.close();
@@ -109,6 +112,7 @@
 			},
 			failure: (message, data) => {
 				error = message;
+				reauth = data?.reauth === true;
 				if (data?.stepUp === true) {
 					stepUp = true;
 					const wantsCode = data.stepUpCode === true;
@@ -178,6 +182,9 @@
 			{/if}
 			{#if error}
 				<p class="error" role="alert">{error}</p>
+			{/if}
+			{#if reauth}
+				<button type="submit" class="btn small" formaction="/sair" formnovalidate>{i.t.components.confirm.reauth}</button>
 			{/if}
 		</div>
 		<div class="footer">

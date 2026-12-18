@@ -2,6 +2,7 @@
 // runMulti a multi-note op. Both normalise the edits, compute the
 // inverse and the meta inverse, and turn failures into OpError.
 
+import { planIssueLinkAdd, planIssueLinkRemove } from './issue-links.ts';
 import { ErrInvalidArgs, ErrUnknownOp, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
 import { apply, inverse, normalize } from './edits.ts';
 import { metaEmpty, metaInverse } from './meta.ts';
@@ -121,6 +122,9 @@ const planners: Record<string, Planner> = {
   'comment.reopen': planCommentReopen,
   'comment.edit': planCommentEdit,
   'comment.delete': planCommentDelete,
+  // SPEC-PROJECTS §3.4 (issue links, 1.12.0)
+  'issue.link.add': planIssueLinkAdd,
+  'issue.link.remove': planIssueLinkRemove,
 };
 
 /** Multi-note (and vault-scope) planners, by registry name. */

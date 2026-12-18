@@ -20,7 +20,7 @@ export type NavCommandId =
   | 'cursor.down' | 'cursor.up' | 'project.item.open' | 'project.item.edit'
   // the panel's rows (SPEC-QUADRO-VIVO §11, §12, E18)
   | 'task.cycle' | 'task.cancel' | 'task.recurrence.edit' | 'comment.resolve.toggle' | 'comment.reply' | 'comment.expand' | 'comment.new' | 'comment.send'
-  | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'history.undo' | 'history.redo' | 'explorer.open'
+  | 'project.item.toggle' | 'issue.release' | 'issue.props.toggle' | 'link.item.add' | 'link.item.open' | 'link.item.copy' | 'link.item.retitle' | 'link.item.remove' | 'history.undo' | 'history.redo' | 'explorer.open'
   // the quiet note (SPEC-KEYMAP §4.12)
   | 'comment.sheet.toggle' | 'comment.sheet.close' | 'comment.back' | 'comment.compose.leave' | 'cursor.top' | 'cursor.bottom' | 'help.open'
   // the panel body reads first (SPEC-KEYMAP §4.13)
@@ -39,7 +39,7 @@ export interface NavState {
   /** A panel is open. */
   panel?: boolean;
   /** Panel: the kind of the row under the cursor (scopes x, X, r, Enter). */
-  row?: 'field' | 'task' | 'body' | 'comment';
+  row?: 'field' | 'task' | 'body' | 'comment' | 'link';
   /** Panel / sheet: the comment composer has the keyboard (it swallows keys). */
   composer?: boolean;
   /** Editor: it is the panel's body editor (Esc in idle Normal reads again). */
@@ -99,7 +99,7 @@ export const NAV_CHORD_MS = 800;
 const REFUSE: NavResult = { command: 'refuse' };
 
 export class NavKeymap {
-  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket' | null = null;
+  private prefix: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket' | 'd' | null = null;
   private at = 0;
   constructor(private now: () => number = Date.now) {}
 
@@ -113,7 +113,7 @@ export class NavKeymap {
   private expire(): void {
     if (this.prefix && this.now() - this.at >= NAV_CHORD_MS * (this.prefix === 'ctrl-w' ? 2 : 1)) this.prefix = null;
   }
-  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket'): NavResult {
+  private arm(p: 'space' | 'space.w' | 'space.t' | 'space.v' | 'ctrl-w' | 'g' | 'bracket' | 'd'): NavResult {
     this.prefix = p;
     this.at = this.now();
     return { command: 'pending' };
@@ -133,6 +133,8 @@ export class NavKeymap {
       if (context === 'comments' && k === 'Escape') return { command: 'comment.compose.leave' };
       return null;
     }
+    // `d d` on an issue link chip removes it (SPEC-PROJECTS §3.4).
+    if (p === 'd') return k === 'd' && context === 'panel' && state.row === 'link' ? { command: 'link.item.remove' } : null;
     // In the panel only the ruler's `g a` refuses; other `g` keys are the shell's (§3.1).
     if (p === 'g') return k === 'g' && context === 'comments' ? { command: 'cursor.top' } : context === 'panel' && k === 'a' ? REFUSE : null;
     // The focused panel owns its keys (SPEC-NAVEGACAO-PROJETOS §3.1): `]c`, `g a` … are the board's.
@@ -193,6 +195,16 @@ export class NavKeymap {
     if (k === ' ' && !e.shiftKey && (isEditor(context) || context !== 'explorer')) return this.arm('space');
     if (context === 'panel') {
       const row = state.row;
+      // An issue's link chip (SPEC-PROJECTS §3.4): open, copy, retitle, add, `d d` remove.
+      if (row === 'link' && !e.shiftKey) {
+        switch (k) {
+          case 'Enter': return { command: 'link.item.open' };
+          case 'y': return { command: 'link.item.copy' };
+          case 'e': return { command: 'link.item.retitle' };
+          case 'a': return { command: 'link.item.add' };
+          case 'd': return this.arm('d');
+        }
+      }
       switch (k) {
         case 'Tab': return { command: 'panel.focus' };
         case 'Escape':

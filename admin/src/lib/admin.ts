@@ -13,6 +13,9 @@ import {
 	type GroupMember,
 	type GroupNode,
 	type FolderRule,
+	type FolderRuleSaved,
+	type LocalFolderSubject,
+	type FolderLevel,
 	type MatrixRow,
 	type Org,
 	type OrgMember,
@@ -21,6 +24,7 @@ import {
 	type UserGroup,
 	BOOK_KINDS,
 	decodeFolderRules,
+	decodeFolderRuleSaved,
 	decodeGrant,
 	decodeGroup,
 	decodeGroupMember,
@@ -31,6 +35,7 @@ import {
 	decodeUserGroup,
 	items
 } from './enterprise.ts';
+import { decodeHealth, decodeTrust, decodeTrustList, type LinkHealth, type Trust, type TrustLevel, type TrustList } from './trust.ts';
 
 export type UserState = 'active' | 'disabled' | 'locked';
 export type TokenState = 'active' | 'expired' | 'revoked';
@@ -430,8 +435,13 @@ export function adminErrorMessage(
 			return m.stepUp;
 		case 'sessionRequired':
 			return m.sessionRequired;
-		case 'forbidden':
-			return error.details.code === 'read_only_book' ? m.readOnlyBook : m.forbidden;
+		case 'forbidden': {
+			const c = error.details.code ?? '';
+			if (c === 'read_only_book') return m.readOnlyBook;
+			// reauth_required (a recent sign-in, not a step-up), folder_denied, peer_key_mismatch: named, never generic.
+			if (c in m.codes) return m.codes[c as keyof typeof m.codes];
+			return m.forbidden;
+		}
 		case 'orgRequired':
 			return m.orgRequired;
 		case 'unprocessable': {
@@ -1151,6 +1161,35 @@ export class AdminClient {
 		return this.optional(`/vaults/${pathId(vault)}/folders`, decodeFolderRules);
 	}
 
+	/**
+	 * Creates a rule (no id) or replaces one by id (SPEC-ENTERPRISE §8.9, §15.1 `PUT /vaults/{id}/folders`; the body of
+	 * the public `PUT /api/vaults/{vault}/folders`). The acl replaces the whole list; step-up on create (§15.2).
+	 */
+	async putFolderRule(
+		vault: string,
+		input: { id?: string; prefix: string; acl: readonly FolderACLInput[] }
+	): Promise<FolderRuleSaved> {
+		const body: Record<string, unknown> = { prefix: input.prefix, acl: input.acl.map(folderACLBody) };
+		if (input.id) body.id = pathId(input.id);
+		return this.#json('PUT', `/vaults/${pathId(vault)}/folders`, body, decodeFolderRuleSaved);
+	}
+
+	/** `DELETE /vaults/{id}/folders/{rule}` (§15.1): the notes stay where they are and follow the book access again. */
+	async deleteFolderRule(vault: string, rule: string): Promise<void> {
+		return this.change('DELETE', `/vaults/${pathId(vault)}/folders/${pathId(rule)}`);
+	}
+
+	/**
+	 * `POST /vaults/{id}/folders/{rule}/managers` (§8.2): an org admin adds a write-level manager to a rule of a group or
+	 * org book whose managers all left. Step-up, audited; the server notifies the allow-list and the book Admins.
+	 */
+	async addFolderManager(vault: string, rule: string, subject: { kind: 'user' | 'group'; id: string }): Promise<void> {
+		return this.change('POST', `/vaults/${pathId(vault)}/folders/${pathId(rule)}/managers`, {
+			subject_kind: subject.kind,
+			subject_id: pathId(subject.id)
+		});
+	}
+
 	async putGrant(
 		vault: string,
 		input: { subjectKind: 'group' | 'org'; subjectId?: string | null; roleId: string; noInherit: boolean }
@@ -1181,6 +1220,56 @@ export class AdminClient {
 		if (patch.groupId !== undefined) body.group_id = pathId(patch.groupId);
 		if (patch.readOnly !== undefined) body.read_only = patch.readOnly;
 		return this.#json('PATCH', `/vaults/${pathId(vault)}`, body, decodeVault);
+	}
+
+	// ---- federation v2 trust (SPEC-ENTERPRISE §14, E6) ---------------------------------------
+
+	/** Trusted servers and this server's own fingerprint; null when the server predates E6 (404). */
+	async trustedServers(): Promise<TrustList | null> {
+		return this.optional('/trusted-servers', decodeTrustList);
+	}
+
+	/** Per-link counters (frames, last frame, denials by cause); null without E6. */
+	async federationHealth(): Promise<LinkHealth[] | null> {
+		return this.optional('/federation/health', decodeHealth);
+	}
+
+	/**
+	 * Approves a peer once (§14.2). `fingerprint` is what the operator typed after comparing it out of band; the server
+	 * checks it against the key (given, or fetched from the peer) and answers `409 fingerprint_mismatch` otherwise.
+	 */
+	async approveTrust(input: {
+		url: string;
+		fingerprint: string;
+		publicKey?: string;
+		orgName?: string;
+		level: TrustLevel;
+		ceiling: string[] | null;
+		allowedSubjects: string[] | null;
+		expiresAt: string | null;
+	}): Promise<Trust> {
+		const body: Record<string, unknown> = { url: input.url, fingerprint: input.fingerprint, trust_level: input.level };
+		if (input.publicKey) body.public_key = input.publicKey;
+		if (input.orgName) body.org_name = input.orgName;
+		if (input.ceiling !== null) body.ceiling = input.ceiling;
+		if (input.allowedSubjects !== null) body.allowed_subjects = input.allowedSubjects;
+		if (input.expiresAt !== null) body.expires_at = input.expiresAt;
+		return this.#json('POST', '/trusted-servers', body, decodeTrust);
+	}
+
+	/** Level, ceiling, subjects, name or expiry; `patch` holds only what changed (`trustPatch`). */
+	async updateTrust(id: string, patch: Record<string, unknown>): Promise<Trust> {
+		return this.#json('PATCH', `/trusted-servers/${pathId(id)}`, patch, decodeTrust);
+	}
+
+	/** Revokes the trust: every link with the peer is severed and its sessions close within 5 s (§14.4). */
+	async revokeTrust(id: string): Promise<void> {
+		return this.change('DELETE', `/trusted-servers/${pathId(id)}`);
+	}
+
+	/** Pins a new key the operator typed and compared out of band; never a pending key by default (§14.4). */
+	async repinTrust(id: string, input: { publicKey: string; fingerprint: string }): Promise<Trust> {
+		return this.#json('POST', `/trusted-servers/${pathId(id)}/repin`, { public_key: input.publicKey, fingerprint: input.fingerprint }, decodeTrust);
 	}
 
 	// ---- access ----------------------------------------------------------------------------
@@ -1261,4 +1350,17 @@ export class AdminClient {
 		}
 		throw adminErrorFor(res.status, parsed, res.headers.get('Retry-After'));
 	}
+}
+
+/** One allow-list row as the rule form sends it (§8.2): org has no subject id. */
+export interface FolderACLInput {
+	readonly subjectKind: LocalFolderSubject;
+	readonly subjectId: string | null;
+	readonly level: FolderLevel;
+}
+
+function folderACLBody(a: FolderACLInput): Record<string, unknown> {
+	const row: Record<string, unknown> = { subject_kind: a.subjectKind, level: a.level };
+	if (a.subjectKind !== 'org' && a.subjectId) row.subject_id = pathId(a.subjectId);
+	return row;
 }

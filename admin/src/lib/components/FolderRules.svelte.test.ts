@@ -13,10 +13,19 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-function render(folders: FolderState) {
+// jsdom has no showModal/close.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+	this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+	this.removeAttribute('open');
+	this.dispatchEvent(new Event('close'));
+};
+
+function render(folders: FolderState, vault: { slug: string; kind: 'standard' | 'personal' | 'group' | 'org' | null } | null = null) {
 	app = mount(FolderRules, {
 		target: document.body,
-		props: { folders, users: new Map([[USER, 'ana']]), groups: new Map([[GROUP, 'Financeiro']]) }
+		props: { folders, users: new Map([[USER, 'ana']]), groups: new Map([[GROUP, 'Financeiro']]), vault }
 	});
 	flushSync();
 	return document.body;
@@ -32,9 +41,9 @@ describe('FolderRules', () => {
 					prefix: 'financeiro/',
 					notes: 7,
 					acl: [
-						{ subjectKind: 'user', subjectId: USER, level: 'write' },
-						{ subjectKind: 'group', subjectId: GROUP, level: 'read' },
-						{ subjectKind: 'org', subjectId: null, level: 'read' }
+						{ subjectKind: 'user', subjectId: USER, subjectRef: null, level: 'write' },
+						{ subjectKind: 'group', subjectId: GROUP, subjectRef: null, level: 'read' },
+						{ subjectKind: 'org', subjectId: null, subjectRef: null, level: 'read' }
 					]
 				},
 				{ id: '44444444-5555-4666-8777-888888888888', prefix: 'rh/', notes: 0, acl: [] }
@@ -62,5 +71,57 @@ describe('FolderRules', () => {
 		unmount(app!);
 		const err = render({ state: 'error' });
 		expect(err.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível');
+	});
+
+	const rule = {
+		id: '33333333-4444-4555-8666-777777777777',
+		prefix: 'financeiro/',
+		notes: 2,
+		acl: [{ subjectKind: 'user' as const, subjectId: USER, subjectRef: null, level: 'write' as const }]
+	};
+
+	it('offers create, edit and a typed delete on a book of an organization; a manager only on group/org books', () => {
+		const body = render({ state: 'ok', rules: [rule] }, { slug: 'fin', kind: 'org' });
+		const labels = [...body.querySelectorAll('section button')].map((b) => b.textContent?.trim());
+		expect(labels).toEqual(['Nova regra', 'Editar', 'Gestor', 'Apagar']);
+		const del = body.querySelector<HTMLButtonElement>('button[data-key="d"]')!;
+		expect(del.hasAttribute('data-opens-confirm')).toBe(true);
+		del.click();
+		flushSync();
+		const dialog = [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'))!;
+		expect(dialog.querySelector('form')?.getAttribute('action')).toBe('?/folderDelete');
+		expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+		unmount(app!);
+		const std = render({ state: 'ok', rules: [rule] }, { slug: 'fin', kind: 'standard' });
+		expect([...std.querySelectorAll('section button')].map((b) => b.textContent?.trim())).toEqual(['Nova regra', 'Editar', 'Apagar']);
+	});
+
+	it('the rule form starts with one manager row and stays disabled until a subject is picked', () => {
+		const body = render({ state: 'ok', rules: [] }, { slug: 'fin', kind: 'org' });
+		body.querySelector<HTMLButtonElement>('section button')!.click();
+		flushSync();
+		const dialog = [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'))!;
+		expect(dialog.querySelectorAll('select[name=acl_kind]')).toHaveLength(1);
+		expect(dialog.querySelector<HTMLSelectElement>('select[name=acl_level]')!.value).toBe('write');
+		const submit = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+		const prefix = dialog.querySelector<HTMLInputElement>('input[name=prefix]')!;
+		prefix.value = 'RH/';
+		prefix.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		expect(submit.disabled).toBe(true);
+		const subject = dialog.querySelector<HTMLSelectElement>('select[name=acl_subject]')!;
+		subject.value = USER;
+		subject.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+		expect(submit.disabled).toBe(false);
+	});
+
+	it('never offers writes on a personal book or a rule with subjects of another server', () => {
+		expect(render({ state: 'personal' }, { slug: 'p', kind: 'personal' }).querySelectorAll('button')).toHaveLength(0);
+		unmount(app!);
+		const remote = { ...rule, acl: [...rule.acl, { subjectKind: 'remote_user' as const, subjectId: null, subjectRef: 'ana@https://p.example', level: 'read' as const }] };
+		const body = render({ state: 'ok', rules: [remote] }, { slug: 'fin', kind: 'standard' });
+		expect(body.textContent).toContain('ana@https://p.example');
+		expect([...body.querySelectorAll('section button')].map((b) => b.textContent?.trim())).toEqual(['Nova regra', 'Apagar']);
 	});
 });

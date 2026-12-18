@@ -19,6 +19,7 @@ export const messages = {
 		vaults: 'Cofres',
 		invites: 'Convites',
 		federations: 'Federações',
+		trust: 'Servidores confiáveis',
 		tokens: 'Tokens',
 		audit: 'Auditoria'
 	}

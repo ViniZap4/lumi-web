@@ -41,7 +41,20 @@ export const messages = {
 		federated: 'Cofres federados não mudam de tipo nem recebem essa ação.',
 		federated_book: 'Cofres federados não mudam de tipo nem recebem essa ação.',
 		unknown_group: 'Grupo desconhecido.',
-		unknown_role: 'Papel desconhecido neste cofre.'
+		unknown_role: 'Papel desconhecido neste cofre.',
+		rule_exists: 'Já existe uma regra para essa pasta (ou para o mesmo caminho em outra caixa).',
+		rule_lockout: 'A regra precisa de ao menos um gestor (nível escrita) que seja uma pessoa ativa: ninguém mais poderia mudá-la.',
+		invalid_prefix: 'Caminho de pasta inválido: use algo como RH/ ou RH/Salários/, sem .. nem barra no início.',
+		invalid_acl: 'Lista de acesso inválida: confira as pessoas, os grupos e os níveis.',
+		group_not_found: 'Um dos grupos da lista não existe mais.',
+		sealed: 'Cofres selados não aceitam regras de pasta.',
+		folder_denied: 'O servidor recusou: esta conta não tem nível de escrita nessa pasta.',
+		reauth_required: 'Esta ação pede uma entrada recente: saia, entre de novo no painel e repita.',
+		fingerprint_mismatch: 'A impressão digital não confere com a chave do servidor. Não aprove: confirme com o admin do outro lado por outro canal.',
+		trust_exists: 'Esse servidor já tem uma confiança ativa: altere ou revogue a existente.',
+		trust_required: 'Esse servidor não tem uma confiança ativa do nível necessário.',
+		subject_not_allowed: 'Esse sujeito não está entre os permitidos da confiança.',
+		peer_key_mismatch: 'A chave do servidor não é a fixada: só um novo fixar, depois de conferir a impressão digital, resolve.'
 	},
 	field: {
 		username: 'Nome de usuário inválido: de 3 a 32 caracteres entre a-z, 0-9, _ e -, em minúsculas, sem separador nas pontas.',

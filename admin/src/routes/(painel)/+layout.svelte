@@ -10,7 +10,7 @@
 	import { fmt } from '#lib/i18n/format.ts';
 	import { LANGUAGE_PREFS, type LanguagePref } from '#lib/i18n/locale.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { SECTIONS, isCurrent } from '#lib/nav.ts';
+	import { SECTIONS, currentItem, shown } from '#lib/nav.ts';
 	import { THEMES, type ThemeChoice } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
@@ -26,6 +26,8 @@
 	let theme = $state<ThemeChoice>(data.theme);
 	const themeLabel = (v: ThemeChoice) => (v === 'auto' || v === 'light' || v === 'dark' ? c.theme[v] : v);
 	const langLabel = (v: LanguagePref) => (v === 'pt-BR' ? c.language.ptBR : v === 'en' ? c.language.en : c.language.auto);
+
+	const current = $derived(currentItem(page.url.pathname));
 
 	afterNavigate(() => drawer?.close());
 </script>
@@ -45,16 +47,16 @@
 			<div class="section">
 				{#if section.id}<p class="section-title">{t.nav.sections[section.id]}</p>{/if}
 				<ul>
-					{#each section.items as item (item.href)}
+					{#each section.items.filter((n) => shown(n, data.features)) as item (item.href)}
 						<li>
 							<a
 								href={item.href}
-								aria-current={isCurrent(item.href, page.url.pathname) ? 'page' : undefined}
-								aria-keyshortcuts="g {item.key}"
+								aria-current={current?.href === item.href ? 'page' : undefined}
+								aria-keyshortcuts={item.key ? `g ${item.key}` : undefined}
 							>
 								<Icon name={item.icon} size={18} />
 								<span class="label">{t.nav.items[item.id]}</span>
-								<kbd aria-hidden="true">g {item.key}</kbd>
+								{#if item.key}<kbd aria-hidden="true">g {item.key}</kbd>{/if}
 							</a>
 						</li>
 					{/each}

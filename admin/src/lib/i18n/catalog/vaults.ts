@@ -141,7 +141,7 @@ export const messages = {
 		},
 		folders: {
 			title: 'Pastas restritas',
-			hint: 'Somente leitura. Mostra o prefixo, quem entra e quantas notas há; nunca os caminhos das notas.',
+			hint: 'Mostra o prefixo, quem entra e quantas notas há; nunca os caminhos das notas. Criar e apagar pedem sua senha.',
 			prefix: 'Pasta',
 			subjects: 'Quem entra',
 			notes: 'Notas',
@@ -155,7 +155,9 @@ export const messages = {
 			kinds: {
 				user: 'Pessoa',
 				group: 'Grupo',
-				org: 'Organização'
+				org: 'Organização',
+				remote_user: 'Pessoa de outro servidor',
+				remote_group: 'Grupo de outro servidor'
 			},
 			levels: {
 				read: 'leitura',
@@ -164,6 +166,52 @@ export const messages = {
 			noteCount: {
 				one: '{n} nota',
 				other: '{n} notas'
+			},
+			actions: 'Ações',
+			add: 'Nova regra',
+			edit: 'Editar',
+			delete: 'Apagar',
+			addManager: 'Gestor',
+			remoteOnly: 'Tem sujeitos de outro servidor: edite pelo servidor confiável.',
+			form: {
+				createTitle: 'Nova pasta restrita em {slug}',
+				editTitle: 'Editar {prefix}',
+				create: 'Criar regra',
+				save: 'Salvar',
+				prefix: 'Pasta',
+				prefixHint: 'Caminho da pasta dentro do cofre, como RH/ ou RH/Salários/. Pastas aninhadas só estreitam o acesso.',
+				prefixLocked: 'Para mover a pasta, renomeie-a em um cliente: a regra vai junto.',
+				who: 'Quem entra',
+				whoHint: 'Ao menos um gestor (escrita). Admins do cofre, da organização e do servidor não entram sozinhos.',
+				kind: 'Tipo',
+				subject: 'Quem',
+				level: 'Nível',
+				pick: 'Escolha…',
+				addRow: 'Adicionar linha',
+				removeRow: 'Tirar {name}',
+				rekey: 'Notas que já estão nessa pasta ganham ids novos e opacos; links pelo id antigo deixam de abrir. Links por caminho ou título continuam.',
+				created: 'Pasta {prefix} restrita.',
+				updated: 'Regra de {prefix} salva.',
+				badPrefix: 'Caminho de pasta inválido: use algo como RH/, sem .. nem caracteres de controle.',
+				badACL: 'Lista de acesso inválida: confira cada linha.',
+				emptyACL: 'Coloque ao menos uma pessoa ou grupo na lista.',
+				duplicate: 'O mesmo sujeito aparece duas vezes na lista.',
+				noManager: 'Coloque ao menos um gestor (nível escrita), senão ninguém consegue mudar a regra.',
+				gone: 'Essa regra não existe mais neste cofre. Recarregue a página.',
+				unsupported: 'Este servidor ainda não aceita mudanças de pastas restritas pelo painel.'
+			},
+			remove: {
+				title: 'Apagar a regra de {prefix}?',
+				body: 'As notas continuam no lugar e voltam a seguir o acesso do cofre: quem lê o cofre passa a ver essa pasta.',
+				typeError: 'O caminho digitado não confere.',
+				message: 'Regra de {prefix} apagada.'
+			},
+			manager: {
+				title: 'Adicionar gestor a {prefix}',
+				body: 'Para quando todos os gestores saíram. A pessoa ou o grupo ganha nível escrita nessa pasta; quem continua na lista e os admins do cofre são avisados.',
+				confirm: 'Adicionar gestor',
+				onlyShared: 'Só cofres de grupo ou da organização recebem gestor pelo painel; nos outros o dono está sempre na lista.',
+				message: 'Gestor adicionado a {prefix}.'
 			}
 		},
 		activity: {

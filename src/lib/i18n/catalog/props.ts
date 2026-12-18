@@ -49,6 +49,7 @@ export const messages = {
     person: 'pessoa',
     note: 'nota',
     status: 'status',
+    links: 'vínculos',
     raw: 'YAML',
     hidden: 'oculta',
   },

@@ -47,7 +47,18 @@ export const messages = {
 		'note.move': 'Nota movida',
 		'federation.invite': 'Convite de federação',
 		'federation.accept': 'Federação aceita',
-		'federation.revoke': 'Federação revogada'
+		'federation.revoke': 'Federação revogada',
+		'folder.rule.create': 'Pasta restrita criada',
+		'folder.rule.update': 'Regra de pasta restrita alterada',
+		'folder.rule.delete': 'Regra de pasta restrita apagada',
+		'folder.rename': 'Pasta restrita renomeada',
+		'federation.trust.approve': 'Servidor confiável aprovado',
+		'federation.trust.update': 'Confiança em servidor alterada',
+		'federation.trust.revoke': 'Confiança em servidor revogada',
+		'federation.trust.repin': 'Chave de servidor confiável fixada',
+		'federation.trust.expire': 'Confiança em servidor expirou',
+		'federation.trust.rotate': 'Servidor confiável trocou de chave',
+		'federation.trust.key_refused': 'Chave não assinada recusada'
 	},
 	filters: {
 		all: 'Todas as ações',

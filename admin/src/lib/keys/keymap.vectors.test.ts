@@ -6,7 +6,7 @@
 // whose `clients` include `admin`) is report-only here: it runs and logs a mismatch, but does not fail, until the wave
 // that implements it drops `admin` from `changes_for`. Every other admin case and row gates.
 import { describe, expect, it } from 'vitest';
-import { SECTIONS } from '../nav.ts';
+import { GOTO } from '../nav.ts';
 import { AdminKeymap, bindings, type AdminContext } from './keymap.ts';
 
 interface Case {
@@ -40,7 +40,7 @@ const bindingsFile = import.meta.glob('../../../../../spec/vectors/keymap/bindin
 const doc = Object.values(casesFile)[0] as { cases: Case[] } | undefined;
 const bdoc = Object.values(bindingsFile)[0] as { bindings: Bind[] } | undefined;
 const cases = (doc?.cases ?? []).filter((c) => c.context.startsWith('admin.') && (!c.clients || c.clients.includes('admin')));
-const table = bindings(SECTIONS.flatMap((s) => s.items).map((i) => ({ key: i.key, id: i.id })));
+const table = bindings(GOTO);
 
 function run(c: Case) {
 	const km = new AdminKeymap(table, c.context as AdminContext);

@@ -47,6 +47,7 @@
 <PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.vault}<a class="btn ghost" href="/federacoes">{t.showAll}</a>{/if}
+		{#if data.features?.trust}<a class="btn ghost" href="/federacoes/confianca">{i.t.nav.items.trust}</a>{/if}
 	{/snippet}
 </PageHeader>
 

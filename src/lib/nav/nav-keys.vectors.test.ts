@@ -9,7 +9,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment'; composer?: boolean; in_panel?: boolean; selection?: boolean; dock?: 'left' | 'right' | 'bottom'; zoom?: boolean };
+  state?: { jumps?: boolean; panel?: boolean; tab?: string; row?: 'field' | 'task' | 'body' | 'comment' | 'link'; composer?: boolean; in_panel?: boolean; selection?: boolean; dock?: 'left' | 'right' | 'bottom'; zoom?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; notice?: string };
   clients?: string[];
   change?: string;

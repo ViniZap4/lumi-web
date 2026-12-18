@@ -6,7 +6,8 @@ export default {
 		typeToConfirm: 'To confirm, type',
 		stepUpCode: 'Second-factor code',
 		stepUpLabel: 'Your password',
-		stepUpHint: 'Privilege actions ask for your password again. It goes only to the lumi server, once.'
+		stepUpHint: 'Privilege actions ask for your password again. It goes only to the lumi server, once.',
+		reauth: 'Sign out and sign in again'
 	},
 	password: {
 		legend: 'Password',

@@ -20,6 +20,7 @@ export default {
 		vaults: 'Books',
 		invites: 'Invites',
 		federations: 'Federations',
+		trust: 'Trusted servers',
 		tokens: 'Tokens',
 		audit: 'Audit'
 	}

@@ -1,6 +1,7 @@
 // Markdown ops: task.*, outline.*, note.* (SPEC-OPS §7.1, §7.2, §7.7),
 // port of go/ops markdown.go.
 
+import { checkIssueLinks } from './issue-links.ts';
 import {
   ErrAmbiguous,
   ErrInvalidArgs,
@@ -746,6 +747,7 @@ export function planNoteMetaSet(text: string, raw: unknown, ctx: PlanCtx): Plan 
   if (ctx.kind === 'canvas') throw errf(ErrWrongKind, 'canvases have no frontmatter');
   validateMetaPatch(p);
   checkIssueType(text, ctx, p);
+  checkIssueLinks(text, ctx, p);
   const plan: Plan = { edits: [], result: { keys: Object.keys(p.set ?? {}).length + (p.unset ?? []).length } };
   withMeta(text, ctx, plan, p);
   return plan;

@@ -56,6 +56,8 @@
   import { kinds } from '../../lib/kind-index.svelte.ts';
   import type { PanelRow as _PR } from '../panel/PanelDoc.svelte';
   import type { PropSuggestion } from '../props/PropEditor.svelte';
+  import IssueLinks, { type LinkBox } from './IssueLinks.svelte';
+  import { IssueLinksMax, canonicalLinkURL, issueLinkRows, linkItemURL, linkTitleReason } from '../../lib/ops/issue-links.ts';
 
   const paneNotes = usePaneNotes();
   const p: NoteViewProps = $props();
@@ -196,6 +198,12 @@
     }
   }
 
+  // ---- external links (SPEC-PROJECTS §3.4): one `links` row, chips, the paste box ----
+  const linkRows = $derived(issueLinkRows(fm.links));
+  let linkBox = $state<LinkBox | null>(null);
+  /** The chip under the keyboard cursor on the `links` row (-1: the row itself). */
+  let linkCur = $state(-1);
+
   const fields = $derived.by((): Field[] => {
     const r = row;
     if (!r || !reg) return [];
@@ -204,8 +212,10 @@
       const value = builtinValue(id, r);
       return { id, label: labelOf(id), desc: propResolve(id, value, ctx), value, empty: isEmpty(value), builtin: true };
     });
+    // `links` is written only by issue.link.add / issue.link.remove (never note.meta.set on an issue).
+    out.push({ id: 'links', label: t.links.title, desc: { type: 'links', source: 'builtin' }, value: fm.links ?? null, empty: linkRows.length === 0, builtin: true });
     for (const k of Object.keys(fm)) {
-      if (ISSUE_FIELDS.includes(k)) continue;
+      if (ISSUE_FIELDS.includes(k) || k === 'links') continue;
       const desc = propResolve(k, fm[k], ctx);
       if (desc.type === 'hidden') continue;
       out.push({ id: k, label: k, desc, value: fm[k], empty: isEmpty(fm[k]), builtin: desc.source === 'builtin' });
@@ -272,6 +282,7 @@
     if (!f || !row) return;
     cur = i;
     if (f.desc.readonly) return void toasts.push(fmt(tpr.readOnly, { field: f.label }), 'info');
+    if (f.desc.type === 'links') return openLinkBox({ mode: 'add' });
     if (f.desc.type === 'checkbox') return commitField(f, f.value !== true);
     void openEditor({ id: f.id, anchor: anchor ?? anchorOf(f.id) });
   }
@@ -325,6 +336,7 @@
     const f = fields[i];
     if (!f || !row) return;
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
+    if (f.desc.type === 'links') return void toasts.push(t.links.removeKey, 'info');
     const w = planPropRemove(f);
     if (w.kind === 'read-only') return void toasts.push(fmt(tpr.readOnly, { field: f.label }), 'info');
     if (w.kind === 'keep') return void toasts.push(fmt(tpr.cantRemove, { field: f.label }), 'warn');
@@ -478,6 +490,10 @@
     if (e.adding) {
       const k = String(v ?? '').trim();
       if (!k) return cancelEdit();
+      if (k === 'links') {
+        editing = null;
+        return openLinkBox({ mode: 'add' });
+      }
       editing = { id: k, anchor: e.anchor, fresh: !fields.some((f) => f.id === k) };
       return;
     }
@@ -485,6 +501,102 @@
     if (!f) return cancelEdit();
     commitField(f, v);
   }
+
+  function openLinkBox(b: LinkBox): void {
+    if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
+    if (!row) return;
+    if (!(inPanel ? noteProps.isOpen('panel') : gridOpen)) openGrid(null);
+    if (!inPanel) cur = fields.findIndex((f) => f.id === 'links');
+    linkBox = b;
+  }
+  function closeLinkBox(): void {
+    linkBox = null;
+    void tick().then(() => (inPanel ? doc?.focus() : refocus()));
+  }
+
+  /** `Enter` in the paste box: checked with the planners' rules first, then ONE `issue.link.add` (one undo unit). */
+  async function submitLink(rawURL: string, title: string | undefined): Promise<string | null> {
+    if (!row || readOnly) return t.issue.readOnly;
+    const c = canonicalLinkURL(rawURL);
+    if (c.reason !== '') return t.links.errors[c.reason as keyof typeof t.links.errors] ?? t.links.errors.url_malformed;
+    if (title && linkTitleReason(title) !== '') return t.links.errors.title_invalid;
+    const there = linkRows.find((r) => r.link?.url === c.url)?.link ?? null;
+    if (!there && linkRows.length >= IssueLinksMax) return t.links.errors.too_many;
+    if (there && (title === undefined || title === (there.title ?? ''))) {
+      toasts.push(t.links.unchanged, 'info');
+      closeLinkBox();
+      return null;
+    }
+    const args: Record<string, unknown> = title === undefined ? { url: c.url } : { url: c.url, title };
+    const ok = await store.mutate({ calls: [{ op: 'issue.link.add', note: p.noteID, args }], label: there ? t.links.retitled : t.links.added });
+    if (!ok) return '';
+    closeLinkBox();
+    void reload(true);
+    return null;
+  }
+
+  /** `d d` on a chip: ONE `issue.link.remove` (one changeset, "Desfazer" restores it). An item that breaks the rules goes by its exact URL. */
+  function removeLink(i: number): void {
+    const r = linkRows[i];
+    if (!r || !row) return;
+    if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
+    const url = r.link?.url ?? linkItemURL(r.item);
+    linkCur = Math.min(linkCur, linkRows.length - 2);
+    void store.mutate({ calls: [{ op: 'issue.link.remove', note: p.noteID, args: { url } }], label: t.links.removed }).then(() => reload(true));
+  }
+
+  function copyLink(i: number): void {
+    const l = linkRows[i]?.link;
+    if (!l) return;
+    void navigator.clipboard?.writeText(l.url).then(
+      () => toasts.push(t.links.copied, 'info'),
+      () => toasts.push(t.links.copyFailed, 'warn'),
+    );
+  }
+
+  function chipEl(i: number): HTMLElement | null {
+    return (panelRoot ?? root)?.querySelectorAll<HTMLElement>('[data-testid="issue-links"] > li > .lk')[i] ?? null;
+  }
+
+  /** The `links` row's keys (§3.4): `a` the paste box; on a chip `Enter` opens, `y` copies, `e` edits the title, `d d` removes. */
+  let ldAt = 0;
+  function linkKeys(e: KeyboardEvent, i: number): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    const stop = (): true => {
+      e.preventDefault();
+      e.stopPropagation();
+      return true;
+    };
+    if (e.key === 'a') {
+      openLinkBox({ mode: 'add' });
+      return stop();
+    }
+    if (i < 0) return false;
+    const r = linkRows[i];
+    if (!r) return false;
+    if (e.key === 'd') {
+      if (Date.now() - ldAt < 800) {
+        ldAt = 0;
+        removeLink(i);
+      } else ldAt = Date.now();
+      return stop();
+    }
+    ldAt = 0;
+    if (e.key === 'y') {
+      copyLink(i);
+      return stop();
+    }
+    if (e.key === 'e' && r.link) {
+      openLinkBox({ mode: 'title', url: r.link.url, title: r.link.title ?? '' });
+      return stop();
+    }
+    if (e.key === 'Enter' && !inPanel) {
+      chipEl(i)?.click();
+      return stop();
+    }
+    return false;
+  }
+  const linkIndex = (r: PanelRow | null): number => (r?.kind === 'link' && r.id.startsWith('link:') ? Number(r.id.slice(5)) : -1);
 
   function release(): void {
     adoptHost.open({ vaultID: p.vaultID, notePath: p.notePath, noteID: p.noteID, mode: 'release', ondone: () => void store.reload() });
@@ -568,6 +680,26 @@
   /** The panel's row-scoped commands (SPEC-QUADRO-VIVO §12, E18). */
   function panelCommand(cmd: string, r: PanelRow | null, args?: Record<string, unknown>): boolean {
     const kind = r?.kind ?? 'field';
+    // An issue link chip (SPEC-PROJECTS §3.4; SPEC-KEYMAP panel `row: link`).
+    const li = linkIndex(r);
+    if (cmd.startsWith('link.item.')) {
+      if (cmd === 'link.item.add') return openLinkBox({ mode: 'add' }), true;
+      if (li < 0) return false;
+      const l = linkRows[li]?.link ?? null;
+      switch (cmd) {
+        case 'link.item.open':
+          r?.el.click();
+          return true;
+        case 'link.item.copy':
+          return copyLink(li), true;
+        case 'link.item.retitle':
+          if (l) openLinkBox({ mode: 'title', url: l.url, title: l.title ?? '' });
+          return true;
+        case 'link.item.remove':
+          return removeLink(li), true;
+      }
+      return false;
+    }
     switch (cmd) {
       case 'task.cycle':
         if (kind !== 'task' || !r) return false;
@@ -646,6 +778,8 @@
 
   function panelUnhandled(e: KeyboardEvent): void {
     const pr = doc?.current();
+    // The `links` field row's `a` opens the paste box (the chips' keys come through panelCommand).
+    if (pr?.kind === 'field' && pr.id === 'links' && linkKeys(e, -1)) return;
     if (propKeys(e, pr?.kind === 'field' ? fields.findIndex((f) => f.id === pr.id) : -1)) return;
     if (e.key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const i = fields.findIndex((f) => f.id === 'cycle');
@@ -665,8 +799,12 @@
 
   function panelLegend(kind: PanelRowKind): { mode: string; items: { keys: string; label: string }[] } {
     const k = tq.keys;
+    const kl = t.links.keys;
+    const cr = doc?.current() ?? null;
     const rowKeys =
-      kind === 'task' ? [{ keys: 'x', label: k.status }, { keys: 'X', label: k.cancel }, { keys: '␣tr', label: k.repeat }]
+      linkIndex(cr) >= 0 ? [{ keys: '⏎', label: kl.open }, { keys: 'y', label: kl.copy }, { keys: 'e', label: kl.title }, { keys: 'dd', label: kl.remove }, { keys: 'a', label: kl.add }]
+      : cr?.kind === 'field' && cr.id === 'links' ? [{ keys: 'e a', label: kl.add }]
+      : kind === 'task' ? [{ keys: 'x', label: k.status }, { keys: 'X', label: k.cancel }, { keys: '␣tr', label: k.repeat }]
       : kind === 'note' || kind === 'action' ? [{ keys: '⏎', label: k.open }]
       : kind === 'flow' ? [{ keys: 'x ⏎', label: k.move }]
       : kind === 'body' ? [{ keys: 'e ⏎', label: k.edit }]
@@ -680,16 +818,26 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement).closest('input, select, textarea, a[href], .ip-body')) return;
     if (propsChord(e)) return;
+    const onLinks = gridOpen && fields[cur]?.id === 'links';
+    if (onLinks && linkKeys(e, linkCur)) return;
     if (propKeys(e, gridOpen ? cur : -1)) return;
     const g = gPending;
     gPending = false;
     const v = visible.indexOf(cur);
     switch (e.key) {
       case 'j':
-        if (gridOpen) cur = visible[Math.min(visible.length - 1, v + 1)] ?? cur;
+        if (onLinks && linkCur < linkRows.length - 1) linkCur++;
+        else if (gridOpen) {
+          cur = visible[Math.min(visible.length - 1, v + 1)] ?? cur;
+          linkCur = -1;
+        }
         break;
       case 'k':
-        if (gridOpen) cur = visible[Math.max(0, v - 1)] ?? cur;
+        if (onLinks && linkCur > -1) linkCur--;
+        else if (gridOpen) {
+          cur = visible[Math.max(0, v - 1)] ?? cur;
+          linkCur = -1;
+        }
         break;
       case 'e':
       case 'Enter':
@@ -731,16 +879,20 @@
     p.onlink?.(a.getAttribute('href') ?? '', e);
   }
 
-  const legend = $derived({ mode: t.issue.legendMode, items: [...(gridOpen ? [{ keys: 'j k', label: t.issue.fieldsKey }, { keys: 'e ⏎', label: t.issue.edit }] : [{ keys: '␣vp ⏎', label: tq.keys.props }]), { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: '␣vc C', label: tn.keys.mode }, { keys: 'gp', label: t.issue.openProject }, { keys: 'i', label: t.issue.markdown }] });
+  const onLinksRow = $derived(gridOpen && fields[cur]?.id === 'links');
+  const linkLegend = $derived(onLinksRow ? (linkCur >= 0 ? [{ keys: '⏎', label: t.links.keys.open }, { keys: 'y', label: t.links.keys.copy }, { keys: 'e', label: t.links.keys.title }, { keys: 'dd', label: t.links.keys.remove }, { keys: 'a', label: t.links.keys.add }] : [{ keys: 'e a', label: t.links.keys.add }]) : null);
+  const legend = $derived(linkLegend ? { mode: t.issue.legendMode, items: [{ keys: 'j k', label: t.issue.fieldsKey }, ...linkLegend] } : { mode: t.issue.legendMode, items: [...(gridOpen ? [{ keys: 'j k', label: t.issue.fieldsKey }, { keys: 'e ⏎', label: t.issue.edit }] : [{ keys: '␣vp ⏎', label: tq.keys.props }]), { keys: 'a', label: tpr.legendAdd }, { keys: 'dd', label: tpr.legendRemove }, { keys: '␣vc C', label: tn.keys.mode }, { keys: 'gp', label: t.issue.openProject }, { keys: 'i', label: t.issue.markdown }] });
   const closed = $derived(!!row && categoryClosed(row.category));
   /** The grid's rows: set properties only (§11.1); `a` adds the others. */
-  const visible = $derived(fields.flatMap((f, i) => (f.empty ? [] : [i])));
+  const visible = $derived(fields.flatMap((f, i) => (f.empty && !(f.id === 'links' && linkBox) ? [] : [i])));
+  /** The quiet line shows no links in v1 (SPEC-PROJECTS §3.4). */
+  const lineFields = $derived(visible.filter((i) => fields[i].id !== 'links'));
   const tasks = $derived.by(() => {
     const x = hdrStats?.tasks;
     return x ? { total: x.done + x.doing + x.todo, done: x.done, doing: x.doing, late: x.late } : { total: 0, done: 0, doing: 0, late: 0 };
   });
-  const pline = $derived(compose({ today: hdrToday, closed, props: visible.map((i) => ({ key: fields[i].id, type: fields[i].desc.type, value: fields[i].value })), tasks }));
-  const lineKeys = $derived(visible.map((i) => ({ key: fields[i].id, label: fields[i].label })));
+  const pline = $derived(compose({ today: hdrToday, closed, props: lineFields.map((i) => ({ key: fields[i].id, type: fields[i].desc.type, value: fields[i].value })), tasks }));
+  const lineKeys = $derived(lineFields.map((i) => ({ key: fields[i].id, label: fields[i].label })));
   const statusOf = (id: string): { name: string; color: string } => {
     const st = reg?.status(id) ?? null;
     return { name: st?.name ?? id, color: stageColor(st) };
@@ -792,10 +944,17 @@
 {/snippet}
 
 {#snippet propRow(f: Field, i: number, cursor: boolean)}
+  {#if f.desc.type === 'links'}
+  <div class="pr pr-links" class:cur={cursor && linkCur < 0} data-prow="field" data-prow-id="links" data-type="links" data-testid="issue-prop">
+    <button type="button" class="pl pl-btn" tabindex="-1" onclick={() => start(i)} title={t.links.add} aria-label={t.links.add}>{f.label}</button>
+    <div class="pv-links"><IssueLinks rows={linkRows} cursor={cursor ? linkCur : -1} panelRows={inPanel} box={linkBox} onsubmit={submitLink} oncancel={closeLinkBox} /></div>
+  </div>
+  {:else}
   <div class="pr" class:empty={f.empty} class:cur={cursor} class:ro={f.desc.readonly || readOnly} data-prow="field" data-prow-id={f.id} data-type={f.desc.type} data-testid="issue-prop">
     <span class="pl" title={f.builtin ? undefined : `${f.label} · ${tpr.types[f.desc.type]}`}>{f.label}</span>
     <button type="button" class="pv" tabindex="-1" onclick={(e) => start(i, e.currentTarget)} title={f.desc.type === 'date' || f.desc.type === 'datetime' ? String(f.value ?? '') : f.label}>{@render valueView(f)}</button>
   </div>
+  {/if}
 {/snippet}
 
 {#snippet addRow()}
@@ -949,6 +1108,8 @@
   .ip-grid { display: grid; gap: 0; }
   .pr { display: grid; grid-template-columns: 9ch minmax(0, 1fr); align-items: baseline; gap: 8px; min-height: 28px; padding: 3px 6px; box-sizing: border-box; width: 100%; border-radius: 6px; font-size: 13px; color: var(--ink-1, var(--color-text)); }
   .pr .pl { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-btn { all: unset; cursor: pointer; }
+  .pv-links { min-width: 0; }
   .pv { all: unset; cursor: pointer; justify-self: start; line-height: 1.45; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; max-width: 100%; border-radius: 5px; padding: 0 3px; margin: 0 -3px; transition: background-color 120ms var(--ease, ease-out); }
   .pr:not(.ro) .pv:hover { background: var(--surface-2); }
   .pr.ro .pv { cursor: default; }

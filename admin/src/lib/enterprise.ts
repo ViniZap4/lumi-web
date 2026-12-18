@@ -90,14 +90,28 @@ export interface Grant {
 	readonly group: { readonly slug: string; readonly name: string } | null;
 }
 
-/** A restricted folder's subject (SPEC-ENTERPRISE §8): a person, a group or the whole organization. */
-export type FolderSubject = 'user' | 'group' | 'org';
+/**
+ * A restricted folder's subject (SPEC-ENTERPRISE §8): a person, a group or the whole organization; `remote_user` and
+ * `remote_group` (`name@peer`, E6 §14.3) come only from a trusted server and are shown, never edited here.
+ */
+export type FolderSubject = 'user' | 'group' | 'org' | 'remote_user' | 'remote_group';
+/** The kinds the panel's rule form writes (the PUT body of §8.9). */
+export type LocalFolderSubject = 'user' | 'group' | 'org';
 export type FolderLevel = 'read' | 'write';
 
 export interface FolderACL {
 	readonly subjectKind: FolderSubject;
 	readonly subjectId: string | null;
+	/** `name@peer` for the remote kinds; null otherwise. */
+	readonly subjectRef: string | null;
 	readonly level: FolderLevel;
+}
+
+/** PUT …/folders answer: the normalised prefix and how many notes were re-keyed to opaque ids (§8.7). */
+export interface FolderRuleSaved {
+	readonly id: string;
+	readonly prefix: string;
+	readonly rekeyed: number;
 }
 
 /**
@@ -258,13 +272,23 @@ export function decodeGrant(raw: unknown): Grant {
 	};
 }
 
-/** The server sends `user`/`vault` (enterprise.go); ADMIN.md once wrote `user_id`/`vault_id`: both are read. */
 function decodeFolderACL(raw: unknown): FolderACL {
 	const o = object(raw);
-	const subjectKind = oneOf(o.subject_kind, ['user', 'group', 'org'] as const);
+	const subjectKind = oneOf(o.subject_kind, ['user', 'group', 'org', 'remote_user', 'remote_group'] as const);
+	const level = oneOf(o.level, ['read', 'write'] as const);
+	if (subjectKind === 'remote_user' || subjectKind === 'remote_group') {
+		const ref = str(o.subject_ref);
+		if (!/^[^\s@]{1,128}@\S{1,512}$/.test(ref)) throw new Shape('subject_ref');
+		return { subjectKind, subjectId: null, subjectRef: ref, level };
+	}
 	const subjectId = uuidOrNull(o.subject_id);
 	if (subjectKind !== 'org' && subjectId === null) throw new Shape('subject_id');
-	return { subjectKind, subjectId: subjectKind === 'org' ? null : subjectId, level: oneOf(o.level, ['read', 'write'] as const) };
+	return { subjectKind, subjectId: subjectKind === 'org' ? null : subjectId, subjectRef: null, level };
+}
+
+export function decodeFolderRuleSaved(raw: unknown): FolderRuleSaved {
+	const o = object(raw);
+	return { id: uuid(o.id), prefix: str(o.prefix), rekeyed: int(o.rekeyed) };
 }
 
 /** GET /vaults/{id}/folders → { rules: [...] }, sorted by prefix for reading. */
@@ -276,6 +300,7 @@ export function decodeFolderRules(raw: unknown): FolderRule[] {
 	}).sort((a, b) => a.prefix.localeCompare(b.prefix));
 }
 
+/** The server sends `user`/`vault` (enterprise.go); ADMIN.md once wrote `user_id`/`vault_id`: both are read. */
 export function decodeMatrixRow(raw: unknown): MatrixRow {
 	const o = object(raw);
 	return {

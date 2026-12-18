@@ -42,7 +42,20 @@ export default {
 		federated: 'Federated books do not change kind or take this action.',
 		federated_book: 'Federated books do not change kind or take this action.',
 		unknown_group: 'Unknown group.',
-		unknown_role: 'Unknown role in this book.'
+		unknown_role: 'Unknown role in this book.',
+		rule_exists: 'A rule already covers that folder (or the same path in another letter case).',
+		rule_lockout: 'The rule needs at least one manager (write level) who is an active person: nobody else could change it.',
+		invalid_prefix: 'Invalid folder path: use something like HR/ or HR/Salaries/, with no .. and no leading slash.',
+		invalid_acl: 'Invalid access list: check the people, groups and levels.',
+		group_not_found: 'One of the groups on the list no longer exists.',
+		sealed: 'Sealed books do not take folder rules.',
+		folder_denied: 'The server refused: this account has no write level on that folder.',
+		reauth_required: 'This action needs a recent sign-in: sign out, sign in to the panel again and repeat it.',
+		fingerprint_mismatch: 'The fingerprint does not match the server\'s key. Do not approve: check with the other side\'s admin over another channel.',
+		trust_exists: 'That server already has an active trust: change or revoke the existing one.',
+		trust_required: 'That server has no active trust of the level needed.',
+		subject_not_allowed: 'That subject is not among the trust\'s allowed subjects.',
+		peer_key_mismatch: 'The server\'s key is not the pinned one: only a new pin, after checking the fingerprint, fixes it.'
 	},
 	field: {
 		username: 'Invalid username: 3 to 32 characters from a-z, 0-9, _ and -, lower case, no separator at the ends.',

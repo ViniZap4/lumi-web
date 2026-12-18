@@ -109,6 +109,8 @@ function failureOf(
 	// 428: the page reopens its confirm with a password field and sends the same form again (SPEC-ENTERPRISE §13.4).
 	if (error.kind === 'stepUp') return fail(428, { ok: false, message, stepUp: true });
 	if (error.kind === 'sessionRequired') return fail(403, { ok: false, message, sessionRequired: true });
+	// 403 reauth_required: a fresh sign-in, not a step-up, clears it (admin-v1.yaml); the page offers "sign in again".
+	if (error.kind === 'forbidden' && error.details.code === 'reauth_required') return fail(403, { ok: false, message, reauth: true });
 	return fail(status, { ok: false, message });
 }
 

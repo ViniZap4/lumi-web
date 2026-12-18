@@ -27,7 +27,7 @@
 	} from '#lib/keys/dom.ts';
 	import { collectHintTargets, filterHints, hintLabels } from '#lib/keys/hints.ts';
 	import { AdminKeymap, bindings, showKeys, type Binding } from '#lib/keys/keymap.ts';
-	import { NAV, isCurrent, isTyping } from '#lib/nav.ts';
+	import { GOTO, NAV, currentItem, isTyping } from '#lib/nav.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	// The keyboard layer (SPEC-ADMIN §6): one window listener, one keymap, DOM-driven rows and actions. It never
@@ -38,7 +38,7 @@
 	const t = $derived(L.t);
 	const k = $derived(L.t.keys);
 
-	const table = bindings(NAV.map((n) => ({ key: n.key, id: n.id })));
+	const table = bindings(GOTO);
 	const km = new AdminKeymap(table);
 	const ctx = $derived(contextOf(page.url.pathname));
 	$effect(() => {
@@ -258,7 +258,7 @@
 			case 'admin.content.focus': return void document.getElementById('conteudo')?.focus();
 			case 'admin.goto': {
 				const to = NAV.find((x) => x.id === args?.section);
-				if (to && !isCurrent(to.href, page.url.pathname)) void goto(to.href);
+				if (to && currentItem(page.url.pathname)?.id !== to.id) void goto(to.href);
 				return;
 			}
 			case 'palette.open':
@@ -315,7 +315,7 @@
 				id: `${b.command}:${b.keys.join('')}`,
 				label: labelOf(b),
 				keys: showKeys(b.keys),
-				available: rowAction ? letters.includes(letter) : b.command === 'admin.goto' ? !isCurrent(NAV.find((x) => x.id === b.args?.section)?.href ?? '', page.url.pathname) : true,
+				available: rowAction ? letters.includes(letter) : b.command === 'admin.goto' ? currentItem(page.url.pathname)?.id !== b.args?.section : true,
 				run: () => run(b.command, b.args, b.keys[b.keys.length - 1])
 			});
 		}

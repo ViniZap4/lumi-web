@@ -48,6 +48,7 @@ export default {
     person: 'person',
     note: 'note',
     status: 'status',
+    links: 'links',
     raw: 'YAML',
     hidden: 'hidden',
   },

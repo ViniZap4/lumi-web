@@ -70,7 +70,7 @@
 		roles={data.roles.map((r) => ({ id: r.id, name: r.name }))} person={data.enterprise.person} />
 {/if}
 
-<FolderRules folders={data.folders} users={userNames} groups={groupNames} />
+<FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind }} />
 
 <div class="grid-2">
 	<div>

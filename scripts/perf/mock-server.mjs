@@ -468,6 +468,17 @@ if (process.env.MOCK_QV) {
     ].join('\n'), { priority: 'p1', assignee: 'vinizap', trail: { path: 'todo doing review doing', visits: 'doing:2 review:1 todo:1', returns: 1, at: '2026-12-08T08:00:00-03:00' } });
     addNote('qv-links', 'Quadros/Links.md', ['## A fazer', '', '- [ ] ![[LUMI-137 Explorador do Mac]]', '- [ ] Um cartão comum', '', '## Feito', '', '**Complete**', '- [x] Pronto', ''].join('\n'), 'markdown', { 'kanban-plugin': 'board' });
   }
+  // MOCK_LINKS=1 (with MOCK_QV2): external links on LUMI-222 (SPEC-PROJECTS §3.4): one of each kind, a titled one and
+  // a hand-written item that breaks the rules (shown as inert text).
+  if (process.env.MOCK_QV2 && process.env.MOCK_LINKS) {
+    notes.get('qv-lumi-222').frontmatter.links = [
+      'https://forge.example/acme/app/pull/12',
+      'https://forge.example/acme/app/commit/0123456789abcdef0123456789abcdef01234567',
+      'https://forge.example/acme/app.git',
+      '[Build log](https://ci.example/runs/981)',
+      'http://insecure.example/x',
+    ];
+  }
   // MOCK_PROPS=1 (with MOCK_QV2): typed properties (docs/SPEC-PROPRIEDADES.md):
   // LUMI-222 gets dates, tags and free keys of every type; the book settings
   // carry a `properties:` schema; a few notes carry tags for the tags index.

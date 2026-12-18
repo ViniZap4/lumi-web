@@ -8,6 +8,8 @@ import { HIDDEN_PROP_KEYS, META_KEYS, userPropKey } from '../ops/meta.ts';
 
 export type PropType =
   | 'text' | 'number' | 'date' | 'datetime' | 'checkbox' | 'list' | 'tags' | 'select' | 'multiselect' | 'person' | 'note' | 'status'
+  /** An issue's external links (SPEC-PROJECTS §3.4): built-in only, written by issue.link.add / issue.link.remove. */
+  | 'links'
   | 'raw' | 'hidden';
 
 export interface PropDesc {
@@ -46,22 +48,26 @@ const ISSUE: Record<string, Omit<PropDesc, 'source'>> = {
   release: { type: 'note' },
   projects: { type: 'note', multi: true },
   est: { type: 'number' },
+  links: { type: 'links' },
 };
 
 /** The built-in issue fields, in display order. */
 export const ISSUE_FIELDS: readonly string[] = ['status', 'type', 'priority', 'assignee', 'projects', 'parent', 'cycle', 'release', 'est', 'start', 'due', 'labels'];
 
 /** The op that writes a property (SPEC-PROPRIEDADES §4). */
-export type PropRoute = 'issue.set' | 'note.meta.set';
+export type PropRoute = 'issue.set' | 'issue.link' | 'note.meta.set';
 
 /** The built-in issue fields `issue.set` writes (projects.model 2).
  *  `target` and `epic` resolve as built-ins but belong to model 1. */
 const ISSUE_SET = new Set(['status', 'type', 'priority', 'assignee', 'start', 'due', 'labels', 'parent', 'cycle', 'release', 'projects', 'est']);
 
 /** PropRoute: `issue.set` for the built-in fields it takes on an issue,
- *  `note.meta.set` for every other key. */
+ *  `issue.link` (issue.link.add / issue.link.remove, one op per link) for
+ *  an issue's `links`, `note.meta.set` for every other key. */
 export function propRoute(key: string, issue: boolean): PropRoute {
-  return issue && ISSUE_SET.has(key) ? 'issue.set' : 'note.meta.set';
+  if (issue && ISSUE_SET.has(key)) return 'issue.set';
+  if (issue && key === 'links') return 'issue.link';
+  return 'note.meta.set';
 }
 
 const reNumber = /^-?(?:0|[1-9]\d{0,14})(?:[.,]\d{1,15})?$/;

@@ -9,7 +9,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { history, undo } from '@codemirror/commands';
 import { STATUS_ICON_PATH, STATUS_TONE_VAR, iconToken, toneToken, statusCSS, iconDataURI } from './task-status-icons.ts';
-import { DEFAULT_TASK_STATUSES, DEFAULT_STATUS_SET, StatusSet } from './ops/status.ts';
+import { DEFAULT_TASK_STATUSES, DEFAULT_STATUS_SET, StatusSet } from '@lumi/lfm/status';
 import { renderMarkdown, renderBlocks, taskMarkerInfo, taskToggle, taskCycle, setRenderTaskStatuses, renderTaskStatuses } from './markdown.ts';
 import { applyChanges, markerChanges, taskStatusChanges, statusToast } from './task-status-edit.ts';
 import { openStatusPicker, isStatusPickerOpen } from './status-picker.ts';

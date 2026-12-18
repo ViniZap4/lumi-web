@@ -23,7 +23,7 @@
   import { overlayHoldsFocus } from '../../lib/view-focus.ts';
   import { getTranscludeHost } from '../../lib/transclusion/host.svelte.ts';
   import { transcludeIn } from '../../lib/transclusion/action.ts';
-  import { fragment } from '../../lib/transclusion/fragment.ts';
+  import { fragment } from '@lumi/lfm/fragment';
   import { tick, type Snippet } from 'svelte';
   import type { LiveText } from '../../lib/live-text.ts';
   import {

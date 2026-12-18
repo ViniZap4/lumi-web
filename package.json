@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -20,7 +23,11 @@
     "e2e": "playwright test --project smoke",
     "e2e:update": "playwright test --project smoke --update-snapshots",
     "e2e:full": "E2E_MATRIX=full playwright test",
-    "e2e:linux": "docker run --rm -v \"$PWD\":/w -v lumi-e2e-node-modules:/w/node_modules -w /w mcr.microsoft.com/playwright:v1.55.1-noble sh -c 'npm ci --no-audit && npm run build && npx playwright test --project smoke --update-snapshots'"
+    "e2e:linux": "docker run --rm -v \"$PWD\":/w -v lumi-e2e-node-modules:/w/node_modules -w /w mcr.microsoft.com/playwright:v1.55.1-noble sh -c 'npm ci --no-audit && npm run build && npx playwright test --project smoke --update-snapshots'",
+    "packages:build": "npm run build --workspaces",
+    "packages:test": "npm test --workspaces",
+    "packages:check": "npm run check --workspaces",
+    "packages:clean": "npm run clean --workspaces"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10.2",

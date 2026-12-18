@@ -5,7 +5,7 @@
   // carry `status` only for non-GFM markers). The icon rules load on
   // first use (lib/task-status-icons.ts).
   import { renderTaskStatuses } from '../lib/task-status-current.ts';
-  import type { StatusSet } from '../lib/ops/status.ts';
+  import type { StatusSet } from '@lumi/lfm/status';
   import { statusName, modifierName } from '../lib/task-status-names.ts';
   import t from '../lib/i18n/catalog/tasks.ts';
 

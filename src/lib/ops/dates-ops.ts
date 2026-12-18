@@ -2,7 +2,7 @@
 // Port of lumi-spec go/ops datesops.go; the reader is dates.ts and the
 // canvas timeline layout lives in canvas.ts.
 
-import { statusCloses, statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
+import { statusCloses, statusDone, statusIsTask, statusView, type StatusView } from '@lumi/lfm/status';
 import { cardDone } from './status-ops.ts';
 import {
   DAY_MS,

@@ -61,7 +61,7 @@ import {
   withBlockID,
   type MultiPlanner,
 } from './multi.ts';
-import { DEFAULT_STATUS_SET, foldStatus, statusCloses, statusDone, statusIsTask } from './status.ts';
+import { DEFAULT_STATUS_SET, foldStatus, statusCloses, statusDone, statusIsTask } from '@lumi/lfm/status';
 import { cardDone } from './status-ops.ts';
 import type { MultiIn, NoteIn, Plan, RawStep } from './plan.ts';
 

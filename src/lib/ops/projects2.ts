@@ -23,7 +23,7 @@ import {
   type ProjectsConfig,
 } from './core.ts';
 import { LinkIndex, linkFiles, linkStem, unescapeMD } from './links.ts';
-import { foldStatus } from './status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import { noteMeta, type MultiPlanner } from './multi.ts';
 import type { MultiIn } from './plan.ts';
 import { metaNumber, metaString, percent, pmTitle, reRefMD, reRefWiki, round2, stringList, issueKeyOf } from './projects.ts';

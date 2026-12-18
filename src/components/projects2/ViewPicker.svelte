@@ -4,7 +4,7 @@
   // rest are the `picker` keys (lib/projects2/nav/picker-keys.ts): j / k move
   // while the query is empty, Esc clears it, then closes.
   import { onMount, tick } from 'svelte';
-  import { foldStatus } from '../../lib/ops/status.ts';
+  import { foldStatus } from '@lumi/lfm/status';
   import { motionAllowed } from '../../lib/motion.ts';
   import { pickerKey } from '../../lib/projects2/nav/picker-keys.ts';
   import { byDigit } from '../../lib/projects2/nav/views.ts';

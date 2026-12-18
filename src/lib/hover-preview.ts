@@ -20,6 +20,7 @@
 
 import type { NoteSummary } from './types.ts';
 import { relTime } from './reltime.ts';
+import { stripFrontmatter } from '@lumi/lfm/frontmatter';
 
 export type HoverTarget =
   /** `anchor`: a heading path / `^id` — the card shows that fragment. */
@@ -328,12 +329,6 @@ export function inSafeZone(p: Pt, origin: Pt, link: Box, card: Box, pad = 8): bo
   const below = card.top >= origin.y;
   const y = below ? card.top : card.bottom;
   return inTriangle(p, origin, { x: card.left - pad, y }, { x: card.right + pad, y });
-}
-
-/** Strip a leading YAML frontmatter block. */
-export function stripFrontmatter(src: string): string {
-  const m = /^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/.exec(src);
-  return m ? src.slice(m[0].length) : src;
 }
 
 /**

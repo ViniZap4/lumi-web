@@ -40,7 +40,7 @@ import { currentMeta, withMeta, type MetaPatch } from './meta.ts';
 import { nextOccurrenceLines } from './dates.ts';
 import { appendTokenFirstLine, decodeMetaChange, doneChange, maskCode, metaIsZero, metaOf, planLineMeta, reTokID, tokenText, type CardMeta } from './tokens.ts';
 import type { Plan } from './plan.ts';
-import { statusDone, statusIsTask, statusView, type StatusView } from './status.ts';
+import { statusDone, statusIsTask, statusView, type StatusView } from '@lumi/lfm/status';
 import { cardDone, decodeStatusArgs, modAfter, statusEdits, statusTarget } from './status-ops.ts';
 
 /** A card address (SPEC-OPS §5.1). `at` is a live-client extension: the

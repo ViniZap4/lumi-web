@@ -5,7 +5,7 @@
 
 import { eolOf, lineAt, splitLinesK } from './core.ts';
 import { reFMClose, reFMOpen } from './meta.ts';
-import { DEFAULT_STATUS_SET, parseCheckbox, statusDone } from './status.ts';
+import { DEFAULT_STATUS_SET, parseCheckbox, statusDone } from '@lumi/lfm/status';
 
 export interface Card {
   index: number;

@@ -35,7 +35,7 @@
 // server's CRDT holds it (frontmatter stripped); both parse the same.
 // Offsets are UTF-16 code units.
 
-import { statusDone } from '../ops/status.ts';
+import { statusDone } from '@lumi/lfm/status';
 import { renderTaskStatuses } from '../task-status-current.ts';
 
 export type KanbanFormat = 'board' | 'basic';

@@ -12,7 +12,7 @@
 
 import { ErrAmbiguous, ErrInvalidArgs, ErrNotFound, ErrWrongKind, OpError, argIntPtr, argStr, argsObj, errf, goCompare, isoDate, oneLine, parseISODate, trimSpace, addDaysISO } from './core.ts';
 import { metaNumber, metaString, round2, stringList } from './projects.ts';
-import { foldStatus } from './status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import { CatDone, categoryOpen } from './projects2-parse.ts';
 import { isPathRef, loadBook, RefOK, RefStale, RefAmbiguous, type Book, type IssueRow } from './projects2.ts';
 import type { MultiPlanner } from './multi.ts';

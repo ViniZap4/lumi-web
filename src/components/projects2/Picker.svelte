@@ -4,7 +4,7 @@
   // filter is empty) to move, ⏎ picks, Space toggles in a multi-pick, Esc
   // closes. Anchored in the view (no modal scrim): the view keeps its place.
   import { onMount, tick } from 'svelte';
-  import { foldStatus } from '../../lib/ops/status.ts';
+  import { foldStatus } from '@lumi/lfm/status';
   import { motionAllowed } from '../../lib/motion.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
 

@@ -10,7 +10,7 @@
 //      (both count towards the limit) and the walk enters the fragment.
 
 import { fragment } from './fragment.ts';
-import { wikiKind, parseWikiEmbed } from '../embed-params.ts';
+import { wikiKind, parseWikiEmbed } from './embed-params.ts';
 
 export const MAX_DEPTH = 3;
 export const MAX_PER_NOTE = 20;

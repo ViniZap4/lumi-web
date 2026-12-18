@@ -1,0 +1,62 @@
+{
+  "name": "@lumi/lfm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Headless LFM core: frontmatter split, transclusion fragments and slugs, the embed walk, embed parameters and the task status registry, held to the lumi-spec vectors.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "lumi-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./frontmatter": {
+      "lumi-source": "./src/frontmatter.ts",
+      "types": "./dist/frontmatter.d.ts",
+      "default": "./dist/frontmatter.js"
+    },
+    "./fragment": {
+      "lumi-source": "./src/fragment.ts",
+      "types": "./dist/fragment.d.ts",
+      "default": "./dist/fragment.js"
+    },
+    "./expand": {
+      "lumi-source": "./src/expand.ts",
+      "types": "./dist/expand.d.ts",
+      "default": "./dist/expand.js"
+    },
+    "./embed-params": {
+      "lumi-source": "./src/embed-params.ts",
+      "types": "./dist/embed-params.d.ts",
+      "default": "./dist/embed-params.js"
+    },
+    "./status": {
+      "lumi-source": "./src/status.ts",
+      "types": "./dist/status.d.ts",
+      "default": "./dist/status.js"
+    },
+    "./status-validate": {
+      "lumi-source": "./src/status-validate.ts",
+      "types": "./dist/status-validate.d.ts",
+      "default": "./dist/status-validate.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  }
+}

@@ -17,7 +17,7 @@
 import { chipDatesHTML } from './date-chips.ts';
 import { Marked, Renderer, type Tokens, type Token } from 'marked';
 import DOMPurify from 'dompurify';
-import { parseCheckbox, statusDone, type StatusSet, type TaskStatus } from './ops/status.ts';
+import { parseCheckbox, statusDone, type StatusSet, type TaskStatus } from '@lumi/lfm/status';
 import { renderTaskStatuses, renderTaskStatusesKey, withRenderTaskStatuses } from './task-status-current.ts';
 import { isLocalFileRef } from './attachments/ref.ts';
 import { faviconHost } from './favicons.ts';
@@ -29,7 +29,7 @@ import { isRemoteURL, remoteImageHTML, remoteImageElement } from './remote-image
 import {
   cssLength, dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
   type EmbedKind, type EmbedParams,
-} from './embed-params.ts';
+} from '@lumi/lfm/embed-params';
 
 // Allow-list of iframe sources for media embeds. Anything else gets
 // scrubbed during sanitisation.

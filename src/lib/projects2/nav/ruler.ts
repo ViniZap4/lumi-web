@@ -3,7 +3,7 @@
 // cycles.go, ruler.go, picker.go and the number / name half of jump.go,
 // held to spec/vectors/projnav ruler.json, picker.json and jump.json. Pure.
 
-import { foldStatus } from '../../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import { naturalLess } from '../../ops/projects2-cycles.ts';
 import { MAX_COUNT } from '../../shell-keymap.ts';
 

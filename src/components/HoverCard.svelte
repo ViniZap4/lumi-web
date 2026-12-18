@@ -17,8 +17,9 @@
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { crossBookTranscludeHost } from '../lib/transclusion/cross-book-host.ts';
   import { loadNote, peekNote } from '../lib/note-content.ts';
-  import { previewExcerpt, stripFrontmatter, type HoverTarget } from '../lib/hover-preview.ts';
-  import { fragment } from '../lib/transclusion/fragment.ts';
+  import { previewExcerpt, type HoverTarget } from '../lib/hover-preview.ts';
+  import { stripFrontmatter } from '@lumi/lfm/frontmatter';
+  import { fragment } from '@lumi/lfm/fragment';
   import { findTarget } from '../lib/transclusion/reveal.ts';
   import { renderBlocks } from '../lib/markdown.ts';
   import { urlCard, type OpenWhere } from '../lib/link-open.ts';

@@ -2,7 +2,7 @@
 // caret's heading or block is called, and — for a block without an id —
 // the ONE minimal ranged edit that gives it one. Pure.
 
-import { BLOCK_MARKER, blockIdsOf, headingAtOrAbove } from './fragment.ts';
+import { BLOCK_MARKER, blockIdsOf, headingAtOrAbove } from '@lumi/lfm/fragment';
 
 export interface TextChange {
   from: number;

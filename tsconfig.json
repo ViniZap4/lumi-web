@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "moduleResolution": "bundler",
+    "customConditions": ["lumi-source"],
     "target": "ESNext",
     "module": "ESNext",
     "verbatimModuleSyntax": true,

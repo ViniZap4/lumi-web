@@ -65,7 +65,7 @@
       view?.dispatch({ effects: liveRefresh.of(null) });
     });
   }
-  import type { TaskStatus } from '../lib/ops/status.ts';
+  import type { TaskStatus } from '@lumi/lfm/status';
   import { getTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { attachmentUploads } from '../lib/attachments/editor.ts';
   import { toasts } from '../lib/toasts.svelte.ts';

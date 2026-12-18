@@ -4,7 +4,7 @@
 // a round trip (budget: ≤ 50 ms at 5 000 issues).
 
 import { categoryOpen, parseQuery, type IssueRegistry, type Query } from '../ops/projects2-parse.ts';
-import { foldStatus } from '../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
 
 const fold = foldStatus;

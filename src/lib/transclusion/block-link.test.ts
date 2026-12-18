@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { headingForLink, planBlockLink, randomBlockId } from './block-link.ts';
-import { fragment } from './fragment.ts';
+import { fragment } from '@lumi/lfm/fragment';
 
 const apply = (t: string, c: { from: number; to: number; insert: string }) => t.slice(0, c.from) + c.insert + t.slice(c.to);
 const id = () => 'abc123';

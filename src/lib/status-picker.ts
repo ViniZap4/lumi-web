@@ -9,7 +9,7 @@
 import t from './i18n/catalog/tasks.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import { statusName, modifierName } from './task-status-names.ts';
-import { TASK_MODIFIERS, type StatusSet } from './ops/status.ts';
+import { TASK_MODIFIERS, type StatusSet } from '@lumi/lfm/status';
 import { ensureStatusStyles, iconSVG, iconToken, toneToken } from './task-status-icons.ts';
 import type { StatusChange } from './task-status-edit.ts';
 

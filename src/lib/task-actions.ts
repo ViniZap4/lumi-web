@@ -11,7 +11,7 @@
 
 import { runOp } from './ops/run.ts';
 import { scanMarkdown, isTask, lineAddrOf } from './ops/markdown-ops.ts';
-import { statusSetOf, type TaskStatus } from './ops/status.ts';
+import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
 import { diffEdits } from './text-diff.ts';
 import { taskMarkerInfo } from './markdown.ts';
 import { lineDates, planRecurrence } from './recurrence/task-write.ts';

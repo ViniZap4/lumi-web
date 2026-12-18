@@ -1,8 +1,8 @@
 // Pure helpers of the Tarefas tab (SPEC-PROJECTS §2.1): localized messages
 // for the registry validation, and row edits.
 
-import { DEFAULT_TASK_STATUSES, type TaskStatus } from '../../lib/ops/status.ts';
-import { validateTaskStatuses } from '../../lib/ops/status-validate.ts';
+import { DEFAULT_TASK_STATUSES, type TaskStatus } from '@lumi/lfm/status';
+import { validateTaskStatuses } from '@lumi/lfm/status-validate';
 import tb from '../../lib/i18n/catalog/bookSettings.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 

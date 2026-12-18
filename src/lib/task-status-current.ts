@@ -6,7 +6,7 @@
 // A cross-book pane (SPEC-PARTE2 §3.1) renders with ITS book's registry:
 // `withRenderTaskStatuses` swaps the registry for one synchronous render.
 
-import { DEFAULT_STATUS_SET, StatusSet, type TaskStatus } from './ops/status.ts';
+import { DEFAULT_STATUS_SET, StatusSet, type TaskStatus } from '@lumi/lfm/status';
 
 interface Entry {
   set: StatusSet;

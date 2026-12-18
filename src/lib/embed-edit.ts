@@ -1,10 +1,10 @@
 // Embed edits (LFM 1.1 §3.14): locate embeds in a note and plan the
 // minimal ranged change of a parameter run (CRDT client protocol:
-// ranged ops, never replace-all). Kept out of embed-params.ts so the
+// ranged ops, never replace-all). Kept out of @lumi/lfm/embed-params so the
 // renderer's chunk carries only the parser.
 
 import te from './i18n/catalog/editor.ts';
-import { parseAlign, parseImageAlt, parseSize, parseWikiEmbed, imageDestKind, wikiKind, PX_MAX, type Align, type EmbedKind, type EmbedParams } from './embed-params.ts';
+import { parseAlign, parseImageAlt, parseSize, parseWikiEmbed, imageDestKind, wikiKind, PX_MAX, type Align, type EmbedKind, type EmbedParams } from '@lumi/lfm/embed-params';
 
 
 export interface EmbedSite {

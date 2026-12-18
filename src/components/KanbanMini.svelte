@@ -3,7 +3,7 @@
   // their first cards (lib/preview/structured-preview.ts). Click opens.
   import { miniBoard } from '../lib/preview/structured-preview.ts';
   import { withRenderTaskStatuses } from '../lib/task-status-current.ts';
-  import type { TaskStatus } from '../lib/ops/status.ts';
+  import type { TaskStatus } from '@lumi/lfm/status';
   import tk from '../lib/i18n/catalog/kanban.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
 

@@ -13,7 +13,7 @@
 // Lazy chunk only.
 
 import { offline } from '../offline.svelte.ts';
-import { foldStatus } from '../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import type { IssueRegistry } from '../ops/projects2-parse.ts';
 import { issueIndex, rowKey } from './index-store.ts';
 import { P2Error, readAllRows, readSince } from './p2api.ts';

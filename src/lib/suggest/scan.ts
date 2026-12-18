@@ -3,7 +3,7 @@
 // headings, block ids (`^id` at a line end) and the media files it
 // embeds. A single line pass, fences skipped; pure.
 
-import { fileKind } from '../embed-params.ts';
+import { fileKind } from '@lumi/lfm/embed-params';
 import { resolveNoteHref } from '../links.ts';
 import { lineWords, type WordCounts } from './words.ts';
 

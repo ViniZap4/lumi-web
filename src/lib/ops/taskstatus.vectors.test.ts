@@ -4,8 +4,8 @@
 // spec checkout is absent (CI without spec/).
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TASK_STATUSES, StatusSet, TASK_MODIFIERS, statusDone, statusIsTask, type TaskStatus } from './status.ts';
-import { validateTaskStatuses } from './status-validate.ts';
+import { DEFAULT_TASK_STATUSES, StatusSet, TASK_MODIFIERS, statusDone, statusIsTask, type TaskStatus } from '@lumi/lfm/status';
+import { validateTaskStatuses } from '@lumi/lfm/status-validate';
 import { scanMarkdown } from './markdown-ops.ts';
 import { itemMatch } from './kanban.ts';
 

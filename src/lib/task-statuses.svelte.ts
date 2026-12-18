@@ -6,7 +6,7 @@
 
 import { books } from './books.svelte.ts';
 import { setRenderTaskStatuses } from './task-status-current.ts';
-import { DEFAULT_TASK_STATUSES, statusSetOf, type StatusSet, type TaskStatus } from './ops/status.ts';
+import { DEFAULT_TASK_STATUSES, statusSetOf, type StatusSet, type TaskStatus } from '@lumi/lfm/status';
 import { getBookSettings } from './dates/settings-api.ts';
 import { kinds, type KindSettingsWire } from './kind-index.svelte.ts';
 

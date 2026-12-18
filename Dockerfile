@@ -9,6 +9,8 @@ FROM node:22.23.5-alpine3.24 AS builder
 
 WORKDIR /app
 COPY package*.json ./
+# Workspaces (packages/*): npm ci needs each package.json before the sources.
+COPY packages/lfm/package.json packages/lfm/
 RUN npm ci --no-audit --no-fund
 
 # Embutido no bundle (import.meta.env) no build. Desde os livros (wave 2) é só o

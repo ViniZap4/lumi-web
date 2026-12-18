@@ -11,9 +11,9 @@
 
 import type { NoteSummary } from '../types.ts';
 import { renderBlocks, blocksToHTML, escapeHTML, wikiRaw } from '../markdown.ts';
-import { fragment } from './fragment.ts';
+import { fragment } from '@lumi/lfm/fragment';
 import { embedExcerpt, withoutTitle } from './excerpt.ts';
-import { TransclusionBudget, chainKey } from './expand.ts';
+import { TransclusionBudget, chainKey } from '@lumi/lfm/expand';
 import { fmt } from '../i18n/core.svelte.ts';
 import tl from '../i18n/catalog/links.ts';
 

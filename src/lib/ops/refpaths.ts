@@ -16,7 +16,7 @@ import { reRefMD, reRefWiki, stringList } from './projects.ts';
 import { isPathRef, loadBook, RefAmbiguous } from './projects2.ts';
 import { model2 } from './projects2-parse.ts';
 import { Patch } from './patch.ts';
-import { foldStatus } from './status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import type { MultiIn, Plan, RawStep } from './plan.ts';
 
 type Inp = Required<MultiIn>;

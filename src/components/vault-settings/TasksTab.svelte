@@ -9,7 +9,7 @@
   import { books } from '../../lib/books.svelte.ts';
   import { ApiError } from '../../lib/types.ts';
   import { getBookSettings, patchBookSettings } from '../../lib/dates/settings-api.ts';
-  import { STATUS_TYPES, TASK_MODIFIERS, type TaskStatus } from '../../lib/ops/status.ts';
+  import { STATUS_TYPES, TASK_MODIFIERS, type TaskStatus } from '@lumi/lfm/status';
   import { ensureStatusStyles, iconSVG, STATUS_ICONS, STATUS_ICON_LABEL, STATUS_TONES, STATUS_TONE_LABEL } from '../../lib/task-status-icons.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { TYPE_LABEL, cloneDefaults, moveRow, newRow, registryError, removeRow, renameSymbol, symLabel } from './task-statuses-form.ts';

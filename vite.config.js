@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, defaultClientConditions } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { readFileSync } from 'node:fs'
 import { precacheList, swVersion, renderServiceWorker, lazyOnlyFiles, isLazyGrammarModule } from './src/sw/sw-build.ts'
@@ -93,4 +93,8 @@ function lumiLangDataDiet() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [lumiMermaidDiet(), lumiLangDataDiet(), svelte(), lumiServiceWorker()],
+  // The workspace packages (packages/*, @lumi/*) export their TypeScript
+  // source under `lumi-source`: the app bundles the one source, never a
+  // stale dist/.
+  resolve: { conditions: ['lumi-source', ...defaultClientConditions] },
 })

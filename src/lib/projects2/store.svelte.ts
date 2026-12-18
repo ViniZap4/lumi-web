@@ -11,7 +11,7 @@ import { revertChangeset } from '../api.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import type { OpCallWire } from '../ops-wire.ts';
 import { parseCaptureLabels, type IssueRegistry } from '../ops/projects2-parse.ts';
-import { foldStatus } from '../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import t from '../i18n/catalog/projects2.ts';
 import { loadBookModel, type BookModel } from './p2book.ts';
 import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';

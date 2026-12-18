@@ -2,7 +2,7 @@
 // block a subpath names, in rendered markdown or in the source text,
 // and bring it into view with a brief highlight.
 
-import { findHeadingPath, locate, parseSubpath } from './fragment.ts';
+import { findHeadingPath, locate, parseSubpath } from '@lumi/lfm/fragment';
 import { motionAllowed } from '../motion.ts';
 
 /** Headings of the note itself (not of transcluded fragments). */

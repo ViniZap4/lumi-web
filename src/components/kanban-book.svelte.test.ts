@@ -10,7 +10,7 @@ import KanbanBoard from './kanban/KanbanBoard.svelte';
 import { memoryLiveText } from '../lib/live-text.ts';
 import { taskStatuses } from '../lib/task-statuses.svelte.ts';
 import { renderTaskStatuses } from '../lib/task-status-current.ts';
-import { DEFAULT_TASK_STATUSES } from '../lib/ops/status.ts';
+import { DEFAULT_TASK_STATUSES } from '@lumi/lfm/status';
 
 const EP = Element.prototype as any;
 EP.getAnimations ??= () => [];

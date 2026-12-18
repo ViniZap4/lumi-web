@@ -4,7 +4,7 @@
 // (small) module; the planners (projects2.ts) import it too.
 
 import { ErrInvalidArgs, errf, trimSpace, type IssueStatus, type IssueType, type PlanCtx, type ProjectsConfig } from './core.ts';
-import { foldStatus } from './status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import { validateIssueFlow } from './flow.ts';
 
 const foldName = foldStatus;

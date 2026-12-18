@@ -34,7 +34,7 @@ import { renderMarkdown, parseWikiLink, wikiRaw, renderTaskStatuses, renderTaskS
 import { dueOf, isOverdue, localDay, onDayChange } from './overdue.ts';
 import { parseDateTokens } from './ops/dates.ts';
 import { chipOf } from './date-chips.ts';
-import { parseCheckbox, statusDone, type TaskStatus } from './ops/status.ts';
+import { parseCheckbox, statusDone, type TaskStatus } from '@lumi/lfm/status';
 import type { StatusChange } from './task-status-edit.ts';
 import { ambiguousTitle } from './link-ambiguous.ts';
 import { hydrateAttachments, isLocalFileRef } from './attachments/ref.ts';
@@ -49,7 +49,7 @@ import type { IconId } from './icons.ts';
 import {
   dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
   type EmbedKind, type EmbedParams,
-} from './embed-params.ts';
+} from '@lumi/lfm/embed-params';
 import { embedPatchAt, type ParamPatch } from './embed-edit.ts';
 import { attachEmbedTools } from './embed-tools.ts';
 import { fmt } from './i18n/core.svelte.ts';

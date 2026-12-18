@@ -3,7 +3,7 @@
 // Lazy: loaded on the first such key.
 
 import { nextSubtask, setSubtaskSymbol } from './card-view.ts';
-import type { TaskStatus } from '../ops/status.ts';
+import type { TaskStatus } from '@lumi/lfm/status';
 
 /** The card's continuation after the change; null: the card has no open task. */
 export function cardTaskRest(rest: string, how: 'advance' | 'cancel', set: { of(sym: string): { type: string; next: string } }, list: readonly TaskStatus[]): string | null {

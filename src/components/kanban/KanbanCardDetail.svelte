@@ -14,7 +14,7 @@
   import type { CardView, MetaArgs } from '../../lib/kanban/card-view.ts';
   import { addSubtask, withTitle, withRest, dueLabel, dueTone, recurLabel } from '../../lib/kanban/card-view.ts';
   import { renderBlocks, renderTaskStatuses, createDocRenderCache } from '../../lib/markdown.ts';
-  import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
+  import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
   import { applyChanges, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { textTaskCounts, entryCaret, hideTitleH1, spotOffset } from '../../lib/panel-body.ts';
   import { clickSpot } from '../../lib/panel-click.ts';

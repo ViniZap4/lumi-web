@@ -66,6 +66,17 @@ jobs:
       - name: vitest
         run: npm test
 
+      # Pacotes headless (packages/*, @lumi/*): tipos sem DOM, vetores e build
+      # isolados de cada pacote. Sem spec/ no checkout os vetores são pulados
+      # (LUMI_SPEC_VECTORS aponta outro diretório vectors/).
+      - name: packages — check, test, build
+        run: |
+          set -eu
+          npm run packages:check
+          npm run packages:test
+          npm run packages:build
+          npm run packages:clean
+
       - name: build
         env:
           VITE_LUMI_SERVER_URL: https://lumi-api.example.ts.net

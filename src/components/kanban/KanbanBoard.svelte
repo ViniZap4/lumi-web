@@ -29,7 +29,7 @@
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import { statusName, modifierName } from '../../lib/task-status-names.ts';
   import { renderTaskStatuses, withRenderTaskStatuses } from '../../lib/task-status-current.ts';
-  import { statusSetOf, type TaskStatus } from '../../lib/ops/status.ts';
+  import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { ensureStatusStyles, iconSVG } from '../../lib/task-status-icons.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';

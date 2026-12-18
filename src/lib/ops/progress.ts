@@ -10,7 +10,7 @@ import { commentLines } from './comments.ts';
 import { datesOf } from './dates.ts';
 import { FlowBlock, flowGraph } from './flow.ts';
 import { isTask, lineAddrOf, needMarkdown, scanMarkdown } from './markdown-ops.ts';
-import { statusSetOf, type TaskStatus } from './status.ts';
+import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
 import type { Plan } from './plan.ts';
 
 const dueOpenCap = 32;

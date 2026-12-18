@@ -27,7 +27,7 @@
   import { noteMarkerFocus } from '../lib/focused-marker.ts';
   import { delegateLongPress, renderedMarkerState } from '../lib/status-gestures.ts';
   import type { StatusChange } from '../lib/task-status-edit.ts';
-  import type { StatusSet } from '../lib/ops/status.ts';
+  import type { StatusSet } from '@lumi/lfm/status';
 
   interface Props {
     blocks: readonly MdBlock[];

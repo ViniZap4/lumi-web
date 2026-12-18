@@ -4,7 +4,7 @@
 
 import { rankBetween, rankCompare, validRank } from '../ops/rank.ts';
 import { categoryClosed, categoryOpen, type IssueRegistry } from '../ops/projects2-parse.ts';
-import { foldStatus } from '../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import type { GroupBy, ProjectNote, Row } from './types.ts';
 
 /** Rows in the global order (rank, then key, then path). */

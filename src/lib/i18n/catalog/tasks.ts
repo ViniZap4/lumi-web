@@ -3,7 +3,7 @@
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
-  /** Display names of the default registry, by symbol (lib/ops/status.ts
+  /** Display names of the default registry, by symbol (@lumi/lfm/status
    *  keeps the pt-BR names as data; a book's custom names are shown as written). */
   statusNames: {
     ' ': 'A fazer',

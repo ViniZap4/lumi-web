@@ -72,6 +72,26 @@ docker run -d -p 3000:80 lumi-web
 
 The server URL is baked at image build time via `ARG`. Changing it requires a rebuild.
 
+## Headless packages
+
+`packages/` is an npm workspace of UI-free cores the app imports, published
+for third parties that want to compute lumi content the same way lumi does
+(no DOM, no Svelte, ESM, typed). Each runs the shared
+[lumi-spec](https://github.com/ViniZap4/lumi-spec) vectors.
+
+| Package | What |
+|---|---|
+| [`@lumi/lfm`](packages/lfm/README.md) | LFM helpers: frontmatter split, transclusion fragments and slugs, the embed walk, embed parameters, the task status registry |
+
+```bash
+npm run packages:check   # types with no DOM
+npm run packages:test    # vectors (skip without spec/; LUMI_SPEC_VECTORS=<dir>)
+npm run packages:build   # dist/ (.js + .d.ts); packages:clean removes it
+```
+
+The app resolves `@lumi/*` to the TypeScript source (the `lumi-source`
+export condition), so there is one source and no build step for dev.
+
 ## Admin panel
 
 `admin/` holds the server admin panel: a separate SvelteKit app (own lockfile, tests and Docker image) that talks to the `lumi-server` admin API from its own Node process, so the admin token never reaches the browser. See [admin/README.md](admin/README.md) (pt-BR).

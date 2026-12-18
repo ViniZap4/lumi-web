@@ -12,7 +12,7 @@
 //
 // Needs a DOM. Lazy chunk only (reading).
 
-import { dimFromAttr } from '../embed-params.ts';
+import { dimFromAttr } from '@lumi/lfm/embed-params';
 
 export type Inline = Record<string, unknown> & { t: string };
 export type Block = Record<string, unknown> & { t: string };

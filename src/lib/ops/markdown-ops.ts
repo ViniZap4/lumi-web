@@ -27,7 +27,7 @@ import {
 import { apply, diffRange, normalize, shift, type Edit } from './edits.ts';
 import { currentMeta, findFrontmatter, validateMetaPatch, withMeta, type MetaPatch } from './meta.ts';
 import { nextOccurrenceLines } from './dates.ts';
-import { DEFAULT_STATUS_SET, parseCheckbox, statusDone, statusIsTask, statusView } from './status.ts';
+import { DEFAULT_STATUS_SET, parseCheckbox, statusDone, statusIsTask, statusView } from '@lumi/lfm/status';
 import { decodeStatusArgs, statusEdits, statusTarget } from './status-ops.ts';
 import { followArg, withTaskFollow } from './quadro-ops.ts';
 import { issueRegistry } from './projects2-parse.ts';

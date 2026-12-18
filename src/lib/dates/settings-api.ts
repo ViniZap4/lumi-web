@@ -4,7 +4,7 @@
 // The secret of a new token comes back once; it is never stored here.
 
 import type { ApiClient } from '../api.ts';
-import type { TaskStatus } from '../ops/status.ts';
+import type { TaskStatus } from '@lumi/lfm/status';
 import type { FolderStyleEntry } from '../kindstyle.ts';
 
 export interface DailySettings {

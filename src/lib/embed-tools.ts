@@ -5,10 +5,10 @@
 //
 // The UI never edits text itself: every gesture ends in exactly one
 // `commit(patch)`; the host turns it into one minimal ranged change of
-// the parameter run (embed-params.ts planParamChange) in one
+// the parameter run (@lumi/lfm/embed-params planParamChange) in one
 // transaction, so one undo reverts it.
 
-import { dimFromAttr, type Align, type EmbedParams } from './embed-params.ts';
+import { dimFromAttr, type Align, type EmbedParams } from '@lumi/lfm/embed-params';
 import { SIZE_PRESETS, draggedSize, snapWidth, type ParamPatch } from './embed-edit.ts';
 import te from './i18n/catalog/editor.ts';
 import tes from './i18n/catalog/editorShell.ts';
@@ -161,7 +161,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, handle: HTMLElement, badge:
 
 /** `occurrence` of `el` among the rendered embeds with the same source
  *  (`data-er`) under `root`, in document order — matches
- *  embed-params.ts planEmbedPatch. */
+ *  @lumi/lfm/embed-params planEmbedPatch. */
 export function embedOccurrence(root: ParentNode, el: HTMLElement): number {
   const raw = el.getAttribute('data-er');
   if (raw == null) return -1;

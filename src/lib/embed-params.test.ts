@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fileKind, imageDestKind, parseImageAlt, parseSize, parseWikiEmbed, cssLength, dimFromAttr } from './embed-params.ts';
+import { fileKind, imageDestKind, parseImageAlt, parseSize, parseWikiEmbed, cssLength, dimFromAttr } from '@lumi/lfm/embed-params';
 import {
   alignArg, draggedSize, embedAt, embedPatchAt, findEmbeds, planEmbedPatch, planParamChange, sizeArg, snapWidth, type Change,
 } from './embed-edit.ts';

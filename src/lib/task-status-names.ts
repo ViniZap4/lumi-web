@@ -1,10 +1,10 @@
 // Display names of task statuses in the active language (i18n). The
-// registry (lib/ops/status.ts, ported from lumi-spec and vector-tested)
+// registry (@lumi/lfm/status, ported from lumi-spec and vector-tested)
 // keeps its pt-BR default names as data; a status whose name is still
 // the default one for its symbol is shown translated, a book's own name
 // is shown as written.
 
-import { DEFAULT_TASK_STATUSES } from './ops/status.ts';
+import { DEFAULT_TASK_STATUSES } from '@lumi/lfm/status';
 import t from './i18n/catalog/tasks.ts';
 
 const DEFAULT_NAME = new Map(DEFAULT_TASK_STATUSES.map((s) => [s.symbol, s.name]));

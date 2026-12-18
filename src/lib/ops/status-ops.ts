@@ -2,13 +2,13 @@
 // (boards): the edit of the status character and modifier, the ✅/❌
 // stamps, and the resolution of {symbol | cycle, modifier} args against
 // the book's registry (port of the planner half of go/ops/status.go).
-// Kept apart from status.ts so the registry stays dependency-free and
+// Kept apart from @lumi/lfm/status so the registry stays dependency-free and
 // apart from board.ts so the editor chunk only pulls the markdown half.
 
 import { ErrInvalidArgs, argBool, argStrPtr, errf, type PlanCtx } from './core.ts';
 import { shift, type Edit } from './edits.ts';
 import { emptyMetaChange, metaOf, planLineMeta } from './tokens.ts';
-import { isModifier, parseCheckbox, statusDone, type StatusSet, type TaskStatus } from './status.ts';
+import { isModifier, parseCheckbox, statusDone, type StatusSet, type TaskStatus } from '@lumi/lfm/status';
 
 /** Plans a status change on one line: the status character at
  *  line[box:box+boxLen], the modifier right after it (only when mod is

@@ -5,7 +5,7 @@
 // The planners (`task.setStatus`, lib/ops) add the ✅/❌ stamps and
 // recurrence; this never does.
 
-import { isModifier, type StatusSet } from './ops/status.ts';
+import { isModifier, type StatusSet } from '@lumi/lfm/status';
 import { renderTaskStatuses, taskMarkerInfo, type TaskMarker } from './markdown.ts';
 
 /** A click (`cycle`), a picked status and/or modifier (`""` clears). */

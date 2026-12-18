@@ -14,7 +14,7 @@
 //
 // Failures are thrown as `OpError` and caught by `runOp` / `runMulti`.
 
-import { statusSetOf, type StatusSet, type TaskStatus } from './status.ts';
+import { statusSetOf, type StatusSet, type TaskStatus } from '@lumi/lfm/status';
 
 /** Error codes (SPEC-OPS §6). */
 export const ErrInvalidArgs = 'invalid_args';

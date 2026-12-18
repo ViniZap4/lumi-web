@@ -4,7 +4,7 @@
 // filter bar and the capture line. Pure; the views draw.
 
 import type { IssueRegistry } from '../ops/projects2-parse.ts';
-import { foldStatus } from '../ops/status.ts';
+import { foldStatus } from '@lumi/lfm/status';
 import type { Row } from './types.ts';
 
 /** Palette tone names → theme tokens (a tone is never a hex value). */

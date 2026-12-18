@@ -87,8 +87,40 @@ describe('restricted folders: writes (LUMI-351)', () => {
 	it('never writes a rule on a personal book (metadata only, §7.2)', async () => {
 		const api = fakeApi({ [`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'personal' })) });
 		const r = await run(vaultActions.folderSave, formEvent(folderPath, createForm, params));
-		expect(r.value).toMatchObject({ status: 400, data: { message: pt.vaults.detail.folders.personal } });
+		expect(r.value).toMatchObject({ status: 400, data: { message: pt.vaults.detail.folders.personal, readOnly: 'personal' } });
 		expect(api.calls.some((c) => c.method === 'PUT')).toBe(false);
+	});
+
+	it('standard and mirror books are read-only states before the API, for every write', async () => {
+		const books = [
+			[vault({ kind: 'standard' }), 'standard'],
+			[vault({ kind: null }), 'standard'],
+			[vault({ kind: 'org', federation: { role: 'follower', active_links: 1, mode: 'mirror', publish: false } }), 'mirror']
+		] as const;
+		for (const [book, state] of books) {
+			const forms = [
+				[vaultActions.folderSave, createForm],
+				[vaultActions.folderDelete, [['rule', RULE], ['confirm', 'RH/']]],
+				[vaultActions.folderManager, [['rule', RULE], ['subject_kind', 'user'], ['subject_id', USER_ID]]]
+			] as const;
+			for (const [action, form] of forms) {
+				const api = fakeApi({ [`GET /vaults/${VAULT_ID}`]: () => json(book), [`GET /vaults/${VAULT_ID}/folders`]: () => rules() });
+				const r = await run(action, formEvent(folderPath, form as [string, string][], params));
+				expect(r.value).toMatchObject({ status: 400, data: { readOnly: state, message: pt.vaults.detail.folders.readOnly[state] } });
+				expect(api.calls.every((c) => c.method === 'GET')).toBe(true);
+			}
+		}
+	});
+
+	it('maps the server read-only answers: 409 book_kind, 403 mirror_read_only', async () => {
+		for (const [status, code, state] of [[409, 'book_kind', 'standard'], [403, 'mirror_read_only', 'mirror']] as const) {
+			fakeApi({
+				[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
+				[`PUT /vaults/${VAULT_ID}/folders`]: () => json({ error: code }, status)
+			});
+			const r = await run(vaultActions.folderSave, formEvent(folderPath, createForm, params));
+			expect(r.value).toMatchObject({ status, data: { readOnly: state, message: pt.vaults.detail.folders.readOnly[state] } });
+		}
 	});
 
 	it('asks for the password on 428, then steps up and sends the same rule', async () => {
@@ -112,8 +144,8 @@ describe('restricted folders: writes (LUMI-351)', () => {
 		expect(JSON.stringify(again.value)).not.toContain('senha-longa-1');
 	});
 
-	it('names the server refusals: rule_lockout, rule_exists, invalid_prefix', async () => {
-		for (const [status, code] of [[409, 'rule_lockout'], [409, 'rule_exists'], [422, 'invalid_prefix']] as const) {
+	it('names the server refusals: rule_lockout, rule_exists, invalid_prefix, folder_denied', async () => {
+		for (const [status, code] of [[409, 'rule_lockout'], [409, 'rule_exists'], [422, 'invalid_prefix'], [403, 'folder_denied']] as const) {
 			fakeApi({
 				[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
 				[`PUT /vaults/${VAULT_ID}/folders`]: () => json({ error: code }, status)
@@ -149,20 +181,69 @@ describe('restricted folders: writes (LUMI-351)', () => {
 		expect(sessions.get(ev.locals.session!.id)).not.toBeNull();
 	});
 
-	it('edits a rule by id and keeps its prefix', async () => {
-		const api = fakeApi({
-			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
-			[`GET /vaults/${VAULT_ID}/folders`]: () => rules(),
-			[`PUT /vaults/${VAULT_ID}/folders`]: () => json({ id: RULE, prefix: 'RH/', rekeyed: 0 })
-		});
-		const form: [string, string][] = [['rule', RULE], ['prefix', 'RH/'], ['acl_kind', 'group'], ['acl_subject', GROUP], ['acl_level', 'write']];
+	it('never edits a rule: a rule id is refused before the API, and 409 rule_update_refused is named', async () => {
+		let api = fakeApi({ [`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })) });
+		const form: [string, string][] = [['rule', RULE], ['prefix', 'RH/'], ['acl_kind', 'user'], ['acl_subject', USER_ID], ['acl_level', 'write']];
 		const r = await run(vaultActions.folderSave, formEvent(folderPath, form, params));
-		expect(r.value).toMatchObject({ ok: true });
-		expect(api.calls.find((c) => c.method === 'PUT')!.body).toEqual({ id: RULE, prefix: 'RH/', acl: [{ subject_kind: 'group', subject_id: GROUP, level: 'write' }] });
+		expect(r.value).toMatchObject({ status: 400, data: { message: pt.errors.codes.rule_update_refused } });
+		expect(api.calls).toHaveLength(0);
+		api = fakeApi({
+			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
+			[`PUT /vaults/${VAULT_ID}/folders`]: () => json({ error: 'rule_update_refused' }, 409)
+		});
+		const late = await run(vaultActions.folderSave, formEvent(folderPath, createForm, params));
+		expect(late.value).toMatchObject({ status: 409, data: { message: pt.errors.codes.rule_update_refused } });
+		expect(api.calls.find((c) => c.method === 'PUT')!.body).not.toHaveProperty('id');
+	});
+
+	it('403 session_required on delete and managers asks for a person\'s session', async () => {
+		const cases = [
+			[vaultActions.folderDelete, [['rule', RULE], ['confirm', 'RH/']], `DELETE /vaults/${VAULT_ID}/folders/${RULE}`],
+			[vaultActions.folderManager, [['rule', RULE], ['subject_kind', 'user'], ['subject_id', USER_ID]], `POST /vaults/${VAULT_ID}/folders/${RULE}/managers`]
+		] as const;
+		for (const [action, form, route] of cases) {
+			const ev = formEvent(folderPath, form as unknown as [string, string][], params);
+			fakeApi({
+				[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
+				[`GET /vaults/${VAULT_ID}/folders`]: () => rules(),
+				[route]: () => json({ error: 'session_required' }, 403)
+			});
+			const r = await run(action, ev);
+			expect(r.value).toMatchObject({ status: 403, data: { sessionRequired: true, message: pt.errors.sessionRequired } });
+			expect(sessions.get(ev.locals.session!.id)).not.toBeNull();
+		}
+	});
+
+	it('403 reauth_required starts the re-auth flow on deletes and managers too', async () => {
+		const cases = [
+			[vaultActions.folderDelete, [['rule', RULE], ['confirm', 'RH/']], `DELETE /vaults/${VAULT_ID}/folders/${RULE}`],
+			[vaultActions.folderManager, [['rule', RULE], ['subject_kind', 'group'], ['subject_id', GROUP]], `POST /vaults/${VAULT_ID}/folders/${RULE}/managers`]
+		] as const;
+		for (const [action, form, route] of cases) {
+			fakeApi({
+				[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'group', group: { id: GROUP, slug: 'rh', name: 'RH' } })),
+				[`GET /vaults/${VAULT_ID}/folders`]: () => rules(),
+				[route]: () => json({ error: 'reauth_required' }, 403)
+			});
+			const r = await run(action, formEvent(folderPath, form as unknown as [string, string][], params));
+			expect(r.value).toMatchObject({ status: 403, data: { reauth: true, message: pt.errors.codes.reauth_required } });
+		}
+	});
+
+	it('a 404 on a book that turned personal is the personal state, not "not supported"', async () => {
+		let reads = 0;
+		fakeApi({
+			// The page read an org book; the kind changed before the write reached the server.
+			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: reads++ === 0 ? 'org' : 'personal' })),
+			[`PUT /vaults/${VAULT_ID}/folders`]: () => json({ error: 'not_found' }, 404)
+		});
+		const r = await run(vaultActions.folderSave, formEvent(folderPath, createForm, params));
+		expect(r.value).toMatchObject({ status: 404, data: { readOnly: 'personal', message: pt.vaults.detail.folders.personal } });
 	});
 
 	it('deletes only after the exact prefix is typed', async () => {
 		const routes = {
+			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
 			[`GET /vaults/${VAULT_ID}/folders`]: () => rules(),
 			[`DELETE /vaults/${VAULT_ID}/folders/${RULE}`]: () => noContent()
 		};
@@ -176,11 +257,11 @@ describe('restricted folders: writes (LUMI-351)', () => {
 		expect(api.calls.at(-1)!.url.pathname).toBe(`/admin/v1/vaults/${VAULT_ID}/folders/${RULE}`);
 	});
 
-	it('adds a manager only on group and org books, with POST …/managers', async () => {
+	it('adds a manager only on group and org books, with POST …/managers {subject_kind, subject_id}', async () => {
 		const form: [string, string][] = [['rule', RULE], ['subject_kind', 'user'], ['subject_id', USER_ID]];
 		let api = fakeApi({ [`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'standard' })) });
 		const refused = await run(vaultActions.folderManager, formEvent(folderPath, form, params));
-		expect(refused.value).toMatchObject({ status: 400, data: { message: pt.vaults.detail.folders.manager.onlyShared } });
+		expect(refused.value).toMatchObject({ status: 400, data: { message: pt.vaults.detail.folders.readOnly.standard } });
 		expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
 		api = fakeApi({
 			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'group', group: { id: GROUP, slug: 'rh', name: 'RH' } })),
@@ -190,6 +271,13 @@ describe('restricted folders: writes (LUMI-351)', () => {
 		const ok = await run(vaultActions.folderManager, formEvent(folderPath, form, params));
 		expect(ok.value).toMatchObject({ ok: true });
 		expect(api.calls.at(-1)!.body).toEqual({ subject_kind: 'user', subject_id: USER_ID });
+		fakeApi({
+			[`GET /vaults/${VAULT_ID}`]: () => json(vault({ kind: 'org' })),
+			[`GET /vaults/${VAULT_ID}/folders`]: () => rules(),
+			[`POST /vaults/${VAULT_ID}/folders/${RULE}/managers`]: () => json({ error: 'rule_has_managers' }, 409)
+		});
+		const busy = await run(vaultActions.folderManager, formEvent(folderPath, form, params));
+		expect(busy.value).toMatchObject({ status: 409, data: { message: pt.errors.codes.rule_has_managers } });
 	});
 });
 

@@ -141,7 +141,12 @@ export const messages = {
 		},
 		folders: {
 			title: 'Pastas restritas',
-			hint: 'Mostra o prefixo, quem entra e quantas notas há; nunca os caminhos das notas. Criar e apagar pedem sua senha.',
+			hint: 'Mostra o prefixo, quem entra e quantas notas há; nunca os caminhos das notas. Toda mudança pede sua senha.',
+			managedInApp: 'O painel cria e apaga regras; quem entra numa pasta existente é mudado pelos gestores dela, no app.',
+			readOnly: {
+				standard: 'Cofre padrão: as regras de pasta são do dono e dos gestores de cada pasta. O painel só muda regras em cofres de grupo ou da organização.',
+				mirror: 'Espelho de outro servidor: as regras de pasta mudam só no servidor de origem. O painel só mostra.'
+			},
 			prefix: 'Pasta',
 			subjects: 'Quem entra',
 			notes: 'Notas',
@@ -169,18 +174,13 @@ export const messages = {
 			},
 			actions: 'Ações',
 			add: 'Nova regra',
-			edit: 'Editar',
 			delete: 'Apagar',
 			addManager: 'Gestor',
-			remoteOnly: 'Tem sujeitos de outro servidor: edite pelo servidor confiável.',
 			form: {
 				createTitle: 'Nova pasta restrita em {slug}',
-				editTitle: 'Editar {prefix}',
 				create: 'Criar regra',
-				save: 'Salvar',
 				prefix: 'Pasta',
 				prefixHint: 'Caminho da pasta dentro do cofre, como RH/ ou RH/Salários/. Pastas aninhadas só estreitam o acesso.',
-				prefixLocked: 'Para mover a pasta, renomeie-a em um cliente: a regra vai junto.',
 				who: 'Quem entra',
 				whoHint: 'Ao menos um gestor (escrita). Admins do cofre, da organização e do servidor não entram sozinhos.',
 				kind: 'Tipo',
@@ -191,7 +191,6 @@ export const messages = {
 				removeRow: 'Tirar {name}',
 				rekey: 'Notas que já estão nessa pasta ganham ids novos e opacos; links pelo id antigo deixam de abrir. Links por caminho ou título continuam.',
 				created: 'Pasta {prefix} restrita.',
-				updated: 'Regra de {prefix} salva.',
 				badPrefix: 'Caminho de pasta inválido: use algo como RH/, sem .. nem caracteres de controle.',
 				badACL: 'Lista de acesso inválida: confira cada linha.',
 				emptyACL: 'Coloque ao menos uma pessoa ou grupo na lista.',
@@ -210,7 +209,6 @@ export const messages = {
 				title: 'Adicionar gestor a {prefix}',
 				body: 'Para quando todos os gestores saíram. A pessoa ou o grupo ganha nível escrita nessa pasta; quem continua na lista e os admins do cofre são avisados.',
 				confirm: 'Adicionar gestor',
-				onlyShared: 'Só cofres de grupo ou da organização recebem gestor pelo painel; nos outros o dono está sempre na lista.',
 				message: 'Gestor adicionado a {prefix}.'
 			}
 		},

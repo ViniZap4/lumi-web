@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminClient } from './admin.ts';
 import { decodeFolderRules } from './enterprise.ts';
-import { editable, folderStateOf, managers, normalizePrefix, readACL, rowsOf, subjectName } from './folders.ts';
+import { folderStateOf, managers, normalizePrefix, readACL, rowsOf, subjectName } from './folders.ts';
 import { TOKEN, USER_ID, VAULT_ID, fakeApi, json } from '../test/fake-api.ts';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -131,7 +131,6 @@ describe('restricted folders: the rule form (LUMI-351)', () => {
 		});
 		expect(rule.acl[0]).toEqual({ subjectKind: 'remote_group', subjectId: null, subjectRef: 'eng@https://p.example', level: 'read' });
 		expect(subjectName(rule.acl[0], { users: new Map(), groups: new Map(), org: 'Org' })).toBe('eng@https://p.example');
-		expect(editable(rule)).toBe(false);
 		expect(rowsOf(rule)).toEqual([{ kind: 'user', subject: USER_ID, level: 'write' }]);
 		expect(managers(rule)).toHaveLength(1);
 		expect(rowsOf(null)).toEqual([{ kind: 'user', subject: '', level: 'write' }]);

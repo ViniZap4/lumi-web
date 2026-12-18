@@ -1,10 +1,10 @@
 /**
  * Restricted folders on the book page (SPEC-ENTERPRISE §8.9). The admin API sends prefixes, subjects and counts, never
- * a note path below a prefix. This module names the subjects for reading and reads the rule form (create, edit, add a
+ * a note path below a prefix. This module names the subjects for reading and reads the rule form (create, add a
  * manager) into the body of `PUT /admin/v1/vaults/{id}/folders`; the server stays the authority on every rule.
  */
 import type { FolderACLInput } from './admin.ts';
-import type { FolderACL, FolderLevel, FolderRule, LocalFolderSubject } from './enterprise.ts';
+import type { BookKind, FolderACL, FolderLevel, FolderRule, LocalFolderSubject } from './enterprise.ts';
 import { shortId } from './format.ts';
 
 /** What the section shows: the rules, a personal book (metadata only, §7.1), an older server (404) or an error. */
@@ -16,6 +16,25 @@ export type FolderState =
 
 export function folderStateOf(rules: FolderRule[] | null): FolderState {
 	return rules === null ? { state: 'unavailable' } : { state: 'ok', rules };
+}
+
+/**
+ * Whether the panel may write a book's rules (admin-v1.yaml, LUMI-351). Only group and org books take admin writes:
+ * a personal book is metadata only (404), a standard book belongs to its owner and the managers (409 `book_kind`),
+ * and a one-way mirror takes no writes at all (403 `mirror_read_only`). The last three are read-only states, never
+ * errors. A book of a server without an organization has no kind and is a standard book there.
+ */
+export type FolderWrites = 'ok' | 'standard' | 'personal' | 'mirror';
+
+export function folderWrites(kind: BookKind | null, mirror: boolean): FolderWrites {
+	if (kind === 'personal') return 'personal';
+	if (mirror) return 'mirror';
+	return kind === 'group' || kind === 'org' ? 'ok' : 'standard';
+}
+
+/** A book that follows a one-way mirror: its home owns every write. */
+export function isMirror(vault: { readonly federation: { readonly role: string; readonly mode: string } | null }): boolean {
+	return vault.federation?.mode === 'mirror' && vault.federation.role === 'follower';
 }
 
 export interface SubjectNames {
@@ -87,19 +106,14 @@ export function readACL(data: FormData): { acl: FolderACLInput[] } | { error: Ru
 	return { acl };
 }
 
-/** Whether the panel may rewrite a rule: rows from a trusted server (`remote_*`) are kept only by their own surface. */
-export function editable(rule: FolderRule): boolean {
-	return rule.acl.every((a) => a.subjectKind === 'user' || a.subjectKind === 'group' || a.subjectKind === 'org');
-}
-
-/** A form row, as the dialog keeps it while the person edits the list. */
+/** A form row, as the create dialog keeps it while the person builds the list. */
 export interface ACLRow {
 	kind: LocalFolderSubject;
 	subject: string;
 	level: FolderLevel;
 }
 
-/** The rows the edit dialog starts from; a new rule starts with one empty manager row. */
+/** The rows of a rule as form rows (local subjects only); a new rule starts with one empty manager row. */
 export function rowsOf(rule: FolderRule | null): ACLRow[] {
 	if (!rule || rule.acl.length === 0) return [{ kind: 'user', subject: '', level: 'write' }];
 	return rule.acl.flatMap((a) =>

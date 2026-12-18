@@ -6,6 +6,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
+	import { isMirror } from '#lib/folders.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
@@ -70,7 +71,7 @@
 		roles={data.roles.map((r) => ({ id: r.id, name: r.name }))} person={data.enterprise.person} />
 {/if}
 
-<FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind }} />
+<FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind, mirror: isMirror(data.vault) }} />
 
 <div class="grid-2">
 	<div>

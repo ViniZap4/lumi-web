@@ -1,10 +1,12 @@
 <script lang="ts">
 	// Restricted folders of a book (SPEC-ENTERPRISE §8.9, §15.1): prefix, subjects with their level, note count, and the
-	// rule writes (create, edit the allow-list, delete, add a manager on group/org books). Never a note path below a
-	// prefix: the admin API does not send one. Every write goes through ConfirmDialog (step-up on 428, typed prefix on
+	// rule writes (create, delete, add a manager), offered on group and org books only: a standard
+	// book, a personal book and a one-way mirror are read-only states, not errors. Never a note path below a
+	// prefix: the admin API does not send one. The panel never edits a rule's allow-list: the admin route only creates,
+	// and the book's own managers change the list through the app. Every write goes through ConfirmDialog (step-up on 428, typed prefix on
 	// delete); the server stays the authority (`rule_lockout`, `rule_exists`, `invalid_prefix`).
 	import type { BookKind, FolderRule, LocalFolderSubject } from '../enterprise.ts';
-	import { editable, rowsOf, subjectName, type ACLRow, type FolderState, type SubjectNames } from '../folders.ts';
+	import { folderWrites, rowsOf, subjectName, type ACLRow, type FolderState, type SubjectNames } from '../folders.ts';
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -15,8 +17,8 @@
 		folders: FolderState;
 		users: ReadonlyMap<string, string>;
 		groups: ReadonlyMap<string, string>;
-		/** The book; null hides every write (a read-only listing). */
-		vault?: { slug: string; kind: BookKind | null } | null;
+		/** The book; null hides every write (a read-only listing). `mirror`: a one-way mirror follower. */
+		vault?: { slug: string; kind: BookKind | null; mirror?: boolean } | null;
 	};
 	let { folders, users, groups, vault = null }: Props = $props();
 
@@ -24,16 +26,17 @@
 	const t = $derived(i.t.vaults.detail.folders);
 	const f = $derived(i.f);
 	const names: SubjectNames = $derived({ users, groups, org: t.org });
-	const writable = $derived(vault !== null && vault.kind !== 'personal' && folders.state === 'ok');
+	/** Group and org books take admin writes; standard and mirror books say why they are read-only here. */
+	const writes = $derived(vault === null ? null : folderWrites(vault.kind, vault.mirror === true));
+	const writable = $derived(writes === 'ok' && folders.state === 'ok');
+	const readOnlyNote = $derived(folders.state === 'ok' && (writes === 'standard' || writes === 'mirror') ? t.readOnly[writes] : null);
 	/** Only a book of an organization has `org` and group subjects to offer. */
 	const enterprise = $derived(vault?.kind != null);
-	const shared = $derived(vault?.kind === 'group' || vault?.kind === 'org');
 	const kindChoices = $derived<LocalFolderSubject[]>(enterprise ? ['user', 'group', 'org'] : ['user']);
 	const userList = $derived([...users].sort((a, b) => a[1].localeCompare(b[1])));
 	const groupList = $derived([...groups].sort((a, b) => a[1].localeCompare(b[1])));
 
-	let editOpen = $state(false);
-	let editing = $state<FolderRule | null>(null);
+	let createOpen = $state(false);
 	let prefix = $state('');
 	let rows = $state<ACLRow[]>([]);
 	let removing = $state<FolderRule | null>(null);
@@ -55,11 +58,10 @@
 		return true;
 	});
 
-	function openEdit(rule: FolderRule | null) {
-		editing = rule;
-		prefix = rule?.prefix ?? '';
-		rows = rowsOf(rule);
-		editOpen = true;
+	function openCreate() {
+		prefix = '';
+		rows = rowsOf(null);
+		createOpen = true;
 	}
 	function addRow() {
 		rows.push({ kind: 'user', subject: '', level: 'read' });
@@ -79,10 +81,12 @@
 	<div class="card-head">
 		<h2 id="book-folders-title">{t.title}</h2>
 		{#if writable}
-			<button class="btn small primary" type="button" onclick={() => openEdit(null)}><Icon name="plus" size={14} /> {t.add}</button>
+			<button class="btn small primary" type="button" onclick={openCreate}><Icon name="plus" size={14} /> {t.add}</button>
 		{/if}
 	</div>
 	<p class="muted hint">{t.hint}</p>
+	{#if writable}<p class="muted hint">{t.managedInApp}</p>{/if}
+	{#if readOnlyNote}<p class="muted hint read-only"><Icon name="lock" size={14} /> {readOnlyNote}</p>{/if}
 	<div class="table-card">
 		{#if folders.state === 'personal'}
 			<p class="muted pad"><Icon name="lock" size={14} /> {t.personal}</p>
@@ -130,15 +134,8 @@
 							<td data-label={t.notes} class="num" title={f.plural(t.noteCount, r.notes)}>{f.formatInt(r.notes)}</td>
 							{#if writable}
 								<td class="actions">
-									{#if editable(r)}
-										<button class="btn small" type="button" onclick={() => openEdit(r)}>{t.edit}</button>
-									{:else}
-										<span class="muted small" title={t.remoteOnly}><Icon name="globe" size={14} /></span>
-									{/if}
-									{#if shared}
-										<button class="btn small" type="button"
-											onclick={() => { managing = r; managerKind = 'user'; managerId = ''; managerOpen = true; }}>{t.addManager}</button>
-									{/if}
+									<button class="btn small" type="button"
+										onclick={() => { managing = r; managerKind = 'user'; managerId = ''; managerOpen = true; }}>{t.addManager}</button>
 									<button class="btn small danger" type="button" data-key="d" data-opens-confirm
 										onclick={() => { removing = r; removeOpen = true; }}>{t.delete}</button>
 								</td>
@@ -152,14 +149,14 @@
 </section>
 
 {#if writable && vault}
-	<ConfirmDialog bind:open={editOpen} title={editing ? fmt(t.form.editTitle, { prefix: editing.prefix }) : fmt(t.form.createTitle, { slug: vault.slug })}
-		action="?/folderSave" fields={{ rule: editing?.id ?? '' }} confirmLabel={editing ? t.form.save : t.form.create}
+	<ConfirmDialog bind:open={createOpen} title={fmt(t.form.createTitle, { slug: vault.slug })}
+		action="?/folderSave" confirmLabel={t.form.create}
 		ready={prefix.trim() !== '' && rowsReady}>
 		<div class="field">
 			<label for="fr-prefix">{t.form.prefix}</label>
-			<input id="fr-prefix" name="prefix" class="mono" bind:value={prefix} readonly={editing !== null} required
+			<input id="fr-prefix" name="prefix" class="mono" bind:value={prefix} required
 				autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" placeholder="RH/" />
-			<small class="muted">{editing ? t.form.prefixLocked : t.form.prefixHint}</small>
+			<small class="muted">{t.form.prefixHint}</small>
 		</div>
 		<fieldset class="acl">
 			<legend class="label">{t.form.who}</legend>
@@ -193,7 +190,7 @@
 			{/each}
 			<button class="btn small" type="button" onclick={addRow} disabled={rows.length >= 200}><Icon name="plus" size={14} /> {t.form.addRow}</button>
 		</fieldset>
-		{#if !editing}<p class="hint">{t.form.rekey}</p>{/if}
+		<p class="hint">{t.form.rekey}</p>
 	</ConfirmDialog>
 
 	{#if removing}
@@ -203,7 +200,7 @@
 		</ConfirmDialog>
 	{/if}
 
-	{#if managing && shared}
+	{#if managing}
 		<ConfirmDialog bind:open={managerOpen} title={fmt(t.manager.title, { prefix: managing.prefix })} action="?/folderManager"
 			fields={{ rule: managing.id }} confirmLabel={t.manager.confirm} ready={managerId !== ''}>
 			<fieldset class="acl">
@@ -227,6 +224,11 @@
 	.hint {
 		margin: -0.4rem 0 0.6rem;
 		font-size: 0.85rem;
+	}
+	.read-only {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.pad {
 		display: flex;

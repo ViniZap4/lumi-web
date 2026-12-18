@@ -22,7 +22,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 	this.dispatchEvent(new Event('close'));
 };
 
-function render(folders: FolderState, vault: { slug: string; kind: 'standard' | 'personal' | 'group' | 'org' | null } | null = null) {
+function render(folders: FolderState, vault: { slug: string; kind: 'standard' | 'personal' | 'group' | 'org' | null; mirror?: boolean } | null = null) {
 	app = mount(FolderRules, {
 		target: document.body,
 		props: { folders, users: new Map([[USER, 'ana']]), groups: new Map([[GROUP, 'Financeiro']]), vault }
@@ -80,10 +80,11 @@ describe('FolderRules', () => {
 		acl: [{ subjectKind: 'user' as const, subjectId: USER, subjectRef: null, level: 'write' as const }]
 	};
 
-	it('offers create, edit and a typed delete on a book of an organization; a manager only on group/org books', () => {
+	it('offers create, a manager and a typed delete on group and org books only; never an edit', () => {
 		const body = render({ state: 'ok', rules: [rule] }, { slug: 'fin', kind: 'org' });
 		const labels = [...body.querySelectorAll('section button')].map((b) => b.textContent?.trim());
-		expect(labels).toEqual(['Nova regra', 'Editar', 'Gestor', 'Apagar']);
+		expect(labels).toEqual(['Nova regra', 'Gestor', 'Apagar']);
+		expect(body.textContent).toContain('gestores dela, no app');
 		const del = body.querySelector<HTMLButtonElement>('button[data-key="d"]')!;
 		expect(del.hasAttribute('data-opens-confirm')).toBe(true);
 		del.click();
@@ -92,8 +93,24 @@ describe('FolderRules', () => {
 		expect(dialog.querySelector('form')?.getAttribute('action')).toBe('?/folderDelete');
 		expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
 		unmount(app!);
-		const std = render({ state: 'ok', rules: [rule] }, { slug: 'fin', kind: 'standard' });
-		expect([...std.querySelectorAll('section button')].map((b) => b.textContent?.trim())).toEqual(['Nova regra', 'Editar', 'Apagar']);
+		const group = render({ state: 'ok', rules: [rule] }, { slug: 'fin', kind: 'group' });
+		expect([...group.querySelectorAll('section button')]).toHaveLength(3);
+	});
+
+	it('standard and mirror books are read-only states with a note, not errors', () => {
+		for (const [vault, note] of [
+			[{ slug: 'fin', kind: 'standard' as const }, 'Cofre padrão'],
+			[{ slug: 'fin', kind: null }, 'Cofre padrão'],
+			[{ slug: 'fin', kind: 'org' as const, mirror: true }, 'Espelho de outro servidor']
+		] as const) {
+			const body = render({ state: 'ok', rules: [rule] }, vault);
+			expect(body.querySelectorAll('button')).toHaveLength(0);
+			expect(body.querySelector('.read-only')?.textContent).toContain(note);
+			expect(body.querySelector('[role="alert"]')).toBeNull();
+			expect(body.textContent).toContain('financeiro/');
+			unmount(app!);
+			app = null;
+		}
 	});
 
 	it('the rule form starts with one manager row and stays disabled until a subject is picked', () => {
@@ -116,12 +133,12 @@ describe('FolderRules', () => {
 		expect(submit.disabled).toBe(false);
 	});
 
-	it('never offers writes on a personal book or a rule with subjects of another server', () => {
+	it('never offers writes on a personal book; rules with subjects of another server still list', () => {
 		expect(render({ state: 'personal' }, { slug: 'p', kind: 'personal' }).querySelectorAll('button')).toHaveLength(0);
 		unmount(app!);
 		const remote = { ...rule, acl: [...rule.acl, { subjectKind: 'remote_user' as const, subjectId: null, subjectRef: 'ana@https://p.example', level: 'read' as const }] };
-		const body = render({ state: 'ok', rules: [remote] }, { slug: 'fin', kind: 'standard' });
+		const body = render({ state: 'ok', rules: [remote] }, { slug: 'fin', kind: 'org' });
 		expect(body.textContent).toContain('ana@https://p.example');
-		expect([...body.querySelectorAll('section button')].map((b) => b.textContent?.trim())).toEqual(['Nova regra', 'Apagar']);
+		expect([...body.querySelectorAll('section button')].map((b) => b.textContent?.trim())).toEqual(['Nova regra', 'Gestor', 'Apagar']);
 	});
 });

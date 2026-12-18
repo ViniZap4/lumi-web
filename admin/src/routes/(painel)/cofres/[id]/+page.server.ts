@@ -4,7 +4,16 @@ import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
 import { type Context, act, field, invalid, isPerson, privileged, read, readOptional } from '#lib/server/api.ts';
 import { BOOK_KINDS, type BookKind } from '#lib/enterprise.ts';
-import { folderStateOf, normalizePrefix, readACL, type FolderState, type RuleFormError } from '#lib/folders.ts';
+import {
+	folderStateOf,
+	folderWrites,
+	isMirror,
+	normalizePrefix,
+	readACL,
+	type FolderState,
+	type FolderWrites,
+	type RuleFormError
+} from '#lib/folders.ts';
 import { confirmed } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,18 +29,53 @@ function ruleFormMessage(e: RuleFormError, t: Bundle): string {
 	return e === 'prefix' ? m.badPrefix : e === 'empty' ? m.emptyACL : e === 'duplicate' ? m.duplicate : e === 'noManager' ? m.noManager : m.badACL;
 }
 
-/**
- * A server without the folder write routes may answer 405 on the existing `/folders` path instead of 404: both read as
- * "not supported yet", never as a generic failure.
- */
-function noWriteRoute(message: string) {
-	return (e: AdminError) => (e.status === 405 ? fail(405, { ok: false as const, message }) : undefined);
-}
-
 /** A rule of this book by id, from the admin list: a rule the server does not list (gone, personal book) is refused. */
 async function findRule(event: Context, vault: string, rule: string) {
 	const rules = await read(event, (api) => api.folderRules(vault));
 	return rules?.find((r) => r.id === rule) ?? null;
+}
+
+/** The sentence for a book whose rules the panel only shows (personal, standard, mirror). */
+function readOnlyMessage(w: Exclude<FolderWrites, 'ok'>, t: Bundle): string {
+	const m = t.vaults.detail.folders;
+	return w === 'personal' ? m.personal : m.readOnly[w];
+}
+
+/**
+ * Reads the book before a rule write: only group and org books take admin writes. A personal, standard or mirror
+ * book is a read-only state (`readOnly`), refused here before the API is asked.
+ */
+async function writableBook(event: Context, vault: string): Promise<{ ok: true } | { refused: ReturnType<typeof invalid> }> {
+	const v = await read(event, (api) => api.vault(vault));
+	const w = folderWrites(v.kind, isMirror(v));
+	if (w !== 'ok') return { refused: invalid(readOnlyMessage(w, event.locals.t), { readOnly: w }) };
+	return { ok: true };
+}
+
+/**
+ * The server's answers to a rule write that are read-only states or an older server, not errors (admin-v1.yaml):
+ * - `409 book_kind`: a standard book (its kind changed since the page loaded);
+ * - `403 mirror_read_only`: the book became a one-way mirror;
+ * - `404`: a personal book and a server without the write routes both answer `{"error":"not_found"}`, so the body
+ *   alone cannot tell them apart. A 404 with another code (or none) is an older server; a `not_found` reads the book
+ *   again: personal is the read-only state (§7.1), anything else is "not supported yet";
+ * - `405`: an older server.
+ * `403 reauth_required` (re-auth flow), `403 session_required` (DELETE and `/managers` need a person's lps_ session),
+ * `folder_denied`, `rule_has_managers` and the rest fall through to the shared mapping.
+ */
+function folderRefusal(event: Context, vault: string) {
+	const m = event.locals.t.vaults.detail.folders;
+	return async (e: AdminError) => {
+		const code = e.details.code;
+		if (e.status === 409 && code === 'book_kind') return fail(409, { ok: false as const, message: m.readOnly.standard, readOnly: 'standard' });
+		if (e.status === 403 && code === 'mirror_read_only') return fail(403, { ok: false as const, message: m.readOnly.mirror, readOnly: 'mirror' });
+		if (e.status === 404 && code === 'not_found') {
+			const now = await readOptional(event, (api) => api.vault(vault));
+			if (now?.kind === 'personal') return fail(404, { ok: false as const, message: m.personal, readOnly: 'personal' });
+		}
+		if (e.status === 404 || e.status === 405) return fail(e.status, { ok: false as const, message: m.form.unsupported });
+		return undefined;
+	};
 }
 
 /**
@@ -132,34 +176,29 @@ export const actions: Actions = {
 		return act(event, on ? t.readOnlyOn : t.readOnlyOff, (api) => api.patchVault(id, { readOnly: on }));
 	},
 	/**
-	 * Creates a restricted-folder rule (no `rule`) or replaces one (SPEC-ENTERPRISE §8.9, §15.1). The allow-list replaces
-	 * the whole list; creating re-keys notes already under the prefix to opaque ids (§8.7). Step-up on create (§15.2);
-	 * the server refuses a rule nobody active could still manage (`rule_lockout`). Never on a personal book (§7.2).
+	 * Creates a restricted-folder rule (SPEC-ENTERPRISE §8.9, §15.1). Creating re-keys notes already under the prefix to
+	 * opaque ids (§8.7). Step-up (§15.2); the server refuses a rule nobody active could still manage (`rule_lockout`).
+	 * Group and org books only. The panel never edits a rule: the admin route only creates (`409 rule_update_refused`
+	 * for any id), and the book's own managers change the allow-list through the app.
 	 */
 	folderSave: async (event) => {
 		const id = vaultId(event.params.id, event.locals.t);
 		const t = event.locals.t.vaults.detail.folders;
 		const data = await event.request.formData();
-		const ruleId = field(data, 'rule').toLowerCase();
-		if (ruleId !== '' && !isUUID(ruleId)) return invalid(t.form.badACL);
+		if (field(data, 'rule') !== '') return invalid(event.locals.t.errors.codes.rule_update_refused);
 		const prefix = normalizePrefix(field(data, 'prefix'));
 		if (prefix === null) return invalid(ruleFormMessage('prefix', event.locals.t));
 		const parsed = readACL(data);
 		if ('error' in parsed) return invalid(ruleFormMessage(parsed.error, event.locals.t));
-		const vault = await read(event, (api) => api.vault(id));
-		if (vault.kind === 'personal') return invalid(t.personal);
-		if (ruleId) {
-			const rule = await findRule(event, id, ruleId);
-			if (!rule) return invalid(t.form.gone);
-		}
+		const book = await writableBook(event, id);
+		if ('refused' in book) return book.refused;
 		return privileged(
 			event,
 			data,
-			fmt(ruleId ? t.form.updated : t.form.created, { prefix }),
-			(api) => api.putFolderRule(id, { id: ruleId || undefined, prefix, acl: parsed.acl }),
-			// Only a create can meet a server without the write route; an edit's 404 is a rule that went away.
-			{ notFound: ruleId ? t.form.gone : t.form.unsupported },
-			noWriteRoute(t.form.unsupported)
+			fmt(t.form.created, { prefix }),
+			(api) => api.putFolderRule(id, { prefix, acl: parsed.acl }),
+			{},
+			folderRefusal(event, id)
 		);
 	},
 	/** Deletes a rule: the notes stay and follow the book access again. Typed prefix; step-up (§15.2). */
@@ -169,16 +208,18 @@ export const actions: Actions = {
 		const data = await event.request.formData();
 		const ruleId = field(data, 'rule').toLowerCase();
 		if (!isUUID(ruleId)) return invalid(t.form.gone);
+		const book = await writableBook(event, id);
+		if ('refused' in book) return book.refused;
 		const rule = await findRule(event, id, ruleId);
 		if (!rule) return invalid(t.form.gone);
 		if (!confirmed(field(data, 'confirm'), rule.prefix)) return invalid(t.remove.typeError);
-		return privileged(event, data, fmt(t.remove.message, { prefix: rule.prefix }), (api) => api.deleteFolderRule(id, ruleId), {
-			notFound: t.form.unsupported
-		}, noWriteRoute(t.form.unsupported));
+		return privileged(event, data, fmt(t.remove.message, { prefix: rule.prefix }), (api) => api.deleteFolderRule(id, ruleId), {},
+			folderRefusal(event, id));
 	},
 	/**
 	 * Adds a manager (write level) to a rule of a group or org book whose managers all left (§8.2): step-up, audited,
-	 * and the server tells the remaining allow-list and the book Admins.
+	 * and the server tells the remaining allow-list and the book Admins. Needs a person's session (`session_required`);
+	 * `rule_has_managers` while any manager is still active.
 	 */
 	folderManager: async (event) => {
 		const id = vaultId(event.params.id, event.locals.t);
@@ -189,12 +230,13 @@ export const actions: Actions = {
 		const subject = field(data, 'subject_id').toLowerCase();
 		if (!isUUID(ruleId)) return invalid(t.form.gone);
 		if ((kind !== 'user' && kind !== 'group') || !isUUID(subject)) return invalid(t.form.badACL);
-		const vault = await read(event, (api) => api.vault(id));
-		if (vault.kind !== 'group' && vault.kind !== 'org') return invalid(t.manager.onlyShared);
+		const book = await writableBook(event, id);
+		if ('refused' in book) return book.refused;
 		const rule = await findRule(event, id, ruleId);
 		if (!rule) return invalid(t.form.gone);
+		// Body {subject_kind: user|group, subject_id} (admin-v1.yaml addVaultFolderManager).
 		return privileged(event, data, fmt(t.manager.message, { prefix: rule.prefix }), (api) =>
-			api.addFolderManager(id, ruleId, { kind, id: subject }), { notFound: t.form.unsupported }, noWriteRoute(t.form.unsupported)
+			api.addFolderManager(id, ruleId, { kind, id: subject }), {}, folderRefusal(event, id)
 		);
 	},
 	/** Deletes notes, roles, members, invites, federation links and the directory. The slug is checked here too. */

@@ -142,7 +142,12 @@ export default {
 		},
 		folders: {
 			title: 'Restricted folders',
-			hint: 'Shows the prefix, who may enter and how many notes it holds; never the note paths. Creating and deleting ask for your password.',
+			hint: 'Shows the prefix, who may enter and how many notes it holds; never the note paths. Every change asks for your password.',
+			managedInApp: 'The panel creates and deletes rules; who may enter an existing folder is changed by its managers, in the app.',
+			readOnly: {
+				standard: 'Standard book: folder rules belong to the owner and each folder\'s managers. The panel changes rules on group and organization books only.',
+				mirror: 'Mirror of another server: folder rules change only on the home server. The panel only shows them.'
+			},
 			prefix: 'Folder',
 			subjects: 'Who may enter',
 			notes: 'Notes',
@@ -170,18 +175,13 @@ export default {
 			},
 			actions: 'Actions',
 			add: 'New rule',
-			edit: 'Edit',
 			delete: 'Delete',
 			addManager: 'Manager',
-			remoteOnly: 'Has subjects from another server: edit it through the trusted server.',
 			form: {
 				createTitle: 'New restricted folder in {slug}',
-				editTitle: 'Edit {prefix}',
 				create: 'Create rule',
-				save: 'Save',
 				prefix: 'Folder',
 				prefixHint: 'The folder path inside the book, like HR/ or HR/Salaries/. Nested folders only narrow access.',
-				prefixLocked: 'To move the folder, rename it in a client: the rule goes along.',
 				who: 'Who may enter',
 				whoHint: 'At least one manager (write). Book, organization and server admins are not added on their own.',
 				kind: 'Kind',
@@ -192,7 +192,6 @@ export default {
 				removeRow: 'Remove {name}',
 				rekey: 'Notes already in this folder get new opaque ids; links by the old id stop opening. Links by path or title keep working.',
 				created: 'Folder {prefix} restricted.',
-				updated: 'Rule for {prefix} saved.',
 				badPrefix: 'Invalid folder path: use something like HR/, with no .. and no control characters.',
 				badACL: 'Invalid access list: check each row.',
 				emptyACL: 'Put at least one person or group on the list.',
@@ -211,7 +210,6 @@ export default {
 				title: 'Add a manager to {prefix}',
 				body: 'For when every manager has left. The person or group gets write level on this folder; the rest of the list and the book admins are told.',
 				confirm: 'Add manager',
-				onlyShared: 'Only group and organization books take a manager from the panel; on the others the owner is always on the list.',
 				message: 'Manager added to {prefix}.'
 			}
 		},

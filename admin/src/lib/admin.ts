@@ -385,7 +385,8 @@ export function adminErrorFor(
 		if (code === 'org_required') return new AdminError('orgRequired', status, { code, detail });
 		return new AdminError('unprocessable', status, { code, detail });
 	}
-	if (status === 404) return new AdminError('notFound', status);
+	// The code stays so a caller can tell a refusal (`not_found`) from a route an older server lacks.
+	if (status === 404) return new AdminError('notFound', status, code ? { code } : {});
 	if (status === 400) return new AdminError('invalid', status, { detail, field });
 	if (status === 409 && code === 'sole_admin_vaults') {
 		const ids = Array.isArray(body?.vault_ids)
@@ -1162,15 +1163,12 @@ export class AdminClient {
 	}
 
 	/**
-	 * Creates a rule (no id) or replaces one by id (SPEC-ENTERPRISE §8.9, §15.1 `PUT /vaults/{id}/folders`; the body of
-	 * the public `PUT /api/vaults/{vault}/folders`). The acl replaces the whole list; step-up on create (§15.2).
+	 * Creates a rule (SPEC-ENTERPRISE §8.9, §15.1 `PUT /vaults/{id}/folders`; the body of the public
+	 * `PUT /api/vaults/{vault}/folders` without an id). The admin route only creates: a body with an `id` answers
+	 * `409 rule_update_refused`, since a rule's allow-list belongs to the book's own managers. Step-up (§15.2).
 	 */
-	async putFolderRule(
-		vault: string,
-		input: { id?: string; prefix: string; acl: readonly FolderACLInput[] }
-	): Promise<FolderRuleSaved> {
+	async putFolderRule(vault: string, input: { prefix: string; acl: readonly FolderACLInput[] }): Promise<FolderRuleSaved> {
 		const body: Record<string, unknown> = { prefix: input.prefix, acl: input.acl.map(folderACLBody) };
-		if (input.id) body.id = pathId(input.id);
 		return this.#json('PUT', `/vaults/${pathId(vault)}/folders`, body, decodeFolderRuleSaved);
 	}
 

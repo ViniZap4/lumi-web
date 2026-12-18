@@ -59,8 +59,9 @@ describe.skipIf(!ruler)('projnav ruler.json', () => {
 });
 
 describe.skipIf(!picker)('projnav picker.json', () => {
-  const f = picker!;
-  const ord = order(f.cycles);
+  const f = picker ?? ({} as J);
+  // Collected even when skipped (CI has no spec/): never touch the vectors at collection time.
+  const ord = picker ? order(f.cycles) : [];
   const by = new Map(ord.map((c) => [nameOf(c), c]));
   it('match', () => {
     for (const c of f.match) expect(matches(by.get(c.cycle)!, c.query), `${c.cycle} ${c.query}`).toBe(c.expect);

@@ -81,11 +81,19 @@ export function parseNewCycle(line: string, fallback: { start: string; end: stri
   return { title, start, end };
 }
 
-/** The cycle after `path` in ruler order that is not closed (the `X` carry target). */
+/** The `X` carry target: the not-closed cycle that starts first after `path` ends (null: none). */
 export function nextOpenCycle(ordered: readonly SummaryRow[], path: string): SummaryRow | null {
-  const i = ordered.findIndex((c) => c.path === path);
-  for (let j = i + 1; j < ordered.length && i >= 0; j++) if (stateOf(ordered[j]) !== 'closed') return ordered[j];
-  return null;
+  // The planner's rule (cycle.close carry next): the not-closed cycle with the
+  // earliest start after the closed one's end; undated cycles never qualify.
+  const viewed = ordered.find((c) => c.path === path);
+  if (!viewed) return null;
+  const end = viewed.end ?? '';
+  let best: SummaryRow | null = null;
+  for (const c of ordered) {
+    if (c.path === path || stateOf(c) === 'closed' || !c.start || !(c.start > end)) continue;
+    if (!best || c.start < best.start!) best = c;
+  }
+  return best;
 }
 
 // ---- Relatórios ----------------------------------------------------------------------
@@ -140,4 +148,12 @@ export function flowBands(rows: readonly Row[], today: string, weeks = 12): Flow
     out.push({ week: fromDay(w), created: c, closed: d });
   }
   return out;
+}
+
+/** Open issues linking `cycle`, over rows of the WHOLE book (cycle.close carries
+ *  every one of them, whatever its project): the offline count of the `X` prompt. */
+export function openInCycle(rows: readonly Row[], cycle: string): number {
+  let n = 0;
+  for (const r of rows) if (r.cycle === cycle && r.category !== 'done' && r.category !== 'canceled') n++;
+  return n;
 }

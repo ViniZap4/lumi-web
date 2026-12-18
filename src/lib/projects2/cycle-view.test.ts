@@ -4,7 +4,7 @@
 // must agree with the planner (one shared core).
 
 import { describe, expect, it } from 'vitest';
-import { averageOf, cycleColumns, flowBands, nextOpenCycle, parseNewCycle, planRefusal, planTargets, suggestNext, velocity } from './cycle-view.ts';
+import { averageOf, cycleColumns, flowBands, nextOpenCycle, openInCycle, parseNewCycle, planRefusal, planTargets, suggestNext, velocity } from './cycle-view.ts';
 import { localReport, localSummary, pointRows } from './cycles.svelte.ts';
 import { runMulti } from '../ops/run.ts';
 import type { SummaryRow } from '../ops/projects2-cycles.ts';
@@ -39,10 +39,21 @@ describe('cycle columns', () => {
     expect(parseNewCycle('S9 2027-01-04 2027-01-01', { start: '2026-12-21', end: '2027-01-03' })).toBeNull();
     expect(parseNewCycle('  ', { start: '2026-12-21', end: '2027-01-03' })).toBeNull();
   });
-  it('X carries to the next cycle that is not closed', () => {
-    const cs = [cy('a', { status: 'active' }), cy('b', { status: 'closed' }), cy('c')];
+  it('TestCycleClose_NextTarget: the not-closed cycle starting first after the end (the planner rule)', () => {
+    const cs = [
+      cy('a', { status: 'active', start: '2026-12-07', end: '2026-12-20' }),
+      cy('b', { status: 'closed', start: '2026-12-21', end: '2027-01-03' }),
+      cy('o', { start: '2026-12-14', end: '2026-12-27' }), // overlaps: starts before a ends
+      cy('c', { start: '2027-01-04', end: '2027-01-17' }),
+      cy('u'), // undated: never a target
+    ];
     expect(nextOpenCycle(cs, 'a')?.path).toBe('c');
     expect(nextOpenCycle(cs, 'c')).toBeNull();
+    expect(nextOpenCycle(cs, 'missing')).toBeNull();
+  });
+  it('TestCycleClose_CountsEveryProject: N counts the book, not the project', () => {
+    const rows = [row('a', { cycle: 'C/S2.md', projects: ['P/Web.md'] }), row('b', { cycle: 'C/S2.md', projects: ['P/Mac.md'] }), row('c', { cycle: 'C/S2.md', category: 'done' }), row('d', { cycle: 'C/S3.md' })];
+    expect(openInCycle(rows, 'C/S2.md')).toBe(2);
   });
 });
 

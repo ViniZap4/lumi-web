@@ -115,6 +115,11 @@ export const messages = {
     dupKey: 'Chave duplicada',
     incomplete: 'Faltam campos obrigatórios',
     statusIs: 'Status: {status}',
+    priority: 'Prioridade {p}',
+    due: 'Prazo: {date}',
+    late: 'Atrasada: prazo {date}',
+    rank: 'Posição {n}',
+    assignee: 'Responsável: @{who}',
   },
   board: {
     column: '{name}, {n}',

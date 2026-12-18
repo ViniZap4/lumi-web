@@ -49,7 +49,7 @@
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
   import tp21 from '../../lib/i18n/catalog/p21.ts';
   import { ancestorsOf, roadmapModel, shiftChange, type Zoom } from '../../lib/projects2/roadmap.ts';
-  import { CycleData } from '../../lib/projects2/cycles.svelte.ts';
+  import { CycleData, closeCount } from '../../lib/projects2/cycles.svelte.ts';
   import { cycleColumns, nextOpenCycle, parseNewCycle, planRefusal, planTargets, suggestNext } from '../../lib/projects2/cycle-view.ts';
   import { activeIndex, defaultIndex, nameOf, parseCommand, resolveName, resolveNumber, stateOf, stepCycle } from '../../lib/projects2/nav/ruler.ts';
   import type { SummaryRow } from '../../lib/ops/projects2-cycles.ts';
@@ -1207,7 +1207,7 @@
       case 'cycle.start':
         return startCycle();
       case 'cycle.close':
-        return askClose();
+        return void askClose();
       case 'cycle.plan':
         return planCycle(a.dir === 'out' ? 'out' : 'in');
       case 'project.chart.prev':
@@ -1445,17 +1445,18 @@
     cyc.setState(c.path, 'active');
     void store.mutate({ calls: [{ op: 'cycle.set', args: { cycle: c.path, field: 'status', value: 'active' } }], label: fmt(tc.act.started, { name: nameOf(c) }) }).then((ok) => {
       if (!ok) return void cyc.load();
-      if (other) toasts.push(fmt(tc.act.stillActive, { name: nameOf(other) }), 'info', 3000, { label: fmt(tc.act.closeOther, { name: nameOf(other) }), run: () => askClose(other) });
+      if (other) toasts.push(fmt(tc.act.stillActive, { name: nameOf(other) }), 'info', 3000, { label: fmt(tc.act.closeOther, { name: nameOf(other) }), run: () => void askClose(other) });
     });
   }
 
   /** `X`: the carry prompt, then `cycle.close` (§6.2.1). */
-  function askClose(target: SummaryRow | null = null): void {
+  async function askClose(target: SummaryRow | null = null): Promise<void> {
     if (readOnly) return void toasts.push(tc.act.readOnly, 'warn');
     const c = target ?? (view === 'cycle' ? viewedCycle : null);
     if (!c) return refuse(tc.edge.noCycles);
     if (stateOf(c) === 'closed') return refuse(tc.edge.closed);
-    const open = cyc.report?.cycle.path === c.path ? cyc.report.issues.open : store.rows.filter((r) => r.cycle === c.path && r.category !== 'done' && r.category !== 'canceled').length;
+    // cycle.close carries every open issue of the book that links the cycle, not only this project's.
+    const open = await closeCount(p.vaultID, c.path);
     closeAsk = { cycle: c, next: nextOpenCycle(cycList, c.path), open };
   }
 
@@ -1467,12 +1468,15 @@
     const label = fmt(tc.act.closed, { name: nameOf(ask.cycle) });
     cyc.setState(ask.cycle.path, 'closed');
     let after: string | undefined;
-    // Above 500 issues the planner pages with `next`: one request per page.
+    // Above 500 issues the planner pages with `next`: one request per page, one
+    // journal entry for them all (`u` reverts every page, newest first).
+    const group = `cycle.close:${ask.cycle.path}:${Date.now()}`;
     for (let i = 0; i < 40; i++) {
       let next: string | undefined;
       const ok = await store.mutate({
         calls: [{ op: 'cycle.close', args: { cycle: ask.cycle.path, carry, ...(after ? { after } : {}) } }],
         label,
+        group,
         onResult: (res, rows) => {
           next = (res as { next?: string } | null)?.next;
           return rows;

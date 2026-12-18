@@ -13,6 +13,18 @@
 import { cycleDisplayName, reportOf, summarize, type CycleIn, type PointRow, type Report, type Summary, type SummaryRow } from '../ops/projects2-cycles.ts';
 import { P2Error, readCycleReport, readCycleSummary, readProjectStatus, type ProjectStatus2 } from './p2api.ts';
 import type { CycleNote, Row } from './types.ts';
+import { cachedRows } from './issue-index.ts';
+import { openInCycle } from './cycle-view.ts';
+
+/** N of the `X` carry prompt: the book's open issues linking `cycle` (every
+ *  project: `cycle.report {project: "all"}`), else this device's whole index. */
+export async function closeCount(vaultID: string, cycle: string): Promise<number> {
+  try {
+    return (await readCycleReport(vaultID, cycle, 'all')).issues.open;
+  } catch {
+    return openInCycle((await cachedRows(vaultID)) ?? [], cycle);
+  }
+}
 
 export const REFRESH_MS = 2000;
 
@@ -117,7 +129,7 @@ export class CycleData {
         withStatus ? readProjectStatus(vaultID, project, ctl.signal).catch(() => null) : Promise.resolve(this.status),
       ]);
       if (ctl.signal.aborted) return;
-      this.report = rep;
+      if (this.reportFor === viewed) this.report = rep;
       this.status = st;
     } catch (e) {
       if (ctl.signal.aborted) return;

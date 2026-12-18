@@ -453,6 +453,45 @@ if (process.env.MOCK_QV) {
   // MOCK_QV2=1: the panel as a note (SPEC-QUADRO-VIVO §11, LUMI-291 shots):
   // an issue with a link, tasks, a parent embed, a trail with a return and a
   // timeline of threads; a note board whose card is only an embed (LUMI-235).
+  // MOCK_CYCLES=n (N3 shots): n two-week cycles ending one past the active
+  // one (today inside it), points on the issues, goals, capacities, and one
+  // issue a close carried out of the previous cycle.
+  const NC = Number(process.env.MOCK_CYCLES || 0);
+  if (NC > 0) {
+    const goals = ['Sincronização offline', 'Editor rápido', 'Quadro vivo', 'Atalhos do teclado', 'Relatórios', 'Busca por propriedades'];
+    const path = (k) => `Ciclos/S${k}.md`;
+    const act = Math.max(1, NC - 1);
+    for (let k = 1; k <= NC; k++) {
+      const off = (k - act) * 14 - 7;
+      const status = k < act ? 'closed' : k === act ? 'active' : 'planned';
+      addNote('qv-cycle-' + k, path(k), `# S${k}\n`, 'markdown', { lumi: 'cycle', title: `S${k}`, start: d(off), end: d(off + 13), status, goal: goals[k % goals.length], capacity: 12 + (k % 3) * 4 });
+    }
+    const keys = [...notes.values()].filter((n) => n.frontmatter?.lumi === 'issue');
+    keys.forEach((n, i) => {
+      const fm = n.frontmatter;
+      fm.est = [1, 2, 3, 5, 8][i % 5];
+      if (i % 3 === 0) return;
+      const k = i % 4 === 1 ? act : Math.max(1, act - 1 - (i % Math.min(act, 30)));
+      fm.cycle = path(k);
+      if (fm.status === 'done' || k < act) { fm.status = k < act && i % 5 !== 2 ? 'done' : fm.status; if (fm.status === 'done') fm.closed_at = d((k - act) * 14 + 3); }
+    });
+    for (let k = 1; k < act; k++) {
+      for (let j = 0; j < (k * 7) % 4 + 1; j++) issue(`LUMI-${600 + k * 5 + j}`, `Entrega ${k}.${j + 1}`, 'task', 'done', '', { cycle: path(k), est: [2, 3, 5][(k + j) % 3], closed_at: d((k - act) * 14 + 2) });
+    }
+    // Every fourth closed cycle delivered under 80 % of its plan (warning ticks).
+    for (let k = 4; k < act; k += 4) issue(`LUMI-${590 - k}`, `Sobra do S${k}`, 'task', 'todo', '', { cycle: path(k), est: 8 });
+    // The prototype's row density: labels, priority bars, due chips (late, soon), avatars.
+    const dens = [['ux', 'keymap'], ['sync'], ['sync', 'offline'], [], ['web']];
+    keys.forEach((n, i) => {
+      const fm = n.frontmatter;
+      if (dens[i % 5].length) fm.labels = dens[i % 5];
+      fm.priority = ['p1', 'p0', 'p2', undefined, 'p1'][i % 5];
+      if (!fm.priority) delete fm.priority;
+      if (i % 3 !== 2) fm.due = d([-2, 1, 6][i % 3]);
+      fm.assignee = ['vinizap', 'ana', 'bruno', 'carla'][i % 4];
+    });
+    if (act > 1) issue('LUMI-599', 'Exportar o relatório em CSV', 'task', 'todo', '', { cycle: path(act), carried: [path(act - 1)], est: 3, assignee: 'ana' });
+  }
   if (process.env.MOCK_QV2) {
     // A plain note with a comments section (the quiet note, §10.5).
     addNote('qv-ata', 'Notas/Ata da revisão.md', ['# Ata da revisão', '', 'Revisamos o painel e o quadro. Ficou combinado:', '', '- [x] Linha de propriedades fechada por padrão', '- [ ] Conversas no rodapé da nota', '', '## Comentários', '', '> [!comment] @ana · 2026-12-09 18:40 ^c1', '> Fechamos a ordem das propriedades?', '', '> [!comment] @vinizap · 2026-12-10 09:05 · re ^c1 ^c2', '> Sim: status, prioridade, responsável, data.', '', '> [!comment] @bruno · 2026-12-10 11:30 ^c3', '> Falta o print do tema claro.', ''].join('\n'), 'markdown', { title: 'Ata da revisão', tags: ['revisão', 'design'], fonte: 'reunião semanal' });

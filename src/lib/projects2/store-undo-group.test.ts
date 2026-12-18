@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+//
+// A paged `cycle.close` (SPEC-NAVEGACAO-PROJETOS §6.2.1: above 500 issues the
+// client loops `next`) is ONE gesture: its changesets join one journal entry
+// and `u` reverts them newest first; a failure keeps what is still applied.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({ write: vi.fn(), revert: vi.fn() }));
+vi.mock('./p2api.ts', async (orig) => ({ ...(await orig<object>()), write: api.write }));
+vi.mock('../api.ts', async (orig) => ({ ...(await orig<object>()), revertChangeset: api.revert }));
+vi.mock('./issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIssueIndex: vi.fn(async () => []), cachedRows: vi.fn(async () => null) }));
+
+import { ProjectsStore2 } from './store.svelte.ts';
+
+let n = 0;
+beforeEach(() => {
+  n = 0;
+  api.write.mockReset().mockImplementation(async () => ({ changeset: `cs${++n}`, results: [{ ok: true, result: {} }] }));
+  api.revert.mockReset().mockResolvedValue({ results: [{ ok: true }] });
+});
+
+const close = (s: ProjectsStore2, group: string, after?: string) =>
+  s.mutate({ calls: [{ op: 'cycle.close', args: { cycle: 'C/S1.md', carry: 'next', ...(after ? { after } : {}) } }], label: 'S1 encerrado', group });
+
+describe('journal groups', () => {
+  it('TestCycleClose_PagedIsOneUndo: three pages, one u reverts all newest first', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g1', 'k1');
+    await close(s, 'g1', 'k2');
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs3', 'cs2', 'cs1']);
+    api.revert.mockClear();
+    await s.undo();
+    expect(api.revert).not.toHaveBeenCalled();
+  });
+  it('another group or an ungrouped write starts its own entry', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g2');
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs2']);
+  });
+  it('a failed revert keeps the pages still applied for the next u', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g1', 'k1');
+    await close(s, 'g1', 'k2');
+    api.revert.mockImplementation(async (_v: string, cs: string) => (cs === 'cs2' ? { results: [{ ok: false, error: { message_pt: 'x' } }] } : { results: [{ ok: true }] }));
+    await s.undo();
+    api.revert.mockReset().mockResolvedValue({ results: [{ ok: true }] });
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs2', 'cs1']);
+  });
+});

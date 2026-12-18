@@ -26,6 +26,10 @@ interface Journal {
   changeset: string;
   calls: OpCallWire[];
   label: string;
+  /** One gesture over several requests (a paged `cycle.close`): the group's key and
+   *  the earlier changesets, oldest first; undo reverts newest first. */
+  group?: string;
+  earlier?: string[];
 }
 
 export interface MutateOpts {
@@ -35,6 +39,8 @@ export interface MutateOpts {
   optimistic?: (rows: Row[]) => Row[];
   /** Merge the executor's result into the rows (a move returns its rank). */
   onResult?: (result: unknown, rows: Row[]) => Row[];
+  /** Writes sharing a group key join the journal's top entry: one `u` reverts them all. */
+  group?: string;
 }
 
 const stem = (p: string): string => (p.split('/').pop() ?? p).replace(/\.md$/, '');
@@ -242,8 +248,12 @@ export class ProjectsStore2 {
         for (const x of r.results) rows = o.onResult(x.result, rows);
         this.setRows(sortRows(rows));
       }
-      if (r.changeset) {
-        this.journal.push({ changeset: r.changeset, calls: o.calls, label: o.label });
+      const top = this.journal[this.journal.length - 1];
+      if (r.changeset && o.group && top?.group === o.group) {
+        (top.earlier ??= []).push(top.changeset);
+        top.changeset = r.changeset;
+      } else if (r.changeset) {
+        this.journal.push({ changeset: r.changeset, calls: o.calls, label: o.label, ...(o.group ? { group: o.group } : {}) });
         this.redone = [];
         this.undoToast(o.label);
       } else toasts.push(o.label);
@@ -265,9 +275,18 @@ export class ProjectsStore2 {
     const j = this.journal.pop();
     if (!j) return void toasts.push(t.undo.nothing, 'info');
     try {
-      const r = await revertChangeset(this.vaultID, j.changeset);
-      const bad = r.results.find((x) => !x.ok);
-      if (bad && !r.partial) throw new Error(bad.error?.message_pt ?? t.undo.failed);
+      // Newest first; a failure keeps what is still applied in the entry.
+      const all = [...(j.earlier ?? []), j.changeset];
+      while (all.length) {
+        const r = await revertChangeset(this.vaultID, all[all.length - 1]);
+        const bad = r.results.find((x) => !x.ok);
+        if (bad && !r.partial) {
+          j.changeset = all.pop()!;
+          j.earlier = all;
+          throw new Error(bad.error?.message_pt ?? t.undo.failed);
+        }
+        all.pop();
+      }
       this.redone.push(j);
       toasts.push(fmt(t.undo.undone, { what: j.label }));
     } catch (e) {
@@ -284,7 +303,16 @@ export class ProjectsStore2 {
     if (!j) return void toasts.push(t.undo.nothingRedo, 'info');
     try {
       const r = await write(this.vaultID, j.calls);
-      if (r.changeset) this.journal.push({ ...j, changeset: r.changeset });
+      const done: string[] = r.changeset ? [r.changeset] : [];
+      // A paged group re-runs its pages (`next` → `after`).
+      let next = j.group ? (r.results[0]?.result as { next?: string } | undefined)?.next : undefined;
+      for (let i = 0; next && i < 40; i++) {
+        const calls = j.calls.map((c) => ({ ...c, args: { ...(c.args as object), after: next } }));
+        const p = await write(this.vaultID, calls);
+        if (p.changeset) done.push(p.changeset);
+        next = (p.results[0]?.result as { next?: string } | undefined)?.next;
+      }
+      if (done.length) this.journal.push({ ...j, changeset: done[done.length - 1], earlier: done.slice(0, -1) });
       toasts.push(fmt(t.undo.redone, { what: j.label }));
     } catch (e) {
       this.redone.push(j);

@@ -13,8 +13,10 @@ const api = vi.hoisted(() => ({
   readProjectStatus: vi.fn(),
 }));
 vi.mock('./p2api.ts', () => ({ ...api, P2Error: class extends Error {} }));
+const idx = vi.hoisted(() => ({ cachedRows: vi.fn() }));
+vi.mock('./issue-index.ts', () => idx);
 
-import { CycleData } from './cycles.svelte.ts';
+import { CycleData, closeCount } from './cycles.svelte.ts';
 import type { Row } from './types.ts';
 
 const summary = { project: 'P.md', total: 1, max_points: 3, more: false, cycles: [{ path: 'C/S1.md', title: 'S1', status: 'active', start: '2026-12-14', end: '2026-12-20', planned: 3, done: 0, issues: 1, done_issues: 0, carried_out: 0 }] };
@@ -84,5 +86,33 @@ describe('CycleData', () => {
     await d.wantCounts();
     expect(api.readProjectStatus).toHaveBeenCalledTimes(1);
     d.destroy();
+  });
+  it('TestCycleData_ReportRace: a slow report for an old cycle never lands over the viewed one', async () => {
+    let release: (v: unknown) => void = () => {};
+    api.readCycleReport.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const d = new CycleData(src);
+    const first = d.load('C/S1.md');
+    await vi.advanceTimersByTimeAsync(0);
+    (d as unknown as { reportFor: string }).reportFor = 'C/S2.md';
+    release({ cycle: { path: 'C/S1.md' }, points: {}, issues: {}, burndown: [], by_assignee: [] });
+    await first;
+    expect(d.report).toBeNull();
+    d.destroy();
+  });
+});
+
+describe('closeCount', () => {
+  it('TestCycleClose_CountsEveryProject: asks cycle.report for the whole book', async () => {
+    api.readCycleReport.mockResolvedValueOnce({ issues: { open: 7 } });
+    expect(await closeCount('v', 'C/S1.md')).toBe(7);
+    expect(api.readCycleReport).toHaveBeenCalledWith('v', 'C/S1.md', 'all');
+  });
+  it('offline: counts the whole persisted index, every project', async () => {
+    api.readCycleReport.mockRejectedValueOnce(new Error('offline'));
+    idx.cachedRows.mockResolvedValueOnce([
+      { ...rows[0], projects: ['P.md'] },
+      { ...rows[0], path: 'I/b.md', projects: ['Q.md'] },
+    ]);
+    expect(await closeCount('v', 'C/S1.md')).toBe(2);
   });
 });

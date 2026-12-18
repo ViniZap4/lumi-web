@@ -73,6 +73,9 @@
   const labelIdx = $derived(win ? Array.from({ length: win.last - win.first + 1 }, (_, k) => win.first + k) : []);
   const labelW = $derived(n <= L ? 100 / Math.max(1, n) : 40 / L);
 
+  /** Past 200 cycles adjacent ticks merge (groups counted outward from the window). */
+  const bucketsNow = $derived(win && trackW ? buckets(ts, win.first, win.last, groupSize(n, L, trackW, MIN_PITCH_PX)) : []);
+
   const stateWord = (r: SummaryRow): string => tc.state[stateOf(r)];
   const ariaOf = (r: SummaryRow): string => fmt(tc.ruler.tick, { name: nameOf(r), state: stateWord(r), done: r.done, planned: r.planned }) + (stateOf(r) === 'closed' && r.planned > 0 && r.done < 0.8 * r.planned ? tc.ruler.under : '');
 
@@ -94,22 +97,24 @@
       const v = /var\((--[^)]+)\)/.exec(toneVar(tone) ?? '')?.[1];
       return (v && css.getPropertyValue(v).trim()) || css.color;
     };
-    const m = groupSize(n, L, w, MIN_PITCH_PX);
-    const marks = buckets(ts, win.first, win.last, m);
-    const base = H - 6;
+    const marks = bucketsNow;
+    // The prototype's ticks: standing on the track's baseline, 4 px + height × 22 px;
+    // 2 px wide (the active one 3 px, full strength); planned ticks an outline.
+    const base = H - 1;
     for (const b of marks) {
       let x = 0;
       for (let k = b.from; k <= b.to; k++) x += xs[k];
       x = ((x / (b.to - b.from + 1)) * w) / 100;
-      const h = Math.max(2, b.height * (base - 4));
-      const wide = b.tone === 'primary' ? 3 : 2;
+      const h = 4 + b.height * 22;
+      const primary = b.tone === 'primary' && !calculating;
+      const wide = primary || b.style === 'outline' ? 3 : 2;
       g.fillStyle = g.strokeStyle = calculating ? color('muted') : color(b.tone);
-      g.globalAlpha = b.style === 'outline' ? 0.55 : 1;
-      if (b.style === 'solid') g.fillRect(x - wide / 2, base - h, wide, h);
+      g.globalAlpha = primary ? 1 : b.style === 'outline' ? 0.45 : 0.75;
+      if (b.style === 'solid') g.fillRect(Math.round(x - wide / 2), base - h, wide, h);
       else {
         g.lineWidth = 1;
         g.setLineDash(b.style === 'dotted' ? [1, 2] : []);
-        g.strokeRect(x - wide / 2 + 0.5, base - h + 0.5, wide - 1, h - 1);
+        g.strokeRect(Math.round(x - wide / 2) + 0.5, base - h + 0.5, wide - 1, h - 1);
         g.setLineDash([]);
       }
     }
@@ -186,7 +191,17 @@
   }
 
   const card = $derived(hover >= 0 && hover < n ? cycles[hover] : null);
-  const cardX = $derived(hover >= 0 ? Math.max(8, Math.min(92, xs[hover] ?? 50)) : 50);
+  /** A merged mark's card names its range ("S12–S14") with the summed points. */
+  const group = $derived.by(() => {
+    if (hover < 0) return null;
+    const b = bucketsNow.find((x) => x.from <= hover && hover <= x.to);
+    if (!b || b.from === b.to) return null;
+    const ms = cycles.slice(b.from, b.to + 1);
+    const sum = (k: 'done' | 'planned'): number => Math.round(ms.reduce((t, r) => t + r[k], 0) * 100) / 100;
+    return { name: fmt(tc.ruler.range, { first: nameOf(ms[0]), last: nameOf(ms[ms.length - 1]) }), start: ms[0].start, end: ms[ms.length - 1].end, done: sum('done'), planned: sum('planned') };
+  });
+  // The card sits under the hovered cycle, kept inside the row (200 px wide).
+  const cardX = $derived(hover >= 0 ? Math.max(100, Math.min(Math.max(100, rowW - 100), ((xs[hover] ?? 50) * trackW) / 100)) : 0);
   const dates = (r: SummaryRow): string => (r.start ? `${shortDayLabel(r.start, today)}${r.end ? ' → ' + shortDayLabel(r.end, today) : ''}` : '');
   const cur = $derived(cycles[viewed] ?? null);
 </script>
@@ -227,7 +242,7 @@
           class="cr-label"
           class:viewed={i === viewed}
           data-state={st}
-          style="left: {xs[i]}%; width: calc({labelW}% - 6px); --tone: {calculating ? toneVar('muted') : toneVar(i === act ? 'primary' : st === 'closed' && r.planned > 0 && r.done < 0.8 * r.planned ? 'warning' : 'muted')}"
+          style="left: {xs[i]}%; max-width: calc({labelW}% - 4px); --tone: {calculating ? toneVar('muted') : toneVar(i === act ? 'primary' : st === 'closed' && r.planned > 0 && r.done < 0.8 * r.planned ? 'warning' : 'muted')}"
           aria-label={ariaOf(r)}
           onpointerdown={(e) => e.stopPropagation()}
           onclick={() => onpick(i)}
@@ -239,43 +254,48 @@
   <button type="button" tabindex="-1" class="cr-all" onclick={onall} data-testid="cycle-all">{fmt(tc.ruler.all, { n })}</button>
   {#if calculating}<span class="cr-calc" aria-live="polite">{tc.ruler.calculating}</span>{/if}
   {#if card}
-    <div class="cr-card" style="left: {cardX}%" role="tooltip" data-testid="cycle-card">
-      <strong>{nameOf(card)}</strong> <span class="cr-st">{stateWord(card)}</span>
-      {#if dates(card)}<div class="cr-d">{dates(card)}</div>{/if}
-      {#if card.goal}<div class="cr-g">{card.goal}</div>{/if}
-      <div class="cr-p">{stateOf(card) === 'planned' ? fmt(tc.ruler.plannedPts, { n: card.planned }) : fmt(tc.ruler.delivered, { done: card.done, planned: card.planned })}</div>
+    <div class="cr-card" style="left: {cardX}px" role="tooltip" data-testid="cycle-card">
+      {#if group}
+        <strong>{group.name}</strong>
+        {#if group.start}<span>{dates({ ...card, start: group.start, end: group.end })}</span>{/if}
+        <span class="cr-p">{fmt(tc.ruler.delivered, { done: group.done, planned: group.planned })}</span>
+      {:else}
+      <strong>{nameOf(card)} · {stateWord(card)}</strong>
+      {#if dates(card)}<span>{dates(card)}</span>{/if}
+      {#if card.goal}<span class="cr-g">{card.goal}</span>{/if}
+      <span class="cr-p">{stateOf(card) === 'planned' ? fmt(tc.ruler.plannedPts, { n: card.planned }) : fmt(tc.ruler.delivered, { done: card.done, planned: card.planned })}</span>
+      {/if}
     </div>
   {/if}
 </div>
 
 <style>
-  .cr { position: relative; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); min-height: 38px; border-bottom: 1px solid var(--hairline); user-select: none; }
-  .cr-track { position: relative; flex: 1; min-width: 0; height: 34px; outline: none; touch-action: pan-y; cursor: pointer; color: var(--ink-3); }
+  /* The prototype's ruler (lab/projetos ruler.js + projetos.css): one 34 px row. */
+  .cr { position: relative; display: flex; align-items: center; gap: 14px; height: 34px; margin: 4px var(--sp-3) 14px; user-select: none; }
+  .cr-track { position: relative; flex: 1; min-width: 0; height: 100%; outline: none; touch-action: pan-y; cursor: ew-resize; color: var(--ink-3); border-bottom: 1px solid var(--hairline); }
   .cr-track:focus-visible { box-shadow: var(--focus-ring); border-radius: 6px; }
   .cr-ticks { position: absolute; inset: 0; pointer-events: none; }
   .cr-label {
-    all: unset; position: absolute; top: 5px; transform: translateX(-50%); box-sizing: border-box; height: 24px; display: flex; align-items: center; justify-content: center; gap: 5px;
-    padding: 0 6px; border-radius: 6px; font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; overflow: hidden; cursor: pointer;
-    border-bottom: 2px solid var(--tone); background: var(--surface-0);
+    all: unset; position: absolute; bottom: 5px; transform: translateX(-50%); box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; cursor: pointer;
+    border-bottom: 2px solid color-mix(in oklch, var(--tone) 70%, transparent);
   }
-  .cr-label[data-state='planned'] { border-bottom-style: dashed; }
+  .cr-label[data-state='planned'] { color: var(--ink-3); border-bottom-style: dashed; }
   .cr-label:hover { color: var(--ink-1); }
-  .cr-label.viewed { color: var(--ink-1); background: var(--accent-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent); }
+  .cr-label.viewed { color: var(--ink-1); background: color-mix(in oklch, var(--accent) 18%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent); }
   .cr-name { overflow: hidden; text-overflow: ellipsis; }
   .cr-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); flex: none; }
-  .cr-all { all: unset; cursor: pointer; font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
-  .cr-all:hover { color: var(--ink-1); }
+  .cr-all { all: unset; cursor: pointer; flex: none; padding: 1px 10px; border: 1px solid var(--hairline); border-radius: 999px; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; transition: border-color 90ms, color 90ms; }
+  .cr-all:hover { color: var(--ink-1); border-color: color-mix(in oklch, var(--accent) 50%, var(--hairline)); }
   .cr-calc { font-size: var(--text-xs); color: var(--ink-3); }
-  .cr-step { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--text-sm); }
+  .cr-step { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); height: 100%; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--hairline); }
   .cr-arr { all: unset; cursor: pointer; padding: 0 8px; color: var(--ink-2); }
   .cr-arr:disabled { opacity: 0.35; cursor: default; }
   .cr-card {
-    position: absolute; top: 100%; transform: translateX(-50%); z-index: 8; margin-top: 4px; min-width: 160px; max-width: 280px; padding: 6px 10px; pointer-events: none;
-    font-size: var(--text-xs); color: var(--ink-2); background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--hairline); border-radius: var(--radius); box-shadow: var(--elev-3);
+    position: absolute; top: calc(100% + 6px); transform: translateX(-50%); z-index: 12; width: 200px; display: grid; gap: 2px; padding: 8px 10px; pointer-events: none;
+    font-size: 12px; color: var(--ink-3); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 9px; box-shadow: var(--elev-3);
   }
-  .cr-card strong { color: var(--ink-1); }
-  .cr-st, .cr-d { color: var(--ink-3); }
-  .cr-g { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cr-p { font-variant-numeric: tabular-nums; }
+  .cr-card strong { color: var(--ink-1); font-weight: 600; }
+  .cr-g { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cr-p { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
 </style>

@@ -115,6 +115,11 @@ export default {
     dupKey: 'Duplicate key',
     incomplete: 'Required fields are missing',
     statusIs: 'Status: {status}',
+    priority: 'Priority {p}',
+    due: 'Due: {date}',
+    late: 'Late: due {date}',
+    rank: 'Rank {n}',
+    assignee: 'Assignee: @{who}',
   },
   board: {
     column: '{name}, {n}',

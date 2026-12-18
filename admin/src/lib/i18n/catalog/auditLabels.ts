@@ -58,7 +58,19 @@ export const messages = {
 		'federation.trust.repin': 'Chave de servidor confiável fixada',
 		'federation.trust.expire': 'Confiança em servidor expirou',
 		'federation.trust.rotate': 'Servidor confiável trocou de chave',
-		'federation.trust.key_refused': 'Chave não assinada recusada'
+		'federation.trust.key_refused': 'Chave não assinada recusada',
+		'webhook.create': 'Integração (webhook) criada',
+		'webhook.update': 'Integração alterada',
+		'webhook.delete': 'Integração apagada',
+		'webhook.rotate': 'Segredo de integração rotacionado',
+		'webhook.test': 'Integração testada',
+		'webhook.redrive': 'Entregas de integração reenviadas',
+		'webhook.disable': 'Integração desativada pelo servidor',
+		'webhook.admin.pause': 'Integração pausada pelo admin',
+		'webhook.admin.resume': 'Integração retomada pelo admin',
+		'webhook.admin.disable': 'Integração desativada pelo admin',
+		'webhook.admin.delete': 'Integração apagada pelo admin',
+		'events.log': 'Registro de eventos ligado ou desligado'
 	},
 	filters: {
 		all: 'Todas as ações',

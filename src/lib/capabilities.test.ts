@@ -66,6 +66,7 @@ describe('CAPABILITY_CATALOGUE', () => {
       'roles.manage',
       'vault.manage', 'vault.export', 'vault.federate',
       'audit.read',
+      'webhook.manage',
     ]);
     const got = new Set(CAPABILITY_CATALOGUE.map((c) => c.id));
     expect(got).toEqual(expected);

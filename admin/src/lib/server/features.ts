@@ -4,7 +4,7 @@ import { addressOf, clientFor, type Context } from './api.ts';
 /** How long a probe answer is kept per panel session: a server upgrade shows up within a minute. */
 const TTL_MS = 60_000;
 const MAX_ENTRIES = 500;
-const NONE: Features = { trust: false };
+const NONE: Features = { trust: false, webhooks: false };
 
 const cache = new Map<string, { at: number; features: Features }>();
 
@@ -19,8 +19,12 @@ export async function features(event: Pick<Context, 'locals' | 'getClientAddress
 	const hit = cache.get(session.id);
 	if (hit && now() - hit.at < TTL_MS) return hit.features;
 	const api = clientFor(session.token, addressOf(event));
-	const trust = await api.optional('/trusted-servers', () => true).then((v) => v === true, () => false);
-	const out: Features = { trust };
+	const [trust, webhooks] = await Promise.all([
+		api.optional('/trusted-servers', () => true).then((v) => v === true, () => false),
+		// Mounted only while the server runs the webhook layer (SPEC-EVENTS §11).
+		api.optional('/webhooks/stats', () => true).then((v) => v === true, () => false)
+	]);
+	const out: Features = { trust, webhooks };
 	if (cache.size >= MAX_ENTRIES) cache.clear();
 	cache.set(session.id, { at: now(), features: out });
 	return out;

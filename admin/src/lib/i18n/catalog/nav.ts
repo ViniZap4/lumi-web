@@ -21,6 +21,7 @@ export const messages = {
 		federations: 'Federações',
 		trust: 'Servidores confiáveis',
 		tokens: 'Tokens',
+		webhooks: 'Webhooks',
 		audit: 'Auditoria'
 	}
 };

@@ -28,6 +28,7 @@ export default {
     'vault.manage': 'Manage book',
     'vault.export': 'Export book',
     'vault.federate': 'Federate book',
+    'webhook.manage': 'Manage integrations (webhooks)',
     'audit.read': 'Read audit log',
   },
 } satisfies Catalog<typeof messages>;

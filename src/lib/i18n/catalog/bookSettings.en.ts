@@ -17,6 +17,7 @@ export default {
       folders: 'Folders',
       tasks: 'Tasks',
       projects: 'Projects',
+      integrations: 'Integrations',
     },
   },
   common: {

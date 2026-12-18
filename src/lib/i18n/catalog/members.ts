@@ -29,6 +29,7 @@ export const messages = {
     'vault.manage': 'Gerenciar o livro',
     'vault.export': 'Exportar o livro',
     'vault.federate': 'Federar o livro',
+    'webhook.manage': 'Gerenciar integrações (webhooks)',
     'audit.read': 'Ler o registro de auditoria',
   },
 };

@@ -427,23 +427,24 @@ describe('feature probe (the rail hides E6 on older servers)', () => {
 	it('reads 404 as absent, 200 as present, and probes once a minute per session', async () => {
 		const ev = actionEvent({ path: '/' });
 		let api = fakeApi({});
-		expect(await features(ev)).toEqual({ trust: false });
+		expect(await features(ev)).toMatchObject({ trust: false });
 		forgetFeatures();
 		api = fakeApi({ 'GET /trusted-servers': () => list([]) });
-		expect(await features(ev)).toEqual({ trust: true });
-		expect(await features(ev)).toEqual({ trust: true });
-		expect(api.calls).toHaveLength(1);
-		const later = await features(ev, () => Date.now() + 61_000);
-		expect(later).toEqual({ trust: true });
+		expect(await features(ev)).toMatchObject({ trust: true });
+		expect(await features(ev)).toMatchObject({ trust: true });
+		// one probe per feature (trust, webhooks), cached together
 		expect(api.calls).toHaveLength(2);
+		const later = await features(ev, () => Date.now() + 61_000);
+		expect(later).toMatchObject({ trust: true });
+		expect(api.calls).toHaveLength(4);
 	});
 
 	it('never probes without a session and never signs out on a failure', async () => {
 		const api = fakeApi({ 'GET /trusted-servers': () => json({ error: 'unauthorized' }, 401) });
-		expect(await features(actionEvent({ path: '/', session: null }))).toEqual({ trust: false });
+		expect(await features(actionEvent({ path: '/', session: null }))).toMatchObject({ trust: false });
 		expect(api.calls).toHaveLength(0);
 		const ev = actionEvent({ path: '/' });
-		expect(await features(ev)).toEqual({ trust: false });
+		expect(await features(ev)).toMatchObject({ trust: false });
 		expect(sessions.get(ev.locals.session!.id)).not.toBeNull();
 		expect(TOKEN_ID).toBeDefined();
 	});

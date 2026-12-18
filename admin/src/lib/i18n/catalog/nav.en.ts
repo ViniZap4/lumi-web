@@ -22,6 +22,7 @@ export default {
 		federations: 'Federations',
 		trust: 'Trusted servers',
 		tokens: 'Tokens',
+		webhooks: 'Webhooks',
 		audit: 'Audit'
 	}
 } satisfies Catalog<typeof messages>;

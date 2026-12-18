@@ -59,7 +59,19 @@ export default {
 		'federation.trust.repin': 'Trusted server key pinned',
 		'federation.trust.expire': 'Server trust expired',
 		'federation.trust.rotate': 'Trusted server rotated its key',
-		'federation.trust.key_refused': 'Unsigned key refused'
+		'federation.trust.key_refused': 'Unsigned key refused',
+		'webhook.create': 'Integration (webhook) created',
+		'webhook.update': 'Integration changed',
+		'webhook.delete': 'Integration deleted',
+		'webhook.rotate': 'Integration secret rotated',
+		'webhook.test': 'Integration tested',
+		'webhook.redrive': 'Integration deliveries redriven',
+		'webhook.disable': 'Integration disabled by the server',
+		'webhook.admin.pause': 'Integration paused by an admin',
+		'webhook.admin.resume': 'Integration resumed by an admin',
+		'webhook.admin.disable': 'Integration disabled by an admin',
+		'webhook.admin.delete': 'Integration deleted by an admin',
+		'events.log': 'Event log turned on or off'
 	},
 	filters: {
 		all: 'All actions',

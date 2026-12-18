@@ -5,9 +5,9 @@ describe('rail (nav)', () => {
 	const trust = NAV.find((n) => n.id === 'trust')!;
 
 	it('hides a newer-wave page until the server answers its route', () => {
-		expect(shown(trust, { trust: false })).toBe(false);
+		expect(shown(trust, { trust: false, webhooks: false })).toBe(false);
 		expect(shown(trust, null)).toBe(false);
-		expect(shown(trust, { trust: true })).toBe(true);
+		expect(shown(trust, { trust: true, webhooks: false })).toBe(true);
 		expect(shown(NAV[0], null)).toBe(true);
 	});
 

@@ -44,6 +44,7 @@ export const CAPABILITY_CATALOGUE: CapabilityDef[] = [
   cap('vault.manage', 'Vault'),
   cap('vault.export', 'Vault'),
   cap('vault.federate', 'Vault'),
+  cap('webhook.manage', 'Vault'),
   cap('audit.read', 'Audit'),
 ];
 

@@ -21,6 +21,7 @@ import { messages as access } from './catalog/access.ts';
 import { messages as providers } from './catalog/providers.ts';
 import { messages as policies } from './catalog/policies.ts';
 import { messages as trust } from './catalog/trust.ts';
+import { messages as webhooks } from './catalog/webhooks.ts';
 import type { Locale } from './locale.ts';
 
 /** Every catalog namespace, in pt-BR. */
@@ -46,6 +47,7 @@ export const pt = {
 	providers,
 	policies,
 	trust,
+	webhooks,
 };
 
 export type Bundle = typeof pt;

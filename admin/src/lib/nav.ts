@@ -16,7 +16,7 @@ export interface NavItem {
 }
 
 /** Server features the rail probes before showing a page. */
-export type Feature = 'trust';
+export type Feature = 'trust' | 'webhooks';
 export type Features = Readonly<Record<Feature, boolean>>;
 
 export interface NavSection {
@@ -61,6 +61,8 @@ export const SECTIONS: readonly NavSection[] = [
 		id: 'server',
 		items: [
 			{ href: '/tokens', id: 'tokens', key: 't', icon: 'key' },
+			// Outbound webhooks (SPEC-EVENTS §11): no `g` key until SPEC-KEYMAP allocates one.
+			{ href: '/webhooks', id: 'webhooks', icon: 'plug', feature: 'webhooks' },
 			{ href: '/auditoria', id: 'audit', key: 'l', icon: 'shield' }
 		]
 	}

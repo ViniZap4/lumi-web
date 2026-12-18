@@ -28,19 +28,26 @@
   const TasksTab = lazyComponent(() => import('./vault-settings/TasksTab.svelte'));
   // Projetos: "Converter referências em caminhos" (SPEC-PROJECTS-V2 §3.4), lazy.
   const ProjectsTab = lazyComponent(() => import('./vault-settings/ProjectsTab.svelte'));
+  // Integrações: webhooks and the event log (SPEC-EVENTS §11), lazy;
+  // shown only to holders of webhook.manage.
+  const IntegrationsTab = lazyComponent(() => import('./vault-settings/IntegrationsTab.svelte'));
   import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
   import tb from '../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
 
-  type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks' | 'projects';
+  type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks' | 'projects' | 'integrations';
   interface Props { onclose: () => void; initialTab?: string | null; }
   const { onclose, initialTab = null }: Props = $props();
 
-  const TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
-  let tab = $state<Tab>(untrack(() => (TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'people')));
+  const BASE_TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
+  const ALL_TABS: Tab[] = [...BASE_TABS, 'integrations'];
+  let tab = $state<Tab>(untrack(() => (ALL_TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'people')));
 
   const s = new VaultSettingsController();
   s.install();
+  // Integrações joins last (no digit shifts for the others) once the
+  // members load says the caller holds webhook.manage.
+  const TABS = $derived<Tab[]>(s.canManageWebhooks || tab === 'integrations' ? ALL_TABS : BASE_TABS);
 
   const tabLabel = (t: Tab): string => {
     const L = tb.modal.tabs;
@@ -54,6 +61,7 @@
       case 'folders': return L.folders;
       case 'tasks': return L.tasks;
       case 'projects': return L.projects;
+      case 'integrations': return L.integrations;
     }
   };
 
@@ -196,6 +204,8 @@
       <TasksTab.current {s} />
     {:else if tab === 'projects' && ProjectsTab.current}
       <ProjectsTab.current {s} />
+    {:else if tab === 'integrations' && IntegrationsTab.current}
+      <IntegrationsTab.current {s} />
     {/if}
 
     <SettingsConfirms {s} onkey={onPanelKey} />

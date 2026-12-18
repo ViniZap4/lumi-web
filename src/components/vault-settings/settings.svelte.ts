@@ -28,6 +28,8 @@ export class VaultSettingsController {
   readonly canExport = $derived.by(() => hasCapability(this.myCaps, 'vault.export'));
   readonly canFederate = $derived.by(() => hasCapability(this.myCaps, 'vault.federate'));
   readonly canManageVault = $derived.by(() => hasCapability(this.myCaps, 'vault.manage'));
+  /** Integrações (SPEC-EVENTS §6.1): webhook.manage, seeded on Admin only. */
+  readonly canManageWebhooks = $derived.by(() => hasCapability(this.myCaps, 'webhook.manage'));
 
   // ---- ownership (v3 Phase O) ----
   //

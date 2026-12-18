@@ -19,6 +19,7 @@ export const messages = {
       folders: 'Pastas',
       tasks: 'Tarefas',
       projects: 'Projetos',
+      integrations: 'Integrações',
     },
   },
   common: {

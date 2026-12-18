@@ -36,6 +36,7 @@ import {
 	items
 } from './enterprise.ts';
 import { decodeHealth, decodeTrust, decodeTrustList, type LinkHealth, type Trust, type TrustLevel, type TrustList } from './trust.ts';
+import { decodeWebhookList, decodeWebhookStats, type AdminWebhook, type WebhookAction, type WebhookStatus, type WebhookStats } from './webhooks.ts';
 
 export type UserState = 'active' | 'disabled' | 'locked';
 export type TokenState = 'active' | 'expired' | 'revoked';
@@ -1268,6 +1269,34 @@ export class AdminClient {
 	/** Pins a new key the operator typed and compared out of band; never a pending key by default (§14.4). */
 	async repinTrust(id: string, input: { publicKey: string; fingerprint: string }): Promise<Trust> {
 		return this.#json('POST', `/trusted-servers/${pathId(id)}/repin`, { public_key: input.publicKey, fingerprint: input.fingerprint }, decodeTrust);
+	}
+
+	// ---- webhooks (SPEC-EVENTS §11) ----------------------------------------------------------
+
+	/** Every subscription (host and masked path, never a URL or secret); null when the server has no webhook layer. */
+	async webhooks(filter: { vault?: string; status?: WebhookStatus } = {}): Promise<AdminWebhook[] | null> {
+		const vault = filter.vault === undefined ? undefined : pathId(filter.vault);
+		try {
+			return await this.#json('GET', `/webhooks${query({ vault, status: filter.status })}`, undefined, decodeWebhookList);
+		} catch (e) {
+			if (e instanceof AdminError && (e.kind === 'notFound' || e.status === 405)) return null;
+			throw e;
+		}
+	}
+
+	/** Counts per state and the oldest pending age; null without the webhook layer. */
+	async webhookStats(): Promise<WebhookStats | null> {
+		return this.optional('/webhooks/stats', decodeWebhookStats);
+	}
+
+	/** Pause, resume (re-verifies a disabled one) or disable (reason `admin`). Step-up; audited `webhook.admin.*`. */
+	async webhookAction(id: string, action: WebhookAction): Promise<void> {
+		return this.change('POST', `/webhooks/${pathId(id)}/${action}`);
+	}
+
+	/** Deletes a subscription with its secrets and deliveries. Step-up; audited `webhook.admin.delete`. */
+	async deleteWebhook(id: string): Promise<void> {
+		return this.change('DELETE', `/webhooks/${pathId(id)}`);
 	}
 
 	// ---- access ----------------------------------------------------------------------------

@@ -48,6 +48,8 @@ export const META_KEYS: ReadonlySet<string> = new Set([
   'rules', 'released_key',
   // 1.9.0: the stage history and the note-board flow (SPEC-QUADRO-VIVO §5, §2.2)
   'trail', 'lumi-flow',
+  // 1.13.0: the cycles cycle.close carried an issue out of (op-owned, SPEC-PROJECTS-V2 §3.3)
+  'carried',
   // written only by project.migrate (SPEC-PROJECTS-V2 §9)
   'legacy', 'legacy_key', 'legacy_workflow',
 ]);
@@ -59,7 +61,7 @@ export const IMMUTABLE_KEYS: ReadonlySet<string> = new Set(['id', 'created_at'])
  *  identity, derived (`updated_at`), op-owned and structural keys
  *  (lumi-spec props.go hiddenKeys; `lumi-*` is refused by prefix). */
 export const HIDDEN_PROP_KEYS: ReadonlySet<string> = new Set([
-  'id', 'title', 'lumi', 'key', 'rank', 'trail', 'closed_at', 'released_at', 'released_key', 'created_at', 'updated_at', 'scope', 'filter',
+  'id', 'title', 'lumi', 'key', 'rank', 'trail', 'carried', 'closed_at', 'released_at', 'released_key', 'created_at', 'updated_at', 'scope', 'filter',
   'rules', 'legacy', 'legacy_key', 'legacy_workflow', 'kanban-plugin', 'columns', 'workflow', 'cadence', 'lumi-wip', 'lumi-view', 'lumi-flow',
 ]);
 

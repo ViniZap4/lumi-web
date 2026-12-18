@@ -23,9 +23,9 @@ type Inp = Required<MultiIn>;
 type Meta = Record<string, unknown>;
 
 /** Each reference key and the `lumi:` kind it points at. */
-export const REF_KEY_KIND: Record<string, string> = { projects: 'project', parent: 'issue', cycle: 'cycle', release: 'release', epic: 'epic', milestone: 'milestone' };
+export const REF_KEY_KIND: Record<string, string> = { projects: 'project', parent: 'issue', cycle: 'cycle', release: 'release', carried: 'cycle', epic: 'epic', milestone: 'milestone' };
 /** The order reference keys are visited in: the model-2 keys, then v1's. */
-export const REF_KEYS = ['projects', 'parent', 'cycle', 'release', 'epic', 'milestone'];
+export const REF_KEYS = ['projects', 'parent', 'cycle', 'release', 'carried', 'epic', 'milestone'];
 
 const isMarkdownNote = (p: string) => p.toLowerCase().endsWith('.md');
 
@@ -243,7 +243,7 @@ function planRefConvert(inp: Inp, scope: string, note: string, dryRun: boolean, 
     notes = Object.keys(inp.notes).filter(isMarkdownNote).sort(goCompare);
   } else throw errf(ErrInvalidArgs, 'scope must be note or book');
   const b = loadBook(inp, ctx);
-  const keys = model2(ctx.projects) ? REF_KEYS.slice(0, 4) : REF_KEYS; // epic, milestone are v1's
+  const keys = model2(ctx.projects) ? REF_KEYS.slice(0, 5) : REF_KEYS; // epic, milestone are v1's
   const steps: RawStep[] = [];
   let converted = 0;
   let changed = 0;

@@ -22,9 +22,13 @@ export interface Row {
   parent?: string;
   cycle?: string;
   release?: string;
+  /** The cycles a cycle close carried the issue out of (resolved paths; registry 1.13.0). */
+  carried?: string[];
   est?: number;
   labels?: string[];
   closed_at?: string;
+  /** The day the issue was created (`created_at`'s date), for the flow chart. */
+  created?: string;
   broken?: boolean;
   stale?: boolean;
   broken_parent?: boolean;
@@ -51,6 +55,8 @@ export interface CycleNote {
   start?: string;
   end?: string;
   status: string;
+  goal?: string;
+  capacity?: number;
 }
 
 export interface ReleaseNote {

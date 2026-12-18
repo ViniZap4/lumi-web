@@ -49,6 +49,11 @@
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
   import tp21 from '../../lib/i18n/catalog/p21.ts';
   import { ancestorsOf, roadmapModel, shiftChange, type Zoom } from '../../lib/projects2/roadmap.ts';
+  import { CycleData } from '../../lib/projects2/cycles.svelte.ts';
+  import { cycleColumns, nextOpenCycle, parseNewCycle, planRefusal, planTargets, suggestNext } from '../../lib/projects2/cycle-view.ts';
+  import { activeIndex, defaultIndex, nameOf, parseCommand, resolveName, resolveNumber, stateOf, stepCycle } from '../../lib/projects2/nav/ruler.ts';
+  import type { SummaryRow } from '../../lib/ops/projects2-cycles.ts';
+  import tc from '../../lib/i18n/catalog/cycles.ts';
 
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
   const paneNotes = usePaneNotes();
@@ -130,6 +135,34 @@
   let dPending = false;
   let busy = $state(false);
 
+  // ---- Ciclo and Relatórios (N3, SPEC-NAVEGACAO-PROJETOS §6) ---------------------------
+  const cyc = new CycleData({
+    vaultID: untrack(() => p.vaultID),
+    project: untrack(() => p.notePath),
+    get rows() {
+      return store.rows;
+    },
+    get cycles() {
+      return store.cycles;
+    },
+    get today() {
+      return store.today;
+    },
+  });
+  /** The viewed cycle (its canonical path); null: the default cycle (`DefaultIndex`). */
+  let cyclePath = $state<string | null>(restored?.cycle ?? null);
+  /** Ciclo's focused column: 0 Backlog, 1 the viewed cycle. */
+  let cycCol = $state<0 | 1>(1);
+  let cyclePick = $state<{ query: string } | null>(null);
+  /** `X`: the carry prompt (a two-row picker). */
+  let closeAsk = $state<{ cycle: SummaryRow; next: SummaryRow | null; open: number } | null>(null);
+  /** `C`: the new cycle line (name, optional start and end). */
+  let newCyc = $state<{ text: string; error?: string; start: string; end: string } | null>(null);
+  let newCycEl = $state<HTMLInputElement | null>(null);
+  let scrubbing = $state(false);
+  let cycleRef = $state<{ reveal(path: string): void; page(): number } | null>(null);
+  let reportsRef = $state<{ step(d: number): boolean; table(): void } | null>(null);
+
   // The tab (saved with the layout, in the URL) drives the view.
   $effect(() => {
     const v = viewOf(p.tab);
@@ -176,7 +209,7 @@
     return reg ? store.matchCtx() : null;
   });
   /** The board shows done issues unless the filter names a status. */
-  const effective = $derived(view === 'board' && !/(^|\s)status:/i.test(filterText) ? `${filterText} status:all`.trim() : filterText);
+  const effective = $derived((view === 'board' || view === 'cycle') && !/(^|\s)status:/i.test(filterText) ? `${filterText} status:all`.trim() : filterText);
   const hits = $derived(mctx ? filterRows(mctx, store.rows, effective) : []);
   const projectMap = $derived(new Map(store.projects.map((x) => [x.path, x])));
   const groupLabels = $derived({ none: t.group.none, other: t.group.others, noProject: t.group.noProject, noCycle: t.group.noCycle, noParent: t.group.noParent });
@@ -253,8 +286,16 @@
     if (view === 'list') return listItems.flatMap((i) => (i.kind === 'row' ? [i.row] : []));
     if (view === 'tree') return lines.filter((l) => !l.ghost).map((l) => l.row);
     if (view === 'board') return flowSteps.flatMap((s) => s.stages.flatMap((g) => g.rows));
+    if (view === 'cycle' && cols) return cycCol === 0 ? cols.backlog : [...cols.cycle, ...cols.carried];
     return [];
   });
+  const cycList = $derived(cyc.cycles);
+  const viewedIdx = $derived.by(() => {
+    const i = cyclePath ? cycList.findIndex((c) => c.path === cyclePath) : -1;
+    return i >= 0 ? i : defaultIndex(cycList);
+  });
+  const viewedCycle = $derived(cycList[viewedIdx] ?? null);
+  const cols = $derived(view === 'cycle' ? cycleColumns(hits, viewedCycle?.path ?? null) : null);
   /** Roadmap (N4): releases, cycles and the filtered dated issues (`roadmap.read` shapes). */
   const road = $derived(view === 'roadmap' ? roadmapModel(hits, store.rows, store.cycles, store.releases, store.today) : null);
   /** Where the cursor can stop, in order: Lista adds its group headers, Roadmap its bars. */
@@ -319,6 +360,7 @@
         treeRef?.reveal(path);
         boardRef?.reveal(path);
         roadRef?.reveal(path);
+        cycleRef?.reveal(path);
       });
     }
   }
@@ -382,7 +424,7 @@
   }
 
   function pageBy(n: number): void {
-    const k = (view === 'tree' ? treeRef?.page() : view === 'roadmap' ? roadRef?.page() : listRef?.page()) ?? 10;
+    const k = (view === 'tree' ? treeRef?.page() : view === 'roadmap' ? roadRef?.page() : view === 'cycle' ? cycleRef?.page() : listRef?.page()) ?? 10;
     moveCur(n * k);
   }
 
@@ -429,7 +471,7 @@
 
   // The pane's history entry follows the filter, grouping and cursor issue (§5).
   const report = reporter((s) => root && projectPane.report(root, p.noteID, s));
-  $effect(() => report.schedule({ filter: filterText, group, cursor: shared }));
+  $effect(() => report.schedule({ filter: filterText, group, cursor: shared, ...(cyclePath ? { cycle: cyclePath } : {}) }));
   onDestroy(() => report.flush());
 
   function lens(l: Lens): void {
@@ -489,7 +531,7 @@
     return rel && n ? { vault: p.vaultID, noteID: n.id, path, title: rel.title } : null;
   }
   const panelSource = {
-    // Ciclo "em breve" shows no row: the panel takes the shared cursor issue.
+    // Relatórios shows no row: the panel takes the shared cursor issue.
     current: () => (view === 'roadmap' ? panelAt(cur) : panelItem(curRow ?? store.rows.find((r) => r.path === shared) ?? null)),
     focusBack: () => void tick().then(() => root?.focus({ preventScroll: true })),
     // The panel docks inside this pane (SPEC-NAVEGACAO-PROJETOS §3.2).
@@ -1106,8 +1148,10 @@
     const a = c.args ?? {};
     switch (c.command) {
       case 'cursor.down':
+        if (view === 'reports') return chartStep(Number(a.n ?? 1));
         return moveCur(Number(a.n ?? 1));
       case 'cursor.up':
+        if (view === 'reports') return chartStep(-Number(a.n ?? 1));
         return moveCur(-Number(a.n ?? 1));
       case 'cursor.top':
         if (view === 'board') return void (slotNow() && goSlot(flowEdge(flowSteps, slotNow()!, true)));
@@ -1118,8 +1162,10 @@
       case 'scroll.half':
         return pageBy(Number(a.n ?? 1));
       case 'cursor.left':
+        if (view === 'cycle') return cycleColumn(0);
         return view === 'board' ? moveCol(-Number(a.n ?? 1)) : view === 'tree' ? treeLeft() : view === 'list' ? foldGroup('close') : undefined;
       case 'cursor.right':
+        if (view === 'cycle') return cycleColumn(1);
         return view === 'board' ? moveCol(Number(a.n ?? 1)) : view === 'tree' ? fold('open') : view === 'list' ? foldGroup('open') : undefined;
       case 'project.date.shift':
         return shiftDates(a.edge === 'end' ? 'end' : 'both', Number(a.n ?? 1));
@@ -1144,11 +1190,32 @@
       case 'project.views':
         return openViews();
       case 'cycle.goto':
+        return void withCycles(() => (a.name != null ? gotoName(String(a.name)) : gotoNumber(Number(a.n))));
+      case 'cycle.pick':
+        if (a.n != null) return void withCycles(() => gotoNumber(Number(a.n)));
+        return void withCycles(() => (cyclePick = { query: '' }));
       case 'cycle.prev':
       case 'cycle.next':
+        return void withCycles(() => stepBy((c.command === 'cycle.prev' ? -1 : 1) * Number(a.n ?? 1)));
       case 'cycle.active':
-        // The ruler and the jump land with Ciclo (N3); until then the keys parse and say so, in place.
-        return say(fmt(t.views.soon, { view: t.views.cycle }));
+        return void withCycles(() => {
+          const i = activeIndex(cycList);
+          viewCycle(i >= 0 ? i : defaultIndex(cycList));
+        });
+      case 'cycle.new':
+        return openNewCycle();
+      case 'cycle.start':
+        return startCycle();
+      case 'cycle.close':
+        return askClose();
+      case 'cycle.plan':
+        return planCycle(a.dir === 'out' ? 'out' : 'in');
+      case 'project.chart.prev':
+        return chartStep(-1);
+      case 'project.chart.next':
+        return chartStep(1);
+      case 'project.chart.table':
+        return void reportsRef?.table();
       case 'mode.escape':
         anchor = null;
         return;
@@ -1227,6 +1294,231 @@
     for (let i = at - 1; i >= 0; i--) {
       if (lines[i].depth < l.depth && !lines[i].ghost) return setCur(lines[i].row.path);
     }
+  }
+
+  // ---- Ciclo (N3) -------------------------------------------------------------------------
+
+  // Ciclo, Relatórios and the cycle jumps read the summary; it follows the
+  // index (each reload bumps `rev`), throttled to one read per 2 s.
+  let cycLoaded = false;
+  $effect(() => {
+    const need = view === 'cycle' || view === 'reports';
+    void store.rev;
+    if (!need || !store.model || store.model.model !== 2) return;
+    untrack(() => {
+      if (!cycLoaded) {
+        cycLoaded = true;
+        void cyc.load(cyclePath ?? '', view === 'reports');
+      } else cyc.refresh();
+    });
+  });
+  $effect(() => {
+    const path = viewedCycle?.path;
+    if (!path || (view !== 'cycle' && view !== 'reports')) return;
+    untrack(() => void cyc.view(path));
+  });
+  $effect(() => {
+    if (view === 'reports' && store.model?.model === 2) untrack(() => void cyc.wantCounts());
+  });
+  onDestroy(() => cyc.destroy());
+
+  /** Runs `fn` once the cycles are known (a jump from another view loads them first). */
+  async function withCycles(fn: () => void): Promise<void> {
+    if (!cyc.summary) {
+      cycLoaded = true;
+      await cyc.load(cyclePath ?? '', view === 'reports');
+    }
+    fn();
+  }
+
+  /** Views cycle `i`; from another view it opens Ciclo there (§6.2). The
+   *  cursor stays in its column on the same row index, clamped. */
+  function viewCycle(i: number): void {
+    const c = cycList[i];
+    if (!c || c.path === viewedCycle?.path) return;
+    const at = view === 'cycle' && cycCol === 1 ? nav.findIndex((r) => r.path === cur) : -1;
+    cyclePath = c.path;
+    if (view !== 'cycle' && view !== 'reports') return setView('cycle');
+    if (at >= 0)
+      void tick().then(() => {
+        if (cycCol === 1 && nav.length) setCur(nav[Math.min(at, nav.length - 1)].path);
+      });
+  }
+
+  // Landing in Ciclo (§3.1): the column that holds the cursor issue, else the
+  // cycle's, else the Backlog when the cycle has nothing yet.
+  let landed = false;
+  $effect(() => {
+    const ready = view === 'cycle' && !!cols && !cyc.calculating;
+    untrack(() => {
+      if (!ready) {
+        if (view !== 'cycle') landed = false;
+        return;
+      }
+      if (landed) return;
+      landed = true;
+      const inCycle = [...cols!.cycle, ...cols!.carried];
+      if (shared && cols!.backlog.some((r) => r.path === shared)) cycCol = 0;
+      else if (shared && inCycle.some((r) => r.path === shared)) cycCol = 1;
+      else cycCol = inCycle.length || !cols!.backlog.length ? 1 : 0;
+    });
+  });
+
+  function stepBy(by: number): void {
+    const s = stepCycle(cycList.length, viewedIdx, by);
+    if (s.edge === 'none') return refuse(tc.edge.noCycles);
+    if (s.edge) return refuse(s.edge === 'first' ? tc.edge.firstCycle : tc.edge.lastCycle);
+    viewCycle(s.to);
+  }
+
+  function gotoNumber(n: number): void {
+    const r = resolveNumber(cycList, n);
+    if ('index' in r) return viewCycle(r.index);
+    // From another view a refused jump stays put with the notice (§6.3).
+    if (!r.error.first) return refuse(tc.edge.noCycles);
+    refuse(fmt(tc.edge.jumpRefused, { n, range: r.error.first === r.error.last ? r.error.first : fmt(tc.ruler.range, { first: r.error.first, last: r.error.last }) }));
+  }
+
+  function gotoName(name: string): void {
+    const i = resolveName(cycList, name);
+    if (i >= 0) return viewCycle(i);
+    if (view !== 'cycle') setView('cycle');
+    cyclePick = { query: name };
+  }
+
+  function cyclePicked(path: string): void {
+    cyclePick = null;
+    const i = cycList.findIndex((c) => c.path === path);
+    if (i >= 0) viewCycle(i);
+    void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+
+  /** `h` / `l`: Backlog │ the cycle; the cursor keeps its row index, clamped. */
+  function cycleColumn(to: 0 | 1): void {
+    const target = cols ? (to === 0 ? cols.backlog.length : cols.cycle.length + cols.carried.length) : 0;
+    if (to === cycCol || !target) return refuse(to === 0 ? t.edge.firstColumn : t.edge.lastColumn);
+    const from = nav.findIndex((r) => r.path === cur);
+    cycCol = to;
+    anchor = null;
+    void tick().then(() => {
+      const r = nav[Math.max(0, Math.min(nav.length - 1, from < 0 ? 0 : from))];
+      setCur(r?.path ?? null);
+    });
+  }
+
+  function chartStep(d: number): void {
+    if (view !== 'reports') return;
+    if (reportsRef && !reportsRef.step(d)) refuse(d < 0 ? tc.edge.firstChart : tc.edge.lastChart);
+  }
+
+  /** `L` / `>` and `H` / `<`: `cycle.plan` for the cursor or the selection,
+   *  one request, one changeset, one `u` (§6.2.1). */
+  function planCycle(dir: 'in' | 'out'): void {
+    if (view !== 'cycle') return;
+    const c = viewedCycle;
+    if (!c) return refuse(tc.edge.noCycles);
+    const rows = guard();
+    if (!rows) return;
+    const why = planRefusal(rows, c, dir);
+    if (why) return refuse(tc.edge[why]);
+    const send = planTargets(rows, c.path, dir);
+    const paths = new Set(send.map((r) => r.path));
+    const label = dir === 'in' ? plural(tc.act.planned, send.length, { name: nameOf(c) }) : plural(tc.act.returned, send.length);
+    anchor = null;
+    void store.mutate({
+      calls: [{ op: 'cycle.plan', args: { cycle: c.path, issues: send.map((r) => r.key || r.path), mode: dir === 'in' ? 'add' : 'remove' } }],
+      label,
+      optimistic: (all) => all.map((r) => (paths.has(r.path) ? store.patch(r, 'cycle', dir === 'in' ? c.path : null) : r)),
+    });
+  }
+
+  /** `S`: start the viewed cycle (`cycle.set status active`); it closes no other one. */
+  function startCycle(): void {
+    if (view !== 'cycle') return;
+    if (readOnly) return void toasts.push(tc.act.readOnly, 'warn');
+    const c = viewedCycle;
+    if (!c) return refuse(tc.edge.noCycles);
+    const st = stateOf(c);
+    if (st === 'active') return say(tc.act.alreadyActive);
+    if (st === 'closed') return refuse(tc.edge.closed);
+    const other = cycList.find((x) => x.path !== c.path && stateOf(x) === 'active') ?? null;
+    cyc.setState(c.path, 'active');
+    void store.mutate({ calls: [{ op: 'cycle.set', args: { cycle: c.path, field: 'status', value: 'active' } }], label: fmt(tc.act.started, { name: nameOf(c) }) }).then((ok) => {
+      if (!ok) return void cyc.load();
+      if (other) toasts.push(fmt(tc.act.stillActive, { name: nameOf(other) }), 'info', 3000, { label: fmt(tc.act.closeOther, { name: nameOf(other) }), run: () => askClose(other) });
+    });
+  }
+
+  /** `X`: the carry prompt, then `cycle.close` (§6.2.1). */
+  function askClose(target: SummaryRow | null = null): void {
+    if (readOnly) return void toasts.push(tc.act.readOnly, 'warn');
+    const c = target ?? (view === 'cycle' ? viewedCycle : null);
+    if (!c) return refuse(tc.edge.noCycles);
+    if (stateOf(c) === 'closed') return refuse(tc.edge.closed);
+    const open = cyc.report?.cycle.path === c.path ? cyc.report.issues.open : store.rows.filter((r) => r.cycle === c.path && r.category !== 'done' && r.category !== 'canceled').length;
+    closeAsk = { cycle: c, next: nextOpenCycle(cycList, c.path), open };
+  }
+
+  async function closePicked(carry: string): Promise<void> {
+    const ask = closeAsk;
+    closeAsk = null;
+    void tick().then(() => root?.focus({ preventScroll: true }));
+    if (!ask || (carry !== 'next' && carry !== 'backlog')) return;
+    const label = fmt(tc.act.closed, { name: nameOf(ask.cycle) });
+    cyc.setState(ask.cycle.path, 'closed');
+    let after: string | undefined;
+    // Above 500 issues the planner pages with `next`: one request per page.
+    for (let i = 0; i < 40; i++) {
+      let next: string | undefined;
+      const ok = await store.mutate({
+        calls: [{ op: 'cycle.close', args: { cycle: ask.cycle.path, carry, ...(after ? { after } : {}) } }],
+        label,
+        onResult: (res, rows) => {
+          next = (res as { next?: string } | null)?.next;
+          return rows;
+        },
+      });
+      if (!ok) return void cyc.load();
+      if (!next) break;
+      after = next;
+    }
+  }
+
+  /** `C`: a line with the name (the next number offered) and optional dates. */
+  function openNewCycle(): void {
+    if (view !== 'cycle') return;
+    if (readOnly) return void toasts.push(tc.act.readOnly, 'warn');
+    const sug = suggestNext(cycList, store.today);
+    newCyc = { text: sug.title ? `${sug.title} ${sug.start} ${sug.end}` : '', start: sug.start, end: sug.end };
+    void tick().then(() => newCycEl?.focus());
+  }
+
+  function closeNewCycle(): void {
+    newCyc = null;
+    void tick().then(() => root?.focus({ preventScroll: true }));
+  }
+
+  async function submitNewCycle(): Promise<void> {
+    const n = newCyc;
+    if (!n) return;
+    const v = parseNewCycle(n.text, n);
+    if (!v) {
+      newCyc = { ...n, error: tc.act.newDates };
+      return;
+    }
+    closeNewCycle();
+    let made = '';
+    const ok = await store.mutate({
+      calls: [{ op: 'cycle.create', args: { title: v.title, start: v.start, end: v.end } }],
+      label: fmt(tc.act.created, { name: v.title }),
+      onResult: (res, rows) => {
+        made = (res as { path?: string } | null)?.path ?? '';
+        return rows;
+      },
+    });
+    if (!ok) return;
+    await cyc.load(made || (cyclePath ?? ''));
+    if (made) cyclePath = made;
   }
 
   // ---- Roadmap (N4) ------------------------------------------------------------------
@@ -1328,6 +1620,12 @@
       openAdoptPicker();
       return true;
     }
+    // `:ciclo`, `:ciclo 42`, `:ciclo ativo`, `:ciclo <nome>` (§6.3).
+    const pc = parseCommand(s);
+    if (pc && (pc.command.startsWith('cycle.') || pc.command === 'project.tab')) {
+      run(pc);
+      return true;
+    }
     // The bar's hidden verbs (§8): :regras, :nota.
     if (/^(?:regras|rules)$/i.test(s)) return openRules(), true;
     if (/^(?:nota|note)$/i.test(s) && p.onsource) return p.onsource(), true;
@@ -1349,8 +1647,6 @@
   /** The view's palette entries (the bar keeps only the views and + Nova, §1). */
   const commands = $derived(projectCommands({ rules: !readOnly && store.current ? openRules : undefined, note: p.onsource ? () => p.onsource?.() : undefined, adopt: readOnly ? undefined : openAdoptPicker }));
 
-  /** Ciclo and Relatórios say "em breve" until N3 (§2); Roadmap is real (N4). */
-  const soon = $derived(view === 'cycle' || view === 'reports');
   const viewsKeys = $derived([
     { keys: '1–6', label: t.keys.views },
     { keys: 'v', label: t.keys.views },
@@ -1360,7 +1656,8 @@
     const k = t.keys;
     const q = tq.keys;
     const tail = [{ keys: '⇥', label: q.panel }, { keys: 'a', label: k.add }, { keys: '/', label: k.filter }, { keys: '?', label: k.help }];
-    if (soon) return [...viewsKeys, { keys: '?', label: k.help }];
+    if (view === 'cycle') return [{ keys: 'h l', label: tc.keys.column }, { keys: 'L H', label: tc.keys.plan }, { keys: '[c ]c', label: tc.keys.cycles }, { keys: 'c', label: tc.keys.pick }, { keys: '⇥', label: q.panel }, { keys: '?', label: k.help }];
+    if (view === 'reports') return [{ keys: 'h l', label: tc.keys.chart }, { keys: 't', label: tc.keys.table }, { keys: '[c ]c', label: tc.keys.cycles }, ...viewsKeys, { keys: '?', label: k.help }];
     if (view === 'roadmap') return [{ keys: 'h l', label: t.roadmap.keys.time }, { keys: 'j k', label: t.roadmap.keys.bar }, { keys: '⇥', label: q.panel }, { keys: '+ −', label: t.roadmap.keys.zoom }, { keys: '/', label: k.filter }, { keys: '?', label: k.help }];
     if (view === 'board') return [{ keys: 'h l', label: k.column }, { keys: 'x', label: q.advance }, ...tail];
     if (view === 'tree') return [{ keys: 'j k', label: k.cursor }, { keys: 'h l', label: k.fold }, ...tail];
@@ -1371,7 +1668,32 @@
     const k = t.keys;
     const q = tq.keys;
     const win = { keys: '⌃w hjkl', label: k.window };
-    if (soon) return [...viewsKeys, { keys: ']v [v', label: k.views }, { keys: '/', label: k.filter }, { keys: 'f', label: tnApp.hints }, { keys: '?', label: k.help }];
+    if (view === 'reports') return [{ keys: 'h l j k', label: tc.keys.chart }, { keys: 't', label: tc.keys.table }, { keys: '[c ]c [C ]C', label: tc.keys.cycles }, { keys: 'g a', label: tc.keys.active }, { keys: 'g42⏎', label: tc.keys.jump }, ...viewsKeys, { keys: ']v [v', label: k.views }, { keys: 'f', label: tnApp.hints }, { keys: '?', label: k.help }];
+    if (view === 'cycle') {
+      return [
+        { keys: 'j k', label: k.cursor },
+        { keys: 'h l', label: tc.keys.column },
+        { keys: 'L > H <', label: tc.keys.plan },
+        { keys: 'J K', label: k.reorder },
+        { keys: '[c ]c [C ]C', label: tc.keys.cycles },
+        { keys: 'g a', label: tc.keys.active },
+        { keys: 'c', label: tc.keys.pick },
+        { keys: 'g42⏎', label: tc.keys.jump },
+        { keys: 'C', label: tc.keys.newCycle },
+        { keys: 'S', label: tc.keys.start },
+        { keys: 'X', label: tc.keys.close },
+        { keys: '⏎', label: k.open },
+        { keys: '⇥', label: q.panel },
+        win,
+        { keys: 'x', label: q.advance },
+        { keys: 'm', label: k.status },
+        { keys: '/', label: k.filter },
+        { keys: 'u', label: k.undo },
+        ...viewsKeys,
+        { keys: 'f', label: tnApp.hints },
+        { keys: '?', label: k.help },
+      ];
+    }
     if (view === 'roadmap') {
       return [
         { keys: 'j k J K', label: t.roadmap.keys.bar },
@@ -1519,8 +1841,43 @@
       <div class="p2-skel" aria-busy="true">{#each [62, 88, 74, 91, 55] as w, i (i)}<span class="skeleton" style="width: {w}%"></span>{/each}</div>
     {:else if store.model && store.model.model !== 2}
       <p class="p2-err" role="alert">{t.err.needsServer}</p>
-    {:else if soon}
-      <p class="p2-soon" data-testid="p2-soon">{fmt(t.views.soon, { view: viewLabels[view] })}</p>
+    {:else if view === 'cycle'}
+      {#if !cyc.calculating && cycList.length === 0}
+        <p class="p2-soon" data-testid="cycle-none">{tc.ruler.noCycles}</p>
+      {:else if reg && cols}
+        <!-- Lazy: the ruler and the two columns are their own chunk. -->
+        {#await import('./CycleView2.svelte') then { default: CycleView2 }}
+          <CycleView2
+            bind:this={cycleRef}
+            cycles={cycList}
+            max={cyc.summary?.max_points ?? 0}
+            viewed={viewedIdx}
+            report={cyc.report?.cycle.path === viewedCycle?.path ? cyc.report : null}
+            calculating={cyc.calculating}
+            local={cyc.local}
+            today={store.today}
+            {cols}
+            col={cycCol}
+            {reg}
+            projects={projectMap}
+            here={store.project}
+            {cur}
+            selected={selection}
+            fresh={store.fresh}
+            {scrubbing}
+            onpickcycle={(i) => { scrubbing = false; viewCycle(i); root?.focus({ preventScroll: true }); }}
+            onscrub={(i) => { scrubbing = true; viewCycle(i); }}
+            onall={() => (cyclePick = { query: '' })}
+            onpick={(r, col, e) => { cycCol = col; setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }}
+            onopen={(r) => openRow(r)}
+            onstatus={(r) => { setCur(r.path, false); openPicker('status'); }}
+          />
+        {/await}
+      {/if}
+    {:else if view === 'reports'}
+      {#await import('./ReportsView2.svelte') then { default: ReportsView2 }}
+        <ReportsView2 bind:this={reportsRef} cycles={cycList} viewed={viewedCycle} report={cyc.report?.cycle.path === viewedCycle?.path ? cyc.report : null} status={cyc.status} rows={store.rows} today={store.today} />
+      {/await}
     {:else if view === 'roadmap' && road}
       {#if road.bars.length === 0}
         <p class="p2-empty" data-testid="p2-roadmap-empty">{filtering ? t.filter.empty : t.roadmap.empty}</p>
@@ -1621,6 +1978,43 @@
 
   {#if notePick}
     <Picker title={tp21.adopt.pickNote} items={adoptable} empty={tp21.adopt.pickNoteEmpty} onpick={adoptPicked} onclose={closeNotePick} />
+  {/if}
+
+  {#if newCyc}
+    <form class="p2-cap" onsubmit={(e) => { e.preventDefault(); void submitNewCycle(); }}>
+      <span class="p2-cap-m">{tc.act.newTitle}</span>
+      <input
+        bind:this={newCycEl}
+        bind:value={newCyc.text}
+        type="text"
+        placeholder={tc.act.newPlaceholder}
+        aria-label={tc.act.newAria}
+        autocomplete="off"
+        spellcheck="false"
+        onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeNewCycle(); } }}
+        data-testid="cycle-new"
+      />
+      {#if newCyc.error}<span class="p2-cap-e" role="alert">{newCyc.error}</span>{/if}
+    </form>
+  {/if}
+
+  {#if cyclePick}
+    {#await import('./CyclePicker.svelte') then { default: CyclePicker }}
+      <CyclePicker cycles={cycList} viewed={viewedCycle?.path ?? ''} today={store.today} query={cyclePick.query} onpick={cyclePicked} onclose={() => { cyclePick = null; void tick().then(() => root?.focus({ preventScroll: true })); }} />
+    {/await}
+  {/if}
+
+  {#if closeAsk}
+    <Picker
+      title={fmt(tc.act.closeTitle, { name: nameOf(closeAsk.cycle) })}
+      items={[
+        closeAsk.next ? { id: 'next', label: plural(tc.act.carryNext, closeAsk.open, { name: nameOf(closeAsk.next) }) } : { id: 'next', label: plural(tc.act.carryNext, closeAsk.open, { name: '—' }), hint: tc.act.carryNoNext, disabled: true },
+        { id: 'backlog', label: fmt(tc.act.carryBack, { n: closeAsk.open }) },
+      ]}
+      current={closeAsk.next ? 'next' : 'backlog'}
+      onpick={(id) => void closePicked(id)}
+      onclose={() => { closeAsk = null; void tick().then(() => root?.focus({ preventScroll: true })); }}
+    />
   {/if}
 
   {#if notice}<p class="p2-notice" role="status" data-testid="p2-notice">{notice}</p>{/if}

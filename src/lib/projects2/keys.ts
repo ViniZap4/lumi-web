@@ -35,6 +35,10 @@ const ISSUES: readonly ViewId[] = ['list', 'board', 'tree', 'cycle'];
 /** Every view with an issue cursor: Relatórios has none (`Tab` refuses). */
 const CURSOR: readonly ViewId[] = VIEW_IDS.filter((v) => v !== 'reports');
 const RM: readonly ViewId[] = ['roadmap'];
+const CY: readonly ViewId[] = ['cycle'];
+const RP: readonly ViewId[] = ['reports'];
+/** Where `x` / `g t` advance the card's next task (E16): the views with cards and rows. */
+const LBC: readonly ViewId[] = ['list', 'board', 'cycle'];
 
 const b = (keys: string, command: string, args?: Record<string, unknown>, tab?: readonly ViewId[], panel?: boolean): Binding => ({ seq: keys.split(' '), command, args, tab, panel });
 
@@ -47,6 +51,21 @@ const TABLE: Binding[] = [
   b('l', 'project.date.shift', { edge: 'both', n: 1 }, RM),
   b('H', 'project.date.shift', { edge: 'end', n: -1 }, RM),
   b('L', 'project.date.shift', { edge: 'end', n: 1 }, RM),
+  // Ciclo (N3, §6.2, §6.2.1): the picker, new / start / close, planning.
+  b('c', 'cycle.pick', undefined, CY),
+  b('C', 'cycle.new', undefined, CY),
+  b('S', 'cycle.start', undefined, CY),
+  b('X', 'cycle.close', undefined, CY),
+  b('L', 'cycle.plan', { dir: 'in' }, CY),
+  b('>', 'cycle.plan', { dir: 'in' }, CY),
+  b('H', 'cycle.plan', { dir: 'out' }, CY),
+  b('<', 'cycle.plan', { dir: 'out' }, CY),
+  b('J', 'board.card.move', { dir: 'down' }, CY),
+  b('K', 'board.card.move', { dir: 'up' }, CY),
+  // Relatórios (N3): h / l between charts, t its table.
+  b('h', 'project.chart.prev', undefined, RP),
+  b('l', 'project.chart.next', undefined, RP),
+  b('t', 'project.chart.table', undefined, RP),
   // Lista: h / l fold / unfold the group under the cursor (N5, §7).
   b('h', 'project.fold', { op: 'close' }, ['list']),
   b('l', 'project.fold', { op: 'open' }, ['list']),
@@ -164,8 +183,8 @@ const TABLE: Binding[] = [
   b('o', 'project.item.open', { split: 'vertical' }),
   // E16 (SPEC-QUADRO-VIVO §9.1): on list and board cards x / g t advance
   // the card's next task; the tree keeps concluir / reabrir.
-  b('x', 'card.advance', undefined, LB),
-  b('g t', 'card.advance', undefined, LB),
+  b('x', 'card.advance', undefined, LBC),
+  b('g t', 'card.advance', undefined, LBC),
   b('x', 'project.item.toggle'),
   b('X', 'task.cancel'),
   b('C', 'comment.new'),
@@ -206,6 +225,7 @@ export const VIEW_COMMANDS: ReadonlySet<string> = new Set([
   'project.item.edit', 'project.item.add', 'project.fold', 'history.undo', 'history.redo',
   'project.zoom', 'project.today', 'project.date.shift', 'panel.toggle', 'panel.focus', 'panel.dock', 'panel.close',
   'card.advance', 'task.cancel', 'comment.new', 'task.recurrence.edit', 'cycle.goto', 'cycle.prev', 'cycle.next', 'cycle.active', 'mode.escape', 'noop', 'refuse',
+  'cycle.pick', 'cycle.new', 'cycle.start', 'cycle.close', 'cycle.plan', 'project.chart.prev', 'project.chart.next', 'project.chart.table',
 ]);
 
 /** The keymap token of a keydown (`<Space>`, `<C-w>`, `<D-k>`, `j`, `J`). */
@@ -303,11 +323,14 @@ export class Projects2Keymap {
       if (chord) return { command: 'noop' };
       return { command: st.selection ? 'mode.escape' : st.panel ? 'panel.close' : 'noop' };
     }
+    const typed = this.count !== '';
     const n = this.count === '' ? 1 : Math.min(MAX_COUNT, Number(this.count));
     const res = this.step(tok, st.tab, !!st.panel);
     if (res?.command === 'pending') return res;
     this.count = '';
     if (res && COUNTED.has(res.command) && n > 1) return { ...res, args: { ...(res as P2Command).args, n } };
+    // `91c`: the picker's jump (§6.2), the same as `g91⏎`.
+    if (res?.command === 'cycle.pick' && typed) return { command: 'cycle.pick', args: { n } };
     // `7]c`: a count multiplies the ruler step.
     if (res && /^cycle\.(prev|next)$/.test(res.command) && n > 1) return { ...res, args: { n: n * Number((res as P2Command).args?.n ?? 1) } };
     return towardPanel(res, st);

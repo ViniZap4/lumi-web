@@ -29,13 +29,16 @@
     /** The row sits under several project groups (`group:project`): ⧉. */
     shared?: boolean;
     rollup?: Rollup;
+    /** A quiet trailing note (Ciclo: "levada → S92" on an issue a close carried out). */
+    note?: string;
+    noteTitle?: string;
     fold?: 'open' | 'closed' | null;
     onpick: (e: MouseEvent) => void;
     onopen: () => void;
     onstatus?: () => void;
     onfold?: () => void;
   }
-  const { id, row, reg, projects, here, depth = 0, ghost = false, cur = false, selected = false, fresh = false, shared = false, rollup, fold = null, onpick, onopen, onstatus, onfold }: Props = $props();
+  const { id, row, reg, projects, here, depth = 0, ghost = false, cur = false, selected = false, fresh = false, shared = false, rollup, note, noteTitle, fold = null, onpick, onopen, onstatus, onfold }: Props = $props();
 
   const stem = (p: string): string => (p.split('/').pop() ?? p).replace(/\.md$/, '');
   const chips = $derived(row.projects.filter((p) => p !== here).map((p) => projects.get(p)?.title ?? stem(p)));
@@ -56,7 +59,7 @@
   {/if}
   <button type="button" class="ir-st" data-cat={row.category} tabindex="-1" aria-label={fmt(t.row.statusIs, { status: statusName })} title={statusName} onclick={(e) => { e.stopPropagation(); onstatus?.(); }}><span class="dot"></span></button>
   <span class="ir-key">{row.key || '·'}</span>
-  <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}{#each (row.labels ?? []).slice(0, 3) as l (l)}<span class="tag" style={labelStyle(reg, l)} data-testid="issue-tag">#{labelName(reg, l)}</span>{/each}{#if (row.labels?.length ?? 0) > 3}<span class="tag more">+{(row.labels?.length ?? 0) - 3}</span>{/if}</span>
+  <span class="ir-title" class:done={row.category === 'done' || row.category === 'canceled'}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}{#each (row.labels ?? []).slice(0, 3) as l (l)}<span class="tag" style={labelStyle(reg, l)} data-testid="issue-tag">#{labelName(reg, l)}</span>{/each}{#if (row.labels?.length ?? 0) > 3}<span class="tag more">+{(row.labels?.length ?? 0) - 3}</span>{/if}{#if note}<span class="ir-note" title={noteTitle} data-testid="issue-row-note">{note}</span>{/if}</span>
   {#if flags.length}<span class="ir-flag" title={flags.join(' · ')} aria-label={flags.join(' · ')}>●</span>{/if}
   {#if rollup}<span class="ir-roll" title={fmt(t.tree.progress, { done: rollup.done, leaves: rollup.leaves })}><span class="bar" style="--p: {rollup.percent}%"></span><span class="pct">{rollup.percent}%</span></span>{/if}
   <span class="ir-type" class:filled={!!filled} style={filled ? `--chip: ${filled}` : undefined} title={type?.name ?? row.type} data-type={row.type}><NoteIcon kind={ts.icon} size={12} tone={filled ? null : ts.tone} dash={!!ts.unregistered} />{type?.name ?? row.type}</span>
@@ -93,6 +96,7 @@
   .ir-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .ir-title.done { color: var(--ink-3); text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--ink-3) 50%, transparent); }
   .ir-shared { color: var(--ink-3); }
+  .ir-note { margin-left: 8px; font-size: 11px; color: var(--ink-3); }
   .ir-flag { color: var(--color-warning); font-size: 8px; }
   .ir-roll { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); }
   .bar { width: 44px; height: 4px; border-radius: 2px; background: var(--surface-2); position: relative; overflow: hidden; }

@@ -28,10 +28,15 @@ const N2 = new Set([
 /** N4 (Roadmap v2 over `roadmap.read`) and N5 (§7: the grouping picker, `s s`, Lista folds). */
 const N45 = new Set(['km.projects2.sg', 'km.projects2.ss', 'km.projects2.h.list', 'km.projects2.l.list', 'km.projects2.h.board']);
 
+/** N3 (§6.2, §6.2.1): Ciclo's picker, jumps, `C S X`, planning, the cycle column's hands and Relatórios' charts. */
+const N3 = new Set([
+  ...['c.cycle', '91c.cycle', '7c.cycle', '4c.cycle', '7c.list', 'C.cycle', 'S.cycle', 'X.cycle', 'L.cycle', '_3e_.cycle', 'H.cycle', '_3c_.cycle', 'J.cycle', 'x.cycle', 't.cycle', '_3e_.tree', '_5d_v.cycle', 't.reports', 'l.reports'].map((x) => 'km.projects2.' + x),
+]);
+
 /** The shell's v2 `Space P` cases (`km.<context>._3cSpace3e_P….v2`) and the picker (the `v` picker). */
 const N1_RE = /^km\.[a-z.]+\._3cSpace3e_P[a-z]+\.v2$|^km\.picker\./;
 
-export const webSatisfiesPnav = (id: string): boolean => N1.has(id) || N2.has(id) || N45.has(id) || N1_RE.test(id);
+export const webSatisfiesPnav = (id: string): boolean => N1.has(id) || N2.has(id) || N3.has(id) || N45.has(id) || N1_RE.test(id);
 
 /** True while the case is report-only for the web. */
 export function pnavPending(c: { id: string; change?: string; changes_for?: string[] }): boolean {

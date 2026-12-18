@@ -61,11 +61,15 @@ export function rowFromWire(w: IndexRowWire, reg: IssueRegistry, names: Readonly
     const v = str(m[k]);
     if (v) r[k] = res(v);
   }
+  const carried = strs(m.carried).map(res).filter((v, i, a) => v !== '' && a.indexOf(v) === i);
+  if (carried.length) r.carried = carried;
+  const created = str(m.created_at)?.slice(0, 10);
+  if (created && /^\d{4}-\d{2}-\d{2}$/.test(created)) r.created = created;
   if (m.est != null && Number.isFinite(Number(m.est))) r.est = Number(m.est);
   const labels = strs(m.labels);
   if (labels.length) r.labels = labels;
   if (!r.key) r.incomplete = true;
-  if (['projects', 'parent', 'cycle', 'release', 'epic', 'milestone'].some((k) => strs(m[k]).some((v) => v.includes('[[')))) r.legacyRefs = true;
+  if (['projects', 'parent', 'cycle', 'release', 'carried', 'epic', 'milestone'].some((k) => strs(m[k]).some((v) => v.includes('[[')))) r.legacyRefs = true;
   return r;
 }
 

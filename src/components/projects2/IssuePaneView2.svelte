@@ -53,6 +53,7 @@
   import { bookMembers, propSchema } from '../../lib/props/sources.ts';
   import { noteProps, railed } from '../../lib/props/placement.svelte.ts';
   import { shortDayLabel } from '../../lib/date-chips.ts';
+  import tcy from '../../lib/i18n/catalog/cycles.ts';
   import { kinds } from '../../lib/kind-index.svelte.ts';
   import type { PanelRow as _PR } from '../panel/PanelDoc.svelte';
   import type { PropSuggestion } from '../props/PropEditor.svelte';
@@ -903,6 +904,15 @@
     if (!v || v.shown.length < 2) return null;
     return { before: v.before, stops: v.shown.map((id, i) => ({ name: reg?.status(id)?.name ?? id, ret: i > 0 && v.return_hops[i - 1] })) };
   });
+  /** The cycles a close carried this issue out of (`carried`, op-owned, read-only; §3.3). */
+  const carriedFrom = $derived.by(() => {
+    const raw = Array.isArray(fm.carried) ? fm.carried : typeof fm.carried === 'string' ? [fm.carried] : [];
+    return raw.map((v) => {
+      const s = String(v).trim();
+      const c = store.cycles.find((x) => x.path === s);
+      return c?.title || stem(s.replace(/^\[\[|\]\]$/g, '').split('|')[0]);
+    }).filter(Boolean);
+  });
   /** A flow target's row (`x` / `Enter`): one status write, checked against the policy. */
   function moveTo(to: string): void {
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
@@ -973,6 +983,12 @@
       <div class="pr ro" data-prow="field" data-prow-id="path" data-testid="prop-path">
         <span class="pl">{tn.props.path}</span>
         <span class="pv-path">{#if path.before}<span class="none">… </span>{/if}{#each path.stops as s, k (k)}{#if k}<span class="none" class:ret={s.ret}>{s.ret ? ' ↺ ' : ' → '}</span>{/if}{s.name}{/each}</span>
+      </div>
+    {/if}
+    {#if carriedFrom.length}
+      <div class="pr ro" data-prow="field" data-prow-id="carried" data-testid="prop-carried">
+        <span class="pl">{tcy.issue.carriedFrom}</span>
+        <span class="pv-path">{carriedFrom.join(' · ')}</span>
       </div>
     {/if}
     {#if kids.length}

@@ -192,6 +192,9 @@ function runConcurrent(v: Vector): void {
   } else throw new Error('vector has no structural check');
 }
 
+const p2ops = (Object.values(import.meta.glob('/spec/vectors/projects2/ops.json', { eager: true, import: 'default' }))[0] ??
+  Object.values(import.meta.glob('../../../../spec/vectors/projects2/ops.json', { eager: true, import: 'default' }))[0]) as { cases: { op: string }[] } | undefined;
+
 describe.skipIf(!files.length)('lumi-ops/1 vectors (lumi-spec ops/vectors)', () => {
   const all: { family: string; v: Vector }[] = [];
   for (const f of files) for (const v of f.vectors) all.push({ family: f.family, v });
@@ -217,6 +220,8 @@ describe.skipIf(!files.length)('lumi-ops/1 vectors (lumi-spec ops/vectors)', () 
         covered.add(v.b!.op);
       } else covered.add(v.op!);
     }
+    // The projects v2 reads held to vectors/projects2/ops.json (cycle.summary, cycle.report).
+    for (const c of p2ops?.cases ?? []) covered.add(c.op);
     const { single, multi } = plannerNames();
     expect([...single, ...multi].filter((n) => !covered.has(n))).toEqual([]);
   });

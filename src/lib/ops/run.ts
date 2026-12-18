@@ -3,7 +3,7 @@
 // inverse and the meta inverse, and turn failures into OpError.
 
 import { planIssueLinkAdd, planIssueLinkRemove } from './issue-links.ts';
-import { ErrInvalidArgs, ErrUnknownOp, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
+import { ErrInvalidArgs, ErrUnknownOp, ErrUnsupportedModel, FrontmatterExternal, OpError, PlanCtx, errf, type Ctx } from './core.ts';
 import { apply, inverse, normalize } from './edits.ts';
 import { metaEmpty, metaInverse } from './meta.ts';
 import { asOpError, runPlanner, type Planner, type RunResult } from './run-core.ts';
@@ -53,6 +53,7 @@ import { planAgendaRead, planDailyOpen, planDateSet } from './dates-ops.ts';
 import { planBoardSettingsSet } from './board-settings.ts';
 import { projectPlanners } from './projects.ts';
 import { planIssueList2 } from './projects2.ts';
+import { planCycleReport, planCycleSummary } from './projects2-cycles.ts';
 import { planIssueMove2, planIssueSet2 } from './projects2-write.ts';
 import { planLinksConvertParts, planNoteMoveRefs } from './refpaths.ts';
 import { planTaskProgress } from './progress.ts';
@@ -136,6 +137,9 @@ const multiPlanners: Record<string, MultiPlanner> = {
   ...projectPlanners,
   // SPEC-PROJECTS-V2: the read side under projects.model 2 (writes are executor-planned)
   'issue.list': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueList2(inp, raw, ctx) : projectPlanners['issue.list'](inp, raw, ctx)),
+  // cycle points (1.13.0, SPEC-NAVEGACAO-PROJETOS §6.1.1): model 2 only
+  'cycle.summary': v2Only(planCycleSummary),
+  'cycle.report': v2Only(planCycleReport),
   // the status paths of the v2 writes (flow_policy block, trail; SPEC-QUADRO-VIVO §4.1, §5)
   'issue.move': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueMove2(inp, raw, ctx) : projectPlanners['issue.move'](inp, raw, ctx)),
   'issue.set': (inp, raw, ctx) => (ctx.projects?.model === 2 ? planIssueSet2(inp, raw, ctx) : projectPlanners['issue.set'](inp, raw, ctx)),
@@ -147,6 +151,13 @@ const multiPlanners: Record<string, MultiPlanner> = {
   'template.list': planTemplateList,
   'task.promote': planTaskPromote,
 };
+
+function v2Only(p: MultiPlanner): MultiPlanner {
+  return (inp, raw, ctx) => {
+    if (ctx.projects?.model !== 2) throw errf(ErrUnsupportedModel, 'this op needs projects.model 2');
+    return p(inp, raw, ctx);
+  };
+}
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 

@@ -10,6 +10,7 @@ import { serverText } from '../dates/server-text.ts';
 import t from '../i18n/catalog/projects2.ts';
 import type { IndexRowWire } from './issue-index.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
+import type { Report, Summary } from '../ops/projects2-cycles.ts';
 
 /** A failed read or write, with a message fit for a toast. */
 export class P2Error extends Error {
@@ -80,6 +81,48 @@ export interface RoadmapLists {
 export async function readRoadmap(vaultID: string, project: string, signal?: AbortSignal): Promise<RoadmapLists> {
   const r = await one<{ today?: string; cycles?: CycleNote[]; releases?: ReleaseNote[] }>(vaultID, { op: 'roadmap.read', args: { project } }, signal);
   return { today: r?.today ?? '', cycles: r?.cycles ?? [], releases: r?.releases ?? [] };
+}
+
+// ---- cycle points (registry 1.13.0, SPEC-NAVEGACAO-PROJETOS §6.1.1) --------------
+
+/** Every visible cycle with the project's points: `cycle.summary`, following `next`
+ *  (one page in every real book). A cursor that no longer decodes restarts once. */
+export async function readCycleSummary(vaultID: string, project: string, signal?: AbortSignal): Promise<Summary> {
+  let out: Summary | null = null;
+  let after = '';
+  for (let i = 0; i < 20; i++) {
+    let r: Summary;
+    try {
+      r = await one<Summary>(vaultID, { op: 'cycle.summary', args: { project, ...(after ? { after } : {}) } }, signal);
+    } catch (e) {
+      if (after && (e as P2Error).code === 'invalid_args') {
+        out = null;
+        after = '';
+        continue;
+      }
+      throw e;
+    }
+    out = out ? { ...r, cycles: [...out.cycles, ...r.cycles] } : r;
+    if (!r.more || !r.next) break;
+    after = r.next;
+  }
+  return out!;
+}
+
+/** The viewed cycle in detail: `cycle.report`. */
+export function readCycleReport(vaultID: string, cycle: string, project: string, signal?: AbortSignal): Promise<Report> {
+  return one<Report>(vaultID, { op: 'cycle.report', args: { cycle, project } }, signal);
+}
+
+/** Relatórios' counts: `project.status` (model 2 shape). */
+export interface ProjectStatus2 {
+  issues?: { total?: number; open?: number; backlog?: number; active?: number; done?: number };
+  by_type?: Record<string, number>;
+  health?: string;
+}
+
+export function readProjectStatus(vaultID: string, project: string, signal?: AbortSignal): Promise<ProjectStatus2> {
+  return one<ProjectStatus2>(vaultID, { op: 'project.status', args: { project } }, signal);
 }
 
 export interface WriteOk {

@@ -7,7 +7,6 @@ import {
 	csvCell,
 	decodeGrant,
 	decodeMatrixRow,
-	decodePolicies,
 	decodeProviders,
 	decodeTree,
 	matrixCsv,
@@ -70,8 +69,6 @@ describe('decoders', () => {
 		expect(decodeProviders({ items: [{ id: GROUP, slug: 'entra', display_name: 'Entra', kind: 'oidc', enabled: true, client_secret_set: true, client_secret: 'never-shown' }] })[0]).toEqual({
 			id: GROUP, slug: 'entra', name: 'Entra', kind: 'oidc', issuer: '', enabled: true, secretSet: true
 		});
-		expect(decodePolicies({ items: [{ key: 'mfa', value: 'optional' }, { key: 'secret', value: 'x' }] })).toEqual({ mfa: 'optional' });
-		expect(decodePolicies({ password_login: 'enabled', mfa: { nested: true } })).toEqual({ password_login: 'enabled' });
 	});
 
 	it('never offers a group, its descendants or a too-deep parent when re-parenting (§4.2)', () => {
@@ -324,7 +321,7 @@ describe('E2/E4 routes behind a feature check', () => {
 	it('hides providers and policies when the server answers 404', async () => {
 		fakeApi({ 'GET /org': () => json({ error: 'not_found' }, 404) });
 		expect((await run(providersLoad, actionEvent({ path: '/provedores' }))).value).toMatchObject({ available: false });
-		expect((await run(policiesLoad, actionEvent({ path: '/politicas' }))).value).toMatchObject({ available: false });
+		expect((await run(policiesLoad, actionEvent({ path: '/politicas' }))).value).toMatchObject({ policies: null });
 	});
 
 	it('never shows a provider secret', async () => {

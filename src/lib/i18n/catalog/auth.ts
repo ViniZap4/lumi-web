@@ -13,6 +13,7 @@ export const messages = {
     tabsLabel: 'Conta',
     signIn: 'Entrar',
     createAccount: 'Criar conta',
+    signupClosed: 'Neste servidor, contas são criadas por convite.',
     server: 'Servidor',
     serverPlaceholder: 'https://lumi.exemplo.com',
     probing: 'verificando servidor…',

@@ -415,29 +415,34 @@ export function decodeProviders(raw: unknown): Provider[] {
 	});
 }
 
-/** The policy keys the `politicas` page shows (SPEC-ENTERPRISE §15.1 "Policies", SPEC-ADMIN §3.9). */
-export const POLICY_KEYS = ['password_login', 'mfa', 'sso_session_ttl', 'audit_retention_days', 'org.default_role'] as const;
-export type PolicyKey = (typeof POLICY_KEYS)[number];
+/** The values PUT /policies/{key} accepts for the keys the `politicas` page edits (internal/sso/admin.go SetPolicy). */
+export const REGISTRATION = ['open', 'invite-only'] as const;
 export const PASSWORD_LOGIN = ['enabled', 'admin_only', 'disabled'] as const;
-export const MFA_POLICY = ['off', 'optional', 'required', 'required_for_admins'] as const;
+export const POLICY_VALUES = { registration: REGISTRATION, password_login: PASSWORD_LOGIN } as const;
+export type PolicyKey = keyof typeof POLICY_VALUES;
 
-/**
- * GET /settings: `{"items": [{"key", "value"}]}`, `{"settings": {...}}` or a flat object. Only the policy keys are kept,
- * as display strings; anything else (and any value that is not a scalar) is dropped.
- */
-export function decodePolicies(raw: unknown): Partial<Record<PolicyKey, string>> {
+export interface Policies {
+	/** Who may create an account; null on a server from before the panel could change it. */
+	readonly registration: { readonly value: (typeof REGISTRATION)[number]; readonly source: 'panel' | 'env' } | null;
+	readonly passwordLogin: (typeof PASSWORD_LOGIN)[number];
+	/** A Go duration, e.g. `12h0m0s`. */
+	readonly ssoSessionTtl: string;
+}
+
+/** GET /policies (and the answer of PUT /policies/{key}): one flat object. There is no `mfa` policy on the server. */
+export function decodePolicies(raw: unknown): Policies {
 	const o = object(raw);
-	const flat: Record<string, unknown> = {};
-	if (Array.isArray(o.items)) {
-		for (const it of o.items) {
-			const r = object(it);
-			if (typeof r.key === 'string') flat[r.key] = r.value;
-		}
-	} else Object.assign(flat, typeof o.settings === 'object' && o.settings !== null ? o.settings : o);
-	const out: Partial<Record<PolicyKey, string>> = {};
-	for (const k of POLICY_KEYS) {
-		const v = flat[k];
-		if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = String(v);
-	}
-	return out;
+	return {
+		registration:
+			o.registration === undefined
+				? null
+				: { value: oneOf(o.registration, REGISTRATION), source: oneOf(o.registration_source, ['panel', 'env'] as const) },
+		passwordLogin: oneOf(o.password_login, PASSWORD_LOGIN),
+		ssoSessionTtl: str(o.sso_session_ttl)
+	};
+}
+
+/** `12h0m0s` → `12h`, `1h30m0s` → `1h30m`: a Go duration without its empty tail. */
+export function shortDuration(d: string): string {
+	return d.replace(/(?<=[hm])0s$/, '').replace(/(?<=h)0m$/, '');
 }

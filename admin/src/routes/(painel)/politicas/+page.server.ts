@@ -1,31 +1,30 @@
-import { MFA_POLICY, PASSWORD_LOGIN, decodePolicies } from '#lib/enterprise.ts';
+import { POLICY_VALUES, type PolicyKey, decodePolicies } from '#lib/enterprise.ts';
 import { field, invalid, privileged, read } from '#lib/server/api.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Server policies (SPEC-ENTERPRISE §12, §13.2, §15.1; SPEC-ADMIN §3.9 `server_settings`). The settings routes arrive
- * with later server waves: a 404 shows a notice instead of failing.
+ * Server policies (SPEC-ENTERPRISE §12, §15.1; SPEC-ADMIN §3.9 `server_settings`): GET /policies and
+ * PUT /policies/{key}. A server without the routes answers 404: a notice shows instead of failing.
  */
 export const load: PageServerLoad = async (event) => {
-	const [settings, org] = await Promise.all([
-		read(event, (api) => api.optional('/settings', decodePolicies)),
+	const [policies, org] = await Promise.all([
+		read(event, (api) => api.optional('/policies', decodePolicies)),
 		read(event, (api) => api.org())
 	]);
-	return { available: settings !== null, settings: settings ?? {}, org };
+	return { policies, org };
 };
 
+const isKey = (k: string): k is PolicyKey => Object.hasOwn(POLICY_VALUES, k);
+
 export const actions: Actions = {
-	/** password_login and mfa changes are privilege actions (§15.2); the lock-out guards stay on the server (§12). */
+	/** Privilege actions (§15.2): the server decides which change needs a step-up, and keeps the lock-out guards (§12). */
 	set: async (event) => {
 		const t = event.locals.t.policies;
 		const data = await event.request.formData();
 		const key = field(data, 'key');
 		const value = field(data, 'value');
-		const ok =
-			(key === 'password_login' && (PASSWORD_LOGIN as readonly string[]).includes(value)) ||
-			(key === 'mfa' && (MFA_POLICY as readonly string[]).includes(value));
-		if (!ok) return invalid(t.invalid);
-		return privileged(event, data, t.saved, (api) => api.change('PATCH', '/settings', { [key]: value }), {
+		if (!isKey(key) || !(POLICY_VALUES[key] as readonly string[]).includes(value)) return invalid(t.invalid);
+		return privileged(event, data, t.saved, (api) => api.change('PUT', `/policies/${key}`, { value }), {
 			conflict: key === 'password_login' ? t.ssoAdminRequired : undefined
 		});
 	}

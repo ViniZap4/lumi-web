@@ -4,7 +4,8 @@
   // device, and embedded in a modal for "Adicionar servidor…" and for
   // re-entering an account that "Precisa entrar".
   import { onMount, untrack, tick } from 'svelte';
-  import { auth, type ProbeResult } from '../lib/auth.svelte.ts';
+  import { auth, describeError, type ProbeResult } from '../lib/auth.svelte.ts';
+  import { ApiError } from '../lib/types.ts';
   import type { MfaChallenge } from '../lib/auth-second.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   // SPEC-ENTERPRISE §9.3, §13.3: lazy, off this chunk.
@@ -12,7 +13,7 @@
   const SsoButtons = lazyComponent(() => import('./login/SsoButtons.svelte'));
   import { vaults } from '../lib/vaults.svelte.ts';
   import { DEFAULT_SERVER_URL } from '../lib/api.ts';
-  import { isInsecure, serverLabel } from '../lib/serverurl.ts';
+  import { isInsecure, normalizeServerUrl, serverLabel } from '../lib/serverurl.ts';
   import t from '../lib/i18n/catalog/auth.ts';
 
   interface Props {
@@ -58,6 +59,17 @@
   // OR the server told us they're required.
   let showConsent = $state(false);
 
+  // Invite acceptance: read ?invite=<token> off the URL on mount.
+  let inviteToken = $state<string | null>(null);
+
+  // Signup policy (GET /api/info `registration`) of the server that
+  // answered at `url`. It only counts while the field still names that
+  // server; no answer means unknown, and the view stays as it always was.
+  let policy = $state<{ url: string; closed: boolean } | null>(null);
+  const serverKey = $derived(keyOf(serverInput));
+  const closed = $derived(!inviteToken && !!policy?.closed && policy.url === serverKey);
+  let card = $state<HTMLElement | null>(null);
+
   // SPEC-ENTERPRISE §13.3: a password login that asked for a second factor.
   let mfa = $state<MfaChallenge | null>(null);
 
@@ -66,9 +78,6 @@
     auth.ssoPending = null;
     auth.lastError = null;
   }
-
-  // Invite acceptance: read ?invite=<token> off the URL on mount.
-  let inviteToken = $state<string | null>(null);
 
   onMount(() => {
     auth.lastError = null;
@@ -82,16 +91,35 @@
     } catch {
       // ignore — non-browser env or weird URL
     }
-    // Keyboard first: land on the first field that still needs input.
+    void tick().then(focusField);
+  });
+
+  /** Keyboard first: land on the first field that still needs input. */
+  function focusField(): void {
+    const els = ['lumi-server-url', 'lumi-username', 'lumi-password']
+      .map((id) => document.getElementById(id) as HTMLInputElement | null)
+      .filter((el) => el && !el.disabled);
+    (els.find((el) => !el!.value) ?? els.at(-1))?.focus();
+  }
+
+  // Learn the policy quietly: no note, no error, no layout change
+  // unless the server turns out to be closed.
+  let first = true;
+  $effect(() => {
+    if (!serverKey || untrack(() => policy?.url) === serverKey) return;
+    const timer = setTimeout(() => void ask(untrack(() => serverInput.trim())), first ? 0 : 350);
+    first = false;
+    return () => clearTimeout(timer);
+  });
+
+  // Closing removes the tabs and the signup fields: go to sign-in and
+  // keep the focus in the form when it was on one of them.
+  $effect.pre(() => {
+    if (!closed) return;
+    mode = 'signin';
+    const held = !!card?.contains(document.activeElement);
     void tick().then(() => {
-      const ids = ['lumi-server-url', 'lumi-username', 'lumi-password'];
-      for (const id of ids) {
-        const el = document.getElementById(id) as HTMLInputElement | null;
-        if (el && !el.disabled && !el.value) {
-          el.focus();
-          return;
-        }
-      }
+      if (held && !card?.contains(document.activeElement)) focusField();
     });
   });
 
@@ -117,12 +145,49 @@
 
   const HTTP_WARN_KEY = (u: string) => `lumi.httpWarningHidden.${u}`;
 
+  function keyOf(input: string): string | null {
+    try {
+      return normalizeServerUrl(input);
+    } catch {
+      return null;
+    }
+  }
+
+  // One /api/info read per server, shared by the quiet policy read, the
+  // blur probe and the submit. Failures are not kept, so they retry.
+  let flight: { key: string; answer: Promise<ProbeResult> } | null = null;
+
+  function ask(input: string, fresh = false): Promise<ProbeResult> {
+    const url = keyOf(input);
+    const key = url ?? input;
+    if (!fresh && flight?.key === key) return flight.answer;
+    const mine = { key, answer: auth.probeServer(input) };
+    flight = mine;
+    void mine.answer.then((r) => {
+      if (flight !== mine) return; // another server, or a newer read
+      if (!r.ok) flight = null;
+      const reg = r.ok ? r.info?.registration : null;
+      if (url && reg != null && reg !== '') policy = { url, closed: reg !== 'open' && reg !== true };
+    });
+    return mine.answer;
+  }
+
+  /** The server refused a signup (or said so before it was sent). */
+  function onRegistrationClosed(input: string): void {
+    const url = keyOf(input);
+    if (url) policy = { url, closed: true };
+    password = '';
+    auth.lastError = describeError(new ApiError(403, { error: 'registration_closed' }));
+    void ask(input, true);
+  }
+
   async function runProbe(): Promise<ProbeResult> {
     const input = serverInput.trim();
     if (probe && probedFor === input) return probe;
     probing = true;
     try {
-      const r = await auth.probeServer(input);
+      const r = await ask(input);
+      if (serverInput.trim() !== input) return r; // the field moved on
       probe = r;
       probedFor = input;
       if (r.ok) {
@@ -134,7 +199,7 @@
       }
       return r;
     } finally {
-      probing = false;
+      if (serverInput.trim() === input) probing = false;
     }
   }
 
@@ -153,9 +218,17 @@
     if (submitting) return;
     submitting = true;
     auth.lastError = null;
+    // What the person asked for: a policy answer may switch `mode` below.
+    const asked = mode;
+    let refused = false;
     try {
       const p = await runProbe();
       if (!p.ok) return;
+      if (asked === 'signup' && closed) {
+        refused = true;
+        onRegistrationClosed(serverInput.trim());
+        return;
+      }
       const serverUrl = p.serverUrl;
       const publicKey = p.info?.public_key ?? null;
       const signupBody = {
@@ -181,7 +254,7 @@
         // joined to the invite's vault, so refresh and open it.
         let joinedVaultID: string;
         let key: string;
-        if (mode === 'signup') {
+        if (asked === 'signup') {
           const r = await auth.signUpViaInvite(inviteToken, signupBody);
           joinedVaultID = r.vaultID;
           key = r.accountKey;
@@ -199,11 +272,11 @@
       }
 
       const key =
-        mode === 'signin'
+        asked === 'signin'
           ? await auth.signIn({ serverUrl, username: username.trim(), password, remember, publicKey })
           : await auth.signUp(signupBody);
       password = '';
-      if (mode === 'signin') void import('../lib/mfa/api.ts').then((m) => m.openIfRestricted(key));
+      if (asked === 'signin') void import('../lib/mfa/api.ts').then((m) => m.openIfRestricted(key));
       ondone?.(key);
     } catch (e) {
       // auth.lastError is already populated; a second factor shows its step.
@@ -212,8 +285,14 @@
         mfa = (await import('../lib/auth-second.ts')).mfaChallenge(e, { serverUrl: p.serverUrl, remember, publicKey: p.info?.public_key ?? null });
         password = '';
       }
+      if (asked === 'signup' && !inviteToken && e instanceof ApiError && e.code === 'registration_closed') {
+        refused = true;
+        onRegistrationClosed(serverInput.trim());
+      }
     } finally {
       submitting = false;
+      // The fields were disabled while sending, so the focus is gone.
+      if (refused) void tick().then(focusField);
     }
   }
 
@@ -224,7 +303,7 @@
 </script>
 
 <div class="login-view" class:embedded>
-  <div class="card">
+  <div class="card" bind:this={card}>
     {#if !embedded}
       <header class="head">
         <span class="ui-wordmark brand"><span class="mark"></span>lumi</span>
@@ -245,6 +324,9 @@
       {#if SecondStep.current}
         <SecondStep.current challenge={mfa} ondone={(k: string) => { mfa = null; password = ''; ondone?.(k); }} oncancel={cancelSecondStep} />
       {/if}
+    {:else}
+    {#if closed}
+    <p class="closed-note" role="status" data-testid="signup-closed">{t.login.signupClosed}</p>
     {:else}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div class="ui-seg mode-tabs" role="tablist" aria-label={t.login.tabsLabel} onkeydown={onTabsKey}>
@@ -267,6 +349,7 @@
         type="button"
       >{t.login.createAccount}</button>
     </div>
+    {/if}
 
     <form class="login-form" onsubmit={onSubmit}>
       <div class="field">
@@ -280,7 +363,7 @@
           inputmode="url"
           bind:value={serverInput}
           onblur={() => { if (serverInput.trim()) void runProbe(); }}
-          oninput={() => { probe = null; probedFor = null; }}
+          oninput={() => { probe = null; probedFor = null; probing = false; }}
           disabled={submitting || !!presetServer}
           required
         />
@@ -465,6 +548,14 @@
   }
   .mode-tabs { align-self: stretch; }
   .mode-tabs button { flex: 1; }
+  /* As tall as the tabs it replaces (24 + 4 + 2 px): the form stays put. */
+  .closed-note {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
   .login-form {
     display: flex;
     flex-direction: column;

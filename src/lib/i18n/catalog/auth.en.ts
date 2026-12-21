@@ -12,6 +12,7 @@ export default {
     tabsLabel: 'Account',
     signIn: 'Sign in',
     createAccount: 'Create account',
+    signupClosed: 'On this server, accounts are created by invite.',
     server: 'Server',
     serverPlaceholder: 'https://lumi.example.com',
     probing: 'checking server…',

@@ -107,6 +107,7 @@ export interface ServerInfo {
   version?: string;
   protocol?: number;
   public_key?: string;
+  /** Effective signup policy: `open` | `invite-only` (absent on old servers). */
   registration?: string | boolean;
 }
 

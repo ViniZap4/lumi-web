@@ -14,7 +14,8 @@ vi.mock('./api.ts', async (importOriginal) => {
 });
 vi.mock('./books.svelte.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./books.svelte.ts')>();
-  return { ...real, books: { ...real.books, isReadOnly: () => false } };
+  real.books.isReadOnly = () => false;
+  return real;
 });
 
 import { toggleTaskHeadless, editorPool } from './editor-boot.ts';

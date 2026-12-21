@@ -15,7 +15,7 @@ import type { StatusChange } from './task-status-edit.ts';
 import { makeServerProbe } from './lineage.ts';
 import { serverLabel } from './serverurl.ts';
 import { SessionPool } from './session-pool.ts';
-import type { ConflictCopy, ReplicaRecord } from './offline-store.ts';
+import { scopeKey, type ConflictCopy, type ReplicaRecord } from './offline-store.ts';
 import type {
   EditorSession,
   EditorSessionOptions,
@@ -45,6 +45,8 @@ export interface SessionPlan {
 
 export interface PlanOpts {
   headless?: boolean;
+  /** Read mode, whatever the role: never sends, keeps no replica. */
+  read?: boolean;
   onConflict?: (c: ConflictCopy) => void;
   onAuthFailure?: () => void;
 }
@@ -65,11 +67,19 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   // (LUMI-363): a held session outlives a book, server or account switch, so
   // nothing here may look the binding up again.
   const client = accounts.client(key);
-  const ownToken = () => (accounts.get(key)?.user_id === acct.user_id ? accounts.tokenFor(key) : null);
+  // `key` is server + username: another person may sign in under the same one
+  // later, so every use checks the user behind it.
+  const mine = () => accounts.get(key)?.user_id === acct.user_id;
+  const ownToken = () => (mine() ? accounts.tokenFor(key) : null);
+  const own = async <T>(call: () => Promise<T>): Promise<T> => {
+    if (!mine()) throw new ApiError(401, { error: 'unauthorized' });
+    return call();
+  };
+  const scope = scopeKey(acct.server_url, acct.user_id);
   // Viewers and mirror books get a read-only live view (mode "read").
-  const readOnly = books.isReadOnly(vaultID);
+  const readOnly = !!o.read || books.isReadOnly(vaultID);
 
-  const rkey = offline.keyFor(vaultID, noteID);
+  const rkey = readOnly ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
   let initial: ReplicaRecord | null = null;
   if (rkey && offline.store.available) {
     try {
@@ -81,37 +91,45 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   // The note's book's list (a cross-book pane's too, SPEC-PARTE2 §3.1):
   // its crdt_epoch gates the replica's lineage.
   const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
+  // The list follows the book's binding: once that is another account, the
+  // last title this one saw stays.
+  let lastTitle = meta?.title ?? null;
+  const title = (): string | null => {
+    if (offline.scopeForVault(vaultID) === scope) lastTitle = foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? lastTitle;
+    return lastTitle;
+  };
 
   // Full probe (lineage gate): /snapshot + metadata. Ack confirmation:
   // GET /state-vector only (falls back to /snapshot on older servers).
   const probe: (full: boolean) => Promise<ServerProbe> = makeServerProbe({
-    snapshot: () => client.getNoteSnapshot(vaultID, noteID),
-    stateVector: () => client.getNoteStateVector(vaultID, noteID),
-    note: () => client.getNote(vaultID, noteID),
+    snapshot: () => own(() => client.getNoteSnapshot(vaultID, noteID)),
+    stateVector: () => own(() => client.getNoteStateVector(vaultID, noteID)),
+    note: () => own(() => client.getNote(vaultID, noteID)),
   });
 
   const options: EditorSessionOptions = {
     serverUrl: acct.server_url,
+    scope,
     headless: o.headless,
     probeAuth: async () => {
       try {
-        await client.me();
+        await own(() => client.me());
         return 'ok';
       } catch (e) {
         return isAuthFailure(e) ? 'unauthorized' : 'unknown';
       }
     },
     onAuthFailure: () => {
-      accounts.markNeedsLogin(key, te.headless.sessionExpired);
+      if (mine()) accounts.markNeedsLogin(key, te.headless.sessionExpired);
       o.onAuthFailure?.();
     },
     // Fresh single-use ticket per (re)connect; 404 → ?token= fallback.
-    fetchTicket: () => client.createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined),
+    fetchTicket: () => own(() => client.createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined)),
     readOnly,
     getToken: ownToken,
     // Also without storage: it tracks what the server confirmed, so unsent
     // text is held and never silently dropped (lib/session-pool.ts).
-    offline: !readOnly && rkey
+    offline: rkey
       ? {
           store: offline.store,
           key: rkey,
@@ -122,11 +140,20 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
             void offline.reloadConflicts();
             o.onConflict?.(c);
           },
-          onRescue: (i) => offline.rescueUnsent(i),
-          title: () => foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? null,
+          onRescue: (i) => offline.rescueUnsent(i, scope),
+          canRead: async () => {
+            try {
+              await own(() => client.getNote(vaultID, noteID));
+              return 'yes';
+            } catch (e) {
+              const status = e instanceof ApiError ? e.status : 0;
+              return status === 403 ? 'no' : status === 404 ? 'gone' : 'unknown';
+            }
+          },
+          title,
           // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
-          goneVerdict: () => offline.goneVerdict(vaultID, noteID),
-          onAccessLost: () => offline.onAccessLost(vaultID, noteID),
+          goneVerdict: () => offline.goneVerdict(vaultID, noteID, { scope, changes: (v, after) => own(() => client.getChanges(v, after)) }),
+          onAccessLost: () => offline.onAccessLost(vaultID, noteID, rkey),
         }
       : undefined,
   };
@@ -140,17 +167,22 @@ export function startSession(Ctor: SessionCtor, p: SessionPlan): EditorSession {
 // ---- background flush ------------------------------------------------------------
 
 const FLUSH_TIMEOUT_MS = 20_000;
-let flushing: Promise<void> | null = null;
+/** Flushes that wait for their turn, one per book. */
+const waiting = new Map<string, Promise<void>>();
+let lastFlush: Promise<void> = Promise.resolve();
 
 /**
  * Push persisted replicas of `vaultID` that still hold unsent edits,
  * one note at a time, through a headless session (same join + lineage
  * gate + confirmation as the editor). Skips `except` (the note open in
- * the editor). Re-entrant calls share the running flush.
+ * the editor). One book at a time: a book asked for while another flush
+ * runs waits for its turn, and asking twice shares it.
  */
 export function flushPending(vaultID: string, except: string | null = null): Promise<void> {
-  if (flushing) return flushing;
-  flushing = (async () => {
+  const queued = waiting.get(vaultID);
+  if (queued) return queued;
+  const run = lastFlush.then(async () => {
+    waiting.delete(vaultID);
     try {
       const ids = offline.pendingNotes(vaultID, except);
       if (!ids.length) return;
@@ -170,11 +202,11 @@ export function flushPending(vaultID: string, except: string | null = null): Pro
       }
     } catch (e) {
       console.warn('offline: background flush failed', e);
-    } finally {
-      flushing = null;
     }
-  })();
-  return flushing;
+  });
+  waiting.set(vaultID, run);
+  lastFlush = run;
+  return run;
 }
 
 function waitSettled(s: EditorSession): Promise<void> {
@@ -358,15 +390,30 @@ export function editTableHeadless(vaultID: string, noteID: string, req: import('
 
 /** Live sessions shared by every pane (SPEC-PARTE2 §3): two panes on
  *  one note share one session / Y.Doc. */
-export const editorPool = new SessionPool<EditorSession>();
+export const editorPool = new SessionPool<EditorSession>(undefined, (v) => offline.scopeForVault(v));
 editorPool.onheld = (held) => (offline.held = held.map((s) => s.scope ?? ''));
+editorPool.onopen = (all) => (offline.open = all);
+
+/** `origin|user` that may join the book's notes now; null while its account
+ *  is missing or needs a sign-in. Reactive. */
+export function bindingOf(vaultID: string): string | null {
+  const b = books.bookForVault(vaultID);
+  return b && accounts.get(books.accountKeyOf(b))?.status === 'ok' ? offline.scopeForVault(vaultID) : null;
+}
+
+/** The view must let go of this session: it stopped for good (a lineage
+ *  conflict, a rebuild, a wipe), its sign-in ended, or the book is bound to
+ *  another account now. The pool still sends what it holds. Reactive. */
+export function sessionOver(s: EditorSession): boolean {
+  return !!s.lineageConflict || !!s.rejoin || (s.scope != null && s.scope !== bindingOf(s.vaultID));
+}
 
 // Closing the tab is the one exit no session survives: ask while some text is
 // neither on the server nor on this device. A store that works takes it on
-// `pagehide`, so the question only comes up without one.
+// `pagehide`, so the question comes up without one, or when it is failing.
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => {
-    if (!offline.store.available && editorPool.atRisk) e.preventDefault();
+    if (editorPool.losesOnClose) e.preventDefault();
   });
 }
 
@@ -386,8 +433,11 @@ export async function acquireEditorSession(vaultID: string, noteID: string): Pro
   const live = editorPool.peek(vaultID, noteID);
   if (live) return editorPool.acquire(vaultID, noteID, () => live);
   const Ctor = await loadEditorSession();
-  const plan = await planSession(vaultID, noteID);
+  let plan = await planSession(vaultID, noteID);
+  // The book may have changed accounts while we planned.
+  if (typeof plan !== 'string' && plan.options.scope && plan.options.scope !== offline.scopeForVault(vaultID)) plan = await planSession(vaultID, noteID);
   if (typeof plan === 'string') return plan;
+  const ready = plan;
   // Another pane may have joined while we planned: share it.
-  return editorPool.acquire(vaultID, noteID, () => startSession(Ctor, plan));
+  return editorPool.acquire(vaultID, noteID, () => startSession(Ctor, ready));
 }

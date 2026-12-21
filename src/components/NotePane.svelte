@@ -25,7 +25,7 @@
   import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../lib/task-status-edit.ts';
   import { dirOf } from '../lib/notetree.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { acquireEditorSession, editorPool, toggleTaskHeadless, editTableHeadless, editHeadless } from '../lib/editor-boot.ts';
+  import { acquireEditorSession, bindingOf, editorPool, sessionOver, toggleTaskHeadless, editTableHeadless, editHeadless } from '../lib/editor-boot.ts';
   import { offerUndo } from '../lib/headless-undo.ts';
   import { applyTextEdits } from '../lib/text-diff.ts';
   import type { TableEditRequest } from '../lib/table-reader.ts';
@@ -147,9 +147,11 @@
   // its own session, so the reader's ends while editing.
   let live = $state<ReaderLive<EditorSession> | null>(null);
   const isCanvas = $derived((content?.kind ?? meta?.kind) === 'canvas');
+  const bound = $derived(bindingOf(p.vaultID));
   $effect(() => {
     const v = p.vaultID;
     const n = p.leaf.note;
+    void bound; // a reader follows the book's account too
     if (editing || isCanvas) return;
     const l = untrack(() => bookReaderLive(v, n));
     live = l;
@@ -241,12 +243,14 @@
   }
 
   // A read-only view whose note the server rebuilt (1012 mirror_rebuild),
-  // or a lineage conflict: rejoin with a NEW empty session.
+  // a lineage conflict, or another account behind the book: rejoin with a
+  // NEW empty session.
   $effect(() => {
-    if (!(session?.rejoin || session?.lineageConflict)) return;
+    const s = session;
+    if (!s || !sessionOver(s)) return;
     untrack(() => {
       exitEdit();
-      void enterEdit();
+      if (bindingOf(s.vaultID)) void enterEdit();
     });
   });
 
@@ -289,7 +293,7 @@
     editSeq++;
     sourceLine = null;
     const s = session;
-    if (s && s.editable && !s.isDestroyed && content && content.id === s.noteID) {
+    if (s && s.editable && !s.isDestroyed && !sessionOver(s) && content && content.id === s.noteID) {
       content = { ...content, body: s.ytext.toString() };
     }
     session = null;

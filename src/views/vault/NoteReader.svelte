@@ -28,6 +28,7 @@
   import { useWorkspace } from './context.ts';
   import { portal } from '../../lib/portal.ts';
   import { untrack } from 'svelte';
+  import { bindingOf } from '../../lib/editor-boot.ts';
   import { bookReaderLive } from '../../lib/reader-live-book.ts';
   import type { ReaderLive } from '../../lib/reader-live.svelte.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
@@ -47,9 +48,11 @@
   // once synced, else the REST body.
   let live = $state<ReaderLive<EditorSession> | null>(null);
   const isCanvas = $derived(notes.content?.kind === 'canvas');
+  const bound = $derived(vaults.selectedID ? bindingOf(vaults.selectedID) : null);
   $effect(() => {
     const v = vaults.selectedID;
     const n = notes.selectedID;
+    void bound; // the book may change accounts under the open note
     if (!v || !n || isCanvas) return;
     const l = untrack(() => bookReaderLive(v, n));
     live = l;

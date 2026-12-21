@@ -150,29 +150,38 @@ export async function deleteConflictsOf(store: OfflineStore, scope: string, vaul
 export interface LossHost {
   readonly store: OfflineStore;
   readonly changes: ChangesFetcher;
-  /** Latest tombstone per `${vaultID}|${noteID}` (from catch-ups). */
+  /** Latest tombstone per `${scope}|${vaultID}|${noteID}` (from catch-ups):
+   *  what one account may see says nothing about another. */
   readonly tombstones: Map<string, Tombstone>;
   scopeForVault(vaultID: string): string | null;
   keyFor(vaultID: string, noteID: string): ReplicaKey | null;
+  dropRescues(scope: string, vaultID: string, noteID?: string): void;
   reloadConflicts(): Promise<void>;
 }
 
-function remember(h: LossHost, vaultID: string, t: Tombstone): void {
-  if (h.tombstones.size > 2000) h.tombstones.clear();
-  h.tombstones.set(`${vaultID}|${t.id}`, t);
+/** The account a session belongs to, whatever the book is bound to now. */
+export interface LossAccount {
+  scope: string;
+  changes: ChangesFetcher;
 }
 
-export async function lossVerdicts(h: LossHost, vaultID: string, ids: string[]): Promise<Map<string, LossVerdict>> {
+function remember(h: LossHost, scope: string, vaultID: string, t: Tombstone): void {
+  if (h.tombstones.size > 2000) h.tombstones.clear();
+  h.tombstones.set(`${scope}|${vaultID}|${t.id}`, t);
+}
+
+export async function lossVerdicts(h: LossHost, vaultID: string, ids: string[], own?: LossAccount): Promise<Map<string, LossVerdict>> {
+  const scope = own?.scope ?? h.scopeForVault(vaultID) ?? '';
   const out = new Map<string, LossVerdict>();
   const ask: string[] = [];
   for (const id of ids) {
-    const t = h.tombstones.get(`${vaultID}|${id}`);
+    const t = h.tombstones.get(`${scope}|${vaultID}|${id}`);
     if (t) out.set(id, verdictOf(t));
     else ask.push(id);
   }
   if (ask.length) {
-    const res = await findTombstones(h.changes, vaultID, ask);
-    if (res instanceof Map) for (const t of res.values()) remember(h, vaultID, t);
+    const res = await findTombstones(own?.changes ?? h.changes, vaultID, ask);
+    if (res instanceof Map) for (const t of res.values()) remember(h, scope, vaultID, t);
     for (const [id, v] of verdictsFrom(res, ask)) out.set(id, v);
   }
   return out;
@@ -205,7 +214,7 @@ export async function onNotesDeleted(h: LossHost, vaultID: string, entries: Arra
   for (const e of entries) {
     const t: Tombstone = typeof e === 'string' ? { id: e, seq: 0 } : e;
     byID.set(t.id, t);
-    remember(h, vaultID, t);
+    remember(h, scope, vaultID, t);
   }
   for (const r of await h.store.listReplicas(scope, vaultID)) {
     if (byID.has(r.noteID)) await applyLoss(h, r.vaultID, r.noteID, verdictOf(byID.get(r.noteID)));
@@ -229,15 +238,16 @@ export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary
 /** Folder rules changed (`vault.updated{fields:["folders"]}`): forget the
  *  book's cached tombstones and its list cache. */
 export async function onFoldersChanged(h: LossHost, vaultID: string): Promise<void> {
-  for (const k of [...h.tombstones.keys()]) if (k.startsWith(`${vaultID}|`)) h.tombstones.delete(k);
   const scope = h.scopeForVault(vaultID);
+  for (const k of [...h.tombstones.keys()]) if (k.startsWith(`${scope}|${vaultID}|`)) h.tombstones.delete(k);
   if (scope) await h.store.putCache(scope, `notes:${vaultID}`, []);
 }
 
 /** Close 4410: drop the replica and every conflict copy of the note. */
-export async function onAccessLost(h: LossHost, vaultID: string, noteID: string): Promise<void> {
-  const k = h.keyFor(vaultID, noteID);
+export async function onAccessLost(h: LossHost, vaultID: string, noteID: string, own?: ReplicaKey): Promise<void> {
+  const k = own ?? h.keyFor(vaultID, noteID);
   if (!k) return;
+  h.dropRescues(scopeKey(k.origin, k.userID), vaultID, noteID);
   await h.store.deleteReplica(k);
   await deleteConflictsOf(h.store, scopeKey(k.origin, k.userID), vaultID, noteID);
   void h.reloadConflicts();

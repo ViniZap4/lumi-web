@@ -105,6 +105,11 @@ export interface ReplicaPersistenceOptions {
   isRemote: (origin: unknown) => boolean;
   /** Called whenever `unsent` changes. */
   onUnsent?: (unsent: boolean) => void;
+  /** Called when `canStore` may have changed (after every write). */
+  onStored?: () => void;
+  /** The account's data left this device (sign-out, session.ended,
+   *  vault.revoked): nothing typed from here on would be kept. */
+  onWiped?: () => void;
   title?: () => string | null;
   /** Window-like target for pagehide/visibilitychange (tests: null). */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
@@ -127,6 +132,8 @@ export class ReplicaPersistence {
   private editSeq = 0;
   private savedSeq = 0;
   private killed = false;
+  /** The last write did not land. */
+  private failed = false;
   private detach: (() => void) | null = null;
   private writing: Promise<unknown> = Promise.resolve();
 
@@ -159,7 +166,7 @@ export class ReplicaPersistence {
       this.recomputeUnsent();
     }
     o.doc.on('update', this.onUpdate);
-    this.detach = o.store.attach(o.key, { kill: () => this.kill(), peek: () => this.unsentText() });
+    this.detach = o.store.attach(o.key, { kill: () => this.wiped(), peek: () => this.unsentText() });
     const win = o.win === undefined ? (typeof window !== 'undefined' ? window : null) : o.win;
     if (win) {
       win.addEventListener('pagehide', this.onHide);
@@ -173,9 +180,16 @@ export class ReplicaPersistence {
     return this.savedSeq >= this.editSeq;
   }
 
-  /** This browser can keep the replica at all. */
+  /** This device takes the replica: false without storage, and after a
+   *  write that failed until one lands. */
   get canStore(): boolean {
-    return this.o.store.available;
+    return this.o.store.available && !this.failed;
+  }
+
+  private wiped(): RescuedText | null {
+    const text = this.kill();
+    this.o.onWiped?.();
+    return text;
   }
 
   get restored(): boolean {
@@ -256,14 +270,18 @@ export class ReplicaPersistence {
         }),
       )
       .then((row) => {
-        // null: no storage here, or the scope was wiped.
+        // null: no storage here, or the scope is wiped until the next sign-in.
+        this.failed = !row;
         if (row) this.savedSeq = Math.max(this.savedSeq, seq);
-        return store.evict();
+        else this.dirtySinceWrite = store.available;
+        return store.evict().catch(() => {});
       })
       .catch((e) => {
+        this.failed = true;
         this.dirtySinceWrite = true; // the next flush tries again
         console.warn('offline replica: write failed', e);
-      });
+      })
+      .then(() => this.o.onStored?.());
     return this.writing;
   }
 

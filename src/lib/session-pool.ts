@@ -1,7 +1,8 @@
 // Shared live sessions for panes (SPEC-PARTE2 §3: "Each pane has its
 // own live session. Two panes on the same note share one session/doc").
 //
-// Reference counted per (vault, note). A session that stopped, hit a
+// Reference counted per (account, vault, note): after "Trocar servidor" the
+// same book is another account's, and its sessions are never shared. A session that stopped, hit a
 // lineage conflict or was destroyed is never handed out again: the next
 // `acquire` builds a fresh one. `release(s, { defer })` keeps the last
 // reference alive for a short grace so a pane hand-off (close a split,
@@ -17,6 +18,13 @@
 export interface PooledSession {
   vaultID: string;
   noteID: string;
+  /** `origin|user` the session belongs to for life (null: unknown). */
+  readonly scope?: string | null;
+  /** This device takes the text: false without storage or after a write
+   *  that failed. */
+  readonly canStore?: boolean;
+  /** A pane took the session: show the person's presence. */
+  appear?(): void;
   destroy(): void;
   readonly isDestroyed: boolean;
   stopped?: boolean;
@@ -31,9 +39,11 @@ export interface PooledSession {
   rescue?(): boolean;
 }
 
-/** How often a held session is checked, and how long one that is only
+/** How often a held session is checked (it is asked to settle at growing
+ *  intervals, up to SETTLE_MAX_TICKS), and how long one that is only
  *  `settling` (the text is already stored) may stay. */
 export const HOLD_TICK_MS = 1000;
+const SETTLE_MAX_TICKS = 30;
 const SETTLE_TICKS = 10;
 
 export const RELEASE_GRACE_MS = 1500;
@@ -44,6 +54,8 @@ export class SessionPool<S extends PooledSession> {
   /** Held sessions whose text only this tab knows changed (the account
    *  switcher's "edições a enviar"). */
   onheld: ((held: S[]) => void) | null = null;
+  /** Every session the pool knows, when that set changes. */
+  onopen: ((all: S[]) => void) | null = null;
   private held = new Set<S>();
 
   private setHeld(s: S, on: boolean): void {
@@ -53,7 +65,15 @@ export class SessionPool<S extends PooledSession> {
     this.onheld?.([...this.held]);
   }
 
-  constructor(private grace = RELEASE_GRACE_MS) {}
+  /** `scopeOf`: the account the vault is bound to now (null: none). Without
+   *  it (tests) accounts are not told apart. */
+  constructor(private grace = RELEASE_GRACE_MS, private scopeOf?: (vaultID: string) => string | null) {}
+
+  private track(s: S, n: number): void {
+    const known = this.refs.has(s);
+    this.refs.set(s, n);
+    if (!known) this.onopen?.([...this.refs.keys()]);
+  }
 
   private key(v: string, n: string): string {
     return v + '\u0000' + n;
@@ -63,10 +83,14 @@ export class SessionPool<S extends PooledSession> {
     return !s.isDestroyed && !s.stopped && !s.lineageConflict;
   }
 
-  /** A live session for the note, if any (no reference taken). */
+  /** A live session for the note, if any (no reference taken), of the
+   *  account the book is bound to now. */
   peek(vaultID: string, noteID: string): S | null {
     const k = this.key(vaultID, noteID);
-    for (const s of this.refs.keys()) if (this.key(s.vaultID, s.noteID) === k && this.usable(s)) return s;
+    const scope = this.scopeOf?.(vaultID);
+    for (const s of this.refs.keys()) {
+      if (this.key(s.vaultID, s.noteID) === k && this.usable(s) && (scope === undefined || s.scope == null || s.scope === scope)) return s;
+    }
     return null;
   }
 
@@ -75,7 +99,7 @@ export class SessionPool<S extends PooledSession> {
     let s = this.peek(vaultID, noteID);
     if (!s) {
       s = create();
-      this.refs.set(s, 0);
+      this.track(s, 0);
     }
     const t = this.timers.get(s);
     if (t) {
@@ -84,12 +108,13 @@ export class SessionPool<S extends PooledSession> {
     }
     this.setHeld(s, false);
     this.refs.set(s, (this.refs.get(s) ?? 0) + 1);
+    s.appear?.();
     return s;
   }
 
   /** Register a session built elsewhere with one reference. */
   adopt(s: S): S {
-    this.refs.set(s, (this.refs.get(s) ?? 0) + 1);
+    this.track(s, (this.refs.get(s) ?? 0) + 1);
     return s;
   }
 
@@ -112,19 +137,25 @@ export class SessionPool<S extends PooledSession> {
     }
     this.refs.set(s, 0);
     let ticks = 0;
+    let wait = 1;
+    let next = 0;
     const kill = () => {
       this.timers.delete(s);
       if ((this.refs.get(s) ?? 0) > 0) return;
       if (!s.isDestroyed && (s.atRisk ? !s.rescue?.() : s.settling && ticks < SETTLE_TICKS)) {
         // Held: the next `acquire` of the note finds it.
-        ticks++;
         this.setHeld(s, !!s.atRisk);
         this.timers.set(s, setTimeout(kill, HOLD_TICK_MS));
-        void s.settle?.();
+        if (ticks++ >= next) {
+          next = ticks + wait - 1;
+          wait = Math.min(wait * 2, SETTLE_MAX_TICKS);
+          void s.settle?.();
+        }
         return;
       }
       this.refs.delete(s);
       this.setHeld(s, false);
+      this.onopen?.([...this.refs.keys()]);
       s.destroy();
     };
     if (o.defer && this.usable(s)) this.timers.set(s, setTimeout(kill, this.grace));
@@ -137,6 +168,13 @@ export class SessionPool<S extends PooledSession> {
     return false;
   }
 
+  /** Closing the tab now would lose text: it is only here, and this device
+   *  is not taking it (a write that works lands on `pagehide`). */
+  get losesOnClose(): boolean {
+    for (const s of this.refs.keys()) if (s.atRisk && !s.canStore) return true;
+    return false;
+  }
+
   /** Destroy everything (view teardown in tests). */
   clear(): void {
     for (const t of this.timers.values()) clearTimeout(t);
@@ -145,5 +183,6 @@ export class SessionPool<S extends PooledSession> {
       try { s.destroy(); } catch { /* ignore */ }
     }
     this.refs.clear();
+    this.onopen?.([]);
   }
 }

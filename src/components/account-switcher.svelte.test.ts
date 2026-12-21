@@ -179,7 +179,7 @@ describe('the switcher', () => {
 
   it('x asks first, on Cancelar; unsent text is downloaded before signing out', async () => {
     const down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
-    vi.spyOn(offline, 'pendingForAccount').mockResolvedValue([{ vaultID: 'v-lab', noteID: 'n1', text: 'typed' }]);
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue({ items: [{ vaultID: 'v-lab', noteID: 'n1', text: 'typed' }], unchecked: false });
     const out = vi.spyOn(accounts, 'signOut').mockImplementation(async (k) => { await accounts.forget(k); });
     await open();
     expect(sel()?.dataset.key).toBe(EVA);

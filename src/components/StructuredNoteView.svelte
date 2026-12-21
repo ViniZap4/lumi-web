@@ -13,7 +13,7 @@
   import { untrack, type Component, type Snippet } from 'svelte';
   import type { NoteViewKind } from '../lib/note-kind.ts';
   import { memoryLiveText, type LiveText } from '../lib/live-text.ts';
-  import { planSession, startSession, loadEditorSession } from '../lib/editor-boot.ts';
+  import { bindingOf, editorPool, planSession, startSession, loadEditorSession, sessionOver } from '../lib/editor-boot.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
@@ -148,9 +148,10 @@
 
   // Bumped to rejoin with a NEW session (read-only view rebuilt by the
   // server: 1012 mirror_rebuild).
+  const bound = $derived(bindingOf(vaultID));
   let generation = $state(0);
   $effect(() => {
-    if (session?.rejoin) untrack(() => generation++);
+    if (session && sessionOver(session)) untrack(() => generation++);
   });
 
   $effect(() => {
@@ -158,9 +159,11 @@
     const n = noteID;
     const k = kind;
     void generation;
+    void bound; // the account behind the book: a new one, or a new sign-in
     let cancelled = false;
     let pooled = false;
     let mine: EditorSession | null = null;
+    error = null;
     void (async () => {
       try {
         const viewP = k === 'kanban' ? import('./kanban/KanbanBoard.svelte') : import('./canvas/CanvasView.svelte');
@@ -190,7 +193,7 @@
             error = plan;
             return;
           }
-          mine = startSession(Ctor, plan);
+          mine = editorPool.adopt(startSession(Ctor, plan));
           session = mine;
           sync.setEditor(v, mine);
         }
@@ -208,7 +211,8 @@
         // shell is switching notes, and the next select refetches.
         if (pooled) releaseSession?.(s);
         else {
-          s.destroy();
+          // Held by the pool while it has text only this tab knows.
+          editorPool.release(s);
           // Only clear the shell's editor slot if it is still ours.
           if (sync.editor?.session === s) sync.setEditor(v, null);
         }

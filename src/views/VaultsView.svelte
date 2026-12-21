@@ -25,27 +25,23 @@
   import type { RescuedText } from '../lib/offline-store.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/books.ts';
+  import ta from '../lib/i18n/catalog/accountSwitch.ts';
 
   let showJoinFederated = $state(false);
 
   // "Sair de @user neste navegador" wipes the account's offline replicas, list
   // caches and conflict copies (LGPD). Unsent text is offered for
   // export first; nothing leaves silently.
-  let signOutAsk = $state<{ account: Account; items: RescuedText[] } | null>(null);
+  let signOutAsk = $state<{ account: Account; items: RescuedText[]; unchecked: boolean } | null>(null);
   let signingOut = $state(false);
 
   async function requestSignOut(a: Account): Promise<void> {
-    let items: RescuedText[] = [];
-    try {
-      if (a.user_id) items = await offline.pendingForAccount(a);
-    } catch {
-      items = [];
-    }
-    if (items.length === 0) {
+    const r = a.user_id ? await offline.unsentOf(a).catch(() => ({ items: [], unchecked: true })) : { items: [], unchecked: false };
+    if (r.items.length === 0 && !r.unchecked) {
       await accounts.signOut(a.key);
       return;
     }
-    signOutAsk = { account: a, items };
+    signOutAsk = { account: a, ...r };
   }
 
   async function confirmSignOut(download: boolean): Promise<void> {
@@ -330,18 +326,21 @@
       data-testid="signout-pending"
       onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
       <h2>{t.list.pendingTitle}</h2>
+      {#if signOutAsk.items.length}
       <p class="modal-body">
         {plural(t.list.pendingBody, signOutAsk.items.length, { server: serverLabel(signOutAsk.account.server_url) })}
       </p>
+      {/if}
+      {#if signOutAsk.unchecked}<p class="modal-body" data-testid="signout-unchecked">{ta.outUnchecked}</p>{/if}
       <ul class="pending-list">
-        {#each signOutAsk.items as it (it.vaultID + '/' + it.noteID)}
+        {#each signOutAsk.items as it, i (i)}
           <li>{it.title || it.noteID}</li>
         {/each}
       </ul>
       <div class="modal-actions">
         <button class="ui-btn ghost" type="button" onclick={() => (signOutAsk = null)}>{t.list.cancel}</button>
         <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{fmt(t.list.signOutNoDownload, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
-        <button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{fmt(t.list.downloadAndSignOut, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
+        {#if signOutAsk.items.length}<button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{fmt(t.list.downloadAndSignOut, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>{/if}
       </div>
     </div>
   </div>

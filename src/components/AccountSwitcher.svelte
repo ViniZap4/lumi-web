@@ -29,7 +29,7 @@
   let at = $state(0);
   let input = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
-  let ask = $state<{ account: Account; items: RescuedText[] } | null>(null);
+  let ask = $state<{ account: Account; items: RescuedText[]; unchecked: boolean } | null>(null);
   let leaving = $state(false);
 
   /** Accounts by server, servers in the order they were added. */
@@ -84,9 +84,11 @@
     else if (r.id !== now) goToAccount(r.id);
   }
 
+  const unsentOf = async (a: Account): Promise<{ items: RescuedText[]; unchecked: boolean }> =>
+    a.user_id ? offline.unsentOf(a).catch(() => ({ items: [], unchecked: true })) : { items: [], unchecked: false };
+
   async function askSignOut(a: Account): Promise<void> {
-    const items = a.user_id ? await offline.pendingForAccount(a).catch(() => []) : [];
-    ask = { account: a, items };
+    ask = { account: a, ...(await unsentOf(a)) };
     await tick();
     sheet?.querySelector<HTMLElement>('[data-cancel]')?.focus();
   }
@@ -100,7 +102,9 @@
     const { account } = ask;
     try {
       // Read again: the text may have changed since the question came up.
-      const items = account.user_id ? await offline.pendingForAccount(account).catch(() => ask!.items) : [];
+      const now = await unsentOf(account);
+      // Storage that stopped answering: what the question listed counts too.
+      const items = now.unchecked ? [...now.items, ...ask.items.filter((x) => !now.items.some((i) => i.vaultID === x.vaultID && i.noteID === x.noteID))] : now.items;
       if (items.length) downloadText(exportFilename(items), bundleMarkdown(items));
       await accounts.signOut(account.key);
     } finally {
@@ -164,6 +168,7 @@
       <div class="ask" data-testid="account-signout">
         <h2>{fmt(t.askOut, { account: who })}</h2>
         {#if ask.items.length}<p class="warn">{plural(t.outUnsent, ask.items.length)}</p>{/if}
+        {#if ask.unchecked}<p class="warn" data-testid="signout-unchecked">{t.outUnchecked}</p>{/if}
         <p>{t.outWipes}</p>
         {#if accounts.list.length > 1}<p>{t.outOthers}</p>{/if}
         <div class="acts">

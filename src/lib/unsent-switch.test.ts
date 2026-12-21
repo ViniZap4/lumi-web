@@ -8,12 +8,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import * as Y from 'yjs';
-import { EditorSession, type ServerProbe } from './editor-session.svelte.ts';
-import { OfflineStore, type ReplicaKey, type RescuedText } from './offline-store.ts';
+import { defaultProviderFactory, EditorSession, type ReadAccess, type ServerProbe } from './editor-session.svelte.ts';
+import { OfflineStore, scopeKey, type ReplicaKey, type RescuedText } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { SessionPool } from './session-pool.ts';
 import { fakeServer, fakeProviderFactory, type FakeProvider } from '../test/fake-provider.ts';
 import { ApiError } from './types.ts';
+import type { LossVerdict } from './note-loss.ts';
 
 const ANA = { id: 'u1', username: 'ana', display_name: 'Ana' };
 const ACCOUNT = { server_url: 'https://notes.example.org', user_id: 'u1' };
@@ -24,6 +25,7 @@ const CREATED = '2026-11-01T10:00:00Z';
 let networkDown = false;
 let token: string | null = 'ana-1';
 let rescued: RescuedText[] = [];
+let readable: ReadAccess = 'yes';
 let pool: SessionPool<EditorSession>;
 
 const probe = async (): Promise<ServerProbe> => {
@@ -40,7 +42,7 @@ async function open(store: OfflineStore | null): Promise<EditorSession> {
     probeAuth: async () => 'ok',
     getToken: () => token,
     offline: store
-      ? { store, key: KEY, initial, lineage: { createdAt: CREATED }, probe, win: null, confirmDelayMs: 1, onRescue: (i) => rescued.push(i) }
+      ? { store, key: KEY, initial, lineage: { createdAt: CREATED }, probe, win: null, confirmDelayMs: 1, onRescue: (i) => rescued.push(i), canRead: async () => readable }
       : undefined,
   }));
   await s.whenSynced();
@@ -68,6 +70,7 @@ beforeEach(() => {
   networkDown = false;
   token = 'ana-1';
   rescued = [];
+  readable = 'yes';
 });
 afterEach(() => {
   pool.clear();
@@ -235,4 +238,225 @@ describe('signing out with unsent edits', () => {
       expect(fakeServer.text(ROOM)).toBe('base'); // nothing goes out after a sign-out
     });
   }
+});
+
+describe('session.ended under an open session', () => {
+  it('H1: the session never resumes with dead persistence; the next one stores what is typed offline', async () => {
+    const store = new OfflineStore(new IDBFactory());
+    const off = new OfflineCoordinator({ store });
+    const s = await open(store);
+    provider().serverClose(4401);
+    expect(s.stopped).toBe(true);
+    await off.wipeAccount(ACCOUNT, 'session_ended');
+    expect(s.persistence!.isKilled).toBe(true);
+    expect(s.editable).toBe(false);
+    expect(s.rejoin).toBe(true); // the view lets go and builds a new one
+    const dials = provider().urls.length;
+    off.allowAccount(ACCOUNT); // the same person signs in again
+    token = 'ana-2';
+    await wait(1300);
+    expect(s.stopped).toBe(true);
+    expect(provider().urls.length).toBe(dials);
+    expect(pool.peek('v1', 'n1')).toBeNull();
+    const next = await open(store);
+    expect(next).not.toBe(s);
+    goOffline();
+    next.ytext.insert(4, ' later');
+    expect(next.unsent).toBe(true);
+    pool.release(next);
+    await soon(() => expect(next.isDestroyed).toBe(true));
+    expect(await store.loadReplica(KEY, false)).toMatchObject({ text: 'base later', dirty: true });
+  });
+
+  it('text typed before the wipe is offered once', async () => {
+    const store = new OfflineStore(new IDBFactory());
+    const off = new OfflineCoordinator({ store });
+    const s = await open(store);
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    await off.wipeAccount(ACCOUNT, 'session_ended');
+    expect(off.rescues.map((r) => r.items.map((i) => i.text))).toEqual([['base typed']]);
+    pool.release(s);
+    expect(s.isDestroyed).toBe(true);
+    expect(rescued).toEqual([]);
+  });
+});
+
+describe('closing the tab', () => {
+  it('M1: asks while the last write failed, not while storage takes the text', async () => {
+    const store = new OfflineStore(new IDBFactory());
+    const s = await open(store);
+    await s.persistence!.flush();
+    goOffline();
+    s.ytext.insert(4, ' a');
+    expect(pool.losesOnClose).toBe(false); // `pagehide` stores it
+    await s.persistence!.flush();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const save = vi.spyOn(store, 'saveReplica').mockRejectedValue(new Error('QuotaExceededError'));
+    s.ytext.insert(6, 'b');
+    await s.persistence!.flush();
+    expect(s.canStore).toBe(false); // the status label reads the same flag
+    expect(pool.losesOnClose).toBe(true);
+    save.mockRestore();
+    await s.persistence!.flush();
+    expect(s.canStore).toBe(true);
+    expect(pool.losesOnClose).toBe(false);
+  });
+
+  it('asks without storage, and not when nothing was typed', async () => {
+    const s = await open(noStorage());
+    expect(pool.losesOnClose).toBe(false);
+    goOffline();
+    s.ytext.insert(4, ' a');
+    expect(pool.losesOnClose).toBe(true);
+  });
+});
+
+describe('M3: a 4403 may mean the note is hidden now (SPEC-ENTERPRISE T24)', () => {
+  const refuse = async (r: ReadAccess) => {
+    readable = r;
+    const s = await open(noStorage());
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    provider().serverClose(4403);
+    pool.release(s);
+    return s;
+  };
+  it('read access lost: the text is dropped, never offered', async () => {
+    const s = await refuse('no');
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(s.accessLost).toBe(true);
+    expect(rescued).toEqual([]);
+  });
+  it('read access lost: the stored replica goes too', async () => {
+    readable = 'no';
+    const store = new OfflineStore(new IDBFactory());
+    const s = await open(store);
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    await s.persistence!.flush();
+    provider().serverClose(4403);
+    await soon(() => expect(s.accessLost).toBe(true));
+    expect(await store.loadReplica(KEY, false)).toBeNull();
+  });
+  it('nobody could say: kept in memory, offered once the server says yes', async () => {
+    const s = await refuse('unknown');
+    await wait(1300);
+    expect(s.isDestroyed).toBe(false);
+    expect(rescued).toEqual([]);
+    readable = 'yes';
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(rescued.map((r) => r.text)).toEqual(['base typed']);
+  });
+  it('a 404 nobody could explain is not offered either', async () => {
+    const s = await open(noStorage());
+    let verdict: LossVerdict = { kind: 'keep' };
+    (s as unknown as { offline: { goneVerdict: () => Promise<LossVerdict> } }).offline.goneVerdict = async () => verdict;
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    provider().serverClose(4404);
+    pool.release(s);
+    await wait(1200);
+    expect(s.isDestroyed).toBe(false);
+    expect(rescued).toEqual([]);
+    verdict = { kind: 'drop' };
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(rescued).toEqual([]);
+  });
+});
+
+describe('M4: text waiting for download belongs to its account', () => {
+  const mine = scopeKey(ACCOUNT.server_url, 'u1');
+  const other = { ...ACCOUNT, user_id: 'u2' };
+  const item = (noteID: string, text: string): RescuedText => ({ vaultID: 'v1', noteID, text });
+  it('counts in the sign-out question and leaves with the account', async () => {
+    const off = new OfflineCoordinator({ store: noStorage() });
+    off.rescueUnsent(item('n1', 'ana'), mine);
+    off.rescueUnsent(item('n1', 'eva'), scopeKey(ACCOUNT.server_url, 'u2'));
+    expect((await off.pendingForAccount(ACCOUNT)).map((i) => i.text)).toEqual(['ana']);
+    await off.wipeAccount(ACCOUNT, 'signed_out');
+    expect(off.rescues.flatMap((r) => r.items.map((i) => i.text))).toEqual(['eva']);
+    expect((await off.pendingForAccount(other)).map((i) => i.text)).toEqual(['eva']);
+  });
+  it('a book the account may no longer read takes its offers with it', async () => {
+    const off = new OfflineCoordinator({ store: noStorage() });
+    off.rescueUnsent(item('n1', 'secret'), mine);
+    await off.wipeVault(ACCOUNT, 'v1', 'access_lost');
+    expect(off.rescues).toEqual([]);
+  });
+});
+
+describe('what the switcher says', () => {
+  it('L1: a storage read error keeps the live text and says the check failed', async () => {
+    const store = new OfflineStore(new IDBFactory());
+    const off = new OfflineCoordinator({ store });
+    const s = await open(store);
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(store, 'dirtyReplicas').mockRejectedValue(new Error('InvalidStateError'));
+    const r = await off.unsentOf(ACCOUNT);
+    expect(r.unchecked).toBe(true);
+    expect(r.items.map((i) => i.text)).toEqual(['base typed']);
+  });
+
+  it('L4: an open note this device cannot store counts as "a enviar"', async () => {
+    const off = new OfflineCoordinator({ store: noStorage() });
+    pool.onopen = (all) => (off.open = all);
+    const s = await open(noStorage());
+    expect(off.hasUnsent(ACCOUNT)).toBe(false);
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    expect(off.hasUnsent(ACCOUNT)).toBe(true);
+    expect(off.hasUnsent({ ...ACCOUNT, user_id: 'u2' })).toBe(false);
+    goOnline();
+    await soon(() => expect(off.hasUnsent(ACCOUNT)).toBe(false));
+  });
+});
+
+it('L6: a held session is asked to settle at growing intervals', () => {
+  vi.useFakeTimers();
+  try {
+    let asked = 0;
+    const s = { vaultID: 'v', noteID: 'n', isDestroyed: false, atRisk: true, destroy() {}, settle: async () => void asked++ };
+    const p = new SessionPool<typeof s>(0);
+    p.release(p.adopt(s));
+    vi.advanceTimersByTime(60_000);
+    expect(asked).toBeGreaterThanOrEqual(5);
+    expect(asked).toBeLessThanOrEqual(8);
+    p.clear();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('an epoch change without storage hands the text over instead of merging it', async () => {
+  let epoch = 'e1';
+  const s = pool.acquire('v1', 'n1', () => new EditorSession('v1', 'n1', token!, ANA, {
+    serverUrl: ACCOUNT.server_url,
+    providerFactory: fakeProviderFactory(),
+    offline: { store: noStorage(), key: KEY, initial: null, lineage: { epoch }, probe: async () => ({ ...(await probe()), lineage: { epoch } }), win: null, confirmDelayMs: 1, onRescue: (i) => rescued.push(i) },
+  }));
+  await s.whenSynced();
+  goOffline();
+  s.ytext.insert(4, ' typed');
+  epoch = 'e2'; // deleted and created again
+  goOnline();
+  await soon(() => expect(s.lineageConflict).not.toBeNull());
+  expect(rescued.map((r) => r.text)).toEqual(['base typed']);
+  expect(fakeServer.text(ROOM)).toBe('base');
+});
+
+it('M2: tabs share a note directly only inside one account', () => {
+  class Silent extends EventTarget { readyState = 0; close() {} send() {} }
+  const make = (scope: string) => {
+    const doc = new Y.Doc();
+    const p = defaultProviderFactory('ws://x', 'n1/sync', doc, { params: {}, scope, WebSocketImpl: Silent as unknown as typeof WebSocket });
+    return { text: doc.getText('content'), destroy: () => p.destroy() };
+  };
+  const [a, a2, e] = [make('s|u1'), make('s|u1'), make('s|u2')];
+  a.text.insert(0, 'ana');
+  expect(a2.text.toString()).toBe('ana'); // the same account, two tabs
+  expect(e.text.toString()).toBe('');
+  for (const x of [a, a2, e]) x.destroy();
 });

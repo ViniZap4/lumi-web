@@ -7,7 +7,7 @@ import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { sync } from '../../lib/sync.svelte.ts';
-import { acquireEditorSession, editorPool } from '../../lib/editor-boot.ts';
+import { acquireEditorSession, bindingOf, editorPool, sessionOver } from '../../lib/editor-boot.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { withViewTransition } from '../../lib/motion.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -73,12 +73,14 @@ export class EditingController {
     // is gone, so it joins empty and adopts the server's history. Also
     // a read-only view whose note the server rebuilt (1012
     // mirror_rebuild): rejoin with a NEW empty doc, never the old one.
+    // A session whose account is not the book's any more ("Trocar servidor"),
+    // or needs a sign-in, goes too; the pool holds what it has not sent.
     $effect(() => {
-      const c = this.session?.lineageConflict || this.session?.rejoin;
-      if (!c) return;
+      const s = this.session;
+      if (!s || !sessionOver(s)) return;
       untrack(() => {
         this.exit();
-        void this.enter();
+        if (bindingOf(s.vaultID)) void this.enter();
       });
     });
   }
@@ -156,7 +158,7 @@ export class EditingController {
     if (sess) {
       // Show the latest collaborative text in the preview right away;
       // the server mirrors it to disk ~500 ms later.
-      if (sess.editable && !sess.isDestroyed && !sess.lineageConflict) {
+      if (sess.editable && !sess.isDestroyed && !sessionOver(sess)) {
         notes.applyLocalBody(sess.noteID, sess.ytext.toString());
       }
       sync.setEditor(sess.vaultID, null);

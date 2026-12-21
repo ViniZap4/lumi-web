@@ -26,6 +26,7 @@ export default {
   outWipes: 'The books of this account leave the list and the offline copies are erased.',
   outOthers: 'The other accounts do not change.',
   outUnsent: { one: '{n} note has text that has not reached the server. It is downloaded before you sign out.', other: '{n} notes have text that has not reached the server. It is downloaded before you sign out.' },
+  outUnchecked: 'The copies kept on this device could not be read: there may be more text that has not reached the server.',
   out: 'Sign out',
   outDownload: 'Download and sign out',
 } satisfies Catalog<typeof messages>;

@@ -1,0 +1,223 @@
+// @vitest-environment jsdom
+//
+// LUMI-363, the app's own wiring (lib/editor-boot.ts) with two accounts: a
+// note never changes accounts under an open or held session, the outbox
+// reaches every book, and the close-tab question.
+
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
+
+vi.mock('./editor-session.svelte.ts', async (original) => {
+  const real = await original<typeof import('./editor-session.svelte.ts')>();
+  const { fakeProviderFactory } = await import('../test/fake-provider.ts');
+  class Faked extends real.EditorSession {
+    constructor(...[v, n, tk, u, o]: ConstructorParameters<typeof real.EditorSession>) {
+      super(v, n, tk, u, { ...o, providerFactory: fakeProviderFactory(), offline: o.offline && { ...o.offline, confirmDelayMs: 1 } });
+    }
+  }
+  return { ...real, EditorSession: Faked };
+});
+
+import { accounts } from './accounts.svelte.ts';
+import { books } from './books.svelte.ts';
+import type { Book } from './books-model.ts';
+import { acquireEditorSession, bindingOf, editHeadless, editorPool, flushPending, planSession, sessionOver } from './editor-boot.ts';
+import { offline } from './offline.svelte.ts';
+import { ApiError } from './types.ts';
+import { fakeServer, type FakeProvider } from '../test/fake-provider.ts';
+
+const A = 'https://a.example';
+const B = 'https://b.example';
+const ANA = `${A}#ana`;
+const EVA = `${B}#eva`;
+const meta = (server_url: string, username: string, user_id = 'u-' + username) => ({ server_url, username, user_id, display_name: username, added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false });
+const book = (id: string, server_url: string, account: string): Book => ({ id, name: id, kind: 'bound', server_url, account, vault_id: 'v-' + id, sort: 10, added_at: '2026-01-01T00:00:00Z', last_opened_at: null });
+
+let down = false;
+const tickets: string[] = [];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const soon = (fn: () => void) => vi.waitFor(fn, { timeout: 6000, interval: 25 });
+const last = (): FakeProvider => fakeServer.providers.at(-1)!;
+const cut = (p: FakeProvider): void => {
+  down = true;
+  p.disconnect();
+  p.serverClose(1006);
+};
+const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+
+/** The REST side of one account over the fake server. */
+function serve(key: string): void {
+  const c = accounts.client(key);
+  const up = () => {
+    if (down) throw new ApiError(0, { error: 'network_error' });
+  };
+  const clock = (n: string) => b64(Y.encodeStateVector(fakeServer.doc(`${n}/sync`)));
+  vi.spyOn(c, 'createNoteWsTicket').mockImplementation(async () => (up(), tickets.push(key), { ticket: 't-' + key, expires_at: '' }) as never);
+  vi.spyOn(c, 'getNoteStateVector').mockImplementation(async (_v, n) => (up(), { vector_clock: clock(n), state_vector: clock(n) }) as never);
+  vi.spyOn(c, 'getNoteSnapshot').mockImplementation(async (_v, n) => (up(), { vector_clock: clock(n), text: fakeServer.text(`${n}/sync`) }) as never);
+  vi.spyOn(c, 'getNote').mockImplementation(async (_v, n) => (up(), { id: n, created_at: 'c' }) as never);
+  vi.spyOn(c, 'me').mockImplementation(async () => (up(), {}) as never);
+}
+async function openNote(vault: string, note: string) {
+  const s = await acquireEditorSession(vault, note);
+  if (typeof s === 'string') throw new Error(s);
+  await s.whenSynced();
+  return s;
+}
+/** This device refuses writes, so unsent text lives in memory only. */
+const noWrites = () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  return vi.spyOn(offline.store, 'saveReplica').mockRejectedValue(new Error('QuotaExceededError'));
+};
+const closeTab = (): boolean => {
+  const e = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+};
+
+beforeEach(async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no network'); }));
+  for (const a of [...accounts.list]) await accounts.forget(a.key);
+  books.clear();
+  await accounts.add(meta(A, 'ana'), 'tok-ana');
+  await accounts.add(meta(B, 'eva'), 'tok-eva');
+  books.list = [book('casa', A, 'ana'), book('lab', B, 'eva')];
+  serve(ANA);
+  serve(EVA);
+  down = false;
+  tickets.length = 0;
+  fakeServer.reset();
+  await offline.store.wipeAll();
+  offline.dirty = {};
+});
+afterEach(() => {
+  editorPool.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('M2: two accounts on one note', () => {
+  it('"Trocar servidor": the open session is over, the held one is not found, each sends as itself', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    noWrites();
+    const ana = await openNote('v-casa', 'n1');
+    const wire = last();
+    expect(sessionOver(ana)).toBe(false);
+    cut(wire);
+    ana.ytext.insert(4, ' ana');
+    books.switchServer('casa', { server_url: B, account: 'eva', federation_role: null });
+    expect(sessionOver(ana)).toBe(true);
+    expect(editorPool.peek('v-casa', 'n1')).toBeNull();
+    editorPool.release(ana);
+    down = false;
+    tickets.length = 0;
+    const eva = await openNote('v-casa', 'n1');
+    expect(eva).not.toBe(ana);
+    expect([ana.username, eva.username]).toEqual(['ana', 'eva']);
+    expect(eva.ytext.toString()).toBe('base'); // ana's text is not eva's to see
+    expect(tickets).toEqual([EVA]);
+    wire.connect();
+    await soon(() => expect(fakeServer.text('n1/sync')).toBe('base ana'));
+    expect(tickets).toEqual([EVA, ANA]);
+  });
+
+  it('a sign-in that ended lets the session go; the same account binds again', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    const s = await openNote('v-casa', 'n1');
+    accounts.markNeedsLogin(ANA);
+    expect(bindingOf('v-casa')).toBeNull();
+    expect(sessionOver(s)).toBe(true);
+    await accounts.add(meta(A, 'ana'), 'tok-ana-2');
+    expect(sessionOver(s)).toBe(false);
+    editorPool.release(s);
+  });
+});
+
+describe('M5: somebody else signs in under the same name', () => {
+  it('tickets and probes of the old session stop, and the new account is left alone', async () => {
+    const p = await planSession('v-casa', 'n1');
+    if (typeof p === 'string') throw new Error(p);
+    await accounts.forget(ANA);
+    await accounts.add(meta(A, 'ana', 'u-other'), 'tok-other');
+    await expect(p.options.fetchTicket!()).rejects.toMatchObject({ status: 401 });
+    await expect(p.options.offline!.probe(true)).rejects.toMatchObject({ status: 401 });
+    expect(await p.options.offline!.canRead!()).toBe('unknown');
+    expect(await p.options.probeAuth!()).toBe('unauthorized');
+    expect(tickets).toEqual([]);
+    p.options.onAuthFailure!();
+    expect(accounts.get(ANA)!.status).toBe('ok');
+  });
+});
+
+it('L2: an ended access is applied to the session\'s own account, not to the current binding', async () => {
+  const p = await planSession('v-casa', 'n1');
+  if (typeof p === 'string') throw new Error(p);
+  books.switchServer('casa', { server_url: B, account: 'eva', federation_role: null });
+  const del = vi.spyOn(offline.store, 'deleteReplica');
+  await p.options.offline!.onAccessLost!();
+  expect(del).toHaveBeenCalledWith(expect.objectContaining({ origin: A, userID: 'u-ana' }));
+  const mine = vi.spyOn(accounts.client(ANA), 'getChanges').mockResolvedValue({ deleted: [{ id: 'n1', seq: 3, reason: 'deleted' }], notes: [], more: false, head: 3 } as never);
+  const theirs = vi.spyOn(accounts.client(EVA), 'getChanges');
+  expect(await p.options.offline!.goneVerdict!()).toEqual({ kind: 'copy' });
+  expect(mine).toHaveBeenCalled();
+  expect(theirs).not.toHaveBeenCalled();
+});
+
+describe('closing the tab', () => {
+  it('asks only while text is nowhere but here', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    const s = await openNote('v-casa', 'n1');
+    await s.persistence!.flush();
+    expect(closeTab()).toBe(false);
+    cut(last());
+    s.ytext.insert(4, ' a');
+    expect(closeTab()).toBe(false); // storage works: `pagehide` keeps it
+    const save = noWrites();
+    s.ytext.insert(6, 'b');
+    await s.persistence!.flush();
+    expect(closeTab()).toBe(true);
+    save.mockRestore();
+    await s.persistence!.flush();
+    expect(closeTab()).toBe(false);
+    editorPool.release(s);
+  });
+});
+
+it('L3: the outbox sends a book asked for while another one is being sent', async () => {
+  for (const [v, n] of [['v-casa', 'n1'], ['v-lab', 'n2']]) {
+    down = false;
+    fakeServer.seed(`${n}/sync`, 'base');
+    const s = await openNote(v, n);
+    cut(last());
+    s.ytext.insert(4, ' ' + n);
+    editorPool.release(s);
+    await soon(() => expect(s.isDestroyed).toBe(true));
+  }
+  await offline.refreshAllDirty();
+  down = false;
+  await Promise.all([flushPending('v-casa'), flushPending('v-lab')]);
+  expect(fakeServer.text('n1/sync')).toBe('base n1');
+  expect(fakeServer.text('n2/sync')).toBe('base n2');
+  expect(tickets.slice(-2)).toEqual([ANA, EVA]); // each as its own account
+});
+
+it('a held headless edit survives, and the pane that takes it over shows the person (L5)', async () => {
+  fakeServer.seed('n1/sync', 'base');
+  noWrites();
+  const edit = editHeadless('v-casa', 'n1', (text) => ({ from: text.length, to: text.length, insert: ' x' }));
+  await soon(() => expect(fakeServer.providers.length).toBe(1));
+  await soon(() => expect(last().synced).toBe(true));
+  cut(last());
+  expect(await edit).toEqual({ text: 'base x' });
+  await wait(50);
+  const held = editorPool.peek('v-casa', 'n1');
+  expect(held?.atRisk).toBe(true);
+  expect(held!.provider.awareness.getLocalState()).toBeNull();
+  const s = await acquireEditorSession('v-casa', 'n1');
+  expect(s).toBe(held);
+  expect(held!.provider.awareness.getLocalState()).toMatchObject({ user: { name: 'ana' } });
+  down = false;
+  last().connect();
+  await soon(() => expect(fakeServer.text('n1/sync')).toBe('base x'));
+});

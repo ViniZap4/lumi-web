@@ -140,6 +140,9 @@ export interface ProviderFactoryOpts {
   resolveParams?: () => Promise<Record<string, string>>;
   /** Underlying WebSocket implementation (tests). */
   WebSocketImpl?: typeof WebSocket;
+  /** `origin|user`: tabs share a note's text directly (BroadcastChannel)
+   *  only inside one account. */
+  scope?: string | null;
 }
 
 export type ProviderFactory = (
@@ -162,6 +165,10 @@ export interface ServerProbe {
   text?: string | null;
 }
 
+export type ReadAccess = 'yes' | 'no' | 'gone' | 'unknown';
+/** How long a `yes` counts. */
+const READ_OK_MS = 10_000;
+
 export interface OfflineOptions {
   store: OfflineStore;
   key: ReplicaKey;
@@ -180,6 +187,10 @@ export interface OfflineOptions {
   goneVerdict?: () => Promise<LossVerdict>;
   /** Unsent text that can neither be sent nor stored: offered for download. */
   onRescue?: (item: RescuedText) => void;
+  /** After a 4403: may this account still READ the note? The text is only
+   *  offered after a `yes`; `no` drops it (SPEC-ENTERPRISE T24), `gone` asks
+   *  `goneVerdict`, `unknown` (or no answer) keeps it in memory. */
+  canRead?: () => Promise<ReadAccess>;
   /** Close 4410: the coordinator drops this note's conflict copies too. */
   onAccessLost?: () => Promise<void> | void;
   title?: () => string | null;
@@ -195,6 +206,8 @@ export interface EditorSessionOptions {
    *  lives on (SPEC-LIVROS: editor uses the book's account). Required:
    *  there is no global server any more. */
   serverUrl: string;
+  /** `origin|user` of that account; the session keeps it for life. */
+  scope?: string;
   providerFactory?: ProviderFactory;
   /** Called after repeated failed connection attempts to tell an
    *  HTTP-level 401 upgrade rejection (browser sees close 1006) apart
@@ -226,13 +239,19 @@ export interface EditorSessionOptions {
 export const defaultProviderFactory: ProviderFactory = (serverUrl, room, doc, opts) => {
   const Impl = opts.WebSocketImpl ?? globalThis.WebSocket;
   const WebSocketPolyfill = opts.resolveParams ? createTicketSocketClass(opts.resolveParams, Impl) : Impl;
-  return new WebsocketProvider(serverUrl, room, doc, {
+  const p = new WebsocketProvider(serverUrl, room, doc, {
+    connect: false, // the channel is scoped first
     params: opts.params,
     WebSocketPolyfill,
     // Not a y-websocket option (ignored by it); lets a test double that
     // replaces the provider class see the per-attempt resolver.
     ...({ resolveParams: opts.resolveParams } as object),
-  }) as unknown as ProviderLike;
+  });
+  // Two accounts on one note never hand each other text: it would go out
+  // as the wrong one, and one of them may not be allowed to read it.
+  if (opts.scope) p.bcChannel += '#' + opts.scope;
+  p.connect?.();
+  return p as unknown as ProviderLike;
 };
 
 async function defaultProbeAuth(): Promise<AuthProbeResult> {
@@ -292,6 +311,15 @@ export class EditorSession {
   /** Close 4410 access_lost (SPEC-ENTERPRISE §8.8): the note became
    *  hidden to this user. The view hides the body and shows lastError. */
   accessLost = $state(false);
+  /** This device takes the text (see ReplicaPersistence.canStore). */
+  canStore = $state(false);
+  /** The account's data was wiped from this device under the session: it
+   *  never sends or resumes again, and the view builds a new one (`rejoin`). */
+  private wiped = false;
+  /** The note is gone, and nobody could say how: asked again by `settle`. */
+  private goneUnknown = false;
+  private readAt = 0;
+  private readCheck = false;
   private goneHandled = false;
   /** Stopped because the sign-in ended: resumes when the SAME account signs
    *  in again (its token changes). */
@@ -309,7 +337,7 @@ export class EditorSession {
   /** The editor may be mounted: first SyncStep2 seen, or a replica
    *  restored (a valid local replica, never a seed). */
   get editable(): boolean {
-    return !this.accessLost && (this.synced || this.restored);
+    return !this.accessLost && !this.wiped && (this.synced || this.restored);
   }
 
   // ---- nothing typed is lost (lib/session-pool.ts) ----
@@ -329,21 +357,45 @@ export class EditorSession {
   }
 
   /** `origin|user` the edits belong to; it never changes. */
-  get scope(): string | null {
-    return this.offline ? scopeKey(this.offline.key.origin, this.offline.key.userID) : null;
-  }
+  readonly scope: string | null;
+  /** The account's username, for labels (the book may be bound to another
+   *  account by now). */
+  readonly username: string;
 
   async settle(): Promise<void> {
+    if (this.goneUnknown) {
+      this.goneUnknown = false;
+      this.goneHandled = false;
+      await this.handleNoteGone();
+      return;
+    }
     await this.persistence?.flush();
     await this.confirmNow();
   }
 
-  /** The server refused these edits for good: hand the text over. An ended
-   *  sign-in is not that: the edits wait for the account to come back. */
+  /** The server refused these edits for good: hand the text over, once it
+   *  says the account may still read the note. An ended sign-in is not that:
+   *  the edits wait for the account to come back. */
   rescue(): boolean {
     if (!this.stopped || this.authTimer || this.goneHandled || !this.offline?.onRescue) return false;
+    if (Date.now() - this.readAt > READ_OK_MS) {
+      void this.checkRead();
+      return false;
+    }
     this.handOver();
     return true;
+  }
+
+  /** A 4403 may mean the note is hidden from this account now. */
+  private async checkRead(): Promise<void> {
+    const ask = this.offline?.canRead;
+    if (!ask || this.readCheck || this.goneHandled) return;
+    this.readCheck = true;
+    const r = await ask().catch(() => 'unknown' as const);
+    this.readCheck = false;
+    if (r === 'yes') this.readAt = Date.now();
+    else if (r === 'no') await this.handleAccessLost();
+    else if (r === 'gone' && !this.destroyed) await this.handleNoteGone();
   }
 
   private handOver(): void {
@@ -377,7 +429,7 @@ export class EditorSession {
    *  handshake has succeeded since. */
   private authRetryUsed = false;
   private readonly opts: Required<
-    Omit<EditorSessionOptions, 'onAuthFailure' | 'serverUrl' | 'fetchTicket' | 'getToken' | 'WebSocketImpl' | 'offline' | 'headless' | 'readOnly'>
+    Omit<EditorSessionOptions, 'onAuthFailure' | 'serverUrl' | 'fetchTicket' | 'getToken' | 'WebSocketImpl' | 'offline' | 'headless' | 'readOnly' | 'scope'>
   > &
     Pick<EditorSessionOptions, 'onAuthFailure'>;
 
@@ -472,6 +524,7 @@ export class EditorSession {
     if (code != null && code in FATAL_CLOSE_CODES) {
       if (code === AUTH_CLOSE_CODE) this.stopAuth();
       else this.stop(FATAL_CLOSE_CODES[code]);
+      if (code === 4403) void this.checkRead();
       return;
     }
     if (this.openedThisAttempt) {
@@ -508,6 +561,16 @@ export class EditorSession {
     this.peers = collectPeers(this.provider.awareness);
   };
 
+  private onWiped(): void {
+    if (this.destroyed || this.wiped) return;
+    this.wiped = true;
+    this.clearAuthTimer();
+    this.unsent = false;
+    this.stop(this.lastError ?? '');
+    this.updatePending();
+    this.rejoin = true;
+  }
+
   constructor(
     vaultID: string,
     noteID: string,
@@ -517,6 +580,9 @@ export class EditorSession {
   ) {
     this.vaultID = vaultID;
     this.noteID = noteID;
+    this.user = user;
+    this.username = user.username;
+    this.scope = options.scope ?? (options.offline ? scopeOf(options.offline.key) : null);
     this.opts = {
       providerFactory: options.providerFactory ?? defaultProviderFactory,
       probeAuth: options.probeAuth ?? defaultProbeAuth,
@@ -549,10 +615,13 @@ export class EditorSession {
             this.unsent = u;
             this.updatePending();
           },
+          onStored: () => (this.canStore = !!this.persistence?.canStore),
+          onWiped: () => this.onWiped(),
           title: this.offline.title,
           win: this.offline.win,
         })
       : null;
+    this.canStore = !!this.persistence?.canStore;
     if (this.persistence?.restored) {
       this.restored = true;
       this.unsent = this.persistence.unsent;
@@ -568,8 +637,8 @@ export class EditorSession {
     // before every dial → per-attempt resolver.
     this.getToken = getToken;
     this.provider = this.opts.providerFactory(serverUrl, room, this.ydoc, this.wsAuth || this.offline
-      ? { params: {}, resolveParams: () => this.resolveParams(), WebSocketImpl: options.WebSocketImpl }
-      : { params: { token }, WebSocketImpl: options.WebSocketImpl });
+      ? { params: {}, resolveParams: () => this.resolveParams(), WebSocketImpl: options.WebSocketImpl, scope: this.scope }
+      : { params: { token }, WebSocketImpl: options.WebSocketImpl, scope: this.scope });
 
     if (this.readOnly) {
       // Never send: no doc updates (detach y-websocket's update
@@ -580,11 +649,7 @@ export class EditorSession {
     } else if (options.headless) {
       this.provider.awareness.setLocalState(null);
     } else {
-      this.provider.awareness.setLocalStateField('user', {
-        name: user.display_name || user.username,
-        color: pickColor(user.username),
-        colorLight: pickColor(user.username) + '33',
-      });
+      this.appear();
     }
     this.provider.on('status', this.onStatus);
     this.provider.on('sync', this.onSync);
@@ -598,6 +663,16 @@ export class EditorSession {
   }
 
   private readonly getToken: () => string | null;
+  private readonly user: SessionUser;
+
+  /** Show the person to the others. A headless session (a task toggled from
+   *  the reader) starts without it; the pane that takes it over calls this. */
+  appear(): void {
+    const a = this.provider.awareness;
+    if (this.readOnly || this.destroyed || a.getLocalState()?.user) return;
+    const { username, display_name } = this.user;
+    a.setLocalState({ ...a.getLocalState(), user: { name: display_name || username, color: pickColor(username), colorLight: pickColor(username) + '33' } });
+  }
 
   /** Resolves after the initial sync (immediately if already synced).
    *  Never resolves for a session destroyed before syncing. */
@@ -681,6 +756,7 @@ export class EditorSession {
       if (!this.destroyed && !this.stopped && e instanceof WsAuthError && e.closeCode in FATAL_CLOSE_CODES) {
         if (e.closeCode === AUTH_CLOSE_CODE) this.stopAuth();
         else this.stop(FATAL_CLOSE_CODES[e.closeCode]);
+        if (e.closeCode === 4403) void this.checkRead();
       }
       throw e;
     }
@@ -774,7 +850,14 @@ export class EditorSession {
     }
     if (unsent && (verdict.kind === 'keep' || verdict.kind === 'move')) {
       await p.flush();
-      if (!p.stored) this.handOver();
+      if (!p.stored) {
+        if (verdict.kind === 'move') this.handOver();
+        else {
+          // Maybe hidden from this account: not offered, not dropped.
+          this.goneUnknown = true;
+          return;
+        }
+      }
     }
     if (verdict.kind === 'keep') {
       // Stop persisting from this session; the stored row stays as is.
@@ -903,7 +986,7 @@ export class EditorSession {
     this.stop(FATAL_CLOSE_CODES[AUTH_CLOSE_CODE]);
     this.authTimer ??= setInterval(() => {
       const t = this.getToken();
-      if (!t || t === dead) return;
+      if (!t || t === dead || this.persistence?.isKilled) return;
       this.clearAuthTimer();
       this.stopped = false;
       this.lastError = null;

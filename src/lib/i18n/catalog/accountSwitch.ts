@@ -27,6 +27,7 @@ export const messages = {
   outWipes: 'Os livros desta conta saem da lista e as cópias offline são apagadas.',
   outOthers: 'As outras contas não mudam.',
   outUnsent: { one: '{n} nota tem texto que não chegou ao servidor. Ele é baixado antes de sair.', other: '{n} notas têm texto que não chegou ao servidor. Ele é baixado antes de sair.' },
+  outUnchecked: 'Não deu para ler as cópias guardadas neste aparelho: pode haver mais texto que não chegou ao servidor.',
   out: 'Sair',
   outDownload: 'Baixar e sair',
 };

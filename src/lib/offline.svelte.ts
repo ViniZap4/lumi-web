@@ -29,7 +29,7 @@ import { accounts as defaultAccounts, type AccountRegistry } from './accounts.sv
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
-import type { ChangesFetcher, LossVerdict, Tombstone } from './note-loss.ts';
+import type { ChangesFetcher, LossAccount, LossVerdict, Tombstone } from './note-loss.ts';
 /** Tombstone verdicts and the /changes lookup (SPEC-ENTERPRISE §8.8): a lazy chunk. */
 const noteLoss = () => import('./note-loss.ts');
 import t from './i18n/catalog/sync.ts';
@@ -53,6 +53,8 @@ export interface OfflineDeps {
 
 export interface Rescue {
   id: number;
+  /** The account the text belongs to: it leaves this device with it. */
+  scope: string;
   reason: 'session_ended' | 'revoked' | 'signed_out' | 'refused';
   items: RescuedText[];
 }
@@ -68,6 +70,9 @@ export class OfflineCoordinator {
   /** Scopes of closed sessions held because this device could not store
    *  their text (lib/session-pool.ts). */
   held = $state<string[]>([]);
+  /** Open sessions (lib/editor-boot.ts): one that cannot store here counts
+   *  as "a enviar" while its edits wait, like a stored replica does. */
+  open = $state.raw<ReadonlyArray<{ scope: string | null; pending: boolean; canStore: boolean }>>([]);
   browserOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
   readonly store: OfflineStore;
@@ -127,7 +132,7 @@ export class OfflineCoordinator {
   hasUnsent(a: AccountLike): boolean {
     if (!a.user_id) return false;
     const scope = this.scopeOfAccount(a);
-    return this.held.includes(scope) || Object.keys(this.dirty).some((k) => k.startsWith(scope + '|'));
+    return this.held.includes(scope) || this.open.some((s) => s.scope === scope && s.pending && !s.canStore) || Object.keys(this.dirty).some((k) => k.startsWith(scope + '|'));
   }
 
   async refreshDirty(scope: string, vaultID: string): Promise<void> {
@@ -158,8 +163,7 @@ export class OfflineCoordinator {
       k,
       setTimeout(() => {
         this.refreshTimers.delete(k);
-        if (vaultID) void this.refreshDirty(scope, vaultID);
-        else void this.refreshAllDirty();
+        (vaultID ? this.refreshDirty(scope, vaultID) : this.refreshAllDirty()).catch((e) => console.warn('offline: pending list not read', e));
         if (this.watched && this.watched.scope === scope && (vaultID == null || this.watched.vaultID === vaultID)) {
           void this.reloadConflicts();
         }
@@ -217,7 +221,7 @@ export class OfflineCoordinator {
   // replica without a copy (never offered for export); `rekeyed` moves it
   // to the note's new id.
 
-  /** Latest tombstone seen per `${vaultID}|${noteID}` (from catch-ups),
+  /** Latest tombstone seen per `${scope}|${vaultID}|${noteID}` (from catch-ups),
    *  so an editor that meets a 404 need not read /changes again. */
   readonly tombstones = new Map<string, Tombstone>();
 
@@ -236,32 +240,52 @@ export class OfflineCoordinator {
     await (await noteLoss()).onFoldersChanged(this, vaultID);
   }
 
-  /** Close 4410 `access_lost`: replica and conflict copies go, no export. */
-  async onAccessLost(vaultID: string, noteID: string): Promise<void> {
-    await (await noteLoss()).onAccessLost(this, vaultID, noteID);
+  /** Close 4410 `access_lost`: replica and conflict copies go, no export.
+   *  `key`: the session's own account, whatever the book is bound to now. */
+  async onAccessLost(vaultID: string, noteID: string, key?: ReplicaKey): Promise<void> {
+    await (await noteLoss()).onAccessLost(this, vaultID, noteID, key);
   }
 
   /** What an editor that met a 404 / 4404 does with its unsent text. */
-  async goneVerdict(vaultID: string, noteID: string): Promise<LossVerdict> {
-    return (await (await noteLoss()).lossVerdicts(this, vaultID, [noteID])).get(noteID) ?? { kind: 'keep' };
+  async goneVerdict(vaultID: string, noteID: string, own?: LossAccount): Promise<LossVerdict> {
+    return (await (await noteLoss()).lossVerdicts(this, vaultID, [noteID], own)).get(noteID) ?? { kind: 'keep' };
   }
 
   // ---- wipes (LGPD) ------------------------------------------------------------------------
 
   /** Unsent text of an account (sign-out warning / export). */
   async pendingForAccount(a: AccountLike): Promise<RescuedText[]> {
+    return (await this.unsentOf(a)).items;
+  }
+
+  /** The same, plus whether this device's storage could not be read: what
+   *  the live sessions hold is there either way. */
+  async unsentOf(a: AccountLike): Promise<{ items: RescuedText[]; unchecked: boolean }> {
     const scope = this.scopeOfAccount(a);
     // Live sessions first: their text is newer than the stored row, and
     // without storage it is the only copy.
-    const out: RescuedText[] = this.store.attachedUnsent(scope);
-    for (const r of await this.store.dirtyReplicas(scope)) {
-      if (!out.some((x) => x.vaultID === r.vaultID && x.noteID === r.noteID)) out.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
-    }
-    for (const c of await this.store.listConflicts(scope)) {
-      out.push({ vaultID: c.vaultID, noteID: c.noteID, title: c.title, text: c.text });
-    }
-    out.push(...(await convLocal()).convDrafts(scope));
-    return out;
+    const items: RescuedText[] = this.store.attachedUnsent(scope);
+    // Waiting in the download banner: a sign-out takes it away too.
+    items.push(...this.rescues.filter((r) => r.scope === scope).flatMap((r) => r.items));
+    let unchecked = false;
+    const read = async (fn: () => Promise<void>): Promise<void> => {
+      try {
+        await fn();
+      } catch (e) {
+        unchecked = true;
+        console.warn('offline: unsent text could not be read', e);
+      }
+    };
+    await read(async () => {
+      for (const r of await this.store.dirtyReplicas(scope)) {
+        if (!items.some((x) => x.vaultID === r.vaultID && x.noteID === r.noteID)) items.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
+      }
+    });
+    await read(async () => {
+      for (const c of await this.store.listConflicts(scope)) items.push({ vaultID: c.vaultID, noteID: c.noteID, title: c.title, text: c.text });
+    });
+    await read(async () => void items.push(...(await convLocal()).convDrafts(scope)));
+    return { items, unchecked };
   }
 
   /** Wipe every replica, cache and conflict copy of an account. For a
@@ -274,7 +298,8 @@ export class OfflineCoordinator {
     await (await readingPositions()).wipeScope(this.scopeOfAccount(a)); // reading positions go with the replicas (SPEC-LEITURA §5)
     await (await issueIndexStore()).wipeScope(this.scopeOfAccount(a));
     conv.wipeConvScope(this.scopeOfAccount(a)); // comment drafts, read markers and Pendente (SPEC-QUADRO-VIVO §10.5)
-    if (items.length && reason !== 'signed_out') this.pushRescue(reason, items);
+    if (reason === 'signed_out') this.dropRescues(this.scopeOfAccount(a));
+    else if (items.length) this.pushRescue(reason, items, this.scopeOfAccount(a));
     return items;
   }
 
@@ -288,8 +313,11 @@ export class OfflineCoordinator {
     await (await readingPositions()).wipeVault(this.scopeOfAccount(a), vaultID);
     await (await issueIndexStore()).wipeVault(this.scopeOfAccount(a), vaultID);
     conv.wipeConvVault(this.scopeOfAccount(a), vaultID);
-    if (reason !== 'deleted') return [];
-    if (items.length) this.pushRescue('revoked', items);
+    if (reason !== 'deleted') {
+      this.dropRescues(this.scopeOfAccount(a), vaultID);
+      return [];
+    }
+    if (items.length) this.pushRescue('revoked', items, this.scopeOfAccount(a));
     return items;
   }
 
@@ -313,12 +341,19 @@ export class OfflineCoordinator {
   }
 
   /** Text the server refused for good and this device could not store. */
-  rescueUnsent(item: RescuedText): void {
-    this.pushRescue('refused', [item]);
+  rescueUnsent(item: RescuedText, scope: string): void {
+    this.pushRescue('refused', [item], scope);
   }
 
-  private pushRescue(reason: Rescue['reason'], items: RescuedText[]): void {
-    this.rescues = [...this.rescues, { id: ++this.rescueSeq, reason, items }];
+  private pushRescue(reason: Rescue['reason'], items: RescuedText[], scope: string): void {
+    this.rescues = [...this.rescues, { id: ++this.rescueSeq, scope, reason, items }];
+  }
+
+  /** Signed out, or no longer allowed to read (T24): the offer goes. */
+  dropRescues(scope: string, vaultID?: string, noteID?: string): void {
+    const goes = (r: Rescue, i: RescuedText) => r.scope === scope && (vaultID == null || i.vaultID === vaultID) && (noteID == null || i.noteID === noteID);
+    if (!this.rescues.some((r) => r.items.some((i) => goes(r, i)))) return;
+    this.rescues = this.rescues.map((r) => ({ ...r, items: r.items.filter((i) => !goes(r, i)) })).filter((r) => r.items.length);
   }
 
   dismissRescue(id: number): void {

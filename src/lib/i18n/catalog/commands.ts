@@ -163,6 +163,8 @@ export const messages = {
   "table.format": "formatar tabela",
   "link.copy.heading": "copiar link do título",
   "link.copy.block": "copiar link do bloco",
+  "accounts.signout": "sair da conta",
+  "accounts.switch": "trocar de conta",
   "agenda.open": "agenda",
   "calendar.open": "calendário",
   "daily.today": "nota de hoje",

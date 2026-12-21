@@ -1,0 +1,31 @@
+import type { Catalog } from '../core.svelte.ts';
+import type { messages } from './accountSwitch.ts';
+
+export default {
+  legend: 'switch account',
+  chip: 'Account: {account}. Switch account (Space u)',
+  chipExpired: 'Session expired',
+  unsent: 'edits to send',
+  current: 'current',
+  expired: 'session expired',
+  noBook: 'no book yet',
+  bookless: '{account} has no book on this device yet.',
+  title: 'Switch account',
+  filter: 'type to find',
+  onServer: { one: '{n} account on this server', other: '{n} accounts on this server' },
+  add: 'Add account',
+  manage: 'Manage accounts',
+  none: 'No account with that name',
+  move: 'move',
+  go: 'switch',
+  signOut: 'sign out',
+  back: 'back',
+  now: 'Now in {account}.',
+  nowQueued: 'Now in {account}. The edits of {from} stay queued.',
+  askOut: 'Sign out of {account} in this browser?',
+  outWipes: 'The books of this account leave the list and the offline copies are erased.',
+  outOthers: 'The other accounts do not change.',
+  outUnsent: { one: '{n} note has text that has not reached the server. It is downloaded before you sign out.', other: '{n} notes have text that has not reached the server. It is downloaded before you sign out.' },
+  out: 'Sign out',
+  outDownload: 'Download and sign out',
+} satisfies Catalog<typeof messages>;

@@ -81,6 +81,7 @@ const TABLE: Binding[] = [
   b('g b', 'books.open'),
   b('g s', 'sync.details'),
   b('<Space> z', 'zen.toggle'),
+  b('<Space> u', 'accounts.switch'),
   b('f', 'hints.start'),
   b('F', 'hints.start'),
   b('<C-w> v', 'pane.split', { dir: 'vertical' }),

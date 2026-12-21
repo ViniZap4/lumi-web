@@ -15,8 +15,9 @@ export interface PaletteCommand {
 
 /** The command a fresh palette query names as a leader sequence
  *  (`Space n k` = Space opens the palette, `nk` runs "Novo quadro"). */
-export function leaderCommand(commands: readonly PaletteCommand[], query: string): PaletteCommand | null {
-  // One character only for punctuation (`Space [`): a letter is a search.
-  if (query.length < 2 && !(query.length === 1 && /[^\p{L}\p{N}\s]/u.test(query))) return null;
+export function leaderCommand(commands: readonly PaletteCommand[], query: string, fresh = false): PaletteCommand | null {
+  // One character only for punctuation (`Space [`): a letter is a search,
+  // unless it is the first key after the Space leader (`fresh`: `Space u`).
+  if (query.length < 2 && !(fresh && query) && !(query.length === 1 && /[^\p{L}\p{N}\s]/u.test(query))) return null;
   return commands.find((c) => c.leader === query) ?? null;
 }

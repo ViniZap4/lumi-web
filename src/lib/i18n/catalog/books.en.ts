@@ -19,6 +19,11 @@ export default {
     menu: 'Access: {level}',
     menuRole: 'Access: {level} ({role})',
   },
+  account: {
+    unsentAs: 'edits to send as {account}',
+    cmd: 'Switch account…',
+    cmdTo: 'Switch to {account}',
+  },
   list: {
     people: 'People',
     mirror: 'mirror',

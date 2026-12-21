@@ -17,6 +17,14 @@
   const HomeView = lazyComponent(() => import('./views/HomeView.svelte'));
   const SettingsView = lazyComponent(() => import('./views/SettingsView.svelte'));
   const ThemePickerModal = lazyComponent(() => import('./components/ThemePickerModal.svelte'));
+  // The account switcher (LUMI-363): `Space u` or the account chip.
+  const AccountSwitcher = lazyComponent(() => import('./components/AccountSwitcher.svelte'));
+  /** A sign-in asked by the switcher finishes the switch. */
+  function accountModalDone(): void {
+    const key = uiState.afterSignIn;
+    uiState.closeAccountModal();
+    if (key) void import('./lib/account-switch.ts').then((m) => m.finishSwitch(key));
+  }
   // AI confirmations (SPEC-AI §6.3): loaded only once the AI layer wakes
   // (an ai.* feed event, or an account known to hold agent tokens).
   const AIConfirmDialog = lazyComponent(() => import('./components/ai/AIConfirmDialog.svelte'));
@@ -179,11 +187,15 @@
         embedded
         presetServer={uiState.accountModal.server}
         presetUsername={uiState.accountModal.username}
-        ondone={() => uiState.closeAccountModal()}
+        ondone={accountModalDone}
         oncancel={() => uiState.closeAccountModal()}
       />
     </div>
   </div>
+{/if}
+
+{#if uiState.accountSwitcher && route !== 'login' && AccountSwitcher.current}
+  <AccountSwitcher.current />
 {/if}
 
 {#if uiState.settings && route !== 'login' && SettingsView.current}

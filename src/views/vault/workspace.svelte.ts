@@ -390,14 +390,22 @@ export class Workspace {
       untrack(() => void offline.watchConflicts(vid));
     });
 
-    // Push replicas of this book that still hold unsent edits (closed
-    // notes edited offline) once the network is back.
+    // Push replicas that still hold unsent edits (closed notes edited
+    // offline) once the network is back: this book's first, then the other
+    // books', each as the account it is bound to (LUMI-363: edits left
+    // behind by an account switch go out without going back).
     $effect(() => {
       const vid = vaults.selectedID;
-      if (!vid || this.structuralOffline) return;
       const open = this.edit.session?.noteID ?? null;
-      if (offline.pendingNotes(vid, open).length === 0) return;
-      untrack(() => void flushPending(vid, open));
+      const due = books.list
+        .filter((b) => offline.pendingNotes(b.vault_id, b.vault_id === vid ? open : null).length > 0)
+        .filter((b) => !sync.isOffline(b) && accounts.get(books.accountKeyOf(b))?.status === 'ok')
+        .map((b) => b.vault_id)
+        .sort((a, b) => Number(b === vid) - Number(a === vid));
+      if (due.length === 0) return;
+      untrack(() => void (async () => {
+        for (const v of due) await flushPending(v, v === vid ? open : null);
+      })());
     });
 
     // Reset edit state whenever the focused note changes. ONLY
@@ -929,8 +937,9 @@ export class Workspace {
     // A project card morphs into the issue note's header (data-morph):
     // the title element exists at once (the issue view or the skeleton).
     const run = this.fill(o.from && (seed || o.from.dataset.morph) ? sharedTransition('note-title', o.from, update) : withViewTransition(update));
-    // A canvas / board that already took focus on mount keeps it.
-    void run.then(() => this.focusReader());
+    // A canvas / board that already took focus on mount keeps it, and so does
+    // a layer opened while the transition ran (`Space u` right after ⏎).
+    void run.then(() => { if (!this.cmd.modalOpen()) this.focusReader(); });
   }
 
   /** Follow an href found in the note at `fromPath`. */

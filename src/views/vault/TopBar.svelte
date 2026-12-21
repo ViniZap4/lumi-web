@@ -11,13 +11,13 @@
   import { setOrigin } from '../../lib/motion-actions.ts';
   import NoteIcon from '../../components/NoteIcon.svelte';
   import { lazyComponent as lazyNav } from './lazy.svelte.ts';
+  const AccountChip = lazyNav(() => import('../../components/AccountChip.svelte'));
   const NavButtons = lazyNav(() => import('../../components/NavButtons.svelte'));
   import SyncDot from '../../components/SyncDot.svelte';
   import ReadOnlySeal from '../../components/books/ReadOnlySeal.svelte';
   import SyncStatusPopover from '../../components/SyncStatusPopover.svelte';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { zen } from '../../lib/zen.svelte.ts';
-  import { serverLabel } from '../../lib/serverurl.ts';
   import { offlineHintText } from './explorer.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import { useWorkspace } from './context.ts';
@@ -55,7 +55,7 @@
 
 <header class="topbar">
   <div class="top-left">
-    <!-- The book chip (SPEC-PARTE2 §2): the open book, its account, the
+    <!-- The book chip (SPEC-PARTE2 §2): the open book, the
          read-only seal and the sync dot; a click (or gb) opens Início on
          the open book (LUMI-144). -->
     <button
@@ -69,9 +69,9 @@
       <span class="ui-wordmark alive"><span class="mark"></span></span>
       {#if ws.activeStatus}<SyncDot state={ws.activeStatus.state} pending={ws.activeStatus.pending} vaultID={vaults.selectedID ?? undefined} />{/if}
       <span class="book-name">{bookName}</span>
-      {#if books.active}<span class="book-acct">{books.active.account}@{serverLabel(books.active.server_url)}</span>{/if}
       <ReadOnlySeal vaultID={vaults.selectedID} />
     </button>
+    <AccountChip.current />
     {#if ws.pane === 'note' && notes.selected}
       <NavButtons.current />
       <nav class="breadcrumb" aria-label={t.topbar.noteLocation} data-testid="breadcrumb">
@@ -157,7 +157,6 @@
     transition: background var(--dur-tap) var(--ease), border-color var(--dur-fade) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
   .book-btn:hover { background: var(--tint-hover); border-color: var(--hairline-soft); }
-  .book-acct { min-width: 0; flex: 0 3 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: 400; color: var(--ink-3); }
   .book-btn:active { transform: scale(0.97); }
   .book-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .explorer-btn { gap: 6px; }
@@ -221,8 +220,20 @@
   .zen-exit { margin-left: var(--sp-1); }
 
   @media (max-width: 720px) {
-    .book-btn { max-width: 46vw; }
-    .book-btn .ui-wordmark, .book-acct { display: none; }
+    /* A phone with a note open: the book, the account and the shell's buttons
+       on one row, the note's own (history, title, its bar) on the next. */
+    .topbar:has(.breadcrumb) { flex-wrap: wrap; height: auto; min-height: var(--topbar-h); gap: 0; }
+    .topbar:has(.breadcrumb) .top-left, .topbar:has(.breadcrumb) .topbar-right { display: contents; }
+    .topbar:has(.breadcrumb)::after { content: ''; order: 1; flex: 0 0 100%; }
+    .topbar:has(.breadcrumb) .explorer-btn { margin-left: auto; }
+    /* Both names give way before a button falls to the next row. */
+    .topbar:has(.breadcrumb) .book-btn { max-width: 21vw; padding: 0 4px; }
+    .topbar:has(.breadcrumb) :global(.acct) { max-width: 24vw; padding: 0 2px; gap: 3px; }
+    .topbar:has(.breadcrumb) .breadcrumb { order: 3; }
+    .topbar:has(.breadcrumb) .tb-note { order: 4; margin: 0; padding: 0; border: 0; }
+    .topbar:has(.breadcrumb) :global(.nav-btns) { order: 2; }
+    .book-btn { max-width: 34vw; }
+    .book-btn .ui-wordmark { display: none; }
     .breadcrumb .crumb { display: none; }
     .breadcrumb .sep { display: none; }
     .palette-btn { min-width: 0; background: transparent; box-shadow: none; border-color: transparent; }

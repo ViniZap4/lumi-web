@@ -189,7 +189,7 @@ export class AppNav {
   }
 
   private blocked(): boolean {
-    return !!(uiState.accountModal || uiState.createBookOpen || uiState.helpOpen || uiState.themePickerOpen || this.hints);
+    return !!(uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || uiState.helpOpen || uiState.themePickerOpen || this.hints);
   }
 
   private onKey(e: KeyboardEvent): void {

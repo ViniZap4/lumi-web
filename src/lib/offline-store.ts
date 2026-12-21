@@ -139,6 +139,8 @@ export interface ReplicaWrite {
 export interface AttachedReplica {
   /** Stop persisting; return the current text if it holds unsent edits. */
   kill(): RescuedText | null;
+  /** The same text, without stopping anything. */
+  peek?(): RescuedText | null;
 }
 
 // ---- keys --------------------------------------------------------------------
@@ -381,6 +383,20 @@ export class OfflineStore {
       s?.delete(a);
       if (s && s.size === 0) this.attached.delete(id);
     };
+  }
+
+  /** Unsent text of the live writers of a scope: what was typed a moment
+   *  ago, or never stored (no IndexedDB), is not in `replicas`. */
+  attachedUnsent(scope: string): RescuedText[] {
+    const out: RescuedText[] = [];
+    for (const [id, set] of this.attached) {
+      if (!id.startsWith(scope + '|')) continue;
+      for (const a of set) {
+        const r = a.peek?.();
+        if (r) out.push(r);
+      }
+    }
+    return out;
   }
 
   private killAttached(match: (id: string) => boolean): RescuedText[] {

@@ -394,6 +394,7 @@
       <span class="ap-book" data-testid="pane-book-chip" title={fmt(td.pane.bookOther, { book: bookName })}>
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span class="ap-book-name">{bookName}</span>
+        {#if books.otherAccountOf(vaultID)}<span class="ap-book-acct" data-testid="pane-account">· {books.otherAccountOf(vaultID)}</span>{/if}
       </span>
     {/if}
     {#if framed}
@@ -508,7 +509,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    max-width: 14em;
+    max-width: 24em;
     padding: 1px 7px;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
@@ -519,6 +520,7 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
+  .ap-book-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
   .ap-book-name { overflow: hidden; text-overflow: ellipsis; }
   .zoom-badge { font-size: 10px; color: var(--accent-ink, var(--accent)); text-transform: uppercase; letter-spacing: 0.06em; }
   .ap-help {

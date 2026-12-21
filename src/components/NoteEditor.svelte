@@ -37,7 +37,7 @@
   import { suggestionsOn, suggestProviders, type EditorSettings } from '../lib/editor-settings.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import { applyVimConfig, appliedMappings, effectiveSettings, feedLeader, leaderKeyName, type EffectiveSettings } from '../lib/vim-config.ts';
-  import { openCmdline, openLeader, spaceChordStep } from '../lib/cmdline.ts';
+  import { openCmdline, openLeader, runShellCommand, spaceChordStep } from '../lib/cmdline.ts';
   import { CHORD_TIMEOUT_MS } from '../lib/shell-keymap.ts';
   let spaceArmed = false;
   let spaceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -350,7 +350,7 @@
             onvimstate?.({ mode: vimMode, pending: null });
             return true;
           }
-          if (eff.leader !== '<Space>' && spaceArmed && leaderKeyName(e) === 'y') {
+          if (eff.leader !== '<Space>' && spaceArmed && !inVisual(cm) && leaderKeyName(e) === 'y') {
             spaceArmed = false;
             yArmed = true;
             clearTimeout(spaceTimer);
@@ -360,7 +360,7 @@
             onvimstate?.({ mode: vimMode, pending: 'Space y' });
             return true;
           }
-          if (eff.leader !== '<Space>' && spaceArmed && leaderKeyName(e) === '|' && inTable(v)) {
+          if (eff.leader !== '<Space>' && spaceArmed && !inVisual(cm) && leaderKeyName(e) === '|' && inTable(v)) {
             spaceArmed = false;
             tableArmed = true;
             clearTimeout(spaceTimer);
@@ -373,19 +373,20 @@
           // `Space ;` = lumi's command line while the vim leader is not
           // Space (owner 2026-12-01; with leader Space, `<leader>;` maps it).
           if (eff.leader !== '<Space>') {
-            const step = spaceChordStep(spaceArmed, leaderKeyName(e));
-            if (step === 'cmdline' || step === 'leader' || step === 'replay') {
+            const step = spaceChordStep(spaceArmed, leaderKeyName(e), inVisual(cm));
+            if (step !== 'arm' && step !== 'pass') {
               spaceArmed = false;
               clearTimeout(spaceTimer);
-              if (step === 'cmdline' || step === 'leader') {
+              if (step !== 'replay') {
                 e.preventDefault();
                 e.stopPropagation();
                 if (step === 'cmdline') openCmdline();
+                else if (step === 'accounts') runShellCommand('account-switch');
                 else openLeader(e.key);
                 return true;
               }
               Vim.handleKey(cm, '<Space>', 'user');
-            } else if (step === 'arm' && normalIdle(cm)) {
+            } else if (step === 'arm' && (normalIdle(cm) || normalIdle(cm, true))) {
               e.preventDefault();
               e.stopPropagation();
               spaceArmed = true;
@@ -567,10 +568,14 @@
     return true;
   }
 
-  /** Vim NORMAL with nothing pending. */
-  function normalIdle(cm: NonNullable<ReturnType<typeof getCM>>): boolean {
+  function inVisual(cm: NonNullable<ReturnType<typeof getCM>>): boolean {
+    return !!(cm.state.vim as { visualMode?: boolean } | undefined)?.visualMode;
+  }
+
+  /** Vim NORMAL (or VISUAL) with nothing pending. */
+  function normalIdle(cm: NonNullable<ReturnType<typeof getCM>>, visual = false): boolean {
     const st = cm.state.vim as { insertMode?: boolean; visualMode?: boolean; inputState?: Parameters<typeof vimMidCommand>[0] } | undefined;
-    return !!st && !st.insertMode && !st.visualMode && !vimMidCommand(st.inputState);
+    return !!st && !st.insertMode && !!st.visualMode === visual && !vimMidCommand(st.inputState);
   }
 
   /** The link under the main cursor, in document offsets. */

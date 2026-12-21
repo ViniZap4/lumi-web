@@ -33,11 +33,18 @@
     oncommandmode?: () => void;
     /** Leader keys already typed (the editor's `Space n`). */
     initialQuery?: string;
+    /** The Space leader opened it: a one-letter leader key (`u`) typed
+     *  first runs its command (SPEC-KEYMAP §4.15); else it is a search. */
+    fromLeader?: boolean;
     onclose: () => void;
   }
-  const { commands, notes = [], commandMode = false, onnote, onfolder, onex, oncommandmode, initialQuery = '', onclose }: Props = $props();
+  const { commands, notes = [], commandMode = false, onnote, onfolder, onex, oncommandmode, initialQuery = '', fromLeader = false, onclose }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  let fresh = fromLeader && initialQuery === '';
 
   function onInput(): void {
+    const first = fresh;
+    fresh = false;
     if (commandMode) return;
     if (query === ';' && oncommandmode) {
       query = '';
@@ -45,7 +52,7 @@
       return;
     }
     // `Space n k` and the rest of the leader tree (SPEC-KEYMAP §3.1).
-    const hit = leaderCommand(commands, query);
+    const hit = leaderCommand(commands, query, first);
     if (hit) {
       onclose();
       hit.run();

@@ -109,6 +109,8 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  /* A phone shows the whole sentence. */
+  @media (max-width: 720px) { .toast { white-space: normal; border-radius: 16px; } }
   .toast { display: inline-flex; align-items: center; gap: 8px; transition: transform var(--spring-snappy-ms) var(--spring-snappy); }
   .toast:hover { transform: translateY(-1px); }
   .toast:active { transform: scale(0.97); }

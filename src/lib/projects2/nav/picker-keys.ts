@@ -8,8 +8,9 @@ import type { KeyLike } from '../../shell-keymap.ts';
 
 export interface PickerState {
   query?: boolean;
-  /** The cursor is on a group header (a quarter). */
-  row?: 'group';
+  /** The cursor is on a group header (a quarter), or on an account of the
+   *  account switcher (never on "Adicionar conta"). */
+  row?: 'group' | 'account';
 }
 
 export type PickerCommand = { command: string; args?: Record<string, unknown> } | null;
@@ -23,6 +24,7 @@ export function pickerKey(e: KeyLike, st: PickerState = {}): PickerCommand {
   if (k === 'Enter') return st.row === 'group' ? { command: 'project.fold', args: { op: 'toggle' } } : { command: 'palette.run' };
   if (k === 'Escape') return { command: st.query ? 'picker.clear' : 'palette.close' };
   if (st.query) return null;
+  if (k === 'x' && st.row === 'account') return { command: 'accounts.signout' };
   switch (k) {
     case 'j': return { command: 'palette.next' };
     case 'k': return { command: 'palette.prev' };

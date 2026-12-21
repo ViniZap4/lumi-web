@@ -8,7 +8,7 @@
   import t from '../lib/i18n/catalog/sync.ts';
 
   function reason(r: string): string {
-    return r === 'session_ended' || r === 'revoked' || r === 'signed_out' ? t.rescue[r] : t.rescue.erased;
+    return r === 'session_ended' || r === 'revoked' || r === 'signed_out' || r === 'refused' ? t.rescue[r] : t.rescue.erased;
   }
 </script>
 

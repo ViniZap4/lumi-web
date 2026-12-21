@@ -66,6 +66,8 @@ export class CommandController {
   panePending = $state(false);
   previewPending = $state<string | null>(null);
   paletteMode = $state<null | 'all' | 'command'>(null);
+  /** Opened by the Space leader: a first `u` is `Space u`, not a search. */
+  paletteLeader = $state(false);
   /** Leader keys the palette opens with (the editor's `Space n`). */
   paletteQuery = $state('');
   hintsOpen = $state(false);
@@ -201,7 +203,7 @@ export class CommandController {
   private layerOpen(): boolean {
     const ws = this.ws;
     return !!(
-      uiState.accountModal || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
+      uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
       this.paletteMode || this.hintsOpen || this.menu || ws.links.dialog || ws.creating || ws.projectPick
     );
   }
@@ -515,6 +517,7 @@ export class CommandController {
         return;
       }
       case 'palette':
+        this.paletteLeader = true;
         this.paletteMode = 'all';
         return;
       case 'command':
@@ -571,7 +574,9 @@ export class CommandController {
     const ns = d.slice(0, i);
     const arg = d.slice(i + 1);
     if (ns === 'shell') {
-      this.runAction(SHELL_ALIASES[arg] ?? ({ kind: arg } as ShellAction));
+      // A click on the legend's `space` opens a search, not the leader.
+      if (arg === 'palette') this.paletteMode = 'all';
+      else this.runAction(SHELL_ALIASES[arg] ?? ({ kind: arg } as ShellAction));
       return;
     }
     if (ns === 'preview') {
@@ -599,6 +604,7 @@ export class CommandController {
       case 'equalPanes': pn.runWin('equal'); return;
       case 'explorer': ws.explorer.open(); return;
       case 'books': ws.explorer.openBooks(); return;
+      case 'accounts': uiState.accountSwitcher = true; return;
       case 'readPreview': void pn.focusPaneEl('split'); return;
       case 'menu': this.openMenuAtCursor(); return;
       case 'reading': ws.edit.exitAnimated(); return;

@@ -123,6 +123,9 @@ export class ReplicaPersistence {
   private o: ReplicaPersistenceOptions;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirtySinceWrite = false;
+  /** Local edits made / covered by the last write that really landed. */
+  private editSeq = 0;
+  private savedSeq = 0;
   private killed = false;
   private detach: (() => void) | null = null;
   private writing: Promise<unknown> = Promise.resolve();
@@ -131,6 +134,7 @@ export class ReplicaPersistence {
     if (this.killed || origin === ORIGIN_REPLICA_RESTORE) return;
     if (!this.o.isRemote(origin)) {
       this.localClients.add(this.o.doc.clientID);
+      this.editSeq++;
       this.recomputeUnsent();
     }
     if (!this.active) return;
@@ -155,12 +159,23 @@ export class ReplicaPersistence {
       this.recomputeUnsent();
     }
     o.doc.on('update', this.onUpdate);
-    this.detach = o.store.attach(o.key, { kill: () => this.kill() });
+    this.detach = o.store.attach(o.key, { kill: () => this.kill(), peek: () => this.unsentText() });
     const win = o.win === undefined ? (typeof window !== 'undefined' ? window : null) : o.win;
     if (win) {
       win.addEventListener('pagehide', this.onHide);
       win.addEventListener('visibilitychange', this.onHide);
     }
+  }
+
+  /** The device holds every local edit (always true when nothing was typed).
+   *  False without storage, or when the last write failed (quota). */
+  get stored(): boolean {
+    return this.savedSeq >= this.editSeq;
+  }
+
+  /** This browser can keep the replica at all. */
+  get canStore(): boolean {
+    return this.o.store.available;
   }
 
   get restored(): boolean {
@@ -225,6 +240,7 @@ export class ReplicaPersistence {
     if (!this.active || this.killed || !this.dirtySinceWrite) return this.writing;
     this.dirtySinceWrite = false;
     const ours = Y.encodeStateAsUpdate(this.o.doc);
+    const seq = this.editSeq;
     const localClients = [...this.localClients];
     const ackSV = { ...this.ackSV };
     const lineage = { ...this.lineage };
@@ -239,8 +255,13 @@ export class ReplicaPersistence {
           merge: (stored, lc, ack) => mergeReplica(ours, stored, lc, ack),
         }),
       )
-      .then(() => store.evict())
+      .then((row) => {
+        // null: no storage here, or the scope was wiped.
+        if (row) this.savedSeq = Math.max(this.savedSeq, seq);
+        return store.evict();
+      })
       .catch((e) => {
+        this.dirtySinceWrite = true; // the next flush tries again
         console.warn('offline replica: write failed', e);
       });
     return this.writing;
@@ -268,6 +289,11 @@ export class ReplicaPersistence {
       win.removeEventListener('pagehide', this.onHide);
       win.removeEventListener('visibilitychange', this.onHide);
     }
+    return this.unsentText();
+  }
+
+  /** The text, when it holds edits the server is not known to have. */
+  unsentText(): RescuedText | null {
     if (!this.unsent) return null;
     let text = '';
     try {

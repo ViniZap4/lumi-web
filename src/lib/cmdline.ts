@@ -60,9 +60,11 @@ export function runShellCommand(id: string): boolean {
  * next key decides: `;` opens the command line, anything else replays
  * the Space to vim first (so Space keeps moving right), and so does the
  * chord timeout. A leader-tree first key (`n`) opens the palette with it
- * typed, so `Space n k` creates a board from the editor too.
+ * typed, so `Space n k` creates a board from the editor too. `u` is the
+ * account switcher (SPEC-KEYMAP §4.15). In VISUAL only `u` and `;` are
+ * lumi's; every other key replays the Space.
  */
-export function spaceChordStep(armed: boolean, key: string | null): 'arm' | 'cmdline' | 'leader' | 'replay' | 'pass' {
-  if (armed) return key === ';' ? 'cmdline' : key != null && LEADER_FIRST_KEYS.has(key) ? 'leader' : 'replay';
+export function spaceChordStep(armed: boolean, key: string | null, visual = false): 'arm' | 'cmdline' | 'accounts' | 'leader' | 'replay' | 'pass' {
+  if (armed) return key === ';' ? 'cmdline' : key === 'u' ? 'accounts' : key != null && !visual && LEADER_FIRST_KEYS.has(key) ? 'leader' : 'replay';
   return key === '<Space>' ? 'arm' : 'pass';
 }

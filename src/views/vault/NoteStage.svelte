@@ -174,7 +174,7 @@
   {:else if vaults.selectedID && NotePane.current}
     <!-- A cross-book pane (§3.1) remounts when its book changes: its
          note list, transclusion host and sessions belong to that book. -->
-    {#key l.vault ?? ''}
+    {#key l.vault ?? vaults.selectedID}
     <NotePane.current
       bind:this={pn.refs[l.id]}
       leaf={l}

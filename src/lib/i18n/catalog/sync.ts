@@ -92,6 +92,7 @@ export const messages = {
     session_ended: 'A sessão foi encerrada pelo servidor',
     revoked: 'O acesso a um livro foi revogado',
     signed_out: 'Você saiu da conta',
+    refused: 'O servidor não aceitou o texto',
     erased: 'Os dados offline foram apagados',
     lost: {
       one: '{n} nota tinha alterações que não chegaram ao servidor; as cópias deste navegador foram apagadas e o texto está só nesta aba.',

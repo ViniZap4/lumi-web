@@ -11,6 +11,7 @@ export default {
     open: "open",
     openSplit: "open in split",
     commands: "commands",
+    accounts: "switch account",
     keys: "keys",
     newCard: "new card",
     addNote: "add note",

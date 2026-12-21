@@ -52,6 +52,7 @@ export default {
       title: "Home",
       rows: [
         ["Space g h  :inicio", "back to Home (Esc in a book with no open note)"],
+        ["Space u", "switch account (in the list: x signs out)"],
         ["j k  3j  gg G  ⌃d ⌃u", "move, count, top / end, half page"],
         ["Tab  ⇧Tab", "next / previous section (Today, Recent, Books, Actions)"],
         ["⏎  l  e", "open (on an action: run it)"],
@@ -160,6 +161,7 @@ export default {
         [",", "settings"],
         ["?", "this help"],
         ["Space g h  :inicio", "Home: today, recent and the books of every account"],
+        ["Space u", "switch account (in the list: x signs out)"],
         ["Space d a  :agenda", "Agenda: overdue, today, tomorrow, next 7 days"],
         ["Space d c  :calendario", "Calendar: month / week, drag to reschedule"],
         ["Space d h  Space n d  :hoje", "today's note (made from the book's template)"],

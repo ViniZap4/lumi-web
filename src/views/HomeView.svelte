@@ -43,6 +43,8 @@
   import { todayLocal } from '../lib/dates/when.ts';
   import { lazyComponent as lazyHints } from './vault/lazy.svelte.ts';
   const HintOverlay = lazyHints(() => import('../components/HintOverlay.svelte'));
+  import { accountCommands } from '../lib/account-commands.ts';
+  import AccountChip from '../components/AccountChip.svelte';
   import { type RecentRow } from '../lib/home/recents.ts';
   import { loadRecentRows } from '../lib/home/recents-live.ts';
   import { TodayAggregator, type TodayBook } from '../lib/home/today.svelte.ts';
@@ -63,6 +65,7 @@
   import BookRowContent from '../components/books/BookRowContent.svelte';
   import { homeSections } from '../lib/home/home-groups.ts';
   import tb from '../lib/i18n/catalog/books.ts';
+  import ta from '../lib/i18n/catalog/accountSwitch.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
   import { conversations, type Conversation } from '../lib/home/conversations.svelte.ts';
@@ -197,6 +200,10 @@
   const sections = $derived(
     homeSections(manual, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: serverLabel }, query),
   );
+  /** The current account's section, and that account when it has no book. */
+  const current = $derived(accounts.get(books.activeAccountKey() ?? ''));
+  const currentSection = $derived(current ? `${current.server_url}|${current.username}` : '');
+  const bookless = $derived(books.bookless ? accounts.get(books.bookless) : null);
   const bookRows = $derived(sections.flatMap((x) => x.books));
   const recRows = $derived(query.trim() ? allRecents.filter((r) => matches(`${r.title} ${bookName(r.vault)}`, query)) : []);
   // "Conversas" (SPEC-QUADRO-VIVO §10.3): your open threads, newest first;
@@ -438,6 +445,7 @@
 
   // ---- palette ---------------------------------------------------------------------
   let paletteMode = $state<null | 'all' | 'command'>(null);
+  let paletteLeader = $state(false);
   const paletteCommands = $derived<PaletteCommand[]>([
     { id: 'today', title: t.palette.today, keys: '␣dh :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje', run: () => inBook('today') },
     { id: 'agenda', title: t.palette.agenda, keys: '␣da :agenda', leader: 'd' + 'a' /* the copy lint reads a bare `da` as pt */, group: 'datas agenda tarefas prazos atrasadas', run: () => inBook('agenda') },
@@ -448,6 +456,7 @@
     { id: 'manage', title: t.palette.manage, group: 'livros books contas accounts sair gerenciar', run: () => books.openPicker() },
     { id: 'new-book', title: t.palette.newBook, keys: 'a', group: 'livro book criar create', run: () => (uiState.createBookOpen = true) },
     { id: 'link-book', title: t.palette.linkBook, keys: 'u', group: 'livro book ligar link servidor server', run: linkBook },
+    ...accountCommands(),
     { id: 'accounts', title: t.palette.accounts, keys: 's', group: 'contas accounts servidores servers', run: openAccounts },
     { id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
@@ -476,7 +485,7 @@
   const keymap = new HomeKeymap();
   let pending = $state<string | null>(null);
   function overlayOpen(): boolean {
-    return !!(paletteMode || uiState.helpOpen || uiState.accountModal || uiState.createBookOpen || uiState.settings || uiState.themePickerOpen);
+    return !!(paletteMode || uiState.helpOpen || uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || uiState.settings || uiState.themePickerOpen);
   }
   /** Rows that fit the viewport (⌃d / ⌃u move half of it). */
   function pageRows(): number {
@@ -524,7 +533,7 @@
       case 'accounts': return openAccounts();
       case 'moveBook': return moveBook(a.dir);
       case 'refresh': return refresh();
-      case 'palette': paletteMode = 'all'; return;
+      case 'palette': paletteLeader = true; paletteMode = 'all'; return;
       case 'command': paletteMode = 'command'; return;
       case 'settings': uiState.openSettings('general'); return;
       case 'help': uiState.helpOpen = true; return;
@@ -582,6 +591,7 @@
     { keys: 'a', label: L.newBook },
     { keys: 'u', label: L.link },
     { keys: 's', label: L.accounts },
+    { keys: '␣ u', label: ta.legend },
     ...(query ? [{ keys: 'Esc', label: L.clear }] : books.active ? [{ keys: 'Esc', label: L.backToBook }] : []),
     { keys: '/', label: L.filter },
     { keys: 'm', label: L.menu },
@@ -605,6 +615,7 @@
 <div class="home-view" data-testid="home-view" bind:this={viewEl}>
   <header class="topbar">
     <span class="ui-wordmark"><span class="mark"></span>lumi</span>
+    <span class="top-acct"><AccountChip /></span>
     <div class="top-actions">
       <button class="ui-btn ghost sm" type="button" onclick={() => books.openPicker()} data-testid="home-manage">{t.manageBooks}</button>
       <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title={t.theme} aria-label={t.theme}>
@@ -663,7 +674,7 @@
         <ul class="book-rows">
           {#each sections as sec (sec.key)}
             {#if sec.header != null}
-              <li class="grp-h" class:sub={sec.level === 2} aria-hidden="true" data-testid="home-group">{sec.header}</li>
+              <li class="grp-h" class:sub={sec.level === 2} aria-hidden="true" data-testid="home-group">{sec.header}{#if sec.key === currentSection}<span class="grp-now" data-testid="home-current-account">{ta.current}</span>{/if}</li>
             {/if}
             {#each sec.books as b (b.id)}
               {@const i = navAt.get('b:' + b.id) ?? -1}
@@ -687,6 +698,9 @@
             </li>
           {/each}
         </ul>
+        {#if bookless && !query.trim()}
+          <p class="calm small" data-testid="home-bookless">{fmt(ta.bookless, { account: `${bookless.username}@${serverLabel(bookless.server_url)}` })} <span class="grp-now">{ta.current}</span></p>
+        {/if}
         {#if convRows.length}
           <h2 class="conv-h" data-testid="home-conversations">{t.conversations.title}</h2>
           <ul class="book-rows">
@@ -745,7 +759,8 @@
     onex={runEx}
     oncommandmode={() => (paletteMode = 'command')}
     onnote={(id) => { const r = allRecents[Number(id)]; if (r) openNote(r.vault, r.note); }}
-    onclose={() => (paletteMode = null)}
+    fromLeader={paletteLeader}
+    onclose={() => { paletteMode = null; paletteLeader = false; }}
   />
 {/if}
 
@@ -774,6 +789,7 @@
     padding: 0 var(--sp-4);
     flex: none;
   }
+  .top-acct { flex: 1; min-width: 0; display: flex; padding: 0 var(--sp-2); }
   .top-actions { display: flex; gap: var(--sp-1); align-items: center; }
   .book-rows > li { animation: row-in var(--spring-glide-ms) var(--spring-glide) both; }
   @keyframes row-in { from { opacity: 0; transform: translateY(4px); } }
@@ -827,6 +843,7 @@
   }
   .book-rows > li.grp-h { list-style: none; margin: var(--sp-3) 0 2px; padding: 0 12px; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); animation: none; }
   .grp-h:first-child { margin-top: 0; }
+  .grp-now { margin-left: 8px; color: var(--accent); }
   .grp-h.sub { margin-top: var(--sp-2); padding-left: 24px; color: var(--ink-4); }
   .book-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); }
   .ba { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; transition: color var(--dur-tap) var(--ease), background var(--dur-tap) var(--ease); }

@@ -2,6 +2,7 @@
 // `$derived` (CommandController.paletteCommands), so every state read
 // here is tracked and the list follows the workspace.
 
+import { accountCommands } from '../../lib/account-commands.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
@@ -72,6 +73,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     ...(viewLegend.commands?.list ?? []),
     { id: 'explorer', title: t.cmd.explorer, keys: '-', group: 'files browse yazi floating overlay open navigate', run: () => ex.open() },
     { id: 'books', title: t.cmd.books, keys: 'gb', group: 'livros trocar de livro navigate books switch vault accounts contas', run: ex.openBooks },
+    ...accountCommands(),
     { id: 'root', title: t.cmd.root, keys: 'gh', group: 'navigate home files', run: () => ex.open({ root: true }) },
     { id: 'filter', title: t.cmd.filter, keys: '- /', group: 'search files explorer', run: () => ex.open({ initial: 'filter' }) },
     // SPEC-CORES-TIPOS §7.5: `folder.style` on the selected or current folder.

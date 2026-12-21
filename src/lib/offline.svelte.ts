@@ -53,7 +53,7 @@ export interface OfflineDeps {
 
 export interface Rescue {
   id: number;
-  reason: 'session_ended' | 'revoked' | 'signed_out';
+  reason: 'session_ended' | 'revoked' | 'signed_out' | 'refused';
   items: RescuedText[];
 }
 
@@ -65,6 +65,9 @@ export class OfflineCoordinator {
   /** Unsent text taken off the disk by a server-initiated wipe, held in
    *  memory only until the user downloads or discards it. */
   rescues = $state<Rescue[]>([]);
+  /** Scopes of closed sessions held because this device could not store
+   *  their text (lib/session-pool.ts). */
+  held = $state<string[]>([]);
   browserOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
   readonly store: OfflineStore;
@@ -117,6 +120,14 @@ export class OfflineCoordinator {
     if (!scope) return [];
     const list = this.dirty[`${scope}|${vaultID}`] ?? [];
     return except ? list.filter((n) => n !== except) : list;
+  }
+
+  /** The account has edits on their way to its server. A yes or no: the
+   *  replicas know which notes are unsent, not how many edits. */
+  hasUnsent(a: AccountLike): boolean {
+    if (!a.user_id) return false;
+    const scope = this.scopeOfAccount(a);
+    return this.held.includes(scope) || Object.keys(this.dirty).some((k) => k.startsWith(scope + '|'));
   }
 
   async refreshDirty(scope: string, vaultID: string): Promise<void> {
@@ -240,11 +251,12 @@ export class OfflineCoordinator {
   /** Unsent text of an account (sign-out warning / export). */
   async pendingForAccount(a: AccountLike): Promise<RescuedText[]> {
     const scope = this.scopeOfAccount(a);
-    const out: RescuedText[] = (await this.store.dirtyReplicas(scope)).map((r) => ({
-      vaultID: r.vaultID,
-      noteID: r.noteID,
-      text: r.text,
-    }));
+    // Live sessions first: their text is newer than the stored row, and
+    // without storage it is the only copy.
+    const out: RescuedText[] = this.store.attachedUnsent(scope);
+    for (const r of await this.store.dirtyReplicas(scope)) {
+      if (!out.some((x) => x.vaultID === r.vaultID && x.noteID === r.noteID)) out.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
+    }
     for (const c of await this.store.listConflicts(scope)) {
       out.push({ vaultID: c.vaultID, noteID: c.noteID, title: c.title, text: c.text });
     }
@@ -298,6 +310,11 @@ export class OfflineCoordinator {
     } catch (e) {
       console.warn('offline: sweep failed', e);
     }
+  }
+
+  /** Text the server refused for good and this device could not store. */
+  rescueUnsent(item: RescuedText): void {
+    this.pushRescue('refused', [item]);
   }
 
   private pushRescue(reason: Rescue['reason'], items: RescuedText[]): void {

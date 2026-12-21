@@ -8,7 +8,7 @@ import { books } from './books.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { notes } from './notes.svelte.ts';
 import { foreignNotes } from './foreign-notes.svelte.ts';
-import { isAuthFailure, isNetworkError, createNoteWsTicket, getNoteSnapshot, getNoteStateVector, getNote, ops as opsCall } from './api.ts';
+import { isAuthFailure, isNetworkError, ops as opsCall } from './api.ts';
 import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
 import type { StatusChange } from './task-status-edit.ts';
@@ -61,7 +61,11 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   if (!book || !key || !acct || !user) return te.headless.noAccount;
   const token = accounts.tokenFor(key);
   if (!token) return fmt(te.headless.signIn, { server: serverLabel(acct.server_url) });
+  // Everything the session sends goes through THIS account for its whole life
+  // (LUMI-363): a held session outlives a book, server or account switch, so
+  // nothing here may look the binding up again.
   const client = accounts.client(key);
+  const ownToken = () => (accounts.get(key)?.user_id === acct.user_id ? accounts.tokenFor(key) : null);
   // Viewers and mirror books get a read-only live view (mode "read").
   const readOnly = books.isReadOnly(vaultID);
 
@@ -81,9 +85,9 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   // Full probe (lineage gate): /snapshot + metadata. Ack confirmation:
   // GET /state-vector only (falls back to /snapshot on older servers).
   const probe: (full: boolean) => Promise<ServerProbe> = makeServerProbe({
-    snapshot: () => getNoteSnapshot(vaultID, noteID),
-    stateVector: () => getNoteStateVector(vaultID, noteID),
-    note: () => getNote(vaultID, noteID),
+    snapshot: () => client.getNoteSnapshot(vaultID, noteID),
+    stateVector: () => client.getNoteStateVector(vaultID, noteID),
+    note: () => client.getNote(vaultID, noteID),
   });
 
   const options: EditorSessionOptions = {
@@ -102,10 +106,12 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
       o.onAuthFailure?.();
     },
     // Fresh single-use ticket per (re)connect; 404 → ?token= fallback.
-    fetchTicket: () => createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined),
+    fetchTicket: () => client.createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined),
     readOnly,
-    getToken: () => accounts.tokenFor(key),
-    offline: !readOnly && rkey && offline.store.available
+    getToken: ownToken,
+    // Also without storage: it tracks what the server confirmed, so unsent
+    // text is held and never silently dropped (lib/session-pool.ts).
+    offline: !readOnly && rkey
       ? {
           store: offline.store,
           key: rkey,
@@ -116,6 +122,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
             void offline.reloadConflicts();
             o.onConflict?.(c);
           },
+          onRescue: (i) => offline.rescueUnsent(i),
           title: () => foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? null,
           // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
           goneVerdict: () => offline.goneVerdict(vaultID, noteID),
@@ -150,6 +157,8 @@ export function flushPending(vaultID: string, except: string | null = null): Pro
       const Ctor = await loadEditorSession();
       for (const noteID of ids) {
         if (!offline.browserOnline) return;
+        // A session of the note is alive (open or held): it sends its own.
+        if (editorPool.peek(vaultID, noteID)) continue;
         const plan = await planSession(vaultID, noteID, { headless: true });
         if (typeof plan === 'string' || !plan.initial) continue;
         const s = startSession(Ctor, plan);
@@ -243,7 +252,8 @@ export async function editHeadless(
     }
     return r;
   } finally {
-    s.destroy();
+    // Held by the pool when the edit is not safe yet.
+    editorPool.release(editorPool.adopt(s));
   }
 }
 
@@ -349,6 +359,16 @@ export function editTableHeadless(vaultID: string, noteID: string, req: import('
 /** Live sessions shared by every pane (SPEC-PARTE2 §3): two panes on
  *  one note share one session / Y.Doc. */
 export const editorPool = new SessionPool<EditorSession>();
+editorPool.onheld = (held) => (offline.held = held.map((s) => s.scope ?? ''));
+
+// Closing the tab is the one exit no session survives: ask while some text is
+// neither on the server nor on this device. A store that works takes it on
+// `pagehide`, so the question only comes up without one.
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (!offline.store.available && editorPool.atRisk) e.preventDefault();
+  });
+}
 
 // The reader of a note this tab edits live follows the session's text
 // on feed changes, without a /content round trip.

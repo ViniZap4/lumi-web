@@ -20,6 +20,11 @@ export const messages = {
     menu: 'Acesso: {level}',
     menuRole: 'Acesso: {level} ({role})',
   },
+  account: {
+    unsentAs: 'edições a enviar como {account}',
+    cmd: 'Trocar de conta…',
+    cmdTo: 'Trocar para {account}',
+  },
   list: {
     people: 'Pessoas',
     mirror: 'espelho',

@@ -11,6 +11,7 @@ export const messages = {
     open: "abrir",
     openSplit: "abrir em divisão",
     commands: "comandos",
+    accounts: "trocar de conta",
     keys: "atalhos",
     newCard: "novo cartão",
     addNote: "adicionar nota",

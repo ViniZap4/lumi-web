@@ -11,6 +11,9 @@
   import { useWorkspace } from './context.ts';
   import { fmt, plural, formatDate } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/sync.ts';
+  import tb from '../../lib/i18n/catalog/books.ts';
+  import { accounts } from '../../lib/accounts.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import tc from '../../lib/i18n/catalog/common.ts';
 
   const ws = useWorkspace();
@@ -44,12 +47,12 @@
         <span class="sb-item" title={fmt(t.status.lnCol, { line: ed.stats.line, col: ed.stats.col })}>{plural(t.status.words, ed.stats.words)}</span>
         <span class="sb-item">{ed.stats.line}:{ed.stats.col}</span>
       {/if}
-      <span class="sb-item sync" class:pending={s.pending} class:offline={!s.pending && !s.liveSynced} data-testid="editor-sync-state" title={s.persistence ? t.status.liveTitleOffline : t.status.liveTitle}>
+      <span class="sb-item sync" class:pending={s.pending} class:offline={!s.pending && !s.liveSynced} data-testid="editor-sync-state" title={s.persistence?.canStore ? t.status.liveTitleOffline : t.status.liveTitle}>
         {s.pending
-          ? t.status.pendingSync
+          ? accounts.list.length > 1 ? fmt(tb.account.unsentAs, { account: '@' + books.usernameFor(s.vaultID) }) : t.status.pendingSync
           : s.liveSynced
             ? t.status.savedLive
-            : s.persistence
+            : s.persistence?.canStore
               ? t.status.offlineDevice
               : t.status.offlineTab}
       </span>

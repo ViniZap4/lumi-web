@@ -185,10 +185,11 @@
       commandMode={cmd.paletteMode === 'command'}
       onex={cmd.runExLine}
       initialQuery={cmd.paletteQuery}
+      fromLeader={cmd.paletteLeader}
       oncommandmode={() => (cmd.paletteMode = 'command')}
       onnote={(id) => ws.openNote(id)}
       onfolder={(dir) => ws.explorer.open({ dir })}
-      onclose={() => { cmd.paletteMode = null; cmd.paletteQuery = ''; }}
+      onclose={() => { cmd.paletteMode = null; cmd.paletteQuery = ''; cmd.paletteLeader = false; }}
     />
   {/if}
 

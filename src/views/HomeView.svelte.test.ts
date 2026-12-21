@@ -115,7 +115,8 @@ describe('Início (HOME3)', () => {
     expect(target.querySelector('.q-keys')?.textContent).not.toContain('livros');
     // two accounts: account headers (not rows), the most recent group first
     const heads = [...target.querySelectorAll('[data-testid=home-group]')].map((e) => e.textContent);
-    expect(heads).toEqual(['ana@a.example', 'bia@b.example']);
+    // the current account (none open: the first usable one) says so
+    expect(heads).toEqual(['ana@a.exampleatual', 'bia@b.example']);
   });
 
   it('the tasks segment is hidden at zero; one account shows no user@server', async () => {

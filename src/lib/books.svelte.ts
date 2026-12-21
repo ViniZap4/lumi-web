@@ -89,6 +89,12 @@ export class BooksStore {
   /** Início (HOME.md): the launch view and `Space g h`. The active book
    *  stays remembered underneath; opening any book leaves Início. */
   homeOpen = $state(false);
+  /** The current account when it has no book to open (LUMI-363): Início
+   *  shows it as "atual". Opening any book clears it. */
+  bookless = $state<string | null>(null);
+  /** The account used before this one (memory only): `Space u Enter`
+   *  goes back and forth. */
+  previousAccount = $state<string | null>(null);
   loading = $state(false);
   lastError = $state<string | null>(null);
   ready = $state(false);
@@ -166,9 +172,45 @@ export class BooksStore {
 
   /** Account key of the active book, else the first usable account. */
   activeAccountKey(): string | null {
+    if (this.bookless) return this.bookless;
     const b = this.active;
     if (b) return this.accountKeyOf(b);
     return this.accounts.list.find((a) => a.status === 'ok')?.key ?? this.accounts.list[0]?.key ?? null;
+  }
+
+  /** `@user server` of a book whose account is not the current one, for a
+   *  cross-book pane's header; '' when it is. */
+  otherAccountOf(vaultID: string): string {
+    const b = this.bookForVault(vaultID);
+    if (!b || this.accountKeyOf(b) === this.activeAccountKey()) return '';
+    return `@${b.account} ${serverLabel(b.server_url)}`;
+  }
+
+  /** The book an account switch opens: its most recently opened one, else
+   *  the first in the manual order; null when it has none here. */
+  lastBookOf(key: string): Book | null {
+    const own = this.ordered.filter((b) => this.accountKeyOf(b) === key && !this.revoked[b.id]);
+    return own.reduce<Book | null>((best, b) => (!best || (b.last_opened_at ?? '') > (best.last_opened_at ?? '') ? b : best), null);
+  }
+
+  /** Make `key` the current account: open its last book, or Início when it
+   *  has none. Never waits for unsent edits: sessions keep their own
+   *  account (lib/session-pool.ts). False for an unknown account. */
+  switchAccount(key: string): boolean {
+    if (!this.accounts.get(key)) return false;
+    const b = this.lastBookOf(key);
+    if (b) this.setActive(b.id);
+    else {
+      this.leaveAccount(key);
+      this.bookless = key;
+      this.openHome();
+    }
+    return true;
+  }
+
+  private leaveAccount(next: string): void {
+    const was = this.activeAccountKey();
+    if (was && was !== next) this.previousAccount = was;
   }
 
   clientForVault(vaultID: string): ApiClient | null {
@@ -347,6 +389,8 @@ export class BooksStore {
   setActive(id: string): void {
     const b = this.list.find((x) => x.id === id);
     if (!b) return;
+    this.leaveAccount(this.accountKeyOf(b));
+    this.bookless = null;
     this.activeID = id;
     this.pickerOpen = false;
     this.homeOpen = false;
@@ -394,6 +438,7 @@ export class BooksStore {
   closeHome(): boolean {
     if (!this.homeOpen || !this.active) return false;
     this.homeOpen = false;
+    this.bookless = null;
     this.syncVaults();
     return true;
   }
@@ -481,6 +526,8 @@ export class BooksStore {
   /** Account removed from this device: its books go too (§LGPD). */
   removeAccount(key: string): void {
     this.sources.delete(key);
+    if (this.bookless === key) this.bookless = null;
+    if (this.previousAccount === key) this.previousAccount = null;
     // LGPD: the account's recents (Início) leave the device with it.
     void import('./home/recents.ts').then((m) => m.clearRecents(key));
     // ... and its pane histories (SPEC-NAVEGACAO §1.3).
@@ -571,6 +618,8 @@ export class BooksStore {
     this.revoked = {};
     this.banners = [];
     this.activeID = null;
+    this.bookless = null;
+    this.previousAccount = null;
     this.pickerOpen = false;
     this.sources.clear();
     this.syncVaults();

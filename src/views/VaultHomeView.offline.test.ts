@@ -35,6 +35,7 @@ import { accounts } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { sync } from '../lib/sync.svelte.ts';
 import { offline } from '../lib/offline.svelte.ts';
+import { useApiMocks } from '../test/account-client.ts';
 import { fakeServer, flushMicrotasks } from '../test/fake-provider.ts';
 import { ApiError } from '../lib/types.ts';
 
@@ -99,6 +100,7 @@ beforeEach(async () => {
     { server_url: 'https://lumi.work.com', username: 'ana', user_id: 'u1', display_name: 'Ana', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: true },
     'tk',
   );
+  useApiMocks(accounts.client(accounts.list[0].key), api);
   books.addCreated({ id: 'v1', name: 'Vault', slug: 'vault', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
   books.setActive('v1');
   target = document.createElement('div');

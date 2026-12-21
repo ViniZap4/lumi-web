@@ -51,7 +51,7 @@ import type { EditorState } from './bookstatus.ts';
 import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type WsAuthMode } from './ws-ticket.ts';
 import { ApiError } from './types.ts';
 import { moveReplica, type LossVerdict } from './note-loss.ts';
-import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord } from './offline-store.ts';
+import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord, type RescuedText } from './offline-store.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
 import te from './i18n/catalog/editor.ts';
@@ -178,6 +178,8 @@ export interface OfflineOptions {
    *  re-keyed (move) or unknown (keep), read from /changes
    *  (SPEC-ENTERPRISE §8.8). Omitted = every 404 is a deletion. */
   goneVerdict?: () => Promise<LossVerdict>;
+  /** Unsent text that can neither be sent nor stored: offered for download. */
+  onRescue?: (item: RescuedText) => void;
   /** Close 4410: the coordinator drops this note's conflict copies too. */
   onAccessLost?: () => Promise<void> | void;
   title?: () => string | null;
@@ -291,6 +293,9 @@ export class EditorSession {
    *  hidden to this user. The view hides the body and shows lastError. */
   accessLost = $state(false);
   private goneHandled = false;
+  /** Stopped because the sign-in ended: resumes when the SAME account signs
+   *  in again (its token changes). */
+  private authTimer: ReturnType<typeof setInterval> | null = null;
 
   /** CRDT-CLIENT-PROTOCOL §2.1 state, for the book sync indicator. */
   get protocolState(): EditorState {
@@ -305,6 +310,45 @@ export class EditorSession {
    *  restored (a valid local replica, never a seed). */
   get editable(): boolean {
     return !this.accessLost && (this.synced || this.restored);
+  }
+
+  // ---- nothing typed is lost (lib/session-pool.ts) ----
+
+  /** Unsent edits only this tab's memory holds. Without the offline option
+   *  that is any `pending` edit; with it, one the store has not taken
+   *  (no IndexedDB, a write that failed or has not run yet). */
+  get atRisk(): boolean {
+    if (this.destroyed || this.readOnly || this.accessLost) return false;
+    const p = this.persistence;
+    return p ? !p.isKilled && p.unsent && !p.stored : this.pending;
+  }
+
+  /** Live, and the server is about to confirm the last edits. */
+  get settling(): boolean {
+    return !this.destroyed && !!this.persistence?.unsent && !this.persistence.isKilled && this.status === 'connected' && this.liveSynced;
+  }
+
+  /** `origin|user` the edits belong to; it never changes. */
+  get scope(): string | null {
+    return this.offline ? scopeKey(this.offline.key.origin, this.offline.key.userID) : null;
+  }
+
+  async settle(): Promise<void> {
+    await this.persistence?.flush();
+    await this.confirmNow();
+  }
+
+  /** The server refused these edits for good: hand the text over. An ended
+   *  sign-in is not that: the edits wait for the account to come back. */
+  rescue(): boolean {
+    if (!this.stopped || this.authTimer || this.goneHandled || !this.offline?.onRescue) return false;
+    this.handOver();
+    return true;
+  }
+
+  private handOver(): void {
+    const r = this.persistence?.unsentText();
+    if (r?.text) this.offline?.onRescue?.(r);
   }
 
   // ---- plain, owned by Yjs ----
@@ -426,8 +470,8 @@ export class EditorSession {
     }
     if (code === NOTE_GONE_CLOSE_CODE) void this.handleNoteGone();
     if (code != null && code in FATAL_CLOSE_CODES) {
-      this.stop(FATAL_CLOSE_CODES[code]);
-      if (code === AUTH_CLOSE_CODE) this.opts.onAuthFailure?.();
+      if (code === AUTH_CLOSE_CODE) this.stopAuth();
+      else this.stop(FATAL_CLOSE_CODES[code]);
       return;
     }
     if (this.openedThisAttempt) {
@@ -577,6 +621,7 @@ export class EditorSession {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.clearAuthTimer();
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
     this.confirmTimer = null;
     if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
@@ -634,8 +679,8 @@ export class EditorSession {
         void this.handleNoteGone();
       }
       if (!this.destroyed && !this.stopped && e instanceof WsAuthError && e.closeCode in FATAL_CLOSE_CODES) {
-        this.stop(FATAL_CLOSE_CODES[e.closeCode]);
-        if (e.closeCode === AUTH_CLOSE_CODE) this.opts.onAuthFailure?.();
+        if (e.closeCode === AUTH_CLOSE_CODE) this.stopAuth();
+        else this.stop(FATAL_CLOSE_CODES[e.closeCode]);
       }
       throw e;
     }
@@ -697,7 +742,8 @@ export class EditorSession {
         title: off.title?.() ?? null,
         text,
         reason: 'lineage',
-      });
+      }).catch(() => null);
+      if (!copy) this.handOver();
     }
     await p.discardStored();
     this.unsent = false;
@@ -726,6 +772,10 @@ export class EditorSession {
         verdict = { kind: 'keep' };
       }
     }
+    if (unsent && (verdict.kind === 'keep' || verdict.kind === 'move')) {
+      await p.flush();
+      if (!p.stored) this.handOver();
+    }
     if (verdict.kind === 'keep') {
       // Stop persisting from this session; the stored row stays as is.
       await p.close();
@@ -749,8 +799,9 @@ export class EditorSession {
         title: off.title?.() ?? null,
         text,
         reason: 'deleted',
-      });
+      }).catch(() => null);
       if (copy) off.onConflict?.(copy);
+      else off.onRescue?.({ vaultID: off.key.vaultID, noteID: off.key.noteID, title: off.title?.() ?? null, text });
     }
     this.unsent = false;
     this.updatePending();
@@ -845,6 +896,30 @@ export class EditorSession {
     try { this.provider.disconnect(); } catch {}
   }
 
+  /** The sign-in ended. The doc stays; when the same account signs in again
+   *  the session dials with its new token and the edits go out. */
+  private stopAuth(): void {
+    const dead = this.getToken();
+    this.stop(FATAL_CLOSE_CODES[AUTH_CLOSE_CODE]);
+    this.authTimer ??= setInterval(() => {
+      const t = this.getToken();
+      if (!t || t === dead) return;
+      this.clearAuthTimer();
+      this.stopped = false;
+      this.lastError = null;
+      this.authRetryUsed = false;
+      this.failedAttempts = 0;
+      this.status = 'connecting';
+      try { this.provider.connect?.(); } catch {}
+    }, 1000);
+    this.opts.onAuthFailure?.();
+  }
+
+  private clearAuthTimer(): void {
+    if (this.authTimer) clearInterval(this.authTimer);
+    this.authTimer = null;
+  }
+
   private async maybeProbeAuth(): Promise<void> {
     if (this.probing) return;
     this.probing = true;
@@ -852,8 +927,7 @@ export class EditorSession {
       const res = await this.opts.probeAuth();
       if (this.destroyed || this.stopped) return;
       if (res === 'unauthorized') {
-        this.stop(FATAL_CLOSE_CODES[AUTH_CLOSE_CODE]);
-        this.opts.onAuthFailure?.();
+        this.stopAuth();
       } else if (res === 'ok' && this.failedAttempts >= this.opts.probeAfterFailures) {
         // Session is valid but the upgrade keeps failing (403 on
         // note.edit, server down, ...). Keep retrying with backoff but

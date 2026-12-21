@@ -55,6 +55,7 @@ export const messages = {
       title: "Início",
       rows: [
         ["Space g h  :inicio", "voltar ao Início (Esc num livro sem nota aberta)"],
+        ["Space u", "trocar de conta (na lista: x sai da conta)"],
         ["j k  3j  gg G  ⌃d ⌃u", "mover, contagem, topo / fim, meia página"],
         ["Tab  ⇧Tab", "próxima / anterior seção (Hoje, Recentes, Livros, Ações)"],
         ["⏎  l  e", "abrir (numa ação: executa)"],
@@ -163,6 +164,7 @@ export const messages = {
         [",", "ajustes"],
         ["?", "esta ajuda"],
         ["Space g h  :inicio", "Início: hoje, recentes e livros de todas as contas"],
+        ["Space u", "trocar de conta (na lista: x sai da conta)"],
         ["Space d a  :agenda", "Agenda: atrasadas, hoje, amanhã, próximos 7 dias"],
         ["Space d c  :calendario", "Calendário: mês / semana, arrastar reagenda"],
         ["Space d h  Space n d  :hoje", "a nota de hoje (criada pelo modelo do livro)"],

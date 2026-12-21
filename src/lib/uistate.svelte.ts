@@ -58,6 +58,10 @@ class UIState {
   notice = $state<string | null>(null);
 
   accountModal = $state<AccountModalState | null>(null);
+  /** An account key to switch to once its sign-in is done (LUMI-363). */
+  afterSignIn: string | null = null;
+  /** The account switcher (`Space u`, the account chip). */
+  accountSwitcher = $state(false);
   createBookOpen = $state(false);
 
   openThemePicker(): void {
@@ -72,15 +76,20 @@ class UIState {
     this.themePickerOpen = !this.themePickerOpen;
   }
 
+  /** The ONE way to add an account or a server: every entry point calls it. */
   openAddServer(): void {
+    this.afterSignIn = null;
     this.accountModal = { server: null, username: null };
   }
 
-  openSignIn(server: string, username: string): void {
+  /** `then`: the account the app switches to when the sign-in succeeds. */
+  openSignIn(server: string, username: string, then: string | null = null): void {
+    this.afterSignIn = then;
     this.accountModal = { server, username };
   }
 
   closeAccountModal(): void {
+    this.afterSignIn = null;
     this.accountModal = null;
   }
 }

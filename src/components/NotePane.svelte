@@ -426,6 +426,7 @@
       <span class="book-chip" data-testid="pane-book-chip" title={fmt(t.pane.otherBook, { book: p.bookName })}>
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span class="book-chip-name">{p.bookName}</span>
+        {#if books.otherAccountOf(p.vaultID)}<span class="book-chip-acct" data-testid="pane-account">· {books.otherAccountOf(p.vaultID)}</span>{/if}
         <ReadOnlySeal vaultID={p.vaultID} size={10} />
       </span>
     {/if}
@@ -581,7 +582,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    max-width: 14em;
+    max-width: 24em;
     padding: 1px 7px;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
@@ -592,6 +593,7 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
+  .book-chip-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
   .book-chip-name { overflow: hidden; text-overflow: ellipsis; }
   .note-pane {
     display: flex;

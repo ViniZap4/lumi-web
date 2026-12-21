@@ -90,6 +90,7 @@ export default {
     session_ended: 'The server ended the session',
     revoked: 'Access to a book was revoked',
     signed_out: 'You signed out',
+    refused: 'The server did not accept the text',
     erased: 'The offline data was erased',
     lost: {
       one: '{n} note had changes that never reached the server; this browser’s copies were erased and the text lives only in this tab.',

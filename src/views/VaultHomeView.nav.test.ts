@@ -516,13 +516,14 @@ describe('books float too', () => {
     expect(books.activeID).toBe('v1');
   });
 
-  it('the book chip shows the book, its account and opens Início; [ and ] still cycle', async () => {
+  it('the book chip shows the book and opens Início, the account has its own chip; [ and ] still cycle', async () => {
     await mountView();
     await waitFor(fx, 'explorer');
     await press('Escape');
     const chip = target.querySelector<HTMLButtonElement>('[data-testid="book-chip"]')!;
     expect(chip.querySelector('.book-name')?.textContent).toBe('Vault');
-    expect(chip.querySelector('.book-acct')?.textContent).toBe('ana@lumi.work.com');
+    const acct = target.querySelector('[data-testid="account-chip"]')!;
+    expect(acct.querySelector('.who')?.textContent).toBe('@analumi.work.com');
     expect(chip.hasAttribute('aria-expanded')).toBe(false);
     chip.click();
     expect(books.homeOpen).toBe(true);

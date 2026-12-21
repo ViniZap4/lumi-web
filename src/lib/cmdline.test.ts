@@ -48,6 +48,21 @@ describe('cmdline', () => {
     expect(leaderCommand(cmds, 'kanban')).toBeNull();
   });
 
+  it('Space u: one letter runs only as the first key after the Space leader', () => {
+    const cmds: PaletteCommand[] = [{ id: 'account-switch', title: 'Trocar de conta…', leader: 'u', run: () => {} }];
+    expect(leaderCommand(cmds, 'u', true)?.id).toBe('account-switch');
+    expect(leaderCommand(cmds, 'u')).toBeNull();
+    expect(leaderCommand(cmds, 'n', true)).toBeNull();
+    expect(leaderCommand(cmds, '', true)).toBeNull();
+  });
+
+  it('the editor: Space u in NORMAL and VISUAL; in VISUAL every other leader key replays', () => {
+    expect(spaceChordStep(true, 'u')).toBe('accounts');
+    expect(spaceChordStep(true, 'u', true)).toBe('accounts');
+    expect(spaceChordStep(false, 'u', true)).toBe('pass');
+    for (const k of ['n', 'g', 'i', 't', 'y', '|', 'j']) expect(spaceChordStep(true, k, true)).toBe('replay');
+  });
+
   it('Space i / Space t hand the leader to the palette (`Space i t`, `Space t n`, SPEC-TEMPLATES)', () => {
     expect(spaceChordStep(true, 'i')).toBe('leader');
     expect(spaceChordStep(true, 't')).toBe('leader');

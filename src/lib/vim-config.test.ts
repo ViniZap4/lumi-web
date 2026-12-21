@@ -18,6 +18,9 @@ const COPY = [
   { lhs: '<F35>tc', rhs: ':lumirun task-cancel<CR>', key: 'tc' },
   { lhs: '<F35>tr', rhs: ':lumirun task-recurrence<CR>', key: 'tr' },
   { lhs: '<F35>tt', rhs: ':lumirun task-toggle<CR>', key: 'tt' },
+  // The account switcher (SPEC-KEYMAP §4.15), in VISUAL too.
+  { lhs: '<F35>u', rhs: ':lumirun account-switch<CR>', key: 'u' },
+  { lhs: '<F35>u', rhs: ':lumirun account-switch<CR>', key: 'u', ctx: 'visual' },
   // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
   { lhs: '<F35>[', rhs: ':lumirun nav-back<CR>', key: '[' },
   { lhs: '<F35>]', rhs: ':lumirun nav-forward<CR>', key: ']' },
@@ -26,11 +29,12 @@ const COPY = [
   { lhs: '<F35>wN', rhs: ':lumirun window-new<CR>', key: 'wN' },
   { lhs: '<F35>wT', rhs: ':lumirun window-open-note<CR>', key: 'wT' },
 ];
-const TABLE_MAPS = [...TABLE, ...COPY].map((t) => `map normal ${t.lhs} ${t.rhs}`);
-const TABLE_UNMAPS = [...TABLE, ...COPY].map((t) => `unmap normal ${t.lhs}`);
+const ctxOf = (t: object): string => (t as { ctx?: string }).ctx ?? 'normal';
+const TABLE_MAPS = [...TABLE, ...COPY].map((t) => `map ${ctxOf(t)} ${t.lhs} ${t.rhs}`);
+const TABLE_UNMAPS = [...TABLE, ...COPY].map((t) => `unmap ${ctxOf(t)} ${t.lhs}`);
 const TABLE_PLANNED = [
   ...TABLE.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: 'normal', noremap: false, source: 'default', display: `\\|${t.key}` })),
-  ...COPY.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: 'normal', noremap: false, source: 'default', display: `\\${t.key}` })),
+  ...COPY.map((t) => ({ lhs: t.lhs, rhs: t.rhs, ctx: ctxOf(t), noremap: false, source: 'default', display: `\\${t.key}` })),
 ];
 
 class FakeVim implements VimApiLike {
@@ -77,7 +81,7 @@ describe('planVimMappings', () => {
         { mode: 'normal', lhs: 'H', rhs: '^', noremap: true },
       ],
     });
-    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', 'normal:gS->:taskstatus<CR>', ...[...TABLE, ...COPY].map((t) => `normal:${t.lhs}->${t.rhs}`)]);
+    expect(plan.map((p) => `${p.ctx}:${p.lhs}->${p.rhs}`)).toEqual(['insert:jk-><Esc>', 'normal:H->^', 'normal:<F35>l->:link<CR>', 'normal:<F35>p->:preview split<CR>', 'normal:<F35>e->:explore<CR>', 'normal:<F35>z->:zen<CR>', 'normal:<F35>;->:lumi<CR>', 'normal:-->:explore<CR>', 'normal:gf->:follow<CR>', 'normal:K->:hover<CR>', 'normal:gS->:taskstatus<CR>', ...[...TABLE, ...COPY].map((t) => `${ctxOf(t)}:${t.lhs}->${t.rhs}`)]);
   });
 });
 

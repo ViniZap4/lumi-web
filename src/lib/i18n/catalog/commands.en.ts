@@ -159,6 +159,8 @@ export default {
   "table.format": "format table",
   "link.copy.heading": "copy heading link",
   "link.copy.block": "copy block link",
+  "accounts.signout": "sign out",
+  "accounts.switch": "switch account",
   "agenda.open": "agenda",
   "calendar.open": "calendar",
   "daily.today": "today's note",

@@ -10,7 +10,7 @@
   // undo). `Esc` in idle Normal unmounts it: back to Reading, the caret
   // kept for the next entry while the panel stays on this note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
+  import { acquireEditorSession, bindingOf, editorPool, sessionOver } from '../lib/editor-boot.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import { bodyStart } from '../lib/frontmatter-range.ts';
   import { entryCaret, spotOffset } from '../lib/panel-body.ts';
@@ -92,8 +92,21 @@
     editorPool.release(s, { defer: true });
     onediting?.(false);
     // Reading shows what was just typed, before the REST read catches up.
-    onleave?.(text.slice(bodyStart(text)));
+    // Never the text of a session that is over: another account's, or one
+    // whose copy was set aside.
+    if (!sessionOver(s)) onleave?.(text.slice(bodyStart(text)));
   }
+
+  // The session is over (as in NotePane): stopped for good, its sign-in
+  // ended, or the book is another account's now. Let go and join again.
+  $effect(() => {
+    const s = session;
+    if (!s || !sessionOver(s)) return;
+    untrack(() => {
+      leave();
+      if (bindingOf(s.vaultID)) void enter();
+    });
+  });
 
   function ondblclick(e: MouseEvent): void {
     if (readOnly || (e.target as HTMLElement).closest('a, input, button, summary, .md-task')) return;

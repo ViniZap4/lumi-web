@@ -148,6 +148,110 @@ describe('M5: somebody else signs in under the same name', () => {
     p.options.onAuthFailure!();
     expect(accounts.get(ANA)!.status).toBe('ok');
   });
+
+  it('N5: the held session ends; its text is offered to its own account, never to the new one', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    offline.rescues = [];
+    noWrites();
+    const s = await openNote('v-casa', 'n1');
+    cut(last());
+    s.ytext.insert(4, ' ana');
+    editorPool.release(s);
+    await wait(50);
+    expect(s.isDestroyed).toBe(false);
+    await accounts.add(meta(A, 'ana', 'u-other'), 'tok-other');
+    down = false;
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(fakeServer.text('n1/sync')).toBe('base');
+    expect(offline.rescues.flatMap((r) => r.items.map((i) => i.text))).toEqual(['base ana']);
+    expect(offline.offers).toEqual([]);
+    expect((await offline.unsentOf(accounts.get(ANA)!)).items).toEqual([]);
+    await accounts.add(meta(A, 'ana'), 'tok-ana'); // she is back
+    expect(offline.offers).toHaveLength(1);
+    offline.rescues = [];
+  });
+});
+
+/** Stored on this device, unsent, and no session left. */
+async function storedEdit(vault: string, note: string, text: string): Promise<void> {
+  fakeServer.seed(`${note}/sync`, 'base');
+  const s = await openNote(vault, note);
+  cut(last());
+  s.ytext.insert(4, text);
+  editorPool.release(s);
+  await soon(() => expect(s.isDestroyed).toBe(true));
+  await offline.refreshAllDirty();
+  down = false;
+}
+const stored = () => offline.store.loadReplica({ origin: A, userID: 'u-ana', vaultID: 'v-casa', noteID: 'n1' }, false);
+
+describe('N1: a refusal that is not lumi refusing the read keeps the stored text', () => {
+  for (const [name, status, body] of [
+    ['mfa_enrolment_required', 403, { error: 'mfa_enrolment_required' }],
+    ['a 403 that is not JSON', 403, { error: 'unknown', detail: 'Forbidden' }],
+    ['a 404 that is not JSON', 404, { error: 'unknown', detail: 'Not Found' }],
+  ] as const) {
+    const refuse = () => {
+      const c = accounts.client(ANA);
+      for (const m of ['createNoteWsTicket', 'getNoteSnapshot', 'getNoteStateVector', 'getNote', 'getChanges'] as const) {
+        vi.spyOn(c, m).mockImplementation(async () => { throw new ApiError(status, body as never); });
+      }
+    };
+    it(`${name}: through flushPending`, async () => {
+      await storedEdit('v-casa', 'n1', ' typed');
+      await offline.store.addConflict({ scope: offline.scopeForVault('v-casa')!, vaultID: 'v-casa', noteID: 'n1', text: 'copy', reason: 'lineage' });
+      refuse();
+      await flushPending('v-casa');
+      await wait(100);
+      expect(await stored()).toMatchObject({ text: 'base typed', dirty: true });
+      expect((await offline.store.listConflicts(offline.scopeForVault('v-casa')!)).map((c) => c.text)).toEqual(['copy']);
+    });
+    it(`${name}: through the open editor`, async () => {
+      await storedEdit('v-casa', 'n1', ' typed');
+      refuse();
+      const s = await acquireEditorSession('v-casa', 'n1');
+      if (typeof s === 'string') throw new Error(s);
+      await soon(() => expect(s.stopped).toBe(true));
+      await wait(100);
+      expect(s.accessLost).toBe(false);
+      expect(await stored()).toMatchObject({ text: 'base typed', dirty: true });
+      editorPool.release(s);
+    });
+  }
+  it('lumi refusing the read still erases it', async () => {
+    await storedEdit('v-casa', 'n1', ' typed');
+    const c = accounts.client(ANA);
+    for (const m of ['createNoteWsTicket', 'getNoteSnapshot', 'getNote'] as const) {
+      vi.spyOn(c, m).mockRejectedValue(new ApiError(403, { error: 'capability_missing', capability: 'note.read' }));
+    }
+    await flushPending('v-casa');
+    await soon(async () => expect(await stored()).toBeNull());
+  });
+});
+
+describe('N3: "Trocar servidor" with working storage', () => {
+  it('the previous account\'s stored edits go out as that account', async () => {
+    await storedEdit('v-casa', 'n1', ' ana');
+    books.switchServer('casa', { server_url: B, account: 'eva', federation_role: null });
+    expect(offline.pendingNotes('v-casa')).toEqual([]);
+    expect(offline.strays()).toEqual([{ account: ANA, vaultID: 'v-casa' }]);
+    tickets.length = 0;
+    await flushPending('v-casa', null, ANA);
+    expect(fakeServer.text('n1/sync')).toBe('base ana');
+    expect(tickets).toEqual([ANA]);
+    await offline.refreshAllDirty();
+    expect(offline.strays()).toEqual([]);
+  });
+  it('an account that must sign in waits, and is due again once it did', async () => {
+    await storedEdit('v-casa', 'n1', ' ana');
+    accounts.markNeedsLogin(ANA);
+    books.switchServer('casa', { server_url: B, account: 'eva', federation_role: null });
+    expect(offline.strays()).toEqual([]);
+    await flushPending('v-casa', null, ANA);
+    expect(await stored()).toMatchObject({ text: 'base ana', dirty: true });
+    await accounts.add(meta(A, 'ana'), 'tok-ana-2');
+    expect(offline.strays()).toEqual([{ account: ANA, vaultID: 'v-casa' }]);
+  });
 });
 
 it('L2: an ended access is applied to the session\'s own account, not to the current binding', async () => {

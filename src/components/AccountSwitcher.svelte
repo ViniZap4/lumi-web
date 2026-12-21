@@ -104,7 +104,7 @@
       // Read again: the text may have changed since the question came up.
       const now = await unsentOf(account);
       // Storage that stopped answering: what the question listed counts too.
-      const items = now.unchecked ? [...now.items, ...ask.items.filter((x) => !now.items.some((i) => i.vaultID === x.vaultID && i.noteID === x.noteID))] : now.items;
+      const items = now.unchecked ? [...now.items, ...ask.items.filter((x) => !now.items.some((i) => i.vaultID === x.vaultID && i.noteID === x.noteID && i.text === x.text))] : now.items;
       if (items.length) downloadText(exportFilename(items), bundleMarkdown(items));
       await accounts.signOut(account.key);
     } finally {
@@ -167,7 +167,7 @@
       {@const who = accountDisplay(accounts.list, ask.account)}
       <div class="ask" data-testid="account-signout">
         <h2>{fmt(t.askOut, { account: who })}</h2>
-        {#if ask.items.length}<p class="warn">{plural(t.outUnsent, ask.items.length)}</p>{/if}
+        {#if ask.items.length}<p class="warn">{plural(t.outUnsent, new Set(ask.items.map((i) => `${i.vaultID}|${i.noteID}`)).size)}</p>{/if}
         {#if ask.unchecked}<p class="warn" data-testid="signout-unchecked">{t.outUnchecked}</p>{/if}
         <p>{t.outWipes}</p>
         {#if accounts.list.length > 1}<p>{t.outOthers}</p>{/if}

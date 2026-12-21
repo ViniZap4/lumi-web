@@ -75,6 +75,7 @@ export const messages = {
     retryNow: 'Tentar agora',
     signIn: 'Entrar',
     switchServer: 'Trocar servidor…',
+    switchUnsent: '@{account} precisa entrar: o que você escreveu neste livro e ainda não foi enviado fica neste aparelho e vai para o servidor quando essa conta entrar de novo.',
     unlinkNote: 'Remove só deste aparelho; o livro continua no servidor.',
     removeFromList: 'Remover da lista',
     cancel: 'Cancelar',

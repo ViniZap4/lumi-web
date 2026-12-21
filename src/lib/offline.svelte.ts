@@ -29,7 +29,7 @@ import { accounts as defaultAccounts, type AccountRegistry } from './accounts.sv
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
-import type { ChangesFetcher, LossAccount, LossVerdict, Tombstone } from './note-loss.ts';
+import type { ChangesFetcher, LossAccount, LossVerdict, ReadAccess, Tombstone } from './note-loss.ts';
 /** Tombstone verdicts and the /changes lookup (SPEC-ENTERPRISE §8.8): a lazy chunk. */
 const noteLoss = () => import('./note-loss.ts');
 import t from './i18n/catalog/sync.ts';
@@ -49,6 +49,8 @@ export interface OfflineDeps {
   books?: BooksStore;
   /** GET /changes on the book's account (tests inject a fake). */
   changes?: ChangesFetcher;
+  /** May the book's account still read a note? (tests inject a fake). */
+  canRead?: (vaultID: string, noteID: string) => Promise<ReadAccess>;
 }
 
 export interface Rescue {
@@ -79,6 +81,7 @@ export class OfflineCoordinator {
   private accounts: AccountRegistry;
   private books: BooksStore;
   readonly changes: ChangesFetcher;
+  readonly canRead: (vaultID: string, noteID: string) => Promise<ReadAccess>;
   private watched: { scope: string; vaultID: string } | null = null;
   private rescueSeq = 0;
   private refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -88,6 +91,12 @@ export class OfflineCoordinator {
     this.accounts = deps.accounts ?? defaultAccounts;
     this.books = deps.books ?? defaultBooks;
     this.changes = deps.changes ?? ((v, after) => import('./api.ts').then((m) => m.getChanges(v, after)));
+    this.canRead = deps.canRead ?? (async (v, n) => {
+      const b = this.books.bookForVault(v);
+      if (!b) return 'unknown';
+      const c = this.accounts.client(this.books.accountKeyOf(b));
+      return (await noteLoss()).readAccess(() => c.getNote(v, n));
+    });
     this.store.subscribe((scope, vaultID) => this.onStoreChange(scope, vaultID));
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => (this.browserOnline = true));
@@ -119,12 +128,27 @@ export class OfflineCoordinator {
 
   // ---- pending -----------------------------------------------------------------
 
-  /** Note ids of `vaultID` with unsent edits, minus `except`. */
-  pendingNotes(vaultID: string, except: string | null = null): string[] {
-    const scope = this.scopeForVault(vaultID);
+  /** Note ids of `vaultID` with unsent edits, minus `except`: those of the
+   *  book's account, or of `scope`. */
+  pendingNotes(vaultID: string, except: string | null = null, scope = this.scopeForVault(vaultID)): string[] {
     if (!scope) return [];
     const list = this.dirty[`${scope}|${vaultID}`] ?? [];
     return except ? list.filter((n) => n !== except) : list;
+  }
+
+  /** Unsent edits of signed-in accounts whose book is another account's now
+   *  ("Trocar servidor") or left the list: they go out by their own account. */
+  strays(): Array<{ account: string; vaultID: string }> {
+    const out: Array<{ account: string; vaultID: string }> = [];
+    for (const a of this.accounts.list) {
+      if (a.status !== 'ok' || !a.user_id) continue;
+      const scope = this.scopeOfAccount(a);
+      for (const k of Object.keys(this.dirty)) {
+        const vaultID = k.startsWith(scope + '|') ? k.slice(scope.length + 1) : '';
+        if (vaultID && this.scopeForVault(vaultID) !== scope) out.push({ account: a.key, vaultID });
+      }
+    }
+    return out;
   }
 
   /** The account has edits on their way to its server. A yes or no: the
@@ -265,7 +289,9 @@ export class OfflineCoordinator {
     // Live sessions first: their text is newer than the stored row, and
     // without storage it is the only copy.
     const items: RescuedText[] = this.store.attachedUnsent(scope);
-    // Waiting in the download banner: a sign-out takes it away too.
+    const live = new Set(items.map((i) => `${i.vaultID}|${i.noteID}`));
+    // Waiting in the download banner: a sign-out takes it away too. Another
+    // version of the note may be stored: both count.
     items.push(...this.rescues.filter((r) => r.scope === scope).flatMap((r) => r.items));
     let unchecked = false;
     const read = async (fn: () => Promise<void>): Promise<void> => {
@@ -278,7 +304,7 @@ export class OfflineCoordinator {
     };
     await read(async () => {
       for (const r of await this.store.dirtyReplicas(scope)) {
-        if (!items.some((x) => x.vaultID === r.vaultID && x.noteID === r.noteID)) items.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
+        if (!live.has(`${r.vaultID}|${r.noteID}`)) items.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
       }
     });
     await read(async () => {
@@ -343,6 +369,13 @@ export class OfflineCoordinator {
   /** Text the server refused for good and this device could not store. */
   rescueUnsent(item: RescuedText, scope: string): void {
     this.pushRescue('refused', [item], scope);
+  }
+
+  /** What the download banner offers: only text of accounts on this device.
+   *  Somebody else who signs in under the same name never sees the rest. */
+  get offers(): Rescue[] {
+    const here = new Set(this.accounts.list.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
+    return this.rescues.filter((r) => here.has(r.scope));
   }
 
   private pushRescue(reason: Rescue['reason'], items: RescuedText[], scope: string): void {

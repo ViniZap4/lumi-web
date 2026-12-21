@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { EditorSession, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
-import { findTombstones, verdictOf, verdictsFrom, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
+import { findTombstones, verdictOf, verdictsFrom, readAccess, type ReadAccess, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
 import { fakeServer, fakeProviderFactory, flushMicrotasks } from '../test/fake-provider.ts';
 import { ApiError } from './types.ts';
 
@@ -211,10 +211,10 @@ describe('404 / 4404 before a conflict copy', () => {
   });
 });
 
-function coordinator(changes: ChangesFetcher): OfflineCoordinator {
+function coordinator(changes: ChangesFetcher, read: ReadAccess = 'gone'): OfflineCoordinator {
   const accounts = { get: () => ({ server_url: SERVER, user_id: 'u1' }), list: [] } as any;
   const books = { bookForVault: () => ({ id: 'b1' }), accountKeyOf: () => 'k' } as any;
-  return new OfflineCoordinator({ store, accounts, books, changes });
+  return new OfflineCoordinator({ store, accounts, books, changes, canRead: async () => read });
 }
 
 async function putReplica(noteID: string, text: string, dirty = true) {
@@ -283,6 +283,67 @@ describe('coordinator: tombstones and full lists', () => {
     await off.onFoldersChanged('v1');
     expect(await off.goneVerdict('v1', 'n9')).toEqual({ kind: 'drop' }); // no tombstone now → hidden
     expect(calls).toBe(1);
+  });
+});
+
+describe('N1: unsent text is erased only when lumi itself refused the read', () => {
+  const quiet: ChangesFetcher = async () => ({ notes: [], deleted: [], files: [], head: 6, more: false });
+  const refusal = (status: number, body: object) => readAccess(async () => { throw new ApiError(status, body as never); });
+
+  it('only `capability_missing` for note.read is a no, only lumi\'s own not_found is gone', async () => {
+    expect(await refusal(403, { error: 'capability_missing', capability: 'note.read' })).toBe('no');
+    expect(await refusal(404, { error: 'not_found' })).toBe('gone');
+    expect(await readAccess(async () => ({ id: 'n1' }))).toBe('yes');
+    for (const [status, body] of [
+      [403, { error: 'mfa_enrolment_required' }],
+      [403, { error: 'capability_missing', capability: 'note.edit' }],
+      [403, { error: 'forbidden' }],
+      [403, { error: 'folder_denied' }],
+      [403, { error: 'unknown', detail: 'Forbidden' }], // a body that is not JSON
+      [403, { message: 'blocked' }],
+      [404, { error: 'unknown', detail: 'Not Found' }],
+      [401, { error: 'unauthorized' }],
+      [502, { error: 'unknown' }],
+      [0, { error: 'network_error' }],
+    ] as const) expect(await refusal(status, body), JSON.stringify(body)).toBe('unknown');
+    expect(await readAccess(async () => null)).toBe('unknown'); // a 200 page that is not lumi's
+  });
+
+  it('missing from the list and without a tombstone: goes only when the note itself is refused', async () => {
+    for (const read of ['yes', 'unknown'] as const) {
+      await putReplica('q', 'unsent');
+      const off = coordinator(quiet, read);
+      await off.onFullList('v1', []);
+      expect((await store.loadReplica({ ...KEY, noteID: 'q' }, false))?.text).toBe('unsent');
+      expect(await store.listConflicts(SCOPE)).toEqual([]);
+    }
+    await coordinator(quiet, 'no').onFullList('v1', []);
+    expect(await store.listReplicas(SCOPE, 'v1')).toEqual([]);
+  });
+
+  it('an answer that is not /changes keeps the replica', async () => {
+    await putReplica('q', 'unsent');
+    await coordinator(async () => null as never).onFullList('v1', []);
+    await coordinator(async () => ({}) as never).onFullList('v1', []);
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['q']);
+  });
+
+  it('a re-keyed note already here: unsent text it does not have becomes a copy', async () => {
+    await putReplica('old', 'mine');
+    await putReplica('new', 'newer', false);
+    await coordinator(quiet).onNotesDeleted('v1', [{ id: 'old', seq: 1, reason: 'rekeyed', new_id: 'new' }]);
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => [r.noteID, r.text])).toEqual([['new', 'newer']]);
+    expect((await store.listConflicts(SCOPE)).map((c) => [c.noteID, c.text])).toEqual([['new', 'mine']]);
+  });
+
+  it('nobody could explain the 404: what is typed afterwards is still stored', async () => {
+    await replicaWithUnsentEdit();
+    const s = open({ probe: gone, verdict: { kind: 'keep' }, initial: await store.loadReplica(KEY) });
+    await settle();
+    s.ytext.insert(4, 'e');
+    await s.persistence!.flush();
+    s.destroy();
+    expect((await store.loadReplica(KEY, false))?.text).toBe('abcde');
   });
 });
 

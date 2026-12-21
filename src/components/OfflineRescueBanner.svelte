@@ -12,7 +12,7 @@
   }
 </script>
 
-{#each offline.rescues as r (r.id)}
+{#each offline.offers as r (r.id)}
   <div class="rescue" role="alert" data-testid="offline-rescue">
     <span>
       {reason(r.reason)}. {plural(t.rescue.lost, r.items.length)}

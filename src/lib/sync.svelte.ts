@@ -270,9 +270,11 @@ export class SyncCoordinator {
   /** The browser or the account's REST says the network is down:
    *  structural edits (create/rename/delete) are disabled. */
   isOffline(book: Book | null): boolean {
-    if (!this.offline.browserOnline) return true;
-    if (!book) return false;
-    return this.health[this.books.accountKeyOf(book)]?.last === 'network';
+    return book ? this.isAccountOffline(this.books.accountKeyOf(book)) : !this.offline.browserOnline;
+  }
+
+  isAccountOffline(key: string): boolean {
+    return !this.offline.browserOnline || this.health[key]?.last === 'network';
   }
 
   private cu(bookID: string): CatchUpInput {

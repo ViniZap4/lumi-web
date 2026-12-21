@@ -18,6 +18,7 @@ const ytext = doc.getText('t');
 const release = vi.fn();
 const acquire = vi.fn();
 let gate: Promise<void> | null = null;
+const sess = $state({ over: false });
 const session = { vaultID: 'v', noteID: 'n', ytext, ydoc: doc, undoManager: new Y.UndoManager(ytext), provider: null, editable: true, readOnly: false, stopped: false, lineageConflict: null };
 vi.mock('../lib/editor-boot.ts', () => ({
   acquireEditorSession: vi.fn(async () => {
@@ -26,6 +27,8 @@ vi.mock('../lib/editor-boot.ts', () => ({
     return session;
   }),
   editorPool: { release: (...a: unknown[]) => release(...a) },
+  sessionOver: () => sess.over,
+  bindingOf: () => 'scope',
 }));
 
 import PanelBodyEditor from './PanelBodyEditor.svelte';
@@ -103,6 +106,26 @@ async function esc(): Promise<void> {
   v.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await settle();
 }
+
+describe('N4: a session that is over', () => {
+  it('lets go without publishing its text, and joins again', async () => {
+    await open();
+    panel.editBody();
+    await mounted();
+    expect(acquire).toHaveBeenCalledTimes(1);
+    let end!: () => void;
+    gate = new Promise((r) => (end = r));
+    sess.over = true;
+    await settle();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(onleave).not.toHaveBeenCalled();
+    expect(view()).toBeNull();
+    expect(acquire).toHaveBeenCalledTimes(2);
+    sess.over = false;
+    end();
+    await mounted();
+  });
+});
 
 describe('PanelBodyEditor: Reading first', () => {
   it('opens in Reading: rendered, no editor mounted, no session taken', async () => {

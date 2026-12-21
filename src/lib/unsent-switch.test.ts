@@ -8,13 +8,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import * as Y from 'yjs';
-import { defaultProviderFactory, EditorSession, type ReadAccess, type ServerProbe } from './editor-session.svelte.ts';
+import { defaultProviderFactory, EditorSession, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey, type RescuedText } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { SessionPool } from './session-pool.ts';
 import { fakeServer, fakeProviderFactory, type FakeProvider } from '../test/fake-provider.ts';
 import { ApiError } from './types.ts';
-import type { LossVerdict } from './note-loss.ts';
+import type { LossVerdict, ReadAccess } from './note-loss.ts';
 
 const ANA = { id: 'u1', username: 'ana', display_name: 'Ana' };
 const ACCOUNT = { server_url: 'https://notes.example.org', user_id: 'u1' };
@@ -384,6 +384,42 @@ describe('M4: text waiting for download belongs to its account', () => {
     await off.wipeVault(ACCOUNT, 'v1', 'access_lost');
     expect(off.rescues).toEqual([]);
   });
+});
+
+describe('N2: two versions of one note', () => {
+  it('a rescue never hides the stored replica at sign-out; a live session does', async () => {
+    const store = new OfflineStore(new IDBFactory());
+    const off = new OfflineCoordinator({ store });
+    const s = await open(store);
+    goOffline();
+    s.ytext.insert(4, ' stored');
+    await s.persistence!.flush();
+    off.rescueUnsent({ vaultID: 'v1', noteID: 'n1', text: 'base refused' }, scopeKey(ACCOUNT.server_url, 'u1'));
+    const texts = async () => (await off.unsentOf(ACCOUNT)).items.map((i) => i.text).sort();
+    expect(await texts()).toEqual(['base refused', 'base stored']); // live, not twice
+    pool.release(s);
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(await texts()).toEqual(['base refused', 'base stored']);
+  });
+});
+
+it('N5: a read check nobody can answer is asked at growing intervals', async () => {
+  const s = await open(noStorage());
+  let asked = 0;
+  (s as unknown as { offline: { canRead: () => Promise<ReadAccess> } }).offline.canRead = async () => (asked++, 'unknown');
+  goOffline();
+  s.ytext.insert(4, ' typed');
+  provider().serverClose(4403);
+  vi.useFakeTimers();
+  try {
+    pool.release(s);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked).toBeGreaterThan(8);
+    expect(asked).toBeLessThan(20); // once a second would be 600
+    expect(s.isDestroyed).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe('what the switcher says', () => {

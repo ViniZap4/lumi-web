@@ -393,7 +393,8 @@ export class Workspace {
     // Push replicas that still hold unsent edits (closed notes edited
     // offline) once the network is back: this book's first, then the other
     // books', each as the account it is bound to (LUMI-363: edits left
-    // behind by an account switch go out without going back).
+    // behind by an account switch go out without going back). After "Trocar
+    // servidor" the previous account's edits still go out as that account.
     $effect(() => {
       const vid = vaults.selectedID;
       const open = this.edit.session?.noteID ?? null;
@@ -402,9 +403,11 @@ export class Workspace {
         .filter((b) => !sync.isOffline(b) && accounts.get(books.accountKeyOf(b))?.status === 'ok')
         .map((b) => b.vault_id)
         .sort((a, b) => Number(b === vid) - Number(a === vid));
-      if (due.length === 0) return;
+      const strays = offline.strays().filter((s) => !sync.isAccountOffline(s.account));
+      if (due.length + strays.length === 0) return;
       untrack(() => void (async () => {
         for (const v of due) await flushPending(v, v === vid ? open : null);
+        for (const s of strays) await flushPending(s.vaultID, null, s.account);
       })());
     });
 

@@ -9,7 +9,7 @@
 //
 // Pure and tiny (part of the eager offline coordinator): no Yjs, no DOM.
 
-import type { ChangesResponse, NoteSummary } from './types.ts';
+import { ApiError, type ChangesResponse, type NoteSummary } from './types.ts';
 import { scopeKey, type OfflineStore, type ReplicaKey } from './offline-store.ts';
 
 export type LossReason = 'deleted' | 'hidden' | 'rekeyed';
@@ -41,7 +41,8 @@ export const DROP: LossVerdict = { kind: 'drop' };
 export const KEEP: LossVerdict = { kind: 'keep' };
 
 /** The verdict for one tombstone. No tombstone at all means the server
- *  does not show this user the note's old path: treat it as hidden. An
+ *  does not show this user the note's old path: hidden, once the server also
+ *  says it does not show the note (`lossVerdicts` asks). An
  *  unknown reason is treated as hidden too (the safe side). */
 export function verdictOf(t: Tombstone | null | undefined): LossVerdict {
   if (!t) return DROP;
@@ -50,6 +51,29 @@ export function verdictOf(t: Tombstone | null | undefined): LossVerdict {
     return typeof t.new_id === 'string' && t.new_id !== '' && t.new_id !== t.id ? { kind: 'move', newID: t.new_id } : DROP;
   }
   return DROP;
+}
+
+/** May the account still read a note? */
+export type ReadAccess = 'yes' | 'no' | 'gone' | 'unknown';
+
+/**
+ * What GET note proves. Stored unsent text is erased only when lumi ITSELF
+ * refused the read, never because of a status alone: a proxy answers 403 and
+ * 404 too, and so does lumi for other reasons (`mfa_enrolment_required`).
+ * - `no`: `capability_missing` for `note.read` (also what a non-member gets,
+ *   server `capguard.Require`);
+ * - `gone`: lumi's own `not_found` (deleted, or hidden by a folder rule);
+ * - `unknown`: everything else, bodies that are not lumi's included.
+ */
+export async function readAccess(getNote: () => Promise<unknown>): Promise<ReadAccess> {
+  try {
+    const n = (await getNote()) as { id?: unknown } | null | undefined;
+    return typeof n?.id === 'string' ? 'yes' : 'unknown';
+  } catch (e) {
+    if (!(e instanceof ApiError)) return 'unknown';
+    if (e.status === 403 && e.code === 'capability_missing' && e.capability === 'note.read') return 'no';
+    return e.status === 404 && e.code === 'not_found' ? 'gone' : 'unknown';
+  }
 }
 
 export type ChangesFetcher = (vaultID: string, after: number) => Promise<Pick<ChangesResponse, 'deleted' | 'notes' | 'files' | 'more' | 'head'>>;
@@ -78,6 +102,8 @@ export async function findTombstones(
   try {
     for (let page = 0; page < maxPages; page++) {
       const r = await fetch(vaultID, cursor);
+      // Not a /changes answer (a proxy's page): no tombstone was read.
+      if (typeof r?.head !== 'number') return 'error';
       for (const d of (r.deleted ?? []) as Tombstone[]) {
         if (want.has(d.id)) found.set(d.id, d); // ascending seq: the last one wins
       }
@@ -116,11 +142,13 @@ export function verdictsFrom(res: Map<string, Tombstone> | 'resync' | 'error', i
 
 /** A note was re-keyed to an opaque id (SPEC-ENTERPRISE §8.7): its replica
  *  moves to `newNoteID` (same CRDT history and epoch). A row already
- *  under the new id wins (it is newer). */
+ *  under the new id wins (it is newer); unsent text it does not have stays
+ *  as a conflict copy. */
 export async function moveReplica(store: OfflineStore, k: ReplicaKey, newNoteID: string): Promise<boolean> {
   const rec = await store.loadReplica(k, false);
   if (!rec) return false;
   let moved = false;
+  let other = '';
   await store.saveReplica(
     { ...k, noteID: newNoteID },
     {
@@ -128,12 +156,16 @@ export async function moveReplica(store: OfflineStore, k: ReplicaKey, newNoteID:
       ackSV: rec.ackSV,
       lineage: rec.lineage,
       merge: (stored) => {
+        if (stored) other = stored.text;
         if (stored) return { state: stored.state, text: stored.text, dirty: stored.dirty };
         moved = true;
         return { state: rec.state, text: rec.text, dirty: rec.dirty };
       },
     },
   );
+  if (!moved && rec.dirty && rec.text !== '' && rec.text !== other) {
+    await store.addConflict({ scope: rec.scope, vaultID: k.vaultID, noteID: newNoteID, text: rec.text, reason: 'lineage' });
+  }
   await store.deleteReplica(k);
   return moved;
 }
@@ -150,6 +182,8 @@ export async function deleteConflictsOf(store: OfflineStore, scope: string, vaul
 export interface LossHost {
   readonly store: OfflineStore;
   readonly changes: ChangesFetcher;
+  /** May the book's account still read the note? */
+  readonly canRead: (vaultID: string, noteID: string) => Promise<ReadAccess>;
   /** Latest tombstone per `${scope}|${vaultID}|${noteID}` (from catch-ups):
    *  what one account may see says nothing about another. */
   readonly tombstones: Map<string, Tombstone>;
@@ -163,6 +197,7 @@ export interface LossHost {
 export interface LossAccount {
   scope: string;
   changes: ChangesFetcher;
+  canRead: (vaultID: string, noteID: string) => Promise<ReadAccess>;
 }
 
 function remember(h: LossHost, scope: string, vaultID: string, t: Tombstone): void {
@@ -182,7 +217,13 @@ export async function lossVerdicts(h: LossHost, vaultID: string, ids: string[], 
   if (ask.length) {
     const res = await findTombstones(own?.changes ?? h.changes, vaultID, ask);
     if (res instanceof Map) for (const t of res.values()) remember(h, scope, vaultID, t);
-    for (const [id, v] of verdictsFrom(res, ask)) out.set(id, v);
+    for (const [id, v] of verdictsFrom(res, ask)) {
+      // Missing from the list and from /changes proves nothing yet (a page
+      // skipped, a list read halfway): the server must refuse the note too.
+      const guess = res instanceof Map && !res.has(id);
+      const r = guess ? await (own?.canRead ?? h.canRead)(vaultID, id).catch(() => 'unknown' as const) : 'no';
+      out.set(id, r === 'no' || r === 'gone' ? v : KEEP);
+    }
   }
   return out;
 }

@@ -47,6 +47,9 @@ export interface PlanOpts {
   headless?: boolean;
   /** Read mode, whatever the role: never sends, keeps no replica. */
   read?: boolean;
+  /** Send as this account, whatever the book is bound to now: its own stored
+   *  edits after "Trocar servidor" (lib/offline.svelte.ts `strays`). */
+  account?: string;
   onConflict?: (c: ConflictCopy) => void;
   onAuthFailure?: () => void;
 }
@@ -57,10 +60,11 @@ export interface PlanOpts {
  */
 export async function planSession(vaultID: string, noteID: string, o: PlanOpts = {}): Promise<SessionPlan | string> {
   const book = books.bookForVault(vaultID);
-  const key = book ? books.accountKeyOf(book) : null;
+  const bound = book ? books.accountKeyOf(book) : null;
+  const key = o.account ?? bound;
   const acct = key ? accounts.get(key) : null;
   const user = key ? accounts.user(key) : null;
-  if (!book || !key || !acct || !user) return te.headless.noAccount;
+  if (!key || !acct || !user) return te.headless.noAccount;
   const token = accounts.tokenFor(key);
   if (!token) return fmt(te.headless.signIn, { server: serverLabel(acct.server_url) });
   // Everything the session sends goes through THIS account for its whole life
@@ -77,7 +81,9 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   };
   const scope = scopeKey(acct.server_url, acct.user_id);
   // Viewers and mirror books get a read-only live view (mode "read").
-  const readOnly = !!o.read || books.isReadOnly(vaultID);
+  // The book's role is its account's: another one's edits are the server's call.
+  const other = key !== bound;
+  const readOnly = !!o.read || (!other && books.isReadOnly(vaultID));
 
   const rkey = readOnly ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
   let initial: ReplicaRecord | null = null;
@@ -90,7 +96,8 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   }
   // The note's book's list (a cross-book pane's too, SPEC-PARTE2 §3.1):
   // its crdt_epoch gates the replica's lineage.
-  const meta = foreignNotes.list(vaultID).find((n) => n.id === noteID);
+  // Another server's list says nothing about this account's replica.
+  const meta = other ? undefined : foreignNotes.list(vaultID).find((n) => n.id === noteID);
   // The list follows the book's binding: once that is another account, the
   // last title this one saw stays.
   let lastTitle = meta?.title ?? null;
@@ -107,6 +114,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
     note: () => own(() => client.getNote(vaultID, noteID)),
   });
 
+  const canRead = async () => (await import('./note-loss.ts')).readAccess(() => own(() => client.getNote(vaultID, noteID)));
   const options: EditorSessionOptions = {
     serverUrl: acct.server_url,
     scope,
@@ -141,18 +149,11 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
             o.onConflict?.(c);
           },
           onRescue: (i) => offline.rescueUnsent(i, scope),
-          canRead: async () => {
-            try {
-              await own(() => client.getNote(vaultID, noteID));
-              return 'yes';
-            } catch (e) {
-              const status = e instanceof ApiError ? e.status : 0;
-              return status === 403 ? 'no' : status === 404 ? 'gone' : 'unknown';
-            }
-          },
+          canRead,
+          replaced: () => (accounts.get(key)?.user_id ?? acct.user_id) !== acct.user_id,
           title,
           // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
-          goneVerdict: () => offline.goneVerdict(vaultID, noteID, { scope, changes: (v, after) => own(() => client.getChanges(v, after)) }),
+          goneVerdict: () => offline.goneVerdict(vaultID, noteID, { scope, canRead, changes: (v, after) => own(() => client.getChanges(v, after)) }),
           onAccessLost: () => offline.onAccessLost(vaultID, noteID, rkey),
         }
       : undefined,
@@ -176,23 +177,28 @@ let lastFlush: Promise<void> = Promise.resolve();
  * one note at a time, through a headless session (same join + lineage
  * gate + confirmation as the editor). Skips `except` (the note open in
  * the editor). One book at a time: a book asked for while another flush
- * runs waits for its turn, and asking twice shares it.
+ * runs waits for its turn, and asking twice shares it. `account`: send that
+ * account's edits, not the ones of the account the book is bound to.
  */
-export function flushPending(vaultID: string, except: string | null = null): Promise<void> {
-  const queued = waiting.get(vaultID);
+export function flushPending(vaultID: string, except: string | null = null, account?: string): Promise<void> {
+  const turn = `${account ?? ''}|${vaultID}`;
+  const queued = waiting.get(turn);
   if (queued) return queued;
   const run = lastFlush.then(async () => {
-    waiting.delete(vaultID);
+    waiting.delete(turn);
     try {
-      const ids = offline.pendingNotes(vaultID, except);
+      const a = account ? accounts.get(account) : null;
+      if (account && !a) return;
+      const ids = a ? offline.pendingNotes(vaultID, null, offline.scopeOfAccount(a)) : offline.pendingNotes(vaultID, except);
       if (!ids.length) return;
       const Ctor = await loadEditorSession();
       for (const noteID of ids) {
         if (!offline.browserOnline) return;
         // A session of the note is alive (open or held): it sends its own.
-        if (editorPool.peek(vaultID, noteID)) continue;
-        const plan = await planSession(vaultID, noteID, { headless: true });
+        if (!a && editorPool.peek(vaultID, noteID)) continue;
+        const plan = await planSession(vaultID, noteID, { headless: true, account });
         if (typeof plan === 'string' || !plan.initial) continue;
+        if (a && offline.store.isAttached(plan.options.offline!.key)) continue;
         const s = startSession(Ctor, plan);
         try {
           await waitSettled(s);
@@ -204,7 +210,7 @@ export function flushPending(vaultID: string, except: string | null = null): Pro
       console.warn('offline: background flush failed', e);
     }
   });
-  waiting.set(vaultID, run);
+  waiting.set(turn, run);
   lastFlush = run;
   return run;
 }

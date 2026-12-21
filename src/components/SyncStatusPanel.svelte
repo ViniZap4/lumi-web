@@ -94,6 +94,10 @@
     }
   }
 
+  /** Unsent edits of an account that must sign in first do not go out after
+   *  the switch: said before it happens. */
+  const staying = $derived(acct?.status === 'needs_login' && sync.pendingCount(book) > 0);
+
   function switchTo(a: Alternate): void {
     const id = book.id;
     books.switchServer(id, a);
@@ -156,6 +160,7 @@
         {/each}
       </ul>
       {#if showAlts}
+        {#if staying}<p class="note warn" role="status" data-testid="switch-unsent">{fmt(t.popover.switchUnsent, { account: book.account })}</p>{/if}
         <p class="note">{t.popover.switchNote}</p>
       {/if}
     </div>

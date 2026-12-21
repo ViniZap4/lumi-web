@@ -50,7 +50,7 @@ import { wsBase } from './serverurl.ts';
 import type { EditorState } from './bookstatus.ts';
 import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type WsAuthMode } from './ws-ticket.ts';
 import { ApiError } from './types.ts';
-import { moveReplica, type LossVerdict } from './note-loss.ts';
+import { moveReplica, type LossVerdict, type ReadAccess } from './note-loss.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord, type RescuedText } from './offline-store.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
@@ -165,9 +165,11 @@ export interface ServerProbe {
   text?: string | null;
 }
 
-export type ReadAccess = 'yes' | 'no' | 'gone' | 'unknown';
 /** How long a `yes` counts. */
 const READ_OK_MS = 10_000;
+/** The wait after the first `unknown` read check; it doubles up to the max. */
+const READ_RETRY_MS = 1000;
+const READ_RETRY_MAX_MS = 60_000;
 
 export interface OfflineOptions {
   store: OfflineStore;
@@ -191,6 +193,9 @@ export interface OfflineOptions {
    *  offered after a `yes`; `no` drops it (SPEC-ENTERPRISE T24), `gone` asks
    *  `goneVerdict`, `unknown` (or no answer) keeps it in memory. */
   canRead?: () => Promise<ReadAccess>;
+  /** Somebody else signed in under this account's name (another user id):
+   *  nobody will send these edits any more. */
+  replaced?: () => boolean;
   /** Close 4410: the coordinator drops this note's conflict copies too. */
   onAccessLost?: () => Promise<void> | void;
   title?: () => string | null;
@@ -320,6 +325,8 @@ export class EditorSession {
   private goneUnknown = false;
   private readAt = 0;
   private readCheck = false;
+  private readWait = 0;
+  private readNext = 0;
   private goneHandled = false;
   /** Stopped because the sign-in ended: resumes when the SAME account signs
    *  in again (its token changes). */
@@ -377,6 +384,10 @@ export class EditorSession {
    *  says the account may still read the note. An ended sign-in is not that:
    *  the edits wait for the account to come back. */
   rescue(): boolean {
+    if (this.offline?.replaced?.()) {
+      this.handOver(); // offered to its own account only (offline.offers)
+      return true;
+    }
     if (!this.stopped || this.authTimer || this.goneHandled || !this.offline?.onRescue) return false;
     if (Date.now() - this.readAt > READ_OK_MS) {
       void this.checkRead();
@@ -389,10 +400,12 @@ export class EditorSession {
   /** A 4403 may mean the note is hidden from this account now. */
   private async checkRead(): Promise<void> {
     const ask = this.offline?.canRead;
-    if (!ask || this.readCheck || this.goneHandled) return;
+    if (!ask || this.readCheck || this.goneHandled || Date.now() < this.readNext) return;
     this.readCheck = true;
     const r = await ask().catch(() => 'unknown' as const);
     this.readCheck = false;
+    this.readWait = r === 'unknown' ? Math.min(Math.max(this.readWait * 2, READ_RETRY_MS), READ_RETRY_MAX_MS) : 0;
+    this.readNext = Date.now() + this.readWait;
     if (r === 'yes') this.readAt = Date.now();
     else if (r === 'no') await this.handleAccessLost();
     else if (r === 'gone' && !this.destroyed) await this.handleNoteGone();
@@ -839,7 +852,7 @@ export class EditorSession {
     if (!off || !p || p.isKilled || this.goneHandled) return;
     this.goneHandled = true;
     const unsent = p.unsent;
-    const text = this.ydoc.isDestroyed ? '' : this.ytext.toString();
+    let text = this.ydoc.isDestroyed ? '' : this.ytext.toString();
     let verdict: LossVerdict = { kind: 'copy' };
     if (unsent && text !== '' && off.goneVerdict) {
       try {
@@ -850,18 +863,12 @@ export class EditorSession {
     }
     if (unsent && (verdict.kind === 'keep' || verdict.kind === 'move')) {
       await p.flush();
-      if (!p.stored) {
-        if (verdict.kind === 'move') this.handOver();
-        else {
-          // Maybe hidden from this account: not offered, not dropped.
-          this.goneUnknown = true;
-          return;
-        }
-      }
+      if (!p.stored && verdict.kind === 'move') this.handOver();
     }
     if (verdict.kind === 'keep') {
-      // Stop persisting from this session; the stored row stays as is.
-      await p.close();
+      // Maybe hidden from this account: not offered, not dropped. What is
+      // typed from here on is still stored (or held, asked again by `settle`).
+      this.goneUnknown = true;
       return;
     }
     if (verdict.kind === 'move') {
@@ -871,8 +878,9 @@ export class EditorSession {
       this.updatePending();
       return;
     }
-    await p.discardStored();
+    if (!this.ydoc.isDestroyed) text = this.ytext.toString(); // typed while we asked
     if (verdict.kind === 'drop') {
+      await p.discardStored();
       await off.onAccessLost?.();
     } else if (unsent && text !== '') {
       const copy = await off.store.addConflict({
@@ -886,6 +894,8 @@ export class EditorSession {
       if (copy) off.onConflict?.(copy);
       else off.onRescue?.({ vaultID: off.key.vaultID, noteID: off.key.noteID, title: off.title?.() ?? null, text });
     }
+    // After the copy: a tab that closes in between loses nothing.
+    if (!p.isKilled) await p.discardStored();
     this.unsent = false;
     this.updatePending();
   }

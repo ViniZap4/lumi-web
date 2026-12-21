@@ -73,6 +73,7 @@ export default {
     retryNow: 'Try now',
     signIn: 'Sign in',
     switchServer: 'Switch server…',
+    switchUnsent: '@{account} needs to sign in: what you wrote in this book and was not sent yet stays on this device and goes to the server when that account signs in again.',
     unlinkNote: 'Removes it from this device only; the book stays on the server.',
     removeFromList: 'Remove from list',
     cancel: 'Cancel',

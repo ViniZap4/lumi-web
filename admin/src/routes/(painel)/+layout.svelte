@@ -41,7 +41,7 @@
 	</a>
 {/snippet}
 
-{#snippet sidebar()}
+{#snippet sidebar(at: string)}
 	<nav aria-label={c.a11y.sections} class="nav">
 		{#each SECTIONS as section, i (i)}
 			<div class="section">
@@ -80,8 +80,8 @@
 			}}
 		>
 			<input type="hidden" name="voltar" value={page.url.pathname} />
-			<label class="sr-only" for="theme-pick">{c.theme.title}</label>
-			<select id="theme-pick" name="tema" value={theme} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+			<label class="sr-only" for="{at}-theme-pick">{c.theme.title}</label>
+			<select id="{at}-theme-pick" name="tema" value={theme} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
 				{#each THEMES as v (v)}
 					<option value={v} selected={theme === v}>{themeLabel(v)}</option>
 				{/each}
@@ -90,8 +90,8 @@
 		</form>
 		<form method="POST" action="/idioma" class="pick" use:enhance={() => async ({ update }) => update({ reset: false })}>
 			<input type="hidden" name="voltar" value={page.url.pathname} />
-			<label class="sr-only" for="lang-pick">{c.language.title}</label>
-			<select id="lang-pick" name="idioma" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+			<label class="sr-only" for="{at}-lang-pick">{c.language.title}</label>
+			<select id="{at}-lang-pick" name="idioma" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
 				{#each LANGUAGE_PREFS as v (v)}
 					<option value={v} selected={data.langPref === v}>{langLabel(v)}</option>
 				{/each}
@@ -124,7 +124,7 @@
 <div class="shell">
 	<aside class="rail">
 		{@render brand()}
-		{@render sidebar()}
+		{@render sidebar('rail')}
 	</aside>
 
 	<header class="topbar">
@@ -154,7 +154,7 @@
 			<span class="sr-only">{c.a11y.closeMenu}</span>
 		</button>
 	</div>
-	{@render sidebar()}
+	{@render sidebar('drawer')}
 </dialog>
 
 <Toaster />

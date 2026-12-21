@@ -275,9 +275,18 @@
 		}
 	}
 
+	const leavesField = (target: EventTarget | null) =>
+		target instanceof HTMLElement && !!target.closest('#conteudo') && !target.closest('dialog') && target.matches('input, select, textarea');
 	function onkeydown(e: KeyboardEvent) {
 		if (hintState) return hintKey(e);
-		if (e.defaultPrevented || isTyping(e.target)) return;
+		if (e.defaultPrevented) return;
+		// Esc leaves a page field for the page, so the keys work again without a mouse; dialogs keep their own Esc.
+		if (e.key === 'Escape' && leavesField(e.target)) {
+			e.preventDefault();
+			document.getElementById('conteudo')?.focus();
+			return;
+		}
+		if (isTyping(e.target)) return;
 		// Enter on a focused link or button keeps its own meaning; the row cursor only answers when nothing else has focus.
 		if (e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('a[href], button, summary, [role="button"]')) return;
 		const r = km.feed(e);

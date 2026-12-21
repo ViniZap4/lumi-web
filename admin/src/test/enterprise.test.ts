@@ -7,7 +7,6 @@ import {
 	csvCell,
 	decodeGrant,
 	decodeMatrixRow,
-	decodeProviders,
 	decodeTree,
 	matrixCsv,
 	ownerList,
@@ -66,9 +65,6 @@ describe('decoders', () => {
 		expect(() => decodeMatrixRow({ user: USER_ID, vault: VAULT_ID, level: 'owner' })).toThrow();
 		const g = decodeGrant({ id: ROLE, subject_kind: 'group', subject_id: GROUP, role_id: ROLE, role: 'Editor', no_inherit: false, created_at: 'x', group: { slug: 'eng', name: 'Eng' } });
 		expect(g.group?.slug).toBe('eng');
-		expect(decodeProviders({ items: [{ id: GROUP, slug: 'entra', display_name: 'Entra', kind: 'oidc', enabled: true, client_secret_set: true, client_secret: 'never-shown' }] })[0]).toEqual({
-			id: GROUP, slug: 'entra', name: 'Entra', kind: 'oidc', issuer: '', enabled: true, secretSet: true
-		});
 	});
 
 	it('never offers a group, its descendants or a too-deep parent when re-parenting (§4.2)', () => {

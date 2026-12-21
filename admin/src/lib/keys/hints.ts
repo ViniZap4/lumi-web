@@ -34,7 +34,7 @@ export function filterHints(labels: readonly string[], typed: string): { live: n
 }
 
 export const HINT_SELECTOR =
-	'#conteudo a[href], #conteudo button:not(:disabled), #conteudo input:not(:disabled):not([type="hidden"]), #conteudo select:not(:disabled), .rail nav a[href], .toolbar a[href], [role="tab"]';
+	'#conteudo a[href], #conteudo button:not(:disabled), #conteudo input:not(:disabled):not([type="hidden"]), #conteudo select:not(:disabled), #conteudo summary, .rail nav a[href], .toolbar a[href], [role="tab"]';
 
 /** Visible, on-screen things to label. The mobile top bar and the closed drawer are skipped by their own visibility. */
 export function collectHintTargets(root: ParentNode = document, viewport = { w: window.innerWidth, h: window.innerHeight }): HTMLElement[] {

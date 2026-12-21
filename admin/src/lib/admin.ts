@@ -1423,6 +1423,19 @@ export class AdminClient {
 		await res.body?.cancel();
 	}
 
+	/** A change whose answer matters (the id of what was created, a test's result). */
+	async send<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown, decode: (raw: unknown) => T): Promise<T> {
+		if (!/^\/[a-z0-9/_-]{1,128}$/.test(path)) throw new AdminError('notFound', 404);
+		return this.#json(method, path, body, decode);
+	}
+
+	/** GET that only cares whether the path exists: resolves on 2xx, throws the API's error otherwise. */
+	async probe(path: string): Promise<void> {
+		if (!/^\/[a-z0-9/_-]{1,128}$/.test(path)) throw new AdminError('notFound', 404);
+		const res = await this.#send('GET', path, undefined);
+		await res.body?.cancel();
+	}
+
 	async #json<T>(method: string, path: string, body: unknown, decode: (raw: unknown) => T): Promise<T> {
 		const res = await this.#send(method, path, body);
 		let raw: unknown;

@@ -43,7 +43,7 @@ export function looksPortuguese(s: string): boolean {
 	const t = s.trim();
 	if (!t || !/\p{L}{2}/u.test(t)) return false;
 	// Paths, URLs and kebab-case tokens (`/cofres/`, `no-store`) are identifiers, not sentences.
-	if (t.startsWith('/') || (!/\s/.test(t) && t.includes('-') && !PT_CHARS.test(t))) return false;
+	if (/^(?:\/|https:\/\/)/.test(t) || (!/\s/.test(t) && t.includes('-') && !PT_CHARS.test(t))) return false;
 	return PT_CHARS.test(t) || PT_WORDS.test(t);
 }
 

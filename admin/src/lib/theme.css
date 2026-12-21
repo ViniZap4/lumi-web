@@ -621,3 +621,8 @@ section.block {
 section.block {
 	margin-bottom: 1.5rem;
 }
+
+/* A field reached by Tab or by a refusal is never under the phone's top bar or the key legend. */
+html {
+	scroll-padding-block: 4.5rem 8rem;
+}

@@ -385,35 +385,7 @@ export function ownerList(raw: string): string[] {
 	return [...new Set(raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))].slice(0, 20);
 }
 
-// ---- E2 / E4 routes (built in parallel: decoded leniently, behind a 404 feature check) -----------
-
-export interface Provider {
-	readonly id: string;
-	readonly slug: string;
-	readonly name: string;
-	readonly kind: string;
-	readonly issuer: string;
-	readonly enabled: boolean;
-	/** Whether a client secret is stored; the secret itself never leaves the server (§9.8). */
-	readonly secretSet: boolean;
-}
-
-/** GET /providers (SPEC-ENTERPRISE §15.1): `{"items": [...]}` or a bare array. Unknown fields are ignored. */
-export function decodeProviders(raw: unknown): Provider[] {
-	const arr = Array.isArray(raw) ? raw : list(object(raw).items ?? object(raw).providers, (x) => x);
-	return arr.map((x) => {
-		const o = object(x);
-		return {
-			id: uuid(o.id),
-			slug: strOr(o.slug, ''),
-			name: strOr(o.display_name ?? o.name, ''),
-			kind: strOr(o.kind, 'oidc'),
-			issuer: strOr(o.issuer, ''),
-			enabled: o.enabled === true,
-			secretSet: o.client_secret_set === true || o.has_secret === true || o.secret_set === true
-		};
-	});
-}
+// ---- policies (behind a 404 feature check) ------------------------------------------------------
 
 /** The values PUT /policies/{key} accepts for the keys the `politicas` page edits (internal/sso/admin.go SetPolicy). */
 export const REGISTRATION = ['open', 'invite-only'] as const;

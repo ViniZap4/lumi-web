@@ -4,6 +4,7 @@
 	import { withToast } from '../enhance.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import { confirmed } from '../rules.ts';
+	import StepUpFields from './StepUpFields.svelte';
 
 	type Props = {
 		open?: boolean;
@@ -112,7 +113,8 @@
 			},
 			failure: (message, data) => {
 				error = message;
-				reauth = data?.reauth === true;
+				// A token cannot do what needs a person: the way out is the same, sign in again as one.
+				reauth = data?.reauth === true || data?.sessionRequired === true;
 				if (data?.stepUp === true) {
 					stepUp = true;
 					const wantsCode = data.stepUpCode === true;
@@ -150,35 +152,7 @@
 				</div>
 			{/if}
 			{#if stepUp}
-				<div class="field stepup">
-					<label for="{uid}-stepup">{i.t.components.confirm.stepUpLabel}</label>
-					<input
-						id="{uid}-stepup"
-						type="password"
-						name="stepup_password"
-						bind:value={password}
-						autocomplete="current-password"
-						required
-					/>
-					<small class="muted">{i.t.components.confirm.stepUpHint}</small>
-				</div>
-				{#if needsCode}
-					<div class="field">
-						<label for="{uid}-code">{i.t.components.confirm.stepUpCode}</label>
-						<input
-							id="{uid}-code"
-							type="text"
-							name="stepup_code"
-							bind:value={code}
-							inputmode="text"
-							autocomplete="one-time-code"
-							autocapitalize="off"
-							spellcheck="false"
-							maxlength="32"
-							required
-						/>
-					</div>
-				{/if}
+				<StepUpFields bind:password bind:code {needsCode} />
 			{/if}
 			{#if error}
 				<p class="error" role="alert">{error}</p>
@@ -213,9 +187,6 @@
 	}
 	dialog[open] {
 		animation: pop 160ms ease-out;
-	}
-	.stepup {
-		margin-top: 0.75rem;
 	}
 	@keyframes pop {
 		from {

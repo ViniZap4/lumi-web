@@ -3,7 +3,6 @@ import type { messages } from './federations.ts';
 
 export default {
 	title: 'Federations',
-	eyebrow: 'Content',
 	subtitle: 'Links between this server\'s books and other lumi servers. The role is this server\'s: origin keeps the book, follower mirrors it.',
 	showAll: 'Show all',
 	activeNote: '{n} active on this page. "Pending" counts the control changes the follower has not confirmed yet.',

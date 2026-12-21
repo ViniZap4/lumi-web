@@ -27,7 +27,7 @@ export const messages = {
 	},
 	feed: {
 		user: 'usuário {id}',
-		vault: 'cofre {id}'
+		vault: 'livro {id}'
 	},
 	shell: {
 		currentToken: 'Credencial em uso',

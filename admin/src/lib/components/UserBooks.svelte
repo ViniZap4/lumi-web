@@ -9,6 +9,7 @@
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
 	import Lookup from './Lookup.svelte';
+	import Named from './Named.svelte';
 	import Pager from './Pager.svelte';
 	import RoleDialog from './RoleDialog.svelte';
 	import StatePill from './StatePill.svelte';
@@ -75,12 +76,12 @@
 			<input id="ub-filter" name="busca" type="search" placeholder={t.person.searchPlaceholder} value={q} maxlength="64" autocomplete="off" spellcheck="false" />
 		</form>
 		{#if self !== null && !isSelf && !disabled}
-			<button class="btn primary" type="button" onclick={() => { picked = null; roles = null; addOpen = true; }}><Icon name="plus" size={16} /> {t.addBook}</button>
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => { picked = null; roles = null; addOpen = true; }}>{t.addBook} <kbd aria-hidden="true">a</kbd></button>
 		{/if}
 	</div>
 	<div class="table-card">
 		{#if books.items.length === 0}
-			<EmptyState icon="vault" title={q ? t.person.emptySearchTitle : t.person.emptyTitle} description={q ? undefined : t.person.emptyDesc}>
+			<EmptyState title={q ? t.person.emptySearchTitle : t.person.emptyTitle} description={q ? undefined : t.person.emptyDesc}>
 				{#if q}<a class="btn small" href="/usuarios/{user.id}">{t.person.clear}</a>{/if}
 			</EmptyState>
 		{:else}
@@ -97,18 +98,18 @@
 				<tbody>
 					{#each books.items as b (b.vault.id)}
 						{@const may = can(b)}
-						<tr data-copy={b.vault.id} data-own-keys data-testid="user-book-row">
+						<tr data-copy={b.vault.id} data-testid="user-book-row">
 							<td class="primary">
-								<a class="row-link" href="/cofres/{b.vault.id}"><span><span class="mono">{b.vault.slug}</span>{#if b.vault.name}<span class="sub">{b.vault.name}</span>{/if}</span></a>
+								<a class="row-link" href="/cofres/{b.vault.id}"><Named name={b.vault.name} id={b.vault.slug} /></a>
 								{#if b.owner}<StatePill state="owner" label={t.pills.owner} />{/if}
 							</td>
-							<td data-label={t.person.direct}>{#if b.direct}{b.direct.name}{:else}<span class="muted">—</span>{/if}</td>
+							<td data-label={t.person.direct}>{#if b.direct}{b.direct.name}{:else}<span class="nil muted">—</span>{/if}</td>
 							<td data-label={t.person.via}>
 								{#each b.groups as g, n (n)}
 									<span class="via"><a href="/grupos/{g.group.id}">{g.inherited ? fmt(t.inherited, { name: g.group.name }) : g.group.name}</a> <span class="muted">{g.role.name}</span></span>
 								{/each}
 								{#if b.org}<span class="via">{t.org} <span class="muted">{b.org.name}</span></span>{/if}
-								{#if b.groups.length === 0 && !b.org}<span class="muted">—</span>{/if}
+								{#if b.groups.length === 0 && !b.org}<span class="nil muted">—</span>{/if}
 							</td>
 							<td data-label={t.person.level}>
 								{t.levels[b.level]}

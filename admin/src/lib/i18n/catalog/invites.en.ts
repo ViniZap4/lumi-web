@@ -3,7 +3,6 @@ import type { messages } from './invites.ts';
 
 export default {
 	title: 'Invites',
-	eyebrow: 'Content',
 	subtitle: 'Entry links to books, created by each book\'s admins in the app. Here you can see who invited, how many uses are left and revoke a leaked link. The link itself never shows.',
 	filterBy: 'Filter by state',
 	valid: 'Valid',

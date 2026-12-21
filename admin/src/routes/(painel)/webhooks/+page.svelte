@@ -40,10 +40,10 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+<PageHeader title={t.title} subtitle={t.subtitle} />
 
 {#if !data.available}
-	<div class="table-card"><EmptyState icon="plug" title={t.unavailableTitle} description={t.unavailableDesc} /></div>
+	<div class="table-card"><EmptyState title={t.unavailableTitle} description={t.unavailableDesc} /></div>
 {:else}
 	{#if data.stats}
 		<div class="wh-stats">
@@ -62,7 +62,7 @@
 
 	<div class="table-card">
 		{#if data.items.length === 0}
-			<EmptyState icon="plug" title={t.emptyTitle} description={t.emptyDesc} />
+			<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
 		{:else}
 			<div class="table-scroll">
 				<table class="table">

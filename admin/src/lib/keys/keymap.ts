@@ -78,7 +78,11 @@ export function bindings(sections: readonly GotoSection[]): Binding[] {
 		b(['e'], 'admin.row.enable', 'row'),
 		b(['u'], 'admin.row.unlock', 'row'),
 		b(['y'], 'admin.row.copy', 'row'),
-		b(['x'], 'admin.audit.export', 'row', ['admin.audit'])
+		b(['x'], 'admin.audit.export', 'row', ['admin.audit']),
+		b(['['], 'admin.tab.prev', 'go'),
+		b([']'], 'admin.tab.next', 'go'),
+		b(['a'], 'admin.page.add', 'row'),
+		b(['m'], 'admin.page.more', 'row')
 	];
 }
 

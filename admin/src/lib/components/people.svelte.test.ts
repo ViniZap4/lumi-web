@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { decodeMembers, decodeUser, decodeUserBooks, decodeVault } from '#lib/admin.ts';
-import { findAction } from '#lib/keys/dom.ts';
+import { findAction, textOf } from '#lib/keys/dom.ts';
 import { roleChoices } from '#lib/members.ts';
 import { user, vault } from '../../test/fake-api.ts';
 
@@ -42,15 +42,15 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const labels = (el: Element) => [...el.querySelectorAll('td.actions button')].map((b) => b.textContent?.trim());
+const labels = (el: Element) => [...el.querySelectorAll('td.actions button')].map(textOf);
 const openDialog = () => [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'))!;
-const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
+const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => textOf(b) === text)!;
 const press = (root: ParentNode, text: string) => {
 	button(root, text).click();
 	flushSync();
 };
 const grantRow = () => document.querySelector('[data-testid="grant-row"]')!;
-const pageButtons = () => [...document.querySelectorAll('.tools button')].map((b) => b.textContent?.trim());
+const pageButtons = () => [...document.querySelectorAll('.tools button')].map(textOf);
 
 function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: string | null; disabled?: string[]; ceilings?: string[]; grants?: boolean } = {}) {
 	const { members, roles } = decodeMembers({ members: [member(OWNER, ADMIN, true), member(ME), member(BIA)], roles: o.roles ?? ROLES });
@@ -91,12 +91,12 @@ describe('book: people and groups', () => {
 		const rows = book();
 		const main = document.createElement('main');
 		main.id = 'conteudo';
-		main.innerHTML = '<button data-key="d" data-opens-confirm>Apagar cofre</button>';
+		main.innerHTML = '<button data-key="d" data-opens-confirm>Apagar livro</button>';
 		document.body.append(main);
 		expect(findAction(document, rows[OWNER] as HTMLElement, 'd')).toBeNull();
 		expect(findAction(document, rows[BIA] as HTMLElement, 'd')?.el.textContent).toBe('Remover');
 		expect(findAction(document, rows[BIA] as HTMLElement, 'r')?.el.textContent).toBe('Mudar');
-		expect(findAction(document, null, 'd')?.el.textContent).toBe('Apagar cofre');
+		expect(findAction(document, null, 'd')?.el.textContent).toBe('Apagar livro');
 	});
 
 	it('protects the only Admin', () => {
@@ -106,9 +106,9 @@ describe('book: people and groups', () => {
 	});
 
 	it.each([
-		['personal', { kind: 'personal' }, 'Cofre pessoal'],
+		['personal', { kind: 'personal' }, 'Livro pessoal'],
 		['mirror', { federation: fed('mirror') }, 'Espelho'],
-		['follower', { federation: fed('replica') }, 'Cofre seguido']
+		['follower', { federation: fed('replica') }, 'Livro seguido']
 	])('%s: no action at all, and why', (_n, v, why) => {
 		const rows = book({ vault: v });
 		expect(Object.values(rows).flatMap(labels)).toEqual([]);
@@ -149,13 +149,13 @@ describe('book: people and groups', () => {
 
 	it('joining a book is offered only to who has no direct role in it', () => {
 		book({ self: CAIO });
-		expect(pageButtons()).toEqual(['Adicionar pessoa', 'Adicionar grupo', 'Entrar no cofre']);
+		expect(pageButtons()).toEqual(['Adicionar pessoa', 'Adicionar grupo', 'Entrar no livro']);
 	});
 
 	it('removal says plainly who still gets in', () => {
 		const rows = book();
 		press(rows[BIA], 'Remover');
-		expect(openDialog().textContent).toContain('Continua com acesso a este cofre por Engenharia');
+		expect(openDialog().textContent).toContain('Continua com acesso a este livro por Engenharia');
 		press(openDialog(), 'Cancelar');
 		press(rows[ME], 'Remover');
 		expect(openDialog().textContent).toContain('Sair de diario?');
@@ -247,10 +247,10 @@ describe('person: books they reach', () => {
 	it('one\'s own account: only leaving; a disabled one: no adding; a token: nothing', () => {
 		const two = [raw(1), raw(2, { direct: null, groups: viaGroup })];
 		expect(render(two, { uid: ME }).map(labels)).toEqual([['Remover'], []]);
-		expect(button(document, 'Adicionar a um cofre')).toBeUndefined();
+		expect(button(document, 'Adicionar a um livro')).toBeUndefined();
 		clear();
 		expect(render(two, { state: 'disabled' }).map(labels)).toEqual([['Mudar', 'Remover'], []]);
-		expect(button(document, 'Adicionar a um cofre')).toBeUndefined();
+		expect(button(document, 'Adicionar a um livro')).toBeUndefined();
 		clear();
 		expect(render(two, { self: null }).map(labels)).toEqual([[], []]);
 	});
@@ -271,7 +271,7 @@ describe('person: books they reach', () => {
 
 	it('removal names the group that still gives access', () => {
 		press(render([raw(1, { groups: viaGroup })])[0], 'Remover');
-		expect(openDialog().textContent).toContain('Continua com acesso a este cofre por Engenharia');
+		expect(openDialog().textContent).toContain('Continua com acesso a este livro por Engenharia');
 	});
 });
 

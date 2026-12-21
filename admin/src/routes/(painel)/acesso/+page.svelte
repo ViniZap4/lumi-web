@@ -1,6 +1,5 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -44,17 +43,17 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if current}
-			<a class="btn" href="/acesso/exportar?{current.key}={current.id}" download><Icon name="download" size={16} /> {t.export.button}</a>
+			<a class="btn" href="/acesso/exportar?{current.key}={current.id}" download>{t.export.button}</a>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 {#if !data.hasOrg}
 	<div class="table-card">
-		<EmptyState icon="lock" title={i.t.groups.noOrg.title} description={t.noOrg}>
+		<EmptyState title={i.t.groups.noOrg.title} description={t.noOrg}>
 			<a class="btn small" href="/organizacao">{i.t.groups.noOrg.link}</a>
 		</EmptyState>
 	</div>
@@ -90,9 +89,9 @@
 
 	<div class="table-card">
 		{#if !current}
-			<EmptyState icon="lock" title={t.empty.pickTitle} description={t.empty.pickDesc} />
+			<EmptyState title={t.empty.pickTitle} description={t.empty.pickDesc} />
 		{:else if data.rows.length === 0}
-			<EmptyState icon="lock" title={fmt(t.empty.noneTitle, { name: current.label })} description={t.empty.noneDesc} />
+			<EmptyState title={fmt(t.empty.noneTitle, { name: current.label })} description={t.empty.noneDesc} />
 		{:else}
 			<div class="table-scroll">
 				<table class="table">

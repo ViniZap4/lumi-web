@@ -44,10 +44,9 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.vault}<a class="btn ghost" href="/federacoes">{t.showAll}</a>{/if}
-		{#if data.features?.trust}<a class="btn ghost" href="/federacoes/confianca">{i.t.nav.items.trust}</a>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -65,21 +64,18 @@
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="globe" title={t.emptyTitle} description={t.emptyDesc} />
+		<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">{t.cols.vault}</th>
-						<th scope="col">{t.cols.peer}</th>
-						<th scope="col">{t.cols.role}</th>
-						<th scope="col">{t.cols.mode}</th>
+						<th scope="col">{t.cols.vault} · {t.cols.peer}</th>
+						<th scope="col">{t.cols.role} · {t.cols.mode}</th>
 						<th scope="col">{t.cols.state}</th>
 						<th scope="col" class="num">{t.cols.acked}</th>
 						<th scope="col" class="num">{t.cols.pending}</th>
 						<th scope="col">{t.cols.contact}</th>
-						<th scope="col">{t.cols.created}</th>
 						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
 					</tr>
 				</thead>
@@ -87,10 +83,9 @@
 					{#each data.items as fd (fd.id)}
 						{@const l = lag(fd)}
 						<tr class:dim={fd.status !== 'active'} data-copy={fd.id}>
-							<td class="primary"><a class="row-link" href="/cofres/{fd.vault.id}"><span class="mono">{fd.vault.slug}</span></a></td>
-							<td data-label={t.cols.peer} class="url wide">{fd.peerUrl}</td>
-							<td data-label={t.cols.role}>{roles[fd.role]}</td>
-							<td data-label={t.cols.mode}>{t.modes[fd.mode]}{#if fd.promotedAt} <span class="muted">· {t.promoted}</span>{/if}</td>
+							<td class="primary"><a class="row-link" href="/cofres/{fd.vault.id}"><span class="mono">{fd.vault.slug}</span></a>
+								<span class="sub url">{fd.peerUrl}</span></td>
+							<td data-label={t.cols.role}>{roles[fd.role]} · {t.modes[fd.mode]}{#if fd.promotedAt} <span class="muted">· {t.promoted}</span>{/if}</td>
 							<td data-label={t.cols.state}>
 								<StatePill state={fd.status} />
 								{#if fd.pausedAt && fd.status === 'active'}<StatePill state="paused" label={t.paused} />{/if}
@@ -107,8 +102,8 @@
 									{#if fd.violations24h > 0}<span class="sub warn">{fmt(t.violations, { n: f.formatInt(fd.violations24h) })}</span>{/if}
 									{#if fd.divergent24h > 0}<span class="sub warn">{fmt(t.divergent, { n: f.formatInt(fd.divergent24h) })}</span>{/if}
 								{/if}</td>
-							<td data-label={t.cols.contact} class="muted" title={f.formatDateTime(fd.lastContactAt)}>{fd.lastContactAt ? f.formatRelative(fd.lastContactAt) : '—'}</td>
-							<td data-label={t.cols.created} class="muted">{f.formatDate(fd.createdAt)}</td>
+							<td data-label={t.cols.contact} class="muted" title={f.formatDateTime(fd.lastContactAt)}>{fd.lastContactAt ? f.formatRelative(fd.lastContactAt) : '—'}
+								<span class="sub">{t.cols.created} {f.formatDate(fd.createdAt)}</span></td>
 							<td class="actions">
 								{#if fd.status === 'active'}
 									{#if fd.pausedAt}
@@ -154,6 +149,7 @@
 
 <style>
 	.url {
+		min-width: 11rem;
 		overflow-wrap: anywhere;
 	}
 	.sub {

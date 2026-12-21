@@ -18,12 +18,8 @@
 	<title>{title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label={t.title}><a href="/provedores">{t.title}</a> <span aria-hidden="true">/</span></nav>
-<PageHeader {title} subtitle={data.preset ? t.step1 : t.addSubtitle}>
-	{#snippet actions()}
-		{#if data.preset}<a class="btn ghost" href="/provedores/novo">{t.changeKind}</a>{/if}
-	{/snippet}
-</PageHeader>
+<PageHeader {title} narrow={!!data.preset} back={data.preset ? [{ href: '/provedores', label: t.title }, { href: '/provedores/novo', label: t.addTitle }] : { href: '/provedores', label: t.title }}
+	subtitle={data.preset ? t.step1 : t.addSubtitle} />
 
 {#if !data.preset}
 	<div class="table-card">
@@ -57,12 +53,13 @@
 
 <style>
 	.setup {
-		max-width: 44rem;
+		max-width: var(--form-width);
+		--inset: 0;
 	}
 	ol {
 		margin: 0 0 1.5rem;
 		padding-inline-start: 1.25rem;
-		color: var(--color-text-2);
+		color: var(--color-text);
 	}
 	li {
 		margin-bottom: 0.35rem;

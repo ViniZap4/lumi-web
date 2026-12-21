@@ -3,7 +3,6 @@ import type { messages } from './policies.ts';
 
 export default {
 	title: 'Policies',
-	eyebrow: 'Organization',
 	subtitle: 'How people sign in: account creation, password and SSO session length. Nobody gets locked out: the server\'s terminal can always restore access.',
 	unavailable: {
 		title: 'This server has no editable policies yet',

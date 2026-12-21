@@ -62,6 +62,10 @@
 		.legend {
 			left: 0;
 		}
+		/* One line on a narrow window: the first keys, and `?` for the rest. */
+		li:nth-child(n + 5):not(:last-child) {
+			display: none;
+		}
 	}
 	@media (pointer: coarse) {
 		.legend {

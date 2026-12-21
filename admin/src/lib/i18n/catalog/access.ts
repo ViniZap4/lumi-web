@@ -2,20 +2,19 @@
 
 export const messages = {
 	title: 'Acesso',
-	eyebrow: 'Organização',
-	subtitle: 'Quem alcança cada cofre, com que nível e por quê: a cadeia de motivos (direto, grupo, organização) e os tetos que tiraram algo. Nunca conteúdo nem caminhos de notas.',
-	noOrg: 'Sem organização, o acesso é só por participação direta: veja os membros em cada cofre.',
-	note: 'Cofres pessoais aparecem só para o dono. Com muitas contas ou cofres, os seletores mostram os primeiros 200; abra a matriz a partir da página da conta ou do cofre.',
+	subtitle: 'Quem alcança cada livro, com que nível e por quê: a cadeia de motivos (direto, grupo, organização) e os tetos que tiraram algo. Nunca conteúdo nem caminhos de notas.',
+	noOrg: 'Sem organização, o acesso é só por participação direta: veja os membros em cada livro.',
+	note: 'Livros pessoais aparecem só para o dono. Com muitas contas ou livros, os seletores mostram os primeiros 200; abra a matriz a partir da página da conta ou do livro.',
 	pick: {
 		user: 'Por pessoa',
 		group: 'Por grupo',
-		vault: 'Por cofre',
+		vault: 'Por livro',
 		choose: 'Escolha…',
 		show: 'Ver'
 	},
 	empty: {
-		pickTitle: 'Escolha uma pessoa, um grupo ou um cofre',
-		pickDesc: 'A matriz mostra uma fatia por vez: tudo o que uma pessoa alcança, tudo o que um grupo dá, ou quem alcança um cofre.',
+		pickTitle: 'Escolha uma pessoa, um grupo ou um livro',
+		pickDesc: 'A matriz mostra uma fatia por vez: tudo o que uma pessoa alcança, tudo o que um grupo dá, ou quem alcança um livro.',
 		noneTitle: 'Nenhum acesso para {name}',
 		noneDesc: 'Nenhuma participação, concessão ou regra dá acesso aqui.'
 	},
@@ -24,8 +23,8 @@ export const messages = {
 	cols: {
 		user: 'Pessoa',
 		userId: 'Id da pessoa',
-		vault: 'Cofre',
-		vaultId: 'Id do cofre',
+		vault: 'Livro',
+		vaultId: 'Id do livro',
 		level: 'Nível',
 		via: 'Por quê',
 		ceilings: 'Tetos'
@@ -45,13 +44,13 @@ export const messages = {
 	},
 	ceilings: {
 		archived: 'arquivado',
-		read_only_book: 'cofre somente leitura',
+		read_only_book: 'livro somente leitura',
 		mirror: 'espelho',
 		agent: 'agente'
 	},
 	export: {
 		button: 'Exportar CSV',
-		needFilter: 'Escolha uma pessoa, um grupo ou um cofre antes de exportar.',
+		needFilter: 'Escolha uma pessoa, um grupo ou um livro antes de exportar.',
 		filename: 'lumi-acesso'
 	}
 };

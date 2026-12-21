@@ -25,7 +25,11 @@ export const messages = {
 		'admin.row.enable': 'reativar ou retomar',
 		'admin.row.unlock': 'desbloquear',
 		'admin.row.copy': 'copiar o id',
-		'admin.audit.export': 'exportar CSV'
+		'admin.audit.export': 'exportar CSV',
+		'admin.tab.prev': 'aba anterior',
+		'admin.tab.next': 'próxima aba',
+		'admin.page.add': 'adicionar',
+		'admin.page.more': 'mais ações da página'
 	},
 	groups: {
 		move: 'Mover',
@@ -39,6 +43,7 @@ export const messages = {
 		move: 'mover',
 		open: 'abrir',
 		filter: 'filtrar',
+		tabs: 'abas',
 		go: 'ir para',
 		hints: 'dicas',
 		palette: 'comandos',
@@ -84,6 +89,7 @@ export const messages = {
 		none: 'Nada para “{action}” aqui.',
 		copied: 'Id copiado.',
 		copyFailed: 'Não deu para copiar o id.',
+		oneTab: 'Esta área tem uma página só.',
 		noRows: 'Esta tela não tem linhas.'
 	}
 };

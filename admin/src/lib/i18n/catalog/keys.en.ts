@@ -28,7 +28,11 @@ export default {
 		'admin.row.enable': 'enable or resume',
 		'admin.row.unlock': 'unlock',
 		'admin.row.copy': 'copy the id',
-		'admin.audit.export': 'export CSV'
+		'admin.audit.export': 'export CSV',
+		'admin.tab.prev': 'previous tab',
+		'admin.tab.next': 'next tab',
+		'admin.page.add': 'add',
+		'admin.page.more': 'more page actions'
 	},
 	groups: {
 		move: 'Move',
@@ -42,6 +46,7 @@ export default {
 		move: 'move',
 		open: 'open',
 		filter: 'filter',
+		tabs: 'tabs',
 		go: 'go to',
 		hints: 'hints',
 		palette: 'commands',
@@ -87,6 +92,7 @@ export default {
 		none: 'Nothing to “{action}” here.',
 		copied: 'Id copied.',
 		copyFailed: 'Could not copy the id.',
+		oneTab: 'This area has a single page.',
 		noRows: 'This screen has no rows.'
 	}
 } satisfies Catalog<typeof messages>;

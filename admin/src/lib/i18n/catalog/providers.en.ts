@@ -3,7 +3,6 @@ import type { messages } from './providers.ts';
 
 export default {
 	title: 'Identity providers',
-	eyebrow: 'Organization',
 	subtitle: 'People sign in with the account they already use: Microsoft, Google, Keycloak, Authentik, GitHub or another OIDC provider.',
 	unavailable: {
 		title: 'This server has no SSO yet',
@@ -49,7 +48,6 @@ export default {
 	addSubtitle: 'Which service holds people\'s accounts?',
 	addAs: 'Add {name}',
 	step1: 'Step 1 of 2. The provider is saved turned off; the callback URL and the test come next.',
-	changeKind: 'Choose another',
 	presets: {
 		microsoft: { name: 'Microsoft', desc: 'Entra ID (Microsoft 365), by directory' },
 		google: { name: 'Google', desc: 'Google Workspace, by domain' },
@@ -115,9 +113,9 @@ export default {
 		orgsHint: 'Separate with commas. Only active members get in. The organization may need to approve the OAuth App.',
 		jit: 'Create an account on first sign-in',
 		jitHint: 'When off, only people whose lumi account is already linked to this provider get in.',
-		role: 'Role for new people',
+		role: 'Organization role',
 		roles: { member: 'Member', guest: 'Guest' },
-		roleHint: 'The role in the organization. Guests see only what they are given.',
+		roleHint: 'Guests see only what they are given.',
 		advanced: 'Advanced',
 		slug: 'Identifier',
 		slugHint: 'Lowercase letters, numbers and hyphens. Shows in the audit log.',

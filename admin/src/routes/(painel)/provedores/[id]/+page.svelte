@@ -5,7 +5,6 @@
 	import ProviderFields from '#lib/components/ProviderFields.svelte';
 	import ProviderMappings from '#lib/components/ProviderMappings.svelte';
 	import ProviderSetup from '#lib/components/ProviderSetup.svelte';
-	import StatePill from '#lib/components/StatePill.svelte';
 	import StepUpForm from '#lib/components/StepUpForm.svelte';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
@@ -24,20 +23,13 @@
 	<title>{name} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label={t.title}><a href="/provedores">{t.title}</a> <span aria-hidden="true">/</span></nav>
-<PageHeader title={name}>
-	{#snippet meta()}
-		<p class="row meta">
-			<StatePill state={p.enabled ? 'active' : 'off'} label={p.enabled ? t.on : t.off} />
-			<span>{t.presets[p.preset].name}</span>
-			<span class="mono muted">{p.slug}</span>
-		</p>
-	{/snippet}
+<PageHeader title={name} id={p.slug !== name.toLowerCase() ? p.slug : undefined} narrow back={{ href: '/provedores', label: t.title }}
+	subtitle={[p.enabled ? t.on : t.off, ...(t.presets[p.preset].name === name ? [] : [t.presets[p.preset].name])].join(' · ')}>
 	{#snippet actions()}
 		{#if p.enabled}
-			<button class="btn" type="button" data-key="e" data-opens-confirm onclick={() => (toggleOpen = true)}>{t.disable}</button>
+			<button class="btn" type="button" data-key="e" data-opens-confirm onclick={() => (toggleOpen = true)}>{t.disable} <kbd aria-hidden="true">e</kbd></button>
 		{/if}
-		<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.delete}</button>
+		<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}>{t.delete} <kbd aria-hidden="true">d</kbd></button>
 	{/snippet}
 </PageHeader>
 
@@ -64,9 +56,7 @@
 
 <style>
 	.setup {
-		max-width: 44rem;
-	}
-	.meta {
-		margin: 0.4rem 0 0;
+		max-width: var(--form-width);
+		--inset: 0;
 	}
 </style>

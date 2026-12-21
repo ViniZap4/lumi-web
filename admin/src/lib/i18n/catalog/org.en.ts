@@ -3,7 +3,6 @@ import type { messages } from './org.ts';
 
 export default {
 	title: 'Organization',
-	eyebrow: 'Organization',
 	subtitle: 'One optional organization per server: it turns on groups, group and organization books, and the policies. Without it the server works as it always has.',
 	tokenNotice: 'You signed in with an lpa_ token. Group members, grants and joining a book need a person: sign in with a username and password to make those changes.',
 	none: {

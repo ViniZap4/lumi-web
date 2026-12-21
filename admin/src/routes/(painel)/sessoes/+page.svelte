@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -24,7 +23,7 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.user}<a class="btn ghost" href="/sessoes">{t.showAll}</a>{/if}
 	{/snippet}
@@ -36,7 +35,7 @@
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="activity" title={t.emptyTitle} description={t.emptyDesc} />
+		<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
@@ -56,7 +55,7 @@
 						{@const idle = now - Date.parse(s.lastUsedAt) > 7 * 24 * 3600_000}
 						<tr data-copy={s.id}>
 							<td class="primary">
-								<a class="row-link" href="/usuarios/{s.userId}"><Avatar name={s.username} size={26} /> {s.username}</a>
+								<a class="row-link" href="/usuarios/{s.userId}">{s.username}</a>
 							</td>
 							<td data-label={t.cols.session} class="mono" title={s.id}>{shortId(s.id)}</td>
 							<td data-label={t.cols.client}>{t.clients[s.client]}</td>

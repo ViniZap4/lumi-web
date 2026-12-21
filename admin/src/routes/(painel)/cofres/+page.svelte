@@ -1,6 +1,7 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -19,7 +20,7 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+<PageHeader title={t.title} subtitle={t.subtitle} />
 
 {#if data.deleted}
 	<div class="banner ok" role="status"><Icon name="check" /><p>{fmt(t.deleted, { name: data.deleted })}</p></div>
@@ -37,7 +38,7 @@
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="vault" title={data.q ? t.emptySearchTitle : t.emptyTitle}
+		<EmptyState title={data.q ? t.emptySearchTitle : t.emptyTitle}
 			description={data.q ? t.emptySearchDesc : t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">
@@ -58,7 +59,7 @@
 						<tr data-copy={v.id}>
 							<td class="primary">
 								<a class="row-link" href="/cofres/{v.id}">
-									<span class="mono">{v.slug}</span>{#if v.name}<span class="sub">{v.name}</span>{/if}
+									<Named name={v.name} id={v.slug} />
 								</a>
 							</td>
 							<td data-label={t.cols.owner}><a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></td>
@@ -74,7 +75,7 @@
 									<span class="fed">{roles[v.federation.role]} · {f.formatInt(v.federation.activeLinks)}</span>
 									{#if v.federation.mode === 'mirror'}<span class="badge">{t.badges.mirror}</span>{/if}
 									{#if v.federation.publish}<span class="badge">{t.badges.publish}</span>{/if}
-								{:else}<span class="muted">—</span>{/if}
+								{:else}<span class="nil muted">—</span>{/if}
 							</td>
 						</tr>
 					{/each}
@@ -107,8 +108,8 @@
 	}
 	.bar {
 		display: block;
-		height: 4px;
-		margin-top: 0.3rem;
+		height: 2px;
+		margin-top: 0.15rem;
 		border-radius: 999px;
 		background: var(--color-selected-bg);
 		overflow: hidden;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ProviderDialogs from '#lib/components/ProviderDialogs.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
@@ -19,19 +19,19 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.available}
-			<a class="btn primary" href="/provedores/novo"><Icon name="plus" size={16} /> {t.add}</a>
+			<a class="btn" data-key="a" data-safe href="/provedores/novo">{t.add} <kbd aria-hidden="true">a</kbd></a>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 <div class="table-card">
 	{#if !data.available}
-		<EmptyState icon="link" title={t.unavailable.title} description={t.unavailable.desc} />
+		<EmptyState title={t.unavailable.title} description={t.unavailable.desc} />
 	{:else if data.providers.length === 0}
-		<EmptyState icon="link" title={t.empty.title} description={t.empty.desc} />
+		<EmptyState title={t.empty.title} description={t.empty.desc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
@@ -47,9 +47,9 @@
 				</thead>
 				<tbody>
 					{#each data.providers as p (p.id)}
-						<tr data-copy={p.id} data-own-keys>
+						<tr data-copy={p.id}>
 							<td class="primary">
-								<a class="row-link" href="/provedores/{p.id}"><span>{p.name || p.slug}<span class="sub mono">{p.slug}</span></span></a>
+								<a class="row-link" href="/provedores/{p.id}"><Named name={p.name} id={p.slug} /></a>
 							</td>
 							<td data-label={t.cols.kind}>{t.presets[p.preset].name}</td>
 							<td data-label={t.cols.issuer} class="mono issuer">{p.issuer || '—'}</td>

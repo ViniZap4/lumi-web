@@ -42,7 +42,7 @@
 				<tbody>
 					{#each rows as m (m.id)}
 						<!-- The page's own `d` deletes the whole provider: a row never falls back to it. -->
-						<tr data-copy={m.id} data-own-keys>
+						<tr data-copy={m.id}>
 							<td class="primary mono value">{m.value}</td>
 							<td data-label={t.cols.claim} class="mono">{m.claim}</td>
 							<td data-label={t.cols.group}>{groupName(m.groupId)}</td>

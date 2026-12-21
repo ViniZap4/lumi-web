@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
@@ -35,13 +35,13 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.org}
-			<button class="btn" type="button" onclick={() => (editing = true)}><Icon name="check" size={16} /> {t.edit.open}</button>
-			<button class="btn danger" type="button" onclick={() => (deleting = true)}><Icon name="trash" size={16} /> {t.remove.open}</button>
+			<button class="btn" type="button" onclick={() => (editing = true)}>{t.edit.open}</button>
+			<button class="btn danger" type="button" onclick={() => (deleting = true)}>{t.remove.open}</button>
 		{:else}
-			<button class="btn primary" type="button" onclick={() => (creating = true)}><Icon name="plus" size={16} /> {t.create.open}</button>
+			<button class="btn primary" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}>{t.create.open} <kbd aria-hidden="true">a</kbd></button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -52,9 +52,7 @@
 
 {#if !data.org}
 	<div class="table-card">
-		<EmptyState icon="server" title={t.none.title} description={t.none.desc}>
-			<button class="btn small primary" type="button" onclick={() => (creating = true)}>{t.create.open}</button>
-		</EmptyState>
+		<EmptyState title={t.none.title} description={t.none.desc} />
 	</div>
 {:else}
 	<div class="facts-grid">
@@ -76,7 +74,7 @@
 		</div>
 		<div class="table-card">
 			{#if data.members.length === 0}
-				<EmptyState icon="users" title={t.members.empty} />
+				<EmptyState title={t.members.empty} />
 			{:else}
 				<div class="table-scroll">
 					<table class="table">
@@ -92,8 +90,7 @@
 								<tr data-copy={m.userId}>
 									<td class="primary">
 										<a class="row-link" href="/usuarios/{m.userId}">
-											<Avatar name={m.displayName || m.username} />
-											<span>{m.username}{#if m.displayName}<span class="sub">{m.displayName}</span>{/if}</span>
+											<Named name={m.displayName} id={m.username} person />
 										</a>
 									</td>
 									<td data-label={t.members.role}><StatePill state={roleTone(m.role)} label={t.roles[m.role]} /></td>

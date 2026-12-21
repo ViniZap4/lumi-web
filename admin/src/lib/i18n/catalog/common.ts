@@ -41,7 +41,7 @@ export const messages = {
 	time: {
 		never: 'nunca',
 		now: 'agora',
-		sessionUntil: 'sessão · até {time}',
+		sessionUntil: 'até {time}',
 		tokenExpires: 'token · expira em {days}',
 		days: {
 			one: '{n} dia',
@@ -73,8 +73,8 @@ export const messages = {
 	},
 	state: {
 		active: 'ativo',
-		disabled: 'desativado',
-		locked: 'bloqueado',
+		disabled: 'desativada',
+		locked: 'bloqueada',
 		expired: 'expirado',
 		revoked: 'revogado',
 		severed: 'rompido',

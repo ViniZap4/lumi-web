@@ -2,12 +2,11 @@
 
 export const messages = {
 	title: 'Organização',
-	eyebrow: 'Organização',
-	subtitle: 'Uma organização opcional por servidor: liga grupos, cofres de grupo e da organização e as políticas. Sem ela o servidor funciona como sempre.',
-	tokenNotice: 'Você entrou com um token lpa_. Membros de grupos, concessões e entrar num cofre precisam de uma pessoa: entre com usuário e senha para fazer essas mudanças.',
+	subtitle: 'Uma organização opcional por servidor: liga grupos, livros de grupo e da organização e as políticas. Sem ela o servidor funciona como sempre.',
+	tokenNotice: 'Você entrou com um token lpa_. Membros de grupos, concessões e entrar num livro precisam de uma pessoa: entre com usuário e senha para fazer essas mudanças.',
 	none: {
 		title: 'Sem organização',
-		desc: 'Criar a organização é a escolha que liga grupos, cofres de grupo e da organização. Todas as contas ativas viram membros.'
+		desc: 'Criar a organização é a escolha que liga grupos, livros de grupo e da organização. Todas as contas ativas viram membros.'
 	},
 	facts: {
 		name: 'Nome',
@@ -25,7 +24,7 @@ export const messages = {
 	},
 	members: {
 		title: 'Membros',
-		desc: 'Papel de cada conta na organização. Papéis da organização não são papéis de cofre.',
+		desc: 'Papel de cada conta na organização. Papéis da organização não são papéis de livro.',
 		search: 'Buscar por nome de usuário',
 		empty: 'Nenhum membro encontrado',
 		user: 'Conta',
@@ -65,7 +64,7 @@ export const messages = {
 		open: 'Apagar organização',
 		title: 'Apagar a organização {name}?',
 		confirm: 'Apagar organização',
-		body: 'Só é possível sem grupos, sem cofres de grupo ou da organização e sem concessões à organização. O servidor volta a funcionar sem organização. Pede sua senha.',
+		body: 'Só é possível sem grupos, sem livros de grupo ou da organização e sem concessões à organização. O servidor volta a funcionar sem organização. Pede sua senha.',
 		typeError: 'O identificador digitado não confere.',
 		gone: 'A organização já não existe.',
 		message: 'Organização apagada.'

@@ -2,11 +2,9 @@
 
 export const messages = {
 	title: 'Servidores confiáveis',
-	eyebrow: 'Federação v2',
-	subtitle: 'Confiança da organização em outro servidor lumi: com ela, admins de cofre criam e aceitam vínculos com esse servidor sem pedir ao operador. Cada vínculo continua limitado pelo próprio teto e pelo teto da confiança.',
+	subtitle: 'Confiança da organização em outro servidor lumi: com ela, admins de livro criam e aceitam vínculos com esse servidor sem pedir ao operador. Cada vínculo continua limitado pelo próprio teto e pelo teto da confiança.',
 	unavailableTitle: 'Este servidor ainda não tem confiança entre servidores',
-	unavailableDesc: 'As rotas de federação v2 não responderam. Os vínculos por cofre continuam na página Federações.',
-	backToFederations: 'Federações',
+	unavailableDesc: 'As rotas de federação v2 não responderam. Os vínculos por livro continuam na página Federações.',
 	self: {
 		title: 'Este servidor',
 		hint: 'Leia esta impressão digital para o admin do outro servidor por um canal à parte (telefone, chamada, presencial). Ele faz o mesmo com a dele.',
@@ -31,7 +29,7 @@ export const messages = {
 		link_groups: 'vínculos e grupos'
 	},
 	levelHints: {
-		link: 'Admins de cofre com vault.federate criam e aceitam vínculos com esse servidor.',
+		link: 'Admins de livro com vault.federate criam e aceitam vínculos com esse servidor.',
 		link_groups: 'Também concessões e pastas para grupos desse servidor (grupo@servidor).'
 	},
 	states: {
@@ -105,7 +103,7 @@ export const messages = {
 		hint: 'Contadores desde que o servidor iniciou. Recusas por causa: teto, pasta restrita, confiança.',
 		empty: 'Nenhum vínculo ativo com servidores confiáveis.',
 		unavailable: 'Este servidor não informa a saúde dos vínculos.',
-		book: 'Cofre',
+		book: 'Livro',
 		peer: 'Servidor',
 		connection: 'Conexão',
 		connected: 'conectado',

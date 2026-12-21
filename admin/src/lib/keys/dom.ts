@@ -60,13 +60,13 @@ export function moveIndex(from: number | null, delta: number, length: number): n
  * The element a row/page key drives. A row with the cursor looks inside the row first; the page level is the elements
  * outside any table row. Only elements the page marked with one of the three markers are ever returned:
  * `data-confirm` (the layer asks first, then clicks), `data-opens-confirm` (a click opens the page's own confirm
- * dialog), `data-safe` (read-only, such as a CSV download). A row marked `data-own-keys` never falls back to the page:
- * `d` on a person who cannot be removed must not offer to delete the whole book.
+ * dialog), `data-safe` (read-only, such as a CSV download). With the cursor on a row, the page answers only with a
+ * `data-safe` control: `d` on a person who cannot be removed must not offer to delete the whole book.
  */
 export function findAction(root: ParentNode, row: HTMLElement | null, letter: string): FoundAction | null {
 	const sel = `[data-key~="${letter}"]`;
 	const inRow = row ? Array.from(row.querySelectorAll<HTMLElement>(sel)) : [];
-	const page = row?.hasAttribute('data-own-keys') ? [] : Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr'));
+	const page = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr') && (!row || el.hasAttribute('data-safe')));
 	for (const el of [...inRow, ...page]) {
 		if ((el as HTMLButtonElement).disabled) continue;
 		if (el.hasAttribute('data-confirm')) return { el, mode: 'confirm' };
@@ -76,15 +76,24 @@ export function findAction(root: ParentNode, row: HTMLElement | null, letter: st
 	return null;
 }
 
+/** Keys that belong to the page wherever the row cursor is (SPEC-KEYMAP §4.6, "Page keys"). */
+export const PAGE_KEYS = ['a', 'm'] as const;
+
 /** Letters of the row/page actions this screen offers (legend, help and palette show only those). */
 export function actionLetters(root: ParentNode, row: HTMLElement | null): string[] {
 	const out = new Set<string>();
 	for (const letter of ['d', 'r', 'e', 'u', 'x']) if (findAction(root, row, letter)) out.add(letter);
+	for (const letter of PAGE_KEYS) if (findAction(root, null, letter)) out.add(letter);
 	return [...out];
 }
 
 export function textOf(el: Element | null | undefined): string {
-	return (el?.getAttribute('aria-label') ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	const label = el?.getAttribute('aria-label');
+	if (label) return label;
+	// The key drawn on a button is not part of its name.
+	const copy = el?.cloneNode(true) as Element | undefined;
+	copy?.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove());
+	return (copy?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 /** What a row is called in a confirm: its first cell. */

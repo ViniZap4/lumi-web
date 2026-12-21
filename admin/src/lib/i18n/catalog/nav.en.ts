@@ -3,9 +3,11 @@ import type { messages } from './nav.ts';
 
 export default {
 	sections: {
+		overview: 'Overview',
+		people: 'People',
+		books: 'Books',
 		organization: 'Organization',
-		accounts: 'Accounts',
-		content: 'Content',
+		entry: 'Sign-in',
 		server: 'Server'
 	},
 	items: {
@@ -15,7 +17,7 @@ export default {
 		providers: 'Identity providers',
 		policies: 'Policies',
 		overview: 'Overview',
-		users: 'Users',
+		users: 'People',
 		sessions: 'Sessions',
 		vaults: 'Books',
 		invites: 'Invites',

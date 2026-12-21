@@ -3,7 +3,6 @@ import type { messages } from './access.ts';
 
 export default {
 	title: 'Access',
-	eyebrow: 'Organization',
 	subtitle: 'Who reaches each book, at which level and why: the reason chain (direct, group, organization) and the ceilings that removed something. Never content or note paths.',
 	noOrg: 'Without an organization, access is by direct membership only: see the members on each book.',
 	note: 'Personal books show only their owner. With many accounts or books the pickers list the first 200; open the matrix from the account or book page.',

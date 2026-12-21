@@ -24,11 +24,11 @@
 	<title>{t.pageTitle} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+<PageHeader title={t.title} subtitle={t.subtitle} />
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="key" title={t.emptyTitle} />
+		<EmptyState title={t.emptyTitle} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table">

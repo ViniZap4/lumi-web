@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearFilter, contextOf, copyValue, cursorRow, filterRows, findAction, moveIndex, parentPath, rowSubject, rowsOf, searchInput, setCursor } from './dom.ts';
+import { actionLetters, clearFilter, contextOf, copyValue, cursorRow, filterRows, findAction, moveIndex, parentPath, rowSubject, rowsOf, searchInput, setCursor } from './dom.ts';
 
 afterEach(() => {
 	document.body.innerHTML = '';
@@ -76,13 +76,22 @@ describe('findAction: no control runs unless the page marked it', () => {
 		expect(findAction(document, null, 'r')).toBeNull();
 	});
 	it('prefers the cursor row, and page-level controls never come from inside another row', () => {
-		page(`<button data-key="d" data-opens-confirm id="page">Apagar o cofre</button>
+		page(`<button data-key="d" data-opens-confirm id="page">Apagar o livro</button>
 			<table><tbody>
 			<tr id="a"><td><button data-key="d" data-opens-confirm id="ba">Revogar</button></td></tr>
 			<tr id="b"><td>sem ação</td></tr></tbody></table>`);
 		const [a, b] = rowsOf();
 		expect(findAction(document, a, 'd')?.el.id).toBe('ba');
-		expect(findAction(document, b, 'd')?.el.id).toBe('page');
+		// On a row without the action the key does nothing: it must never reach the page's own destructive control.
+		expect(findAction(document, b, 'd')).toBeNull();
 		expect(findAction(document, null, 'd')?.el.id).toBe('page');
+	});
+	it('a read-only page control answers from any row; `a` and `m` ignore the row altogether', () => {
+		page(`<a href="/x" data-key="x" data-safe>CSV</a><button data-key="a" data-opens-confirm id="add">Dar acesso</button>
+			<button data-key="d" data-opens-confirm>Apagar</button><table><tbody><tr><td>linha</td></tr></tbody></table>`);
+		const [row] = rowsOf();
+		expect(findAction(document, row, 'x')?.mode).toBe('safe');
+		expect(actionLetters(document, row)).toEqual(['x', 'a']);
+		expect(actionLetters(document, null)).toEqual(['d', 'x', 'a']);
 	});
 });

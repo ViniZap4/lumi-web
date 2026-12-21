@@ -42,7 +42,7 @@ export default {
 	time: {
 		never: 'never',
 		now: 'now',
-		sessionUntil: 'session · until {time}',
+		sessionUntil: 'until {time}',
 		tokenExpires: 'token · expires in {days}',
 		days: {
 			one: '{n} day',

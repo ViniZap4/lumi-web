@@ -2,7 +2,6 @@
 
 export const messages = {
 	title: 'Grupos',
-	eyebrow: 'Organização',
 	subtitle: 'Grupos aninham até 5 níveis. Uma concessão a um grupo alcança os subgrupos, a não ser que diga "sem herança".',
 	noOrg: {
 		title: 'Grupos precisam de uma organização',
@@ -11,7 +10,7 @@ export const messages = {
 	},
 	empty: {
 		title: 'Nenhum grupo',
-		desc: 'Crie o primeiro grupo para dar acesso a cofres por equipe.'
+		desc: 'Crie o primeiro grupo para dar acesso a livros por equipe.'
 	},
 	cols: {
 		group: 'Grupo',
@@ -42,7 +41,6 @@ export const messages = {
 	},
 	detail: {
 		pageTitle: 'Grupo {name}',
-		crumbs: 'Caminho',
 		notFound: 'Grupo não encontrado.',
 		level: 'nível {n} de 5',
 		access: 'Acesso do grupo',
@@ -70,7 +68,7 @@ export const messages = {
 			open: 'Apagar',
 			title: 'Apagar o grupo {name}?',
 			confirm: 'Apagar grupo',
-			body: 'Apaga as participações, as concessões do grupo e os mapeamentos de SSO. Recusado se o grupo tiver subgrupos ou for dono de cofres. Pede sua senha.',
+			body: 'Apaga as participações, as concessões do grupo e os mapeamentos de SSO. Recusado se o grupo tiver subgrupos ou for dono de livros. Pede sua senha.',
 			typeError: 'O identificador digitado não confere.',
 			message: 'Grupo {name} apagado.'
 		},
@@ -96,7 +94,7 @@ export const messages = {
 			roleTitle: 'Papel de {name} no grupo',
 			save: 'Mudar papel',
 			username: 'Nome de usuário',
-			hint: 'Adicionar a si mesmo pede sua senha e avisa os donos do grupo e os admins dos cofres que ele alcança.',
+			hint: 'Adicionar a si mesmo pede sua senha e avisa os donos do grupo e os admins dos livros que ele alcança.',
 			idpHint: 'Esta participação vem do provedor de identidade: o próximo login pode refazê-la.',
 			roleError: 'Papel inválido.',
 			userError: 'Diga o nome de usuário.',
@@ -111,8 +109,8 @@ export const messages = {
 			message: '{name} saiu do grupo.'
 		},
 		books: {
-			title: 'Cofres que o grupo alcança',
-			empty: 'Nenhum cofre',
+			title: 'Livros que o grupo alcança',
+			empty: 'Nenhum livro',
 			emptyDesc: 'Nenhuma concessão a este grupo nem aos grupos acima dele.',
 			unavailable: 'Não deu para ler o acesso do grupo agora.',
 			people: { one: '{n} pessoa', other: '{n} pessoas' }

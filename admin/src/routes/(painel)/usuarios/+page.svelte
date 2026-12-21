@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
@@ -63,10 +63,10 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		<button class="btn primary" type="button" onclick={() => (creating = true)}>
-			<Icon name="plus" size={16} /> {t.newUser}
+		<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}>
+			{t.newUser} <kbd aria-hidden="true">a</kbd>
 		</button>
 	{/snippet}
 </PageHeader>
@@ -92,7 +92,7 @@
 
 <div class="table-card">
 	{#if data.items.length === 0}
-		<EmptyState icon="users" title={filtered ? t.empty.filteredTitle : t.empty.noneTitle}
+		<EmptyState title={filtered ? t.empty.filteredTitle : t.empty.noneTitle}
 			description={filtered ? t.empty.filteredDesc : t.empty.noneDesc}>
 			{#if filtered}<a class="btn small" href="/usuarios">{t.empty.clear}</a>{/if}
 		</EmptyState>
@@ -102,7 +102,6 @@
 				<thead>
 					<tr>
 						<th scope="col">{t.cols.user}</th>
-						<th scope="col">{t.cols.state}</th>
 						<th scope="col">{t.cols.lastSeen}</th>
 						<th scope="col" class="num">{t.cols.sessions}</th>
 						<th scope="col" class="num">{t.cols.vaults}</th>
@@ -115,12 +114,9 @@
 						<tr data-copy={u.id}>
 							<td class="primary">
 								<a class="row-link" href="/usuarios/{u.id}">
-									<Avatar name={u.displayName || u.username} />
-									<span>{u.username}{#if u.displayName}<span class="sub">{u.displayName}</span>{/if}</span>
+									<Named name={u.displayName} id={u.username} person />
 								</a>
-							</td>
-							<td data-label={t.cols.state}>
-								<StatePill state={u.state} />
+								{#if u.state !== 'active'}<StatePill state={u.state} />{/if}
 								{#if u.serverAdmin}<StatePill state="admin" label={t.serverAdmin} />{/if}
 							</td>
 							<td data-label={t.cols.lastSeen} title={f.formatDateTime(u.lastSeenAt ?? u.lastLoginAt)}>
@@ -128,9 +124,9 @@
 							</td>
 							<td data-label={t.cols.sessions} class="num">{f.formatInt(u.sessions)}</td>
 							<td data-label={t.cols.vaults} class="num" title={fmt(t.ownerOf, { n: f.formatInt(u.ownedVaults) })}>
-								{f.formatInt(u.vaults)}{#if u.ownedVaults}<span class="muted"> ({f.formatInt(u.ownedVaults)})</span>{/if}
+								{f.formatInt(u.vaults)}{#if u.ownedVaults}{' '}<span class="muted">({f.formatInt(u.ownedVaults)})</span>{/if}
 							</td>
-							<td data-label={t.cols.failures} class="num" class:warn={u.failedLogins > 0}>{f.formatInt(u.failedLogins)}</td>
+							<td data-label={t.cols.failures} class="num" class:warn={u.failedLogins > 0}>{#if u.failedLogins}{f.formatInt(u.failedLogins)}{:else}<span class="nil">0</span>{/if}</td>
 							<td data-label={t.cols.since} class="muted">{f.formatDate(u.createdAt)}</td>
 						</tr>
 					{/each}

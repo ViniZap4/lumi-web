@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
-	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
@@ -72,46 +73,33 @@
 	<title>{fmt(t.pageTitle, { name: user.username })} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label={t.crumbs}>
-	<a href="/usuarios">{i.t.users.title}</a> <Icon name="chevron" size={14} /> <span aria-current="page">{user.username}</span>
-</nav>
-
-<header class="profile">
-	<Avatar name={user.displayName || user.username} size={56} />
-	<div class="who">
-		<h1>{user.username}</h1>
-		<p class="row">
-			<StatePill state={user.state} />
-			{#if user.serverAdmin}<StatePill state="admin" label={i.t.users.serverAdmin} />{/if}
-			{#if user.displayName}<span>{user.displayName}</span>{/if}
-			<span class="muted">{fmt(t.createdOn, { date: f.formatDate(user.createdAt) })}</span>
-			<span class="muted mono" title={user.id}>{shortId(user.id)}</span>
-		</p>
-	</div>
-	<div class="row actions">
-		<button class="btn" type="button" data-key="r" data-opens-confirm onclick={() => (passwordOpen = true)}><Icon name="key" size={16} /> {t.resetPassword}</button>
+<PageHeader title={user.displayName || user.username} id={user.displayName ? `@${user.username}` : undefined}
+	back={{ href: '/usuarios', label: i.t.users.title }}
+	subtitle={fmt(t.createdOn, { date: f.formatDate(user.createdAt) })}>
+	{#snippet actions()}
+		<button class="btn" type="button" data-key="r" data-opens-confirm onclick={() => (passwordOpen = true)}>{t.resetPassword}</button>
 		{#if user.state === 'locked' || user.failedLogins > 0}
 			<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
-				<button class="btn" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}><Icon name="unlock" size={16} /> {t.unlock}</button>
+				<button class="btn" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}>{t.unlock}</button>
 			</form>
 		{/if}
 		<button class="btn" type="button" onclick={() => (adminOpen = true)} aria-pressed={user.serverAdmin}>
-			<Icon name="shield" size={16} /> {user.serverAdmin ? t.removeAdmin : t.makeAdmin}
+			{user.serverAdmin ? t.removeAdmin : t.makeAdmin}
 		</button>
 		{#if user.sessions > 0}
-			<button class="btn" type="button" onclick={() => (logoutOpen = true)}><Icon name="logout" size={16} /> {t.endSessions}</button>
+			<button class="btn" type="button" onclick={() => (logoutOpen = true)}>{t.endSessions}</button>
 		{/if}
-		<button class="btn" type="button" onclick={() => (mfaOpen = true)}><Icon name="shield" size={16} /> {t.mfa.open}</button>
+		<button class="btn" type="button" onclick={() => (mfaOpen = true)}>{t.mfa.open}</button>
 		{#if user.state === 'disabled'}
 			<form method="POST" action="?/enable" use:enhance={track('enable')}>
-				<button class="btn" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}><Icon name="check" size={16} /> {t.enable}</button>
+				<button class="btn" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}>{t.enable}</button>
 			</form>
 		{:else}
-			<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (disableOpen = true)}><Icon name="ban" size={16} /> {t.disable}</button>
+			<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (disableOpen = true)}>{t.disable}</button>
 		{/if}
-		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.delete.confirm}</button>
-	</div>
-</header>
+		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}>{t.delete.confirm}</button>
+	{/snippet}
+</PageHeader>
 
 {#if user.state === 'disabled'}
 	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p></div>
@@ -161,7 +149,7 @@
 			</div>
 			<div class="table-card">
 				{#if data.sessions.length === 0}
-					<EmptyState icon="activity" title={t.sessions.emptyTitle} description={t.sessions.emptyDesc} />
+					<EmptyState title={t.sessions.emptyTitle} description={t.sessions.emptyDesc} />
 				{:else}
 					<table class="table">
 						<thead>
@@ -192,7 +180,7 @@
 			<h2>{t.vaults.title}</h2>
 			<div class="table-card">
 				{#if data.vaults.length === 0}
-					<EmptyState icon="vault" title={t.vaults.emptyTitle} description={t.vaults.emptyDesc} />
+					<EmptyState title={t.vaults.emptyTitle} description={t.vaults.emptyDesc} />
 				{:else}
 					<table class="table">
 						<thead>
@@ -201,7 +189,7 @@
 						<tbody>
 							{#each data.vaults as v (v.id)}
 								<tr>
-									<td class="primary"><a class="row-link" href="/cofres/{v.id}"><span class="mono">{v.slug}</span>{#if v.name}<span class="sub">{v.name}</span>{/if}</a></td>
+									<td class="primary"><a class="row-link" href="/cofres/{v.id}"><Named name={v.name} id={v.slug} /></a></td>
 									<td data-label={t.vaults.role}>{#if v.owner.id === user.id}<StatePill state="owner" label={t.vaults.owner} />{:else}{t.vaults.member}{/if}</td>
 									<td data-label={t.vaults.notes} class="num">{f.formatInt(v.notes)}</td>
 									<td data-label={t.vaults.crdt} class="num">{f.formatBytes(v.crdtBytes)}</td>
@@ -304,57 +292,6 @@
 </ConfirmDialog>
 
 <style>
-	.profile {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 1rem 1.25rem;
-		margin: 0.5rem 0 1.25rem;
-	}
-	.who {
-		flex: 1 1 16rem;
-		min-width: 0;
-	}
-	.who h1 {
-		margin: 0 0 0.3rem;
-		font-family: var(--font-mono);
-	}
-	.who p {
-		margin: 0;
-	}
-	.actions {
-		justify-content: flex-end;
-	}
-	.facts-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-		gap: 0.6rem;
-		margin-bottom: 1.25rem;
-	}
-	.fact {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		padding: 0.75rem 0.9rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-surface);
-	}
-	.fact .k {
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--color-text-dim);
-	}
-	.fact .v {
-		font-weight: 650;
-	}
-	.fact .v small {
-		font-weight: 400;
-		color: var(--color-text-dim);
-	}
-	.fact.warn .v {
-		color: var(--color-warning);
-	}
 	.chips {
 		display: flex;
 		flex-wrap: wrap;

@@ -2,17 +2,16 @@
 
 export const messages = {
 	title: 'Convites',
-	eyebrow: 'Conteúdo',
-	subtitle: 'Links de entrada em cofres, criados pelos admins de cada cofre no app. Aqui dá para ver quem convidou, quantos usos sobram e revogar um link vazado. O link em si nunca aparece.',
+	subtitle: 'Links de entrada em livros, criados pelos admins de cada livro no app. Aqui dá para ver quem convidou, quantos usos sobram e revogar um link vazado. O link em si nunca aparece.',
 	filterBy: 'Filtrar por estado',
 	valid: 'Válidos',
 	all: 'Todos',
-	allVaults: 'Todos os cofres',
+	allVaults: 'Todos os livros',
 	emptyActiveTitle: 'Nenhum convite válido',
 	emptyTitle: 'Nenhum convite',
-	emptyDesc: 'Quando um admin de cofre criar um convite no app, ele aparece aqui.',
+	emptyDesc: 'Quando um admin de livro criar um convite no app, ele aparece aqui.',
 	cols: {
-		vault: 'Cofre',
+		vault: 'Livro',
 		role: 'Papel',
 		inviter: 'Convidou',
 		state: 'Estado',

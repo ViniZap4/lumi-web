@@ -3,7 +3,6 @@ import type { messages } from './groups.ts';
 
 export default {
 	title: 'Groups',
-	eyebrow: 'Organization',
 	subtitle: 'Groups nest up to 5 levels. A grant to a group reaches its sub-groups unless it says "no inheritance".',
 	noOrg: {
 		title: 'Groups need an organization',
@@ -43,7 +42,6 @@ export default {
 	},
 	detail: {
 		pageTitle: 'Group {name}',
-		crumbs: 'Path',
 		notFound: 'Group not found.',
 		level: 'level {n} of 5',
 		access: 'Group access',

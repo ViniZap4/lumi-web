@@ -7,11 +7,11 @@
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
 	import { type LookupItem, type PersonRow, type Via, allowed, hasMemberWrites, isSoleAdmin, peopleOf, roleChoices, unmanagedReason } from '../members.ts';
-	import Avatar from './Avatar.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
 	import Lookup from './Lookup.svelte';
+	import Named from './Named.svelte';
 	import RoleDialog from './RoleDialog.svelte';
 	import StatePill from './StatePill.svelte';
 
@@ -101,10 +101,10 @@
 	{#if (writable && !archived) || grantable}
 		<div class="row tools">
 			{#if writable && !archived}
-				<button class="btn small primary" type="button" onclick={() => { picked = null; addOpen = true; }}><Icon name="plus" size={14} /> {t.addPerson}</button>
+				<button class="btn small" type="button" data-key="a" data-opens-confirm onclick={() => { picked = null; addOpen = true; }}>{t.addPerson} <kbd aria-hidden="true">a</kbd></button>
 			{/if}
 			{#if grantable && self !== null && !archived}
-				<button class="btn small" type="button" onclick={() => { subject = 'group'; newGrantOpen = true; }}><Icon name="plus" size={14} /> {t.addGroup}</button>
+				<button class="btn small" type="button" onclick={() => { subject = 'group'; newGrantOpen = true; }}>{t.addGroup}</button>
 			{/if}
 			{#if canJoin}
 				<button class="btn small" type="button" onclick={() => (joinOpen = true)}>{i.t.vaults.detail.access.selfAdd}</button>
@@ -114,7 +114,7 @@
 
 	<div class="table-card">
 		{#if people.length === 0 && !grants?.length}
-			<EmptyState icon="users" title={t.empty} />
+			<EmptyState title={t.empty} />
 		{:else}
 			<table class="table">
 				<thead>
@@ -128,12 +128,12 @@
 				</thead>
 				<tbody>
 					{#each grants ?? [] as g (g.id)}
-						<tr data-copy={g.id} data-own-keys data-testid="grant-row">
+						<tr data-copy={g.id} data-testid="grant-row">
 							<td class="primary">
 								{#if g.subjectKind === 'group' && g.subjectId}
-									<a class="row-link" href="/grupos/{g.subjectId}"><span class="glyph"><Icon name="users" size={16} /></span> {grantName(g)}</a>
+									<a class="row-link" href="/grupos/{g.subjectId}">{grantName(g)}</a>
 								{:else}
-									<span class="row-link"><span class="glyph"><Icon name="users" size={16} /></span> {grantName(g)}</span>
+									<span class="row-link">{grantName(g)}</span>
 								{/if}
 							</td>
 							<td data-label={t.role}>{g.role}</td>
@@ -151,11 +151,10 @@
 					{/each}
 					{#each people as p (p.id)}
 						{@const may = can(p)}
-						<tr data-copy={p.id} data-own-keys data-testid="person-row">
+						<tr data-copy={p.id} data-testid="person-row">
 							<td class="primary">
 								<a class="row-link" href="/usuarios/{p.id}">
-									<Avatar name={p.displayName || nameOf(p)} size={28} />
-									<span>{nameOf(p)}{#if p.displayName}<span class="sub">{p.displayName}</span>{/if}</span>
+									<Named name={p.displayName} id={nameOf(p)} person />
 								</a>
 								{#if p.owner}<StatePill state="active" label={t.pills.owner} />{/if}
 								{#if p.id === self}<StatePill state="neutral" label={t.pills.you} />{/if}
@@ -253,13 +252,6 @@
 	.tools {
 		gap: 0.5rem;
 		margin-bottom: 0.6rem;
-	}
-	.glyph {
-		display: grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		color: var(--color-secondary);
 	}
 	.also {
 		display: block;

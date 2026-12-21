@@ -37,13 +37,13 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		<a class="btn" href={exportHref} download data-key="x" data-safe><Icon name="download" size={16} /> {t.exportCsv}</a>
+		<a class="btn" href={exportHref} download data-key="x" data-safe>{t.exportCsv} <kbd aria-hidden="true">x</kbd></a>
 	{/snippet}
 </PageHeader>
 
-<form method="GET" class="card filters" aria-label={t.filtersLabel}>
+<form method="GET" class="filters" aria-label={t.filtersLabel}>
 	<div class="field">
 		<label for="f-action">{t.action}</label>
 		<select id="f-action" name="acao" value={data.filters.action}>
@@ -101,7 +101,7 @@
 
 <div class="table-card">
 	{#if data.entries.length === 0}
-		<EmptyState icon="shield" title={active ? t.emptyFilteredTitle : t.emptyTitle}
+		<EmptyState title={active ? t.emptyFilteredTitle : t.emptyTitle}
 			description={active ? t.emptyFilteredDesc : t.emptyDesc} />
 	{:else}
 		<div class="table-scroll">

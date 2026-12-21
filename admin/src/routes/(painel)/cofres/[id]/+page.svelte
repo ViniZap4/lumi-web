@@ -7,7 +7,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
 	import { isMirror } from '#lib/folders.ts';
-	import Icon from '#lib/components/Icon.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -39,23 +39,17 @@
 	<title>{fmt(t.pageTitle, { slug: v.slug })} · {L.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label={t.crumbs}>
-	<a href="/cofres">{L.t.vaults.title}</a> <Icon name="chevron" size={14} /> <span aria-current="page">{v.slug}</span>
-</nav>
-
-<header class="head">
-	<span class="glyph"><Icon name="vault" size={24} /></span>
-	<div class="who">
-		<h1>{v.name || v.slug}</h1>
-		<p class="row">
-			<span class="mono">{v.slug}</span>
-			<span class="muted">{t.owner} <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></span>
-			<span class="muted">{fmt(t.createdOn, { date: f.formatDate(v.createdAt) })}</span>
-			{#if v.federation}<StatePill state="active" label={fmt(t.federated, { role: roles[v.federation.role] })} />{/if}
+<PageHeader title={v.name || v.slug} id={v.name ? v.slug : undefined} back={{ href: '/cofres', label: L.t.vaults.title }}>
+	{#snippet meta()}
+		<p class="meta">
+			{t.owner} <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a> · {fmt(t.createdOn, { date: f.formatDate(v.createdAt) })}{#if v.federation}
+				· {fmt(t.federated, { role: roles[v.federation.role] })}{/if}
 		</p>
-	</div>
-	<button class="btn danger solid" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.deleteBtn}</button>
-</header>
+	{/snippet}
+	{#snippet actions()}
+		<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}>{t.deleteBtn} <kbd aria-hidden="true">d</kbd></button>
+	{/snippet}
+</PageHeader>
 
 <div class="facts-grid">
 	<div class="fact"><span class="k">{t.facts.notes}</span><span class="v">{f.formatInt(v.notes)}</span></div>
@@ -83,7 +77,7 @@
 				{#if data.invites === null}
 					<p class="muted pad">{t.invites.unavailable}</p>
 				{:else if activeInvites.length === 0 && otherInvites.length === 0}
-					<EmptyState icon="mail" title={t.invites.emptyTitle} description={t.invites.emptyDesc} />
+					<EmptyState title={t.invites.emptyTitle} description={t.invites.emptyDesc} />
 				{:else}
 					<table class="table">
 						<thead><tr><th scope="col">{t.invites.invite}</th><th scope="col">{t.invites.state}</th><th scope="col" class="num">{t.invites.uses}</th><th scope="col">{t.invites.expires}</th><th scope="col"><span class="sr-only">{t.invites.actions}</span></th></tr></thead>
@@ -173,64 +167,18 @@
 {/if}
 
 <style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 1rem 1.25rem;
-		margin: 0.5rem 0 1.25rem;
-	}
-	.glyph {
-		display: grid;
-		place-items: center;
-		width: 56px;
-		height: 56px;
-		border-radius: 14px;
-		background: var(--soft-secondary);
-		color: var(--color-secondary);
-	}
-	.who {
-		flex: 1 1 16rem;
-		min-width: 0;
-	}
-	.who h1 {
-		margin: 0 0 0.3rem;
-	}
-	.who p {
-		margin: 0;
-	}
-	.facts-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 0.6rem;
-		margin-bottom: 1.25rem;
-	}
-	.fact {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		padding: 0.75rem 0.9rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-surface);
-	}
-	.fact .k {
-		font-size: 0.75rem;
-		font-weight: 600;
+	.meta {
+		margin: 0.2rem 0 0;
 		color: var(--color-text-dim);
 	}
-	.fact .v {
-		font-weight: 650;
-	}
-	.fact small {
-		font-weight: 400;
-		color: var(--color-text-dim);
+	.meta a {
+		color: inherit;
 	}
 	.url {
 		overflow-wrap: anywhere;
 	}
 	.pad {
-		padding: 1rem;
+		padding: 0.5rem 10px;
 		margin: 0;
 	}
 </style>

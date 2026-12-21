@@ -1,4 +1,3 @@
-import type { IconName } from './components/Icon.svelte';
 import type { Bundle } from './i18n/index.ts';
 
 export interface NavItem {
@@ -7,10 +6,9 @@ export interface NavItem {
 	readonly id: keyof Bundle['nav']['items'];
 	/**
 	 * Second key of the "g <key>" section jump (SPEC-ADMIN §6, owner decision 9). Absent for a page that SPEC-KEYMAP has
-	 * not allocated a key yet: it is reached from the rail, hint mode (`f`) or a link on its parent page.
+	 * not allocated a key yet: it is reached from its tab, `[` `]` or hint mode (`f`).
 	 */
 	readonly key?: string;
-	readonly icon: IconName;
 	/** A page of a newer server wave: shown only when the server answers its route (see `server/features.ts`). */
 	readonly feature?: Feature;
 }
@@ -19,51 +17,49 @@ export interface NavItem {
 export type Feature = 'trust' | 'webhooks';
 export type Features = Readonly<Record<Feature, boolean>>;
 
+/** One entry of the rail; its pages are the tabs above the title. */
 export interface NavSection {
-	/** Key of the title in the `nav.sections` catalog; none for the first, untitled group. */
-	readonly id?: keyof Bundle['nav']['sections'];
+	/** Key of the title in the `nav.sections` catalog. */
+	readonly id: keyof Bundle['nav']['sections'];
 	readonly items: readonly NavItem[];
 }
 
 export const SECTIONS: readonly NavSection[] = [
+	{ id: 'overview', items: [{ href: '/', id: 'overview', key: 'd' }] },
 	{
-		items: [{ href: '/', id: 'overview', key: 'd', icon: 'home' }]
-	},
-	{
-		id: 'accounts',
+		id: 'people',
 		items: [
-			{ href: '/usuarios', id: 'users', key: 'u', icon: 'users' },
-			{ href: '/sessoes', id: 'sessions', key: 's', icon: 'activity' }
+			{ href: '/usuarios', id: 'users', key: 'u' },
+			{ href: '/grupos', id: 'groups', key: 'm' },
+			{ href: '/sessoes', id: 'sessions', key: 's' }
 		]
 	},
 	{
-		id: 'content',
+		id: 'books',
 		items: [
-			{ href: '/cofres', id: 'vaults', key: 'b', icon: 'vault' },
-			{ href: '/convites', id: 'invites', key: 'i', icon: 'mail' },
-			{ href: '/federacoes', id: 'federations', key: 'f', icon: 'globe' },
-			// Federation v2 org trust (SPEC-ENTERPRISE §14, E6): no `g` key until SPEC-KEYMAP allocates one.
-			{ href: '/federacoes/confianca', id: 'trust', icon: 'shield', feature: 'trust' }
+			{ href: '/cofres', id: 'vaults', key: 'b' },
+			{ href: '/acesso', id: 'access', key: 'x' },
+			{ href: '/convites', id: 'invites', key: 'i' }
 		]
 	},
+	{ id: 'organization', items: [{ href: '/organizacao', id: 'org', key: 'o' }] },
 	{
-		// Enterprise pages (SPEC-ENTERPRISE §15.3, SPEC-KEYMAP §4.14).
-		id: 'organization',
+		id: 'entry',
 		items: [
-			{ href: '/organizacao', id: 'org', key: 'o', icon: 'server' },
-			{ href: '/grupos', id: 'groups', key: 'm', icon: 'users' },
-			{ href: '/acesso', id: 'access', key: 'x', icon: 'lock' },
-			{ href: '/provedores', id: 'providers', key: 'v', icon: 'link' },
-			{ href: '/politicas', id: 'policies', key: 'p', icon: 'filter' }
+			{ href: '/politicas', id: 'policies', key: 'p' },
+			{ href: '/provedores', id: 'providers', key: 'v' }
 		]
 	},
 	{
 		id: 'server',
 		items: [
-			{ href: '/tokens', id: 'tokens', key: 't', icon: 'key' },
-			// Outbound webhooks (SPEC-EVENTS §11): no `g` key until SPEC-KEYMAP allocates one.
-			{ href: '/webhooks', id: 'webhooks', icon: 'plug', feature: 'webhooks' },
-			{ href: '/auditoria', id: 'audit', key: 'l', icon: 'shield' }
+			{ href: '/auditoria', id: 'audit', key: 'l' },
+			{ href: '/federacoes', id: 'federations', key: 'f' },
+			// Federation v2 org trust (SPEC-ENTERPRISE §14, E6) and outbound webhooks (SPEC-EVENTS §11): no `g` key until
+			// SPEC-KEYMAP allocates one; `[` and `]` reach them.
+			{ href: '/federacoes/confianca', id: 'trust', feature: 'trust' },
+			{ href: '/webhooks', id: 'webhooks', feature: 'webhooks' },
+			{ href: '/tokens', id: 'tokens', key: 't' }
 		]
 	}
 ];
@@ -86,6 +82,27 @@ export function currentItem(pathname: string, items: readonly NavItem[] = NAV): 
 	let best: NavItem | null = null;
 	for (const n of items) if (isCurrent(n.href, pathname) && (!best || n.href.length > best.href.length)) best = n;
 	return best;
+}
+
+/** The rail entry a path belongs to. */
+export function areaOf(pathname: string): NavSection | null {
+	const item = currentItem(pathname);
+	return item ? (SECTIONS.find((s) => s.items.includes(item)) ?? null) : null;
+}
+
+/** The tabs of the entry a path belongs to: its pages on this server. */
+export function tabsOf(pathname: string, features: Features | null | undefined): readonly NavItem[] {
+	return areaOf(pathname)?.items.filter((n) => shown(n, features)) ?? [];
+}
+
+/** Where `[` (-1) and `]` (+1) go, wrapping around; null in an area with a single page. */
+export function nextTab(pathname: string, dir: 1 | -1, features: Features | null | undefined): NavItem | null {
+	const tabs = tabsOf(pathname, features);
+	const item = currentItem(pathname);
+	const at = item ? tabs.indexOf(item) : -1;
+	if (tabs.length < (at < 0 ? 1 : 2)) return null;
+	if (at < 0) return tabs[dir > 0 ? 0 : tabs.length - 1];
+	return tabs[(at + dir + tabs.length) % tabs.length];
 }
 
 /** Whether a key press belongs to a text field (shortcuts never steal typing). */

@@ -67,7 +67,7 @@ describe('FolderRules', () => {
 		unmount(app!);
 		expect(render({ state: 'unavailable' }).textContent).toContain('ainda não informa');
 		unmount(app!);
-		expect(render({ state: 'personal' }).textContent).toContain('Cofre pessoal');
+		expect(render({ state: 'personal' }).textContent).toContain('Livro pessoal');
 		unmount(app!);
 		const err = render({ state: 'error' });
 		expect(err.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível');
@@ -99,8 +99,8 @@ describe('FolderRules', () => {
 
 	it('standard and mirror books are read-only states with a note, not errors', () => {
 		for (const [vault, note] of [
-			[{ slug: 'fin', kind: 'standard' as const }, 'Cofre padrão'],
-			[{ slug: 'fin', kind: null }, 'Cofre padrão'],
+			[{ slug: 'fin', kind: 'standard' as const }, 'Livro padrão'],
+			[{ slug: 'fin', kind: null }, 'Livro padrão'],
 			[{ slug: 'fin', kind: 'org' as const, mirror: true }, 'Espelho de outro servidor']
 		] as const) {
 			const body = render({ state: 'ok', rules: [rule] }, vault);

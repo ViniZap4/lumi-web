@@ -10,6 +10,7 @@
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import {
+		PAGE_KEYS,
 		actionLetters,
 		clearFilter,
 		contextOf,
@@ -27,7 +28,7 @@
 	} from '#lib/keys/dom.ts';
 	import { collectHintTargets, filterHints, hintLabels } from '#lib/keys/hints.ts';
 	import { AdminKeymap, bindings, showKeys, type Binding } from '#lib/keys/keymap.ts';
-	import { GOTO, NAV, currentItem, isTyping } from '#lib/nav.ts';
+	import { GOTO, NAV, currentItem, isTyping, nextTab, tabsOf } from '#lib/nav.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 
 	// The keyboard layer (SPEC-ADMIN §6): one window listener, one keymap, DOM-driven rows and actions. It never
@@ -57,11 +58,13 @@
 	let confirmOpen = $state(false);
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-	let letters = $state<string[]>([]);
+	/** The action keys of this screen, each with what its control says. */
+	let letters = $state<{ key: string; label: string }[]>([]);
 	let hasRows = $state(false);
 
 	const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const labelOf = (b: Binding): string => (b.command === 'admin.goto' ? `${k.cmd['admin.goto']} ${t.nav.items[b.args?.section as keyof typeof t.nav.items]}` : k.cmd[b.command as keyof typeof k.cmd]);
+	const tabs = $derived(tabsOf(page.url.pathname, page.data.features));
 	const visible = $derived(table.filter((b) => b.contexts.includes(ctx)));
 
 	function say(text: string) {
@@ -70,12 +73,26 @@
 		noticeTimer = setTimeout(() => (notice = ''), 2800);
 	}
 
+	/** Where the cursor is, so a row that goes away (revoked, removed) leaves it on its neighbour. */
+	let at: number | null = null;
 	function refresh() {
-		hasRows = rowsOf().length > 0;
-		letters = actionLetters(document, cursorRow());
+		const rows = rowsOf();
+		if (at !== null && rows.length && !cursorRow()) setCursor(document, rows[Math.min(at, rows.length - 1)]);
+		const row = cursorRow();
+		if (row) at = rows.indexOf(row);
+		hasRows = rows.length > 0;
+		letters = actionLetters(document, row).map((key) => ({
+			key,
+			label: textOf(findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el)
+		}));
+	}
+	/** A list opens with the cursor on its first row; a detail page opens on the page itself, whose keys come first. */
+	function start() {
+		at = ctx === 'admin.detail' ? null : 0;
+		refresh();
 	}
 	onMount(() => {
-		refresh();
+		start();
 		const main = document.getElementById('conteudo');
 		let frame = 0;
 		const obs = new MutationObserver(() => {
@@ -94,7 +111,7 @@
 		clearFilter(document);
 		filter = null;
 		hintState = null;
-		void tick().then(refresh);
+		void tick().then(start);
 	});
 
 	// ---- cursor ----
@@ -105,6 +122,9 @@
 		refresh();
 	}
 	function move(delta: number) {
+		const rail = railLinks();
+		const on = rail.indexOf(document.activeElement as HTMLElement);
+		if (on >= 0) return rail[moveIndex(on, delta, rail.length)].focus();
 		const rows = rowsOf();
 		if (!rows.length) return void window.scrollBy({ top: delta * 48, behavior: 'auto' });
 		const cur = cursorRow();
@@ -139,8 +159,8 @@
 	function closeFilter(clear: boolean) {
 		if (clear) {
 			clearFilter(document);
-			setCursor(document, null);
 			filter = null;
+			land(rowsOf()[0]);
 		} else {
 			land(rowsOf()[0]);
 			if (filter && !filter.q) filter = null;
@@ -156,9 +176,11 @@
 		confirmOpen = true;
 	}
 	/** Row or page action by letter. Control kinds: asks first (`data-confirm`), opens the page's dialog, or is read-only. */
-	function act(letter: string, name: string) {
-		const found = findAction(document, cursorRow(), letter);
+	function act(letter: string, name: string, row = cursorRow()) {
+		const found = findAction(document, row, letter);
 		if (!found) return say(fmt(k.notice.none, { action: name }));
+		// The dialog gives the focus back to where it was: make that the page, not the document body.
+		if (document.activeElement === document.body) document.getElementById('conteudo')?.focus({ preventScroll: true });
 		if (found.mode === 'confirm') ask(found.el);
 		else found.el.click();
 	}
@@ -227,6 +249,7 @@
 		if (up) return void goto(up);
 		if (cursorRow()) {
 			setCursor(document, null);
+			at = null;
 			refresh();
 		}
 	}
@@ -236,9 +259,15 @@
 		if (link) link.click();
 		else say(k.notice.noRows);
 	}
+	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
 	function focusRail() {
-		const rail = Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
-		(rail.find((a) => a.getAttribute('aria-current') === 'page') ?? rail[0])?.focus();
+		const rail = railLinks();
+		(rail.find((a) => a.hasAttribute('aria-current')) ?? rail[0])?.focus();
+	}
+	function tab(dir: 1 | -1) {
+		const to = nextTab(page.url.pathname, dir, page.data.features);
+		if (to) void goto(to.href);
+		else say(k.notice.oneTab);
 	}
 
 	function run(command: string, args: Record<string, unknown> | undefined, key: string) {
@@ -271,6 +300,11 @@
 			case 'admin.row.enable': return act('e', k.cmd['admin.row.enable']);
 			case 'admin.row.unlock': return act('u', k.cmd['admin.row.unlock']);
 			case 'admin.audit.export': return act('x', k.cmd['admin.audit.export']);
+			case 'admin.tab.prev': return tab(-1);
+			case 'admin.tab.next': return tab(1);
+			// The page's own keys, wherever the row cursor is.
+			case 'admin.page.add': return act('a', k.cmd['admin.page.add'], null);
+			case 'admin.page.more': return act('m', k.cmd['admin.page.more'], null);
 			case 'admin.row.copy': return void copyId();
 		}
 	}
@@ -307,7 +341,8 @@
 		if (pending === 'Space') return [{ keys: 'Space', label: lg.palette }];
 		const out: LegendItem[] = [];
 		if (hasRows) out.push({ keys: 'j k', label: lg.move }, { keys: '/', label: lg.filter }, { keys: 'Enter', label: lg.open });
-		for (const l of letters) out.push({ keys: l, label: k.cmd[(visible.find((b) => b.keys[0] === l)?.command ?? 'admin.row.open') as keyof typeof k.cmd] });
+		for (const l of letters) out.push({ keys: l.key, label: l.label.toLocaleLowerCase(L.locale) });
+		if (tabs.length > 1) out.push({ keys: '[ ]', label: lg.tabs });
 		if (ctx === 'admin.detail') out.push({ keys: 'Esc', label: lg.back });
 		out.push({ keys: 'g', label: lg.go }, { keys: 'f', label: lg.hints }, { keys: 'Space Space', label: lg.palette }, { keys: '?', label: lg.help });
 		return out;
@@ -319,12 +354,12 @@
 			if (b.command === 'palette.open' || b.command === 'cmdline.open' || b.command === 'cursor.down' || b.command === 'cursor.up') continue;
 			if (b.keys[0] === 'F' || b.command === 'scroll.page' || b.command === 'admin.row.open' || b.command === 'cursor.top' || b.command === 'cursor.bottom') continue;
 			const letter = b.keys[0];
-			const rowAction = ['admin.row.delete', 'admin.row.reset', 'admin.row.enable', 'admin.row.unlock', 'admin.audit.export'].includes(b.command);
+			const rowAction = ['admin.row.delete', 'admin.row.reset', 'admin.row.enable', 'admin.row.unlock', 'admin.audit.export', 'admin.page.add', 'admin.page.more'].includes(b.command);
 			out.push({
 				id: `${b.command}:${b.keys.join('')}`,
 				label: labelOf(b),
 				keys: showKeys(b.keys),
-				available: rowAction ? letters.includes(letter) : b.command === 'admin.goto' ? currentItem(page.url.pathname)?.id !== b.args?.section : true,
+				available: rowAction ? letters.some((l) => l.key === letter) : b.command.startsWith('admin.tab.') ? tabs.length > 1 : b.command === 'admin.goto' ? currentItem(page.url.pathname)?.id !== b.args?.section : true,
 				run: () => run(b.command, b.args, b.keys[b.keys.length - 1])
 			});
 		}
@@ -361,6 +396,7 @@
 				filter.shown = c.shown;
 				filter.total = c.total;
 				setCursor(document, null);
+				at = null;
 			}}
 			onkeydown={(e) => {
 				if (e.key === 'Escape') {
@@ -431,9 +467,16 @@
 		}
 	}
 	:global(#conteudo tr[data-cursor]) {
-		outline: 2px solid var(--color-primary);
-		outline-offset: -2px;
-		background: var(--color-selected-bg);
-		scroll-margin-bottom: 5rem;
+		background: color-mix(in srgb, var(--color-selected-bg) 70%, transparent);
+		box-shadow: inset 2px 0 0 var(--color-primary);
+	}
+	/* The cell with an inset shadow: Safari does not paint one on a table row. */
+	@media (min-width: 720px) {
+		:global(#conteudo tr[data-cursor]) {
+			box-shadow: none;
+		}
+		:global(#conteudo tr[data-cursor] > td:first-child) {
+			box-shadow: inset 2px 0 0 var(--color-primary);
+		}
 	}
 </style>

@@ -10,7 +10,7 @@
 	import { fmt } from '#lib/i18n/format.ts';
 	import { LANGUAGE_PREFS, type LanguagePref } from '#lib/i18n/locale.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { SECTIONS, currentItem, shown } from '#lib/nav.ts';
+	import { type NavItem, SECTIONS, areaOf, currentItem, shown, tabsOf } from '#lib/nav.ts';
 	import { THEMES, type ThemeChoice } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
@@ -28,6 +28,8 @@
 	const langLabel = (v: LanguagePref) => (v === 'pt-BR' ? c.language.ptBR : v === 'en' ? c.language.en : c.language.auto);
 
 	const current = $derived(currentItem(page.url.pathname));
+	const area = $derived(areaOf(page.url.pathname));
+	const tabs = $derived(tabsOf(page.url.pathname, data.features));
 
 	afterNavigate(() => drawer?.close());
 </script>
@@ -35,35 +37,20 @@
 <a class="skip" href="#conteudo">{c.a11y.skip}</a>
 
 {#snippet brand()}
-	<a class="brand" href="/">
-		<span class="logo" aria-hidden="true">◆</span>
-		<span class="brand-text"><strong>{c.brand.name}</strong><small>{c.brand.tagline}</small></span>
-	</a>
+	<a class="brand" href="/"><span class="logo" aria-hidden="true"></span>{c.brand.name} {c.brand.tagline}</a>
 {/snippet}
 
-{#snippet sidebar(at: string)}
-	<nav aria-label={c.a11y.sections} class="nav">
-		{#each SECTIONS as section, i (i)}
-			<div class="section">
-				{#if section.id}<p class="section-title">{t.nav.sections[section.id]}</p>{/if}
-				<ul>
-					{#each section.items.filter((n) => shown(n, data.features)) as item (item.href)}
-						<li>
-							<a
-								href={item.href}
-								aria-current={current?.href === item.href ? 'page' : undefined}
-								aria-keyshortcuts={item.key ? `g ${item.key}` : undefined}
-							>
-								<Icon name={item.icon} size={18} />
-								<span class="label">{t.nav.items[item.id]}</span>
-								{#if item.key}<kbd aria-hidden="true">g {item.key}</kbd>{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		{/each}
-	</nav>
+{#snippet pages(items: readonly NavItem[])}
+	{#each items as item (item.href)}
+		<a
+			href={item.href}
+			aria-current={current?.href === item.href ? 'page' : undefined}
+			aria-keyshortcuts={item.key ? `g ${item.key}` : undefined}>{t.nav.items[item.id]}</a
+		>
+	{/each}
+{/snippet}
+
+{#snippet foot(at: string)}
 	<div class="foot">
 		<form
 			method="POST"
@@ -100,21 +87,15 @@
 		</form>
 		{#if data.token}
 			<div class="account">
-				<span class="key"><Icon name="key" size={16} /></span>
-				<span class="meta">
-					{#if data.token.kind === 'session' && data.token.username}
-						<strong title={data.token.username}>{data.token.username}</strong>
-						<small>{fmt(c.time.sessionUntil, { time: f.formatShortClock(data.token.expiresAt) })}</small>
-					{:else}
-						<strong title={data.token.name}>{data.token.name}</strong>
-						<small class:warn={days < 7}>{fmt(c.time.tokenExpires, { days: f.plural(c.time.days, days) })}</small>
-					{/if}
-				</span>
+				{#if data.token.kind === 'session' && data.token.username}
+					<span class="who" title={data.token.username}>@{data.token.username}</span>
+					<small>{fmt(c.time.sessionUntil, { time: f.formatShortClock(data.token.expiresAt) })}</small>
+				{:else}
+					<span class="who" title={data.token.name}>{data.token.name}</span>
+					<small class:warn={days < 7}>{fmt(c.time.tokenExpires, { days: f.plural(c.time.days, days) })}</small>
+				{/if}
 				<form method="POST" action="/sair" use:enhance>
-					<button class="logout" type="submit" title={c.action.logoutTitle}>
-						<Icon name="logout" size={17} />
-						<span class="sr-only">{c.action.logout}</span>
-					</button>
+					<button class="logout" type="submit" title={c.action.logoutTitle}>{c.action.logout}</button>
 				</form>
 			</div>
 		{/if}
@@ -124,18 +105,32 @@
 <div class="shell">
 	<aside class="rail">
 		{@render brand()}
-		{@render sidebar('rail')}
+		<nav aria-label={c.a11y.sections} class="nav">
+			{#each SECTIONS as s (s.id)}
+				<a
+					href={s.items[0].href}
+					aria-current={area?.id !== s.id ? undefined : page.url.pathname === s.items[0].href ? 'page' : 'true'}
+					aria-keyshortcuts={s.items[0].key ? `g ${s.items[0].key}` : undefined}
+				>
+					{t.nav.sections[s.id]}{#if s.items[0].key}<kbd aria-hidden="true">g {s.items[0].key}</kbd>{/if}
+				</a>
+			{/each}
+		</nav>
+		{@render foot('rail')}
 	</aside>
 
 	<header class="topbar">
-		{@render brand()}
 		<button class="btn ghost" type="button" aria-haspopup="dialog" onclick={() => drawer?.showModal()}>
-			<Icon name="menu" size={20} />
+			<Icon name="menu" size={18} />
 			<span class="sr-only">{c.a11y.openMenu}</span>
 		</button>
+		<strong>{area ? t.nav.sections[area.id] : c.brand.name}</strong>
 	</header>
 
 	<main id="conteudo" tabindex="-1">
+		{#if tabs.length > 1}
+			<nav class="tabs" aria-label={area ? t.nav.sections[area.id] : undefined}>{@render pages(tabs)}</nav>
+		{/if}
 		{#if pending.to}
 			<LoadingState />
 		{:else}
@@ -150,11 +145,20 @@
 	<div class="drawer-head">
 		{@render brand()}
 		<button class="btn ghost" type="button" onclick={() => drawer?.close()}>
-			<Icon name="x" size={20} />
+			<Icon name="x" size={18} />
 			<span class="sr-only">{c.a11y.closeMenu}</span>
 		</button>
 	</div>
-	{@render sidebar('drawer')}
+	<nav aria-label={c.a11y.sections} class="nav all">
+		{#each SECTIONS as s (s.id)}
+			{@const items = s.items.filter((n) => shown(n, data.features))}
+			<div class="group">
+				{#if items.length > 1}<p>{t.nav.sections[s.id]}</p>{/if}
+				{@render pages(items)}
+			</div>
+		{/each}
+	</nav>
+	{@render foot('drawer')}
 </dialog>
 
 <Toaster />
@@ -184,9 +188,9 @@
 		height: 100vh;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
-		padding: 1.1rem 0.85rem;
-		border-right: 1px solid var(--color-border);
+		gap: 14px;
+		padding: 14px 10px 12px;
+		border-right: 1px solid var(--color-separator);
 		background: var(--color-surface);
 		overflow-y: auto;
 	}
@@ -195,104 +199,88 @@
 	}
 	.brand {
 		display: flex;
-		gap: 0.6rem;
 		align-items: center;
-		padding: 0 0.4rem;
+		gap: 8px;
+		padding: 4px 8px;
 		color: var(--color-text);
+		font-weight: 640;
 		text-decoration: none;
 	}
 	.logo {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 9px;
-		background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
-		color: var(--color-on-primary);
-		font-size: 0.95rem;
+		flex: none;
+		width: 8px;
+		height: 14px;
+		border-radius: 2px;
+		background: linear-gradient(var(--color-primary), var(--color-secondary));
 	}
-	.brand-text {
+	.nav,
+	.group {
 		display: flex;
 		flex-direction: column;
-		line-height: 1.15;
-	}
-	.brand-text strong {
-		font-family: var(--font-mono);
-		font-size: 1.05rem;
-	}
-	.brand-text small {
-		font-size: 0.75rem;
-		color: var(--color-text-dim);
-	}
-	.nav {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
-	.section-title {
-		margin: 0 0 0.3rem;
-		padding: 0 0.6rem;
-		font-size: 0.68rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--color-text-dim);
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
 	}
 	.nav a {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 0.45rem 0.6rem;
-		border-radius: var(--radius-sm);
-		color: var(--color-text-2);
-		font-weight: 550;
+		justify-content: space-between;
+		min-height: 30px;
+		padding: 0 10px;
+		border-radius: 4px;
+		color: var(--color-text-dim);
 		text-decoration: none;
 	}
 	.nav a:hover {
 		background: var(--color-selected-bg);
 		color: var(--color-text);
 	}
-	.nav a[aria-current='page'] {
-		background: var(--soft-primary);
-		color: var(--color-primary);
+	.nav a[aria-current] {
+		color: var(--color-text);
+		font-weight: 620;
 	}
-	.label {
-		flex: 1;
-	}
-	kbd {
-		font-size: 0.7rem;
+	.nav kbd {
+		border: 0;
+		background: none;
+		font-size: 11px;
+		font-weight: 400;
 		color: var(--color-text-dim);
 		opacity: 0;
-		transition: opacity 120ms ease;
 	}
 	.nav a:hover kbd,
 	.nav a:focus-visible kbd {
 		opacity: 1;
 	}
+	.all {
+		gap: 10px;
+	}
+	.all a {
+		min-height: 38px;
+	}
+	.group p {
+		margin: 0;
+		padding: 4px 10px 2px;
+		font-size: 12px;
+		color: var(--color-text-dim);
+	}
 	.foot {
 		margin-top: auto;
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: 2px;
 	}
 	.pick select {
 		width: 100%;
-		min-height: 32px;
-		padding: 0 0.5rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-background);
-		color: var(--color-text);
+		min-height: 28px;
+		padding: 0 6px;
+		border: 1px solid transparent;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-text-dim);
 		font: inherit;
+		font-size: 12px;
 		cursor: pointer;
+	}
+	.pick select:hover {
+		border-color: var(--color-border);
+		color: var(--color-text);
 	}
 	.pick select:focus-visible {
 		outline: none;
@@ -300,66 +288,73 @@
 	}
 	.account {
 		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.6rem;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-surface-2);
+		align-items: baseline;
+		gap: 8px;
+		padding: 8px 8px 0;
 		min-width: 0;
+		font-size: 12px;
 	}
-	.key {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 30px;
-		height: 30px;
-		border-radius: 8px;
-		background: var(--soft-warning);
-		color: var(--color-warning);
-	}
-	.meta {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		flex: 1;
-	}
-	.meta strong {
+	.who {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.88rem;
 	}
-	.meta small {
-		font-size: 0.74rem;
+	.account small {
+		flex: 1;
+		font-size: 11px;
 		color: var(--color-text-dim);
 	}
-	.meta small.warn {
+	.account small.warn {
 		color: var(--color-warning);
 	}
 	.logout {
-		display: grid;
-		place-items: center;
-		width: 30px;
-		height: 30px;
+		padding: 0;
 		border: 0;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-text-dim);
+		background: none;
+		color: var(--color-primary);
+		font: inherit;
 		cursor: pointer;
 	}
 	.logout:hover {
-		background: var(--soft-error);
-		color: var(--color-error);
+		text-decoration: underline;
 	}
 	main {
 		min-width: 0;
 		width: 100%;
-		max-width: 76rem;
-		padding: 1.25rem 2rem 4rem;
+		max-width: 990px;
+		padding: 10px 30px 5rem 40px;
 	}
 	main:focus {
 		outline: none;
+		box-shadow: none;
+	}
+	.tabs {
+		display: flex;
+		gap: 2px;
+		margin: 0 0 1.4rem -10px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.tabs a {
+		padding: 5px 10px;
+		border-radius: var(--radius-sm);
+		color: var(--color-text-dim);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.tabs a:hover {
+		color: var(--color-text);
+	}
+	.tabs a[aria-current] {
+		background: var(--color-surface-2);
+		color: var(--color-text);
+		font-weight: 550;
+	}
+	.tabs a:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--color-accent);
+	}
+	main > .enter:first-child {
+		padding-top: 1rem;
 	}
 	.enter {
 		animation: enter 180ms ease-out both;
@@ -372,7 +367,7 @@
 	}
 	.drawer {
 		margin: 0;
-		width: min(18rem, 86vw);
+		width: min(16rem, 86vw);
 		height: 100dvh;
 		max-height: none;
 		padding: 1rem 0.85rem;
@@ -414,17 +409,17 @@
 			z-index: 20;
 			display: flex;
 			align-items: center;
-			justify-content: space-between;
-			padding: 0.6rem 1rem;
-			border-bottom: 1px solid var(--color-border);
+			gap: 6px;
+			padding: 5px 8px;
+			border-bottom: 1px solid var(--color-separator);
 			background: color-mix(in srgb, var(--color-surface) 92%, transparent);
 			backdrop-filter: blur(8px);
 		}
 		main {
-			padding: 1rem 1rem 4rem;
+			padding: 8px 8px 5rem;
 		}
-		kbd {
-			display: none;
+		.tabs {
+			margin: 0 0 1rem;
 		}
 	}
 </style>

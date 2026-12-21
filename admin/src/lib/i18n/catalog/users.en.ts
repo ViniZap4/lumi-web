@@ -2,12 +2,11 @@ import type { Catalog } from '../types.ts';
 import type { messages } from './users.ts';
 
 export default {
-	title: 'Users',
-	eyebrow: 'Accounts',
+	title: 'People',
 	subtitle: 'Who can sign in to this server. Passwords and note contents never show up here.',
-	newUser: 'New user',
-	deleted: 'User "{name}" deleted.',
-	searchLabel: 'Search users',
+	newUser: 'New person',
+	deleted: 'Account "{name}" deleted.',
+	searchLabel: 'Search people',
 	searchPlaceholder: 'Search by username or display name',
 	filterBy: 'Filter by state',
 	filters: {
@@ -18,13 +17,13 @@ export default {
 	},
 	empty: {
 		filteredTitle: 'Nobody matches this filter',
-		noneTitle: 'No users yet',
+		noneTitle: 'Nobody yet',
 		filteredDesc: 'Change the search or the state filter.',
-		noneDesc: 'Create the first user so someone can start using lumi.',
+		noneDesc: 'Create the first account so someone can start using lumi.',
 		clear: 'Clear filters'
 	},
 	cols: {
-		user: 'User',
+		user: 'Person',
 		state: 'State',
 		lastSeen: 'Last seen',
 		sessions: 'Sessions',
@@ -34,19 +33,19 @@ export default {
 	},
 	serverAdmin: 'server admin',
 	ownerOf: '{n} as owner',
-	pagerLabel: 'User pages',
+	pagerLabel: 'People pages',
 	create: {
-		title: 'New user',
-		confirm: 'Create user',
+		title: 'New person',
+		confirm: 'Create account',
 		username: 'Username',
 		usernameHint: '3 to 32 of a-z, 0-9, _ and -; no _ or - at the ends.',
 		display: 'Display name',
 		optional: '(optional)',
 		note: 'No consent is recorded on the person\'s behalf: they accept the terms when they sign in.',
-		doneTitle: 'User created',
+		doneTitle: 'Account created',
 		doneGenerated: 'The account {name} can now sign in with this temporary password:',
 		doneOwn: 'The account {name} can now sign in with the password you set.',
-		message: 'User "{name}" created.'
+		message: 'Account "{name}" created.'
 	},
 	detail: {
 		mfa: {
@@ -64,10 +63,9 @@ export default {
 			access: 'See this account\'s access',
 			empty: 'In no groups.'
 		},
-		crumbs: 'Breadcrumb',
-		pageTitle: '{name} · Users',
+		pageTitle: '{name} · People',
 		createdOn: 'account created on {date}',
-		notFound: 'User not found: it may already have been deleted.',
+		notFound: 'Person not found: it may already have been deleted.',
 		resetPassword: 'Reset password',
 		unlock: 'Unlock',
 		removeAdmin: 'Remove server admin',
@@ -89,7 +87,7 @@ export default {
 			},
 			ackOne: 'I understand that this book will be deleted too.',
 			ackMany: 'I understand that these books will be deleted too.',
-			message: 'User "{name}" deleted.',
+			message: 'Account "{name}" deleted.',
 			refused: '"{name}" owns {vaults}. To delete, confirm that the books will be deleted too.'
 		},
 		disabledBanner: 'Account disabled {since}: it cannot sign in and no session is valid.',
@@ -144,10 +142,10 @@ export default {
 		password: {
 			title: 'Reset the password of {name}',
 			confirm: 'Reset password',
-			body: 'Clears the failures and the lock and ends all of the user\'s sessions.',
+			body: 'Clears the failures and the lock and ends all of the person\'s sessions.',
 			doneTitle: 'New password for {name}',
 			doneBody: 'Password reset. All sessions were ended; pass this temporary password on to the person:',
-			message: 'Password reset. Lock cleared and the user\'s sessions ended.'
+			message: 'Password reset. Lock cleared and the person\'s sessions ended.'
 		},
 		logout: {
 			title: 'End the sessions of {name}?',
@@ -168,7 +166,7 @@ export default {
 			removeConfirm: 'Remove admin',
 			makeConfirm: 'Make admin',
 			removeBody: 'The account can no longer sign in to this panel with its password and its sessions here are ended. The server refuses if this is the last active administrator.',
-			makeBody: 'The account will sign in to this panel with username and password, with full access to server administration: users, books, tokens and audit.',
+			makeBody: 'The account will sign in to this panel with username and password, with full access to server administration: people, books, tokens and audit.',
 			madeMessage: 'The account is now a server administrator and can sign in to the panel with its password.',
 			removedMessage: 'The account is no longer a server administrator; its panel sessions were ended.',
 			invalidValue: 'Invalid value.'
@@ -176,11 +174,11 @@ export default {
 		disableDialog: {
 			title: 'Disable {name}?',
 			confirm: 'Disable',
-			body: 'The user can no longer sign in and all their sessions are ended. You can re-enable later.',
-			message: 'User disabled. Their sessions were ended.'
+			body: 'The person can no longer sign in and all their sessions are ended. You can re-enable later.',
+			message: 'Account disabled. Their sessions were ended.'
 		},
-		enabledMessage: 'User re-enabled.',
-		unlockedMessage: 'User unlocked: failed sign-ins cleared.',
+		enabledMessage: 'Account re-enabled.',
+		unlockedMessage: 'Account unlocked: failed sign-ins cleared.',
 		revoke: {
 			title: 'End session {label}?',
 			confirm: 'End session',

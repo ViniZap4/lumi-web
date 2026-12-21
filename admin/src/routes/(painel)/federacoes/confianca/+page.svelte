@@ -52,17 +52,16 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
-		<a class="btn small ghost" href="/federacoes"><Icon name="globe" size={14} /> {t.backToFederations}</a>
 		{#if data.available}
-			<button class="btn small primary" type="button" onclick={openApprove}><Icon name="plus" size={14} /> {t.add}</button>
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={openApprove}>{t.add} <kbd aria-hidden="true">a</kbd></button>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 {#if !data.available}
-	<div class="table-card"><EmptyState icon="shield" title={t.unavailableTitle} description={t.unavailableDesc} /></div>
+	<div class="table-card"><EmptyState title={t.unavailableTitle} description={t.unavailableDesc} /></div>
 {:else}
 	<section class="block" aria-labelledby="trust-self-title">
 		<h2 id="trust-self-title">{t.self.title}</h2>
@@ -75,7 +74,7 @@
 
 	<div class="table-card">
 		{#if data.trusts.length === 0}
-			<EmptyState icon="shield" title={t.emptyTitle} description={t.emptyDesc} />
+			<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
 		{:else}
 			<div class="table-scroll">
 				<table class="table">

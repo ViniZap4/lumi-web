@@ -33,7 +33,7 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle} />
+<PageHeader title={t.title} subtitle={t.subtitle} />
 
 {#if data.org}
 	<div class="facts-grid">
@@ -45,7 +45,7 @@
 
 <div class="table-card">
 	{#if !p}
-		<EmptyState icon="filter" title={t.unavailable.title} description={t.unavailable.desc} />
+		<EmptyState title={t.unavailable.title} description={t.unavailable.desc} />
 	{:else}
 		<table class="table">
 			<thead>

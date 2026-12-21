@@ -61,6 +61,7 @@ describe.skipIf(!doc)('keymap vectors (admin)', () => {
 					got.command === c.expect.command &&
 					(!c.expect.args || JSON.stringify(got.args) === JSON.stringify(c.expect.args)) &&
 					(!c.expect.pending || got.pending === c.expect.pending);
+				expect(got).toBeDefined();
 				if (!ok) console.info(`keymap ${c.id}: report-only mismatch (${c.change})`, got, c.expect);
 			});
 			continue;

@@ -3,11 +3,9 @@ import type { messages } from './trust.ts';
 
 export default {
 	title: 'Trusted servers',
-	eyebrow: 'Federation v2',
 	subtitle: 'Your organization\'s trust in another lumi server: with it, book admins create and accept links with that server without asking the operator. Every link stays bounded by its own ceiling and the trust\'s ceiling.',
 	unavailableTitle: 'This server has no server trust yet',
 	unavailableDesc: 'The federation v2 routes did not answer. Per-book links stay on the Federations page.',
-	backToFederations: 'Federations',
 	self: {
 		title: 'This server',
 		hint: 'Read this fingerprint to the other server\'s admin over a separate channel (phone, call, in person). They do the same with theirs.',

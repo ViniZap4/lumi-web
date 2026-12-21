@@ -3,7 +3,6 @@ import type { messages } from './audit.ts';
 
 export default {
 	title: 'Audit',
-	eyebrow: 'Server',
 	subtitle: 'The whole audit_log, newest first: actions by people and by the admin. Terminal actions show up with the token "cli".',
 	exportCsv: 'Export CSV',
 	filtersLabel: 'Audit filters',

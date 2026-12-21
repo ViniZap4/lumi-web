@@ -2,9 +2,11 @@
 
 export const messages = {
 	sections: {
+		overview: 'Visão geral',
+		people: 'Pessoas',
+		books: 'Livros',
 		organization: 'Organização',
-		accounts: 'Contas',
-		content: 'Conteúdo',
+		entry: 'Entrada',
 		server: 'Servidor'
 	},
 	items: {
@@ -14,9 +16,9 @@ export const messages = {
 		providers: 'Provedores',
 		policies: 'Políticas',
 		overview: 'Visão geral',
-		users: 'Usuários',
+		users: 'Pessoas',
 		sessions: 'Sessões',
-		vaults: 'Cofres',
+		vaults: 'Livros',
 		invites: 'Convites',
 		federations: 'Federações',
 		trust: 'Servidores confiáveis',

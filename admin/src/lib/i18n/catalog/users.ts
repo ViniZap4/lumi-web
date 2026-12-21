@@ -1,51 +1,50 @@
 // pt-BR source catalog: users.
 
 export const messages = {
-	title: 'Usuários',
-	eyebrow: 'Contas',
+	title: 'Pessoas',
 	subtitle: 'Quem pode entrar neste servidor. Senhas e o conteúdo das notas nunca aparecem aqui.',
-	newUser: 'Novo usuário',
-	deleted: 'Usuário “{name}” apagado.',
-	searchLabel: 'Buscar usuários',
+	newUser: 'Nova pessoa',
+	deleted: 'Conta “{name}” apagada.',
+	searchLabel: 'Buscar pessoas',
 	searchPlaceholder: 'Buscar por nome de usuário ou de exibição',
 	filterBy: 'Filtrar por estado',
 	filters: {
-		all: 'Todos',
-		active: 'Ativos',
-		locked: 'Bloqueados',
-		disabled: 'Desativados'
+		all: 'Todas',
+		active: 'Ativas',
+		locked: 'Bloqueadas',
+		disabled: 'Desativadas'
 	},
 	empty: {
 		filteredTitle: 'Ninguém com esse filtro',
-		noneTitle: 'Nenhum usuário ainda',
+		noneTitle: 'Ninguém ainda',
 		filteredDesc: 'Mude a busca ou o filtro de estado.',
-		noneDesc: 'Crie o primeiro usuário para alguém começar a usar o lumi.',
+		noneDesc: 'Crie a primeira conta para alguém começar a usar o lumi.',
 		clear: 'Limpar filtros'
 	},
 	cols: {
-		user: 'Usuário',
+		user: 'Pessoa',
 		state: 'Estado',
 		lastSeen: 'Último acesso',
 		sessions: 'Sessões',
-		vaults: 'Cofres',
+		vaults: 'Livros',
 		failures: 'Falhas',
 		since: 'Desde'
 	},
 	serverAdmin: 'admin do servidor',
 	ownerOf: '{n} como dono',
-	pagerLabel: 'Páginas de usuários',
+	pagerLabel: 'Páginas de pessoas',
 	create: {
-		title: 'Novo usuário',
-		confirm: 'Criar usuário',
+		title: 'Nova pessoa',
+		confirm: 'Criar conta',
 		username: 'Nome de usuário',
 		usernameHint: '3 a 32 de a-z, 0-9, _ e -; sem _ ou - nas pontas.',
 		display: 'Nome de exibição',
 		optional: '(opcional)',
 		note: 'Nenhum consentimento é registrado em nome da pessoa: ela aceita os termos ao entrar.',
-		doneTitle: 'Usuário criado',
+		doneTitle: 'Conta criada',
 		doneGenerated: 'A conta {name} já pode entrar com esta senha temporária:',
 		doneOwn: 'A conta {name} já pode entrar com a senha que você definiu.',
-		message: 'Usuário “{name}” criado.'
+		message: 'Conta “{name}” criada.'
 	},
 	detail: {
 		mfa: {
@@ -63,10 +62,9 @@ export const messages = {
 			access: 'Ver o acesso desta conta',
 			empty: 'Em nenhum grupo.'
 		},
-		crumbs: 'Trilha',
-		pageTitle: '{name} · Usuários',
+		pageTitle: '{name} · Pessoas',
 		createdOn: 'conta criada em {date}',
-		notFound: 'Usuário não encontrado: talvez já tenha sido apagado.',
+		notFound: 'Pessoa não encontrada: talvez já tenha sido apagada.',
 		resetPassword: 'Redefinir senha',
 		unlock: 'Desbloquear',
 		removeAdmin: 'Tirar admin do servidor',
@@ -79,17 +77,17 @@ export const messages = {
 			confirm: 'Apagar para sempre',
 			typeLabel: 'Para confirmar, digite o nome de usuário',
 			typeError: 'Digite o nome de usuário exatamente para confirmar.',
-			body: 'Apagamento definitivo (LGPD): a conta, as sessões e as participações em cofres somem, e as linhas de auditoria dele são anonimizadas. Não há como desfazer.',
+			body: 'Apagamento definitivo (LGPD): a conta, as sessões e as participações em livros somem, e as linhas de auditoria dele são anonimizadas. Não há como desfazer.',
 			ownsHead: '{name} é dono de {vaults}',
 			ownsTail: ', que serão apagados junto, com todas as notas, membros e vínculos de federação:',
 			vaults: {
-				one: '{n} cofre',
-				other: '{n} cofres'
+				one: '{n} livro',
+				other: '{n} livros'
 			},
-			ackOne: 'Entendo que esse cofre será apagado também.',
-			ackMany: 'Entendo que esses cofres serão apagados também.',
-			message: 'Usuário “{name}” apagado.',
-			refused: '“{name}” é dono de {vaults}. Para apagar, confirme que os cofres também serão apagados.'
+			ackOne: 'Entendo que esse livro será apagado também.',
+			ackMany: 'Entendo que esses livros serão apagados também.',
+			message: 'Conta “{name}” apagada.',
+			refused: '“{name}” é dono de {vaults}. Para apagar, confirme que os livros também serão apagados.'
 		},
 		disabledBanner: 'Conta desativada {since}: não entra e nenhuma sessão vale.',
 		disabledSince: 'desde {date}',
@@ -102,7 +100,7 @@ export const messages = {
 			lastSeen: 'Último acesso',
 			lastLogin: 'Última entrada',
 			sessions: 'Sessões ativas',
-			vaults: 'Cofres',
+			vaults: 'Livros',
 			ownerOf: 'dono de {n}',
 			failures: 'Falhas seguidas',
 			serverAdmin: 'Admin do servidor',
@@ -124,10 +122,10 @@ export const messages = {
 			more: 'Mostrando as 200 mais recentes.'
 		},
 		vaults: {
-			title: 'Cofres',
-			emptyTitle: 'Sem cofres',
-			emptyDesc: 'Não é dono nem membro de nenhum cofre.',
-			vault: 'Cofre',
+			title: 'Livros',
+			emptyTitle: 'Sem livros',
+			emptyDesc: 'Não é dono nem membro de nenhum livro.',
+			vault: 'Livro',
 			role: 'Papel',
 			notes: 'Notas',
 			crdt: 'CRDT',
@@ -143,10 +141,10 @@ export const messages = {
 		password: {
 			title: 'Redefinir a senha de {name}',
 			confirm: 'Redefinir senha',
-			body: 'Zera as falhas e o bloqueio e encerra todas as sessões do usuário.',
+			body: 'Zera as falhas e o bloqueio e encerra todas as sessões da pessoa.',
 			doneTitle: 'Nova senha de {name}',
 			doneBody: 'Senha redefinida. Todas as sessões foram encerradas; passe esta senha temporária para a pessoa:',
-			message: 'Senha redefinida. Bloqueio zerado e sessões do usuário encerradas.'
+			message: 'Senha redefinida. Bloqueio zerado e sessões da pessoa encerradas.'
 		},
 		logout: {
 			title: 'Encerrar as sessões de {name}?',
@@ -167,7 +165,7 @@ export const messages = {
 			removeConfirm: 'Tirar admin',
 			makeConfirm: 'Tornar admin',
 			removeBody: 'A conta deixa de entrar neste painel com a senha e as sessões dela aqui são encerradas. O servidor recusa se for o último administrador ativo.',
-			makeBody: 'A conta passa a entrar neste painel com usuário e senha, com acesso total à administração do servidor: usuários, cofres, tokens e auditoria.',
+			makeBody: 'A conta passa a entrar neste painel com usuário e senha, com acesso total à administração do servidor: pessoas, livros, tokens e auditoria.',
 			madeMessage: 'Agora a conta é administradora do servidor e pode entrar no painel com a senha.',
 			removedMessage: 'A conta deixou de ser administradora do servidor; as sessões dela no painel foram encerradas.',
 			invalidValue: 'Valor inválido.'
@@ -175,11 +173,11 @@ export const messages = {
 		disableDialog: {
 			title: 'Desativar {name}?',
 			confirm: 'Desativar',
-			body: 'O usuário não consegue mais entrar e todas as sessões dele são encerradas. Dá para reativar depois.',
-			message: 'Usuário desativado. As sessões dele foram encerradas.'
+			body: 'A pessoa não consegue mais entrar e todas as sessões dela são encerradas. Dá para reativar depois.',
+			message: 'Conta desativada. As sessões dela foram encerradas.'
 		},
-		enabledMessage: 'Usuário reativado.',
-		unlockedMessage: 'Usuário desbloqueado: falhas de login zeradas.',
+		enabledMessage: 'Conta reativada.',
+		unlockedMessage: 'Conta desbloqueada: falhas de login zeradas.',
 		revoke: {
 			title: 'Encerrar a sessão {label}?',
 			confirm: 'Encerrar sessão',

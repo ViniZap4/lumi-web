@@ -81,7 +81,7 @@
 	<div class="card-head">
 		<h2 id="book-folders-title">{t.title}</h2>
 		{#if writable}
-			<button class="btn small primary" type="button" onclick={openCreate}><Icon name="plus" size={14} /> {t.add}</button>
+			<button class="btn small" type="button" onclick={openCreate}>{t.add}</button>
 		{/if}
 	</div>
 	<p class="muted hint">{t.hint}</p>
@@ -95,7 +95,7 @@
 		{:else if folders.state === 'error'}
 			<p class="pad err" role="alert"><Icon name="alert" size={14} /> {t.error}</p>
 		{:else if folders.rules.length === 0}
-			<EmptyState icon="lock" title={t.emptyTitle} description={t.emptyDesc} />
+			<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
 		{:else}
 			<table class="table">
 				<thead>

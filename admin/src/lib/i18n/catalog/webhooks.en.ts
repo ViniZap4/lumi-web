@@ -3,7 +3,6 @@ import type { messages } from './webhooks.ts';
 
 export default {
 	title: 'Webhooks',
-	eyebrow: 'Integrations',
 	subtitle: 'The book integrations on this server. Only the receiver (host and masked path), the state and the counts: never the full address, the secret or the content sent.',
 	unavailableTitle: 'This server does not send webhooks',
 	unavailableDesc: 'The webhook layer is off (LUMI_WEBHOOKS_ENABLED).',

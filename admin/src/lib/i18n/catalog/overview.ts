@@ -2,8 +2,7 @@
 
 export const messages = {
 	title: 'Visão geral',
-	eyebrow: 'Servidor',
-	subtitle: 'O estado deste lumi-server agora: contas, cofres, conexões e o que pede atenção.',
+	subtitle: 'O estado deste lumi-server agora: contas, livros, conexões e o que pede atenção.',
 	live: 'Ao vivo',
 	noAnswer: 'Sem resposta',
 	refresh: 'Atualizar',
@@ -31,8 +30,8 @@ export const messages = {
 			other: '{n} pessoas'
 		},
 		books: {
-			one: '{n} cofre',
-			other: '{n} cofres'
+			one: '{n} livro',
+			other: '{n} livros'
 		},
 		notes: {
 			one: '{n} nota',
@@ -50,7 +49,7 @@ export const messages = {
 		dirty: ' (sujo)'
 	},
 	stats: {
-		users: 'Usuários',
+		users: 'Pessoas',
 		disabled: {
 			one: '{n} desativado',
 			other: '{n} desativados'
@@ -64,7 +63,7 @@ export const messages = {
 		logins24h: '{n} entradas em 24 h',
 		failures: 'Falhas de login',
 		last24h: 'últimas 24 h',
-		vaults: 'Cofres',
+		vaults: 'Livros',
 		notesHint: '{n} notas',
 		crdt: 'Armazenamento CRDT',
 		crdtHint: 'snapshots e atualizações Yjs',
@@ -74,12 +73,12 @@ export const messages = {
 		federations: 'Federações ativas'
 	},
 	top: {
-		title: 'Maiores cofres',
-		all: 'Todos os cofres',
+		title: 'Maiores livros',
+		all: 'Todos os livros',
 		unavailable: 'Lista indisponível agora.',
-		emptyTitle: 'Nenhum cofre ainda',
-		emptyDesc: 'Os cofres aparecem aqui quando alguém criar o primeiro.',
-		partial: 'Entre os 200 primeiros cofres por identificador.',
+		emptyTitle: 'Nenhum livro ainda',
+		emptyDesc: 'Os livros aparecem aqui quando alguém criar o primeiro.',
+		partial: 'Entre os 200 primeiros livros por identificador.',
 		bytesNotes: '{bytes} · {notes}',
 		notes: {
 			one: '{n} nota',

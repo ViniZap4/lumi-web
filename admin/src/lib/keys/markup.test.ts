@@ -3,7 +3,7 @@
 // read-only), and a `data-opens-confirm` control really opens a ConfirmDialog (its onclick sets an `...Open`/`open` flag).
 import { describe, expect, it } from 'vitest';
 
-const pages = import.meta.glob<string>('/src/routes/**/*.svelte', { eager: true, query: '?raw', import: 'default' });
+const pages = import.meta.glob<string>(['/src/routes/**/*.svelte', '/src/lib/components/*.svelte'], { eager: true, query: '?raw', import: 'default' });
 
 function tagsWithKey(src: string): string[] {
 	return [...src.matchAll(/<(?:button|a|form|tr)\b[^>]*\bdata-key=[^>]*>/g)].map((m) => m[0]);
@@ -23,6 +23,11 @@ describe('data-key controls', () => {
 	it('mutating ones are never marked safe, and safe ones are links', () => {
 		for (const { path, tag } of found) {
 			if (/\bdata-safe\b/.test(tag)) expect(tag.startsWith('<a '), `${path}: ${tag}`).toBe(true);
+		}
+	});
+	it('no row action is `a` or `m`: those keys belong to the page', () => {
+		for (const [path, src] of Object.entries(pages)) {
+			for (const body of src.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? []) expect(body, path).not.toMatch(/data-key="[^"]*\b[am]\b/);
 		}
 	});
 	it('opens-confirm controls only open a dialog (no form submit)', () => {

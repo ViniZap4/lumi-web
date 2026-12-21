@@ -2,14 +2,13 @@
 
 export const messages = {
 	title: 'Auditoria',
-	eyebrow: 'Servidor',
 	subtitle: 'O audit_log inteiro, mais novo primeiro: ações das pessoas e do admin. Ações do terminal aparecem com o token “cli”.',
 	exportCsv: 'Exportar CSV',
 	filtersLabel: 'Filtros da auditoria',
 	action: 'Ação',
 	user: 'Usuário',
 	userPlaceholder: 'nome ou id',
-	vault: 'Cofre',
+	vault: 'Livro',
 	vaultPlaceholder: 'identificador ou id',
 	from: 'De',
 	to: 'Até',
@@ -18,14 +17,14 @@ export const messages = {
 	originAdmin: 'Só ações de admin',
 	filter: 'Filtrar',
 	clear: 'Limpar',
-	tz: 'Datas no horário de Brasília. Usuário e cofre aceitam o nome exato ou o id.',
+	tz: 'Datas no horário de Brasília. Usuário e livro aceitam o nome exato ou o id.',
 	ignored: 'Filtro ignorado: {fields} inválido(s).',
 	noMatch: 'Nenhum {fields} com esse nome.',
 	or: ' ou ',
 	filtering: {
 		user: 'Filtrando a conta {user}.',
-		vault: 'Filtrando o cofre {vault}.',
-		both: 'Filtrando a conta {user} e o cofre {vault}.'
+		vault: 'Filtrando o livro {vault}.',
+		both: 'Filtrando a conta {user} e o livro {vault}.'
 	},
 	emptyFilteredTitle: 'Nada com esses filtros',
 	emptyTitle: 'Nenhuma entrada',
@@ -44,7 +43,7 @@ export const messages = {
 	export: {
 		sessionEnded: 'Sessão encerrada.',
 		invalidFilter: 'Filtro inválido.',
-		unknownFilter: 'Usuário ou cofre do filtro não encontrado.',
+		unknownFilter: 'Usuário ou livro do filtro não encontrado.',
 		interrupted: '# exportação interrompida: a API parou de responder',
 		filename: 'lumi-auditoria'
 	}

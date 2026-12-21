@@ -2,7 +2,6 @@
 
 export const messages = {
 	title: 'Políticas',
-	eyebrow: 'Organização',
 	subtitle: 'Como as pessoas entram: criação de contas, senha e duração das sessões de SSO. Ninguém fica trancado do lado de fora: o terminal do servidor sempre devolve o acesso.',
 	unavailable: {
 		title: 'Este servidor ainda não tem políticas editáveis',

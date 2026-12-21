@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { MAX_GROUP_DEPTH, flattenTree } from '#lib/enterprise.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -19,21 +19,21 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.hasOrg}
-			<button class="btn primary" type="button" onclick={() => (creating = true)}><Icon name="plus" size={16} /> {t.create.open}</button>
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}>{t.create.open} <kbd aria-hidden="true">a</kbd></button>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 <div class="table-card">
 	{#if !data.hasOrg}
-		<EmptyState icon="users" title={t.noOrg.title} description={t.noOrg.desc}>
+		<EmptyState title={t.noOrg.title} description={t.noOrg.desc}>
 			<a class="btn small" href="/organizacao">{t.noOrg.link}</a>
 		</EmptyState>
 	{:else if rows.length === 0}
-		<EmptyState icon="users" title={t.empty.title} description={t.empty.desc} />
+		<EmptyState title={t.empty.title} description={t.empty.desc} />
 	{:else}
 		<div class="table-scroll">
 			<table class="table tree">
@@ -50,7 +50,7 @@
 							<td class="primary">
 								<a class="row-link" href="/grupos/{node.id}" style:padding-inline-start="{(level - 1) * 1.25}rem">
 									{#if level > 1}<span class="branch" aria-hidden="true">└</span>{/if}
-									<span>{node.name}<span class="sub mono">{node.slug}</span></span>
+									<Named name={node.name} id={node.slug} />
 								</a>
 							</td>
 							<td data-label={t.cols.level} class="num">{level}/{MAX_GROUP_DEPTH}</td>

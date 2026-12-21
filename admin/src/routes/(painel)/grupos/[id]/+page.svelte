@@ -1,8 +1,9 @@
 <script lang="ts">
-	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { GROUP_ROLES, type GroupMember, type GroupRole } from '#lib/enterprise.ts';
 	import { shortId } from '#lib/format.ts';
@@ -42,31 +43,15 @@
 	<title>{fmt(t.pageTitle, { name: g.name })} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<nav class="crumbs" aria-label={t.crumbs}>
-	<a href="/grupos">{i.t.groups.title}</a>
-	{#each data.path as p (p.id)}
-		<Icon name="chevron" size={14} /> <a href="/grupos/{p.id}">{p.name}</a>
-	{/each}
-	<Icon name="chevron" size={14} /> <span aria-current="page">{g.name}</span>
-</nav>
-
-<header class="head">
-	<div class="who">
-		<h1>{g.name}</h1>
-		<p class="row">
-			<span class="mono">{g.slug}</span>
-			<span class="muted">{fmt(t.level, { n: g.depth })}</span>
-			<span class="muted mono" title={g.id}>{shortId(g.id)}</span>
-		</p>
-		{#if g.description}<p class="muted">{g.description}</p>{/if}
-	</div>
-	<div class="row actions">
-		<a class="btn" href="/acesso?grupo={g.id}"><Icon name="lock" size={16} /> {t.access}</a>
+<PageHeader title={g.name} id={g.slug} subtitle={g.description}
+	back={[{ href: '/grupos', label: i.t.groups.title }, ...data.path.map((p) => ({ href: `/grupos/${p.id}`, label: p.name }))]}>
+	{#snippet actions()}
+		<a class="btn" href="/acesso?grupo={g.id}">{t.access}</a>
 		<button class="btn" type="button" onclick={() => (editing = true)}>{t.edit.open}</button>
 		<button class="btn" type="button" onclick={() => (moving = true)}>{t.move.open}</button>
-		<button class="btn danger" type="button" onclick={() => (deleting = true)}><Icon name="trash" size={16} /> {t.remove.open}</button>
-	</div>
-</header>
+		<button class="btn danger" type="button" onclick={() => (deleting = true)}>{t.remove.open}</button>
+	{/snippet}
+</PageHeader>
 
 {#if !data.person}
 	<div class="banner warn" role="note"><Icon name="info" /><p>{i.t.org.tokenNotice}</p></div>
@@ -75,13 +60,13 @@
 <section class="block">
 	<div class="card-head">
 		<h2>{t.members.title}</h2>
-		<button class="btn small primary" type="button" disabled={!data.person} onclick={() => (adding = true)}>
-			<Icon name="plus" size={14} /> {t.members.add}
+		<button class="btn small" type="button" data-key="a" data-opens-confirm disabled={!data.person} onclick={() => (adding = true)}>
+			{t.members.add} <kbd aria-hidden="true">a</kbd>
 		</button>
 	</div>
 	<div class="table-card">
 		{#if data.members.length === 0}
-			<EmptyState icon="users" title={t.members.empty} description={t.members.emptyDesc} />
+			<EmptyState title={t.members.empty} description={t.members.emptyDesc} />
 		{:else}
 			<div class="table-scroll">
 				<table class="table">
@@ -99,8 +84,7 @@
 							<tr data-copy={m.userId}>
 								<td class="primary">
 									<a class="row-link" href="/usuarios/{m.userId}">
-										<Avatar name={m.displayName || m.username} />
-										<span>{m.username}{#if m.displayName}<span class="sub">{m.displayName}</span>{/if}</span>
+										<Named name={m.displayName} id={m.username} person />
 									</a>
 								</td>
 								<td data-label={t.members.role}><StatePill state={tone(m.role)} label={roles[m.role]} /></td>
@@ -133,7 +117,7 @@
 		{#if data.books === null}
 			<p class="muted pad">{t.books.unavailable}</p>
 		{:else if data.books.length === 0}
-			<EmptyState icon="vault" title={t.books.empty} description={t.books.emptyDesc} />
+			<EmptyState title={t.books.empty} description={t.books.emptyDesc} />
 		{:else}
 			<table class="table">
 				<tbody>
@@ -153,13 +137,13 @@
 	<h2>{t.children.title}</h2>
 	<div class="table-card">
 		{#if data.children.length === 0}
-			<EmptyState icon="users" title={t.children.empty} />
+			<EmptyState title={t.children.empty} />
 		{:else}
 			<table class="table">
 				<tbody>
 					{#each data.children as c (c.id)}
 						<tr data-copy={c.id}>
-							<td class="primary"><a class="row-link" href="/grupos/{c.id}"><span>{c.name}<span class="sub mono">{c.slug}</span></span></a></td>
+							<td class="primary"><a class="row-link" href="/grupos/{c.id}"><Named name={c.name} id={c.slug} /></a></td>
 							<td class="num">{f.plural(t.children.members, c.members)}</td>
 						</tr>
 					{/each}
@@ -230,20 +214,6 @@
 {/if}
 
 <style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: 1rem 1.25rem;
-		margin: 0.5rem 0 1.25rem;
-	}
-	.who {
-		flex: 1 1 16rem;
-		min-width: 0;
-	}
-	.who h1 {
-		margin: 0 0 0.3rem;
-	}
 	.pad {
 		padding: 1rem;
 	}

@@ -2,7 +2,6 @@
 
 export const messages = {
 	title: 'Webhooks',
-	eyebrow: 'Integrações',
 	subtitle: 'Integrações dos livros deste servidor. Só o destino (host e caminho mascarado), o estado e as contagens: nunca o endereço inteiro, o segredo ou o conteúdo enviado.',
 	unavailableTitle: 'Este servidor não envia webhooks',
 	unavailableDesc: 'A camada de webhooks não está ligada (LUMI_WEBHOOKS_ENABLED).',

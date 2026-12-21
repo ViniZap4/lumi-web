@@ -9,7 +9,6 @@ export default {
 		org: 'Organization'
 	},
 	title: 'Books',
-	eyebrow: 'Content',
 	subtitle: 'The books hosted here, with owner, members, size and last change. Note contents are not shown.',
 	deleted: 'Book "{name}" deleted.',
 	searchLabel: 'Search books',
@@ -90,7 +89,6 @@ export default {
 		},
 		pageTitle: '{slug} · Books',
 		notFound: 'Book not found: it may already have been deleted.',
-		crumbs: 'Breadcrumb',
 		owner: 'owner',
 		ownerPill: 'owner',
 		createdOn: 'created on {date}',

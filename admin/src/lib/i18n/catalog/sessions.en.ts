@@ -3,14 +3,13 @@ import type { messages } from './sessions.ts';
 
 export default {
 	title: 'Sessions',
-	eyebrow: 'Accounts',
-	subtitle: 'Unexpired user sessions, newest first. The id is the token hash: it identifies but does not authenticate.',
+	subtitle: 'Unexpired sessions, newest first. The id is the token hash: it identifies but does not authenticate.',
 	showAll: 'Show all',
 	onlyOf: 'Only the sessions of {name}.',
 	emptyTitle: 'No active sessions',
 	emptyDesc: 'Nobody is signed in right now.',
 	cols: {
-		user: 'User',
+		user: 'Person',
 		session: 'Session',
 		client: 'Client',
 		created: 'Created',
@@ -24,6 +23,6 @@ export default {
 	dialog: {
 		title: 'End the session of {name}?',
 		confirm: 'End session',
-		body: 'The device of this session ({id}) must sign in again. To end all at once, use the user page.'
+		body: 'The device of this session ({id}) must sign in again. To end all at once, use the person\'s page.'
 	}
 } satisfies Catalog<typeof messages>;

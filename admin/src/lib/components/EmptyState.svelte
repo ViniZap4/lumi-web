@@ -1,13 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Icon, { type IconName } from './Icon.svelte';
 
-	type Props = { icon: IconName; title: string; description?: string; children?: Snippet };
-	let { icon, title, description, children }: Props = $props();
+	type Props = { title: string; description?: string; children?: Snippet };
+	let { title, description, children }: Props = $props();
 </script>
 
 <div class="empty">
-	<span class="icon"><Icon name={icon} size={22} /></span>
 	<p class="title">{title}</p>
 	{#if description}<p class="desc">{description}</p>{/if}
 	{@render children?.()}
@@ -17,28 +15,17 @@
 	.empty {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 2.5rem 1rem;
-		text-align: center;
-	}
-	.icon {
-		display: grid;
-		place-items: center;
-		width: 44px;
-		height: 44px;
-		margin-bottom: 0.4rem;
-		border-radius: 12px;
-		background: var(--soft-primary);
-		color: var(--color-primary);
+		align-items: flex-start;
+		gap: 0.3rem;
+		padding: 0.6rem 10px 0.9rem;
 	}
 	.title {
 		margin: 0;
-		font-weight: 650;
+		font-weight: 550;
 	}
 	.desc {
 		margin: 0;
-		max-width: 44ch;
+		max-width: 60ch;
 		color: var(--color-text-dim);
 	}
 </style>

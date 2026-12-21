@@ -3,7 +3,6 @@ import type { messages } from './overview.ts';
 
 export default {
 	title: 'Overview',
-	eyebrow: 'Server',
 	subtitle: 'The state of this lumi-server right now: accounts, books, connections and what needs attention.',
 	live: 'Live',
 	noAnswer: 'No answer',
@@ -51,7 +50,7 @@ export default {
 		dirty: ' (dirty)'
 	},
 	stats: {
-		users: 'Users',
+		users: 'People',
 		disabled: {
 			one: '{n} disabled',
 			other: '{n} disabled'

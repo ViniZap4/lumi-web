@@ -3,7 +3,6 @@
 
 export const messages = {
 	title: 'Provedores de identidade',
-	eyebrow: 'Organização',
 	subtitle: 'As pessoas entram com a conta que já usam: Microsoft, Google, Keycloak, Authentik, GitHub ou outro provedor OIDC.',
 	unavailable: {
 		title: 'Este servidor ainda não tem SSO',
@@ -49,7 +48,6 @@ export const messages = {
 	addSubtitle: 'Qual serviço guarda as contas das pessoas?',
 	addAs: 'Adicionar {name}',
 	step1: 'Passo 1 de 2. O provedor é salvo desligado; o endereço de retorno e o teste vêm no passo seguinte.',
-	changeKind: 'Escolher outro',
 	presets: {
 		microsoft: { name: 'Microsoft', desc: 'Entra ID (Microsoft 365), por diretório' },
 		google: { name: 'Google', desc: 'Google Workspace, por domínio' },
@@ -115,9 +113,9 @@ export const messages = {
 		orgsHint: 'Separe por vírgula. Só membros ativos entram. A organização pode precisar aprovar o OAuth App.',
 		jit: 'Criar conta no primeiro login',
 		jitHint: 'Desligado, só entra quem já tem conta no lumi ligada a este provedor.',
-		role: 'Papel de quem chega',
+		role: 'Papel na organização',
 		roles: { member: 'Membro', guest: 'Convidado' },
-		roleHint: 'O papel na organização. Convidados só veem o que recebem.',
+		roleHint: 'Convidados só veem o que recebem.',
 		advanced: 'Avançado',
 		slug: 'Identificador',
 		slugHint: 'Letras minúsculas, números e hífen. Aparece na auditoria.',

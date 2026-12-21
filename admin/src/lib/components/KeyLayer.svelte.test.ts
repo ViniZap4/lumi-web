@@ -1,0 +1,140 @@
+// The keyboard layer over a page: tabs, the page's own keys, rows that lack an action, Esc in a field, and hints.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { pt } from '#lib/i18n/index.ts';
+
+const nav = vi.hoisted(() => ({ goto: vi.fn(), page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
+vi.mock('$app/navigation', () => ({ goto: nav.goto, afterNavigate: () => {} }));
+vi.mock('$app/state', () => ({ page: nav.page }));
+const { default: KeyLayer } = await import('./KeyLayer.svelte');
+
+let app: Record<string, unknown> | null = null;
+beforeAll(() => {
+	HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+		this.setAttribute('open', '');
+	};
+	HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+		this.removeAttribute('open');
+	};
+	HTMLElement.prototype.scrollIntoView ??= () => {};
+});
+beforeEach(() => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 40, height: 20, top: 5, left: 5, bottom: 25, right: 45 } as DOMRect));
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	document.body.innerHTML = '';
+	nav.goto.mockReset();
+	vi.restoreAllMocks();
+});
+
+const clicked = vi.fn();
+function open(path: string, html: string, features = { trust: false, webhooks: false }) {
+	nav.page.url = new URL(`https://x.example${path}`);
+	nav.page.data.features = features;
+	clicked.mockReset();
+	document.body.innerHTML = `<main id="conteudo" tabindex="-1">${html}</main>`;
+	for (const b of document.querySelectorAll<HTMLElement>('#conteudo button')) b.addEventListener('click', () => clicked(b.id));
+	app = mount(KeyLayer, { target: document.body });
+	flushSync();
+}
+function press(...keys: string[]) {
+	for (const key of keys) {
+		(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		flushSync();
+	}
+}
+const legend = () => document.querySelector('.legend')!.textContent!;
+const ROWS = '<table><tbody><tr id="r1"><td><a href="#1">um</a></td><td><button id="end" data-key="d" data-opens-confirm>Encerrar</button></td></tr><tr id="r2"><td>dois</td></tr></tbody></table>';
+
+describe('tabs', () => {
+	it('[ and ] move between the pages of the area, and say so when there is one', () => {
+		open('/usuarios', '');
+		press(']');
+		expect(nav.goto).toHaveBeenLastCalledWith('/grupos');
+		press('[');
+		expect(nav.goto).toHaveBeenLastCalledWith('/sessoes');
+		expect(legend()).toContain('abas');
+	});
+	it('an area with one page does not navigate', () => {
+		open('/organizacao', '');
+		press(']');
+		expect(nav.goto).not.toHaveBeenCalled();
+		expect(legend()).toContain(pt.keys.notice.oneTab);
+	});
+});
+
+describe('row and page keys', () => {
+	const PAGE = `<button id="add" data-key="a" data-opens-confirm>Dar acesso <kbd aria-hidden="true">a</kbd></button><button id="more" data-key="m" data-opens-confirm>Mais</button>
+		<button id="wipe" data-key="d" data-opens-confirm>Apagar livro</button>`;
+
+	it('a list opens with the cursor on its first row; the legend says what each key does there', () => {
+		open('/sessoes', ROWS);
+		expect(document.querySelector('[data-cursor]')!.id).toBe('r1');
+		expect(legend()).toContain('encerrar');
+	});
+	it('a and m reach the page from any row; d on a row without it never reaches the page', () => {
+		open('/cofres', PAGE + ROWS);
+		press('j');
+		expect(document.querySelector('[data-cursor]')!.id).toBe('r2');
+		press('a');
+		press('m');
+		press('d');
+		expect(clicked.mock.calls.flat()).toEqual(['add', 'more']);
+		expect(legend()).toContain(pt.keys.notice.none.split('{')[0]);
+		press('k', 'd');
+		expect(clicked).toHaveBeenLastCalledWith('end');
+	});
+	it('a detail page starts on the page, so its own d answers', () => {
+		open('/cofres/abc', PAGE + ROWS);
+		expect(document.querySelector('[data-cursor]')).toBeNull();
+		press('d');
+		expect(clicked).toHaveBeenLastCalledWith('wipe');
+	});
+	it('a and m without a control on the page show the notice', () => {
+		open('/tokens', ROWS);
+		press('a');
+		expect(legend()).toContain('adicionar');
+		press('m');
+		expect(clicked).not.toHaveBeenCalled();
+	});
+	it('nothing answers while a dialog is open', () => {
+		open('/cofres', `${PAGE}<dialog open><button id="in">Cancelar</button></dialog>`);
+		document.getElementById('in')!.focus();
+		press('a', 'm', 'd', ']');
+		expect(clicked).not.toHaveBeenCalled();
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+	it('the cursor stays on the neighbour when its row goes away', async () => {
+		open('/sessoes', ROWS);
+		press('j');
+		document.getElementById('r2')!.remove();
+		await vi.waitFor(() => expect(document.querySelector('[data-cursor]')?.id).toBe('r1'));
+	});
+});
+
+describe('Esc in a page field', () => {
+	it('goes to the page content and stays on the page; the next Esc goes up', () => {
+		open('/provedores/abc', '<input id="f">');
+		document.getElementById('f')!.focus();
+		press('Escape');
+		expect(document.activeElement?.id).toBe('conteudo');
+		expect(nav.goto).not.toHaveBeenCalled();
+		press('Escape');
+		expect(nav.goto).toHaveBeenLastCalledWith('/provedores');
+	});
+	it('leaves a dialog field to its dialog', () => {
+		open('/provedores/abc', '<dialog open><input id="f"></dialog>');
+		document.getElementById('f')!.focus();
+		press('Escape');
+		expect(document.activeElement?.id).toBe('f');
+	});
+});
+
+it('f labels a closed "Avançado" and opens it', async () => {
+	open('/provedores/abc', '<details><summary>Avançado</summary><input></details>');
+	press('f');
+	await tick();
+	// The only target on the page besides the hidden field: its label is the first letter.
+	press('a');
+	expect(document.querySelector('details')!.open).toBe(true);
+});

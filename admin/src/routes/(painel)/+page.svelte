@@ -81,7 +81,7 @@
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader eyebrow={t.eyebrow} title={t.title} subtitle={t.subtitle}>
+<PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		<span class="live" class:failed role="status" aria-live="polite">
 			<span class="pulse" class:fast={refreshing} aria-hidden="true"></span>
@@ -145,7 +145,7 @@
 		{#if data.top === null}
 			<p class="muted">{t.top.unavailable}</p>
 		{:else if data.top.length === 0}
-			<EmptyState icon="vault" title={t.top.emptyTitle} description={t.top.emptyDesc} />
+			<EmptyState title={t.top.emptyTitle} description={t.top.emptyDesc} />
 		{:else}
 			<ol class="bars">
 				{#each data.top as v (v.id)}

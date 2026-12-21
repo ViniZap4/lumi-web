@@ -58,5 +58,8 @@
     "y-protocols": "^1.0.7",
     "y-websocket": "^3.0.0",
     "yjs": "^13.6.30"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }

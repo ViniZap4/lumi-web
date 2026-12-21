@@ -63,6 +63,16 @@ describe('cmdline', () => {
     for (const k of ['n', 'g', 'i', 't', 'y', '|', 'j']) expect(spaceChordStep(true, k, true)).toBe('replay');
   });
 
+  it('Space b: one letter runs only as the first key after the Space leader', () => {
+    const cmds: PaletteCommand[] = [{ id: 'book-settings', title: 'Configurações do livro', leader: 'b', run: () => {} }];
+    expect(leaderCommand(cmds, 'b', true)?.id).toBe('book-settings');
+    expect(leaderCommand(cmds, 'b')).toBeNull();
+    expect(leaderCommand(cmds, '', true)).toBeNull();
+    expect(spaceChordStep(true, 'b')).toBe('book');
+    expect(spaceChordStep(true, 'b', true)).toBe('book');
+    expect(spaceChordStep(false, 'b', true)).toBe('pass');
+  });
+
   it('Space i / Space t hand the leader to the palette (`Space i t`, `Space t n`, SPEC-TEMPLATES)', () => {
     expect(spaceChordStep(true, 'i')).toBe('leader');
     expect(spaceChordStep(true, 't')).toBe('leader');

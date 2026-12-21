@@ -5,12 +5,19 @@
   // apply through the live stores, `u`/`Ctrl-r` undo and redo, `R` reset per
   // row and per section (inline confirm), the non-default marker, a source
   // badge and the one-line legend. Keys: the `settings` keymap context
-  // (SPEC-KEYMAP §4.7, settings-keymap.ts). Rows that are lists, long
-  // strings or book settings open their rich editor (a detail panel, or the
-  // book settings); nothing is mouse-only.
-  import { onDestroy, tick, untrack } from 'svelte';
+  // (SPEC-KEYMAP §4.7, settings-keymap.ts). Rows that are lists or long
+  // strings open their rich editor (a detail panel); nothing is mouse-only.
+  //
+  // The open book is one of the entries (LUMI-362): its page is lazy and
+  // reads the stores of the active book. The screen is a view below the top
+  // bar, over the shell it leaves mounted, so Esc returns to the same note.
+  import { flushSync, onDestroy, tick, untrack } from 'svelte';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
+  import { notes } from '../lib/notes.svelte.ts';
+  import { vaults } from '../lib/vaults.svelte.ts';
+  import { captureFocus } from '../lib/list-keys.ts';
+  import { coverView } from '../lib/settings/frame.ts';
   import { openCmdline, openLeader } from '../lib/cmdline.ts';
   import { locale, fmt, plural } from '../lib/i18n/core.svelte.ts';
   import { scrollBehavior, motionAllowed } from '../lib/motion.ts';
@@ -20,7 +27,7 @@
   import { equalValues } from '../lib/settings/core.ts';
   import { writeValue } from '../lib/settings/live.svelte.ts';
   import { SETTINGS_REGISTRY } from '../lib/settings/registry.gen.ts';
-  import { SettingsKeymap, type SettingsAction } from '../lib/settings/settings-keymap.ts';
+  import { SettingsKeymap, pressesWithSpace, type SettingsAction } from '../lib/settings/settings-keymap.ts';
   import { BOOK_TAB, DETAIL_OF, REG, WEB_ROWS, bridgeOf, cycle, kindOf, matchRange, rowsOf, runAction, stepInfo, stepValue, valueLabel, type RowKind } from '../lib/settings/screen-model.ts';
   import { SECTION_LABELS, fold, resolveLink, search, type Lang, type Link, type UIRow } from '../lib/settings/ui.ts';
   import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
@@ -34,6 +41,7 @@
   import { DeviceStorage } from './settings/storage.svelte.ts';
   // IA e agentes loads on first view (SPEC-AI §11: AI unused, nothing loads).
   const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
+  const BookPage = lazyComponent(() => import('../components/vault-settings/BookSettingsPage.svelte'));
 
   const lang = $derived<Lang>(locale() === 'en' ? 'en' : 'pt-BR');
   const sectionLabel = (id: string): string => SECTION_LABELS[id]?.[lang] ?? id;
@@ -68,6 +76,14 @@
 
   // ---- state --------------------------------------------------------------------
   let section = $state('general');
+  /** The open book's page instead of a section. */
+  let onBook = $state(false);
+  let bookRequest = $state.raw<{ tab: string | null }>({ tab: null });
+  let bookPage = $state<ReturnType<typeof import('../components/vault-settings/BookSettingsPage.svelte').default> | null>(null);
+  /** Narrow screens show the list or the page, one at a time. */
+  let atList = $state(false);
+  /** The search started on the page: clearing it goes back there. */
+  let fromPage = false;
   let focus = $state<'sections' | 'options'>('sections');
   let cursor = $state(0);
   let query = $state('');
@@ -78,6 +94,8 @@
   let ver = $state(0); // bumps on every write: store-only rows are not reactive
   let searchEl = $state<HTMLInputElement | null>(null);
   let listEl = $state<HTMLElement | null>(null);
+  let rootEl = $state<HTMLElement | null>(null);
+  let navEl = $state<HTMLElement | null>(null);
   const cursorRow = (): HTMLElement | null | undefined => listEl?.querySelector<HTMLElement>('.srow.cursor');
   const km = new SettingsKeymap();
   const storage = new DeviceStorage();
@@ -91,9 +109,19 @@
   const q = $derived(fold(query));
   const matchIds = $derived(q ? new Set(search(REG, query, lang, 'web').filter((id) => ROW.has(id))) : null);
 
+  /** The book under the screen: none on Início or in the books overview. */
+  const openBook = $derived(books.homeOpen || books.pickerOpen || !vaults.selectedID ? null : books.active);
+  const backLabel = $derived(
+    openBook ? fmt(sc.backTo, { name: notes.selected?.title || openBook.name }) : books.homeOpen ? sc.backHome : t.view.close,
+  );
+  const BOOK = 'book';
+  /** The list on the left, in order: the open book, then the sections. */
+  const entries = $derived<string[]>(openBook ? [BOOK, ...SECTIONS] : [...SECTIONS]);
+  const entry = $derived(onBook ? BOOK : section);
+
   /** Rows in display order: the open section, or the search matches by section. */
   const groups = $derived.by(() => {
-    if (!matchIds) return [{ section, rows: rowsOf(section) }];
+    if (!matchIds) return onBook ? [] : [{ section, rows: rowsOf(section) }];
     const out: { section: string; rows: UIRow[] }[] = [];
     for (const id of search(REG, query, lang, 'web')) {
       const r = ROW.get(id);
@@ -108,7 +136,7 @@
   const cur = $derived(flat[Math.min(cursor, Math.max(0, flat.length - 1))] ?? null);
 
   function detailVisible(d: Detail): boolean {
-    if (!matchIds) return section === d.section;
+    if (!matchIds) return !onBook && section === d.section;
     if (d.rows.some((id) => matchIds.has(id))) return true;
     const words = q.split(' ');
     return d.idx.some((i) => words.every((w) => fold(INDEX[i]?.[1] ?? '').includes(w)));
@@ -215,6 +243,9 @@
     return resolveLink(REG, input, 'web');
   }
   function applyLink(arg: string): void {
+    const landing = arg === 'landing';
+    if (landing) arg = openBook ? BOOK : 'general';
+    if (openBook && (arg === BOOK || arg.startsWith(BOOK + ':'))) return showBook(arg.slice(BOOK.length + 1) || null);
     const l = linkOf(arg);
     if (l.target === 'invalid') {
       uiState.closeSettings();
@@ -224,7 +255,9 @@
     stepper = false;
     confirm = null;
     notice = l.notice ? sc.unknown : '';
+    onBook = false;
     section = l.section ?? 'general';
+    atList = landing || !l.section;
     const i = l.id ? rowsOf(section).findIndex((r) => r.id === l.id) : -1;
     if (i >= 0) {
       cursor = i;
@@ -235,6 +268,31 @@
       focus = 'sections';
     }
     void tick().then(() => (i >= 0 ? cursorRow() : listEl)?.scrollIntoView?.({ block: 'nearest' }));
+    focusHere();
+  }
+
+  /** The open book's page, on `tab` or the tab used there last. */
+  function showBook(tab: string | null): void {
+    query = '';
+    stepper = false;
+    confirm = null;
+    notice = '';
+    bookRequest = { tab };
+    onBook = true;
+    atList = false;
+    focus = 'options';
+    focusHere();
+  }
+
+  /** The keyboard goes where the cursor is: the entry of the list, the
+   *  book's page or the rows. */
+  function focusHere(): void {
+    void tick().then(() => {
+      const el = focus === 'sections' && !matchIds ? navEl?.querySelector<HTMLElement>('.sec.active') : onBook && !matchIds ? null : listEl;
+      if (el) el.focus({ preventScroll: el === listEl });
+      else if (bookPage && onBook && !matchIds) bookPage.focusTab();
+      else rootEl?.focus({ preventScroll: true });
+    });
   }
   $effect(() => {
     const arg = uiState.settings;
@@ -270,9 +328,8 @@
     }
   }
   function openBookSettings(tab: string): void {
-    if (!books.active) return say(sc.noBookOpen);
-    books.pendingSettingsTab = tab;
-    close();
+    if (!openBook) return say(sc.noBookOpen);
+    showBook(tab);
   }
 
   function setEnum(r: UIRow, v: unknown): void {
@@ -293,26 +350,43 @@
   }
   /** After a mouse gesture the keyboard goes back to the list. */
   function pointerDone(): void {
-    listEl?.focus({ preventScroll: true });
+    focusHere();
   }
 
   function move(n: number): void {
     if (focus === 'sections') {
       if (matchIds) return;
-      const i = Math.max(0, Math.min(SECTIONS.length - 1, SECTIONS.indexOf(section) + n));
-      section = SECTIONS[i]!;
-      cursor = 0;
+      show(entries[Math.max(0, Math.min(entries.length - 1, entries.indexOf(entry) + n))]!);
       return;
     }
+    if (inBook()) return bookPage?.move(n);
     cursor = Math.max(0, Math.min(flat.length - 1, cursor + n));
     stepper = false;
   }
   function jump(end: 'top' | 'bottom'): void {
     if (focus === 'sections') {
-      if (!matchIds) section = end === 'top' ? SECTIONS[0]! : SECTIONS.at(-1)!;
-      cursor = 0;
-    } else cursor = end === 'top' ? 0 : Math.max(0, flat.length - 1);
+      if (!matchIds) show(end === 'top' ? entries[0]! : entries.at(-1)!);
+    } else if (inBook()) return bookPage?.move(end === 'top' ? -Infinity : Infinity);
+    else cursor = end === 'top' ? 0 : Math.max(0, flat.length - 1);
     stepper = false;
+  }
+
+  /** The keyboard is in the book's page (its rows, its tabs). */
+  const inBook = (): boolean => onBook && !matchIds && focus === 'options';
+
+  /** An entry of the list becomes the page on the right; the list keeps the keyboard. */
+  function show(id: string): void {
+    onBook = id === BOOK;
+    if (!onBook) section = id;
+    bookRequest = { tab: null };
+    cursor = 0;
+    stepper = false;
+    focusHere();
+  }
+  function toList(): void {
+    focus = 'sections';
+    atList = true;
+    focusHere();
   }
 
   function run(a: SettingsAction): void {
@@ -324,8 +398,10 @@
       case 'half': return move(a.dir * 5);
       case 'sections':
         if (stepper) return;
-        focus = 'sections';
+        toList();
         return;
+      case 'tab': return bookPage?.goTab(a.n);
+      case 'tabStep': return bookPage?.stepTab(a.dir);
       case 'change':
         if (stepper) {
           stepper = false;
@@ -334,16 +410,18 @@
         if (focus === 'sections') {
           if (matchIds) query = '';
           focus = 'options';
+          atList = false;
           cursor = 0;
+          focusHere();
           return;
         }
+        if (inBook()) return bookPage?.enter();
         return change(cur);
       case 'step':
         if (stepper && cur) stepBy(cur, a.n);
         return;
       case 'filter':
-        searchEl?.focus();
-        searchEl?.select();
+        toSearch();
         return;
       case 'next': return move(1);
       case 'prev': return move(-1);
@@ -351,7 +429,7 @@
       case 'redo': return redo();
       case 'reset':
         if (focus === 'sections') {
-          const rows = rowsOf(section).filter(isNonDefault);
+          const rows = onBook ? [] : rowsOf(section).filter(isNonDefault);
           if (!rows.length) return say(sc.nothingToReset);
           confirm = { kind: 'section', section };
         } else if (cur && bridgeOf(cur)) {
@@ -365,7 +443,8 @@
       case 'back':
         if (stepper) stepper = false;
         else if (confirm) confirm = null;
-        else if (query) query = '';
+        else if (inBook() && bookPage?.dismiss()) return;
+        else if (query) clearSearch();
         else close();
         return;
       case 'palette':
@@ -381,6 +460,20 @@
         uiState.helpOpen = true;
         return;
     }
+  }
+
+  /** The box is in the list, which a narrow screen may be hiding. */
+  function toSearch(): void {
+    if (document.activeElement !== searchEl) fromPage = !atList;
+    flushSync(() => (atList = true));
+    searchEl?.focus();
+    searchEl?.select();
+  }
+  function clearSearch(): void {
+    if (fromPage) atList = fromPage = false;
+    query = '';
+    cursor = 0;
+    focusHere();
   }
 
   function doConfirm(): void {
@@ -402,20 +495,21 @@
   }
 
   function onKey(e: KeyboardEvent): void {
+    // A dialog or the hints over the screen have the keyboard.
+    if (uiState.accountModal || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
     const tgt = e.target as HTMLElement | null;
     if (e.key === 'Escape' && tgt?.closest?.('.vimrc-host')) return; // Esc belongs to vim there
     if (tgt === searchEl) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (query) query = '';
-        searchEl?.blur();
-        pointerDone();
+        clearSearch();
       } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
         searchEl?.blur();
         focus = 'options';
+        atList = false;
         cursor = 0;
         pointerDone();
       } else e.stopPropagation();
@@ -424,27 +518,43 @@
     if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
       e.preventDefault();
       e.stopPropagation();
-      searchEl?.focus();
+      toSearch();
       return;
     }
+    const inPage = inBook() && (tgt === document.body || !!tgt?.closest?.('[data-book-page]'));
+    if (inPage && bookPage?.confirmKey(e)) return e.stopPropagation();
     if (tgt?.closest?.('.detail') || isTextTarget(tgt)) {
       // A rich editor is focused: its keys are its own; Esc hands the keyboard back.
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (inPage) {
+          if (!bookPage?.dismiss()) bookPage?.leaveField();
+          return;
+        }
         tgt?.blur?.();
         pointerDone();
       } else e.stopPropagation();
       return;
     }
     e.stopPropagation();
+    if (inPage) {
+      // Enter and Space press the focused control; the arrows walk the tabs.
+      if ((e.key === 'Enter' && tgt?.matches?.('button:not([role="tab"]), a[href], summary, input')) || (e.key === ' ' && !km.pending && (pressesWithSpace(tgt) || tgt?.matches?.('input')))) return;
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tgt?.matches?.('[role="tab"]')) {
+        e.preventDefault();
+        bookPage?.stepTab(e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+      if (e.key === 'Tab') return km.clear();
+    }
     if (confirm) {
       e.preventDefault();
       if (e.key === 'y' || e.key === 'Enter') doConfirm();
       else if (e.key === 'n' || e.key === 'Escape') confirm = null;
       return;
     }
-    const a = km.feed(e, { stepper });
+    const a = km.feed(e, { stepper, book: inPage });
     if (a === null) {
       // Unbound keys never fall through to the book under the screen.
       if (e.key.length === 1 || e.key === 'Tab') e.preventDefault();
@@ -455,9 +565,15 @@
   }
 
   $effect(() => {
+    const restoreFocus = captureFocus();
+    const uncover = rootEl ? coverView(rootEl, close) : () => {};
     window.addEventListener('keydown', onKey, true);
-    void tick().then(() => listEl?.focus({ preventScroll: true }));
-    return () => window.removeEventListener('keydown', onKey, true);
+    focusHere();
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      uncover();
+      restoreFocus();
+    };
   });
   onDestroy(() => km.clear());
 
@@ -469,7 +585,7 @@
     void tick().then(() => cursorRow()?.scrollIntoView?.({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'auto' }));
   });
 
-  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? sc.legend.sections : sc.legend.options);
+  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? sc.legend.sections : onBook && !matchIds ? sc.legend.book : sc.legend.options);
 
   function parts(text: string): [string, string, string] {
     const m = q ? matchRange(text, q) : null;
@@ -479,12 +595,12 @@
   const aboutVersion = SETTINGS_REGISTRY;
 </script>
 
-<div class="settings" role="dialog" aria-modal="true" aria-label={t.view.title} data-testid="settings-view">
-  <aside class="nav">
+<div class="settings" class:at-list={atList} class:finding={!!matchIds} role="region" aria-label={t.view.title} data-testid="settings-view" bind:this={rootEl} tabindex="-1">
+  <aside class="nav chrome">
     <div class="nav-head">
-      <button class="ui-btn ghost sm back" type="button" onclick={close} aria-label={t.view.close}>
+      <button class="ui-btn ghost sm back" type="button" onclick={close} data-testid="settings-back">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        {t.view.title}
+        <span class="back-to">{backLabel}</span>
       </button>
       <kbd class="esc">Esc</kbd>
     </div>
@@ -502,17 +618,33 @@
       />
       <kbd>/</kbd>
     </div>
-    <nav class="sections" aria-label={t.view.sectionsNav}>
+    <nav class="sections" aria-label={t.view.sectionsNav} bind:this={navEl}>
+      {#if openBook}
+        <h2 class="sec-h">{sc.openBook}</h2>
+        <button
+          type="button"
+          class="sec"
+          class:active={!matchIds && onBook}
+          class:focus={focus === 'sections' && !matchIds && onBook}
+          class:dim={matchIds != null}
+          aria-current={!matchIds && onBook ? 'page' : undefined}
+          data-testid="settings-book"
+          onclick={() => showBook(null)}
+        >
+          <span class="sec-label">{openBook.name}</span>
+        </button>
+        <h2 class="sec-h">{sc.device}</h2>
+      {/if}
       {#each SECTIONS as sec (sec)}
         <button
           type="button"
           class="sec"
-          class:active={!matchIds && section === sec}
-          class:focus={focus === 'sections' && !matchIds && section === sec}
+          class:active={!matchIds && entry === sec}
+          class:focus={focus === 'sections' && !matchIds && entry === sec}
           class:dim={matchIds != null && !groups.some((g) => g.section === sec) && !DETAILS.some((d) => d.section === sec && detailVisible(d))}
-          aria-current={!matchIds && section === sec ? 'page' : undefined}
+          aria-current={!matchIds && entry === sec ? 'page' : undefined}
           data-section={sec}
-          onclick={() => { query = ''; section = sec; cursor = 0; stepper = false; focus = 'sections'; pointerDone(); }}
+          onclick={() => { query = ''; focus = 'sections'; atList = false; show(sec); }}
         >
           <span class="sec-label">{sectionLabel(sec)}</span>
           {#if counts[sec]}<span class="sec-count" title={sc.nonDefault}>{counts[sec]}</span>{/if}
@@ -521,7 +653,15 @@
     </nav>
   </aside>
 
-  <main class="body">
+  <main class="page">
+    <button class="ui-btn ghost sm to-list" type="button" onclick={toList} data-testid="settings-to-list">‹ {t.view.title}</button>
+    {#if onBook && BookPage.current}
+      <div class="book-host" hidden={!!matchIds}>
+        {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={focus === 'options'} />{/key}
+      </div>
+    {/if}
+    {#if !onBook || matchIds}
+    <div class="body chrome">
     <div class="inner" bind:this={listEl} tabindex="-1" data-testid="settings-list">
       {#if matchIds && flat.length === 0 && visibleDetails.length === 0}
         <p class="empty">{fmt(t.view.noResults, { query })}</p>
@@ -631,41 +771,77 @@
         </div>
       {/each}
     </div>
-    <footer class="foot">
-      <span class="legend" data-testid="settings-legend">{legend}</span>
-      <span class="msg" aria-live="polite" data-testid="settings-notice">{notice}</span>
-    </footer>
+    </div>
+    {/if}
   </main>
+  <footer class="foot">
+    <span class="legend" data-testid="settings-legend">{legend}</span>
+    <span class="msg" aria-live="polite" data-testid="settings-notice">{notice}</span>
+  </footer>
 </div>
 
 <style>
   .settings {
+    outline: none;
     position: fixed;
     inset: 0;
     z-index: 150;
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) auto / 264px minmax(0, 1fr);
     background: var(--color-background);
     color: var(--color-text);
     animation: ui-fade 120ms var(--ease);
   }
+  .body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .book-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .book-host[hidden] { display: none; }
+  .to-list { display: none; }
+  .foot {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--sp-4);
+    padding: var(--sp-2) var(--sp-5);
+    border-top: 1px solid var(--hairline);
+    font-size: var(--text-xs);
+    color: var(--color-text-dim);
+    font-family: var(--font-mono);
+  }
+  .msg { color: var(--color-text); text-align: right; }
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    border-right: 1px solid var(--hairline);
+    background: color-mix(in srgb, var(--color-overlay-bg) 40%, var(--color-background));
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Narrow: the list, then the page. */
   @media (max-width: 720px) {
-    .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .settings { grid-template-columns: minmax(0, 1fr); }
+    .foot { grid-column: 1; padding: var(--sp-2) var(--sp-4); }
+    .settings.at-list .page { display: none; }
+    .settings:not(.at-list) .nav { display: none; }
+    .nav { border-right: none; }
+    /* Searching: the box, with the results under it. */
+    .settings.finding { grid-template-rows: auto minmax(0, 1fr) auto; }
+    .settings.finding .page, .settings.finding .nav { display: flex; }
+    .settings.finding .sections, .settings.finding .to-list { display: none; }
+    .to-list { display: inline-flex; align-self: flex-start; margin: var(--sp-2) var(--sp-2) 0; min-height: 36px; }
   }
 
-  /* Everything inside, including the section components. */
-  .settings :global {
-    .nav {
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-3);
-      padding: var(--sp-3);
-      border-right: 1px solid var(--hairline);
-      background: color-mix(in srgb, var(--color-overlay-bg) 40%, var(--color-background));
-      min-height: 0;
-    }
+  /* The list and the sections, their components included. The book's page
+     has its own styles: these stay out of it. */
+  .chrome :global {
     .nav-head { display: flex; align-items: center; justify-content: space-between; }
-    .back { font-weight: 600; color: var(--color-text); gap: 6px; padding-left: 4px; }
+    .back { min-width: 0; height: auto; min-height: 26px; justify-content: flex-start; color: var(--color-text); gap: 6px; padding: 3px 6px 3px 4px; text-align: left; white-space: normal; }
+    .sec-h { margin: var(--sp-3) 0 2px; padding: 0 var(--sp-2); font-size: var(--text-xs); font-weight: 500; color: var(--color-text-dim); }
+    .sec-h:first-child { margin-top: 0; }
+    .sec-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .esc { opacity: 0.7; }
     .search {
       display: flex;
@@ -694,12 +870,13 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex: none;
       height: 30px;
       padding: 0 var(--sp-2);
       border: none;
       border-radius: var(--radius-sm);
       background: transparent;
-      color: var(--color-text-dim);
+      color: var(--ink-2);
       font-size: var(--text-sm);
       text-align: left;
       cursor: pointer;
@@ -709,7 +886,6 @@
     .sec.dim { opacity: 0.4; }
     .sec-key { font-family: var(--font-mono); font-size: var(--text-2xs); opacity: 0.6; }
 
-    .body { display: flex; flex-direction: column; min-height: 0; }
     .inner {
       flex: 1;
       min-height: 0;
@@ -921,23 +1097,8 @@
     .note { margin: 0 0 var(--sp-2); }
     .detail { margin-top: var(--sp-2); }
     .detail :global(.group > h2) { display: none; }
-    .foot {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--sp-4);
-      padding: var(--sp-2) var(--sp-5);
-      border-top: 1px solid var(--hairline);
-      font-size: var(--text-xs);
-      color: var(--color-text-dim);
-      font-family: var(--font-mono);
-    }
-    .foot .msg { color: var(--color-text); text-align: right; }
-
     @media (max-width: 720px) {
-      .nav { border-right: none; border-bottom: 1px solid var(--hairline); padding-bottom: var(--sp-2); }
-      .sections { flex-direction: row; overflow-x: auto; gap: var(--sp-1); }
-      .sec { flex: none; }
+      .sec { height: 40px; }
       .inner { padding: var(--sp-5) var(--sp-4) 20vh; }
       .row { gap: var(--sp-3); }
       .map-form { grid-template-columns: 1fr 1fr; }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Tests for VaultMembersStore — the new store backing the
-// VaultSettingsModal. The store coordinates three resources
+// BookSettingsPage. The store coordinates three resources
 // (members, roles, invites) and surfaces a single capabilities
 // helper for the UI to pre-gate affordances. We mock api.ts so the
 // tests are pure logic.

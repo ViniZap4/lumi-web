@@ -92,10 +92,6 @@ export class Workspace {
   homeEl = $state<HTMLElement | null>(null);
   /** The book whose opening (last note / home) was decided. */
   plannedFor = $state<string | null>(null);
-  /** Book settings (members, roles) modal. */
-  showSettings = $state(false);
-  /** Tab the book settings open on (e.g. 'ai' from the AI banner). */
-  settingsTab = $state<string | null>(null);
   /** The app view (calendar, agenda) of the primary pane while there is
    *  one pane; with splits it lives on the leaf (PaneLeaf.app). */
   soloApp = $state<PaneApp | null>(null);

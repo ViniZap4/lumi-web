@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The confirm dialogs layered over the settings modal.
+  // The confirm dialogs of a book's settings page (which owns their keys).
   import type { VaultSettingsController } from './settings.svelte.ts';
 
-  const { s, onkey }: { s: VaultSettingsController; onkey: (e: KeyboardEvent) => void } = $props();
+  const { s }: { s: VaultSettingsController } = $props();
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 </script>
@@ -11,16 +11,13 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={() => (s.pendingDeleteRole = null)}
-  onkeydown={(e) => { if (e.key === 'Escape') s.pendingDeleteRole = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget) s.pendingDeleteRole = null; }}
 >
   <div
     class="panel small"
     role="alertdialog"
     aria-modal="true"
     tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onkey}
   >
     <h2>{fmt(tb.confirms.deleteRole, { name: s.pendingDeleteRole.name })}</h2>
     <p class="hint">{tb.confirms.deleteRoleHint}</p>
@@ -36,16 +33,13 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={() => (s.pendingTransfer = null)}
-  onkeydown={(e) => { if (e.key === 'Escape') s.pendingTransfer = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget) s.pendingTransfer = null; }}
 >
   <div
     class="panel small"
     role="alertdialog"
     aria-modal="true"
     tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onkey}
   >
     <h2>{fmt(tb.confirms.transferTitle, { name: s.pendingTransfer.display_name || s.pendingTransfer.username })}</h2>
     <p class="hint">{fmt(tb.confirms.transferHint, { user: s.pendingTransfer.username })}</p>
@@ -71,16 +65,13 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={() => (s.pendingRevokeFederation = null)}
-  onkeydown={(e) => { if (e.key === 'Escape') s.pendingRevokeFederation = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget) s.pendingRevokeFederation = null; }}
 >
   <div
     class="panel small"
     role="alertdialog"
     aria-modal="true"
     tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onkey}
   >
     <h2>{fmt(tb.confirms.revokeFedTitle, { url: s.pendingRevokeFederation.peer_url })}</h2>
     <p class="hint">{@html tb.confirms.revokeFedHint}</p>
@@ -106,16 +97,13 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={() => (s.pendingRemoveFedMember = null)}
-  onkeydown={(e) => { if (e.key === 'Escape') s.pendingRemoveFedMember = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget) s.pendingRemoveFedMember = null; }}
 >
   <div
     class="panel small"
     role="alertdialog"
     aria-modal="true"
     tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onkey}
   >
     <h2>{fmt(tb.confirms.removeTitle, { name: s.pendingRemoveFedMember.member_key })}</h2>
     <p class="hint">{tb.confirms.removeFedHint}</p>

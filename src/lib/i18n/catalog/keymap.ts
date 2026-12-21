@@ -162,6 +162,7 @@ export const messages = {
         ["space ;", "linha de comando (: é só do vim)"],
         ["space n n  n c  n k", "nova nota / canvas / quadro (kanban)"],
         [",", "ajustes"],
+        ["Space b", "configurações do livro aberto"],
         ["?", "esta ajuda"],
         ["Space g h  :inicio", "Início: hoje, recentes e livros de todas as contas"],
         ["Space u", "trocar de conta (na lista: x sai da conta)"],

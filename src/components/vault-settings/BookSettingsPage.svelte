@@ -1,47 +1,69 @@
+<script lang="ts" module>
+  /** The tab used last in each book, for this session. */
+  const lastTab = new Map<string, string>();
+</script>
+
 <script lang="ts">
-  // Tabbed settings modal for the active book: Members, Invites, Roles,
-  // Sharing, Federation and IA (the book's AI policy, SPEC-AI §4.1). State and actions live in
-  // vault-settings/settings.svelte.ts; each tab is a component. This
-  // file owns the dialog, the tab strip and the keyboard.
+  // The open book's page of the settings screen (SPEC-SETTINGS §2.1): who
+  // you are in it, the tab strip and the tabs. State and actions live in
+  // vault-settings/settings.svelte.ts; each tab is a component. The stores
+  // behind the tabs hold one book, the active one. The screen
+  // (views/SettingsView.svelte) owns the keyboard and drives this page
+  // through its exported functions.
   //
   // Capability gating: affordances the current user cannot use are
   // hidden. The server is the source of truth either way (it rejects
   // without the capability), so this is purely UX.
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { captureFocus, focusables, isTextTarget, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
-  import { vaults } from '../lib/vaults.svelte.ts';
-  import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
-  import { federation } from '../lib/federation.svelte.ts';
-  import { VaultSettingsController } from './vault-settings/settings.svelte.ts';
-  import PeopleTab from './vault-settings/PeopleTab.svelte';
-    import RolesTab from './vault-settings/RolesTab.svelte';
-  import SharingTab from './vault-settings/SharingTab.svelte';
-  import FederationTab from './vault-settings/FederationTab.svelte';
-  import { lazyComponent } from '../views/vault/lazy.svelte.ts';
+  import { onMount, tick, untrack } from 'svelte';
+  import { captureFocus, focusables, trapTab } from '../../lib/list-keys.ts';
+  import { auth } from '../../lib/auth.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
+  import { serverLabel } from '../../lib/serverurl.ts';
+  import { vaults } from '../../lib/vaults.svelte.ts';
+  import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
+  import { federation } from '../../lib/federation.svelte.ts';
+  import { VaultSettingsController } from './settings.svelte.ts';
+  import PeopleTab from './PeopleTab.svelte';
+  import RolesTab from './RolesTab.svelte';
+  import SharingTab from './SharingTab.svelte';
+  import FederationTab from './FederationTab.svelte';
+  import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
   // The IA tab loads when opened (SPEC-AI §11).
-  const AITab = lazyComponent(() => import('./vault-settings/AITab.svelte'));
+  const AITab = lazyComponent(() => import('./AITab.svelte'));
   // Calendário (SPEC-DATES §5, §6) loads when opened.
-  const CalendarTab = lazyComponent(() => import('./vault-settings/CalendarTab.svelte'));
+  const CalendarTab = lazyComponent(() => import('./CalendarTab.svelte'));
   // Pastas (SPEC-TEMPLATES §3: templates folder, folder rules) loads when opened.
-  const FoldersTab = lazyComponent(() => import('./vault-settings/FoldersTab.svelte'));
+  const FoldersTab = lazyComponent(() => import('./FoldersTab.svelte'));
   // Tarefas: the book's task statuses (SPEC-PROJECTS §2.1), lazy too.
-  const TasksTab = lazyComponent(() => import('./vault-settings/TasksTab.svelte'));
+  const TasksTab = lazyComponent(() => import('./TasksTab.svelte'));
   // Projetos: "Converter referências em caminhos" (SPEC-PROJECTS-V2 §3.4), lazy.
-  const ProjectsTab = lazyComponent(() => import('./vault-settings/ProjectsTab.svelte'));
+  const ProjectsTab = lazyComponent(() => import('./ProjectsTab.svelte'));
   // Integrações: webhooks and the event log (SPEC-EVENTS §11), lazy;
   // shown only to holders of webhook.manage.
-  const IntegrationsTab = lazyComponent(() => import('./vault-settings/IntegrationsTab.svelte'));
-  import SettingsConfirms from './vault-settings/SettingsConfirms.svelte';
-  import tb from '../lib/i18n/catalog/bookSettings.ts';
-  import { fmt } from '../lib/i18n/core.svelte.ts';
+  const IntegrationsTab = lazyComponent(() => import('./IntegrationsTab.svelte'));
+  import SettingsConfirms from './SettingsConfirms.svelte';
+  import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   type Tab = 'people' | 'roles' | 'sharing' | 'federation' | 'ai' | 'calendar' | 'folders' | 'tasks' | 'projects' | 'integrations';
-  interface Props { onclose: () => void; initialTab?: string | null; }
-  const { onclose, initialTab = null }: Props = $props();
+  interface Props {
+    /** The tab asked for; a new object asks again. Without one, the tab used last. */
+    request?: { tab: string | null };
+    /** Take the keyboard when it opens. */
+    autofocus?: boolean;
+  }
+  const { request = { tab: null }, autofocus = false }: Props = $props();
 
   const BASE_TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
   const ALL_TABS: Tab[] = [...BASE_TABS, 'integrations'];
-  let tab = $state<Tab>(untrack(() => (ALL_TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'people')));
+  const known = (t: string | null | undefined): Tab | null => (ALL_TABS.includes(t as Tab) ? (t as Tab) : null);
+  const vid = untrack(() => vaults.selectedID ?? '');
+  let tab = $state<Tab>(untrack(() => known(request.tab) ?? known(lastTab.get(vid)) ?? 'people'));
+  $effect(() => {
+    const t = known(request.tab);
+    if (t) tab = t;
+  });
+  $effect(() => void lastTab.set(vid, tab));
 
   const s = new VaultSettingsController();
   s.install();
@@ -65,103 +87,120 @@
     }
   };
 
-  // Hydrate when the modal mounts.
+  // ---- who you are in this book --------------------------------------------
+  const book = $derived(books.active);
+  const mine = $derived(vaultMembers.members.find((m) => m.user_id === auth.user?.id));
+  const role = $derived(mine?.role_name ?? books.info[vid]?.role ?? '');
+  const seesOnly = $derived(!!mine && !s.canManageVault && !s.canManageMembers && !s.canManageRoles);
+  const who = $derived(
+    book ? fmt(role ? tb.page.as : tb.page.asNoRole, { role, user: book.account, server: serverLabel(book.server_url) }) : '',
+  );
+
+  let root = $state<HTMLElement | null>(null);
   onMount(() => {
-    void vaultMembers.openVault(vaults.selectedID);
-    void federation.openVault(vaults.selectedID);
-    window.addEventListener('keydown', handleKey);
-    void tick().then(() => panelEl?.querySelector<HTMLElement>('.tab.active')?.focus());
+    void vaultMembers.openVault(vid || null);
+    void federation.openVault(vid || null);
+    if (autofocus) void tick().then(focusTab);
+    // An action that removes the control it ran from (a member, an invite)
+    // would leave the keyboard nowhere: it goes back to the tab.
+    const gone = new MutationObserver(() => {
+      if (hadFocus && document.activeElement === document.body) focusTab();
+    });
+    if (root) gone.observe(root, { childList: true, subtree: true });
+    return () => gone.disconnect();
+    // The stores are not cleared: other consumers may still render off them.
   });
-  onDestroy(() => {
-    window.removeEventListener('keydown', handleKey);
-    restoreFocus();
-    // Don't clear() here — other consumers may still render off this
-    // store. Refreshes are explicit.
+  let hadFocus = false;
+
+  // ---- confirms ---------------------------------------------------------------
+  const confirming = $derived(!!(s.pendingDeleteRole || s.pendingTransfer || s.pendingRevokeFederation || s.pendingRemoveFedMember));
+  $effect(() => {
+    if (!confirming) return;
+    const restore = captureFocus();
+    // The way out has the focus, never the destructive button.
+    void tick().then(() => root?.querySelector<HTMLElement>('.overlay.nested .link')?.focus());
+    return () => {
+      restore();
+      if (!root?.contains(document.activeElement)) focusTab();
+    };
   });
 
-  // ---- keyboard ---------------------------------------------------------
-  // Esc / q (outside text fields) closes the topmost layer (a confirm,
-  // an inline form, then the modal). ←/→ or [ ] or 1–9 switch tabs;
-  // j/k/gg/G walk the rows of the current tab, Enter/l enters a row
-  // (focuses its first control); Tab cycles inside the dialog.
-  let panelEl = $state<HTMLElement | null>(null);
-  const restoreFocus = captureFocus();
-  const chord = newChord();
+  // ---- what the screen's keys do here -------------------------------------
+  const panel = (): HTMLElement | null => root?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null;
+  const rows = (): HTMLElement[] => [...(panel()?.querySelectorAll<HTMLElement>('li.row') ?? [])];
+  const active = (): HTMLElement | null => document.activeElement as HTMLElement | null;
 
-  async function selectTab(t: Tab): Promise<void> {
+  export function focusTab(): void {
+    root?.querySelector<HTMLElement>(`#vs-tab-${tab}`)?.focus();
+  }
+  /** `1`-`9`: the visible tab with that number; past the last, nothing. */
+  export function goTab(n: number): void {
+    const t = TABS[n - 1];
+    if (t) select(t);
+  }
+  /** `[` / `]`: previous / next tab, wrapping. */
+  export function stepTab(d: 1 | -1): void {
+    select(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]!);
+  }
+  function select(t: Tab): void {
     tab = t;
-    await tick();
-    panelEl?.querySelector<HTMLElement>(`#vs-tab-${t}`)?.focus();
+    void tick().then(focusTab);
   }
-
-  function onPanelKey(e: KeyboardEvent): void {
-    e.stopPropagation();
-    const root = e.currentTarget as HTMLElement;
-    if (trapTab(e, root)) return;
-    const text = isTextTarget(e.target);
-    const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (e.key === 'Escape' || (e.key === 'q' && plain && !text)) {
-      handleKey(new KeyboardEvent('keydown', { key: 'Escape' }));
-      e.preventDefault();
-      return;
-    }
-    if (root !== panelEl || text || !plain) return;
-    const onTab = (e.target as HTMLElement | null)?.getAttribute?.('role') === 'tab';
-    const i = TABS.indexOf(tab);
-    if (e.key === ']' || (onTab && e.key === 'ArrowRight') || (onTab && e.key === 'l')) {
-      e.preventDefault();
-      void selectTab(TABS[(i + 1) % TABS.length]);
-      return;
-    }
-    if (e.key === '[' || (onTab && e.key === 'ArrowLeft') || (onTab && e.key === 'h')) {
-      e.preventDefault();
-      void selectTab(TABS[(i - 1 + TABS.length) % TABS.length]);
-      return;
-    }
-    if (/^[1-9]$/.test(e.key)) {
-      e.preventDefault();
-      void selectTab(TABS[Number(e.key) - 1]);
-      return;
-    }
-    const row = (e.target as HTMLElement | null)?.closest?.('li.row') as HTMLElement | null;
-    if (row && row === e.target && (e.key === 'Enter' || e.key === 'l')) {
-      e.preventDefault();
-      focusables(row)[0]?.focus();
-      return;
-    }
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'l') return; // native button activation
-    rovingKey(e, panelEl?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null, 'li.row', null, { chord, halfPage: 5 });
+  /** `j` / `k` / `gg` / `G`: the rows of the tab; one without rows scrolls. */
+  export function move(n: number): void {
+    const list = rows();
+    if (!list.length) return void root?.scrollBy?.({ top: Number.isFinite(n) ? n * 60 : n > 0 ? root.scrollHeight : -root.scrollHeight });
+    const at = list.findIndex((r) => r.contains(active()));
+    const to = at < 0 && Number.isFinite(n) ? (n > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, at + n));
+    list[to]!.focus();
   }
-
-  function handleKey(e: KeyboardEvent): void {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    if (!s.dismiss()) onclose();
+  /** `l` / Enter: from the tab into its rows or first control, from a row
+   *  into its first control, on a control press it. */
+  export function enter(): void {
+    const el = active();
+    const p = panel();
+    if (!el || !p) return;
+    if (el.matches('li.row')) focusables(el)[0]?.focus();
+    else if (p.contains(el)) el.click();
+    else (rows()[0] ?? focusables(p)[0])?.focus();
+  }
+  /** Esc in a field: out of it, onto its row or the tab. */
+  export function leaveField(): void {
+    const row = active()?.closest<HTMLElement>('li.row');
+    if (row) row.focus();
+    else focusTab();
+  }
+  /** Esc: closes a confirm or an inline form; false when none is open. */
+  export function dismiss(): boolean {
+    if (!s.dismiss()) return false;
+    void tick().then(() => !root?.contains(active()) && focusTab());
+    return true;
+  }
+  /** A confirm is open: it has the keyboard. True when it took the key. */
+  export function confirmKey(e: KeyboardEvent): boolean {
+    if (!confirming) return false;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      dismiss();
+    } else trapTab(e, root?.querySelector<HTMLElement>('.overlay.nested .panel') ?? null);
+    return true;
   }
 </script>
 
 <div
-  class="overlay"
-  role="presentation"
-  onclick={onclose}
+  class="book-page"
+  bind:this={root}
+  data-book-page
+  data-testid="vault-settings"
+  role="group"
+  aria-labelledby="vs-title"
+  onfocusin={() => (hadFocus = true)}
+  onfocusout={(e) => { if (e.relatedTarget) hadFocus = root?.contains(e.relatedTarget as Node) ?? false; }}
 >
-  <div
-    class="panel"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="vs-title"
-    tabindex="-1"
-    bind:this={panelEl}
-    data-testid="vault-settings"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={onPanelKey}
-  >
-    <header class="panel-head">
-      <div class="title">
-        <h2 id="vs-title">{vaults.selected?.name ?? tb.modal.fallbackTitle}</h2>
-        <span class="slug">{vaults.selected?.slug ?? ''}</span>
-      </div>
-      <button class="close" type="button" aria-label={tb.modal.close} onclick={onclose}>×</button>
+  <div class="in">
+    <header class="head">
+      <h2 id="vs-title">{vaults.selected?.name ?? book?.name ?? tb.modal.fallbackTitle}</h2>
+      <p class="who">{who} {#if seesOnly}{tb.page.seesOnly}{/if}</p>
     </header>
 
     <div class="tabs" role="tablist" aria-label={tb.modal.tabsLabel}>
@@ -208,38 +247,37 @@
       <IntegrationsTab.current {s} />
     {/if}
 
-    <SettingsConfirms {s} onkey={onPanelKey} />
+    <SettingsConfirms {s} />
   </div>
 </div>
 
 <style>
-  /* The modal's own overlay and panel. */
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: color-mix(in srgb, var(--color-overlay-bg) 55%, rgba(0, 0, 0, 0.45));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 150;
-    padding: 1rem;
+  .book-page { flex: 1; min-height: 0; overflow-y: auto; outline: none; }
+  .in { width: 100%; max-width: 780px; padding: var(--sp-6) var(--sp-5) 20vh; }
+  .head h2 { margin: 0; font-size: var(--text-xl, 20px); font-weight: 650; letter-spacing: -0.01em; color: var(--color-text); }
+  .who { margin: var(--sp-1) 0 var(--sp-3); font-size: var(--text-sm); line-height: 1.55; color: var(--ink-3); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 calc(var(--sp-2) * -1); }
+  .tab {
+    height: 30px;
+    padding: 0 var(--sp-2);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
   }
-  .panel {
-    background: var(--color-background);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-pop);
-    animation: ui-rise 140ms var(--ease);
-    width: min(640px, 100%);
-    max-height: 86vh;
-    display: flex;
-    flex-direction: column;
-    outline: none;
+  .tab:hover { background: var(--tint-hover); color: var(--color-text); }
+  .tab.active { background: var(--tint-active); color: var(--color-text); font-weight: 600; }
+  .tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  @media (max-width: 720px) {
+    .in { padding: var(--sp-4) var(--sp-4) 20vh; }
+    .tab { height: 36px; }
   }
 
-  /* Everything inside it, including the tab components and the nested
-     confirm dialogs, scoped to this overlay. */
-  .overlay :global {
+  /* The tab components and their confirm dialogs. */
+  .book-page :global {
     .overlay {
       position: fixed;
       inset: 0;
@@ -272,64 +310,10 @@
       gap: 0.6rem;
     }
 
-    .panel-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.85rem 1.1rem;
-      border-bottom: 1px solid var(--color-separator, var(--color-border));
-    }
-    .panel-head h2 {
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 600;
-      color: var(--color-text);
-    }
-    .title { display: flex; flex-direction: column; gap: 0.05rem; }
-    .slug {
-      font-size: 0.75rem;
-      color: var(--color-text-dim, var(--color-muted));
-    }
-    .close {
-      background: transparent;
-      border: none;
-      color: var(--color-text-dim, var(--color-muted));
-      font-size: 1.4rem;
-      line-height: 1;
-      cursor: pointer;
-      padding: 0 0.4rem;
-    }
-    .close:hover { color: var(--color-text); }
-
-    .tabs {
-      display: flex;
-      gap: 0.4rem;
-      padding: 0.55rem 1.1rem 0;
-      border-bottom: 1px solid var(--color-separator, var(--color-border));
-    }
-    .tab {
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      padding: 0.45rem 0.5rem 0.55rem;
-      color: var(--color-text-dim, var(--color-muted));
-      font-family: inherit;
-      font-size: 0.88rem;
-      cursor: pointer;
-    }
-    .tab:hover { color: var(--color-text); }
-    .tab.active {
-      color: var(--color-text);
-      border-bottom-color: var(--color-primary);
-    }
-    .tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
     .row:focus { outline: none; }
     .row:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; background: var(--tint-active); }
 
-    .body {
-      padding: 0.85rem 1.1rem 1.1rem;
-      overflow-y: auto;
-    }
+    .body { padding: var(--sp-4) 0 0; }
 
     .rows {
       list-style: none;

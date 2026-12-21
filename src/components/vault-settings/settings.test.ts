@@ -1,5 +1,5 @@
-// The book settings modal's controller and formatting helpers (moved
-// out of VaultSettingsModal.svelte); the modal's DOM is covered by
+// The book settings' controller and formatting helpers (moved
+// out of the page); the page's DOM is covered by
 // federation-panel.svelte.test.ts.
 
 import { describe, it, expect } from 'vitest';

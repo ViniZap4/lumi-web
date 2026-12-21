@@ -114,7 +114,7 @@
         title={fmt(t.editor.previewBesideTitle, { keys: `${cmd.eff.leader}p · ${keyLabel('⌘⌥P')}` })}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.3"/><path d="M10 6h2.5M10 8.5h2.5M10 11h1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".7"/></svg>
       </button>
-      <button class="ui-btn ghost sm icon nb-icon nb-settings" type="button" onclick={() => uiState.openSettings('editor')}
+      <button class="ui-btn ghost sm icon nb-icon nb-settings" type="button" onclick={() => uiState.openSettings('landing')}
         aria-label={t.editor.settings} title={t.editor.settingsTitle}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="10" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
       </button>
@@ -178,7 +178,7 @@
         initialLine={ed.sourceLine}
         settings={editorSettings.value}
         onexit={ed.exitAnimated}
-        onopensettings={(arg) => (arg ? uiState.openSettingsArg(arg) : uiState.openSettings('editor'))}
+        onopensettings={(arg) => uiState.openSettingsArg(arg ?? '')}
         ontogglemode={() => editorSettings.toggleEditMode()}
         ontogglesplit={ed.toggleSplit}
         onstats={(st) => (ed.stats = st)}

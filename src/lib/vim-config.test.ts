@@ -21,6 +21,9 @@ const COPY = [
   // The account switcher (SPEC-KEYMAP §4.15), in VISUAL too.
   { lhs: '<F35>u', rhs: ':lumirun account-switch<CR>', key: 'u' },
   { lhs: '<F35>u', rhs: ':lumirun account-switch<CR>', key: 'u', ctx: 'visual' },
+  // The open book's settings (SPEC-KEYMAP §4.16), in VISUAL too.
+  { lhs: '<F35>b', rhs: ':lumirun book-settings<CR>', key: 'b' },
+  { lhs: '<F35>b', rhs: ':lumirun book-settings<CR>', key: 'b', ctx: 'visual' },
   // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
   { lhs: '<F35>[', rhs: ':lumirun nav-back<CR>', key: '[' },
   { lhs: '<F35>]', rhs: ':lumirun nav-forward<CR>', key: ']' },

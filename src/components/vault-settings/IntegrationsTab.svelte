@@ -1,7 +1,7 @@
 <script lang="ts">
   // Integrações / Integrations (docs/SPEC-EVENTS.md §11 "Book UI"): the
   // book's webhooks and the event-log toggle, for holders of
-  // webhook.manage. Lazy (VaultSettingsModal imports it on open). Inline
+  // webhook.manage. Lazy (BookSettingsPage imports it on open). Inline
   // forms, no modals: `a` opens "Nova integração", rows are walked with
   // j/k and entered with Enter (the modal's keys), Escape closes the
   // innermost inline section. State and refusals live in

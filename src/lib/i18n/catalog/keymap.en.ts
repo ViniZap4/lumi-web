@@ -159,6 +159,7 @@ export default {
         ["space ;", "command line (: is vim only)"],
         ["space n n  n c  n k", "new note / canvas / board (kanban)"],
         [",", "settings"],
+        ["Space b", "settings of the open book"],
         ["?", "this help"],
         ["Space g h  :inicio", "Home: today, recent and the books of every account"],
         ["Space u", "switch account (in the list: x signs out)"],

@@ -1,5 +1,5 @@
-// The book settings modal's state and actions (members, invites,
-// roles, sharing, federation). VaultSettingsModal renders the tabs and
+// The book settings' state and actions (members, invites,
+// roles, sharing, federation). BookSettingsPage renders the tabs and
 // owns the keyboard; the tab components read and act through this.
 //
 // Capability gating is UX only: the server enforces every capability.

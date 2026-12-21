@@ -90,6 +90,8 @@ export function defaultLeaderMaps(leader: string): PlannedMap[] {
     { lhs: `${LEADER_TOKEN}tt`, rhs: ':lumirun task-toggle<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}tt` },
     // The account switcher (SPEC-KEYMAP §4.15), in VISUAL too.
     ...(['normal', 'visual'] as const).map((ctx): PlannedMap => ({ lhs: `${LEADER_TOKEN}u`, rhs: ':lumirun account-switch<CR>', ctx, noremap: false, source: 'default', display: `${leader}u` })),
+    // The open book's settings (SPEC-KEYMAP §4.16), in VISUAL too.
+    ...(['normal', 'visual'] as const).map((ctx): PlannedMap => ({ lhs: `${LEADER_TOKEN}b`, rhs: ':lumirun book-settings<CR>', ctx, noremap: false, source: 'default', display: `${leader}b` })),
     // Navigation (SPEC-NAVEGACAO): history, hint mode, new windows.
     { lhs: `${LEADER_TOKEN}[`, rhs: ':lumirun nav-back<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}[` },
     { lhs: `${LEADER_TOKEN}]`, rhs: ':lumirun nav-forward<CR>', ctx: 'normal', noremap: false, source: 'default', display: `${leader}]` },

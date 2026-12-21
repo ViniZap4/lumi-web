@@ -33,8 +33,8 @@
     oncommandmode?: () => void;
     /** Leader keys already typed (the editor's `Space n`). */
     initialQuery?: string;
-    /** The Space leader opened it: a one-letter leader key (`u`) typed
-     *  first runs its command (SPEC-KEYMAP §4.15); else it is a search. */
+    /** The Space leader opened it: a one-letter leader key (`u`, `b`) typed
+     *  first runs its command (SPEC-KEYMAP §4.15, §4.16); else it is a search. */
     fromLeader?: boolean;
     onclose: () => void;
   }

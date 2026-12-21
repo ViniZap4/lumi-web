@@ -6,7 +6,6 @@ import { namespace } from '../core.svelte.ts';
 export const messages = {
   modal: {
     fallbackTitle: 'Livro',
-    close: 'Fechar',
     tabsLabel: 'Seções das configurações do livro',
     loading: 'Carregando…',
     tabs: {
@@ -21,6 +20,11 @@ export const messages = {
       projects: 'Projetos',
       integrations: 'Integrações',
     },
+  },
+  page: {
+    as: 'Você é {role} como @{user} em {server}.',
+    asNoRole: 'Como @{user} em {server}.',
+    seesOnly: 'Quem gerencia o livro muda estes ajustes; aqui você só vê.',
   },
   common: {
     cancel: 'Cancelar',

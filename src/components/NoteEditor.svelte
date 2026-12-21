@@ -382,6 +382,7 @@
                 e.stopPropagation();
                 if (step === 'cmdline') openCmdline();
                 else if (step === 'accounts') runShellCommand('account-switch');
+                else if (step === 'book') runShellCommand('book-settings');
                 else openLeader(e.key);
                 return true;
               }

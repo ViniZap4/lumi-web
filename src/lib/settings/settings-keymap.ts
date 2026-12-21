@@ -21,6 +21,8 @@ export type SettingsAction =
   | { kind: 'redo' }
   | { kind: 'reset' }
   | { kind: 'scope'; n: 1 | -1 }
+  | { kind: 'tab'; n: number }
+  | { kind: 'tabStep'; dir: 1 | -1 }
   | { kind: 'back' }
   | { kind: 'palette' }
   | { kind: 'cmdline' }
@@ -29,6 +31,9 @@ export type SettingsAction =
 export interface SettingsKeyState {
   /** The inline number stepper is open. */
   stepper: boolean;
+  /** The focus is in a book's page, its tab strip included: digits and
+   *  `[` `]` are its tabs (no counts there) and Tab moves the focus. */
+  book?: boolean;
 }
 
 export class SettingsKeymap {
@@ -73,6 +78,12 @@ export class SettingsKeymap {
       if (k === 'r') return { kind: 'redo' };
       return null;
     }
+    if (st.book) {
+      this.count = '';
+      if (/^[1-9]$/.test(k)) return { kind: 'tab', n: Number(k) };
+      if (k === '[' || k === ']') return { kind: 'tabStep', dir: k === ']' ? 1 : -1 };
+      if (k === 'Tab') return null;
+    }
     if (/^[1-9]$/.test(k) || (k === '0' && this.count)) {
       this.count += k;
       return { kind: 'pending' };
@@ -107,4 +118,11 @@ export class SettingsKeymap {
       default: return null;
     }
   }
+}
+
+/** Space on a control of a book's page presses it, as in any form; on a
+ *  tab or a row it is the leader. */
+export function pressesWithSpace(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el?.closest?.('[data-book-page]') && el.matches('button:not([role="tab"]), summary, a[href]');
 }

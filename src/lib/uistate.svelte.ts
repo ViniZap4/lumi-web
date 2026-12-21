@@ -11,7 +11,9 @@ export interface AccountModalState {
 /** What the settings screen opens on: a section id (`appearance`), a row
  *  id or unique suffix (`editor.vim`), an old section name (`vim`, `keys`,
  *  `storage`, `account`), or a whole link (`#/settings/ia`, `:settings ia`);
- *  the screen resolves it with SPEC-SETTINGS §7.8. */
+ *  the screen resolves it with SPEC-SETTINGS §7.8. Two more are the app's
+ *  own: `landing` (the open book, else the first section) and `book[:tab]`
+ *  (the open book's page). */
 export type SettingsSection = string;
 
 class UIState {
@@ -25,9 +27,15 @@ class UIState {
     this.settings = section || 'general';
   }
 
+  /** The open book's page (`Space b`, SPEC-KEYMAP §4.16) on `tab`, or on
+   *  the tab used there last. */
+  openBookSettings(tab?: string): void {
+    this.settings = tab ? `book:${tab}` : 'book';
+  }
+
   /** `:settings [arg]` typed in any command line. */
   openSettingsArg(arg: string): void {
-    this.settings = arg.trim() ? ':settings ' + arg.trim() : 'general';
+    this.settings = arg.trim() ? ':settings ' + arg.trim() : 'landing';
   }
 
   closeSettings(): void {

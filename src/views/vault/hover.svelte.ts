@@ -326,7 +326,7 @@ export class HoverController {
       const ws = this.ws;
       const cmd = ws.cmd;
       const layer = !!(
-        ws.explorer.fx || cmd.paletteMode || cmd.hintsOpen || cmd.menu || ws.showSettings || ws.links.dialog || ws.creating || ws.projectPick || ws.templates.dialog ||
+        ws.explorer.fx || cmd.paletteMode || cmd.hintsOpen || cmd.menu || ws.links.dialog || ws.creating || ws.projectPick || ws.templates.dialog ||
         uiState.settings || uiState.helpOpen || uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || uiState.themePickerOpen
       );
       if (layer) untrack(() => this.intent.close());

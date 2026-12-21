@@ -15,6 +15,7 @@ import { appRoute } from '../home/route.ts';
 import { NavHistory, type NavEntry } from './history.ts';
 import { NavKeymap, type NavContext } from './nav-keys.ts';
 import { navGuard } from './guard.ts';
+import { pressesWithSpace } from '../settings/settings-keymap.ts';
 import { newWindowUrl, openWindow } from './window.ts';
 import { toasts } from '../toasts.svelte.ts';
 import tn from '../i18n/catalog/nav.ts';
@@ -207,6 +208,7 @@ export class AppNav {
     // the modified keys and the chords after Ctrl-w are read.
     if (ctx === 'home' && !modified && !armed) return;
     if (ctx === 'home' && e.key === ' ') return;
+    if (ctx === 'settings' && e.key === ' ' && !armed && pressesWithSpace(e.target)) return;
     const r = this.keys.feed(e, ctx);
     if (!r) return;
     if (r.command === 'pending') {

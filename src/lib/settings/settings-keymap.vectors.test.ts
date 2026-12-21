@@ -10,7 +10,7 @@ interface Case {
   id: string;
   context: string;
   keys: string[];
-  state?: { stepper?: boolean };
+  state?: { stepper?: boolean; book?: boolean };
   expect: { command: string | null; args?: Record<string, unknown>; pending?: string };
   clients?: string[];
   change?: string;
@@ -52,6 +52,8 @@ function command(x: SettingsAction | null): Got {
     case 'redo': return { command: 'settings.redo' };
     case 'reset': return { command: 'settings.reset' };
     case 'scope': return { command: 'settings.scope', args: { n: x.n } };
+    case 'tab': return { command: 'settings.tab', args: { n: x.n } };
+    case 'tabStep': return { command: x.dir > 0 ? 'settings.tab.next' : 'settings.tab.prev' };
     case 'back': return { command: 'settings.back' };
     case 'palette': return { command: 'palette.open' };
     case 'cmdline': return { command: 'cmdline.open' };
@@ -65,7 +67,7 @@ describe.skipIf(!doc)('keymap vectors: settings screen (web, enforced)', () => {
     it(`${c.keys.join(' ')} ${JSON.stringify(c.state ?? {})}`, () => {
       const km = new SettingsKeymap();
       let x: SettingsAction | null = null;
-      for (const k of c.keys) x = km.feed(toKey(k), { stepper: c.state?.stepper === true });
+      for (const k of c.keys) x = km.feed(toKey(k), { stepper: c.state?.stepper === true, book: c.state?.book === true });
       const got = command(x);
       expect(got.command).toBe(c.expect.command);
       if (c.expect.args) expect(got.args).toEqual(c.expect.args);

@@ -5,6 +5,7 @@
   // AI on (SPEC-AI §4.1: every member sees it; dismissible per tab).
   import { untrack } from 'svelte';
   import { books } from '../../lib/books.svelte.ts';
+  import { uiState } from '../../lib/uistate.svelte.ts';
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { aiShell } from '../../lib/ai-shell.svelte.ts';
   import { offline } from '../../lib/offline.svelte.ts';
@@ -22,8 +23,7 @@
   });
   const aiBanner = $derived(aiShell.banner(vaults.selectedID));
   function openAISettings(): void {
-    ws.settingsTab = 'ai';
-    ws.showSettings = true;
+    uiState.openBookSettings('ai');
   }
 </script>
 

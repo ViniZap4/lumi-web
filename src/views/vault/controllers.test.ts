@@ -13,6 +13,7 @@ import { noteEntryFor } from './commands.svelte.ts';
 import { vimModeLabel } from './edit.svelte.ts';
 import { errText } from './explorer.svelte.ts';
 import { lazyComponent, whenIdle } from './lazy.svelte.ts';
+import { uiState } from '../../lib/uistate.svelte.ts';
 import { Workspace } from './workspace.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
 import { ApiError, type NoteSummary } from '../../lib/types.ts';
@@ -160,7 +161,8 @@ describe('workspace commands', () => {
     expect(ids(paletteCommands(ws))).toEqual(expect.arrayContaining(['rename', 'delete', 'close-note']));
 
     paletteCommands(ws).find((c) => c.id === 'book-settings')!.run();
-    expect(ws.showSettings).toBe(true);
+    expect(uiState.settings).toBe('book');
+    uiState.closeSettings();
   });
 
   it(':-lines route to the pane window commands and the explorer', () => {
@@ -189,9 +191,9 @@ describe('workspace commands', () => {
     ws.cmd.paletteMode = 'all';
     expect(ws.cmd.overlayOpen()).toBe(true);
     ws.cmd.paletteMode = null;
-    ws.showSettings = true;
+    uiState.openBookSettings();
     expect(ws.cmd.overlayOpen()).toBe(true);
-    ws.showSettings = false;
+    uiState.closeSettings();
     ws.explorer.fx = { startNote: null, startDir: '', initial: null, key: 1 };
     expect(ws.cmd.overlayOpen()).toBe(true);
     ws.explorer.fx = null;

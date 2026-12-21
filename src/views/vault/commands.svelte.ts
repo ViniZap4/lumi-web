@@ -66,7 +66,7 @@ export class CommandController {
   panePending = $state(false);
   previewPending = $state<string | null>(null);
   paletteMode = $state<null | 'all' | 'command'>(null);
-  /** Opened by the Space leader: a first `u` is `Space u`, not a search. */
+  /** Opened by the Space leader: a first `u` or `b` is `Space u`/`Space b`, not a search. */
   paletteLeader = $state(false);
   /** Leader keys the palette opens with (the editor's `Space n`). */
   paletteQuery = $state('');
@@ -203,7 +203,7 @@ export class CommandController {
   private layerOpen(): boolean {
     const ws = this.ws;
     return !!(
-      uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || ws.showSettings || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
+      uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || uiState.settings || uiState.helpOpen || uiState.themePickerOpen ||
       this.paletteMode || this.hintsOpen || this.menu || ws.links.dialog || ws.creating || ws.projectPick
     );
   }
@@ -527,7 +527,7 @@ export class CommandController {
         uiState.helpOpen = true;
         return;
       case 'settings':
-        uiState.openSettings('editor');
+        uiState.openSettings('landing');
         return;
       case 'book':
         books.openShortcut(a.n);
@@ -609,7 +609,7 @@ export class CommandController {
       case 'menu': this.openMenuAtCursor(); return;
       case 'reading': ws.edit.exitAnimated(); return;
       case 'toggleMode': editorSettings.toggleEditMode(); return;
-      case 'settings': uiState.openSettings('editor'); return;
+      case 'settings': uiState.openSettings('landing'); return;
     }
   };
 

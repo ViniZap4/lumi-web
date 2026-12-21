@@ -100,8 +100,8 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'calendar', title: t.cmd.calendar, keys: '␣dc :calendario', leader: 'dc', group: 'datas dates calendar calendário mês semana dia month week day', run: () => ws.openApp('calendar') },
     { id: 'calendar-split', title: t.cmd.calendarSplit, keys: ':vcalendario', group: 'datas dates calendar calendário split dividir lado', run: () => ws.openApp('calendar', { split: true }) },
     { id: 'today', title: t.cmd.today, keys: '␣dh ␣nd :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje journal', run: () => void ws.openToday() },
-    { id: 'calendar-settings', title: t.cmd.calendarSettings, group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => { ws.settingsTab = 'calendar'; ws.showSettings = true; } },
-    { id: 'task-statuses-settings', title: t.cmd.taskStatusesSettings, group: 'tarefas tasks status marcações checkbox [ ] [x] [/] [-] [!] [?] importante cancelado andamento', run: () => { ws.settingsTab = 'tasks'; ws.showSettings = true; } },
+    { id: 'calendar-settings', title: t.cmd.calendarSettings, group: 'calendário calendar ics webcal assinar subscribe daily diário fuso timezone modelo template', run: () => uiState.openBookSettings('calendar') },
+    { id: 'task-statuses-settings', title: t.cmd.taskStatusesSettings, group: 'tarefas tasks status marcações checkbox [ ] [x] [/] [-] [!] [?] importante cancelado andamento', run: () => uiState.openBookSettings('tasks') },
     { id: 'new-daily', title: t.cmd.newDaily, keys: '␣nd', leader: 'nd', group: 'daily diário nota do dia today hoje create', run: () => void ws.openToday() },
     // SPEC-PROJECTS v2: Space P … opens the project NOTE at a tab in the
     // active pane; Space P o … opens it beside (a split).
@@ -198,13 +198,13 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'next-book', title: t.cmd.nextBook, keys: ']', group: 'navigate switch', run: () => ws.cycleBook(1) },
     { id: 'prev-book', title: t.cmd.prevBook, keys: '[', group: 'navigate switch', run: () => ws.cycleBook(-1) },
     { id: 'manage-books', title: t.cmd.manageBooks, keys: ':livros :books', group: 'books vault list rename remove', run: () => books.openPicker() },
-    { id: 'settings', title: t.cmd.settings, keys: ',', group: 'preferences', run: () => uiState.openSettings('editor') },
+    { id: 'settings', title: t.cmd.settings, keys: ',', group: 'preferences', run: () => uiState.openSettings('landing') },
     { id: 'vim', title: t.cmd.vim, group: 'preferences vimrc keys', run: () => uiState.openSettings('vim') },
     { id: 'appearance', title: t.cmd.appearance, group: 'preferences colour color dark light', run: () => uiState.openSettings('appearance') },
     { id: 'legend', title: s.legend ? t.cmd.hideLegend : t.cmd.showLegend, group: 'view keys hints', run: () => editorSettings.update({ legend: !editorSettings.value.legend }) },
     { id: 'keys', title: t.cmd.keys, keys: '?', group: 'help', run: () => (uiState.helpOpen = true) },
-    { id: 'book-settings', title: t.cmd.bookSettings, group: 'vault admin', run: () => (ws.showSettings = true) },
-    { id: 'folder-settings', title: t.cmd.folderSettings, group: 'pastas folders regras rules modelos templates configurações livro', run: () => { ws.settingsTab = 'folders'; ws.showSettings = true; } },
+    { id: 'book-settings', title: t.cmd.bookSettings, keys: '␣b', leader: 'b', group: 'vault admin', run: () => uiState.openBookSettings() },
+    { id: 'folder-settings', title: t.cmd.folderSettings, group: 'pastas folders regras rules modelos templates configurações livro', run: () => uiState.openBookSettings('folders') },
     { id: 'new-book', title: t.cmd.newBook, group: 'create vault', run: () => (uiState.createBookOpen = true) },
     ...settingsPaletteCommands(),
   ];

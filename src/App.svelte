@@ -203,9 +203,10 @@
 {/if}
 
 {#if appNav?.hints && HintOverlay.current}
-  <!-- f / F over the books overview and settings (SPEC-NAVEGACAO §3). -->
+  <!-- f / F over the books overview and settings (SPEC-NAVEGACAO §3).
+       Settings: the top bar stays usable, what they cover is inert. -->
   <HintOverlay.current
-    root={() => (uiState.settings ? document.querySelector<HTMLElement>('[data-testid="settings-view"]') : document.querySelector<HTMLElement>('.vaults-view, .home-view') ?? document.body)}
+    root={() => (uiState.settings ? document.body : document.querySelector<HTMLElement>('.vaults-view, .home-view') ?? document.body)}
     split={appNav.hints.split}
     onclose={() => { if (appNav) appNav.hints = null; }}
   />

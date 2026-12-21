@@ -12,7 +12,7 @@
   // (views/vault/*.svelte.ts); this file wires them to the window and
   // lays the chrome out. Heavy, rarely used surfaces (book settings,
   // new book, help, the hover card) load on first use.
-  import { onMount, onDestroy, untrack } from 'svelte';
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { vaults } from '../lib/vaults.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
@@ -48,7 +48,6 @@
   // Kanban boards and JSON canvases render through the note-view registry.
   registerStructuredViews();
 
-  const VaultSettingsModal = lazyComponent(() => import('../components/VaultSettingsModal.svelte'));
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
   const HelpOverlay = lazyComponent(() => import('../components/HelpOverlay.svelte'));
   const HoverCard = lazyComponent(loadHoverCard);
@@ -110,8 +109,19 @@
     const tab = books.pendingSettingsTab;
     if (!tab) return;
     books.pendingSettingsTab = null;
-    ws.settingsTab = tab;
-    ws.showSettings = true;
+    uiState.openBookSettings(tab);
+  });
+  // The settings screen left and the keyboard has nowhere to return (the
+  // palette opened it): the focused pane takes it.
+  let settingsUp = false;
+  $effect(() => {
+    const up = uiState.settings != null;
+    if (settingsUp && !up) {
+      void tick().then(() => {
+        if (document.activeElement === document.body && !cmd.overlayOpen()) untrack(() => pn.focusLeaf(pn.activeLeafId));
+      });
+    }
+    settingsUp = up;
   });
 
   onMount(() => {
@@ -291,10 +301,6 @@
 
   {#if uiState.helpOpen && HelpOverlay.current}
     <HelpOverlay.current leader={cmd.eff.leader} onclose={() => (uiState.helpOpen = false)} />
-  {/if}
-
-  {#if ws.showSettings && VaultSettingsModal.current}
-    <VaultSettingsModal.current initialTab={ws.settingsTab} onclose={() => { ws.showSettings = false; ws.settingsTab = null; }} />
   {/if}
 
   {#if uiState.createBookOpen && VaultCreateModal.current}

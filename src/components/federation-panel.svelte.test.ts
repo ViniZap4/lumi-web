@@ -25,7 +25,7 @@ vi.mock('../lib/api.ts', async (orig) => {
 });
 vi.mock('../lib/auth.svelte.ts', () => ({ auth: { user: { id: 'u1', username: 'ana' } } }));
 
-import VaultSettingsModal from './VaultSettingsModal.svelte';
+import BookSettingsPage from './vault-settings/BookSettingsPage.svelte';
 import * as api from '../lib/api.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { federation } from '../lib/federation.svelte.ts';
@@ -52,7 +52,7 @@ beforeEach(async () => {
   vaults.selectedID = 'v1';
   target = document.createElement('div');
   document.body.appendChild(target);
-  cmp = mount(VaultSettingsModal, { target, props: { onclose: () => {} } });
+  cmp = mount(BookSettingsPage, { target });
   await settle();
   btn('Federação').click();
   await settle();

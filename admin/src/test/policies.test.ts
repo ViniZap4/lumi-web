@@ -75,6 +75,22 @@ describe('set', () => {
 		expect(api.calls[0].body).toEqual({ value: 'invite-only' });
 	});
 
+	it('changing password sign-in asks for the step-up, then sends the change again (SPEC-ENTERPRISE §15.2)', async () => {
+		let stepped = false;
+		const api = fakeApi({
+			'POST /step-up': () => {
+				stepped = true;
+				return json({ expires_at: 'x' });
+			},
+			'PUT /policies/password_login': () => (stepped ? json({ ...POLICIES, password_login: 'admin_only' }) : json({ error: 'step_up_required' }, 428))
+		});
+		const form = { key: 'password_login', value: 'admin_only' };
+		expect((await set(form)).value).toMatchObject({ status: 428, data: { stepUp: true } });
+		expect((await set({ ...form, stepup_password: 'pw-pw-pw-pw' })).value).toMatchObject({ ok: true });
+		expect(api.calls.map((c) => c.method)).toEqual(['PUT', 'POST', 'PUT']);
+		expect(api.calls[2].body).toEqual({ value: 'admin_only' });
+	});
+
 	it('password sign-in uses its own key and explains the lock-out guard', async () => {
 		const api = fakeApi({ 'PUT /policies/password_login': () => json({ error: 'sso_admin_required' }, 409) });
 		expect((await set({ key: 'password_login', value: 'disabled' })).value).toMatchObject({ status: 409, data: { message: pt.policies.ssoAdminRequired } });

@@ -8,6 +8,7 @@
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
+	import UserBooks from '#lib/components/UserBooks.svelte';
 	import { withToast } from '#lib/enhance.ts';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -108,7 +109,7 @@
 		{:else}
 			<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (disableOpen = true)}><Icon name="ban" size={16} /> {t.disable}</button>
 		{/if}
-		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.delete}</button>
+		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> {t.delete.confirm}</button>
 	</div>
 </header>
 
@@ -143,6 +144,12 @@
 			</ul>
 		{/if}
 	</section>
+{/if}
+
+{#if data.books === 'failed'}
+	<p class="banner warn" role="alert">{i.t.members.person.error}</p>
+{:else if data.books}
+	<UserBooks {user} books={data.books} q={data.q} self={data.self} />
 {/if}
 
 <div class="grid-2">
@@ -180,6 +187,7 @@
 			{#if data.sessionsMore}<p class="hint">{t.sessions.more}</p>{/if}
 		</section>
 
+		{#if data.books === null}
 		<section class="block">
 			<h2>{t.vaults.title}</h2>
 			<div class="table-card">
@@ -204,6 +212,7 @@
 				{/if}
 			</div>
 		</section>
+		{/if}
 	</div>
 
 	<section class="card">

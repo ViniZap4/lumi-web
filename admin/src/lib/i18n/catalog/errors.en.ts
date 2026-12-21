@@ -29,6 +29,11 @@ export default {
 	readOnlyBook: 'This book is read-only.',
 	orgRequired: 'This server has no organization yet: create one under Organization.',
 	codes: {
+		owner_protected: 'The book\'s owner keeps the Admin role and cannot leave: transfer the book first.',
+		sole_admin: 'This is the only person with the Admin role in this book: give Admin to someone else first.',
+		self_action: 'You cannot change your own role here: ask another administrator.',
+		vault_archived: 'This book is archived: people can be removed, but not added, and roles cannot change.',
+		unknown_user: 'This person is not in the book\'s organization: add them to the organization first.',
 		org_exists: 'This server already has an organization.',
 		org_in_use: 'The organization still has groups, group or organization books, or grants: remove them first.',
 		last_org_owner: 'This is the organization\'s last owner: promote someone else first.',
@@ -63,11 +68,13 @@ export default {
 		peer_key_mismatch: 'The server\'s key is not the pinned one: only a new pin, after checking the fingerprint, fixes it.'
 	},
 	field: {
+		role_id: 'Pick one of this book\'s roles.',
 		username: 'Invalid username: 3 to 32 characters from a-z, 0-9, _ and -, lower case, no separator at the ends.',
 		password: 'Invalid password: 8 to 72 bytes, not digits only; letters only needs at least 10 characters.',
 		display_name: 'Display name of at most 80 characters.'
 	},
 	conflicts: {
+		accountDisabled: 'The account is disabled: access can be removed or reduced, not extended. Enable the account first.',
 		lastAdmin: 'This is the last active server administrator: mark another account first.',
 		notSession: 'This access is a token: revoke the token on the Tokens page.',
 		username: 'That username is already taken.',

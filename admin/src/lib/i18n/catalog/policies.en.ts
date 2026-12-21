@@ -42,7 +42,7 @@ export default {
 		registrationEdit: 'People with an invite can still create an account. Applies right away.',
 		registrationOpen: 'Anyone who can reach this server\'s address will be able to create an account, with no invite or approval. If it is on the internet, that includes strangers and bots. Asks for your password.',
 		passwordLogin: 'Leaving "on" works only from an admin session opened through SSO.',
-		passwordLoginEdit: 'Turning passwords off needs you to have signed in through SSO and another administrator with SSO too.'
+		passwordLoginEdit: 'Turning passwords off needs you to have signed in through SSO and another administrator with SSO too. Asks for your password.'
 	},
 	change: 'Change',
 	editTitle: 'Change {policy}',

@@ -2,7 +2,9 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { type AdminError, isInviteId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
-import { type Context, act, field, invalid, isPerson, privileged, read, readOptional } from '#lib/server/api.ts';
+import { type Context, act, field, invalid, privileged, read, readOptional } from '#lib/server/api.ts';
+import { hasMemberWrites } from '#lib/members.ts';
+import { putMember, removeMember, selfOf } from '#lib/server/members.ts';
 import { BOOK_KINDS, type BookKind } from '#lib/enterprise.ts';
 import {
 	folderStateOf,
@@ -100,13 +102,25 @@ export const load: PageServerLoad = async (event) => {
 	// book shows metadata only: no grants, no self-add, no kind change (§7.2).
 	const enterprise = vault.kind !== null;
 	const personal = vault.kind === 'personal';
-	const [grants, groups, folders] = await Promise.all([
+	// People and roles (SPEC-ADMIN §2.11): how each person gets in, and which accounts are disabled. Only a server with
+	// the member writes needs them; without the matrix the list still shows the direct members.
+	const people = hasMemberWrites(members.roles) && !personal;
+	const [grants, groups, folders, matrix, disabled] = await Promise.all([
 		enterprise && !personal ? readOptional(event, (api) => api.grants(id)) : Promise.resolve(null),
 		enterprise && !personal ? readOptional(event, (api) => api.groups()) : Promise.resolve(null),
-		personal ? Promise.resolve<FolderState>({ state: 'personal' }) : loadFolders(event, id)
+		personal ? Promise.resolve<FolderState>({ state: 'personal' }) : loadFolders(event, id),
+		people ? readOptional(event, (api) => api.accessMatrix({ vault: id })) : Promise.resolve(null),
+		people ? readOptional(event, (api) => api.users({ state: 'disabled', limit: 200 })) : Promise.resolve(null)
 	]);
+	const direct = new Set(members.members.map((m) => m.user.id));
+	const indirect = (matrix ?? []).some((r) => !direct.has(r.user));
+	const known = indirect ? await readOptional(event, (api) => api.users({ limit: 200 })) : null;
 	return {
-		enterprise: enterprise ? { grants, groups: groups ?? [], person: isPerson(event) } : null,
+		enterprise: enterprise ? { grants, grantsFailed: grants === null && !personal, groups: groups ?? [] } : null,
+		matrix,
+		names: (known?.items ?? []).map((u): [string, string] => [u.id, u.username]),
+		disabled: (disabled?.items ?? []).map((u) => u.id),
+		self: selfOf(event),
 		folders,
 		vault,
 		federations: federations.items,
@@ -120,6 +134,17 @@ export const load: PageServerLoad = async (event) => {
 const ADMIN_KINDS: readonly BookKind[] = BOOK_KINDS.filter((k) => k !== 'personal');
 
 export const actions: Actions = {
+	/** Adds a person or changes their role (SPEC-ADMIN §2.11). */
+	member: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const data = await event.request.formData();
+		return putMember(event, data, id, field(data, 'user').toLowerCase());
+	},
+	removeMember: async (event) => {
+		const id = vaultId(event.params.id, event.locals.t);
+		const data = await event.request.formData();
+		return removeMember(event, data, id, field(data, 'user').toLowerCase());
+	},
 	/** Creates or changes the grant of a group or the organization (§6.1). Needs a person (§15.1); managing roles step up. */
 	grant: async (event) => {
 		const id = vaultId(event.params.id, event.locals.t);

@@ -3,6 +3,8 @@ import { type AdminVault, isSessionId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
 import { act, field, invalid, privileged, read, readOptional, signOut } from '#lib/server/api.ts';
+import { cursorOf, searchOf } from '#lib/server/guard.ts';
+import { putMember, removeMember, selfOf } from '#lib/server/members.ts';
 import { generatePassword } from '#lib/server/password.ts';
 import { confirmed, passwordProblem } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,13 +19,16 @@ function userId(raw: string, t: Bundle): string {
 
 export const load: PageServerLoad = async (event) => {
 	const id = userId(event.params.id, event.locals.t);
-	const [[user, sessions, vaults], activity, groups] = await Promise.all([
+	const q = searchOf(event.url);
+	const [[user, sessions, vaults], activity, groups, reach] = await Promise.all([
 		read(event, (api) =>
 			Promise.all([api.user(id), api.sessions({ user: id, limit: 200 }), api.vaults({ user: id, limit: 200 })])
 		),
 		readOptional(event, (api) => api.audit({ user: id, limit: 12 })),
 		// Enterprise (SPEC-ENTERPRISE §15.1): null without an organization (422), so the section stays hidden.
-		readOptional(event, async (api) => ((await api.org()) ? api.userGroups(id) : null))
+		readOptional(event, async (api) => ((await api.org()) ? api.userGroups(id) : null)),
+		// SPEC-ADMIN §2.11. `page` is null on a server without the route: the plain list stays.
+		readOptional(event, async (api) => ({ page: await api.userBooks(id, { q, limit: 25, cursor: cursorOf(event.url) }) }))
 	]);
 	return {
 		user,
@@ -32,11 +37,25 @@ export const load: PageServerLoad = async (event) => {
 		vaults: vaults.items,
 		vaultsMore: vaults.more,
 		activity: activity?.entries ?? null,
-		groups
+		groups,
+		books: reach === null ? ('failed' as const) : reach.page,
+		q: q ?? '',
+		self: selfOf(event)
 	};
 };
 
 export const actions: Actions = {
+	/** Adds this person to a book or changes their role there (SPEC-ADMIN §2.11). */
+	bookRole: async (event) => {
+		const id = userId(event.params.id, event.locals.t);
+		const data = await event.request.formData();
+		return putMember(event, data, field(data, 'vault').toLowerCase(), id);
+	},
+	bookRemove: async (event) => {
+		const id = userId(event.params.id, event.locals.t);
+		const data = await event.request.formData();
+		return removeMember(event, data, field(data, 'vault').toLowerCase(), id);
+	},
 	/** With "gerar", the panel picks a temporary password and returns it once, in this answer only (no-store). */
 	password: async (event) => {
 		const id = userId(event.params.id, event.locals.t);

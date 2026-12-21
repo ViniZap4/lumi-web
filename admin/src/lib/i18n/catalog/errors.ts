@@ -28,6 +28,11 @@ export const messages = {
 	readOnlyBook: 'Este cofre está somente leitura.',
 	orgRequired: 'Este servidor ainda não tem organização: crie uma em Organização.',
 	codes: {
+		owner_protected: 'Quem é dono do cofre fica com o papel Admin e não sai: transfira o cofre antes.',
+		sole_admin: 'É a única pessoa com o papel Admin neste cofre: dê o papel Admin a outra pessoa antes.',
+		self_action: 'Você não muda o próprio papel por aqui: peça a outra pessoa administradora.',
+		vault_archived: 'Este cofre está arquivado: dá para tirar pessoas, mas não adicionar nem mudar papéis.',
+		unknown_user: 'Essa pessoa não faz parte da organização deste cofre: adicione-a à organização antes.',
 		org_exists: 'Já existe uma organização neste servidor.',
 		org_in_use: 'A organização ainda tem grupos, cofres de grupo ou da organização, ou concessões: remova-os antes.',
 		last_org_owner: 'É o último dono da organização: promova outra pessoa antes.',
@@ -62,11 +67,13 @@ export const messages = {
 		peer_key_mismatch: 'A chave do servidor não é a fixada: só um novo fixar, depois de conferir a impressão digital, resolve.'
 	},
 	field: {
+		role_id: 'Escolha um papel deste cofre.',
 		username: 'Nome de usuário inválido: de 3 a 32 caracteres entre a-z, 0-9, _ e -, em minúsculas, sem separador nas pontas.',
 		password: 'Senha inválida: de 8 a 72 bytes, não só dígitos; só com letras, pelo menos 10 caracteres.',
 		display_name: 'Nome de exibição com no máximo 80 caracteres.'
 	},
 	conflicts: {
+		accountDisabled: 'A conta está desativada: dá para tirar ou reduzir o acesso, não dar mais. Reative a conta antes.',
 		lastAdmin: 'É o último administrador do servidor ativo: marque outra conta antes de tirar esta.',
 		notSession: 'Este acesso é por token: revogue o token na página Tokens.',
 		username: 'Esse nome de usuário já está em uso.',

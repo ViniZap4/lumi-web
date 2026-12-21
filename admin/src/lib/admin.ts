@@ -7,6 +7,7 @@
 import { fmt } from './i18n/format.ts';
 import { type Bundle, pt } from './i18n/index.ts';
 import {
+	type AccessLevel,
 	type BookKind,
 	type Grant,
 	type Group,
@@ -22,6 +23,7 @@ import {
 	type OrgRole,
 	type GroupRole,
 	type UserGroup,
+	ACCESS_LEVELS,
 	BOOK_KINDS,
 	decodeFolderRules,
 	decodeFolderRuleSaved,
@@ -173,6 +175,37 @@ export interface VaultRole {
 	readonly name: string;
 	readonly seed: boolean;
 	readonly members: number;
+	/** What the role allows, and whether it manages (SPEC-ADMIN §2.11); null on a server without the member writes. */
+	readonly level: ReachLevel | null;
+	readonly sensitive: boolean | null;
+}
+
+/** A resulting level (SPEC-ENTERPRISE §6.6), `none` included. */
+export type ReachLevel = AccessLevel | 'none';
+export const REACH_LEVELS: readonly ReachLevel[] = [...ACCESS_LEVELS, 'none'];
+
+export type UnmanagedReason = 'personal' | 'mirror' | 'federated';
+
+/** One book a person reaches (SPEC-ADMIN §2.11, GET /users/{id}/books). */
+export interface UserBook {
+	readonly vault: { readonly id: string; readonly slug: string; readonly name: string; readonly kind: BookKind };
+	readonly owner: boolean;
+	readonly level: ReachLevel;
+	readonly ceilings: readonly string[];
+	readonly direct: { readonly id: string; readonly name: string } | null;
+	readonly groups: readonly {
+		readonly group: { readonly id: string; readonly slug: string; readonly name: string };
+		readonly role: { readonly id: string; readonly name: string };
+		readonly inherited: boolean;
+	}[];
+	readonly org: { readonly id: string; readonly name: string } | null;
+	/** Why the member writes refuse this book; null when they accept it. */
+	readonly unmanaged: UnmanagedReason | null;
+}
+
+export interface UserBooks {
+	readonly items: readonly UserBook[];
+	readonly next: string | null;
 }
 
 export interface VaultMembers {
@@ -400,6 +433,8 @@ export function adminErrorFor(
 	if (status === 429) {
 		return new AdminError('rateLimited', status, { retryAfter: retrySeconds(retryAfter, body) });
 	}
+	// An archived book (SPEC-ADMIN §2.11) shares the status, not the meaning, of a locked account.
+	if (status === 423 && code === 'vault_archived') return new AdminError('conflict', status, { detail, code });
 	// Locked account, right password (POST /session): {"error":"account_locked","retry_after":<s>}.
 	if (status === 423) return new AdminError('accountLocked', status, { retryAfter: lockSeconds(retryAfter, body) });
 	if (status >= 500 && status <= 599) return new AdminError('server', status, { detail });
@@ -408,6 +443,7 @@ export function adminErrorFor(
 
 const CONFLICTS: [RegExp, keyof Bundle['errors']['conflicts']][] = [
 	[/last_server_admin/, 'lastAdmin'],
+	[/account is disabled/i, 'accountDisabled'],
 	[/not an admin session/i, 'notSession'],
 	[/username/i, 'username'],
 	[/not active|already revoked|revoked/i, 'inactiveLink']
@@ -628,22 +664,61 @@ function roleRef(raw: unknown): { id: string; name: string } {
 	return { id: uuid(o.id), name: str(o.name) };
 }
 
+function decodeMember(raw: unknown): VaultMember {
+	const x = object(raw);
+	return {
+		user: ref(x.user),
+		displayName: str(x.display_name),
+		role: roleRef(x.role),
+		owner: bool(x.owner),
+		joinedAt: str(x.joined_at)
+	};
+}
+
+export function decodeUserBooks(raw: unknown): UserBooks {
+	const o = object(raw);
+	return {
+		items: list(o.items, (b) => {
+			const x = object(b);
+			const v = object(x.vault);
+			const managed = bool(x.managed);
+			return {
+				vault: { id: uuid(v.id), slug: str(v.slug), name: str(v.name), kind: oneOf(v.kind, BOOK_KINDS) },
+				owner: bool(x.owner),
+				level: oneOf(x.level, REACH_LEVELS),
+				ceilings: list(x.ceilings ?? [], str),
+				direct: x.direct === null || x.direct === undefined ? null : roleRef(x.direct),
+				groups: list(x.groups, (g) => {
+					const y = object(g);
+					const gr = object(y.group);
+					return {
+						group: { id: uuid(gr.id), slug: str(gr.slug), name: str(gr.name) },
+						role: roleRef(y.role),
+						inherited: bool(y.inherited)
+					};
+				}),
+				org: x.org === null || x.org === undefined ? null : roleRef(object(x.org).role),
+				unmanaged: managed ? null : oneOf(x.managed_reason, ['personal', 'mirror', 'federated'] as const)
+			};
+		}),
+		next: strOrNull(o.next_cursor)
+	};
+}
+
 export function decodeMembers(raw: unknown): VaultMembers {
 	const o = object(raw);
 	return {
-		members: list(o.members, (m) => {
-			const x = object(m);
-			return {
-				user: ref(x.user),
-				displayName: str(x.display_name),
-				role: roleRef(x.role),
-				owner: bool(x.owner),
-				joinedAt: str(x.joined_at)
-			};
-		}),
+		members: list(o.members, decodeMember),
 		roles: list(o.roles, (r) => {
 			const x = object(r);
-			return { id: uuid(x.id), name: str(x.name), seed: bool(x.seed), members: int(x.members) };
+			return {
+				id: uuid(x.id),
+				name: str(x.name),
+				seed: bool(x.seed),
+				members: int(x.members),
+				level: x.level === undefined ? null : oneOf(x.level, REACH_LEVELS),
+				sensitive: x.sensitive === undefined ? null : bool(x.sensitive)
+			};
 		})
 	};
 }
@@ -946,6 +1021,27 @@ export class AdminClient {
 
 	async vaultMembers(id: string): Promise<VaultMembers> {
 		return this.#json('GET', `/vaults/${pathId(id)}/members`, undefined, decodeMembers);
+	}
+
+	/** Adds a person to a book or changes their direct role (SPEC-ADMIN §2.11). lps_ only; step-up when it widens. */
+	async putVaultMember(vault: string, user: string, roleId: string): Promise<VaultMember> {
+		return this.#json('PUT', `/vaults/${pathId(vault)}/members/${pathId(user)}`, { role_id: pathId(roleId) }, decodeMember);
+	}
+
+	/** Removes the direct role; access through a group or the organization stays (SPEC-ADMIN §2.11, rule 12). */
+	async deleteVaultMember(vault: string, user: string): Promise<void> {
+		return this.#empty('DELETE', `/vaults/${pathId(vault)}/members/${pathId(user)}`);
+	}
+
+	/** Every book a person reaches and why; null on a server without the route (404 or 405). */
+	async userBooks(user: string, o: { q?: string; limit?: number; cursor?: string } = {}): Promise<UserBooks | null> {
+		const qs = query({ q: o.q, limit: o.limit, cursor: o.cursor });
+		try {
+			return await this.#json('GET', `/users/${pathId(user)}/books${qs}`, undefined, decodeUserBooks);
+		} catch (e) {
+			if (e instanceof AdminError && (e.kind === 'notFound' || e.status === 405)) return null;
+			throw e;
+		}
 	}
 
 	async invites(o: PageOptions & { vault?: string; state?: 'active' | 'all' } = {}): Promise<Page<AdminInvite>> {

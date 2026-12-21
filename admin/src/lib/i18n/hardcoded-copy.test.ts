@@ -24,7 +24,7 @@ const ALLOW: Record<string, readonly string[]> = {
 	'/src/routes/(painel)/federacoes/+page.svelte': ['=cofre'],
 	'/src/lib/server/access.ts': ['=cofre'],
 	// API field names (SPEC-ENTERPRISE §6.1), not copy ("no" reads as the pt word).
-	'/src/lib/components/BookAccess.svelte': ['=no_inherit'],
+	'/src/lib/components/BookPeople.svelte': ['=no_inherit'],
 	'/src/routes/(painel)/cofres/[id]/+page.server.ts': ['=no_inherit'],
 	'/src/routes/(painel)/acesso/+page.svelte': ['=cofre'],
 	// The registration regex works on lower-case letters of any language.

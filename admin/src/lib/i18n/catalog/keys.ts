@@ -21,7 +21,7 @@ export const messages = {
 		'settings.open': 'ajustes (tema e idioma)',
 		'admin.goto': 'ir para',
 		'admin.row.delete': 'desativar, apagar ou revogar',
-		'admin.row.reset': 'redefinir senha ou ressincronizar',
+		'admin.row.reset': 'redefinir senha, mudar papel ou ressincronizar',
 		'admin.row.enable': 'reativar ou retomar',
 		'admin.row.unlock': 'desbloquear',
 		'admin.row.copy': 'copiar o id',

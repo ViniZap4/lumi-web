@@ -60,12 +60,13 @@ export function moveIndex(from: number | null, delta: number, length: number): n
  * The element a row/page key drives. A row with the cursor looks inside the row first; the page level is the elements
  * outside any table row. Only elements the page marked with one of the three markers are ever returned:
  * `data-confirm` (the layer asks first, then clicks), `data-opens-confirm` (a click opens the page's own confirm
- * dialog), `data-safe` (read-only, such as a CSV download).
+ * dialog), `data-safe` (read-only, such as a CSV download). A row marked `data-own-keys` never falls back to the page:
+ * `d` on a person who cannot be removed must not offer to delete the whole book.
  */
 export function findAction(root: ParentNode, row: HTMLElement | null, letter: string): FoundAction | null {
 	const sel = `[data-key~="${letter}"]`;
 	const inRow = row ? Array.from(row.querySelectorAll<HTMLElement>(sel)) : [];
-	const page = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr'));
+	const page = row?.hasAttribute('data-own-keys') ? [] : Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr'));
 	for (const el of [...inRow, ...page]) {
 		if ((el as HTMLButtonElement).disabled) continue;
 		if (el.hasAttribute('data-confirm')) return { el, mode: 'confirm' };

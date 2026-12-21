@@ -41,7 +41,7 @@ export const messages = {
 		registrationEdit: 'Quem tem um convite continua criando conta. Vale na hora.',
 		registrationOpen: 'Qualquer pessoa que alcance o endereço deste servidor vai poder criar uma conta, sem convite nem aprovação. Se ele está na internet, isso inclui desconhecidos e robôs. Pede sua senha.',
 		passwordLogin: 'Sair de "ligado" só a partir de uma sessão de admin aberta por SSO.',
-		passwordLoginEdit: 'Desligar a senha exige que você tenha entrado por SSO e que outra pessoa administradora também tenha SSO.'
+		passwordLoginEdit: 'Desligar a senha exige que você tenha entrado por SSO e que outra pessoa administradora também tenha SSO. Pede sua senha.'
 	},
 	change: 'Mudar',
 	editTitle: 'Mudar {policy}',

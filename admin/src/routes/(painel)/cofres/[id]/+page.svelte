@@ -2,7 +2,7 @@
 	import type { AdminFederation, AdminInvite } from '#lib/admin.ts';
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
 	import BookAccess from '#lib/components/BookAccess.svelte';
-	import Avatar from '#lib/components/Avatar.svelte';
+	import BookPeople from '#lib/components/BookPeople.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
@@ -66,54 +66,17 @@
 	<div class="fact"><span class="k">{t.facts.invites}</span><span class="v">{f.formatInt(v.invitesActive)}</span></div>
 </div>
 
+<BookPeople vault={v} members={data.members} roles={data.roles} grants={data.enterprise?.grants ?? null} grantsFailed={data.enterprise?.grantsFailed ?? false}
+	groups={data.enterprise?.groups ?? []} matrix={data.matrix} names={new Map(data.names)} disabled={new Set(data.disabled)} self={data.self} />
+
 {#if data.enterprise}
-	<BookAccess vault={v} grants={data.enterprise.grants} groups={data.enterprise.groups}
-		roles={data.roles.map((r) => ({ id: r.id, name: r.name }))} person={data.enterprise.person} />
+	<BookAccess vault={v} groups={data.enterprise.groups} />
 {/if}
 
 <FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind, mirror: isMirror(data.vault) }} />
 
 <div class="grid-2">
 	<div>
-		<section class="block">
-			<h2>{t.members.title}</h2>
-			<div class="table-card">
-				{#if data.members.length === 0}
-					<EmptyState icon="users" title={t.members.empty} />
-				{:else}
-					<table class="table">
-						<thead><tr><th scope="col">{t.members.person}</th><th scope="col">{t.members.role}</th><th scope="col">{t.members.joined}</th></tr></thead>
-						<tbody>
-							{#each data.members as m (m.user.id)}
-								<tr>
-									<td class="primary">
-										<a class="row-link" href="/usuarios/{m.user.id}">
-											<Avatar name={m.displayName || m.user.username} size={28} />
-											<span>{m.user.username}{#if m.displayName}<span class="sub">{m.displayName}</span>{/if}</span>
-										</a>
-									</td>
-									<td data-label={t.members.role}>
-										{m.role.name}
-										{#if m.owner}<StatePill state="active" label={t.ownerPill} />{/if}
-									</td>
-									<td data-label={t.members.joined} class="muted">{f.formatDate(m.joinedAt)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-			{#if data.roles.length > 0}
-				<ul class="roles" aria-label={t.members.rolesLabel}>
-					{#each data.roles as r (r.id)}
-						<li title={r.seed ? t.members.seedRole : t.members.customRole}>
-							<strong>{r.name}</strong> <span class="muted">{f.formatInt(r.members)}</span>{#if !r.seed}<span class="custom">{t.members.custom}</span>{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
 		<section class="block">
 			<h2>{t.invites.title}</h2>
 			<div class="table-card">
@@ -262,26 +225,6 @@
 	.fact small {
 		font-weight: 400;
 		color: var(--color-text-dim);
-	}
-	.roles {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin: -0.4rem 0 0;
-		padding: 0;
-		list-style: none;
-		font-size: 0.85rem;
-	}
-	.roles li {
-		padding: 0.15rem 0.6rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-		background: var(--color-surface);
-	}
-	.custom {
-		margin-left: 0.35rem;
-		color: var(--color-secondary);
-		font-size: 0.75rem;
 	}
 	.url {
 		overflow-wrap: anywhere;

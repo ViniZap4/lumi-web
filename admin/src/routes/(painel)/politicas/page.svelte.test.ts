@@ -51,8 +51,11 @@ describe('/politicas page', () => {
 
 	it('names the panel as the source', () => {
 		const rows = render({ ...OLD, registration: 'open', registration_source: 'panel' });
-		expect(rows[0].textContent).toContain('Aberta: qualquer pessoa com o endereço pode criar conta');
+		expect(rows[0].textContent).toContain('Aberta');
+		expect(rows[0].textContent).toContain('Qualquer pessoa com o endereço pode criar conta');
 		expect(rows[0].textContent).toContain('Definido no painel');
+		expect(rows[0].querySelector('.warn')!.textContent).toContain('Aberta');
+		expect(rows[1].querySelector('.warn')).toBeNull();
 	});
 
 	it('an older server: no account creation row, and never a second-factor row', () => {

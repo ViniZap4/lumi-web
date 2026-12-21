@@ -3,7 +3,7 @@
 // connection test and the group mappings.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pt } from '#lib/i18n/index.ts';
-import { decodeProvider, decodeTest, freeSlug, parseProvider, presetOf } from '#lib/providers.ts';
+import { decodeProvider, decodeTest, freeSlug, hiddenRestrictions, parseProvider, presetOf, publicMail } from '#lib/providers.ts';
 import { actions as listActions, load as listLoad } from '../routes/(painel)/provedores/+page.server.ts';
 import { actions as newActions, load as newLoad } from '../routes/(painel)/provedores/novo/+page.server.ts';
 import { actions, load } from '../routes/(painel)/provedores/[id]/+page.server.ts';
@@ -71,6 +71,36 @@ describe('providers: presets', () => {
 		for (const tenant of ['', 'common', 'organizations', '{tenantid}', 'exemplo.onmicrosoft.com']) {
 			expect(parseProvider(getter({ ...microsoft, tenant }), 'microsoft', null)).toEqual({ ok: false, field: 'tenant' });
 		}
+	});
+	it('Microsoft: the directory of personal accounts is refused, as a directory and inside an issuer', async () => {
+		const personal = '9188040D-6c67-4c5b-b112-36a304b66dad';
+		expect(parseProvider(getter({ ...microsoft, tenant: personal }), 'microsoft', null)).toEqual({ ok: false, field: 'tenant_personal' });
+		expect(parseProvider(getter({ ...microsoft, issuer: `https://login.microsoftonline.com/${personal}/v2.0` }), 'oidc', null)).toEqual({ ok: false, field: 'issuer_personal' });
+		const api = fakeApi({});
+		const r = await run(newActions.default, actionEvent({ path: '/provedores/novo', form: { ...microsoft, tenant: personal } }));
+		expect(r.value).toMatchObject({ data: { field: 'tenant', message: t.fields.tenant_personal } });
+		expect(writes(api.calls)).toEqual([]);
+	});
+	it('pointing a provider at another kind of issuer drops its vendor; its restrictions stay until they are removed on purpose', () => {
+		const stored = { vendor: 'entra', allowed_tenants: [TENANT], jit: true, stable_subject: 'entra_oid' };
+		const form = { name: 'X', client_id: 'c', issuer: 'https://sso.exemplo.com/realms/a', jit: 'on' };
+		const config = (f: Record<string, string>) => {
+			const r = parseProvider(getter({ ...form, ...f }), 'oidc', stored);
+			return r.ok ? r.body.config : r;
+		};
+		expect(config({})).toEqual({ vendor: 'generic', allowed_tenants: [TENANT], jit: true });
+		expect(config({ drop_restrictions: 'on' })).toEqual({ vendor: 'generic', jit: true });
+		expect(config({ issuer: 'https://login.microsoftonline.us/x/v2.0' })).toMatchObject({ vendor: 'entra', stable_subject: 'entra_oid' });
+	});
+	it('knows the public e-mail domains, and only whole names', () => {
+		expect(publicMail('GMAIL.com, @hotmail.com; outlook.com yahoo.com.br icloud.com')).toHaveLength(5);
+		expect(publicMail('exemplo.com, notgmail.com, gmail.com.exemplo.org')).toEqual([]);
+	});
+	it('each form shows the restriction it has a field for and lists the others', () => {
+		const p = (config: Record<string, unknown>, over = {}) => hiddenRestrictions(decodeProvider(provider({ config, ...over }))).map((h) => h.key);
+		expect(p({ vendor: 'entra', allowed_tenants: [TENANT] })).toEqual([]);
+		expect(p({ vendor: 'entra', allowed_tenants: [TENANT], hosted_domain: 'a.example', allowed_orgs: ['o'] })).toEqual(['hosted_domain', 'allowed_orgs']);
+		expect(p({ vendor: 'google', hosted_domain: 'a.example', allowed_tenants: [TENANT] }, { issuer: 'https://accounts.google.com' })).toEqual(['allowed_tenants']);
 	});
 	it('Google, GitHub, Keycloak, Authentik and OIDC send what each needs', () => {
 		const base = { name: 'X', client_id: 'c', client_secret: 's' };
@@ -238,6 +268,16 @@ describe('providers: connection test', () => {
 		expect((await run(load, at({}))).value).toMatchObject({ canTest: true });
 		// Looking never runs the test.
 		expect(writes(api.calls)).toEqual([]);
+	});
+	it('too many tests: says when to try again', async () => {
+		fakeApi({ [`POST /providers/${ID}/test`]: () => new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '6' } }) });
+		const r = (await run(actions.test, at({}))).value as { status: number; data: { message: string } };
+		expect(r.status).toBe(429);
+		expect(r.data.message).toContain('6 s');
+	});
+	it('is never a pass with nothing checked or with a failure listed', () => {
+		expect(decodeTest({ ok: true, checks: [] }).ok).toBe(false);
+		expect(decodeTest({ ok: true, checks: [{ id: 'jwks', ok: false, code: 'no_keys' }] }).ok).toBe(false);
 	});
 	it('returns the checks, without step-up, and drops anything that is not a short code', async () => {
 		fakeApi({ [`POST /providers/${ID}/test`]: () => json({ ok: false, checks: [{ id: 'discovery', ok: true, code: null }, { id: 'issuer', ok: false, code: 'issuer_mismatch' }] }) });

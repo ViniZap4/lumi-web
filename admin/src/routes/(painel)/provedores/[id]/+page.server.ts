@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
-import { decodeMappings, decodeProvider, decodeRawConfig, decodeTest, parseProvider } from '#lib/providers.ts';
+import { decodeMappings, decodeProvider, decodeRawConfig, decodeTest, inputFor, parseProvider } from '#lib/providers.ts';
 import { act, field, invalid, privileged, read, readOptional } from '#lib/server/api.ts';
 import { deleteProvider, findProvider, hasProviderTest, providerFailure, toggleProvider } from '#lib/server/providers.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -38,7 +38,7 @@ export const actions: Actions = {
 		);
 		if (!now) return invalid(t.invalid);
 		const parsed = parseProvider((n) => field(data, n), now.provider.preset, now.config);
-		if (!parsed.ok) return invalid(t.fields[parsed.field], { field: parsed.field === 'link_domains' ? 'domains' : parsed.field });
+		if (!parsed.ok) return invalid(t.fields[parsed.field], { field: inputFor(parsed.field) });
 		return privileged(
 			event,
 			data,

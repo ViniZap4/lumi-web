@@ -15,6 +15,7 @@
 	const p = $derived(data.provider);
 	const name = $derived(p.name || p.slug);
 	let invalidField = $state<string | null>(null);
+	let changingSecret = $state(false);
 	let toggleOpen = $state(false);
 	let deleteOpen = $state(false);
 </script>
@@ -42,8 +43,8 @@
 
 	<section class="block" aria-labelledby="config-title">
 		<h2 id="config-title">{t.form.title}</h2>
-		<StepUpForm action="?/save" submitLabel={t.form.save} label={t.form.title} bind:invalidField>
-			<ProviderFields preset={p.preset} provider={p} hasOrg={data.hasOrg} {invalidField} />
+		<StepUpForm action="?/save" submitLabel={t.form.save} label={t.form.title} bind:invalidField onsuccess={() => (changingSecret = false)}>
+			<ProviderFields preset={p.preset} provider={p} hasOrg={data.hasOrg} {invalidField} bind:changingSecret />
 		</StepUpForm>
 	</section>
 

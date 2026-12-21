@@ -51,7 +51,7 @@
 </PageHeader>
 
 {#if data.items.length > 0}
-	<p class="muted">{fmt(t.activeNote, { n: f.formatInt(active) })}</p>
+	<p class="muted">{f.plural(t.activeNote, active)} {t.pendingNote}</p>
 {/if}
 
 <div class="toolbar">
@@ -96,11 +96,11 @@
 								{#if fd.mode === 'mirror'}
 									<span class="sub" class:warn={fd.lagSeq > 0}>{fmt(t.lagSeq, { n: f.formatInt(fd.lagSeq) })}</span>
 									{#if fd.pendingDeletes > 0}
-										<span class="sub warn" title={fd.oldestPendingDeleteAt ? fmt(t.pendingSince, { when: f.formatDateTime(fd.oldestPendingDeleteAt) }) : ''}>{fmt(t.pendingDeletes, { n: f.formatInt(fd.pendingDeletes) })}</span>
+										<span class="sub warn" title={fd.oldestPendingDeleteAt ? fmt(t.pendingSince, { when: f.formatDateTime(fd.oldestPendingDeleteAt) }) : ''}>{f.plural(t.pendingDeletes, fd.pendingDeletes)}</span>
 									{/if}
 									{#if fd.backfill?.active}<span class="sub">{fmt(t.backfill, { synced: f.formatInt(fd.backfill.synced), total: f.formatInt(fd.backfill.total) })}</span>{/if}
-									{#if fd.violations24h > 0}<span class="sub warn">{fmt(t.violations, { n: f.formatInt(fd.violations24h) })}</span>{/if}
-									{#if fd.divergent24h > 0}<span class="sub warn">{fmt(t.divergent, { n: f.formatInt(fd.divergent24h) })}</span>{/if}
+									{#if fd.violations24h > 0}<span class="sub warn">{f.plural(t.violations, fd.violations24h)}</span>{/if}
+									{#if fd.divergent24h > 0}<span class="sub warn">{f.plural(t.divergent, fd.divergent24h)}</span>{/if}
 								{/if}</td>
 							<td data-label={t.cols.contact} class="muted" title={f.formatDateTime(fd.lastContactAt)}>{fd.lastContactAt ? f.formatRelative(fd.lastContactAt) : '—'}
 								<span class="sub">{t.cols.created} {f.formatDate(fd.createdAt)}</span></td>

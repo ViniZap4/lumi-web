@@ -3,10 +3,9 @@ import type { messages } from './overview.ts';
 
 export default {
 	title: 'Overview',
-	subtitle: 'The state of this lumi-server right now: accounts, books, connections and what needs attention.',
-	live: 'Live',
-	noAnswer: 'No answer',
-	refresh: 'Refresh',
+	noAnswer: 'No answer since {time}: these numbers may be old.',
+	summary: '{people}, {books} and {notes}.',
+	server: 'Server up for {uptime}, database at {ms}.',
 	alerts: {
 		dirty: 'The database schema is dirty (version {version}): a migration failed halfway. Fix it before any other action.',
 		pending: {
@@ -19,89 +18,26 @@ export default {
 			one: '{n} account locked by wrong passwords.',
 			other: '{n} accounts locked by wrong passwords.'
 		},
-		viewAccounts: 'View accounts',
+		lockedOne: {
+			one: 'The account of {name} is locked after {n} wrong password',
+			other: 'The account of {name} is locked after {n} wrong passwords'
+		},
+		lockedMore: { one: '{n} more account locked', other: '{n} more accounts locked' },
+		viewPerson: 'view person',
+		viewAccounts: 'view accounts',
 		failures: '{n} failed sign-ins in the last 24 h: someone may be guessing passwords.',
-		viewFailures: 'View failures',
+		viewFailures: 'view failures',
 		slowDb: 'The database is slow: {ms} for a trivial query.'
 	},
-	hero: {
-		uptime: 'Up for {uptime} · since {since}',
-		people: {
-			one: '{n} person',
-			other: '{n} people'
-		},
-		books: {
-			one: '{n} book',
-			other: '{n} books'
-		},
-		notes: {
-			one: '{n} note',
-			other: '{n} notes'
-		},
-		summary: '{people}, {books} and {notes}.',
-		crdt: '{bytes} of CRDT state kept in the database; {live} now.',
-		liveConnections: {
-			one: '{n} live connection',
-			other: '{n} live connections'
-		},
-		health: 'Health',
-		db: 'database {ms}',
-		schema: 'schema v{version}',
-		dirty: ' (dirty)'
-	},
-	stats: {
-		users: 'People',
-		disabled: {
-			one: '{n} disabled',
-			other: '{n} disabled'
-		},
-		lockedCount: {
-			one: '{n} locked',
-			other: '{n} locked'
-		},
-		allActive: 'all active',
-		sessions: 'Active sessions',
-		logins24h: '{n} sign-ins in 24 h',
-		failures: 'Failed sign-ins',
-		last24h: 'last 24 h',
-		vaults: 'Books',
-		notesHint: '{n} notes',
-		crdt: 'CRDT storage',
-		crdtHint: 'Yjs snapshots and updates',
-		live: 'Live connections',
-		liveHint: '{ws} editors · {feeds} feeds',
-		invites: 'Valid invites',
-		federations: 'Active federations'
-	},
-	top: {
-		title: 'Largest books',
-		all: 'All books',
-		unavailable: 'List unavailable right now.',
-		emptyTitle: 'No books yet',
-		emptyDesc: 'Books show up here when someone creates the first one.',
-		partial: 'Among the first 200 books by identifier.',
-		bytesNotes: '{bytes} · {notes}',
-		notes: {
-			one: '{n} note',
-			other: '{n} notes'
-		}
-	},
-	recent: {
-		title: 'Recent activity',
-		all: 'Full audit log',
-		unavailable: 'Audit log unavailable right now.'
-	},
-	lockedCard: {
-		title: 'Locked accounts',
-		all: 'View all',
-		failures: {
-			one: '{n} failure',
-			other: '{n} failures'
-		},
-		until: '{failures} · until {when}'
-	},
-	failuresCard: {
-		title: 'Latest failed sign-ins',
-		all: 'View all'
+	people: { one: '{n} active person', other: '{n} active people' },
+	books: { one: '{n} book', other: '{n} books' },
+	notes: { one: '{n} note', other: '{n} notes' },
+	attention: 'Needs attention',
+	nothing: 'Nothing pending.',
+	changes: {
+		title: 'Access changes',
+		all: 'Audit log',
+		unavailable: 'Audit log unavailable right now.',
+		empty: 'No recent change.'
 	}
 } satisfies Catalog<typeof messages>;

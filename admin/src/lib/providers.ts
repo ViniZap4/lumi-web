@@ -24,6 +24,8 @@ export interface ProviderDetail {
 	readonly onlySignIn: number;
 	readonly preset: Preset;
 	readonly tenant: string;
+	/** `allowed_tenants`, which every login enforces whatever the issuer is. */
+	readonly tenants: readonly string[];
 	readonly hostedDomain: string;
 	readonly domains: readonly string[];
 	readonly orgs: readonly string[];
@@ -47,6 +49,9 @@ export interface ProviderMapping {
 export type RawConfig = Readonly<Record<string, unknown>>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Microsoft's directory for every personal account: as a restriction it restricts nobody. */
+export const PERSONAL_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
+const ENTRA_HOST = /^https:\/\/login\.(microsoftonline\.(com|us)|partner\.microsoftonline\.cn)\//i;
 const ENTRA_ISSUER = /^https:\/\/login\.microsoftonline\.com\/([0-9a-f-]{36})\/v2\.0$/i;
 export const GOOGLE_ISSUER = 'https://accounts.google.com';
 export const entraIssuer = (tenant: string): string => `https://login.microsoftonline.com/${tenant}/v2.0`;
@@ -101,6 +106,7 @@ export function decodeProvider(raw: unknown): ProviderDetail {
 		onlySignIn: typeof o.only_sign_in_accounts === 'number' ? o.only_sign_in_accounts : 0,
 		preset,
 		tenant: preset === 'microsoft' ? (ENTRA_ISSUER.exec(issuer)?.[1] ?? '').toLowerCase() : '',
+		tenants: strings(c.allowed_tenants),
 		hostedDomain: opt(c.hosted_domain),
 		domains: strings(c.allowed_email_domains),
 		orgs: strings(c.allowed_orgs),
@@ -142,6 +148,15 @@ export interface ProviderTest {
 	readonly checks: readonly ProviderCheck[];
 }
 
+/**
+ * The checks a provider goes through, in order. The server stops at the first failure and lists only what ran; GitHub has
+ * no OIDC document, so it answers `discovery` alone.
+ */
+export function pendingChecks(kind: ProviderDetail['kind'], test: ProviderTest): string[] {
+	if (kind === 'github' || test.checks.every((c) => c.ok)) return [];
+	return ['discovery', 'issuer', 'jwks'].filter((id) => !test.checks.some((c) => c.id === id));
+}
+
 /** POST /providers/{id}/test. Ids and codes are short tokens: anything longer is dropped, so no response text shows. */
 export function decodeTest(raw: unknown): ProviderTest {
 	const o = object(raw);
@@ -150,7 +165,8 @@ export function decodeTest(raw: unknown): ProviderTest {
 		const c = object(x);
 		return { id: token(c.id) ?? '?', ok: c.ok === true, code: token(c.code) };
 	});
-	return { ok: o.ok === true, checks };
+	// A result with nothing checked, or with a failure in it, is never a pass.
+	return { ok: o.ok === true && checks.length > 0 && checks.every((c) => c.ok), checks };
 }
 
 // ---- the form ---------------------------------------------------------------------------------
@@ -158,7 +174,7 @@ export function decodeTest(raw: unknown): ProviderTest {
 /** Field names that have a message in `providers.fields`; also the names the form focuses on a refusal. */
 export type ProviderField =
 	| 'name' | 'client_id' | 'client_secret' | 'tenant' | 'hosted_domain' | 'issuer' | 'discovery_url' | 'domains'
-	| 'link_domains' | 'orgs' | 'slug' | 'scopes' | 'groups_claim' | 'username_claim';
+	| 'tenant_personal' | 'issuer_personal' | 'link_domains' | 'orgs' | 'slug' | 'scopes' | 'groups_claim' | 'username_claim';
 
 export type Parsed = { ok: true; name: string; body: Record<string, unknown> } | { ok: false; field: ProviderField };
 
@@ -194,6 +210,29 @@ export function freeSlug(base: string, taken: readonly string[]): string {
 	return `${base}-${n}`;
 }
 
+/** Each vendor's own restriction and the form that shows it. */
+const RESTRICTIONS = [['allowed_tenants', 'microsoft'], ['hosted_domain', 'google'], ['allowed_orgs', 'github']] as const;
+const foreign = (preset: Preset) => RESTRICTIONS.filter(([, owner]) => owner !== preset);
+
+export interface Restriction {
+	readonly key: (typeof RESTRICTIONS)[number][0];
+	readonly value: string;
+}
+/** Restrictions saved on this provider that its form has no field for: shown, and removable, never silently kept. */
+export function hiddenRestrictions(p: Pick<ProviderDetail, 'preset' | 'tenants' | 'hostedDomain' | 'orgs'>): Restriction[] {
+	const value = { allowed_tenants: p.tenants.join(', '), hosted_domain: p.hostedDomain, allowed_orgs: p.orgs.join(', ') };
+	return foreign(p.preset).flatMap(([key]) => (value[key] ? [{ key, value: value[key] }] : []));
+}
+
+const PUBLIC_MAIL =
+	/^(?:(?:gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|protonmail|gmx|mail|zoho|yandex|qq|163)\.com|(?:outlook|hotmail|yahoo|uol|bol|terra|ig)\.com\.br|proton\.me|gmx\.net)$/;
+/** Domains in a typed list where anybody can open a mailbox: as a restriction they let everybody in. */
+export const publicMail = (raw: string): string[] => splitList(raw.toLowerCase()).map((d) => d.replace(/^@/, '')).filter((d) => PUBLIC_MAIL.test(d));
+
+/** The form input a refusal is about. */
+export const inputFor = (f: ProviderField): string =>
+	f === 'link_domains' ? 'domains' : f === 'tenant_personal' ? 'tenant' : f === 'issuer_personal' ? 'issuer' : f;
+
 const VENDORS: Partial<Record<Preset, string>> = { microsoft: 'entra', google: 'google', keycloak: 'keycloak', authentik: 'authentik', oidc: 'generic' };
 
 /**
@@ -219,6 +258,7 @@ export function parseProvider(get: (name: string) => string, preset: Preset, cur
 	if (preset === 'microsoft') {
 		const tenant = val('tenant').toLowerCase();
 		if (!UUID.test(tenant)) return bad('tenant');
+		if (tenant === PERSONAL_TENANT) return bad('tenant_personal');
 		body.issuer = entraIssuer(tenant);
 		put('allowed_tenants', [tenant]);
 	} else if (preset === 'google') {
@@ -233,13 +273,21 @@ export function parseProvider(get: (name: string) => string, preset: Preset, cur
 	} else {
 		const issuer = val('issuer');
 		if (!httpsURL(issuer, true)) return bad('issuer');
+		if (ENTRA_HOST.test(issuer) && issuer.toLowerCase().includes(PERSONAL_TENANT)) return bad('issuer_personal');
 		body.issuer = issuer;
+		// Pointed at someone else's address, it is no longer that vendor: its rules must not be read into the new one.
+		if ((config.vendor === 'entra' && !ENTRA_HOST.test(issuer)) || (config.vendor === 'google' && issuer !== GOOGLE_ISSUER)) {
+			config.vendor = 'generic';
+			// The server forces this one for Entra; elsewhere it names a claim that no token carries, and every login fails.
+			if (config.stable_subject === 'entra_oid') delete config.stable_subject;
+		}
 		if (preset === 'oidc') {
 			const discovery = val('discovery_url');
 			if (discovery && !httpsURL(discovery, false)) return bad('discovery_url');
 			if (discovery || !creating) body.discovery_url = discovery;
 		}
 	}
+	if (get('drop_restrictions') === 'on') for (const [key] of foreign(preset)) delete config[key];
 	if (creating) {
 		body.kind = preset === 'github' ? 'github' : 'oidc';
 		if (VENDORS[preset]) config.vendor = VENDORS[preset];

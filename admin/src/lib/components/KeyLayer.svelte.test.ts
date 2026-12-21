@@ -3,9 +3,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { pt } from '#lib/i18n/index.ts';
 
-const nav = vi.hoisted(() => ({ goto: vi.fn(), page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
+const nav = vi.hoisted(() => ({ goto: vi.fn(), navigating: { to: null as null | { url: URL } }, page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, afterNavigate: () => {} }));
-vi.mock('$app/state', () => ({ page: nav.page }));
+vi.mock('$app/state', () => ({ page: nav.page, navigating: nav.navigating }));
 const { default: KeyLayer } = await import('./KeyLayer.svelte');
 
 let app: Record<string, unknown> | null = null;
@@ -54,6 +54,13 @@ describe('tabs', () => {
 		press('[');
 		expect(nav.goto).toHaveBeenLastCalledWith('/sessoes');
 		expect(legend()).toContain('abas');
+	});
+	it('a quick second press counts from the page on its way', () => {
+		open('/usuarios', '');
+		nav.navigating.to = { url: new URL('https://x.example/grupos') };
+		press(']');
+		nav.navigating.to = null;
+		expect(nav.goto).toHaveBeenLastCalledWith('/sessoes');
 	});
 	it('an area with one page does not navigate', () => {
 		open('/organizacao', '');

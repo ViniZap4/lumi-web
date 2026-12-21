@@ -129,3 +129,31 @@ export interface LookupItem {
 	readonly sub: string;
 	readonly block: 'disabled' | 'mirror' | 'federated' | null;
 }
+
+/** What the page offers beyond the rows: whom "Dar acesso" can take, and whether one may join. */
+export interface BookOffers {
+	readonly person: boolean;
+	readonly grant: boolean;
+	readonly join: boolean;
+}
+export function bookOffers(b: {
+	readonly vault: Pick<AdminVault, 'kind' | 'federation'>;
+	readonly members: readonly VaultMember[];
+	readonly roles: readonly VaultRole[];
+	readonly matrix: readonly MatrixRow[] | null;
+	readonly self: string | null;
+}): BookOffers {
+	const archived = (b.matrix ?? []).some((r) => r.ceilings.includes('archived'));
+	const open = b.self !== null && !archived && unmanagedReason(b.vault) === null;
+	const grant = open && (b.vault.kind === 'group' || b.vault.kind === 'org');
+	return {
+		person: open && hasMemberWrites(b.roles),
+		grant,
+		join: grant && !b.members.some((m) => m.user.id === b.self)
+	};
+}
+
+/** Whether the session may give a person access to one more book: not itself, and not a disabled account. */
+export function mayGive(self: string | null, user: { readonly id: string; readonly state: string }): boolean {
+	return self !== null && self !== user.id && user.state !== 'disabled';
+}

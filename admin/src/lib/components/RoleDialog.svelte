@@ -22,11 +22,11 @@
 		/** Gate of the caller's own fields. */
 		ready?: boolean;
 		/** What happens on confirm. */
-		note: string;
+		effects: readonly string[];
 		danger?: boolean;
 		children?: Snippet;
 	};
-	let { open = $bindable(false), title, action, fields = {}, confirmLabel, roles, current = null, disabled = false, ready = true, note,
+	let { open = $bindable(false), title, action, fields = {}, confirmLabel, roles, current = null, disabled = false, ready = true, effects,
 		danger = false, children }: Props = $props();
 
 	const i = i18n();
@@ -47,7 +47,9 @@
 	});
 </script>
 
-<ConfirmDialog bind:open {title} {action} {fields} {confirmLabel} {danger} ready={ready && chosen !== undefined && role !== current}>
+<ConfirmDialog bind:open {title} {action} {fields} {confirmLabel} {danger} live
+	effects={[...(chosen?.sensitive && role !== current ? [{ warn: t.roles.sensitiveHint }] : []), ...effects]}
+	ready={ready && chosen !== undefined && role !== current}>
 	{@render children?.()}
 	<fieldset class="roles" bind:this={box}>
 		<legend class="label">{t.roles.legend}</legend>
@@ -69,8 +71,6 @@
 			{#if disabled}<p class="hint">{t.roles.narrower}</p>{/if}
 		{/if}
 	</fieldset>
-	{#if chosen?.sensitive && role !== current}<p class="banner warn">{t.roles.sensitiveHint}</p>{/if}
-	<p class="hint">{note}</p>
 </ConfirmDialog>
 
 <style>

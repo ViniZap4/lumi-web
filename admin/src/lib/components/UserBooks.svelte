@@ -11,6 +11,7 @@
 	import Lookup from './Lookup.svelte';
 	import Named from './Named.svelte';
 	import Pager from './Pager.svelte';
+	import RoleButton from './RoleButton.svelte';
 	import RoleDialog from './RoleDialog.svelte';
 	import StatePill from './StatePill.svelte';
 
@@ -20,8 +21,10 @@
 		q: string;
 		/** The session's own account; null for an lpa_ token, which can only look. */
 		self: string | null;
+		/** "Dar acesso" lives in the page header. */
+		addOpen?: boolean;
 	};
-	let { user, books, q, self }: Props = $props();
+	let { user, books, q, self, addOpen = $bindable(false) }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.members);
@@ -29,7 +32,6 @@
 	const disabled = $derived(user.state === 'disabled');
 	const note = $derived(self === null ? t.notes.token : isSelf ? t.notes.self : disabled ? t.notes.disabled : null);
 
-	let addOpen = $state(false);
 	let picked = $state<LookupItem | null>(null);
 	let book = $state<UserBook | null>(null);
 	let roleOpen = $state(false);
@@ -56,6 +58,11 @@
 		}
 		if (mine === run) roles = found;
 	}
+	$effect.pre(() => {
+		if (!addOpen) return;
+		picked = null;
+		roles = null;
+	});
 	$effect(() => {
 		if (addOpen && picked) void loadRoles(picked.id);
 	});
@@ -75,9 +82,6 @@
 			<label class="sr-only" for="ub-filter">{t.person.searchLabel}</label>
 			<input id="ub-filter" name="busca" type="search" placeholder={t.person.searchPlaceholder} value={q} maxlength="64" autocomplete="off" spellcheck="false" />
 		</form>
-		{#if self !== null && !isSelf && !disabled}
-			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => { picked = null; roles = null; addOpen = true; }}>{t.addBook} <kbd aria-hidden="true">a</kbd></button>
-		{/if}
 	</div>
 	<div class="table-card">
 		{#if books.items.length === 0}
@@ -91,7 +95,7 @@
 						<th scope="col">{t.book}</th>
 						<th scope="col">{t.person.direct}</th>
 						<th scope="col">{t.person.via}</th>
-						<th scope="col">{t.person.level}</th>
+						<th scope="col" class="end">{t.person.level}</th>
 						<th scope="col"><span class="sr-only">{t.actions}</span></th>
 					</tr>
 				</thead>
@@ -102,8 +106,12 @@
 							<td class="primary">
 								<a class="row-link" href="/cofres/{b.vault.id}"><Named name={b.vault.name} id={b.vault.slug} /></a>
 								{#if b.owner}<StatePill state="owner" label={t.pills.owner} />{/if}
+								{#if b.unmanaged}<span class="sub">{t.notes[b.unmanaged]}</span>{/if}
 							</td>
-							<td data-label={t.person.direct}>{#if b.direct}{b.direct.name}{:else}<span class="nil muted">—</span>{/if}</td>
+							<td data-label={t.person.direct}>
+								{#if may.set}<RoleButton role={b.direct?.name ?? null} onclick={() => { book = b; void loadRoles(b.vault.id); roleOpen = true; }} />
+								{:else if b.direct}{b.direct.name}{:else}<span class="nil muted">—</span>{/if}
+							</td>
 							<td data-label={t.person.via}>
 								{#each b.groups as g, n (n)}
 									<span class="via"><a href="/grupos/{g.group.id}">{g.inherited ? fmt(t.inherited, { name: g.group.name }) : g.group.name}</a> <span class="muted">{g.role.name}</span></span>
@@ -111,20 +119,13 @@
 								{#if b.org}<span class="via">{t.org} <span class="muted">{b.org.name}</span></span>{/if}
 								{#if b.groups.length === 0 && !b.org}<span class="nil muted">—</span>{/if}
 							</td>
-							<td data-label={t.person.level}>
+							<td data-label={t.person.level} class="end">
 								{t.levels[b.level]}
 								{#if b.ceilings.length > 0}<span class="sub">{fmt(t.ceilings, { list: b.ceilings.map((c) => ceilings[c] ?? c).join(', ') })}</span>{/if}
 							</td>
 							<td class="actions">
-								{#if b.unmanaged}
-									<span class="why">{t.notes[b.unmanaged]}</span>
-								{/if}
-								{#if may.set}
-									<button class="btn small" type="button" data-key="r" data-opens-confirm
-										onclick={() => { book = b; void loadRoles(b.vault.id); roleOpen = true; }}>{b.direct ? t.change : t.give}</button>
-								{/if}
 								{#if may.remove}
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { book = b; removeOpen = true; }}>{t.remove}</button>
+									<button class="btn small ghost remove" type="button" data-key="d" data-opens-confirm onclick={() => { book = b; removeOpen = true; }}>{t.remove}</button>
 								{/if}
 							</td>
 						</tr>
@@ -137,25 +138,35 @@
 </section>
 
 <RoleDialog bind:open={addOpen} title={fmt(t.dialog.addBook, { name: user.username })} action="?/bookRole" confirmLabel={t.dialog.addConfirm}
-	roles={picked ? roles : []} ready={picked !== null} note={t.dialog.effect}>
+	roles={picked ? roles : []} ready={picked !== null} effects={Object.values(t.dialog.effect)}>
 	{#if addOpen}<Lookup source="/lookup/books" name="vault" label={t.picker.book} hint={t.picker.bookHint} bind:picked block={blockBook} />{/if}
 </RoleDialog>
 {#if book}
+	{@const via = remainingVia(book, t.org)}
 	<RoleDialog bind:open={roleOpen} title={fmt(book.direct ? t.dialog.change : t.dialog.give, { name: user.username, book: book.vault.slug })}
 		action="?/bookRole" fields={{ vault: book.vault.id }} confirmLabel={book.direct ? t.dialog.changeConfirm : t.dialog.giveConfirm}
-		{roles} current={book.direct?.id ?? null} {disabled} note={t.dialog.effect} />
+		{roles} current={book.direct?.id ?? null} {disabled} effects={Object.values(t.dialog.effect)} />
 	<ConfirmDialog bind:open={removeOpen} title={isSelf ? fmt(t.removal.selfTitle, { book: book.vault.slug }) : fmt(t.removal.title, { name: user.username, book: book.vault.slug })}
-		action="?/bookRemove" fields={{ vault: book.vault.id }} confirmLabel={t.remove} danger>
-		{@const via = remainingVia(book, t.org)}
-		{#if via.length > 0}
-			<p class="banner warn">{fmt(t.removal.stays, { via: via.join(', ') })}</p>
-		{:else}
-			<p>{t.removal.loses}</p>
-		{/if}
-	</ConfirmDialog>
+		action="?/bookRemove" fields={{ vault: book.vault.id }} confirmLabel={t.remove} danger
+		effects={via.length > 0 ? [{ warn: fmt(t.removal.stays, { via: via.join(', ') }) }, t.removal.staysHow] : [t.removal.loses, t.removal.notes]} />
 {/if}
 
 <style>
+	.end {
+		text-align: right;
+	}
+	@media (min-width: 720px) {
+		.actions {
+			width: 1%;
+		}
+	}
+	.remove {
+		color: var(--color-text-dim);
+	}
+	.remove:is(:hover, :focus-visible),
+	:global(tr[data-cursor]) .remove {
+		color: var(--color-error);
+	}
 	.via {
 		display: block;
 	}
@@ -163,14 +174,6 @@
 		display: block;
 		font-size: 0.82rem;
 		font-weight: 400;
-		color: var(--color-text-dim);
-	}
-	.why {
-		display: inline-block;
-		max-width: 18rem;
-		white-space: normal;
-		text-align: left;
-		font-size: 0.82rem;
 		color: var(--color-text-dim);
 	}
 </style>

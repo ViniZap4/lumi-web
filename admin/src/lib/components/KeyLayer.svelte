@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import HelpSheet from './HelpSheet.svelte';
 	import HintOverlay, { type Hint } from './HintOverlay.svelte';
 	import KeyConfirm from './KeyConfirm.svelte';
@@ -81,10 +81,10 @@
 		const row = cursorRow();
 		if (row) at = rows.indexOf(row);
 		hasRows = rows.length > 0;
-		letters = actionLetters(document, row).map((key) => ({
-			key,
-			label: textOf(findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el)
-		}));
+		letters = actionLetters(document, row).map((key) => {
+			const el = findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el;
+			return { key, label: el?.dataset.legend ?? textOf(el) };
+		});
 	}
 	/** A list opens with the cursor on its first row; a detail page opens on the page itself, whose keys come first. */
 	function start() {
@@ -99,7 +99,8 @@
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(refresh);
 		});
-		if (main) obs.observe(main, { childList: true, subtree: true });
+		// `open`: a folded list of rows opened or closed.
+		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open'] });
 		return () => {
 			obs.disconnect();
 			cancelAnimationFrame(frame);
@@ -265,7 +266,8 @@
 		(rail.find((a) => a.hasAttribute('aria-current')) ?? rail[0])?.focus();
 	}
 	function tab(dir: 1 | -1) {
-		const to = nextTab(page.url.pathname, dir, page.data.features);
+		// A second press counts from where the first one is heading.
+		const to = nextTab(navigating.to?.url.pathname ?? page.url.pathname, dir, page.data.features);
 		if (to) void goto(to.href);
 		else say(k.notice.oneTab);
 	}

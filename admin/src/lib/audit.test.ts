@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell, csvRow, filterQuery, filtersOf } from './audit.ts';
+import { accessChanges, csvCell, csvRow, filterQuery, filtersOf } from './audit.ts';
 import { passwordProblem } from './rules.ts';
 import { generatePassword } from './server/password.ts';
 import { backTo, themeOf } from './theme.ts';
@@ -87,5 +87,13 @@ describe('theme', () => {
 		for (const bad of ['//evil.example', 'https://evil.example', '/\\evil', '', null, '/a b']) {
 			expect(backTo(bad), String(bad)).toBe('/');
 		}
+	});
+});
+
+describe('accessChanges', () => {
+	it('keeps who gets in and what they may do, not sign-ins or note work', () => {
+		const e = (action: string) => ({ id: 1, createdAt: '', action, userId: null, vaultId: null, ip: null, userAgent: null, payload: {} });
+		const all = ['auth.login', 'member.add', 'note.create', 'grant.delete', 'admin.user.disable', 'admin.audit.export', 'vault.create', 'vault.kind_change', 'policy.set', 'org.member_role', 'admin.user.password'];
+		expect(accessChanges(all.map(e)).map((x) => x.action)).toEqual(['member.add', 'grant.delete', 'admin.user.disable', 'vault.kind_change', 'policy.set', 'org.member_role']);
 	});
 });

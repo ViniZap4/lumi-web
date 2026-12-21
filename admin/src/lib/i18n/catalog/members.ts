@@ -1,22 +1,35 @@
 // pt-BR source catalog: people and roles in books (SPEC-ADMIN §2.11).
 
 export const messages = {
-	title: 'Pessoas e grupos',
+	title: 'Quem tem acesso',
 	matrix: 'Ver na matriz de acesso',
 	who: 'Quem',
 	role: 'Papel',
-	reach: 'Alcance',
-	joined: 'Entrou',
+	kind: 'Tipo',
 	actions: 'Ações',
 	book: 'Livro',
 	empty: 'Ninguém alcança este livro',
-	addPerson: 'Adicionar pessoa',
-	addGroup: 'Adicionar grupo',
-	addBook: 'Adicionar a um livro',
-	change: 'Mudar',
+	giveAccess: 'Dar acesso',
+	changeRole: 'Mudar papel',
 	give: 'Dar papel',
 	remove: 'Remover',
-	noDirect: 'sem papel direto',
+	effective: 'vale: {level}',
+	what: {
+		person: 'pessoa',
+		since: 'desde {date}',
+		group: {
+			one: 'grupo, {n} pessoa',
+			other: 'grupo, {n} pessoas'
+		},
+		groupOnly: 'grupo',
+		direct: 'só membros diretos',
+		noGuests: 'menos convidados'
+	},
+	everyone: 'Toda a organização',
+	indirect: {
+		one: '{n} pessoa chega só por grupo ou organização',
+		other: '{n} pessoas chegam só por grupo ou organização'
+	},
 	levels: {
 		admin: 'Administra',
 		edit: 'Edita',
@@ -24,14 +37,10 @@ export const messages = {
 		read: 'Lê',
 		none: 'Sem acesso'
 	},
-	inherits: 'Subgrupos herdam',
-	noInherits: 'Só membros diretos do grupo',
 	also: 'também por {via}',
 	by: 'por {via}',
-	roleVia: '{via} ({role})',
 	inherited: 'herdado de {name}',
 	ceilings: 'limitado: {list}',
-	moreReach: 'Mais {n} alcançam este livro por grupos ou pela organização.',
 	seeAll: 'Ver todos na matriz',
 	pills: {
 		owner: 'dono',
@@ -79,23 +88,34 @@ export const messages = {
 		narrower: 'A conta está desativada: só aparecem papéis que reduzem o acesso.'
 	},
 	dialog: {
-		addPerson: 'Adicionar uma pessoa a {book}',
-		addBook: 'Adicionar {name} a um livro',
+		access: 'Dar acesso a {book}',
+		subject: 'Para quem',
+		person: 'Uma pessoa',
+		addBook: 'Dar a {name} acesso a um livro',
 		give: 'Dar um papel a {name} em {book}',
 		change: 'Mudar o papel de {name} em {book}',
-		grant: 'Dar acesso a um grupo em {book}',
-		addConfirm: 'Adicionar',
+		addConfirm: 'Dar acesso',
 		giveConfirm: 'Dar papel',
 		changeConfirm: 'Mudar papel',
-		effect: 'Vale em até 5 s. A pessoa e os admins do livro são avisados. Dar mais acesso pede sua senha.',
-		groupEffect: 'Vale em até 5 s para todos que o grupo ou a organização alcança.'
+		effect: {
+			when: 'Vale em até 5 s.',
+			told: 'A pessoa e os admins do livro são avisados.',
+			password: 'Dar mais acesso pede sua senha.'
+		},
+		groupEffect: {
+			when: 'Vale em até 5 s para todos que o grupo ou a organização alcança.',
+			password: 'Papéis que gerenciam o livro pedem sua senha.'
+		}
 	},
 	removal: {
 		title: 'Remover {name} de {book}?',
 		selfTitle: 'Sair de {book}?',
-		loses: 'Perde o acesso a este livro em até 5 s. As notas que escreveu ficam no livro.',
-		stays: 'Continua com acesso a este livro por {via}. Para tirar tudo, mude também o grupo ou a concessão da organização.',
-		unknown: 'O papel direto sai em até 5 s. Se um grupo ou a organização também der acesso, a pessoa continua entrando.',
+		loses: 'Perde o acesso a este livro em até 5 s.',
+		notes: 'As notas que escreveu ficam no livro.',
+		stays: 'Continua com acesso a este livro por {via}.',
+		staysHow: 'Para tirar tudo, mude também o grupo ou a concessão da organização.',
+		unknown: 'O papel direto sai em até 5 s.',
+		unknownHow: 'Se um grupo ou a organização também der acesso, a pessoa continua entrando.',
 		done: '{name} saiu de {book}.',
 		doneStays: '{name} não tem mais papel direto em {book}, mas continua com acesso por {via}.'
 	},
@@ -117,9 +137,9 @@ export const messages = {
 		clear: 'Limpar filtro',
 		error: 'Não deu para ler os livros desta pessoa agora.',
 		direct: 'Papel direto',
-		via: 'Por grupos e organização',
-		level: 'Resultado',
+		via: 'Também por',
+		level: 'Vale',
 		pager: 'Páginas de livros desta pessoa'
 	},
-	org: 'organização'
+	org: 'toda a organização'
 };

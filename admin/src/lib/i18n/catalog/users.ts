@@ -6,7 +6,7 @@ export const messages = {
 	newUser: 'Nova pessoa',
 	deleted: 'Conta “{name}” apagada.',
 	searchLabel: 'Buscar pessoas',
-	searchPlaceholder: 'Buscar por nome de usuário ou de exibição',
+	searchPlaceholder: 'Buscar por nome',
 	filterBy: 'Filtrar por estado',
 	filters: {
 		all: 'Todas',
@@ -59,11 +59,18 @@ export const messages = {
 		},
 		groups: {
 			title: 'Grupos',
-			access: 'Ver o acesso desta conta',
 			empty: 'Em nenhum grupo.'
 		},
 		pageTitle: '{name} · Pessoas',
-		createdOn: 'conta criada em {date}',
+		about: {
+			seen: 'Último acesso {when}.',
+			never: 'Nunca entrou.',
+			sessions: { one: '{n} sessão.', other: '{n} sessões.' },
+			open: { one: '{n} aberta', other: '{n} abertas' },
+			failures: { one: '{n} falha de login seguida.', other: '{n} falhas de login seguidas.' },
+			since: 'Conta de {date}.',
+			admin: 'Administra o servidor.'
+		},
 		notFound: 'Pessoa não encontrada: talvez já tenha sido apagada.',
 		resetPassword: 'Redefinir senha',
 		unlock: 'Desbloquear',
@@ -95,17 +102,6 @@ export const messages = {
 		wrongPasswords: {
 			one: '{n} senha errada',
 			other: '{n} senhas erradas'
-		},
-		facts: {
-			lastSeen: 'Último acesso',
-			lastLogin: 'Última entrada',
-			sessions: 'Sessões ativas',
-			vaults: 'Livros',
-			ownerOf: 'dono de {n}',
-			failures: 'Falhas seguidas',
-			serverAdmin: 'Admin do servidor',
-			yes: 'sim',
-			no: 'não'
 		},
 		sessions: {
 			title: 'Sessões',

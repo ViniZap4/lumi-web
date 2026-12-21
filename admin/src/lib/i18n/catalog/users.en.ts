@@ -7,7 +7,7 @@ export default {
 	newUser: 'New person',
 	deleted: 'Account "{name}" deleted.',
 	searchLabel: 'Search people',
-	searchPlaceholder: 'Search by username or display name',
+	searchPlaceholder: 'Search by name',
 	filterBy: 'Filter by state',
 	filters: {
 		all: 'All',
@@ -60,11 +60,18 @@ export default {
 		},
 		groups: {
 			title: 'Groups',
-			access: 'See this account\'s access',
 			empty: 'In no groups.'
 		},
 		pageTitle: '{name} · People',
-		createdOn: 'account created on {date}',
+		about: {
+			seen: 'Last seen {when}.',
+			never: 'Never signed in.',
+			sessions: { one: '{n} session.', other: '{n} sessions.' },
+			open: { one: '{n} open', other: '{n} open' },
+			failures: { one: '{n} failed sign-in in a row.', other: '{n} failed sign-ins in a row.' },
+			since: 'Account from {date}.',
+			admin: 'Server administrator.'
+		},
 		notFound: 'Person not found: it may already have been deleted.',
 		resetPassword: 'Reset password',
 		unlock: 'Unlock',
@@ -96,17 +103,6 @@ export default {
 		wrongPasswords: {
 			one: '{n} wrong password',
 			other: '{n} wrong passwords'
-		},
-		facts: {
-			lastSeen: 'Last seen',
-			lastLogin: 'Last sign-in',
-			sessions: 'Active sessions',
-			vaults: 'Books',
-			ownerOf: 'owner of {n}',
-			failures: 'Failures in a row',
-			serverAdmin: 'Server admin',
-			yes: 'yes',
-			no: 'no'
 		},
 		sessions: {
 			title: 'Sessions',

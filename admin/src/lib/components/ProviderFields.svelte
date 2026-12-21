@@ -1,25 +1,38 @@
 <script lang="ts">
 	// The fields of one provider, new or saved (SPEC-ENTERPRISE §9.1). Each preset asks only for what it needs. The
-	// client secret is write-only: never prefilled, never bound to state, and a blank one means "keep the saved one".
-	import { onMount } from 'svelte';
+	// client secret is write-only: never prefilled, never bound to state; a saved one is only asked again after "Trocar segredo".
+	import { onMount, tick } from 'svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { type Preset, type ProviderDetail, extraScopes } from '#lib/providers.ts';
+	import { type Preset, type ProviderDetail, extraScopes, hiddenRestrictions, publicMail } from '#lib/providers.ts';
 
-	type Props = { preset: Preset; provider: ProviderDetail | null; slug?: string; hasOrg: boolean; invalidField: string | null };
-	let { preset, provider: p, slug = '', hasOrg, invalidField }: Props = $props();
+	type Props = { preset: Preset; provider: ProviderDetail | null; slug?: string; hasOrg: boolean; invalidField: string | null; changingSecret?: boolean };
+	let { preset, provider: p, slug = '', hasOrg, invalidField, changingSecret = $bindable(false) }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.providers.form);
+	const f = $derived(i.f);
 	const uid = $props.id();
 	// The form owns what is typed from here on; a save refreshes the page data with the same values.
 	// svelte-ignore state_referenced_locally
 	let name = $state(p ? p.name : preset === 'oidc' ? '' : i.t.providers.presets[preset].name);
 	// svelte-ignore state_referenced_locally
 	let jit = $state(p?.jit ?? false);
+	// svelte-ignore state_referenced_locally
+	let domains = $state((p?.domains ?? []).join(', '));
+	const open = $derived(publicMail(domains));
+	const hidden = $derived(p ? hiddenRestrictions(p) : []);
+	const askSecret = $derived(!p?.secretSet || p.secretUnreadable || changingSecret);
+	let secretBox: HTMLDivElement | undefined = $state();
 	const byIssuer = $derived(preset === 'keycloak' || preset === 'authentik' || preset === 'oidc');
 	let first: HTMLInputElement | undefined = $state();
-	const secretHint = $derived(p ? (p.secretSet ? t.secretSavedHint : t.secretMissingHint) : preset === 'microsoft' ? t.secretMicrosoftHint : t.secretNewHint);
+	const secretHint = $derived(p ? (p.secretSet ? t.secretChangeHint : t.secretMissingHint) : preset === 'microsoft' ? t.secretMicrosoftHint : t.secretNewHint);
+
+	async function changeSecret(on: boolean) {
+		changingSecret = on;
+		await tick();
+		secretBox?.querySelector<HTMLElement>(on ? 'input' : 'button')?.focus();
+	}
 
 	onMount(() => {
 		if (!p) first?.focus();
@@ -33,6 +46,16 @@
 			inputmode={o.type === 'url' ? 'url' : undefined} autocomplete="off" autocapitalize="off" spellcheck="false"
 			aria-describedby="{uid}-{id}-hint" aria-invalid={invalidField === id ? 'true' : undefined} />
 		<span class="hint" id="{uid}-{id}-hint">{hint}</span>
+	</div>
+{/snippet}
+
+{#snippet mail(hint: string)}
+	<div class="field">
+		<label for="{uid}-domains">{t.domains}</label>
+		<input id="{uid}-domains" name="domains" type="text" bind:value={domains} maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"
+			aria-describedby="{uid}-domains-hint {uid}-domains-open" aria-invalid={invalidField === 'domains' ? 'true' : undefined} />
+		<span class="hint" id="{uid}-domains-hint">{hint}</span>
+		<span class="open" id="{uid}-domains-open" role="status">{#if open.length > 0}{f.plural(t.publicMail, open.length, { list: open.join(', ') })}{/if}</span>
 	</div>
 {/snippet}
 
@@ -64,11 +87,19 @@
 	<input id="{uid}-client" name="client_id" type="text" class="mono" value={p?.clientId ?? ''} required maxlength="512" autocomplete="off"
 		autocapitalize="off" spellcheck="false" aria-invalid={invalidField === 'client_id' ? 'true' : undefined} />
 </div>
-<div class="field">
-	<label for="{uid}-secret">{t.secret}</label>
-	<input id="{uid}-secret" name="client_secret" type="password" required={!p} maxlength="4096" autocomplete="off"
-		aria-describedby="{uid}-secret-hint" aria-invalid={invalidField === 'client_secret' ? 'true' : undefined} />
-	<span class="hint" id="{uid}-secret-hint">{secretHint}</span>
+<div class="field" bind:this={secretBox}>
+	{#if askSecret}
+		<label for="{uid}-secret">{t.secret}</label>
+		<!-- Not a login: browsers and password managers must neither fill it nor offer to save it. -->
+		<input id="{uid}-secret" name="client_secret" type="password" required={!p || changingSecret} maxlength="4096" autocomplete="new-password"
+			data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
+			aria-describedby="{uid}-secret-hint" aria-invalid={invalidField === 'client_secret' ? 'true' : undefined} />
+		<span class="hint" id="{uid}-secret-hint">{secretHint}</span>
+		{#if changingSecret}<button class="btn small swap" type="button" onclick={() => changeSecret(false)}>{t.secretKeep}</button>{/if}
+	{:else}
+		<span class="label">{t.secret}</span>
+		<span class="row"><span class="muted">{t.secretSaved}</span> <button class="btn small swap" type="button" onclick={() => changeSecret(true)}>{t.secretChange}</button></span>
+	{/if}
 </div>
 
 {#if preset === 'google'}
@@ -76,7 +107,16 @@
 {:else if preset === 'github'}
 	{@render text('orgs', t.orgs, (p?.orgs ?? []).join(', '), t.orgsHint)}
 {:else if byIssuer}
-	{@render text('domains', t.domains, (p?.domains ?? []).join(', '), t.domainsHint)}
+	{@render mail(t.domainsHint)}
+{/if}
+{#if hidden.length > 0}
+	<div class="banner warn kept">
+		<div>
+			<p>{t.hidden}</p>
+			<ul>{#each hidden as h (h.key)}<li>{t.restrictions[h.key]}: <span class="mono">{h.value}</span></li>{/each}</ul>
+			<label class="check"><input type="checkbox" name="drop_restrictions" /> {t.dropHidden}</label>
+		</div>
+	</div>
 {/if}
 
 <label class="check field">
@@ -105,13 +145,25 @@
 	{/if}
 	{@render check('email_linking', t.emailLinking, p?.emailLinking ?? false, t.emailLinkingHint)}
 	{#if !byIssuer}
-		{@render text('domains', t.domains, (p?.domains ?? []).join(', '), preset === 'microsoft' ? t.linkDomainsMicrosoft : t.linkDomainsHint)}
+		{@render mail(preset === 'microsoft' ? t.linkDomainsMicrosoft : t.linkDomainsHint)}
 	{/if}
 	{#if preset !== 'github'}{@render check('trust_idp_mfa', t.trustMfa, p?.trustIdpMfa ?? false, t.trustMfaHint)}{/if}
 	{@render check('allow_admin_login', t.adminLogin, p?.allowAdminLogin ?? false, t.adminLoginHint)}
 </details>
 
 <style>
+	.swap {
+		align-self: flex-start;
+	}
+	.open {
+		font-size: 0.8rem;
+		color: var(--color-warning);
+	}
+	.kept ul {
+		margin: 0.3rem 0;
+		padding-left: 1.1rem;
+		overflow-wrap: anywhere;
+	}
 	.check {
 		flex-direction: row;
 		cursor: pointer;

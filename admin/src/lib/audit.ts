@@ -18,6 +18,13 @@ export function actionTone(action: string): ActionTone {
 	return 'neutral';
 }
 
+const ACCESS = /^(member|grant|role|group|org|idp|policy|folder\.rule|invite)\.|^admin\.(user\.(create|disable|enable|delete|server_admin)|token\.|vault\.delete|invite\.revoke)|^vault\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$/;
+
+/** The rows that change who gets in or what they may do, for the overview; sign-ins and note work stay in the audit log. */
+export function accessChanges(entries: readonly AuditEntry[]): AuditEntry[] {
+	return entries.filter((e) => ACCESS.test(e.action));
+}
+
 /** The action filter of the audit page: groups (prefix.*) and the exact actions an operator looks for most. */
 export function actionFilters(t: Bundle = pt): readonly { value: string; label: string }[] {
 	const l = t.auditLabels.filters;

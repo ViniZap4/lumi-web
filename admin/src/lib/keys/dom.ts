@@ -28,13 +28,16 @@ export function parentPath(pathname: string): string | null {
 
 /** Table rows of the page content that are on screen (not filtered out). */
 export function rowsOf(root: ParentNode = document): HTMLElement[] {
-	return Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`)).filter((r) => !r.hidden);
+	return Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`)).filter((r) => !r.hidden && !folded(r));
 }
+/** A row inside a closed <details> is not on screen: no cursor, no key reaches it. */
+const folded = (r: HTMLElement) => r.closest('details:not([open])') !== null;
 
 export const CURSOR_ATTR = 'data-cursor';
 
 export function cursorRow(root: ParentNode = document): HTMLElement | null {
-	return root.querySelector<HTMLElement>(`${MAIN} tr[${CURSOR_ATTR}]`);
+	const row = root.querySelector<HTMLElement>(`${MAIN} tr[${CURSOR_ATTR}]`);
+	return row && !folded(row) ? row : null;
 }
 
 /** Move the cursor to a row (or clear it with null): one row at a time carries `data-cursor` and `aria-selected`. */

@@ -103,7 +103,7 @@
 											<span class="sub">{fmt(t.previousKey, { when: f.formatDate(tr.previousUntil), fp: tr.previousFingerprint })}</span>
 										{/if}
 										{#if tr.linksKeyMismatch > 0}
-											<span class="sub warn">{fmt(t.keyMismatch, { n: f.formatInt(tr.linksKeyMismatch) })}</span>
+											<span class="sub warn">{f.plural(t.keyMismatch, tr.linksKeyMismatch)}</span>
 										{/if}
 									</span>
 									{#if tr.pendingFingerprint && live}

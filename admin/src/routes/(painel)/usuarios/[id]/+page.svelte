@@ -5,6 +5,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
+	import MoreMenu, { type MoreItem } from '#lib/components/MoreMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
@@ -14,6 +15,7 @@
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import { mayGive } from '#lib/members.ts';
 	import { passwordReady } from '#lib/rules.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
@@ -64,6 +66,28 @@
 		}
 	});
 
+	let giveOpen = $state(false);
+	/** One's own role is never one's own to give; a disabled account takes no more access. */
+	const canGive = $derived(data.books !== null && data.books !== 'failed' && mayGive(data.self, user));
+	const about = $derived(
+		[
+			user.lastSeenAt ? fmt(t.about.seen, { when: f.formatRelative(user.lastSeenAt) }) : t.about.never,
+			f.plural(t.about.sessions, user.sessions),
+			fmt(t.about.since, { date: f.formatDate(user.createdAt) }),
+			...(user.failedLogins > 0 ? [f.plural(t.about.failures, user.failedLogins)] : []),
+			...(user.serverAdmin ? [t.about.admin] : [])
+		].join(' ')
+	);
+	const more = $derived.by((): MoreItem[] => [
+		{ label: t.resetPassword, key: 'r', run: () => (passwordOpen = true) },
+		...(user.failedLogins > 0 && !lockedNow && user.state !== 'disabled' ? [{ label: t.unlock, key: 'u', action: '?/unlock' }] : []),
+		...(user.sessions > 0 ? [{ label: t.endSessions, hint: f.plural(t.about.open, user.sessions), run: () => (logoutOpen = true) }] : []),
+		{ label: t.mfa.open, run: () => (mfaOpen = true) },
+		{ label: user.serverAdmin ? t.removeAdmin : t.makeAdmin, run: () => (adminOpen = true) },
+		...(user.state === 'disabled' ? [] : [{ label: t.disable, key: 'd', danger: true, run: () => (disableOpen = true) }]),
+		{ label: t.delete.confirm, danger: true, run: () => (deleteOpen = true) }
+	]);
+
 	function track(name: string) {
 		return withToast({ pending: (on) => (busy = on ? name : null) });
 	}
@@ -75,69 +99,50 @@
 
 <PageHeader title={user.displayName || user.username} id={user.displayName ? `@${user.username}` : undefined}
 	back={{ href: '/usuarios', label: i.t.users.title }}
-	subtitle={fmt(t.createdOn, { date: f.formatDate(user.createdAt) })}>
+	subtitle={about}>
 	{#snippet actions()}
-		<button class="btn" type="button" data-key="r" data-opens-confirm onclick={() => (passwordOpen = true)}>{t.resetPassword}</button>
-		{#if user.state === 'locked' || user.failedLogins > 0}
-			<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
-				<button class="btn" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}>{t.unlock}</button>
-			</form>
+		{#if canGive}
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{i.t.members.giveAccess} <kbd aria-hidden="true">a</kbd></button>
 		{/if}
-		<button class="btn" type="button" onclick={() => (adminOpen = true)} aria-pressed={user.serverAdmin}>
-			{user.serverAdmin ? t.removeAdmin : t.makeAdmin}
-		</button>
-		{#if user.sessions > 0}
-			<button class="btn" type="button" onclick={() => (logoutOpen = true)}>{t.endSessions}</button>
-		{/if}
-		<button class="btn" type="button" onclick={() => (mfaOpen = true)}>{t.mfa.open}</button>
-		{#if user.state === 'disabled'}
-			<form method="POST" action="?/enable" use:enhance={track('enable')}>
-				<button class="btn" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}>{t.enable}</button>
-			</form>
-		{:else}
-			<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (disableOpen = true)}>{t.disable}</button>
-		{/if}
-		<button class="btn danger solid" type="button" onclick={() => (deleteOpen = true)}>{t.delete.confirm}</button>
+		<MoreMenu label={user.displayName || user.username} items={more} />
 	{/snippet}
 </PageHeader>
 
 {#if user.state === 'disabled'}
-	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p></div>
+	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p>
+		<form method="POST" action="?/enable" use:enhance={track('enable')}>
+			<button class="btn small" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}>{t.enable} <kbd aria-hidden="true">e</kbd></button>
+		</form>
+	</div>
 {:else if lockedNow}
-	<div class="banner warn"><Icon name="lock" /><p>{fmt(t.lockedBanner, { until: f.formatDateTime(user.lockedUntil), failures: f.plural(t.wrongPasswords, user.failedLogins) })}</p></div>
-{/if}
-
-<div class="facts-grid">
-	<div class="fact"><span class="k">{t.facts.lastSeen}</span><span class="v" title={f.formatDateTime(user.lastSeenAt)}>{f.formatRelative(user.lastSeenAt)}</span></div>
-	<div class="fact"><span class="k">{t.facts.lastLogin}</span><span class="v" title={f.formatDateTime(user.lastLoginAt)}>{f.formatRelative(user.lastLoginAt)}</span></div>
-	<div class="fact"><span class="k">{t.facts.sessions}</span><span class="v">{f.formatInt(user.sessions)}</span></div>
-	<div class="fact"><span class="k">{t.facts.vaults}</span><span class="v">{f.formatInt(user.vaults)} <small>{fmt(t.facts.ownerOf, { n: f.formatInt(user.ownedVaults) })}</small></span></div>
-	<div class="fact" class:warn={user.failedLogins > 0}><span class="k">{t.facts.failures}</span><span class="v">{f.formatInt(user.failedLogins)}</span></div>
-	<div class="fact"><span class="k">{t.facts.serverAdmin}</span><span class="v">{user.serverAdmin ? t.facts.yes : t.facts.no}</span></div>
-</div>
-
-{#if data.groups}
-	<section class="block">
-		<div class="card-head">
-			<h2>{t.groups.title}</h2>
-			<a href="/acesso?usuario={user.id}">{t.groups.access}</a>
-		</div>
-		{#if data.groups.length === 0}
-			<p class="muted">{t.groups.empty}</p>
-		{:else}
-			<ul class="chips">
-				{#each data.groups as g (g.id)}
-					<li><a href="/grupos/{g.id}">{g.name}</a> <span class="muted">{i.t.groups.roles[g.myRole]}</span></li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
+	<div class="banner warn"><Icon name="lock" /><p>{fmt(t.lockedBanner, { until: f.formatDateTime(user.lockedUntil), failures: f.plural(t.wrongPasswords, user.failedLogins) })}</p>
+		<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
+			<button class="btn small" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}>{t.unlock} <kbd aria-hidden="true">u</kbd></button>
+		</form>
+	</div>
 {/if}
 
 {#if data.books === 'failed'}
 	<p class="banner warn" role="alert">{i.t.members.person.error}</p>
 {:else if data.books}
-	<UserBooks {user} books={data.books} q={data.q} self={data.self} />
+	<UserBooks {user} books={data.books} q={data.q} self={data.self} bind:addOpen={giveOpen} />
+{/if}
+
+{#if data.groups}
+	<section class="block">
+		<h2>{t.groups.title}</h2>
+		{#if data.groups.length === 0}
+			<p class="muted">{t.groups.empty}</p>
+		{:else}
+			<table class="table">
+				<tbody>
+					{#each data.groups as g (g.id)}
+						<tr data-copy={g.id}><td class="primary"><a class="row-link" href="/grupos/{g.id}">{g.name}</a></td><td class="muted end">{i.t.groups.roles[g.myRole]}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
 {/if}
 
 <div class="grid-2">
@@ -292,19 +297,11 @@
 </ConfirmDialog>
 
 <style>
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	.end {
+		text-align: right;
 	}
-	.chips li {
-		padding: 0.2rem 0.6rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-		background: var(--color-surface);
+	.banner form {
+		margin-left: auto;
 	}
 	.vaults {
 		margin: 0.5rem 0;

@@ -6,8 +6,14 @@ export default {
 		typeToConfirm: 'To confirm, type',
 		stepUpCode: 'Second-factor code',
 		stepUpLabel: 'Your password',
-		stepUpHint: 'Privilege actions ask for your password again. It goes only to the lumi server, once.',
+		stepUpHint: 'Privilege actions ask for your password again. It goes only to the lumi server and holds for 5 minutes.',
 		reauth: 'Sign out and sign in again'
+	},
+	more: {
+		open: 'More',
+		move: 'move',
+		pick: 'choose',
+		back: 'back'
 	},
 	password: {
 		legend: 'Password',
@@ -27,7 +33,7 @@ export default {
 		next: 'Next page →'
 	},
 	feed: {
-		user: 'user {id}',
+		user: 'person {id}',
 		vault: 'book {id}'
 	},
 	shell: {

@@ -3,17 +3,14 @@ import type { messages } from './policies.ts';
 
 export default {
 	title: 'Policies',
-	subtitle: 'How people sign in: account creation, password and SSO session length. Nobody gets locked out: the server\'s terminal can always restore access.',
+	subtitle: 'How people sign in and how long they stay. The server\'s terminal can always restore access.',
 	unavailable: {
 		title: 'This server has no editable policies yet',
 		desc: 'A newer server version lets you change account creation and password sign-in here. Until then the server\'s own configuration applies.'
 	},
-	orgHint: 'The role of new accounts and the audit retention belong to the organization:',
-	cols: {
-		policy: 'Policy',
-		value: 'Value',
-		actions: 'Actions'
-	},
+	server: 'The whole server',
+	inOrg: 'change it in Organization',
+	value: 'Value',
 	source: {
 		panel: 'Set in the panel',
 		env: 'From the server\'s configuration'
@@ -27,7 +24,7 @@ export default {
 	},
 	values: {
 		registration: {
-			open: 'Open: anyone with the address can create an account',
+			open: 'Open',
 			'invite-only': 'By invite only'
 		},
 		password_login: {
@@ -38,10 +35,31 @@ export default {
 	},
 	help: {
 		registration: 'Applies right away, without a server restart.',
-		registrationEdit: 'People with an invite can still create an account. Applies right away.',
-		registrationOpen: 'Anyone who can reach this server\'s address will be able to create an account, with no invite or approval. If it is on the internet, that includes strangers and bots. Asks for your password.',
-		passwordLogin: 'Leaving "on" works only from an admin session opened through SSO.',
-		passwordLoginEdit: 'Turning passwords off needs you to have signed in through SSO and another administrator with SSO too. Asks for your password.'
+		registrationIsOpen: 'Anyone with the address can create an account.',
+		passwordLogin: 'To turn it off, sign in through SSO and have another administrator with SSO.',
+		ssoTtl: 'Set in the server\'s configuration.',
+		defaultRole: 'Does not change people who are already in.',
+		retention: 'Older rows go at the next cleanup.'
+	},
+	effects: {
+		opening: {
+			exposed: 'Anyone who can reach this server\'s address will be able to create an account, with no invite or approval.',
+			internet: 'If it is on the internet, that includes strangers and bots.',
+			password: 'Asks for your password.'
+		},
+		closing: {
+			invites: 'People with an invite can still create an account.',
+			now: 'Applies right away.'
+		},
+		passwordOff: {
+			who: 'People without SSO can no longer sign in.',
+			sso: 'You must have signed in through SSO, and another administrator must have SSO too.',
+			password: 'Asks for your password.'
+		},
+		passwordOn: {
+			who: 'Everyone can sign in with a password again.',
+			password: 'May ask for your password.'
+		}
 	},
 	change: 'Change',
 	editTitle: 'Change {policy}',

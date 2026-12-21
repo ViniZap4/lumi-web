@@ -2,10 +2,9 @@
 
 export const messages = {
 	title: 'Visão geral',
-	subtitle: 'O estado deste lumi-server agora: contas, livros, conexões e o que pede atenção.',
-	live: 'Ao vivo',
-	noAnswer: 'Sem resposta',
-	refresh: 'Atualizar',
+	noAnswer: 'Sem resposta desde {time}: estes números podem estar velhos.',
+	summary: '{people}, {books} e {notes}.',
+	server: 'Servidor no ar há {uptime}, banco em {ms}.',
 	alerts: {
 		dirty: 'O esquema do banco está sujo (versão {version}): uma migração falhou no meio. Corrija antes de qualquer outra ação.',
 		pending: {
@@ -18,89 +17,26 @@ export const messages = {
 			one: '{n} conta bloqueada por senhas erradas.',
 			other: '{n} contas bloqueadas por senhas erradas.'
 		},
-		viewAccounts: 'Ver contas',
+		lockedOne: {
+			one: 'A conta de {name} está bloqueada depois de {n} senha errada',
+			other: 'A conta de {name} está bloqueada depois de {n} senhas erradas'
+		},
+		lockedMore: { one: 'Mais {n} conta bloqueada', other: 'Mais {n} contas bloqueadas' },
+		viewPerson: 'ver a pessoa',
+		viewAccounts: 'ver contas',
 		failures: '{n} falhas de login nas últimas 24 h: pode ser alguém tentando adivinhar senhas.',
-		viewFailures: 'Ver falhas',
+		viewFailures: 'ver falhas',
 		slowDb: 'O banco está lento: {ms} para uma consulta trivial.'
 	},
-	hero: {
-		uptime: 'No ar há {uptime} · desde {since}',
-		people: {
-			one: '{n} pessoa',
-			other: '{n} pessoas'
-		},
-		books: {
-			one: '{n} livro',
-			other: '{n} livros'
-		},
-		notes: {
-			one: '{n} nota',
-			other: '{n} notas'
-		},
-		summary: '{people}, {books} e {notes}.',
-		crdt: '{bytes} de estado CRDT guardado no banco; {live} agora.',
-		liveConnections: {
-			one: '{n} conexão ao vivo',
-			other: '{n} conexões ao vivo'
-		},
-		health: 'Saúde',
-		db: 'banco {ms}',
-		schema: 'esquema v{version}',
-		dirty: ' (sujo)'
-	},
-	stats: {
-		users: 'Pessoas',
-		disabled: {
-			one: '{n} desativado',
-			other: '{n} desativados'
-		},
-		lockedCount: {
-			one: '{n} bloqueado',
-			other: '{n} bloqueados'
-		},
-		allActive: 'todos ativos',
-		sessions: 'Sessões ativas',
-		logins24h: '{n} entradas em 24 h',
-		failures: 'Falhas de login',
-		last24h: 'últimas 24 h',
-		vaults: 'Livros',
-		notesHint: '{n} notas',
-		crdt: 'Armazenamento CRDT',
-		crdtHint: 'snapshots e atualizações Yjs',
-		live: 'Conexões ao vivo',
-		liveHint: '{ws} editores · {feeds} feeds',
-		invites: 'Convites válidos',
-		federations: 'Federações ativas'
-	},
-	top: {
-		title: 'Maiores livros',
-		all: 'Todos os livros',
-		unavailable: 'Lista indisponível agora.',
-		emptyTitle: 'Nenhum livro ainda',
-		emptyDesc: 'Os livros aparecem aqui quando alguém criar o primeiro.',
-		partial: 'Entre os 200 primeiros livros por identificador.',
-		bytesNotes: '{bytes} · {notes}',
-		notes: {
-			one: '{n} nota',
-			other: '{n} notas'
-		}
-	},
-	recent: {
-		title: 'Atividade recente',
-		all: 'Auditoria completa',
-		unavailable: 'Auditoria indisponível agora.'
-	},
-	lockedCard: {
-		title: 'Contas bloqueadas',
-		all: 'Ver todas',
-		failures: {
-			one: '{n} falha',
-			other: '{n} falhas'
-		},
-		until: '{failures} · até {when}'
-	},
-	failuresCard: {
-		title: 'Últimas falhas de login',
-		all: 'Ver todas'
+	people: { one: '{n} pessoa ativa', other: '{n} pessoas ativas' },
+	books: { one: '{n} livro', other: '{n} livros' },
+	notes: { one: '{n} nota', other: '{n} notas' },
+	attention: 'Pede atenção',
+	nothing: 'Nada pendente.',
+	changes: {
+		title: 'Mudanças de acesso',
+		all: 'Auditoria',
+		unavailable: 'Auditoria indisponível agora.',
+		empty: 'Nenhuma mudança recente.'
 	}
 };

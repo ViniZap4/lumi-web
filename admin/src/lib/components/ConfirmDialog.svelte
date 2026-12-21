@@ -18,11 +18,15 @@
 		requireLabel?: string;
 		/** Extra gate from the caller, e.g. an acknowledgement checkbox inside `children`. */
 		ready?: boolean;
+		/** What happens on confirm, one line each: `warn` for the one that exposes or takes away. */
+		effects?: readonly (string | { readonly warn: string })[];
 		children?: Snippet;
 		onfailure?: (message: string, data: Record<string, unknown> | undefined) => void;
 		onsuccess?: (data: Record<string, unknown> | undefined) => void;
 		/** No success toast: the caller shows the result itself. */
 		quiet?: boolean;
+		/** The effects change with a choice in `children`: announce them. */
+		live?: boolean;
 	};
 
 	let {
@@ -35,10 +39,12 @@
 		requireText,
 		requireLabel,
 		ready = true,
+		effects = [],
 		children,
 		onfailure,
 		onsuccess,
-		quiet = false
+		quiet = false,
+		live = false
 	}: Props = $props();
 
 	const i = i18n();
@@ -134,6 +140,11 @@
 				<input type="hidden" {name} {value} />
 			{/each}
 			{@render children?.()}
+			{#if effects.length}
+				<ul class="effects" role={live ? 'status' : undefined}>
+					{#each effects as e (e)}<li class:warn={typeof e !== 'string'}>{typeof e === 'string' ? e : e.warn}</li>{/each}
+				</ul>
+			{/if}
 			{#if requireText}
 				<div class="field">
 					<label for="{uid}-confirm">
@@ -206,6 +217,18 @@
 	}
 	.body {
 		color: var(--color-text);
+	}
+	.effects {
+		margin: 0 0 0.9rem;
+		padding: 0 0 0 0.9rem;
+		border-left: 2px solid var(--color-border-strong);
+		list-style: none;
+	}
+	.effects li {
+		padding: 2px 0;
+	}
+	.effects .warn {
+		color: var(--color-warning);
 	}
 	.target {
 		color: var(--color-text);

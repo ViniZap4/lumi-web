@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The enterprise part of a book page (SPEC-ENTERPRISE §5–§7, §15.1): kind and read-only.
-	// People and groups are in BookPeople. Rendered only once the server has an organization. A personal book shows metadata only.
+	// The enterprise part of a book page (SPEC-ENTERPRISE §5–§7, §15.1): the dialogs for its kind
+	// and for read-only. People and groups are in BookPeople. Rendered only once the server has an organization. A personal book shows metadata only.
 	import type { AdminVault } from '../admin.ts';
 	import type { Group } from '../enterprise.ts';
 	import { fmt } from '../i18n/format.ts';
@@ -11,45 +11,27 @@
 	type Props = {
 		vault: AdminVault;
 		groups: Group[];
+		/** Opened from the page's "Mais" list. */
+		kindOpen?: boolean;
+		roOpen?: boolean;
 	};
-	let { vault, groups }: Props = $props();
+	let { vault, groups, kindOpen = $bindable(false), roOpen = $bindable(false) }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.vaults.detail.access);
 	const kinds = $derived(i.t.vaults.kinds);
 	const personal = $derived(vault.kind === 'personal');
 
-	let kindOpen = $state(false);
 	let nextKind = $state<'standard' | 'group' | 'org'>('standard');
-	let roOpen = $state(false);
 
-	function openKind() {
-		nextKind = vault.kind === 'group' || vault.kind === 'org' ? vault.kind : 'standard';
-		kindOpen = true;
-	}
+	$effect.pre(() => {
+		if (kindOpen) nextKind = vault.kind === 'group' || vault.kind === 'org' ? vault.kind : 'standard';
+	});
 </script>
 
-<section class="block" aria-labelledby="book-access-title">
-	<div class="card-head">
-		<h2 id="book-access-title">{t.title}</h2>
-	</div>
-	<div class="facts-grid">
-		<div class="fact"><span class="k">{t.kind}</span><span class="v">{vault.kind ? kinds[vault.kind] : '—'}</span></div>
-		{#if vault.group}
-			<div class="fact"><span class="k">{t.ownerGroup}</span><span class="v">{vault.group.name} <small class="mono">{vault.group.slug}</small></span></div>
-		{/if}
-		<div class="fact"><span class="k">{t.readOnly}</span><span class="v">{vault.readOnly ? t.yes : t.no}</span></div>
-	</div>
-
-	{#if personal}
-		<div class="banner" role="note"><Icon name="lock" /><p>{t.personal}</p></div>
-	{:else}
-		<div class="row tools">
-			<button class="btn small" type="button" disabled={vault.federation !== null} onclick={openKind}>{t.changeKind}</button>
-			<button class="btn small" type="button" onclick={() => (roOpen = true)}>{vault.readOnly ? t.readOnlyClear : t.readOnlySet}</button>
-		</div>
-	{/if}
-</section>
+{#if personal}
+	<div class="banner" role="note"><Icon name="lock" /><p>{t.personal}</p></div>
+{/if}
 
 {#if !personal}
 	<ConfirmDialog bind:open={kindOpen} title={fmt(t.kindTitle, { slug: vault.slug })} action="?/kind" confirmLabel={t.kindConfirm}
@@ -78,10 +60,3 @@
 		<p>{vault.readOnly ? t.readOnlyClearBody : t.readOnlySetBody}</p>
 	</ConfirmDialog>
 {/if}
-
-<style>
-	.tools {
-		gap: 0.5rem;
-		margin-bottom: 0.6rem;
-	}
-</style>

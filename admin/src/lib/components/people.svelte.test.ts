@@ -3,8 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { decodeMembers, decodeUser, decodeUserBooks, decodeVault } from '#lib/admin.ts';
-import { findAction, textOf } from '#lib/keys/dom.ts';
-import { roleChoices } from '#lib/members.ts';
+import { cursorRow, findAction, rowsOf, setCursor, textOf } from '#lib/keys/dom.ts';
+import { bookOffers, mayGive, roleChoices } from '#lib/members.ts';
 import { user, vault } from '../../test/fake-api.ts';
 
 vi.mock('$app/state', () => ({ page: { data: {}, url: new URL('https://x/usuarios/1') } }));
@@ -42,26 +42,30 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const labels = (el: Element) => [...el.querySelectorAll('td.actions button')].map(textOf);
+const labels = (el: Element) => [...el.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.legend ?? textOf(b));
 const openDialog = () => [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'))!;
-const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => textOf(b) === text)!;
+const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => (b.dataset.legend ?? textOf(b)) === text)!;
 const press = (root: ParentNode, text: string) => {
 	button(root, text).click();
 	flushSync();
 };
 const grantRow = () => document.querySelector('[data-testid="grant-row"]')!;
-const pageButtons = () => [...document.querySelectorAll('.tools button')].map(textOf);
+/** What the page header would offer for the last book mounted. */
+let offered: ReturnType<typeof bookOffers>;
 
-function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: string | null; disabled?: string[]; ceilings?: string[]; grants?: boolean } = {}) {
+function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: string | null; disabled?: string[]; ceilings?: string[]; grants?: boolean; give?: boolean } = {}) {
 	const { members, roles } = decodeMembers({ members: [member(OWNER, ADMIN, true), member(ME), member(BIA)], roles: o.roles ?? ROLES });
+	const v = decodeVault(vault({ id: VAULT, kind: 'group', ...o.vault }));
+	const self = o.self === undefined ? ME : o.self;
+	const matrix = [matrixRow(OWNER, ['owner']), matrixRow(ME, ['direct']), matrixRow(BIA, ['direct', 'group:eng'], o.ceilings), matrixRow(CAIO, ['group:eng', 'org'])];
+	offered = bookOffers({ vault: v, members, roles, matrix, self });
 	app = mount(BookPeople, {
 		target: document.body,
 		props: {
-			vault: decodeVault(vault({ id: VAULT, kind: 'group', ...o.vault })), members, roles,
+			vault: v, members, roles, matrix, self, giveOpen: o.give ?? false,
 			grants: o.grants === false ? null : [{ id: GROUP, subjectKind: 'group', subjectId: GROUP, roleId: EDITOR, role: 'Editor', noInherit: true, createdAt: '2026-12-01T00:00:00Z', group: { slug: 'eng', name: 'Engenharia' } }],
 			groups: [{ id: GROUP, slug: 'eng', name: 'Engenharia', parentId: null, depth: 1, description: '', members: 2, createdAt: 'x' }],
-			matrix: [matrixRow(OWNER, ['owner']), matrixRow(ME, ['direct']), matrixRow(BIA, ['direct', 'group:eng'], o.ceilings), matrixRow(CAIO, ['group:eng', 'org'])],
-			names: new Map([[CAIO, 'caio']]), disabled: new Set(o.disabled ?? []), self: o.self === undefined ? ME : o.self
+			names: new Map([[CAIO, 'caio']]), disabled: new Set(o.disabled ?? [])
 		}
 	});
 	flushSync();
@@ -71,19 +75,56 @@ function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: st
 describe('book: people and groups', () => {
 	it('lists groups, members and who only comes in through a group, each with its reach', () => {
 		const rows = book();
-		expect(grantRow().textContent).toContain('Engenharia (eng)');
+		expect(grantRow().textContent).toContain('Engenharia');
+		expect(grantRow().textContent).toContain('grupo, 2 pessoas, só membros diretos');
+		expect([...document.querySelectorAll('tbody')][0].querySelector('tr')).toBe(rows[OWNER]);
+		expect(rows[OWNER].textContent).toContain('dono');
+		expect(rows[ME].textContent).toContain('você');
 		expect(rows[BIA].textContent).toContain('também por Engenharia');
 		expect(rows[CAIO].textContent).toContain('caio');
-		expect(rows[CAIO].textContent).toContain('sem papel direto');
-		expect(rows[CAIO].textContent).toContain('por Engenharia, organização');
-		expect(pageButtons()).toEqual(['Adicionar pessoa', 'Adicionar grupo']);
+		expect(rows[CAIO].textContent).toContain('por Engenharia, toda a organização');
+		expect(offered).toEqual({ person: true, grant: true, join: false });
+	});
+
+	it('keeps who only comes in through a group folded, out of the cursor\'s way until it is opened', () => {
+		const rows = book();
+		const main = document.createElement('main');
+		main.id = 'conteudo';
+		main.append(...document.body.childNodes);
+		document.body.append(main);
+		const box = document.querySelector<HTMLDetailsElement>('details.indirect')!;
+		expect(box.querySelector('summary')!.textContent).toBe('1 pessoa chega só por grupo ou organização');
+		expect(box.contains(rows[CAIO])).toBe(true);
+		expect(rowsOf()).not.toContain(rows[CAIO]);
+		box.open = true;
+		expect(rowsOf()).toContain(rows[CAIO]);
+		setCursor(document, rows[CAIO] as HTMLElement);
+		expect(cursorRow()).toBe(rows[CAIO]);
+		box.open = false;
+		expect(cursorRow()).toBeNull();
+	});
+
+	it('gives access to a person, a group or the organization from one dialog', async () => {
+		book({ give: true });
+		await tick();
+		await tick();
+		const d = openDialog();
+		expect(d.querySelector('form')!.getAttribute('action')).toBe('?/member');
+		expect((document.activeElement as HTMLElement).getAttribute('role')).toBe('combobox');
+		d.querySelector<HTMLInputElement>('input[value=group]')!.click();
+		flushSync();
+		expect(d.querySelector('form')!.getAttribute('action')).toBe('?/grant');
+		expect(d.querySelector<HTMLSelectElement>('select[name=subject_id]')!.value).toBe(GROUP);
+		d.querySelector<HTMLInputElement>('input[value=org]')!.click();
+		flushSync();
+		expect(d.querySelector('[name=subject_id]')).toBeNull();
 	});
 
 	it('offers nothing on the owner, only leaving on oneself, both on the rest', () => {
 		const rows = book();
 		expect(labels(rows[OWNER])).toEqual([]);
 		expect(labels(rows[ME])).toEqual(['Remover']);
-		expect(labels(rows[BIA])).toEqual(['Mudar', 'Remover']);
+		expect(labels(rows[BIA])).toEqual(['Mudar papel', 'Remover']);
 		expect(labels(rows[CAIO])).toEqual(['Dar papel']);
 	});
 
@@ -95,7 +136,7 @@ describe('book: people and groups', () => {
 		document.body.append(main);
 		expect(findAction(document, rows[OWNER] as HTMLElement, 'd')).toBeNull();
 		expect(findAction(document, rows[BIA] as HTMLElement, 'd')?.el.textContent).toBe('Remover');
-		expect(findAction(document, rows[BIA] as HTMLElement, 'r')?.el.textContent).toBe('Mudar');
+		expect(findAction(document, rows[BIA] as HTMLElement, 'r')?.el.dataset.legend).toBe('Mudar papel');
 		expect(findAction(document, null, 'd')?.el.textContent).toBe('Apagar livro');
 	});
 
@@ -113,7 +154,7 @@ describe('book: people and groups', () => {
 		const rows = book({ vault: v });
 		expect(Object.values(rows).flatMap(labels)).toEqual([]);
 		expect(labels(grantRow())).toEqual([]);
-		expect(pageButtons()).toEqual([]);
+		expect(offered).toEqual({ person: false, grant: false, join: false });
 		expect(document.querySelector('[role="note"]')!.textContent).toContain(why);
 	});
 
@@ -122,14 +163,14 @@ describe('book: people and groups', () => {
 		expect(labels(rows[BIA])).toEqual(['Remover']);
 		expect(labels(rows[CAIO])).toEqual([]);
 		expect(labels(grantRow())).toEqual(['Remover']);
-		expect(pageButtons()).toEqual([]);
+		expect(offered).toEqual({ person: false, grant: false, join: false });
 	});
 
 	it('a disabled account can only be narrowed or removed', () => {
 		const rows = book({ disabled: [BIA, CAIO] });
-		expect(labels(rows[BIA])).toEqual(['Mudar', 'Remover']);
+		expect(labels(rows[BIA])).toEqual(['Mudar papel', 'Remover']);
 		expect(labels(rows[CAIO])).toEqual([]);
-		press(rows[BIA], 'Mudar');
+		press(rows[BIA], 'Mudar papel');
 		expect([...openDialog().querySelectorAll('.role .name')].map((n) => n.textContent)).toEqual(['Editor', 'Viewer']);
 	});
 
@@ -138,18 +179,18 @@ describe('book: people and groups', () => {
 		expect(document.body.textContent).toContain('Você entrou com um token');
 		clear();
 		expect(Object.values(book({ roles: OLD_ROLES })).flatMap(labels)).toEqual([]);
-		expect(pageButtons()).toEqual(['Adicionar grupo']);
+		expect(offered).toEqual({ person: false, grant: true, join: false });
 	});
 
 	it('a standard book takes people, not groups', () => {
 		const rows = book({ vault: { kind: 'standard' }, grants: false });
-		expect(labels(rows[BIA])).toEqual(['Mudar', 'Remover']);
-		expect(pageButtons()).toEqual(['Adicionar pessoa']);
+		expect(labels(rows[BIA])).toEqual(['Mudar papel', 'Remover']);
+		expect(offered).toEqual({ person: true, grant: false, join: false });
 	});
 
 	it('joining a book is offered only to who has no direct role in it', () => {
 		book({ self: CAIO });
-		expect(pageButtons()).toEqual(['Adicionar pessoa', 'Adicionar grupo', 'Entrar no livro']);
+		expect(offered).toEqual({ person: true, grant: true, join: true });
 	});
 
 	it('removal says plainly who still gets in', () => {
@@ -163,14 +204,14 @@ describe('book: people and groups', () => {
 	});
 
 	it('the role dialog starts on the current role', async () => {
-		press(book()[BIA], 'Mudar');
+		press(book()[BIA], 'Mudar papel');
 		await tick();
 		expect((document.activeElement as HTMLInputElement).value).toBe(EDITOR);
 	});
 
 	it('changing needs another role than the current one; a group keeps its inheritance', () => {
 		const rows = book();
-		press(rows[BIA], 'Mudar');
+		press(rows[BIA], 'Mudar papel');
 		const submit = () => openDialog().querySelector<HTMLButtonElement>('button[type=submit]')!;
 		expect(submit().disabled).toBe(true);
 		openDialog().querySelector<HTMLInputElement>(`input[value="${ADMIN}"]`)!.click();
@@ -179,7 +220,7 @@ describe('book: people and groups', () => {
 		expect(openDialog().textContent).toContain('Este papel gerencia pessoas');
 		expect(openDialog().querySelector<HTMLInputElement>('input[name=user]')!.value).toBe(BIA);
 		press(openDialog(), 'Cancelar');
-		press(grantRow(), 'Mudar');
+		press(grantRow(), 'Mudar papel');
 		expect(Object.fromEntries([...openDialog().querySelectorAll<HTMLInputElement>('input[type=hidden]')].map((x) => [x.name, x.value]))).toEqual({
 			subject_kind: 'group', subject_id: GROUP, no_inherit: 'on'
 		});
@@ -191,8 +232,7 @@ describe('book: people and groups', () => {
 			{ id: id(0), title: 'dora', sub: '', block: 'disabled' }, { id: CAIO, title: 'caio', sub: 'Caio', block: null }
 		];
 		vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ items: found })));
-		book();
-		press(document, 'Adicionar pessoa');
+		book({ give: true });
 		const input = openDialog().querySelector<HTMLInputElement>('[role=combobox]')!;
 		input.value = 'a';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -236,9 +276,9 @@ describe('person: books they reach', () => {
 			raw(1), raw(2, { direct: null, groups: viaGroup, org: { role: { id: EDITOR, name: 'Editor' } } }), raw(3, { owner: true }),
 			raw(4, { managed: false, managed_reason: 'mirror' }), raw(5, { ceilings: ['archived'], level: 'read' })
 		]);
-		expect(rows.map(labels)).toEqual([['Mudar', 'Remover'], ['Dar papel'], [], [], ['Remover']]);
+		expect(rows.map(labels)).toEqual([['Mudar papel', 'Remover'], ['Dar papel'], [], [], ['Remover']]);
 		expect(rows[1].textContent).toContain('herdado de Engenharia');
-		expect(rows[1].textContent).toContain('organização');
+		expect(rows[1].textContent).toContain('toda a organização');
 		expect(rows[3].textContent).toContain('Espelho de outro servidor');
 		expect(rows[4].textContent).toContain('limitado: arquivado');
 		expect(document.querySelector('.pager a')!.getAttribute('href')).toContain('apos=c2');
@@ -247,10 +287,8 @@ describe('person: books they reach', () => {
 	it('one\'s own account: only leaving; a disabled one: no adding; a token: nothing', () => {
 		const two = [raw(1), raw(2, { direct: null, groups: viaGroup })];
 		expect(render(two, { uid: ME }).map(labels)).toEqual([['Remover'], []]);
-		expect(button(document, 'Adicionar a um livro')).toBeUndefined();
 		clear();
-		expect(render(two, { state: 'disabled' }).map(labels)).toEqual([['Mudar', 'Remover'], []]);
-		expect(button(document, 'Adicionar a um livro')).toBeUndefined();
+		expect(render(two, { state: 'disabled' }).map(labels)).toEqual([['Mudar papel', 'Remover'], []]);
 		clear();
 		expect(render(two, { self: null }).map(labels)).toEqual([[], []]);
 	});
@@ -258,12 +296,12 @@ describe('person: books they reach', () => {
 	it('reads the roles of the chosen book, and says when it could not', async () => {
 		vi.stubGlobal('fetch', async (u: string) => (u.endsWith(id(1)) ? new Response(JSON.stringify({ roles: ROLES })) : new Response('', { status: 500 })));
 		const rows = render([raw(1), raw(2)]);
-		press(rows[0], 'Mudar');
+		press(rows[0], 'Mudar papel');
 		await new Promise((r) => setTimeout(r, 5));
 		flushSync();
 		expect(openDialog().querySelectorAll('.role')).toHaveLength(3);
 		press(openDialog(), 'Cancelar');
-		press(rows[1], 'Mudar');
+		press(rows[1], 'Mudar papel');
 		await new Promise((r) => setTimeout(r, 5));
 		flushSync();
 		expect(openDialog().querySelector('[role=alert]')!.textContent).toContain('Não deu para ler os papéis');
@@ -273,6 +311,13 @@ describe('person: books they reach', () => {
 		press(render([raw(1, { groups: viaGroup })])[0], 'Remover');
 		expect(openDialog().textContent).toContain('Continua com acesso a este livro por Engenharia');
 	});
+});
+
+it('giving a person one more book: never oneself, a disabled account or from a token', () => {
+	expect(mayGive(ME, { id: BIA, state: 'locked' })).toBe(true);
+	expect(mayGive(ME, { id: ME, state: 'active' })).toBe(false);
+	expect(mayGive(ME, { id: BIA, state: 'disabled' })).toBe(false);
+	expect(mayGive(null, { id: BIA, state: 'active' })).toBe(false);
 });
 
 describe('roleChoices', () => {

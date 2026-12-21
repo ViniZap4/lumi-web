@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { items } from '#lib/enterprise.ts';
 import { fmt } from '#lib/i18n/format.ts';
-import { decodeProvider, freeSlug, isPreset, parseProvider } from '#lib/providers.ts';
+import { decodeProvider, freeSlug, isPreset, inputFor, parseProvider } from '#lib/providers.ts';
 import { field, invalid, privileged, read, readOptional } from '#lib/server/api.ts';
 import { providerFailure } from '#lib/server/providers.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -26,7 +26,7 @@ export const actions: Actions = {
 		const preset = field(data, 'preset');
 		if (!isPreset(preset)) return invalid(t.errors.not_supported);
 		const parsed = parseProvider((n) => field(data, n), preset, null);
-		if (!parsed.ok) return invalid(t.fields[parsed.field], { field: parsed.field === 'link_domains' ? 'domains' : parsed.field });
+		if (!parsed.ok) return invalid(t.fields[parsed.field], { field: inputFor(parsed.field) });
 		let id = '';
 		const result = await privileged(
 			event,

@@ -2,7 +2,7 @@
 // keeps its focus and what was typed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte';
-import { decodeProvider } from '#lib/providers.ts';
+import { decodeProvider, decodeTest } from '#lib/providers.ts';
 import { pt } from '#lib/i18n/index.ts';
 
 type Submit = (input: { cancel: () => void }) => void | ((o: { result: unknown; update: (o?: unknown) => Promise<void> }) => Promise<void>);
@@ -38,15 +38,62 @@ afterEach(() => {
 const input = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
 
 describe('ProviderFields', () => {
-	it('never prefills the secret, says one is saved and does not require it on an edit', () => {
+	it('says a secret is saved, and shows neither it nor a field for it', () => {
 		show(ProviderFields, { preset: 'microsoft', provider: decodeProvider(raw()), hasOrg: true, invalidField: null });
-		expect(input('client_secret').value).toBe('');
-		expect(input('client_secret').required).toBe(false);
-		expect(document.body.textContent).toContain(t.form.secretSavedHint);
+		expect(input('client_secret')).toBeNull();
+		expect(document.body.textContent).toContain(t.form.secretSaved);
 		expect(document.body.innerHTML).not.toContain('vazou');
 		expect(input('tenant').value).toBe('0f0e0d0c-0b0a-4908-8706-050403020100');
 		expect(document.querySelector('details')!.open).toBe(false);
 		expect(input('slug')).toBeNull();
+	});
+	const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
+	const unfilled = (el: HTMLInputElement) => {
+		expect(el.type).toBe('password');
+		expect(el.getAttribute('autocomplete')).toBe('new-password');
+		for (const a of ['data-1p-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type']) expect(el.hasAttribute(a), a).toBe(true);
+	};
+	it('the secret field appears only after "Trocar segredo", empty and closed to password managers, and can be put away', async () => {
+		show(ProviderFields, { preset: 'microsoft', provider: decodeProvider(raw()), hasOrg: true, invalidField: null });
+		button(t.form.secretChange).click();
+		await tick();
+		await tick();
+		expect(input('client_secret').value).toBe('');
+		expect(input('client_secret').required).toBe(true);
+		unfilled(input('client_secret'));
+		expect(document.activeElement).toBe(input('client_secret'));
+		button(t.form.secretKeep).click();
+		await tick();
+		await tick();
+		expect(input('client_secret')).toBeNull();
+		expect(document.activeElement).toBe(button(t.form.secretChange));
+	});
+	it('asks for the secret right away when there is none, or the saved one cannot be read', () => {
+		show(ProviderFields, { preset: 'microsoft', provider: null, slug: 'microsoft', hasOrg: true, invalidField: null });
+		unfilled(input('client_secret'));
+		unmount(app!);
+		document.body.innerHTML = '';
+		show(ProviderFields, { preset: 'microsoft', provider: decodeProvider(raw({ status: 'secret_unavailable' })), hasOrg: true, invalidField: null });
+		expect(input('client_secret')).not.toBeNull();
+	});
+	it('warns while a public e-mail domain is typed', () => {
+		show(ProviderFields, { preset: 'oidc', provider: null, slug: 'oidc', hasOrg: false, invalidField: null });
+		const status = () => document.querySelector('[role="status"]')!.textContent;
+		expect(status()).toBe('');
+		input('domains').value = 'exemplo.com, @Gmail.com';
+		input('domains').dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		expect(status()).toContain('gmail.com é um e-mail público');
+		expect(status()).not.toContain('exemplo.com');
+	});
+	it('shows a restriction of another vendor that the form has no field for', () => {
+		const issuer = 'https://sso.exemplo.com/realms/a';
+		show(ProviderFields, { preset: 'oidc', provider: decodeProvider(raw({ issuer, config: { vendor: 'entra', allowed_tenants: ['0f0e0d0c-0b0a-4908-8706-050403020100'] } })), hasOrg: false, invalidField: null });
+		expect(document.querySelector('.kept')!.textContent).toContain('0f0e0d0c-0b0a-4908-8706-050403020100');
+		expect(input('drop_restrictions').checked).toBe(false);
+	});
+	it('says that guests of the directory get in too', () => {
+		expect(t.form.tenantHint).toContain('convidados');
 	});
 	it('asks only what each kind needs', () => {
 		show(ProviderFields, { preset: 'github', provider: null, slug: 'github', hasOrg: false, invalidField: null });
@@ -79,6 +126,32 @@ describe('ProviderSetup', () => {
 		expect(text).toContain(t.setup.testBad);
 		expect(text).toContain(t.setup.checks.jwks);
 		expect(text).toContain(t.setup.codes.no_keys);
+	});
+
+	const tested = async (checks: unknown[], ok: boolean, over = {}) => {
+		show(ProviderSetup, { provider: decodeProvider(raw(over)), canTest: true, onenable: () => {} });
+		const done = submits[0]({ cancel: () => {} })!;
+		await done({ result: { type: 'success', data: { test: decodeTest({ ok, checks }) } }, update: async () => {} });
+		flushSync();
+		return [...document.querySelectorAll('[role="status"] li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+	};
+	it('checks after the first failure read "not checked", never as passed; a redirect is explained', async () => {
+		const rows = await tested([{ id: 'discovery', ok: false, code: 'unreachable' }], false);
+		expect(rows).toHaveLength(3);
+		expect(rows[0]).toContain(t.setup.fail);
+		expect(rows[0]).toContain('redirecionou');
+		for (const [n, id] of [[1, 'issuer'], [2, 'jwks']] as const) {
+			expect(rows[n]).toContain(t.setup.checks[id]);
+			expect(rows[n]).toContain(t.setup.skipped);
+			expect(rows[n]).not.toContain(t.setup.pass);
+		}
+	});
+	it('GitHub has one check and nothing pending, passed or failed', async () => {
+		expect(await tested([{ id: 'discovery', ok: true, code: null }], true, { kind: 'github' })).toHaveLength(1);
+		unmount(app!);
+		submits.length = 0;
+		document.body.innerHTML = '';
+		expect(await tested([{ id: 'discovery', ok: false, code: 'unreachable' }], false, { kind: 'github' })).toHaveLength(1);
 	});
 });
 

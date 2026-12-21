@@ -6,7 +6,7 @@
 	import { withToast } from '../enhance.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { type ProviderCheck, type ProviderDetail, type ProviderTest, onlyLinked } from '#lib/providers.ts';
+	import { type ProviderCheck, type ProviderDetail, type ProviderTest, onlyLinked, pendingChecks } from '#lib/providers.ts';
 	import { toast } from '../toast.svelte.ts';
 
 	type Props = { provider: ProviderDetail; canTest: boolean; onenable: () => void };
@@ -19,8 +19,8 @@
 	let result = $state<ProviderTest | null>(null);
 	let failure = $state('');
 
-	const checkName = (c: ProviderCheck) =>
-		Object.hasOwn(t.checks, c.id) && c.id !== 'unknown' ? t.checks[c.id as 'discovery' | 'issuer' | 'jwks'] : fmt(t.checks.unknown, { id: c.id });
+	const checkName = (id: string) =>
+		Object.hasOwn(t.checks, id) && id !== 'unknown' ? t.checks[id as 'discovery' | 'issuer' | 'jwks'] : fmt(t.checks.unknown, { id });
 	const why = (c: ProviderCheck) => (c.code && Object.hasOwn(t.codes, c.code) ? t.codes[c.code as keyof typeof t.codes] : t.codes.unknown);
 
 	const submit = withToast({
@@ -77,8 +77,11 @@
 					{#each result.checks as c (c.id)}
 						<li>
 							<span class={c.ok ? 'good' : 'bad'}><Icon name={c.ok ? 'check' : 'x'} size={15} /></span>
-							<span>{checkName(c)}: {c.ok ? t.pass : t.fail}{#if !c.ok}<span class="why">{why(c)}</span>{/if}</span>
+							<span>{checkName(c.id)}: {c.ok ? t.pass : t.fail}{#if !c.ok}<span class="why">{why(c)}</span>{/if}</span>
 						</li>
+					{/each}
+					{#each pendingChecks(p.kind, result) as id (id)}
+						<li class="skipped"><span aria-hidden="true">–</span><span>{checkName(id)}: {t.skipped}</span></li>
 					{/each}
 				</ul>
 			{/if}
@@ -126,6 +129,13 @@
 	}
 	[role='status'] p {
 		margin: 0.5rem 0 0.25rem;
+	}
+	.skipped {
+		color: var(--color-text-dim);
+	}
+	.skipped > :first-child {
+		width: 15px;
+		text-align: center;
 	}
 	.why {
 		display: block;

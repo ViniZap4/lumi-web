@@ -88,7 +88,7 @@ describe('remove', () => {
 	it('says who still gets in through a group or the organization', async () => {
 		fakeApi(after([userBook({ direct: null, org: { role: { id: EDITOR, name: 'Editor' } } })]));
 		expect((await onBook(bookActions.removeMember, { user: BIA })).value).toEqual({
-			ok: true, message: 'bia não tem mais papel direto em diario, mas continua com acesso por Engenharia, organização.'
+			ok: true, message: 'bia não tem mais papel direto em diario, mas continua com acesso por Engenharia, toda a organização.'
 		});
 	});
 	it('says the person left when nothing else gives access', async () => {

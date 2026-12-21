@@ -7,11 +7,13 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
 	import { isMirror } from '#lib/folders.ts';
+	import MoreMenu, { type MoreItem } from '#lib/components/MoreMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import { bookOffers } from '#lib/members.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,6 +24,22 @@
 	const roles = $derived(L.t.vaults.roles);
 
 	let deleteOpen = $state(false);
+	let giveOpen = $state(false);
+	let joinOpen = $state(false);
+	let kindOpen = $state(false);
+	let roOpen = $state(false);
+	const offers = $derived(bookOffers({ vault: v, members: data.members, roles: data.roles, matrix: data.matrix, self: data.self }));
+	const ownerName = $derived(data.members.find((m) => m.user.id === v.owner.id)?.displayName || v.owner.username || '—');
+	const more = $derived.by((): MoreItem[] => {
+		const access = t.access;
+		const out: MoreItem[] = [];
+		if (offers.join) out.push({ label: access.selfAdd, run: () => (joinOpen = true) });
+		if (data.enterprise && v.kind !== 'personal') {
+			if (v.federation === null) out.push({ label: access.changeKind, hint: v.kind ? L.t.vaults.kinds[v.kind] : undefined, run: () => (kindOpen = true) });
+			out.push({ label: v.readOnly ? access.readOnlyClear : access.readOnlySet, run: () => (roOpen = true) });
+		}
+		return [...out, { label: t.deleteBtn, key: 'd', danger: true, run: () => (deleteOpen = true) }];
+	});
 	let invite = $state<AdminInvite | null>(null);
 	let inviteOpen = $state(false);
 	let fed = $state<AdminFederation | null>(null);
@@ -42,29 +60,29 @@
 <PageHeader title={v.name || v.slug} id={v.name ? v.slug : undefined} back={{ href: '/cofres', label: L.t.vaults.title }}>
 	{#snippet meta()}
 		<p class="meta">
-			{t.owner} <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a> · {fmt(t.createdOn, { date: f.formatDate(v.createdAt) })}{#if v.federation}
-				· {fmt(t.federated, { role: roles[v.federation.role] })}{/if}
+			{#if v.kind}{L.t.vaults.kinds[v.kind]}{#if v.group}, <a href="/grupos/{v.group.id}">{v.group.name}</a>{/if}.{/if}
+			{t.responsible} <a href="/usuarios/{v.owner.id}">{ownerName}</a>.
+			{fmt(t.state, {
+				notes: f.plural(t.delete.notes, v.notes), size: f.formatBytes(v.crdtBytes),
+				change: v.lastChangeAt ? fmt(t.changed, { when: f.formatRelative(v.lastChangeAt) }) : '', date: f.formatDate(v.createdAt)
+			})}
+			{#if v.readOnly}<strong>{t.readOnly}</strong>{/if}
+			{#if v.federation}{fmt(t.federated, { role: roles[v.federation.role] })}{/if}
 		</p>
 	{/snippet}
 	{#snippet actions()}
-		<button class="btn danger" type="button" data-key="d" data-opens-confirm onclick={() => (deleteOpen = true)}>{t.deleteBtn} <kbd aria-hidden="true">d</kbd></button>
+		{#if offers.person || offers.grant}
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{L.t.members.giveAccess} <kbd aria-hidden="true">a</kbd></button>
+		{/if}
+		<MoreMenu label={fmt(t.more, { name: v.name || v.slug })} items={more} />
 	{/snippet}
 </PageHeader>
 
-<div class="facts-grid">
-	<div class="fact"><span class="k">{t.facts.notes}</span><span class="v">{f.formatInt(v.notes)}</span></div>
-	<div class="fact"><span class="k">{t.facts.size}</span><span class="v">{f.formatBytes(v.crdtBytes)}</span></div>
-	<div class="fact"><span class="k">{t.facts.members}</span><span class="v">{f.formatInt(v.members)}{#if v.federatedMembers}<small>&nbsp;{fmt(t.facts.federatedMembers, { n: f.formatInt(v.federatedMembers) })}</small>{/if}</span></div>
-	<div class="fact"><span class="k">{t.facts.lastChange}</span><span class="v" title={f.formatDateTime(v.lastChangeAt)}>{v.lastChangeAt ? f.formatRelative(v.lastChangeAt) : '—'}</span></div>
-	<div class="fact"><span class="k">{t.facts.seq}</span><span class="v mono">#{f.formatInt(v.headSeq)}</span></div>
-	<div class="fact"><span class="k">{t.facts.invites}</span><span class="v">{f.formatInt(v.invitesActive)}</span></div>
-</div>
-
 <BookPeople vault={v} members={data.members} roles={data.roles} grants={data.enterprise?.grants ?? null} grantsFailed={data.enterprise?.grantsFailed ?? false}
-	groups={data.enterprise?.groups ?? []} matrix={data.matrix} names={new Map(data.names)} disabled={new Set(data.disabled)} self={data.self} />
+	groups={data.enterprise?.groups ?? []} matrix={data.matrix} names={new Map(data.names)} disabled={new Set(data.disabled)} self={data.self} bind:giveOpen bind:joinOpen />
 
 {#if data.enterprise}
-	<BookAccess vault={v} groups={data.enterprise.groups} />
+	<BookAccess vault={v} groups={data.enterprise.groups} bind:kindOpen bind:roOpen />
 {/if}
 
 <FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind, mirror: isMirror(data.vault) }} />

@@ -2,17 +2,14 @@
 
 export const messages = {
 	title: 'Políticas',
-	subtitle: 'Como as pessoas entram: criação de contas, senha e duração das sessões de SSO. Ninguém fica trancado do lado de fora: o terminal do servidor sempre devolve o acesso.',
+	subtitle: 'Como as pessoas entram e quanto tempo ficam. O terminal do servidor sempre devolve o acesso.',
 	unavailable: {
 		title: 'Este servidor ainda não tem políticas editáveis',
 		desc: 'Uma versão mais nova do servidor permite mudar aqui a criação de contas e o login por senha. Até lá vale a configuração do próprio servidor.'
 	},
-	orgHint: 'Papel de contas novas e retenção da auditoria são da organização:',
-	cols: {
-		policy: 'Política',
-		value: 'Valor',
-		actions: 'Ações'
-	},
+	server: 'Todo o servidor',
+	inOrg: 'mudar em Organização',
+	value: 'Valor',
 	source: {
 		panel: 'Definido no painel',
 		env: 'Da configuração do servidor'
@@ -26,7 +23,7 @@ export const messages = {
 	},
 	values: {
 		registration: {
-			open: 'Aberta: qualquer pessoa com o endereço pode criar conta',
+			open: 'Aberta',
 			'invite-only': 'Só por convite'
 		},
 		password_login: {
@@ -37,10 +34,31 @@ export const messages = {
 	},
 	help: {
 		registration: 'Vale na hora, sem reiniciar o servidor.',
-		registrationEdit: 'Quem tem um convite continua criando conta. Vale na hora.',
-		registrationOpen: 'Qualquer pessoa que alcance o endereço deste servidor vai poder criar uma conta, sem convite nem aprovação. Se ele está na internet, isso inclui desconhecidos e robôs. Pede sua senha.',
-		passwordLogin: 'Sair de "ligado" só a partir de uma sessão de admin aberta por SSO.',
-		passwordLoginEdit: 'Desligar a senha exige que você tenha entrado por SSO e que outra pessoa administradora também tenha SSO. Pede sua senha.'
+		registrationIsOpen: 'Qualquer pessoa com o endereço pode criar conta.',
+		passwordLogin: 'Para desligar, entre por SSO e tenha outra pessoa administradora com SSO.',
+		ssoTtl: 'Vem da configuração do servidor.',
+		defaultRole: 'Não muda quem já entrou.',
+		retention: 'Linhas mais antigas saem na próxima limpeza.'
+	},
+	effects: {
+		opening: {
+			exposed: 'Qualquer pessoa que alcance o endereço deste servidor vai poder criar uma conta, sem convite nem aprovação.',
+			internet: 'Se ele está na internet, isso inclui desconhecidos e robôs.',
+			password: 'Pede sua senha.'
+		},
+		closing: {
+			invites: 'Quem tem um convite continua criando conta.',
+			now: 'Vale na hora.'
+		},
+		passwordOff: {
+			who: 'Quem não tem SSO deixa de entrar.',
+			sso: 'Você precisa ter entrado por SSO, e outra pessoa administradora também precisa ter SSO.',
+			password: 'Pede sua senha.'
+		},
+		passwordOn: {
+			who: 'Todos voltam a poder entrar com senha.',
+			password: 'Pode pedir sua senha.'
+		}
 	},
 	change: 'Mudar',
 	editTitle: 'Mudar {policy}',

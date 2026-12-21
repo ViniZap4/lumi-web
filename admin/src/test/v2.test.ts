@@ -47,10 +47,10 @@ describe('overview', () => {
 				json({ items: [vault({ id: VAULT_ID, crdt_bytes: 10 }), vault({ id: USER_ID, slug: 'big', crdt_bytes: 99 })], more: false, next: null })
 		});
 		const r = await run(overviewLoad, actionEvent({ path: '/' }));
-		const data = r.value as { status: { dbLatencyMs: number }; recent: unknown; top: { slug: string }[] };
+		const data = r.value as { status: { dbLatencyMs: number }; changes: unknown; books: unknown };
 		expect(data.status.dbLatencyMs).toBe(1.25);
-		expect(data.recent).toBeNull();
-		expect(data.top.map((v) => v.slug)).toEqual(['big', 'diario']);
+		expect(data.changes).toBeNull();
+		expect(data.books).toEqual([]);
 	});
 });
 

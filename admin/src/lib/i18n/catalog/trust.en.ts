@@ -41,7 +41,7 @@ export default {
 	noCeiling: 'no ceiling',
 	allSubjects: 'all',
 	never: 'never',
-	keyMismatch: '{n} link(s) with another key: down until the key is pinned again',
+	keyMismatch: { one: '{n} link with another key: down until the key is pinned again', other: '{n} links with another key: down until the key is pinned again' },
 	previousKey: 'Previous key accepted until {when}: {fp}',
 	pending: {
 		label: 'New key NOT VERIFIED',

@@ -5,8 +5,14 @@ export const messages = {
 		typeToConfirm: 'Para confirmar, digite',
 		stepUpCode: 'Código do segundo fator',
 		stepUpLabel: 'Sua senha',
-		stepUpHint: 'Ações de privilégio pedem a senha de novo. Ela vai só para o servidor do lumi, uma vez.',
+		stepUpHint: 'Ações de privilégio pedem a senha de novo. Ela vai só para o servidor do lumi e vale por 5 minutos.',
 		reauth: 'Sair e entrar de novo'
+	},
+	more: {
+		open: 'Mais',
+		move: 'mover',
+		pick: 'escolher',
+		back: 'voltar'
 	},
 	password: {
 		legend: 'Senha',
@@ -26,7 +32,7 @@ export const messages = {
 		next: 'Próxima página →'
 	},
 	feed: {
-		user: 'usuário {id}',
+		user: 'pessoa {id}',
 		vault: 'livro {id}'
 	},
 	shell: {

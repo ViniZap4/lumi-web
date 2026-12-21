@@ -274,6 +274,13 @@ kbd {
 	font-size: 12px;
 }
 
+@media (max-width: 719px) {
+	/* A phone has no keys to hint at. */
+	.btn kbd {
+		display: none;
+	}
+}
+
 /* forms */
 .field {
 	display: flex;
@@ -510,6 +517,9 @@ table.table {
 	gap: 0.6rem;
 	align-items: flex-end;
 	margin-bottom: 1rem;
+}
+.toolbar:has(> .segmented) {
+	align-items: center;
 }
 .toolbar .grow {
 	flex: 0 1 260px;

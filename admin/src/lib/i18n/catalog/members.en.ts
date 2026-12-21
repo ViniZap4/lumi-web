@@ -2,22 +2,35 @@ import type { Catalog } from '../types.ts';
 import type { messages } from './members.ts';
 
 export default {
-	title: 'People and groups',
+	title: 'Who has access',
 	matrix: 'See in the access matrix',
 	who: 'Who',
 	role: 'Role',
-	reach: 'Reach',
-	joined: 'Joined',
+	kind: 'Kind',
 	actions: 'Actions',
 	book: 'Book',
 	empty: 'Nobody reaches this book',
-	addPerson: 'Add person',
-	addGroup: 'Add group',
-	addBook: 'Add to a book',
-	change: 'Change',
+	giveAccess: 'Give access',
+	changeRole: 'Change role',
 	give: 'Give role',
 	remove: 'Remove',
-	noDirect: 'no direct role',
+	effective: 'in effect: {level}',
+	what: {
+		person: 'person',
+		since: 'since {date}',
+		group: {
+			one: 'group, {n} person',
+			other: 'group, {n} people'
+		},
+		groupOnly: 'group',
+		direct: 'direct members only',
+		noGuests: 'except guests'
+	},
+	everyone: 'The whole organization',
+	indirect: {
+		one: '{n} person gets in only through a group or the organization',
+		other: '{n} people get in only through a group or the organization'
+	},
 	levels: {
 		admin: 'Manages',
 		edit: 'Edits',
@@ -25,14 +38,10 @@ export default {
 		read: 'Reads',
 		none: 'No access'
 	},
-	inherits: 'Subgroups inherit',
-	noInherits: 'Direct members of the group only',
 	also: 'also through {via}',
 	by: 'through {via}',
-	roleVia: '{via} ({role})',
 	inherited: 'inherited from {name}',
 	ceilings: 'limited: {list}',
-	moreReach: '{n} more reach this book through groups or the organization.',
 	seeAll: 'See everyone in the matrix',
 	pills: {
 		owner: 'owner',
@@ -80,23 +89,34 @@ export default {
 		narrower: 'The account is disabled: only roles that reduce access are listed.'
 	},
 	dialog: {
-		addPerson: 'Add a person to {book}',
-		addBook: 'Add {name} to a book',
+		access: 'Give access to {book}',
+		subject: 'To whom',
+		person: 'A person',
+		addBook: 'Give {name} access to a book',
 		give: 'Give {name} a role in {book}',
 		change: 'Change the role of {name} in {book}',
-		grant: 'Give a group access to {book}',
-		addConfirm: 'Add',
+		addConfirm: 'Give access',
 		giveConfirm: 'Give role',
 		changeConfirm: 'Change role',
-		effect: 'Applies within 5 s. The person and the book\'s Admins are told. Giving more access asks for your password.',
-		groupEffect: 'Applies within 5 s to everyone the group or the organization reaches.'
+		effect: {
+			when: 'Applies within 5 s.',
+			told: 'The person and the book\'s Admins are told.',
+			password: 'Giving more access asks for your password.'
+		},
+		groupEffect: {
+			when: 'Applies within 5 s to everyone the group or the organization reaches.',
+			password: 'Roles that manage the book ask for your password.'
+		}
 	},
 	removal: {
 		title: 'Remove {name} from {book}?',
 		selfTitle: 'Leave {book}?',
-		loses: 'Loses access to this book within 5 s. The notes they wrote stay in the book.',
-		stays: 'Still has access to this book through {via}. To remove all of it, change the group or the organization grant too.',
-		unknown: 'The direct role goes within 5 s. If a group or the organization also gives access, the person still gets in.',
+		loses: 'Loses access to this book within 5 s.',
+		notes: 'The notes they wrote stay in the book.',
+		stays: 'Still has access to this book through {via}.',
+		staysHow: 'To remove all of it, change the group or the organization grant too.',
+		unknown: 'The direct role goes within 5 s.',
+		unknownHow: 'If a group or the organization also gives access, the person still gets in.',
 		done: '{name} left {book}.',
 		doneStays: '{name} no longer has a direct role in {book}, but still has access through {via}.'
 	},
@@ -118,9 +138,9 @@ export default {
 		clear: 'Clear filter',
 		error: 'Could not read this person\'s books right now.',
 		direct: 'Direct role',
-		via: 'Through groups and organization',
-		level: 'Result',
+		via: 'Also through',
+		level: 'In effect',
 		pager: 'Pages of this person\'s books'
 	},
-	org: 'organization'
+	org: 'the whole organization'
 } satisfies Catalog<typeof messages>;

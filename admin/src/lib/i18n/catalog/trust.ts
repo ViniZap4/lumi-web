@@ -40,7 +40,7 @@ export const messages = {
 	noCeiling: 'sem teto',
 	allSubjects: 'todos',
 	never: 'nunca',
-	keyMismatch: '{n} vínculo(s) com outra chave: parados até fixar a chave de novo',
+	keyMismatch: { one: '{n} vínculo com outra chave: parado até fixar a chave de novo', other: '{n} vínculos com outra chave: parados até fixar a chave de novo' },
 	previousKey: 'Chave anterior aceita até {when}: {fp}',
 	pending: {
 		label: 'Chave nova NÃO VERIFICADA',

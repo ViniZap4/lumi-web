@@ -10,7 +10,7 @@ export const messages = {
     close: 'Fechar configurações',
     search: 'Buscar nas configurações',
     sectionsNav: 'Seções das configurações',
-    noResults: 'Nenhuma configuração corresponde a “{query}”.',
+    noResults: 'Nenhuma configuração, conta ou livro corresponde a “{query}”.',
   },
   sections: {
     editor: { label: 'Editor', hint: 'Modo de edição, layout, fontes' },

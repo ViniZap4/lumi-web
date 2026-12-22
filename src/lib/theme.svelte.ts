@@ -56,7 +56,8 @@ function resolveActive(settings: ThemeSettings): Theme {
   return themes[name] ?? themes['tokyo-night'];
 }
 
-function applyToDocument(theme: Theme): void {
+/** The one way a theme reaches the page. */
+function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return;
   const r = document.documentElement.style;
   r.setProperty('--color-primary', theme.primary);
@@ -73,6 +74,7 @@ function applyToDocument(theme: Theme): void {
   r.setProperty('--color-error', theme.error);
   r.setProperty('--color-warning', theme.warning);
   r.setProperty('--color-info', theme.info);
+  r.setProperty('--color-success', theme.success);
   theme.logoColors.forEach((c, i) => r.setProperty(`--color-logo-${i}`, c));
   // Rich prose palette, contrast-checked per theme (lib/prose-palette.ts).
   for (const [k, v] of Object.entries(proseVars(theme))) r.setProperty(k, v);
@@ -133,7 +135,7 @@ class ThemeStore {
 
   private apply(): void {
     this.active = resolveActive(this.settings);
-    applyToDocument(this.active);
+    applyTheme(this.active);
   }
 }
 

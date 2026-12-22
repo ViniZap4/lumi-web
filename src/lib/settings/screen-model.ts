@@ -120,12 +120,11 @@ export function matchRange(text: string, q: string): [number, number] | null {
 /**
  * Runs an action row: sign-in goes to the add-server dialog, sign-out to
  * the books manager (it lists every account), anything else (minting a
- * token) is done in its detail panel.
+ * token) is done in its detail panel. `close` says whether it closed.
  */
-export function runAction(id: string, close: () => void, goto: () => void): void {
+export function runAction(id: string, close: () => boolean, goto: () => void): void {
   if (id === 'accounts.add') uiState.openAddServer();
   else if (id === 'accounts.sign-out') {
-    close();
-    books.openPicker();
+    if (close()) books.openPicker();
   } else goto();
 }

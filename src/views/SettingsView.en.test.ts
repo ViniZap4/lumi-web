@@ -82,7 +82,7 @@ describe('Settings in English', () => {
     input.value = 'nothing-matches-this';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(text()).toMatch(/No settings match “nothing-matches-this”/);
+    expect(text()).toMatch(/No setting, account or book matches “nothing-matches-this”/);
   });
 
   it('library copy follows the language', async () => {

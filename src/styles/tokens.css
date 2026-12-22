@@ -28,7 +28,7 @@
   --color-error: #f7768e;
   --color-warning: #e0af68;
   --color-info: #7dcfff;
-  /* `success` is a theme slot (themes.ts applyTheme: the theme's green). */
+  /* `success` is a theme slot (themes.ts `success`, set by theme.svelte.ts; this is tokyo-night's). */
   --color-success: #9ece6a;
   --color-logo-0: #7aa2f7;
   --color-logo-1: #7dcfff;

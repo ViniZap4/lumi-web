@@ -32,6 +32,7 @@ import { auth } from '../lib/auth.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { federation } from '../lib/federation.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
+import { appNav } from '../lib/nav/app-nav.svelte.ts';
 import { bookVisit } from '../lib/settings/visit.svelte.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
@@ -66,6 +67,13 @@ async function key(k: string, init: KeyboardEventInit = {}): Promise<KeyboardEve
 const openEntry = () => q('[data-entry="book:' + books.bookForVault('v1')!.id + '"]');
 const page = () => q('[data-book-page]');
 const tabOn = () => q('[role="tab"][aria-selected="true"]')?.id ?? null;
+/** An edit not saved in the open tab, Tarefas. */
+function editStatus(): void {
+  const name = [...page()!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value === 'Feito')!;
+  name.value = 'Pronto';
+  name.dispatchEvent(new Event('input', { bubbles: true }));
+  name.dispatchEvent(new Event('change', { bubbles: true }));
+}
 async function open(link: string): Promise<void> {
   if (cmp) unmount(cmp); // closed before, opened again
   uiState.settings = link;
@@ -450,6 +458,29 @@ describe('one list: this device, the accounts, the books', () => {
     client.mockRestore();
   });
 
+  it('clicking a result leaves the cursor on it: after "n", Enter asks for the same one', async () => {
+    const api = new FakeAIApi().on('GET /api/vaults/v1/settings', { status: 200, body: { task_statuses: null } });
+    const client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+    await open('book:tasks');
+    await until(() => page()!.querySelector('[role="tabpanel"] input'), 'the tab');
+    editStatus();
+    await settle();
+    await type('tarefas');
+    await until(() => found().length === 3, 'the results');
+    const third = q(`[data-place="book:${id('v3')}/tasks"]`)!;
+    third.focus();
+    third.click();
+    await settle();
+    expect(q('[data-testid="settings-drop"]')).not.toBeNull();
+    await key('n');
+    expect(q('.srow.cursor')).toBe(third);
+    await key('Enter');
+    await key('y');
+    await until(() => tabOn() === 'vs-tab-tasks', 'the tab');
+    expect(books.activeID).toBe(id('v3'));
+    client.mockRestore();
+  });
+
   it('`h` on the results clears them and goes to the list', async () => {
     await open('book');
     await type('receitas');
@@ -708,6 +739,164 @@ describe('moving from a book to another', () => {
     await key('y');
     expect(uiState.settings).toBeNull();
   });
+});
+
+describe('leaving a tab with edits not saved', () => {
+  let client: { mockRestore(): void };
+  const ask = () => q('[data-testid="settings-drop"]');
+  const edited = () => [...(page()?.querySelectorAll('input') ?? [])].some((i) => i.value === 'Pronto');
+  beforeEach(async () => {
+    const api = new FakeAIApi().on('GET /api/vaults/v1/settings', { status: 200, body: { task_statuses: null } });
+    client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+    await open('book:tasks');
+    await until(() => page()!.querySelector('[role="tabpanel"] input'), 'the tab');
+    editStatus();
+    await settle();
+    q('#vs-tab-tasks')!.focus();
+  });
+  afterEach(() => client.mockRestore());
+  async function search(text: string): Promise<void> {
+    await key('/');
+    const input = at() as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  }
+
+  const click = async (sel: string) => {
+    q(sel)!.focus();
+    q(sel)!.click();
+    await settle();
+  };
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['a digit', () => key('1'), 'people'],
+    ['[', () => key('['), 'folders'],
+    [']', () => key(']'), 'projects'],
+    ['an arrow', () => key('ArrowRight'), 'projects'],
+    ['a click', () => click('#vs-tab-roles'), 'roles'],
+    ['a search result', async () => {
+      await search('papeis cardapios');
+      await until(() => q('[data-place$="/roles"]'), 'the result');
+      await click('[data-place$="/roles"]');
+    }, 'roles'],
+    ['a link', async () => {
+      uiState.openBookSettings('roles');
+      await settle();
+    }, 'roles'],
+  ])('%s asks; "n" keeps the edit and the tab, "y" goes there', async (_, go, to) => {
+    await go();
+    expect(ask()!.textContent).toContain('Descartar as edições');
+    expect(at().textContent).toBe('Cancelar');
+    await key('n');
+    expect(ask()).toBeNull();
+    if (q<HTMLInputElement>('[data-testid="settings-search"]')!.value) await key('Escape');
+    expect(tabOn()).toBe('vs-tab-tasks');
+    expect(at().id).toBe('vs-tab-tasks');
+    expect(edited()).toBe(true);
+    if (_ === 'a link') uiState.settings = 'general', await settle(), await key('n');
+    await go();
+    await key('y');
+    await until(() => tabOn() === 'vs-tab-' + to, 'the tab');
+    expect(at().id).toBe('vs-tab-' + to);
+    await key('1');
+    expect(ask()).toBeNull(); // nothing left to ask about
+  });
+
+  it('the tab it is on asks nothing', async () => {
+    await key('8');
+    await click('#vs-tab-tasks');
+    expect(ask()).toBeNull();
+    expect(edited()).toBe(true);
+    await key('1');
+    await key('y');
+  });
+
+  it('a link to a section asks too', async () => {
+    uiState.openSettings('accounts');
+    await settle();
+    expect(ask()).not.toBeNull();
+    expect(edited()).toBe(true);
+    await key('y');
+    await until(() => q('[data-section="accounts"]')!.getAttribute('aria-current') === 'page', 'the section');
+  });
+
+  it('"Sair da conta…" waits for the answer: the overview opens only on "y"', async () => {
+    const picker = vi.spyOn(books, 'openPicker');
+    const run = async () => {
+      await search('sair');
+      q('[data-row="accounts.sign-out"] button')!.click();
+      await settle();
+    };
+    await run();
+    expect(ask()).not.toBeNull();
+    expect(picker).not.toHaveBeenCalled();
+    await key('n');
+    expect(picker).not.toHaveBeenCalled();
+    expect(uiState.settings).not.toBeNull();
+    await run();
+    await key('y');
+    expect(picker).toHaveBeenCalledOnce();
+    expect(uiState.settings).toBeNull();
+    picker.mockRestore();
+    books.pickerOpen = false;
+  });
+
+  it('back in the history, by key and by mouse, asks too', async () => {
+    const nav = appNav();
+    nav.drop();
+    nav.hist.push({ key: 'home', title: 'Início', data: { kind: 'home' } });
+    nav.hist.push({ key: 'settings', title: 'Configurações', data: { kind: 'settings', ref: 'book:tasks' } });
+    nav.install();
+    try {
+      const mouse = () => (window.dispatchEvent(new MouseEvent('mouseup', { button: 3, cancelable: true })), settle());
+      for (const back of [() => key('o', { ctrlKey: true }), mouse]) {
+        q('#vs-tab-tasks')!.focus();
+        await back();
+        expect(ask()).not.toBeNull();
+        expect(uiState.settings).not.toBeNull();
+        expect(books.homeOpen).toBe(false);
+        await key('n');
+        expect(edited()).toBe(true);
+        expect(nav.hist.current?.key).toBe('settings');
+      }
+      await mouse();
+      await key('y');
+      expect(uiState.settings).toBeNull();
+      expect(books.homeOpen).toBe(true);
+    } finally {
+      nav.destroy();
+      nav.drop();
+    }
+  });
+});
+
+it('an invite link just created is asked about until it is copied; changing tab keeps it', async () => {
+  const copy = vi.fn(async () => {});
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: copy } }));
+  const make = vi.spyOn(vaultMembers, 'createInvite').mockResolvedValue({ token: 'tok', url: 'https://lumi.work.com/i/tok' } as never);
+  await open('book:people');
+  await until(() => page()!.querySelector('.invite-bar button'), 'the invites');
+  page()!.querySelector<HTMLElement>('.invite-bar button')!.click();
+  await settle();
+  page()!.querySelector<HTMLFormElement>('.create-form')!.requestSubmit();
+  await until(() => page()!.querySelector('.created-row'), 'the link');
+  q('#vs-tab-people')!.focus();
+  await key('3');
+  expect(q('[data-testid="settings-drop"]')).toBeNull();
+  await key('1');
+  expect(page()!.querySelector<HTMLInputElement>('.created-row input')!.value).toContain('/i/tok');
+  await key('Escape');
+  expect(q('[data-testid="settings-drop"]')!.textContent).toContain('só aparece uma vez');
+  await key('n');
+  page()!.querySelector<HTMLElement>('.created-row button')!.click();
+  await settle();
+  expect(copy).toHaveBeenCalled();
+  q('#vs-tab-people')!.focus();
+  await key('1');
+  await key('Escape');
+  expect(uiState.settings).toBeNull();
+  make.mockRestore();
+  vi.unstubAllGlobals();
 });
 
 describe('the keys of a tab', () => {

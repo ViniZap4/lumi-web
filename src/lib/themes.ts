@@ -1,7 +1,6 @@
 // Theme definitions matching tui-client/theme/builtin.go exactly.
 
 import type { ThemeMode } from './types.ts';
-import { proseVars, themeGreen } from './prose-palette.ts';
 
 export interface Theme {
   name: string;
@@ -20,6 +19,8 @@ export interface Theme {
   error: string;
   warning: string;
   info: string;
+  /** Drawn as text too (`--ok`): 4.5:1 on the page and its rows. */
+  success: string;
   logoColors: string[];
 }
 
@@ -62,6 +63,7 @@ export const themes: Record<string, Theme> = {
     error: '#f7768e',
     warning: '#e0af68',
     info: '#7dcfff',
+    success: '#9ece6a',
     logoColors: ['#7aa2f7', '#7dcfff', '#bb9af7', '#7aa2f7', '#7dcfff', '#bb9af7'],
   },
   'tokyo-day': {
@@ -81,6 +83,7 @@ export const themes: Record<string, Theme> = {
     error: '#f52a65',
     warning: '#8c6c3e',
     info: '#007197',
+    success: '#285020',
     logoColors: ['#2e7de9', '#007197', '#9854f1', '#2e7de9', '#007197', '#9854f1'],
   },
   'catppuccin-mocha': {
@@ -100,6 +103,7 @@ export const themes: Record<string, Theme> = {
     error: '#f38ba8',
     warning: '#f9e2af',
     info: '#89dceb',
+    success: '#9ece6a',
     logoColors: ['#cba6f7', '#f5c2e7', '#89b4fa', '#cba6f7', '#f5c2e7', '#89b4fa'],
   },
   'catppuccin-latte': {
@@ -119,6 +123,7 @@ export const themes: Record<string, Theme> = {
     error: '#d20f39',
     warning: '#df8e1d',
     info: '#04a5e5',
+    success: '#264b1e',
     logoColors: ['#8839ef', '#ea76cb', '#1e66f5', '#8839ef', '#ea76cb', '#1e66f5'],
   },
   'dracula': {
@@ -138,6 +143,7 @@ export const themes: Record<string, Theme> = {
     error: '#ff5555',
     warning: '#f1fa8c',
     info: '#8be9fd',
+    success: '#9ece6a',
     logoColors: ['#bd93f9', '#ff79c6', '#8be9fd', '#bd93f9', '#ff79c6', '#8be9fd'],
   },
   'lgbt-dark': {
@@ -157,6 +163,7 @@ export const themes: Record<string, Theme> = {
     error: '#ff6b6b',
     warning: '#ffd93d',
     info: '#4ecdc4',
+    success: '#6bcb77',
     logoColors: ['#ff6b6b', '#ff8e53', '#ffd93d', '#6bcb77', '#4ecdc4', '#9b59b6'],
   },
   'lgbt-light': {
@@ -176,6 +183,7 @@ export const themes: Record<string, Theme> = {
     error: '#e63946',
     warning: '#e76f51',
     info: '#2a9d8f',
+    success: '#25491d',
     logoColors: ['#e63946', '#e76f51', '#f4a261', '#2a9d8f', '#264653', '#6a4c93'],
   },
   'trans-dark': {
@@ -195,6 +203,7 @@ export const themes: Record<string, Theme> = {
     error: '#ff6b6b',
     warning: '#ffd93d',
     info: '#5bcefa',
+    success: '#9ece6a',
     logoColors: ['#5bcefa', '#f5a9b8', '#ffffff', '#f5a9b8', '#5bcefa', '#ffffff'],
   },
   'trans-light': {
@@ -214,6 +223,7 @@ export const themes: Record<string, Theme> = {
     error: '#e63946',
     warning: '#e76f51',
     info: '#5bcefa',
+    success: '#285020',
     logoColors: ['#5bcefa', '#f5a9b8', '#333333', '#f5a9b8', '#5bcefa', '#333333'],
   },
   'transfem': {
@@ -233,6 +243,7 @@ export const themes: Record<string, Theme> = {
     error: '#ff6b8a',
     warning: '#ffd6a5',
     info: '#87ceeb',
+    success: '#9ece6a',
     logoColors: ['#87ceeb', '#f4a7b9', '#f0e6f6', '#f4a7b9', '#87ceeb', '#c9b1e8'],
   },
   'transmasc': {
@@ -252,6 +263,7 @@ export const themes: Record<string, Theme> = {
     error: '#ff7096',
     warning: '#ffd6a5',
     info: '#5ba3d9',
+    success: '#9ece6a',
     logoColors: ['#5ba3d9', '#d8eaf8', '#f4a7b9', '#5ba3d9', '#d8eaf8', '#f4a7b9'],
   },
   'obsidian': {
@@ -271,6 +283,7 @@ export const themes: Record<string, Theme> = {
     error: '#e05561',
     warning: '#d19a66',
     info: '#56b6c2',
+    success: '#9ece6a',
     logoColors: ['#a882ff', '#c792ea', '#7c6f9e', '#a882ff', '#c792ea', '#7c6f9e'],
   },
 };
@@ -278,90 +291,3 @@ export const themes: Record<string, Theme> = {
 /** Filtered theme lists by isDark */
 export const darkThemeOrder = themeOrder.filter(n => themes[n].isDark);
 export const lightThemeOrder = themeOrder.filter(n => !themes[n].isDark);
-
-const STORAGE_KEY = 'lumi-theme';
-const SETTINGS_KEY = 'lumi-theme-settings';
-
-/**
- * Apply a theme by name — sets CSS custom properties on :root.
- */
-export function applyTheme(name: string): void {
-  const t = themes[name];
-  if (!t) return;
-
-  const root = document.documentElement;
-  root.style.setProperty('--color-primary', t.primary);
-  root.style.setProperty('--color-secondary', t.secondary);
-  root.style.setProperty('--color-accent', t.accent);
-  root.style.setProperty('--color-muted', t.muted);
-  root.style.setProperty('--color-background', t.background);
-  root.style.setProperty('--color-selected-bg', t.selectedBg);
-  root.style.setProperty('--color-overlay-bg', t.overlayBg);
-  root.style.setProperty('--color-text', t.text);
-  root.style.setProperty('--color-text-dim', t.textDim);
-  root.style.setProperty('--color-border', t.border);
-  root.style.setProperty('--color-separator', t.separator);
-  root.style.setProperty('--color-error', t.error);
-  root.style.setProperty('--color-warning', t.warning);
-  root.style.setProperty('--color-info', t.info);
-  // `success` is an explicit slot (SPEC-CORES-TIPOS C3): the theme's green.
-  root.style.setProperty('--color-success', themeGreen(t));
-
-  for (let i = 0; i < 6; i++) {
-    root.style.setProperty(`--color-logo-${i}`, t.logoColors[i]);
-  }
-  // Rich prose palette, contrast-checked per theme (lib/prose-palette.ts).
-  for (const [k, v] of Object.entries(proseVars(t))) root.style.setProperty(k, v);
-}
-
-/**
- * Resolve which theme name to use based on mode.
- */
-export function resolveTheme(mode: ThemeMode, darkName: string, lightName: string): string {
-  if (mode === 'dark') return darkName;
-  if (mode === 'light') return lightName;
-  // auto — use OS preference
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  return prefersDark ? darkName : lightName;
-}
-
-/**
- * Load theme settings from localStorage, migrating from old single-key format.
- */
-export function loadThemeSettings(): ThemeSettings {
-  const saved = localStorage.getItem(SETTINGS_KEY);
-  if (saved) {
-    try {
-      const s = JSON.parse(saved);
-      if (s.mode && s.darkName && s.lightName) return s;
-    } catch {}
-  }
-  // Migrate from old single-key format
-  const oldTheme = localStorage.getItem(STORAGE_KEY);
-  if (oldTheme && themes[oldTheme]) {
-    const isDark = themes[oldTheme].isDark;
-    return {
-      mode: isDark ? 'dark' : 'light',
-      darkName: isDark ? oldTheme : darkThemeOrder[0],
-      lightName: isDark ? lightThemeOrder[0] : oldTheme,
-    };
-  }
-  return { mode: 'dark', darkName: 'tokyo-night', lightName: 'tokyo-day' };
-}
-
-/**
- * Persist theme settings to localStorage.
- */
-export function saveThemeSettings(mode: ThemeMode, darkName: string, lightName: string): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ mode, darkName, lightName }));
-}
-
-/**
- * Watch for OS color-scheme changes. Returns a cleanup function.
- */
-export function watchSystemTheme(callback: (isDark: boolean) => void): () => void {
-  const mq = window.matchMedia('(prefers-color-scheme: dark)');
-  const handler = (e: MediaQueryListEvent) => callback(e.matches);
-  mq.addEventListener('change', handler);
-  return () => mq.removeEventListener('change', handler);
-}

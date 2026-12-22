@@ -1,7 +1,12 @@
+// @vitest-environment jsdom
 // The app-level history (Início, books, settings): which entry the
 // window's state maps to, and how the entries stack (SPEC-NAVEGACAO §1).
 import { describe, expect, it } from 'vitest';
-import { appEntryFor } from './app-nav.svelte.ts';
+import { flushSync } from 'svelte';
+import { accounts, type Account } from '../accounts.svelte.ts';
+import { books } from '../books.svelte.ts';
+import { uiState } from '../uistate.svelte.ts';
+import { AppNav, appEntryFor } from './app-nav.svelte.ts';
 import { NavHistory } from './history.ts';
 
 const base = { authenticated: true, pickerOpen: false, homeOpen: false, activeBook: { id: 'b1', name: 'Pessoal' }, settings: null as string | null };
@@ -33,5 +38,33 @@ describe('app history', () => {
     expect(h.back()).toMatchObject({ moved: false, edge: 'start' });
     expect(h.forward().moved).toBe(true);
     expect(h.current?.key).toBe('settings');
+  });
+});
+
+describe('the installed controller', () => {
+  it('records each screen once, and drops it all on sign-out', () => {
+    accounts.list = [{ key: 'https://a.example#ana', server_url: 'https://a.example', username: 'ana', status: 'ok' } as Account];
+    books.homeOpen = true;
+    const nav = new AppNav();
+    nav.install();
+    try {
+      flushSync(); // an effect that reads what it writes throws here
+      expect(nav.hist.current?.key).toBe('home');
+      expect(nav.version).toBe(1);
+      uiState.openSettings('general');
+      flushSync();
+      expect(nav.hist.current?.key).toBe('settings');
+      expect(nav.move(-1)).toBe(true); // nothing to ask about
+      flushSync();
+      expect(uiState.settings).toBeNull();
+      expect(books.homeOpen).toBe(true);
+      accounts.list = [];
+      flushSync();
+      expect(nav.hist.length).toBe(0);
+    } finally {
+      nav.destroy();
+      uiState.closeSettings();
+      books.clear();
+    }
   });
 });

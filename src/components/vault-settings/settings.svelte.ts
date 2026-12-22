@@ -121,6 +121,7 @@ export class VaultSettingsController {
   inviteError = $state<string | null>(null);
   lastCreatedURL = $state<string | null>(null);
   copiedAt = $state<number>(0);
+  private linkCopied = false;
 
   install(): void {
     // The forms start on the first role, and leave one that is not this
@@ -141,7 +142,11 @@ export class VaultSettingsController {
     return () => void this.holders.delete(f);
   };
   held(): Held | null {
-    if (this.lastFedInviteToken && !this.fedTokenCopiedAt) return 'token';
+    if ((this.lastFedInviteToken && !this.fedTokenCopiedAt) || (this.lastCreatedURL && !this.linkCopied)) return 'token';
+    return this.heldByTab();
+  }
+  /** … and what changing tab would: the rest stays here. */
+  heldByTab(): Held | null {
     const all = [...this.holders].map((f) => f());
     return all.includes('token') ? 'token' : all.includes('edits') ? 'edits' : null;
   }
@@ -272,6 +277,7 @@ export class VaultSettingsController {
       };
       const created = await vaultMembers.createInvite(input);
       this.lastCreatedURL = created.url;
+      this.linkCopied = false;
       this.closeCreateForm();
     } catch (e) {
       this.inviteError = errorMessage(e);
@@ -284,6 +290,7 @@ export class VaultSettingsController {
     try {
       await navigator.clipboard.writeText(url);
       this.copiedAt = Date.now();
+      if (url === this.lastCreatedURL) this.linkCopied = true;
     } catch {
       // Clipboard may be unavailable (insecure context, etc.). Fall
       // back to a transient selection prompt? Skip for now.
@@ -294,6 +301,7 @@ export class VaultSettingsController {
     this.rowError = null;
     try {
       await vaultMembers.revokeInvite(invite.token);
+      if (this.lastCreatedURL?.includes(invite.token)) this.lastCreatedURL = null;
     } catch (e) {
       this.rowError = errorMessage(e);
     }

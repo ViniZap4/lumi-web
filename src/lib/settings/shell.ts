@@ -11,4 +11,7 @@ export const bookShell = {
   away: false,
   /** The book one came from; `restore` runs once its notes are in again. */
   kept: null as { vault: string; restore: () => void } | null,
+  /** The settings screen, while open: asks before `go` takes away edits not
+   *  saved. True when it asked; `go` runs if the answer is yes. */
+  asks: null as ((go: () => void) => boolean) | null,
 };

@@ -51,8 +51,10 @@
     request?: { tab: string | null };
     /** Take the keyboard when it opens. */
     autofocus?: boolean;
+    /** Asked before the tab changes; true: not now, `go` runs on a yes. */
+    onleavetab?: (go: () => void) => boolean;
   }
-  const { request = { tab: null }, autofocus = false }: Props = $props();
+  const { request = { tab: null }, autofocus = false, onleavetab }: Props = $props();
 
   const BASE_TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
   const ALL_TABS: Tab[] = [...BASE_TABS, 'integrations'];
@@ -153,6 +155,7 @@
     select(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]!);
   }
   function select(t: Tab): void {
+    if (t !== tab && onleavetab?.(() => select(t))) return;
     tab = t;
     void tick().then(focusTab);
   }
@@ -192,8 +195,9 @@
     if (tab === 'integrations' && !panel()?.contains(e.target as Node)) integrations?.onkey(e);
     return e.defaultPrevented;
   }
-  /** What leaving this book would lose. */
-  export const held = (): Held | null => s.held();
+  /** What leaving this book would lose, or only going to its tab `to`
+   *  (null: the tab it is on). */
+  export const held = (to?: string | null): Held | null => (to === undefined ? s.held() : to === null || to === tab ? null : s.heldByTab());
   /** A confirm is open: it has the keyboard. True when it took the key. */
   export function confirmKey(e: KeyboardEvent): boolean {
     if (!confirming) return false;
@@ -232,7 +236,7 @@
           aria-controls="vs-panel-{t}"
           aria-selected={tab === t}
           tabindex={tab === t ? 0 : -1}
-          onclick={() => (tab = t)}
+          onclick={() => select(t)}
         >{tabLabel(t)}</button>
       {/each}
     </div>

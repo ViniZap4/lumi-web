@@ -8,7 +8,7 @@ export default {
     close: 'Close settings',
     search: 'Search settings',
     sectionsNav: 'Settings sections',
-    noResults: 'No settings match “{query}”.',
+    noResults: 'No setting, account or book matches “{query}”.',
   },
   sections: {
     editor: { label: 'Editor', hint: 'Editing mode, layout, fonts' },

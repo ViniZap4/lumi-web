@@ -25,6 +25,18 @@ describe('theme contrast', () => {
   }
 });
 
+// `--ok` is text in many places ("Salvo", done counts, pills): on the page,
+// a raised panel, a selected row, the cursor row and its own tint.
+describe('success contrast', () => {
+  for (const name of themeOrder) {
+    it(`${name}: success ≥ 4.5:1 as text on every surface it sits on`, () => {
+      const t = themes[name];
+      const surfaces = { page: t.background, overlay: t.overlayBg, selected: t.selectedBg, cursor: mix(t.primary, t.background, 0.16), 'its tint': mix(t.success, t.background, 0.18) };
+      for (const [where, bg] of Object.entries(surfaces)) expect(contrast(t.success, bg), where).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
 /** CSS `color-mix(in srgb, a p%, b)` for opaque hex colours. */
 function mix(a: string, b: string, p: number): string {
   const rgb = (h: string) => [0, 2, 4].map((i) => parseInt(h.replace('#', '').slice(i, i + 2), 16));

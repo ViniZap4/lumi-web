@@ -7,6 +7,7 @@
 // (views/vault/nav.svelte.ts) and this controller stays out of the way.
 // Lazy: loaded after sign-in, never in the shell chunk.
 
+import { untrack } from 'svelte';
 import { auth } from '../auth.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { uiState } from '../uistate.svelte.ts';
@@ -15,6 +16,7 @@ import { appRoute } from '../home/route.ts';
 import { NavHistory, type NavEntry } from './history.ts';
 import { NavKeymap, type NavContext } from './nav-keys.ts';
 import { navGuard } from './guard.ts';
+import { bookShell } from '../settings/shell.ts';
 import { pressesWithSpace } from '../settings/settings-keymap.ts';
 import { newWindowUrl, openWindow } from './window.ts';
 import { toasts } from '../toasts.svelte.ts';
@@ -73,8 +75,8 @@ export class AppNav {
           activeBook: books.active ? { id: books.active.id, name: books.active.name } : null,
           settings: uiState.settings,
         });
-        if (!e) return void this.drop();
-        this.record(e);
+        // Both write `version` and read it to add one: untracked, or it loops.
+        untrack(() => (e ? this.record(e) : this.drop()));
       });
     });
     const onKey = (e: KeyboardEvent) => this.onKey(e);
@@ -139,6 +141,8 @@ export class AppNav {
   private stale = (e: AppEntry): boolean => e.data?.kind === 'book' && !books.list.some((b) => b.id === e.data?.ref);
 
   move(dir: 1 | -1): boolean {
+    // Leaving the settings asks first about edits not saved.
+    if (uiState.settings && (dir < 0 ? this.hist.canBack : this.hist.canForward) && bookShell.asks?.(() => void this.move(dir))) return false;
     const r = dir < 0 ? this.hist.back(this.stale) : this.hist.forward(this.stale);
     if (!r.moved) {
       if (r.edge) this.edge(r.edge);

@@ -5,6 +5,7 @@
   import type { Book } from '../../lib/books-model.ts';
   import { hasCapability } from '../../lib/capabilities.ts';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
+  import { SERVER_LOCKED } from '../../lib/fixed-server.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
   import { findPlaces, type Place } from '../../lib/settings/places.ts';
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
@@ -26,7 +27,7 @@
   export function find(query: string, list: readonly Book[]): Place[] {
     return findPlaces(
       query,
-      accounts.list.map((a) => ({ key: a.key, username: a.username, name: a.display_name, server: serverLabel(a.server_url) })),
+      accounts.list.map((a) => ({ key: a.key, username: a.username, name: a.display_name, server: SERVER_LOCKED ? '' : serverLabel(a.server_url) })),
       list.filter((b) => accounts.get(books.accountKeyOf(b))?.status === 'ok').map((b) => ({ id: b.id, name: b.name, tabs: hooks(b) ? WITH_HOOKS : TABS })),
       tabLabel,
     );
@@ -50,9 +51,11 @@
     now: string | null;
     here: string | null;
     parts: (text: string) => [string, string, string];
+    /** A click: the cursor goes to that result before it opens. */
+    onpoint: (i: number) => void;
     ongo: (h: Place) => void;
   }
-  const { hits, more, cursor, now, here, parts, ongo }: Props = $props();
+  const { hits, more, cursor, now, here, parts, onpoint, ongo }: Props = $props();
 
   function describe(h: Place): { label: string; sub: string; mark: string; warn?: boolean } | null {
     if (h.entry.startsWith('acct:')) {
@@ -87,7 +90,7 @@
       {#each g.rows as { h, i, d } (h.entry + '/' + (h.tab ?? ''))}
         {#if d}
           {@const [pre, hit, post] = parts(d.label)}
-          <button type="button" class="srow place" class:cursor={i === cursor} data-place={h.entry + (h.tab ? '/' + h.tab : '')} onclick={() => ongo(h)}>
+          <button type="button" class="srow place" class:cursor={i === cursor} data-place={h.entry + (h.tab ? '/' + h.tab : '')} onclick={() => { onpoint(i); ongo(h); }}>
             <span class="row-text">
               <span class="name">{pre}{#if hit}<mark>{hit}</mark>{/if}{post}</span>
               <span class="row-desc">{d.sub}</span>

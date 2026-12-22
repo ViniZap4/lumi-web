@@ -18,7 +18,7 @@ export function settingsCommands(): PaletteCommand[] {
     const b = bridgeOf(r);
     const group = `${r.id} ${r.label[other]} ajustes settings`;
     if (kind === 'action') {
-      return { id: `setting:${r.id}`, title: label, group, run: () => runAction(r.id, () => {}, () => uiState.openSettingsArg(r.id)) };
+      return { id: `setting:${r.id}`, title: label, group, run: () => runAction(r.id, () => true, () => uiState.openSettingsArg(r.id)) };
     }
     const shown = kind === 'bool' || kind === 'enum' ? valueLabel(r, b?.get()) : '';
     const title = fmt(t.screen.palette.prefix, { label: shown ? fmt(t.screen.palette.withValue, { label, value: shown }) : label });

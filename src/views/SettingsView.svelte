@@ -20,6 +20,7 @@
   import { accounts } from '../lib/accounts.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { SERVER_LOCKED } from '../lib/fixed-server.ts';
+  import { bookShell } from '../lib/settings/shell.ts';
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
@@ -299,6 +300,7 @@
       const b = (m[2] && books.bookForVault(m[2])) || here;
       if (b) return showBook(b, m[1] ?? null);
     }
+    if (stops(() => applyLink(arg))) return;
     if (landing) arg = 'general';
     const l = linkOf(arg);
     if (l.target === 'invalid') {
@@ -327,7 +329,7 @@
   /** A book's page, on `tab` or the tab used there last. A book that is
    *  not the open one opens first; one that needs a sign-in asks for it. */
   function showBook(b: Book, tab: string | null): void {
-    if (b.id !== shownBook?.id && stops(() => showBook(b, tab))) return;
+    if (stops(() => showBook(b, tab), b.id === shownBook?.id ? tab : undefined)) return;
     if (accounts.get(books.accountKeyOf(b))?.status !== 'needs_login') bookVisit.go(b.id, backLabel);
     query = '';
     stepper = false;
@@ -358,9 +360,10 @@
 
   // ---- actions --------------------------------------------------------------------
   /** Asks before `go` takes away edits not saved, or something shown only
-   *  once, in the book's page. True when it asked. */
-  function asks(go: () => void): boolean {
-    const what = onBook ? bookPage?.held() : null;
+   *  once, in the book's page. `to`: it only changes tab there. True when
+   *  it asked. */
+  function asks(go: () => void, to?: string | null): boolean {
+    const what = onBook ? bookPage?.held(to) : null;
     if (!what) return false;
     const back = document.activeElement as HTMLElement | null;
     confirm = { kind: 'drop', what, go };
@@ -377,17 +380,20 @@
       dropping = true;
       go();
       dropping = false;
-    } else if (dropFrom?.isConnected && rootEl?.contains(dropFrom)) dropFrom.focus();
+    } else if (dropFrom?.isConnected && rootEl?.contains(dropFrom) && !dropFrom.matches('[role="tab"][aria-selected="false"]')) dropFrom.focus();
     else focusHere();
   }
   /** The answer was yes: the action goes on without asking again. */
   let dropping = false;
-  const stops = (go: () => void): boolean => !dropping && asks(go);
+  const stops = (go: () => void, to?: string | null): boolean => !dropping && asks(go, to);
+  const leaveTab = (go: () => void): boolean => stops(go, '');
 
-  function close(): void {
-    if (stops(close)) return;
+  /** False when it stopped to ask. */
+  function close(): boolean {
+    if (stops(() => void close())) return false;
     bookVisit.back();
     uiState.closeSettings();
+    return true;
   }
   /** The view underneath takes over: no way back to keep. */
   function leave(): boolean {
@@ -422,7 +428,7 @@
     if (kind === 'bool' && b) write(r, !b.get());
     else if (kind === 'enum' && b) write(r, cycle(r, b.get()));
     else if (kind === 'number') stepper = !stepper;
-    else if (kind === 'action') runAction(r.id, close, () => gotoDetail(DETAIL_OF[r.id] ?? ''));
+    else if (kind === 'action') runAction(r.id, () => !stops(() => change(r)) && close(), () => gotoDetail(DETAIL_OF[r.id] ?? ''));
     else if (BOOK_TAB[r.id]) openBookSettings(BOOK_TAB[r.id]!);
     else if (DETAIL_OF[r.id]) {
       focus = 'options';
@@ -732,11 +738,13 @@
   $effect(() => {
     const restoreFocus = captureFocus();
     const uncover = rootEl ? coverView(rootEl, leave) : () => {};
+    bookShell.asks = stops;
     const keys = (e: KeyboardEvent) => onKey(e);
     window.addEventListener('keydown', keys, true);
     focusHere();
     return () => {
       window.removeEventListener('keydown', keys, true);
+      bookShell.asks = null;
       uncover();
       restoreFocus();
       bookVisit.stay(); // unless it went back
@@ -842,7 +850,7 @@
     <button class="ui-btn ghost sm to-list" type="button" onclick={toList} data-testid="settings-to-list">‹ {t.view.title}</button>
     {#if onBook && BookPage.current}
       <div class="book-host" hidden={!!matchIds}>
-        {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={wants()} />{/key}
+        {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={wants()} onleavetab={leaveTab} />{/key}
       </div>
     {:else if onEntry && !matchIds && EntryPage.current}
       {#key entry}<EntryPage.current autofocus={wants()} bind:this={entryPage} account={shownAccount} book={shownBook} now={nowKey} onbook={(b) => showBook(b, null)} onswitch={switchTo} />{/key}
@@ -945,7 +953,7 @@
       {/each}
 
       {#if places.length && Places.current}
-        <Places.current.default hits={places} more={found.length - places.length} cursor={place ? places.indexOf(place) : -1} now={nowKey} here={here?.id ?? null} {parts} ongo={goPlace} />
+        <Places.current.default hits={places} more={found.length - places.length} cursor={place ? places.indexOf(place) : -1} now={nowKey} here={here?.id ?? null} {parts} onpoint={(i) => { cursor = flat.length + i; focus = 'options'; }} ongo={goPlace} />
       {/if}
 
       <!-- Rich editors that are not a single value (themes, vim, keys, offline, accounts, AI). -->

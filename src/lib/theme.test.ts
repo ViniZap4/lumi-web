@@ -7,6 +7,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { theme } from './theme.svelte.ts';
+import { themes, themeOrder } from './themes.ts';
 
 const STORAGE_KEY = 'lumi.v2.theme';
 
@@ -101,5 +102,20 @@ describe('ThemeStore CSS application', () => {
     theme.setDarkName('dracula');
     const after = document.documentElement.style.getPropertyValue('--color-background');
     expect(after).not.toBe(before);
+  });
+});
+
+describe('what reaches the page', () => {
+  it('every colour of the chosen theme, success included, for all of them', () => {
+    const css = (k: string) => document.documentElement.style.getPropertyValue('--color-' + k);
+    for (const name of themeOrder) {
+      const t = themes[name]!;
+      theme.setMode(t.isDark ? 'dark' : 'light');
+      if (t.isDark) theme.setDarkName(name);
+      else theme.setLightName(name);
+      for (const [k, v] of Object.entries(t)) {
+        if (typeof v === 'string' && k !== 'name') expect(css(k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())), `${name} ${k}`).toBe(v);
+      }
+    }
   });
 });

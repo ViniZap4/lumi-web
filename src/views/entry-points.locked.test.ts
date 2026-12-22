@@ -109,6 +109,33 @@ describe.each(['pt-BR', 'en'] as const)('settings, %s', (lang) => {
     uiState.closeSettings();
   });
 
+  it('the search says no address, and does not find by it', async () => {
+    await setLocale(lang);
+    signedIn();
+    accounts.list = [acct('ana'), acct('bia'), { ...acct('caio'), status: 'needs_login' as const }];
+    uiState.openSettings('general');
+    await show(SettingsView);
+    const search = async (text: string) => {
+      const box = document.querySelector<HTMLInputElement>('[data-testid="settings-search"]')!;
+      box.focus();
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.waitFor(() => expect(document.querySelector('[data-place], .empty')).not.toBeNull());
+      flushSync();
+      const places = [...document.querySelectorAll<HTMLElement>('[data-place]')];
+      return { ids: places.map((p) => p.dataset.place), text: places.map((p) => p.textContent).join('\n') };
+    };
+    await search('tarefas'); // loads the places
+    for (const [query, id] of [['@ana', `acct:${S}#ana`], ['@caio', `acct:${S}#caio`], ['casa', 'book:casa'], [lang === 'en' ? 'roles casa' : 'papeis casa', 'book:casa/roles']] as const) {
+      const r = await search(query);
+      expect(r.ids, query).toContain(id);
+      expect(r.text).not.toMatch(NAMES_A_SERVER);
+      expect(r.text).not.toMatch(/\{|\b(em|at)\s*$/m);
+    }
+    expect((await search('lumi.example')).ids).toEqual([]);
+    uiState.closeSettings();
+  });
+
   it('the page of an account and of a book, signed in and expired', async () => {
     await setLocale(lang);
     signedIn();

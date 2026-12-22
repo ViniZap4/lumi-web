@@ -27,6 +27,8 @@
   let saved = $state<string>(JSON.stringify(cloneDefaults()));
   let custom = $state(false);
   let loading = $state(true);
+  /** Only a successful read may be edited: saving over an unread book would replace its statuses. */
+  let loaded = $state(false);
   let saving = $state(false);
   let error = $state<string | null>(null);
   let ok = $state(false);
@@ -44,6 +46,7 @@
       rows = list;
       saved = JSON.stringify(list);
       custom = !!v.task_statuses_custom;
+      loaded = true;
     } catch (e) {
       error = msg(e, tb.common.readError);
     } finally {
@@ -55,7 +58,7 @@
   const invalid = $derived(registryError(rows));
   const dirty = $derived(JSON.stringify(rows) !== saved);
   $effect(() => s.hold?.(() => (dirty ? 'edits' : null)));
-  const editable = $derived(s.canManageVault && !saving);
+  const editable = $derived(loaded && s.canManageVault && !saving);
 
   function set(i: number, patch: Partial<TaskStatus>): void {
     ok = false;
@@ -68,7 +71,7 @@
   }
 
   async function save(list: TaskStatus[] | []): Promise<void> {
-    if (!client || !s.canManageVault) return;
+    if (!client || !loaded || !s.canManageVault) return;
     saving = true;
     ok = false;
     try {
@@ -95,6 +98,8 @@
   <p class="hint">{@html tb.tasks.hint}</p>
   {#if loading}
     <div class="placeholder">{tb.common.loading}</div>
+  {:else if !loaded}
+    <div class="error" role="alert" data-testid="tasks-read-error">{error ?? tb.common.readError}</div>
   {:else}
     <div class="table" role="table" aria-label={tb.tasks.table}>
       <div class="tr th" role="row">
@@ -151,7 +156,7 @@
       <p class="hint">{tb.tasks.adminsOnly}</p>
     {/if}
   {/if}
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error && loaded}<div class="error" role="alert">{error}</div>{/if}
 </div>
 
 <style>

@@ -80,7 +80,7 @@
   const example = $derived(formatOK ? dailyPath(today, { folder, format }) : '');
   const dirty = $derived(
     !!settings &&
-      (folder !== (settings.daily?.folder ?? '') || format !== (settings.daily?.format || 'YYYY-MM-DD') || template !== (settings.daily?.template ?? '') || timezone !== settings.timezone),
+      (folder !== (settings.daily?.folder ?? '') || format !== (settings.daily?.format || 'YYYY-MM-DD') || template !== (settings.daily?.template ?? '') || timezone !== (settings.timezone || 'America/Sao_Paulo')),
   );
 
   let taken = $state(false);

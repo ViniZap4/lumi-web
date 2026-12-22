@@ -119,4 +119,15 @@ describe('FoldersTab', () => {
     expect(q('[data-testid="folders-save"]')).toBeNull();
     expect((q('.rule fieldset') as HTMLFieldSetElement).disabled).toBe(true);
   });
+
+  it('a failed read cannot be edited or saved, and leaves nothing unsaved', async () => {
+    api.on(`GET ${P}`, { status: 503, body: { error: 'unavailable', message: 'unavailable' } });
+    let hold: (() => string | null) | null = null;
+    cmp = mount(FoldersTab, { target, props: { s: { canManageVault: true, hold: (f: () => string | null) => (hold = f) } as any } });
+    await settle();
+    expect(q('[data-testid="folders-read-error"]')).not.toBeNull();
+    expect(q('[data-testid="templates-folder"]')).toBeNull();
+    expect(q('[data-testid="folders-save"]')).toBeNull();
+    expect(hold!()).toBeNull();
+  });
 });

@@ -47,6 +47,8 @@
 
   let supported = $state(true);
   let loading = $state(true);
+  /** Only a successful read may be edited: saving over an unread book would erase its rules. */
+  let loaded = $state(false);
   let saving = $state(false);
   let saved = $state(false);
   let error = $state<string | null>(null);
@@ -58,7 +60,7 @@
   let templates = $state<TemplateEntry[]>([]);
   let tplError = $state<string | null>(null);
 
-  const canEdit = $derived(s.canManageVault && !books.isReadOnly(vid));
+  const canEdit = $derived(loaded && s.canManageVault && !books.isReadOnly(vid));
   const folders = $derived([...new Set(notes.list.map((n) => dirOf(n.path || n.id + '.md')).filter(Boolean).flatMap((d) => d.split('/').map((_, i, a) => a.slice(0, i + 1).join('/'))))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
 
   const wire = (): { folder: string; rules: FolderRule[] } => ({
@@ -72,7 +74,7 @@
     })),
   });
   const snapshot = () => JSON.stringify(wire());
-  const dirty = $derived(!loading && snapshot() !== original);
+  const dirty = $derived(loaded && !loading && snapshot() !== original);
   $effect(() => s.hold?.(() => (dirty ? 'edits' : null)));
 
   /** Local check with the shared normaliser (the server runs the same). */
@@ -106,6 +108,7 @@
       rows = (v.rules ?? []).map(toRow);
       original = snapshot();
       error = null;
+      loaded = true;
     } catch (e) {
       error = e instanceof ApiError ? (e.body?.message_pt ?? e.message) : tb.common.readError;
     } finally {
@@ -182,6 +185,8 @@
   <p class="hint">{@html tb.folders.templatesHint}</p>
   {#if loading}
     <div class="placeholder">{tb.common.loading}</div>
+  {:else if !loaded}
+    <div class="error" role="alert" data-testid="folders-read-error">{error ?? tb.common.readError}</div>
   {:else}
     {#if !supported}<p class="warn">{tb.folders.unsupported}</p>{/if}
     <fieldset class="tplrow" disabled={!canEdit || saving}>

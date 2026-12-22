@@ -5,7 +5,7 @@
 // the live session's text and applied in one `lumi:op` transaction (one
 // undo), its frontmatter keys sent as `note.meta.set`. Lazy chunk.
 
-import { ops as opsCall, getNoteContent, isNetworkError } from '../api.ts';
+import { ops as opsCall, getNoteContent, updateNote, isNetworkError, type CreateNoteInput } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { getBookSettings } from '../dates/settings-api.ts';
 import { DEFAULT_TEMPLATES_FOLDER, localNow, matchRule, templatesFolderOf, type FolderRule } from '../ops/template-render.ts';
@@ -130,6 +130,49 @@ export async function createNote(vaultID: string, args: NoteCreateArgs): Promise
   const res = result as Omit<Created, 'id'>;
   const st = steps.find((s) => s.create) ?? steps[0];
   return { ...res, id: st?.id ?? null };
+}
+
+/** A new note at its final path from the first request, at a free name
+ *  (the slug of the title, as POST /notes names it). No folder rule: the
+ *  caller gives the text. `taken`: the paths known to be in use. */
+export async function createInFolder(vaultID: string, folder: string, input: CreateNoteInput, taken: ReadonlySet<string>): Promise<Created> {
+  const { title, body = '', kind, frontmatter } = input;
+  const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/, '') || 'untitled';
+  for (let i = 1, tries = 1; ; i++) {
+    const path = `${folder}/${stem}${i > 1 ? `-${i}` : ''}${kind === 'canvas' ? '.canvas' : '.md'}`;
+    if (taken.has(path)) continue;
+    const args: NoteCreateArgs = kind === 'canvas' ? { path, kind, rules: false } : { path, text: body, meta: { title, ...frontmatter }, rules: false };
+    if (new TextEncoder().encode(JSON.stringify(args)).length > MAX_OPS_BYTES) throw new Error(tt.err.tooLarge);
+    let made: Created;
+    try {
+      made = await createNote(vaultID, args);
+    } catch (e) {
+      if (e instanceof ApiError && answerLost(e)) throw new Error(tt.err.maybeThere);
+      if ((e as { code?: unknown }).code !== 'conflict' || ++tries > 20) throw e;
+      continue;
+    }
+    if (kind === 'canvas' && body) await fillCanvas(vaultID, made.id, body);
+    return made;
+  }
+}
+
+/** The executor takes 1 MiB a request; the rest is for its envelope. */
+const MAX_OPS_BYTES = (1 << 20) - 1024;
+
+/** No word on what the request did: another name could make a second note.
+ *  A conflict without the op's own result is not about the path: an earlier
+ *  try of this request is still running. */
+function answerLost(e: ApiError): boolean {
+  if (e.body.results?.length) return false;
+  return e.code === 'conflict' || isNetworkError(e) || (e.code === 'unknown' && e.status >= 502 && e.status <= 504);
+}
+
+/** `note.create` takes no text for a canvas: the text follows, to the new
+ *  note's id. The canvas stays when that fails: after a lost answer it may
+ *  hold the text, or someone's edits. */
+async function fillCanvas(vaultID: string, id: string | null, body: string): Promise<void> {
+  const saved = id && (await updateNote(vaultID, id, { body }).catch(() => null));
+  if (!saved) throw new Error(tt.err.canvasText);
 }
 
 export interface Promoted {

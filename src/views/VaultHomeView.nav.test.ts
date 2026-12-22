@@ -27,6 +27,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
     createNote: vi.fn(),
     updateNote: vi.fn(),
     deleteNote: vi.fn(),
+    ops: vi.fn(async () => ({ results: [], partial: false })),
   };
 });
 
@@ -615,9 +616,10 @@ describe('file operations run inside the overlay', () => {
     await press('a');
     await waitFor(fx, 'explorer');
     await typePrompt('Fresh');
-    await waitFor(() => vi.mocked(api.updateNote).mock.calls.length > 0, 'move into folder');
-    expect(api.createNote).toHaveBeenCalledWith('v1', { title: 'Fresh', body: '' });
-    expect(api.updateNote).toHaveBeenCalledWith('v1', 'new1', { path: 'alpha/new1.md' });
+    await waitFor(() => vi.mocked(api.ops).mock.calls.length > 0, 'the new note');
+    expect(vi.mocked(api.ops).mock.calls[0][1]).toEqual([{ op: 'note.create', args: { path: 'alpha/fresh.md', text: '', meta: { title: 'Fresh' }, rules: false } }]);
+    expect(api.createNote).not.toHaveBeenCalled();
+    expect(api.updateNote).not.toHaveBeenCalled();
   });
 
   it('r in the reader renames the open note', async () => {

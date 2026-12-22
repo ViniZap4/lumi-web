@@ -74,6 +74,7 @@ export default {
     renameNeedsServer: 'renaming needs the server',
     deleteNeedsServer: 'deleting needs the server',
     pasteNeedsServer: 'pasting needs the server',
+    pasteOtherBook: 'the yanked note is from another book',
     moveNeedsServer: 'moving needs the server',
     noFilter: 'no filter yet — / to filter',
     showingHidden: 'showing hidden files',

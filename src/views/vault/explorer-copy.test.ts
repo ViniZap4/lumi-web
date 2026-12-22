@@ -18,12 +18,14 @@ vi.mock('../../lib/templates/templates.ts', () => ({
   templateConfig: async () => (during.rules?.(), {}),
   folderHasRule: () => rule,
   createNote: async (v: string) => (at.push(`rule ${v}`), { id: 'r', path: 'P/r.md' }),
+  createInFolder: async (v: string, folder: string, i: { body?: string }) => (made.push(i.body ?? ''), at.push(`${v}:${folder}/c.md`), during.create?.(), { id: 'c', path: `${folder}/c.md` }),
   opMessage: () => 'x',
 }));
-const src = { id: 's', path: 'P/n.md', title: 'N' };
+const src = { id: 's', vault_id: 'v', path: 'P/n.md', title: 'N' };
 vi.mock('../../lib/notes.svelte.ts', async (orig) => ({
   ...(await orig<object>()),
   notes: {
+    vaultID: 'v',
     list: [src, { id: 'o', path: 'P/outra.md', title: 'Outra' }],
     refresh: async () => {},
     select: async (id: string) => void at.push(`select ${id}`),
@@ -76,7 +78,7 @@ describe('a copy in another folder', () => {
     expect(made).toEqual([]);
     expect(said).toEqual(['O livro mudou: a nota não foi colada.']);
   });
-  it('another book opened once it was created: it still goes to its folder, in its own book', async () => {
+  it('another book opened once it was created: it is in its folder, in its own book, and not opened in the other', async () => {
     during.create = () => void (book.selectedID = 'w');
     await paste('Q/r');
     expect(at).toEqual(['v:Q/r/c.md']);

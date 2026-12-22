@@ -496,6 +496,22 @@ describe('comments written offline', () => {
     expect(texts().join()).toMatch(/Um comentário.*não foi aceito.*Sem permissão/);
   });
 
+  it('"tentar de novo" on a key the server knows for another comment: it says so, once', async () => {
+    localStorage.clear();
+    toasts.list = [];
+    addPending(SA, 'v1', 'n1', { key: 'k', op: 'comment.add', args: { body: 'x', re: 'c1' }, at: Date.now(), error: 'Sem permissão.' });
+    net.ops.mockRejectedValue(new ApiError(409, { error: 'idempotency_mismatch' }));
+    await open('n1', THREAD);
+    await open2();
+    q('conv-thread')!.click();
+    await settle();
+    q('conv-retry')!.click();
+    await settle();
+    expect(pendingOf(SA, 'v1', 'n1')[0].key).not.toBe('k');
+    expect(toasts.list.map((x) => x.text)).toHaveLength(1);
+    expect(toasts.list[0].text).toContain('pode já ter sido enviado');
+  });
+
   it('N2: a sheet on its way out says nothing any more: the notice comes', async () => {
     localStorage.clear();
     toasts.list = [];

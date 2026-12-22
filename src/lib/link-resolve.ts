@@ -110,6 +110,25 @@ export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromP
   return resolveOne(items, fromPath, raw, opts);
 }
 
+/** A path as it is written in a markdown destination (SPEC-OPS §7.8
+ *  "Escaping"): a `#` or `?` would cut it and a `%XX` would be decoded, so
+ *  when it holds one, or replaces a destination that was encoded, every
+ *  `%`, `#` and `?` is escaped. Any other path stays (`100%.png` too). */
+export function escapeDestPath(p: string, wasEncoded = false): string {
+  return wasEncoded || /[#?]|%[0-9a-f]{2}/i.test(p) ? p.replace(/[%#?]/g, (c) => encodeURIComponent(c)) : p;
+}
+
+/** A markdown destination without its `<…>` and CommonMark backslash
+ *  escapes (`<a\>b.md>` → `a>b.md`). */
+export function hrefText(href: string): string {
+  let h = (href ?? '').trim();
+  if (h.startsWith('<') && h.endsWith('>')) h = h.slice(1, -1);
+  return h.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
+/** The path a markdown destination names, decoded: no `?query`, no `#…`. */
+export const hrefPath = (href: string): string => decodeTarget(hrefText(href).replace(/[?#].*$/, ''));
+
 /**
  * A MARKDOWN link destination (links contract §1): exact, no search.
  * Relative to the linking note's folder; a leading `/` is the book
@@ -118,10 +137,7 @@ export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromP
  * are cut before decoding.
  */
 export function resolveMarkdownHref<T extends PathItem>(items: readonly T[], fromPath: string, href: string, opts: ResolveOpts = {}): T | null {
-  let h = (href ?? '').trim();
-  if (h.startsWith('<') && h.endsWith('>')) h = h.slice(1, -1);
-  // CommonMark backslash escapes (`<a\>b.md>`), then the fragment / query.
-  h = h.replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/[?#].*$/, '');
+  const h = hrefText(href).replace(/[?#].*$/, '');
   if (!h) return null;
   const dec = decodeTarget(h);
   const exact = { ...opts, exact: true };

@@ -10,7 +10,7 @@
 import { ErrConflict, ErrInvalidArgs, ErrNotFound, ErrWrongKind, argsObj, errf, oneLine, trimSpace, type PlanCtx } from './core.ts';
 import { diffRange, type Edit } from './edits.ts';
 import { findFrontmatter, readFrontmatter } from './meta.ts';
-import { decodeTarget, joinPath, linkTargetPath, resolveLinkDetail, resolveMarkdownHref } from '../link-resolve.ts';
+import { decodeTarget, escapeDestPath, joinPath, linkTargetPath, resolveLinkDetail, resolveMarkdownHref } from '../link-resolve.ts';
 import type { MultiIn, RawStep } from './plan.ts';
 
 export const LinkStyleMarkdown = 'markdown';
@@ -182,7 +182,7 @@ export function wrapDest(d: string): string {
 
 /** The destination of a markdown link to `target` written in `from`. */
 export function markdownDest(from: string, target: string, frag: string, hasFrag: boolean): string {
-  let d = relLinkPath(from, target);
+  let d = escapeDestPath(relLinkPath(from, target));
   if (hasFrag) d += '#' + frag;
   return wrapDest(d);
 }
@@ -741,12 +741,12 @@ function moveRewrites(text: string, start: number, oldPath: string, newPath: str
     const [, encoded] = decodePercent(unescapeMD(p));
     let d: string;
     if (l.angle) {
-      d = np + (hasFrag ? '#' + rawFrag : '');
+      d = escapeDestPath(np, encoded) + (hasFrag ? '#' + rawFrag : '');
       d = '<' + escAngle(d) + '>';
     } else if (encoded) {
       d = encodeDestPath(np) + (hasFrag ? '#' + rawFrag : '');
     } else {
-      d = wrapDest(np + (hasFrag ? '#' + rawFrag : ''));
+      d = wrapDest(escapeDestPath(np) + (hasFrag ? '#' + rawFrag : ''));
     }
     const e = diffEdit(text, l.destStart, l.destEnd, d);
     if (e) es.push(e);

@@ -16,10 +16,13 @@
 //   transclusion        ![[full/path#Fragment]] (always, both modes:
 //                       markdown has no equivalent; the full path is
 //                       unambiguous and Obsidian-compatible).
+//   attachment          ![name](<relative/file.png>) (always, whatever
+//                       the format: LUMI-337); an `![[file.png]]`
+//                       already in a note is read as it is.
 //
 // Pure and DOM-free.
 
-import { joinPath, resolveLinkDetail, type PathItem } from './link-resolve.ts';
+import { escapeDestPath, joinPath, resolveLinkDetail, type PathItem } from './link-resolve.ts';
 
 export type LinkFormat = 'markdown' | 'wiki';
 
@@ -51,12 +54,12 @@ export function relativePath(from: string, to: string): string {
   return [...Array<string>(fromDir.length - i).fill('..'), ...toParts.slice(i)].join('/');
 }
 
-/** A markdown destination (vectors/links README "Generation"): nothing
- *  percent-encoded; `<…>` when it holds a space, a paren, `<`, `>` or a
+/** A markdown destination (vectors/links README "Generation"): only a
+ *  `% # ?` that would change the path is percent-encoded; `<…>` when it holds a space, a paren, `<`, `>` or a
  *  tab (then `\ < >` are backslash-escaped), else bare (`\` doubled). */
 export function markdownDestination(path: string, fragment?: string): string {
   const f = (fragment ?? '').trim().replace(/[\r\n]+/g, ' ');
-  const d = path + (f ? '#' + f : '');
+  const d = escapeDestPath(path) + (f ? '#' + f : '');
   if (/[ ()<>\t]/.test(d) || d === '') return '<' + d.replace(/[\\<>]/g, (c) => '\\' + c) + '>';
   return d.replaceAll('\\', '\\\\');
 }
@@ -81,6 +84,16 @@ export function linkLabel(to: LinkNote, spec: LinkSpec = {}): string {
 /** `[Label](<relative/path.md#Fragment>)` from the note at `fromPath`. */
 export function markdownNoteLink(fromPath: string, to: LinkNote, spec: LinkSpec = {}): string {
   return `[${escapeLabel(linkLabel(to, spec))}](${markdownDestination(relativePath(fromPath, to.path), spec.fragment)})`;
+}
+
+/** `![name](<../attachments/file.png>)`: the file at book path `path`,
+ *  written in the note at `from` (not known: from the book's root). The
+ *  Mac app writes the same text (LinkWriter.attachment). */
+export function attachmentLink(from: string | null, path: string): string {
+  const dest = from ? relativePath(from, path) : '/' + clean(path);
+  // A `|` in the text starts the size and alignment.
+  const name = path.slice(path.lastIndexOf('/') + 1).replaceAll('|', ' ');
+  return `![${escapeLabel(name)}](${markdownDestination(dest)})`;
 }
 
 /** A wikilink name: the path without `.md` (other extensions stay). */

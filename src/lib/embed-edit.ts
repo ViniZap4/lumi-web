@@ -25,7 +25,7 @@ export interface EmbedSite {
 
 const WIKI_EMBED_RE = /!\[\[([^[\]\n]+)\]\]/g;
 // `![alt](dest "title")`: alt without unescaped `]`, one line.
-const MD_IMAGE_RE = /!\[((?:\\.|[^\]\\\n])*)\]\(\s*(<[^>\n]*>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
+const MD_IMAGE_RE = /!\[((?:\\.|[^\]\\\n])*)\]\(\s*(<(?:\\.|[^>\\\n])*>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
 
 /** Offsets covered by fenced code blocks and inline code spans. */
 function codeRanges(src: string): [number, number][] {

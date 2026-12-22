@@ -34,7 +34,19 @@ describe('markdown link form (links contract §2)', () => {
     expect(markdownNoteLink('Projetos/x.md', BOOK[5], { fragment: 'A#B', alias: 'veja' })).toBe('[veja](plano.md#A#B)');
     expect(linkLabel(BOOK[3])).toBe('Blocos reutilizáveis');
   });
-  it('nothing percent-encoded; <…> escapes \\ < >; ] escaped in the label', () => {
+  it('LUMI-337: a `%`, `#` or `?` that would change the path is escaped, and nothing else', () => {
+    const cases: [string, string][] = [
+      ['C#/x.md', 'C%23/x.md'], ['o que?.md', '<o que%3F.md>'], ['a%20b.md', 'a%2520b.md'], ['100% de #1.md', '<100%25 de %231.md>'],
+      ['100%.md', '100%.md'], ['Meta 100%.md', '<Meta 100%.md>'], ['%zz.md', '%zz.md'],
+    ];
+    for (const [path, dest] of cases) {
+      expect(markdownDestination(path)).toBe(dest);
+      expect(findNoteByHref([n(path), n('a b.md')], 'n.md', dest)?.path).toBe(path);
+      const rooted = rootedMarkdownLink(n(path));
+      expect(relativizePastedLink(rooted, 'n.md', [n(path)])).toBe(markdownNoteLink('n.md', n(path)));
+    }
+  });
+  it('nothing else percent-encoded; <…> escapes \\ < >; ] escaped in the label', () => {
     expect(markdownDestination('a/a<b>.md')).toBe('<a/a\\<b\\>.md>');
     expect(markdownDestination('a/x.md', 'Título')).toBe('a/x.md#Título');
     expect(findNoteByHref([n('a/a<b>.md')], '', '<a/a\\<b\\>.md>')?.path).toBe('a/a<b>.md');

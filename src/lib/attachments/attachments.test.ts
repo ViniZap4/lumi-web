@@ -231,8 +231,10 @@ describe('editor upload: placeholder + one ranged insert', () => {
     const { undoUnit } = await import('../undo-unit.ts');
     let release!: (p: string) => void;
     const notes: string[] = [];
+    let where = 'Antes/n.md';
     const deps = {
       vaultID: () => 'v',
+      notePath: () => where,
       upload: (_v: string, _f: File, name: string) => new Promise<string>((r) => (release = (p) => r(p || 'attachments/' + name))),
       notify: (t: string) => void notes.push(t),
       now: () => new Date(2026, 11, 2, 10, 0, 0),
@@ -256,10 +258,11 @@ describe('editor upload: placeholder + one ranged insert', () => {
     const at: number[] = [];
     view.state.field(pendingUploads).between(0, view.state.doc.length, (from) => void at.push(from));
     expect(at).toEqual([6]);
+    where = 'Projetos/n.md'; // the note moved while the file was on its way
     release('');
     await done;
-    expect(view.state.doc.toString()).toBe('XYabc\n![[attachments/colado-20261202-100000.png]]def');
-    expect(trs.at(-1)).toEqual({ changes: JSON.stringify([6, [0, '![[attachments/colado-20261202-100000.png]]'], 3]), unit: true });
+    expect(view.state.doc.toString()).toBe('XYabc\n![colado-20261202-100000.png](../attachments/colado-20261202-100000.png)def');
+    expect(trs.at(-1)).toEqual({ changes: JSON.stringify([6, [0, '![colado-20261202-100000.png](../attachments/colado-20261202-100000.png)'], 3]), unit: true });
     expect(view.state.field(pendingUploads).size).toBe(0);
     // Failure: chip gone, toast with the reason, doc untouched.
     const failing = { ...deps, upload: () => Promise.reject(new Error('arquivo maior que 25 MB')) };

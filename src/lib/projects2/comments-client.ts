@@ -145,7 +145,8 @@ async function sendAll(scope: string, vault: string): Promise<number> {
     send: (p) => post(scope, vault, p.note, p),
     drop: (p) => dropPending(scope, vault, p.note, p.key),
     mark: (p, m) => {
-      if (m.error && byHand.has(p.key)) told[m.maybe ? 'asked' : 'refused']++;
+      // With a new key, `retryPendingComment` does not find it: said here.
+      if (m.error && !m.key && byHand.has(p.key)) told[m.maybe ? 'asked' : 'refused']++;
       markPending(scope, vault, p.note, p.key, m);
     },
     lost: (p) => lost(scope, vault, p),

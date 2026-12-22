@@ -431,8 +431,8 @@
       // or always without vim) move between cells and re-align.
       tableKeys((v) => !eff.vim || !!(getCM(v)?.state.vim as { insertMode?: boolean } | undefined)?.insertMode),
       ...(session.readOnly ? [] : [tableGridUndo.of((v, redo) => (redo ? yRedo(v) : yUndo(v)))]),
-      // Paste / drop a file → upload + `![[attachments/…]]` (ATTACHMENTS.md).
-      ...(session.readOnly ? [] : [attachmentUploads({ vaultID: () => session.vaultID, notify: (t) => toasts.push(t, 'warn') })]),
+      // Paste / drop a file → upload + `![name](attachments/…)` (ATTACHMENTS.md).
+      ...(session.readOnly ? [] : [attachmentUploads({ vaultID: () => session.vaultID, notePath: () => notePath?.() || notes?.().find((n) => n.id === session.noteID)?.path || '', notify: (t) => toasts.push(t, 'warn') })]),
       langC.of(lumiMarkdown(languages)),
       EditorView.updateListener.of((u) => {
         if (htmlWanted || !u.docChanged) return;

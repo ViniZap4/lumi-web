@@ -11,12 +11,12 @@ import type { NoteSummary } from '../types.ts';
 import { fuzzyScore } from '../links.ts';
 import { findNoteByWiki } from '../link-open.ts';
 import { baseName, dirOf, normalizePath } from '../notetree.ts';
-import { fileKind } from '@lumi/lfm/embed-params';
+import { pathKind } from './scan.ts';
 import { slug } from '@lumi/lfm/fragment';
 import type { Counted } from './book-index.ts';
 import { matchSnippets, expandSnippet, REOPEN } from './snippets.ts';
 import { closerAt } from './closers.ts';
-import { markdownNoteLink, wikiPathName, type LinkFormat } from '../link-format.ts';
+import { attachmentLink, markdownNoteLink, wikiPathName, type LinkFormat } from '../link-format.ts';
 import { wordPrefix, wordItems, type WordTable } from './words.ts';
 import { fmt, plural } from '../i18n/core.svelte.ts';
 import te from '../i18n/catalog/editor.ts';
@@ -195,22 +195,31 @@ function wikiEmbed(inp: SuggestInput, idx: IndexView): SuggestResult | null {
   const m = WIKI_EMBED.exec(inp.before);
   if (!m) return null;
   const q = m[1];
-  const close = closeWiki(inp.after);
   const notes = idx.notes();
   const self = idx.selfID();
-  type Cand = { label: string; detail: string; kind: SuggestKind; insert: string; keys: string[] };
+  // The caret may be inside an embed already there: the rest of its name
+  // goes, its heading, size or alignment stays.
+  const rest = /^([^\][|#\n]*)(\]\]|[|#][^\][\n]*\]\])/.exec(inp.after);
+  const tail = rest?.[1].length ?? 0;
+  const close = rest || inp.after.startsWith('|') ? '' : ']]';
+  const extend = tail ? { before: 0, after: tail } : undefined;
+  // A file is written as a markdown image over the whole `![[…` (LUMI-337),
+  // unless there are such fields: then only its name changes.
+  const whole = !rest || rest[2] === ']]';
+  const from = notes.find((n) => n.id === self)?.path ?? null;
+  type Cand = { label: string; detail: string; kind: SuggestKind; insert: string; extend?: SuggestItem['extend']; keys: string[] };
   const cands: Cand[] = [];
   for (const n of byRecent(notes)) {
     if (n.id === self || n.kind === 'canvas') continue;
     const path = normalizePath(n.path || n.id + '.md');
     const title = n.title?.trim() || baseName(path).replace(/\.md$/i, '');
     // Transclusions always name the full path (links contract §2).
-    cands.push({ label: title, detail: dirOf(path) ? dirOf(path) + '/' : '/', kind: 'note', insert: wikiPathName(path) + close, keys: [title, path] });
+    cands.push({ label: title, detail: dirOf(path) ? dirOf(path) + '/' : '/', kind: 'note', insert: wikiPathName(path) + close, extend, keys: [title, path] });
   }
   for (const p of idx.media()) {
-    cands.push({ label: baseName(p), detail: fileKind(p) ?? '', kind: 'media', insert: p + close, keys: [baseName(p), p] });
+    cands.push({ label: baseName(p), detail: pathKind(p) ?? '', kind: 'media', ...(whole ? { insert: attachmentLink(from, p), extend: { before: m[0].length - q.length, after: rest ? tail + 2 : 0 } } : { insert: p, extend }), keys: [baseName(p), p] });
   }
-  const items = rank(cands, q, (c) => c.keys).map(({ label, detail, kind, insert }) => ({ label, detail, kind, insert }));
+  const items = rank(cands, q, (c) => c.keys).map(({ keys: _, ...item }) => item);
   return items.length ? { from: inp.pos - q.length, to: inp.pos, items } : null;
 }
 

@@ -2,6 +2,7 @@
 
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { attachmentLink } from '../link-format.ts';
 import { undoUnit } from '../undo-unit.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import te from '../i18n/catalog/editor.ts';
@@ -91,7 +92,7 @@ export async function uploadAt(view: EditorView, pos: number, files: readonly Fi
         if (at == null) return;
         const before = at > 0 ? view.state.sliceDoc(at - 1, at) : '\n';
         // Several files at one spot: keep them apart.
-        const insert = (before && !/\s/.test(before) && before !== '(' ? ' ' : '') + store.embedFor(path);
+        const insert = (before && !/\s/.test(before) && before !== '(' ? ' ' : '') + attachmentLink(deps.notePath(), path);
         view.dispatch({
           changes: { from: at, insert },
           effects: removePending.of(j.id),

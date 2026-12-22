@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { CompletionContext, type Completion } from '@codemirror/autocomplete';
@@ -149,5 +149,43 @@ describe('index lifetime', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('LUMI-337: files in the `![[` list', () => {
+  const pick = async (over: Partial<SuggestDeps>, doc = 'ver ![[fot') => {
+    forgetIndex();
+    const s = stateOf(doc);
+    const view = new EditorView({ state: s });
+    const r = await runSuggest(new CompletionContext(s, doc.length, false), { ...deps(), notePath: () => 'P/me.md', notes: () => [note('self', 'P/me.md', 'Me')], ...over });
+    const c = r?.options.find((o) => o.type === 'media');
+    if (!c) return null;
+    (c.apply as (v: EditorView, c: Completion, a: number, b: number) => void)(view, c, r!.from, r!.to ?? doc.length);
+    return view.state.doc.toString();
+  };
+  it("come from the book's own list, with their real path", async () => {
+    expect(await pick({ files: async () => ['attachments/fot#1.png'] })).toBe('ver ![fot#1.png](../attachments/fot%231.png)');
+    expect(await pick({ files: async () => ['n.csv', 'attachments/foto 2.png'] })).toBe('ver ![foto 2.png](<../attachments/foto 2.png>)');
+  });
+  it('picked inside an embed already there, nothing of the old one stays', async () => {
+    const files = async () => ['attachments/foto 2.png'];
+    forgetIndex();
+    const doc = 'a ![[fotover.png]] b';
+    const s = stateOf(doc, 'a ![[fot'.length);
+    const view = new EditorView({ state: s });
+    const r = (await runSuggest(new CompletionContext(s, 'a ![[fot'.length, false), { ...deps(), files }))!;
+    const c = r.options.find((o) => o.type === 'media')!;
+    (c.apply as (v: EditorView, c: Completion, a: number, b: number) => void)(view, c, r.from, r.to!);
+    expect(view.state.doc.toString()).toBe('a ![foto 2.png](<attachments/foto 2.png>) b');
+  });
+  it('the list does not come: the ones the notes name by path, never a bare name (its folder is not known)', async () => {
+    forgetIndex();
+    const state = stateOf('![[fot-solta.png]] ![[/img/fot.png]]\n\nver ![[fot');
+    const files = () => new Promise<string[]>(() => {});
+    const run = () => runSuggest(new CompletionContext(state, state.doc.length, false), { ...deps(), notes: () => [note('self', 'me.md', 'Me')], files });
+    await vi.waitFor(async () => {
+      const r = await run();
+      expect(r?.options.filter((o) => o.type === 'media').map((o) => o.label)).toEqual(['fot.png']);
+    }, { timeout: 4000 });
   });
 });

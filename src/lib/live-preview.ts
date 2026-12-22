@@ -25,6 +25,7 @@
 //   decorations for the viewport only.
 // Plain cursor moves within a line are free for both layers.
 
+import { hrefText } from './link-resolve.ts';
 import { liveComments } from './live-comments.ts';
 import { EditorState, StateEffect, StateField, Facet, Range, type Extension, type Text, type ChangeSpec, type ChangeSet, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
@@ -483,7 +484,7 @@ export function computeLivePreview(state: EditorState, active: Set<number> = act
           const label = host ? `${host.kind === 'youtube' ? 'YouTube' : 'Vimeo'} · ${host.id}` : a.alt;
           specs.push({
             type: 'widget', from, to,
-            widget: { kind: 'image', src: safeImageSrc(rawUrl), alt: a.alt, embed: { media, params: paramsFor(alone ? media : 'inline', a.params), block: alone, label } },
+            widget: { kind: 'image', src: safeImageSrc(hrefText(rawUrl)), alt: a.alt, embed: { media, params: paramsFor(alone ? media : 'inline', a.params), block: alone, label } },
           });
           return false;
         }

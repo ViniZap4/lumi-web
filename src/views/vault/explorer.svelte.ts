@@ -170,7 +170,10 @@ export class ExplorerController {
       const view = noteViewKind({ path: src.note.path, kind: src.note.kind ?? c.kind, frontmatter: c.frontmatter });
       // A board's marker lives in the frontmatter: the copy carries it.
       const kind = view === 'markdown' ? undefined : view;
-      await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, c.body ?? '', kind, kanbanFormatOf(c.frontmatter) ?? 'board');
+      let body = c.body ?? '';
+      const from = normalizePath(src.note.path || src.note.id + '.md');
+      if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) body = await (await import('./links-ui.ts')).relinkCopy(vid, body, from, n.dir);
+      await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, body, kind, kanbanFormatOf(c.frontmatter) ?? 'board');
     },
     move: async (key, folder) => {
       const note = notes.list.find((n) => 'n:' + n.id === key);

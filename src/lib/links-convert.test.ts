@@ -53,6 +53,7 @@ describe('single-link targets and move counts', () => {
   it('"Atualizar N links em M notas"', async () => {
     const p = await planMoves('v', [{ path: 'a.md', to: 'b/a.md' }]);
     expect(p.counts).toEqual({ links: 3, notes: 2 });
+    expect(p.others).toEqual({ links: 2, notes: 1 });
     expect(moveCounts([{ rewritten: [{ note: 'x', count: 1 }] }, { rewritten: [{ note: 'x', count: 2 }] }])).toEqual({ links: 3, notes: 1 });
     expect((await p.apply()).changesetID).toBe('cs1');
   });

@@ -13,7 +13,7 @@ import type { NoteSummary } from '../types.ts';
 import { suggest, ALL_PROVIDERS, SOFT_KINDS, type IndexView, type LangInfo, type ProviderFlags, type SuggestInput, type SuggestItem, type SuggestResult } from './providers.ts';
 import { minimalChange } from './accept.ts';
 import { BookIndex, crawl, indexOne, staleNotes, type Counted, type FetchedNote } from './book-index.ts';
-import { scanNote } from './scan.ts';
+import { pathKind, scanNote } from './scan.ts';
 import { suggestHint } from './hint.ts';
 import { isSuppressed, softAnchor } from './suppress.ts';
 import { getNoteContent } from '../api.ts';
@@ -31,6 +31,8 @@ export interface SuggestDeps {
   linkFormat?: () => import('../link-format.ts').LinkFormat;
   /** `/content` of a note of the open book (default: the API). */
   fetch?: (vaultID: string, noteID: string) => Promise<FetchedNote>;
+  /** The book's files (default: the files API's cached list). */
+  files?: (vaultID: string) => Promise<readonly string[]>;
 }
 
 export interface LangDesc {
@@ -57,6 +59,21 @@ export function langInfos(list: readonly LangDesc[]): LangInfo[] {
 }
 
 const fetchContent = (vaultID: string, noteID: string): Promise<FetchedNote> => getNoteContent(vaultID, noteID);
+
+const fetchFiles = async (vaultID: string): Promise<string[]> => (await (await import('../attachments/store.ts')).fileStore().files(vaultID)).map((f) => f.path);
+
+/** How long the list waits for the book's files (cached after that). */
+const FILES_MS = 600;
+
+/** The files `![[` offers, by book path: the book's own list; until it is
+ *  here, the ones its notes name (a name alone does not say the folder). */
+async function mediaOf(vaultID: string, index: BookIndex, deps: SuggestDeps): Promise<readonly string[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), FILES_MS)));
+  const files = await Promise.race([(deps.files ?? fetchFiles)(vaultID).catch(() => null), late]);
+  clearTimeout(timer);
+  return files?.filter(pathKind) ?? index.media().filter((p) => p.includes('/'));
+}
 
 // ---- input from the editor state ----------------------------------------------
 
@@ -189,13 +206,13 @@ function refresh(state: EditorState, deps: SuggestDeps): void {
   });
 }
 
-function view(index: BookIndex, deps: SuggestDeps): IndexView {
+function view(index: BookIndex, deps: SuggestDeps, media: readonly string[]): IndexView {
   return {
     notes: deps.notes,
     selfID: deps.selfID,
     tags: () => index.tags(),
     fmKeys: () => index.fmKeys(),
-    media: () => index.media(),
+    media: () => media,
     headings: (id) => index.facts(id)?.headings ?? null,
     blocks: (id) => index.facts(id)?.blocks ?? null,
     languages: () => langInfos(deps.languages()),
@@ -256,14 +273,16 @@ export async function runSuggest(ctx: CompletionContext, deps: SuggestDeps): Pro
   clearTimeout(forgetTimer);
   const index = indexFor(vaultID);
   refresh(ctx.state, deps);
-  let r = suggest(inp, view(index, deps));
+  const media = inp.before.includes('![[') ? await mediaOf(vaultID, index, deps) : [];
+  if (ctx.aborted) return null;
+  let r = suggest(inp, view(index, deps, media));
   if (r?.needs) {
     const note = deps.notes().find((n) => n.id === r!.needs);
     if (!note) return null;
     if (note.id === deps.selfID()) index.setLive(note.id, scanNote(ctx.state.doc.toString(), deps.notePath()));
     else await indexOne(index, note, (id) => (deps.fetch ?? fetchContent)(vaultID, id));
     if (ctx.aborted) return null;
-    r = suggest(inp, view(index, deps));
+    r = suggest(inp, view(index, deps, media));
     if (!r || r.needs) return null;
   }
   if (!r || !r.items.length) return null;

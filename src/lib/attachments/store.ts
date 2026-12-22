@@ -4,7 +4,7 @@
 
 import type { BookFile } from '../api.ts';
 import { listFiles, getFile, putFile } from './files-api.ts';
-import { resolveLinkPath } from '../link-resolve.ts';
+import { resolveLinkPath, resolveMarkdownHref } from '../link-resolve.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import te from '../i18n/catalog/editor.ts';
 import { takeStale, takeStalePaths, filesChanged } from './host.ts';
@@ -113,7 +113,9 @@ export class FileStore {
    *  root, unique file name; percent-decoded), or null. */
   async resolve(vaultID: string, notePath: string, target: string): Promise<BookFile | null> {
     const list = await this.files(vaultID);
-    return resolveLinkPath(list, notePath, target, { exts: [] });
+    // In a markdown destination a `|` is part of the name.
+    const exact = target.includes('|') ? resolveMarkdownHref(list, notePath, target, { exts: [] }) : null;
+    return exact ?? resolveLinkPath(list, notePath, target, { exts: [] });
   }
 
   /** A blob: URL for the file (cached by vault, path and sha256). */
@@ -236,15 +238,11 @@ export function withSuffix(name: string, n: number): string {
 /** A file name safe as one path segment (path rules: no `/`, `\`, `.`,
  *  `..`, control characters, nothing under `.lumi/`). */
 export function safeFileName(name: string): string {
-  // `[ ] | # ^` would end or split the `![[…]]` the editor inserts.
-  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\[\]|#^]/g, ' ').replace(/\s+/g, ' ').trim();
+  // `[ ] | # ^` would end or split a link in the forms others write, and
+  // the editor cannot show one to a name with `<` or `>`.
+  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\[\]|#^<>]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^\.+/, '').trim();
   return s || 'arquivo';
-}
-
-/** The embed the editor inserts for an uploaded path. */
-export function embedFor(path: string): string {
-  return `![[${path}]]`;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

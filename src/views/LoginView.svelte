@@ -47,6 +47,9 @@
   let probe = $state<ProbeResult | null>(null);
   let probedFor = $state<string | null>(null);
   let probing = $state(false);
+  // The address the person left the field with: one still being typed is
+  // never contacted.
+  let named = $state(untrack(() => serverInput.trim()));
   // Initial value only (the modal remounts per account).
   let username = $state(untrack(() => presetUsername ?? ''));
   let password = $state('');
@@ -107,20 +110,19 @@
     (els.find((el) => !el!.value) ?? els.at(-1))?.focus();
   }
 
-  // Learn the policy quietly: no note, no error, no layout change
-  // unless the server turns out to be closed.
-  let first = true;
-  $effect(() => {
-    if (!serverKey || untrack(() => policy?.url) === serverKey) return;
-    const timer = setTimeout(() => void (SERVER_LOCKED ? runProbe() : ask(untrack(() => serverInput.trim()))), first ? 0 : 350);
-    first = false;
-    return () => clearTimeout(timer);
+  // Learn the policy of the server the view opens with, quietly: no note,
+  // no error, no layout change unless it turns out to be closed. Another
+  // one is asked when the field is left (`runProbe`).
+  onMount(() => {
+    if (serverKey) void (SERVER_LOCKED ? runProbe() : ask(named));
   });
 
   // Closing removes the tabs and the signup fields: go to sign-in and
   // keep the focus in the form when it was on one of them.
   $effect.pre(() => {
     if (!closed) return;
+    // What was typed for a new account is not a password to sign in with.
+    if (untrack(() => mode) === 'signup') password = '';
     mode = 'signin';
     const held = !!card?.contains(document.activeElement);
     void tick().then(() => {
@@ -177,21 +179,22 @@
     return mine.answer;
   }
 
-  /** The server refused a signup (or said so before it was sent). */
-  function onRegistrationClosed(input: string): void {
+  /** The server refused a signup, or said so (`known`) before it was sent. */
+  function onRegistrationClosed(input: string, known = false): void {
     const url = keyOf(input);
     if (url) policy = { url, closed: true };
     password = '';
     auth.lastError = describeError(new ApiError(403, { error: 'registration_closed' }));
-    void ask(input, true);
+    if (!known) void ask(input, true);
   }
 
-  async function runProbe(): Promise<ProbeResult> {
+  async function runProbe(fresh = false): Promise<ProbeResult> {
     const input = serverInput.trim();
-    if (probe && probedFor === input && (!SERVER_LOCKED || probe.ok)) return probe;
+    named = input;
+    if (!fresh && probe && probedFor === input && (!SERVER_LOCKED || probe.ok)) return probe;
     probing = true;
     try {
-      const r = await ask(input);
+      const r = await ask(input, fresh);
       if (serverInput.trim() !== input) return r; // the field moved on
       probe = r;
       probedFor = input;
@@ -213,7 +216,11 @@
     if (probing) return;
     if ((await runProbe()).ok) void tick().then(focusField);
   }
-  onDestroy(() => (uiState.otherServer = false));
+  let alive = true;
+  onDestroy(() => {
+    alive = false;
+    uiState.otherServer = false;
+  });
 
   function hideHttpWarning(): void {
     if (!probe?.ok) return;
@@ -232,47 +239,43 @@
     auth.lastError = null;
     // What the person asked for: a policy answer may switch `mode` below.
     const asked = mode;
+    // And what they wrote: nothing is read from the form after the wait.
+    const [server, invite, keep] = [serverInput.trim(), inviteToken, remember];
+    const who = { username: username.trim(), password };
+    const name = displayName.trim() || who.username;
+    const consent =
+      tosVersion && privacyVersion && consentAccepted
+        ? { tos_version: tosVersion, privacy_version: privacyVersion, accepted_at: new Date().toISOString() }
+        : undefined;
     let refused = false;
+    let second: { serverUrl: string; publicKey: string | null } | null = null;
     try {
-      const p = await runProbe();
-      if (!p.ok) return;
-      if (asked === 'signup' && closed) {
+      // An account is created on what the server says now.
+      const p = await runProbe(asked === 'signup' && !invite);
+      if (!p.ok || !alive) return;
+      if (asked === 'signup' && !invite && policy?.closed && policy.url === keyOf(server)) {
         refused = true;
-        onRegistrationClosed(serverInput.trim());
+        onRegistrationClosed(server, true);
         return;
       }
       const serverUrl = p.serverUrl;
       const publicKey = p.info?.public_key ?? null;
-      const signupBody = {
-        serverUrl,
-        remember,
-        publicKey,
-        username: username.trim(),
-        password,
-        display_name: displayName.trim() || username.trim(),
-        consent:
-          tosVersion && privacyVersion && consentAccepted
-            ? {
-                tos_version: tosVersion,
-                privacy_version: privacyVersion,
-                accepted_at: new Date().toISOString(),
-              }
-            : undefined,
-      };
+      second = { serverUrl, publicKey };
+      const signupBody = { serverUrl, remember: keep, publicKey, ...who, display_name: name, consent };
 
-      if (inviteToken) {
+      if (invite) {
         // Invite flow — either consume during signup, or sign in and
         // then redeem against the same token. Either way we end up
         // joined to the invite's vault, so refresh and open it.
         let joinedVaultID: string;
         let key: string;
         if (asked === 'signup') {
-          const r = await auth.signUpViaInvite(inviteToken, signupBody);
+          const r = await auth.signUpViaInvite(invite, signupBody);
           joinedVaultID = r.vaultID;
           key = r.accountKey;
         } else {
-          key = await auth.signIn({ serverUrl, username: username.trim(), password, remember, publicKey });
-          const r = await auth.acceptInvite(inviteToken, key);
+          key = await auth.signIn({ serverUrl, ...who, remember: keep, publicKey });
+          const r = await auth.acceptInvite(invite, key);
           joinedVaultID = r.vaultID;
         }
         clearInviteFromURL();
@@ -285,21 +288,20 @@
 
       const key =
         asked === 'signin'
-          ? await auth.signIn({ serverUrl, username: username.trim(), password, remember, publicKey })
+          ? await auth.signIn({ serverUrl, ...who, remember: keep, publicKey })
           : await auth.signUp(signupBody);
       password = '';
       if (asked === 'signin') void import('../lib/mfa/api.ts').then((m) => m.openIfRestricted(key));
       ondone?.(key);
     } catch (e) {
       // auth.lastError is already populated; a second factor shows its step.
-      if (e instanceof Error && (e as { code?: string }).code === 'mfa_required' && probe?.ok) {
-        const p = probe;
-        mfa = (await import('../lib/auth-second.ts')).mfaChallenge(e, { serverUrl: p.serverUrl, remember, publicKey: p.info?.public_key ?? null });
+      if (e instanceof Error && (e as { code?: string }).code === 'mfa_required' && second) {
+        mfa = (await import('../lib/auth-second.ts')).mfaChallenge(e, { ...second, remember: keep });
         password = '';
       }
-      if (asked === 'signup' && !inviteToken && e instanceof ApiError && e.code === 'registration_closed') {
+      if (asked === 'signup' && !invite && e instanceof ApiError && e.code === 'registration_closed') {
         refused = true;
-        onRegistrationClosed(serverInput.trim());
+        onRegistrationClosed(server);
       }
     } finally {
       submitting = false;
@@ -351,6 +353,7 @@
         id="login-tab-signin"
         tabindex={mode === 'signin' ? 0 : -1}
         aria-selected={mode === 'signin'}
+        disabled={submitting}
         onclick={() => setMode('signin')}
         type="button"
       >{t.login.signIn}</button>
@@ -360,6 +363,7 @@
         id="login-tab-signup"
         tabindex={mode === 'signup' ? 0 : -1}
         aria-selected={mode === 'signup'}
+        disabled={submitting}
         onclick={() => setMode('signup')}
         type="button"
       >{t.login.createAccount}</button>
@@ -517,7 +521,7 @@
       {/if}
     </form>
     {#if mode === 'signin' && !inviteToken && SsoButtons.current && (!SERVER_LOCKED || probe?.ok)}
-      <SsoButtons.current server={serverInput} {remember} disabled={submitting} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
+      <SsoButtons.current server={serverInput.trim() === named ? named : ''} {remember} disabled={submitting} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
     {/if}
     {/if}
   </div>

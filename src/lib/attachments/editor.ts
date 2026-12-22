@@ -1,5 +1,5 @@
 // Paste / drop a file into the editor (Live and Source): upload it to
-// `attachments/<name>` and insert `![[attachments/<name>]]` where it was
+// `attachments/<name>` and insert `![name](<path to it>)` where it was
 // dropped (ATTACHMENTS.md "Upload UX"). While the upload runs an inline
 // "enviando…" chip sits at that spot: a decoration in a StateField whose
 // position maps through every edit (local or remote), never text in the
@@ -12,6 +12,9 @@ import { EditorView } from '@codemirror/view';
 
 export interface UploadDeps {
   vaultID(): string | null;
+  /** The note written in, as it is named when the upload lands ('': not
+   *  known). */
+  notePath(): string;
   /** Upload one file; resolves to the stored book path. */
   upload?(vaultID: string, file: File, name: string): Promise<string>;
   /** User-facing failure (toast). */

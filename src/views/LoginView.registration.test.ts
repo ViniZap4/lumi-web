@@ -169,21 +169,41 @@ describe('with an invite', () => {
 });
 
 describe('a server URL that changes', () => {
-  it('follows the current server, debounced', async () => {
+  /** The person leaves the field: the address is what they meant. */
+  const leave = async (url: string) => {
+    fill('lumi-server-url', url);
+    $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+  };
+
+  it('an address still being typed is never contacted, however long the pause; leaving the field asks', async () => {
+    await open({});
+    calls = [];
+    for (const typed of ['https://b', 'https://b.wor', B]) {
+      fill('lumi-server-url', typed);
+      await settle(DEBOUNCE);
+    }
+    expect(calls).toEqual([]);
+    routes[`GET ${B}/api/info`] = info('invite-only');
+    await leave(B);
+    expect(count(`GET ${B}/api/info`)).toBe(1);
+    expectClosed();
+    // Its sign-in providers too, once the field is left.
+    await settle(DEBOUNCE);
+    expect(calls.every((c) => c.includes(`${B}/`))).toBe(true);
+  });
+
+  it('follows the current server', async () => {
     routes[`GET ${A}/api/info`] = info('invite-only');
     routes[`GET ${B}/api/info`] = info('open');
     await open({});
-    fill('lumi-server-url', A);
-    await settle(DEBOUNCE);
+    await leave(A);
     expectClosed();
     fill('lumi-server-url', 'https://b.wor');
     expectOpen(); // unknown again at once
-    fill('lumi-server-url', B);
-    await settle(DEBOUNCE);
+    await leave(B);
     expectOpen();
-    expect(calls.some((c) => c.includes('b.wor/'))).toBe(false);
-    fill('lumi-server-url', `${A}/`);
-    await settle(DEBOUNCE);
+    await leave(`${A}/`);
     expectClosed();
   });
 
@@ -192,12 +212,9 @@ describe('a server URL that changes', () => {
     routes[`GET ${A}/api/info`] = late.reply;
     routes[`GET ${B}/api/info`] = info('open');
     await open({});
-    fill('lumi-server-url', A);
-    await settle(DEBOUNCE);
-    // The blur probe of A is waiting too: it must not describe B later.
-    $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur'));
+    // The probe of A is waiting: it must not describe B later.
+    await leave(A);
     fill('lumi-server-url', B);
-    await settle(DEBOUNCE);
     late.release();
     await settle();
     expectOpen();
@@ -205,14 +222,92 @@ describe('a server URL that changes', () => {
     expect($('.server-note')).toBeNull();
   });
 
-  it('typing in the server field keeps its focus when that server is closed', async () => {
-    routes[`GET ${A}/api/info`] = info('invite-only');
+  it('the server field keeps its focus when its server turns out closed', async () => {
+    const h = held('invite-only');
+    routes[`GET ${location.origin}/api/info`] = h.reply;
     await open({});
     $('#lumi-server-url')!.focus();
-    fill('lumi-server-url', A);
-    await settle(DEBOUNCE);
+    h.release();
+    await settle();
     expectClosed();
     expect(document.activeElement?.id).toBe('lumi-server-url');
+  });
+});
+
+describe('what is sent is what was submitted', () => {
+  async function signup(): Promise<void> {
+    $('#login-tab-signup')!.click();
+    flushSync();
+    fill('lumi-username', 'ana');
+    fill('lumi-password', 'long-password');
+  }
+  const bodies: string[] = [];
+  const register = (at: string) => {
+    bodies.length = 0;
+    const was = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') bodies.push(`${url} ${init.body}`);
+      return was(url, init);
+    });
+    routes[`POST ${at}/api/auth/register`] = () => json(400, { error: 'invalid' });
+  };
+
+  it('to the server, and with the name and password, of the moment it was sent; nothing in the form answers meanwhile', async () => {
+    routes[`GET ${A}/api/info`] = info('open');
+    routes[`GET ${B}/api/info`] = info('open');
+    register(A);
+    routes[`POST ${B}/api/auth/register`] = () => json(400, { error: 'invalid' });
+    await open({});
+    fill('lumi-server-url', A);
+    await signup();
+    const h = held('open');
+    routes[`GET ${A}/api/info`] = h.reply;
+    submit();
+    await settle();
+    for (const el of target.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, [role="tab"], button[type="submit"]')) expect(el.disabled, el.id || el.textContent!).toBe(true);
+    // Something that writes in a disabled field all the same (a password manager).
+    fill('lumi-server-url', B);
+    fill('lumi-username', 'bia');
+    fill('lumi-password', 'another-password');
+    h.release();
+    await settle();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toContain(`${A}/api/auth/register`);
+    expect(bodies[0]).toContain('"username":"ana"');
+    expect(bodies[0]).toContain('"password":"long-password"');
+    expect(bodies[0]).not.toMatch(/bia|another/);
+  });
+
+  it('the policy is read again right before: closed since the view opened, nothing goes out', async () => {
+    routes[`GET ${A}/api/info`] = info('open');
+    register(A);
+    await open();
+    await signup();
+    $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur')); // already probed
+    await settle();
+    routes[`GET ${A}/api/info`] = info('invite-only');
+    submit();
+    await settle();
+    expect(bodies).toEqual([]);
+    expectClosed();
+    expect($('[role="alert"]')?.textContent).toBe(REFUSED);
+    expect($<HTMLInputElement>('#lumi-password')!.value).toBe('');
+  });
+
+  it('closed (Esc, "Cancelar") while the policy is being read: nothing goes out', async () => {
+    routes[`GET ${A}/api/info`] = info('open');
+    register(A);
+    await open();
+    await signup();
+    const h = held('open');
+    routes[`GET ${A}/api/info`] = h.reply;
+    submit();
+    await settle();
+    unmount(cmp!);
+    cmp = null;
+    h.release();
+    await settle();
+    expect(bodies).toEqual([]);
   });
 });
 
@@ -224,25 +319,28 @@ describe('closing while the view is open', () => {
     $('#login-tab-signup')!.click();
     flushSync();
     fill('lumi-username', 'ana');
+    fill('lumi-password', 'long-password');
     $(`#${id}`)!.focus();
     expect(document.activeElement?.id).toBe(id);
     h.release();
     await settle();
     expectClosed();
     expect($<HTMLInputElement>('#lumi-username')!.value).toBe('ana');
+    // A password made up for a new account is not one to sign in with.
+    expect($<HTMLInputElement>('#lumi-password')!.value).toBe('');
     expect(document.activeElement?.id).toBe('lumi-password');
   });
 
   it('403 registration_closed: closed state, username kept, focus on the password, info read again', async () => {
     let now = 'open';
     routes[`GET ${A}/api/info`] = () => info(now)() as Response;
-    routes[`POST ${A}/api/auth/register`] = () => json(403, { error: 'registration_closed' });
+    // It closes between the read and the request.
+    routes[`POST ${A}/api/auth/register`] = () => ((now = 'invite-only'), json(403, { error: 'registration_closed' }));
     await open();
     $('#login-tab-signup')!.click();
     flushSync();
     fill('lumi-username', 'ana');
     fill('lumi-password', 'long-password');
-    now = 'invite-only';
     submit();
     await settle();
     expectClosed();
@@ -250,7 +348,7 @@ describe('closing while the view is open', () => {
     expect($<HTMLInputElement>('#lumi-username')!.value).toBe('ana');
     expect($<HTMLInputElement>('#lumi-password')!.value).toBe('');
     expect(document.activeElement?.id).toBe('lumi-password');
-    expect(count(`GET ${A}/api/info`)).toBe(2);
+    expect(count(`GET ${A}/api/info`)).toBe(3);
     expect(accounts.list).toHaveLength(0);
   });
 

@@ -59,6 +59,13 @@ export function moveCounts(p: Pick<MovePreview, 'rewritten'>[]): { links: number
   return { links, notes: per.size };
 }
 
+/** The ones in notes the move leaves where they are: what "Só mover" is
+ *  about. A moved note's own links are always kept working. */
+export function otherNotes(p: Pick<MovePreview, 'from' | 'to' | 'rewritten'>[]): { links: number; notes: number } {
+  const moved = new Set(p.flatMap((m) => [m.from, m.to]));
+  return moveCounts(p.map((m) => ({ rewritten: m.rewritten.filter((r) => !moved.has(r.note)) })));
+}
+
 export const notePath = (n: Pick<NoteSummary, 'id' | 'path'>): string => n.path || n.id + '.md';
 
 /** pt-BR text of an executor failure. */
@@ -169,6 +176,8 @@ export function explicitLinkEdits(text: string, raw: string, fromPath: string, t
 export interface MovePlan {
   moves: MovePreview[];
   counts: { links: number; notes: number };
+  /** Of these, the ones in notes that stay. */
+  others: { links: number; notes: number };
   /** Write the moves (+ rewrites) as one changeset. */
   apply(): Promise<{ changesetID?: string }>;
 }
@@ -184,6 +193,7 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
   return {
     moves: previews,
     counts: moveCounts(previews),
+    others: otherNotes(previews),
     apply: async () => {
       const r = await runOps(vaultID, calls);
       const bad = r.results.find((x) => !x.ok);

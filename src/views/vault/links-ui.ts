@@ -122,10 +122,19 @@ export async function pickTarget(ws: Workspace, raw: string, fromPath: string, t
   else ws.flash(fmt(tl.convert.pointsTo, { path: toPath }));
 }
 
+/** The text of the note at `from` for a copy of it in `dir`: its relative
+ *  links and images keep pointing at the same files. */
+export async function relinkCopy(vid: string, body: string, from: string, dir: string): Promise<string> {
+  const [{ LinkIndex, relinkBody }, { fileStore }] = await Promise.all([import('../../lib/ops/links.ts'), import('../../lib/attachments/store.ts')]);
+  const files = await fileStore().files(vid).catch(() => []);
+  return relinkBody(new LinkIndex([...notes.list.map(m.notePath), ...files.map((f) => f.path)]), body, from, dir ? `${dir}/n.md` : 'n.md');
+}
+
 /**
  * Move notes through `note.move` (links contract §4): a dry run counts
- * the links to rewrite, "Atualizar N links em M notas" asks (default
- * on), then ONE changeset moves and rewrites, with "Desfazer".
+ * the links to rewrite, "Atualizar N links em M notas" asks about the
+ * ones in OTHER notes (default on; none: no question), then ONE changeset
+ * moves and rewrites, with "Desfazer".
  * `fallback`: the caller does the plain PATCH ("Só mover", or a server
  * without the op); `cancel`: nothing happens.
  */
@@ -139,7 +148,7 @@ export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSumm
     if (m.moveUnsupported(e)) return 'fallback';
     throw new Error(m.opsErrorText(e, tl.convert.moveNoteFailed));
   }
-  const choice = await ws.links.confirmMove(label, plan.counts);
+  const choice = await ws.links.confirmMove(label, plan.others);
   if (choice === null) return 'cancel';
   if (choice === 'skip') return 'fallback';
   const r = await plan.apply();

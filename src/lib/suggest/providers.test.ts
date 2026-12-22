@@ -71,7 +71,21 @@ describe('embeds', () => {
     const r = suggest(at('![['), IDX)!;
     expect(r.items.map((x) => x.label).slice(0, 2)).toEqual(['Ideas', 'Roadmap']);
     expect(r.items.map((x) => x.label)).not.toContain('Me');
-    expect(r.items.find((x) => x.kind === 'media')).toMatchObject({ label: 'photo.png', insert: 'img/photo.png]]' });
+    expect(r.items.find((x) => x.kind === 'media')).toMatchObject({ label: 'photo.png', insert: '![photo.png](img/photo.png)', extend: { before: 3, after: 0 } });
+    // LUMI-337: a file has one form, whatever the link format; what closes
+    // the old one goes with it.
+    for (const linkFormat of ['wiki', 'markdown'] as const) {
+      expect(suggest(at('![[phot|]] fim'), { ...IDX, linkFormat: () => linkFormat })!.items.find((x) => x.kind === 'media')).toMatchObject({ insert: '![photo.png](img/photo.png)', extend: { before: 3, after: 2 } });
+    }
+    // The caret inside a name already there: nothing of it stays behind.
+    expect(suggest(at('![[pho|to.png]] fim'), IDX)!.items.find((x) => x.kind === 'media')).toMatchObject({ insert: '![photo.png](img/photo.png)', extend: { before: 3, after: 'to.png]]'.length } });
+    expect(suggest(at('![[pho|to.png|400]]'), IDX)!.items.find((x) => x.kind === 'media')).toMatchObject({ insert: 'img/photo.png', extend: { before: 0, after: 'to.png'.length } });
+    expect(suggest(at('![[Road|map]]'), IDX)!.items[0]).toMatchObject({ insert: 'work/roadmap', extend: { before: 0, after: 3 } });
+    // Text after an embed still open is not its name.
+    expect(suggest(at('![[phot| e o resto | da linha'), IDX)!.items.find((x) => x.kind === 'media')).toMatchObject({ insert: '![photo.png](img/photo.png)', extend: { before: 3, after: 0 } });
+    // One with its own fields only changes file.
+    const kept = suggest(at('![[phot||400]]'), IDX)!.items.find((x) => x.kind === 'media')!;
+    expect([kept.insert, kept.extend]).toEqual(['img/photo.png', undefined]);
     expect(suggest(at('![[road|]]'), IDX)!.items[0]).toMatchObject({ label: 'Roadmap', insert: 'work/roadmap' });
   });
   it('wikiName: the file name, or the path when ambiguous', () => {

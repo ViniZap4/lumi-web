@@ -4,8 +4,11 @@
 // embeds. A single line pass, fences skipped; pure.
 
 import { fileKind } from '@lumi/lfm/embed-params';
-import { resolveNoteHref } from '../links.ts';
+import { hrefPath, joinPath } from '../link-resolve.ts';
 import { lineWords, type WordCounts } from './words.ts';
+
+/** The kind of a file by its path: a `?` or `#` there is part of the name. */
+export const pathKind = (p: string): ReturnType<typeof fileKind> => fileKind(p.replace(/[?#]/g, '_'));
 
 export interface NoteFacts {
   tags: string[];
@@ -28,7 +31,7 @@ const ATX = /^\s{0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
 const BLOCK_ID = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/;
 const FM_KEY = /^([A-Za-z_][\w-]*)\s*:(.*)$/;
 const WIKI_EMBED = /!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g;
-const MD_IMAGE = /!\[[^\]\n]*\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g;
+const MD_IMAGE = /!\[(?:\\.|[^\]\\\n])*\]\((?:<((?:\\.|[^>\\\n])+)>|([^)\s<>]+))(?:\s+"[^"]*")?\)/g;
 // Spans where `#x` is not a tag: code spans, wikilinks, link text +
 // destination, autolinks and bare URLs.
 const NOT_TAG_SPANS = /`[^`\n]*`|\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|<[^>\n]*>|[a-z][a-z0-9+.-]*:\/\/\S+/gi;
@@ -117,10 +120,9 @@ export function scanNote(text: string, path = '', skipLine = -1): NoteFacts {
         if (fileKind(t)) media.add(t);
       }
       for (const m of l.matchAll(MD_IMAGE)) {
-        if (!fileKind(m[1])) continue;
-        // resolveNoteHref decodes and appends `.md` to non-note files.
-        const p = resolveNoteHref(path, m[1]);
-        if (p) media.add(p.replace(/\.md$/, ''));
+        const p = hrefPath(m[1] ?? m[2]);
+        if (!pathKind(p) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(p)) continue;
+        media.add(joinPath(p.startsWith('/') ? '' : path.slice(0, Math.max(0, path.lastIndexOf('/'))), p));
       }
     }
   }

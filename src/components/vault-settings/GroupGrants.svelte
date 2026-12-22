@@ -31,6 +31,8 @@
   let stepUp = $state<{ retry: () => Promise<void> } | null>(null);
 
   const visible = $derived(grants !== null && (grants.length > 0 || (canManage && groups.length > 0)));
+  /** A former organization's grant does not stand for the book's own. */
+  const hasOrg = $derived(!!grants?.some((g) => g.subject_kind === 'org' && !g.other_org));
   const available = $derived(groups.filter((g) => !grants?.some((x) => x.subject_kind === 'group' && x.subject_id === g.id)));
 
   async function load(): Promise<void> {
@@ -54,9 +56,9 @@
   });
 
   function nameOf(g: BookGrant): string {
-    if (g.subject_kind === 'org') return tb.groups.org;
-    // A masked group has no id, and its name is one of two fixed pt-BR
-    // texts (§22.2 rule 1): shown in the user's language.
+    if (g.subject_kind === 'org') return g.other_org ? tb.groups.foreignOrg : tb.groups.org;
+    // `other_org` says it; a server without the field only gives a masked
+    // group no id and a fixed pt-BR name (§22.2 rule 1).
     if (g.other_org || (g.subject_kind === 'group' && !g.subject_id && g.group?.name === MASKED_GROUP)) return tb.groups.foreignGroup;
     if (g.subject_kind === 'group' && !g.subject_id) return tb.groups.otherGroup;
     return g.group?.name || tb.groups.otherGroup;
@@ -125,11 +127,11 @@
         {/each}
       </ul>
     {/if}
-    {#if canManage && (available.length > 0 || !grants.some((g) => g.subject_kind === 'org'))}
+    {#if canManage && (available.length > 0 || !hasOrg)}
       <div class="add">
         <select class="select" bind:value={pickGroup} aria-label={tb.groups.pick}>
           <option value="">{tb.groups.pick}</option>
-          {#if !grants.some((g) => g.subject_kind === 'org')}<option value="org">{tb.groups.org}</option>{/if}
+          {#if !hasOrg}<option value="org">{tb.groups.org}</option>{/if}
           {#each available as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
         </select>
         <select class="select" bind:value={pickRole} aria-label={tb.common.role}>

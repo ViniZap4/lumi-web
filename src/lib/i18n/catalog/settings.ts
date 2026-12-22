@@ -98,7 +98,7 @@ export const messages = {
     },
     favicons: {
       title: 'Mostrar ícones de sites nos links',
-      desc: 'Links externos mostram o ícone do site, buscado pelo seu servidor lumi (o navegador nunca acessa o site). Desligado, um globo.',
+      desc: 'Mostra o ícone dos sites cujos links você já abriu neste aparelho.',
     },
     openIn: {
       title: 'Abrir uma nota mostra',

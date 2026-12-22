@@ -68,6 +68,7 @@ export const messages = {
     hint: 'Quem está num grupo (ou num subgrupo dele) recebe o papel do grupo neste livro.',
     org: 'Toda a organização',
     otherGroup: 'Outro grupo',
+    foreignOrg: 'Outra organização',
     foreignGroup: 'Grupo de outra organização',
     noInherit: 'sem subgrupos',
     add: 'Dar acesso',

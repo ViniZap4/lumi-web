@@ -85,7 +85,7 @@ export default {
     },
     favicons: {
       title: 'Show site icons on links',
-      desc: 'External links show the site’s icon, fetched by your lumi server (the browser never contacts the site). Off: a globe.',
+      desc: 'Shows the icon of sites whose links you have already opened on this device.',
     },
     openIn: {
       title: 'Opening a note shows',

@@ -142,6 +142,34 @@ describe('GroupGrants', () => {
       expect(names()).toEqual(want);
     });
 
+    it.each([
+      ['pt-BR', ['Toda a organização', 'Outra organização', 'Grupo de outra organização', 'Outro grupo']],
+      ['en', ['The whole organization', 'Another organization', 'Group of another organization', 'Another group']],
+    ] as const)('other_org decides, whatever name came with it (%s)', async (lang, want) => {
+      await setLocale(lang);
+      const org = { ...grant, subject_kind: 'org', subject_id: null, group: undefined };
+      api.listGrants.mockResolvedValue([
+        { ...org, id: 'a' },
+        { ...org, id: 'b', other_org: true },
+        { ...masked('c', 'Outro grupo'), other_org: true },
+        masked('d', 'Outro grupo'),
+      ]);
+      await render(false);
+      expect(names()).toEqual(want);
+    });
+
+    it('a grant a former organization left does not hide the choice of the whole organization', async () => {
+      const org = { ...grant, subject_kind: 'org', subject_id: null, group: undefined };
+      api.listGroups.mockResolvedValue([]);
+      api.listGrants.mockResolvedValue([{ ...org, id: 'b', other_org: true }]);
+      await render(true);
+      expect(target.querySelector('option[value="org"]')).not.toBeNull();
+      unmount(cmp!);
+      api.listGrants.mockResolvedValue([{ ...org, id: 'a' }]);
+      await render(true);
+      expect(target.querySelector('option[value="org"]')).toBeNull();
+    });
+
     it('may go: it is removed by the grant id', async () => {
       api.listGrants.mockResolvedValue([masked('a', 'Grupo de outra organização')]);
       api.listGroups.mockResolvedValue([]);

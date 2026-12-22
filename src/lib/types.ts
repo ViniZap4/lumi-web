@@ -69,7 +69,8 @@ export interface BookGrant {
   created_at: string;
   /** For group subjects; a guest sees "Outro grupo" for groups not theirs. */
   group?: { slug: string; name: string };
-  /** Left by an organization the book no longer belongs to (§8.9). */
+  /** Of an organization the book does not belong to: a masked group, or
+   *  what a former organization left (§8.9). Sent only when true. */
   other_org?: boolean;
 }
 

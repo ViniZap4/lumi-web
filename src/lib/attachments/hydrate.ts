@@ -57,19 +57,38 @@ async function one(el: HTMLElement, store: FileStore, vaultID: string | null, no
   }
 }
 
+/** The element each chip stands for. Never written into the page: a chip's
+ *  attributes may come from a note. */
+const originals = new WeakMap<Element, HTMLElement>();
+
+/** Attributes a chip shows of the element it stands for, for a chip that
+ *  is only a copy (cached, cloned or put back as text). */
+const KEPT = ['alt', 'title', 'aria-label', 'width', 'height', 'loading', 'decoding', 'preload', 'data-zoom'];
+
+/** A plain element for a chip whose original is not known: a file element
+ *  with the attributes above, or a link with the file's name as text. */
+function rebuilt(chip: HTMLElement): HTMLElement {
+  const tag = /^(?:a|video|audio|source)$/.test(chip.dataset.lumiTag ?? '') ? chip.dataset.lumiTag! : 'img';
+  const fresh = chip.ownerDocument.createElement(tag);
+  const raw = chip.dataset.lumiSrc ?? '';
+  for (const name of KEPT) {
+    const v = chip.getAttribute('data-lumi-orig-' + name);
+    if (v != null) fresh.setAttribute(name, v);
+  }
+  fresh.dataset.lumiSrc = raw;
+  if (tag === 'a') {
+    fresh.className = 'md-embed-file';
+    fresh.textContent = fileLabel(raw) || raw;
+  }
+  if (tag === 'video' || tag === 'audio') (fresh as HTMLMediaElement).controls = true;
+  return fresh;
+}
+
 function apply(el: HTMLElement, url: string, path: string): void {
   let target = el;
   if (el.classList.contains('md-file-missing')) {
     // A chip from an earlier pass: put the original element back.
-    const tag = el.dataset.lumiTag ?? 'img';
-    const fresh = el.ownerDocument.createElement(tag);
-    for (const a of Array.from(el.attributes)) {
-      if (a.name.startsWith('data-lumi-orig-')) fresh.setAttribute(a.name.slice('data-lumi-orig-'.length), a.value);
-    }
-    if (el.dataset.lumiClass) fresh.className = el.dataset.lumiClass;
-    fresh.dataset.lumiSrc = el.dataset.lumiSrc ?? '';
-    if (tag === 'a') fresh.innerHTML = el.dataset.lumiInner ?? '';
-    if (tag === 'video' || tag === 'audio') (fresh as HTMLMediaElement).controls = true;
+    const fresh = originals.get(el) ?? rebuilt(el);
     el.replaceWith(fresh);
     target = fresh;
   }
@@ -102,12 +121,10 @@ function missing(el: HTMLElement, raw: string, why: string): void {
   chip.dataset.lumiSrc = raw;
   chip.dataset.lumiState = 'missing';
   chip.dataset.lumiTag = el.tagName.toLowerCase();
-  if (el.className) chip.dataset.lumiClass = el.className;
-  for (const a of ['alt', 'title', 'aria-label', 'width', 'height', 'loading', 'decoding', 'preload', 'data-zoom']) {
+  for (const a of KEPT) {
     const v = el.getAttribute(a);
     if (v != null) chip.setAttribute('data-lumi-orig-' + a, v);
   }
-  if (el.tagName === 'A') chip.dataset.lumiInner = el.innerHTML;
   chip.setAttribute('role', 'img');
   chip.setAttribute('aria-label', fmt(te.files.chipLabel, { why, name }));
   chip.title = raw;
@@ -122,5 +139,6 @@ function missing(el: HTMLElement, raw: string, why: string): void {
   reason.className = 'md-file-missing-why';
   reason.textContent = why;
   chip.append(icon, label, reason);
+  originals.set(chip, el);
   el.replaceWith(chip);
 }

@@ -93,6 +93,15 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
 // (video poster, audio/source src, srcset) pointing elsewhere are
 // dropped. The allow-listed embed iframes above are the one exception.
 const SRCSET_REMOTE = /(?:^|,)\s*(?:https?:)?\/\//i;
+/** Attributes the app itself writes on rendered content and trusts: a book
+ *  file's state, and which book, pane or note an element belongs to.
+ *  Written in a note they would have hydrate.ts rebuild an element of its
+ *  choice, or point its links and files at another account's book. */
+const APP_DATA = /^data-(?:lumi|leaf$|note-path$)/i;
+DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+  if (APP_DATA.test(data.attrName)) data.keepAttr = false;
+});
+
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const el = node as Element;
   if (typeof el.getAttribute !== 'function') return;

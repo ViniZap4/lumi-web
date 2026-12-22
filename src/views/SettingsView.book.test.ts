@@ -24,6 +24,8 @@ vi.mock('../lib/api.ts', async (orig) => {
   };
 });
 
+import { ApiError } from '../lib/types.ts';
+import { FakeAIApi } from '../test/fake-ai-api.ts';
 import SettingsView from './SettingsView.svelte';
 import { accounts } from '../lib/accounts.svelte.ts';
 import { auth } from '../lib/auth.svelte.ts';
@@ -65,6 +67,7 @@ const openEntry = () => q('[data-entry="book:' + books.bookForVault('v1')!.id + 
 const page = () => q('[data-book-page]');
 const tabOn = () => q('[role="tab"][aria-selected="true"]')?.id ?? null;
 async function open(link: string): Promise<void> {
+  if (cmp) unmount(cmp); // closed before, opened again
   uiState.settings = link;
   cmp = mount(SettingsView, { target });
   await until(() => !link.startsWith('book') || (vaultMembers.members.length && at().getAttribute('role') === 'tab'), 'the book page');
@@ -422,5 +425,237 @@ describe('the view underneath', () => {
     await open('book');
     shell.querySelector<HTMLElement>('#bar')!.click();
     expect(uiState.settings).toBeNull();
+  });
+});
+
+// The review of LUMI-362: nothing of one book under another.
+describe('moving from a book to another', () => {
+  let v2: string;
+  beforeEach(() => {
+    books.addCreated({ id: 'v2', name: 'Receitas', slug: 'receitas', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
+    v2 = books.bookForVault('v2')!.id;
+    books.setActive(books.bookForVault('v1')!.id);
+    localStorage.clear();
+    books.setActive(books.bookForVault('v1')!.id);
+  });
+  let client: { mockRestore(): void } | null = null;
+  afterEach(() => (client?.mockRestore(), (client = null)));
+  const rows = () => target.querySelectorAll('[data-testid="person-row"]');
+  const go = async (): Promise<void> => {
+    q(`[data-entry="book:${v2}"]`)!.click();
+    await until(() => q('#vs-title')?.textContent === 'Receitas', 'the other book');
+  };
+
+  it.each([
+    ['is slow', () => new Promise<never>(() => {})],
+    ['answers 403', () => Promise.reject(new ApiError(403, { error: 'forbidden' }))],
+    ['is offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('while the other book %s, no one of the first shows, nor can be removed', async (_, answer) => {
+    const api = await import('../lib/api.ts');
+    await open('book:people');
+    await until(() => rows().length === 3, 'the people');
+    expect(page()!.querySelector('button.danger')).not.toBeNull();
+    vi.mocked(api.listVaultMembers).mockImplementationOnce(answer);
+    await go();
+    await settle();
+    expect(rows()).toHaveLength(0);
+    expect(page()!.textContent).not.toContain('bia');
+    expect(page()!.querySelector('[role="tabpanel"] :is(button, select, input)')).toBeNull();
+    expect(q('#vs-tab-people')!.textContent).toBe('Pessoas');
+    for (const n of ['2', '3', '4']) {
+      await key(n);
+      expect(page()!.querySelector('[role="tabpanel"] :is(button, select, input)')).toBeNull();
+    }
+    await key('1');
+  });
+
+  it('something else moving the shared store does not show under this book', async () => {
+    await open('book:people');
+    await until(() => rows().length === 3, 'the people');
+    const api = await import('../lib/api.ts');
+    vi.mocked(api.listVaultMembers).mockClear();
+    void vaultMembers.openVault('v2');
+    await settle();
+    expect(vaultMembers.vaultID).toBe('v1');
+    expect(vi.mocked(api.listVaultMembers).mock.lastCall).toEqual(['v1']);
+  });
+
+  it('the invite form leaves a role of the first book', async () => {
+    const api = await import('../lib/api.ts');
+    await open('book:people');
+    await until(() => rows().length === 3, 'the people');
+    vi.mocked(api.listVaultRoles).mockResolvedValueOnce([{ id: 'R2', vault_id: 'v2', name: 'Admin', capabilities: ['*'], is_seed: true }] as never);
+    await go();
+    await until(() => rows().length === 3, 'its people');
+    [...page()!.querySelectorAll('button')].find((b) => b.textContent!.includes('Novo convite'))!.click();
+    await settle();
+    expect(page()!.querySelector<HTMLSelectElement>('form.create-form select')!.value).toBe('R2');
+  });
+
+  it('looking at a book does not make it the last one opened, nor the one a reload opens', async () => {
+    const when = books.active!.last_opened_at;
+    const reopens = () => localStorage.getItem('lumi.activeBook');
+    const was = reopens();
+    await open('book');
+    await go();
+    expect(books.activeID).toBe(v2);
+    expect(books.list.find((b) => b.id === v2)!.last_opened_at).toBeNull();
+    expect(reopens()).toBe(was);
+    await key('Escape');
+    expect(books.active!.last_opened_at).toBe(when);
+    expect(reopens()).toBe(was);
+    // Staying in it opens it.
+    await open('book@v2');
+    shell.querySelector<HTMLElement>('#bar')!.click();
+    await settle();
+    expect(books.active!.id).toBe(v2);
+    expect(books.active!.last_opened_at).not.toBeNull();
+    expect(reopens()).toBe(v2);
+  });
+
+  it('the book one came from is gone: Esc goes to Início', async () => {
+    const B = 'https://notas.example.org#bia';
+    await accounts.add({ server_url: 'https://notas.example.org', username: 'bia', user_id: 'u2', display_name: 'Bia', added_at: '2026-01-02T00:00:00Z', expires_at: null, remember: false }, 'tk2');
+    books.addCreated({ id: 'v3', name: 'Viagem', slug: 'viagem', created_by: 'u2', created_at: '', owner_user_id: 'u2' }, B);
+    books.setActive(books.bookForVault('v3')!.id);
+    await open('book@v2');
+    await accounts.forget(B);
+    books.removeAccount(B);
+    await settle();
+    await key('Escape');
+    expect(books.homeOpen).toBe(true);
+    expect(books.previousAccount).not.toBe(B);
+    expect(books.bookless).toBeNull();
+  });
+
+  it('a real account switch forgets the way back', async () => {
+    await open('book@v2');
+    expect(bookVisit.origin).not.toBeNull();
+    const { goToAccount } = await import('../lib/account-switch.ts');
+    goToAccount('https://lumi.work.com#ana');
+    await settle();
+    expect(bookVisit.origin).toBeNull();
+  });
+
+  it('edits not saved are asked about before another book, Esc or the top bar takes them', async () => {
+    const api = new FakeAIApi().on('GET /api/vaults/v1/settings', { status: 200, body: { task_statuses: null } });
+    client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+    await open('book:tasks');
+    await until(() => page()!.querySelector('[data-testid], input'), 'the tab');
+    const name = [...page()!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value === 'Feito')!;
+    name.value = 'Pronto';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    name.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    const ask = () => q('[data-testid="settings-drop"]');
+    q(`[data-entry="book:${v2}"]`)!.click();
+    await settle();
+    expect(ask()!.textContent).toContain('Descartar as edições');
+    expect(at().textContent).toBe('Cancelar'); // the way out has the focus
+    await key('Escape');
+    expect(ask()).toBeNull();
+    expect(books.activeID).not.toBe(v2);
+    expect([...page()!.querySelectorAll('input')].some((i) => i.value === 'Pronto')).toBe(true);
+    shell.querySelector<HTMLElement>('#bar')!.click();
+    await settle();
+    expect(ask()).not.toBeNull();
+    expect(uiState.settings).not.toBeNull();
+    await key('n');
+    // Walking the list away from it asks too.
+    q('#vs-tab-tasks')!.focus();
+    await key('h');
+    await key('j');
+    expect(ask()).not.toBeNull();
+    await key('n');
+    await key('Escape');
+    expect(ask()).not.toBeNull();
+    await key('y');
+    expect(uiState.settings).toBeNull();
+  });
+});
+
+describe('the keys of a tab', () => {
+  const HOOKS = '/api/vaults/v1/webhooks';
+  const hook = { id: 'h1', owner_id: 'u1', host: 'hooks.example.com', url_masked: 'https://hooks.example.com/…', types: ['note.*'], filter: {}, scope: 'ids', ordered: false, status: 'active', sub_seq: 1, created_at: '2026-12-17T10:00:00Z', pending: 0, dead: 0 };
+  beforeEach(() => {
+    const api = new FakeAIApi()
+      .on(`GET ${HOOKS}`, { status: 200, body: { items: [hook] } })
+      .on(`POST ${HOOKS}/h1/rotate`, { status: 200, body: { subscription: hook, secret: 'whsec_x' } })
+      .on('GET /api/vaults/v1/event-log', { status: 200, body: { log: false, enabled: true, head: 0, floor: 0 } });
+    client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+  });
+  let client: { mockRestore(): void } | null = null;
+  afterEach(() => (client?.mockRestore(), (client = null)));
+  const btn = (label: string) => [...page()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === label)!;
+  async function hooks(): Promise<void> {
+    await open('book:integrations');
+    await until(() => q('[data-testid="webhook-row"]'), 'the integrations');
+  }
+
+  it('Integrações: `a` opens the form, from the tab and from a row; Esc closes only the form', async () => {
+    await hooks();
+    for (const from of ['#vs-tab-integrations', '[data-testid="webhook-row"]']) {
+      q(from)!.focus();
+      await key('a');
+      expect(q('[data-testid="webhook-form"]')).not.toBeNull();
+      expect(at().tagName).toBe('INPUT');
+      await key('Escape');
+      expect(q('[data-testid="webhook-form"]')).toBeNull();
+      expect(uiState.settings).not.toBeNull();
+    }
+    // The screen's own keys still work inside the tab.
+    q('[data-testid="webhook-row"]')!.focus();
+    await key('[');
+    expect(tabOn()).toBe('vs-tab-projects');
+    await key('1');
+  });
+
+  it('Esc on an open question closes the question, not the screen; a secret shown once is asked about', async () => {
+    await hooks();
+    btn('Excluir').click();
+    await settle();
+    expect(q('.confirm')).not.toBeNull();
+    btn('Cancelar').focus();
+    await key('Escape');
+    expect(q('.confirm')).toBeNull();
+    expect(uiState.settings).not.toBeNull();
+    btn('Rotacionar segredo')?.click();
+    await settle();
+    (q('.confirm .link') as HTMLElement).click();
+    await until(() => q('[data-testid="webhook-secret"]'), 'the secret');
+    await key('Escape');
+    q('#vs-tab-integrations')!.focus();
+    await key('Escape');
+    expect(q('[data-testid="webhook-secret"]')).not.toBeNull();
+    q('[data-testid="settings-back"]')!.click();
+    await settle();
+    expect(q('[data-testid="settings-drop"]')!.textContent).toContain('só aparece uma vez');
+    await key('n');
+    q('[data-testid="webhook-secret-done"]')!.click();
+    await settle();
+    q('#vs-tab-integrations')!.focus();
+    await key('1');
+    await key('Escape');
+    expect(uiState.settings).toBeNull();
+  });
+
+  it('a click into the page takes the keys there', async () => {
+    await open('book:people');
+    await until(() => page()!.querySelector('[data-testid="person-row"]'), 'the people');
+    await key('h');
+    expect(at()).toBe(openEntry());
+    const row = page()!.querySelectorAll<HTMLElement>('[data-testid="person-row"]')[0]!;
+    row.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    row.focus();
+    await key('j');
+    expect(at()).toBe(page()!.querySelectorAll('[data-testid="person-row"]')[1]);
+    // On plain text the browser focuses the screen itself.
+    await key('h');
+    q('#vs-title')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    q('[data-testid="settings-view"]')!.focus();
+    await key(']');
+    expect(tabOn()).toBe('vs-tab-roles');
+    await key('1');
+    expect(openEntry()!.getAttribute('aria-current')).toBe('page');
   });
 });

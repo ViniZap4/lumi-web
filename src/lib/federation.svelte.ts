@@ -67,14 +67,17 @@ class FederationStore {
   loading = $state(false);
   lastError = $state<string | null>(null);
 
-  /** Vault whose data is fully hydrated (null while loading/cleared). */
-  private loadedVaultID: string | null = null;
+  /** Vault the lists belong to: null until its answer is in, and after a
+   *  failed one. Rows, actions and gates wait for it to be their book. */
+  loadedVaultID = $state<string | null>(null);
   /** Monotonic ticket; responses from an older ticket are dropped. */
   private seq = 0;
+  /** One per book opened: a late answer checks it before touching the lists. */
+  private stay = 0;
 
   /** Hydrate everything for the given vault. Idempotent for repeat
    *  ids; calling with `null` clears state (e.g. when modal closes). */
-  async openVault(id: string | null): Promise<void> {
+  async openVault(id: string | null, again = false): Promise<void> {
     if (id == null) {
       this.clear();
       return;
@@ -82,13 +85,14 @@ class FederationStore {
     // "Loaded" is tracked explicitly: a vault with zero rows is just
     // as loaded as one with many (checking `list.length > 0` refetched
     // empty vaults on every open).
-    if (this.vaultID === id && (this.loadedVaultID === id || this.loading)) {
+    if (!again && this.vaultID === id && (this.loadedVaultID === id || this.loading)) {
       // Already loaded / loading; the caller can refresh() for fresh data.
       return;
     }
     const seq = ++this.seq;
+    // The lists of another book never show, or act, under this one.
+    if (this.vaultID !== id) this.empty();
     this.vaultID = id;
-    this.loadedVaultID = null;
     this.loading = true;
     this.lastError = null;
     try {
@@ -109,6 +113,7 @@ class FederationStore {
       this.loadedVaultID = id;
     } catch (e) {
       if (seq !== this.seq) return;
+      this.empty();
       this.lastError = describeError(e);
     } finally {
       if (seq === this.seq) this.loading = false;
@@ -117,20 +122,28 @@ class FederationStore {
 
   async refresh(): Promise<void> {
     if (!this.vaultID) return;
-    const id = this.vaultID;
-    this.vaultID = null; // forces openVault to re-hydrate
-    this.loading = false;
-    await this.openVault(id);
+    await this.openVault(this.vaultID, true);
+  }
+
+  private empty(): void {
+    this.stay++;
+    this.loadedVaultID = null;
+    this.federations = [];
+    this.invites = [];
+    this.members = [];
+  }
+
+  /** Whether the book open now is still the one open when this was asked. */
+  private here(): () => boolean {
+    const at = this.stay;
+    return () => at === this.stay;
   }
 
   clear(): void {
     this.seq++; // invalidate any in-flight hydration
     this.loading = false;
-    this.loadedVaultID = null;
     this.vaultID = null;
-    this.federations = [];
-    this.invites = [];
-    this.members = [];
+    this.empty();
     this.lastError = null;
   }
 
@@ -141,26 +154,30 @@ class FederationStore {
    *  to clipboard). The list is reloaded so the new row appears. */
   async createInvite(input: CreateFederationInviteInput): Promise<FederationInvite> {
     if (!this.vaultID) throw new Error('no vault selected');
+    const here = this.here();
     try {
       const created = await api.createFederationInvite(this.vaultID, input);
-      await this.reloadInvites();
+      if (here()) await this.reloadInvites();
       return created;
     } catch (e) {
-      this.lastError = describeError(e);
+      if (here()) this.lastError = describeError(e);
       throw e;
     }
   }
 
   async revokeInvite(token: string): Promise<void> {
     if (!this.vaultID) return;
+    const here = this.here();
     const prev = this.invites;
     // Optimistic: flag revoked locally so the badge flips immediately.
     this.invites = this.invites.map((i) => (i.token === token ? { ...i, revoked: true } : i));
     try {
       await api.revokeFederationInvite(this.vaultID, token);
     } catch (e) {
-      this.invites = prev;
-      this.lastError = describeError(e);
+      if (here()) {
+        this.invites = prev;
+        this.lastError = describeError(e);
+      }
       throw e;
     }
   }
@@ -168,9 +185,10 @@ class FederationStore {
   private async reloadInvites(): Promise<void> {
     const id = this.vaultID;
     if (!id) return;
+    const here = this.here();
     try {
       const invites = await api.listFederationInvites(id);
-      if (this.vaultID === id) this.invites = invites;
+      if (here()) this.invites = invites;
     } catch {
       // list refresh is best-effort; the create/revoke error already surfaced
     }
@@ -183,6 +201,7 @@ class FederationStore {
    *  409 `conflict` (already revoked) resolves by refreshing. */
   async revokeFederation(id: string): Promise<void> {
     if (!this.vaultID) return;
+    const here = this.here();
     const prev = this.federations;
     const now = new Date().toISOString();
     this.federations = this.federations.map((f) =>
@@ -194,11 +213,13 @@ class FederationStore {
       if (e instanceof ApiError && e.code === 'conflict') {
         // Already revoked server-side — our optimistic state is right;
         // refresh in the background to pick up the canonical row.
-        void this.refresh();
+        if (here()) void this.refresh();
         return;
       }
-      this.federations = prev;
-      this.lastError = describeError(e);
+      if (here()) {
+        this.federations = prev;
+        this.lastError = describeError(e);
+      }
       throw e;
     }
   }
@@ -227,18 +248,20 @@ class FederationStore {
   async addMember(memberKey: string, roleID: string): Promise<void> {
     const id = this.vaultID;
     if (!id) throw new Error('no vault selected');
+    const here = this.here();
     try {
       await api.addFederatedMember(id, memberKey, roleID);
       const members = await api.listFederatedMembers(id);
-      if (this.vaultID === id) this.members = members;
+      if (here()) this.members = members;
     } catch (e) {
-      this.lastError = describeError(e);
+      if (here()) this.lastError = describeError(e);
       throw e;
     }
   }
 
   async changeMemberRole(memberKey: string, roleID: string, roleName?: string): Promise<void> {
     if (!this.vaultID) return;
+    const here = this.here();
     const prev = this.members;
     this.members = this.members.map((m) =>
       m.member_key === memberKey
@@ -248,21 +271,26 @@ class FederationStore {
     try {
       await api.updateFederatedMemberRole(this.vaultID, memberKey, roleID);
     } catch (e) {
-      this.members = prev;
-      this.lastError = describeError(e);
+      if (here()) {
+        this.members = prev;
+        this.lastError = describeError(e);
+      }
       throw e;
     }
   }
 
   async removeMember(memberKey: string): Promise<void> {
     if (!this.vaultID) return;
+    const here = this.here();
     const prev = this.members;
     this.members = this.members.filter((m) => m.member_key !== memberKey);
     try {
       await api.removeFederatedMember(this.vaultID, memberKey);
     } catch (e) {
-      this.members = prev;
-      this.lastError = describeError(e);
+      if (here()) {
+        this.members = prev;
+        this.lastError = describeError(e);
+      }
       throw e;
     }
   }

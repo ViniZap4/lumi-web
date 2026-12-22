@@ -334,3 +334,46 @@ describe('validateMemberKey', () => {
     expect(validateMemberKey('alice@https://')).toBeTruthy();
   });
 });
+
+describe('moving to another book', () => {
+  it.each([
+    ['a slow one', null],
+    ['a 403', new ApiError(403, { error: 'forbidden' })],
+    ['no network', new TypeError('Failed to fetch')],
+  ])('%s shows none of the links, invites or members of the one before', async (_, err) => {
+    vi.mocked(api.listFederations).mockResolvedValueOnce([sampleFederation()]);
+    vi.mocked(api.listFederationInvites).mockResolvedValueOnce([sampleInvite()]);
+    vi.mocked(api.listFederatedMembers).mockResolvedValueOnce([sampleMember()]);
+    await federation.openVault('v1');
+    expect(federation.loadedVaultID).toBe('v1');
+    vi.mocked(api.listFederations).mockReturnValueOnce(err ? Promise.reject(err) : new Promise(() => {}));
+    const p = federation.openVault('v2');
+    const none = () => expect([federation.federations, federation.invites, federation.members, federation.loadedVaultID]).toEqual([[], [], [], null]);
+    none();
+    if (err) await p;
+    none();
+  });
+
+  it('a late refusal or answer of the book before touches nothing', async () => {
+    vi.mocked(api.listFederations).mockResolvedValueOnce([sampleFederation()]);
+    vi.mocked(api.listFederationInvites).mockResolvedValueOnce([sampleInvite()]);
+    vi.mocked(api.listFederatedMembers).mockResolvedValueOnce([sampleMember()]);
+    await federation.openVault('v1');
+    const fail: Array<(e: unknown) => void> = [];
+    const late = () => new Promise<never>((_, no) => fail.push(no));
+    vi.mocked(api.revokeFederationInvite).mockReturnValueOnce(late());
+    vi.mocked(api.revokeFederation).mockReturnValueOnce(late());
+    vi.mocked(api.updateFederatedMemberRole).mockReturnValueOnce(late());
+    vi.mocked(api.removeFederatedMember).mockReturnValueOnce(late());
+    vi.mocked(api.addFederatedMember).mockReturnValueOnce(late());
+    const key = sampleMember().member_key;
+    const acts = [federation.revokeInvite('fed-tok-1'), federation.revokeFederation('fed-1'), federation.changeMemberRole(key, 'r2'), federation.removeMember(key), federation.addMember(key, 'r1')];
+    vi.mocked(api.listFederations).mockResolvedValueOnce([]);
+    vi.mocked(api.listFederationInvites).mockResolvedValueOnce([]);
+    vi.mocked(api.listFederatedMembers).mockResolvedValueOnce([]);
+    await federation.openVault('v2');
+    for (const no of fail) no(new ApiError(500, { error: 'internal' }));
+    await Promise.allSettled(acts);
+    expect([federation.federations, federation.invites, federation.members, federation.lastError]).toEqual([[], [], [], null]);
+  });
+});

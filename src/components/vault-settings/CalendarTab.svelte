@@ -83,6 +83,9 @@
       (folder !== (settings.daily?.folder ?? '') || format !== (settings.daily?.format || 'YYYY-MM-DD') || template !== (settings.daily?.template ?? '') || timezone !== settings.timezone),
   );
 
+  let taken = $state(false);
+  $effect(() => s.hold?.(() => (created && !taken ? 'token' : dirty ? 'edits' : null)));
+
   async function save(): Promise<void> {
     if (!client || !formatOK || !s.canManageVault) return;
     saving = true;
@@ -104,6 +107,7 @@
     tokError = null;
     try {
       const r = await createCalendar(client, tokName.trim() || (vaults.selected?.name ?? 'lumi'), [...tokBooks]);
+      taken = false;
       created = feedURLs(client.serverUrl, r.path);
       tokens = [r.calendar, ...tokens];
       tokName = '';
@@ -126,6 +130,7 @@
     try {
       await navigator.clipboard.writeText(text);
       copied = which;
+      taken = true;
       setTimeout(() => copied === which && (copied = null), 1800);
     } catch {
       tokError = tb.calendar.copyError;

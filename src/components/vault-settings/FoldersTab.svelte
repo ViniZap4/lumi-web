@@ -73,6 +73,7 @@
   });
   const snapshot = () => JSON.stringify(wire());
   const dirty = $derived(!loading && snapshot() !== original);
+  $effect(() => s.hold?.(() => (dirty ? 'edits' : null)));
 
   /** Local check with the shared normaliser (the server runs the same). */
   const local = $derived.by((): { rule: number; message: string } | null => {

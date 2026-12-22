@@ -66,6 +66,19 @@ describe('GroupGrants', () => {
     expect(api.listGroups).not.toHaveBeenCalled();
   });
 
+  it('a role that is not in this book is not kept', async () => {
+    api.listGrants.mockResolvedValue([]);
+    api.listGroups.mockResolvedValue([{ id: 'grp-ops', slug: 'ops', name: 'Operações' }]);
+    const props = $state({ vaultID: 'v1', canManage: true, roles });
+    cmp = mount(GroupGrants, { target, props });
+    await settle();
+    const sel = () => target.querySelectorAll('select')[1]!;
+    expect(sel().value).toBe('r-ed');
+    props.roles = [{ id: 'b-vw', name: 'Viewer' }, { id: 'b-ed', name: 'Editor' }] as any;
+    await settle();
+    expect(sel().value).toBe('b-ed');
+  });
+
   it('adds a group grant; a 428 asks the password and retries', async () => {
     api.listGrants.mockResolvedValue([]);
     api.listGroups.mockResolvedValue([{ id: 'grp-ops', slug: 'ops', name: 'Operações' }]);

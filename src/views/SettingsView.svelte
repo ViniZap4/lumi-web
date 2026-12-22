@@ -23,7 +23,7 @@
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
-  import { captureFocus } from '../lib/list-keys.ts';
+  import { captureFocus, trapTab } from '../lib/list-keys.ts';
   import { coverView } from '../lib/settings/frame.ts';
   import { openCmdline, openLeader } from '../lib/cmdline.ts';
   import { locale, fmt, plural } from '../lib/i18n/core.svelte.ts';
@@ -98,7 +98,8 @@
   let cursor = $state(0);
   let query = $state('');
   let stepper = $state(false);
-  let confirm = $state<{ kind: 'row'; id: string } | { kind: 'section'; section: string } | null>(null);
+  let confirm = $state<{ kind: 'row'; id: string } | { kind: 'section'; section: string } | { kind: 'drop'; what: 'edits' | 'token'; go: () => void } | null>(null);
+  let dropNo = $state<HTMLElement | null>(null);
   let notice = $state('');
   let flashId = $state('');
   let ver = $state(0); // bumps on every write: store-only rows are not reactive
@@ -304,6 +305,7 @@
   /** A book's page, on `tab` or the tab used there last. A book that is
    *  not the open one opens first; one that needs a sign-in asks for it. */
   function showBook(b: Book, tab: string | null): void {
+    if (b.id !== shownBook?.id && stops(() => showBook(b, tab))) return;
     if (accounts.get(books.accountKeyOf(b))?.status !== 'needs_login') bookVisit.go(b.id, backLabel);
     query = '';
     stepper = false;
@@ -333,17 +335,47 @@
   });
 
   // ---- actions --------------------------------------------------------------------
+  /** Asks before `go` takes away edits not saved, or something shown only
+   *  once, in the book's page. True when it asked. */
+  function asks(go: () => void): boolean {
+    const what = onBook ? bookPage?.held() : null;
+    if (!what) return false;
+    const back = document.activeElement as HTMLElement | null;
+    confirm = { kind: 'drop', what, go };
+    void tick().then(() => dropNo?.focus());
+    dropFrom = back;
+    return true;
+  }
+  let dropFrom: HTMLElement | null = null;
+  function dropAnswer(yes: boolean): void {
+    if (confirm?.kind !== 'drop') return;
+    const { go } = confirm;
+    confirm = null;
+    if (yes) {
+      dropping = true;
+      go();
+      dropping = false;
+    } else if (dropFrom?.isConnected && rootEl?.contains(dropFrom)) dropFrom.focus();
+    else focusHere();
+  }
+  /** The answer was yes: the action goes on without asking again. */
+  let dropping = false;
+  const stops = (go: () => void): boolean => !dropping && asks(go);
+
   function close(): void {
+    if (stops(close)) return;
     bookVisit.back();
     uiState.closeSettings();
   }
   /** The view underneath takes over: no way back to keep. */
-  function leave(): void {
+  function leave(): boolean {
+    if (stops(() => void leave())) return false;
     bookVisit.stay();
     uiState.closeSettings();
+    return true;
   }
   function switchTo(key: string): void {
-    leave();
+    if (!leave()) return;
     void import('../lib/account-switch.ts').then((m) => m.goToAccount(key));
   }
 
@@ -429,6 +461,7 @@
 
   /** An entry of the list becomes the page on the right; the list keeps the keyboard. */
   function show(id: string): void {
+    if (id !== entry && stops(() => show(id))) return;
     entry = id;
     bookRequest = { tab: null };
     cursor = 0;
@@ -439,10 +472,21 @@
   function pick(id: string): void {
     const b = id.startsWith('book:') ? books.list.find((x) => 'book:' + x.id === id) : null;
     if (b) return showBook(b, null);
+    if (stops(() => pick(id))) return;
     query = '';
     focus = 'options';
     atList = false;
     show(id);
+  }
+  function inThePage(e: Event): void {
+    if ((onBook || onEntry) && !(e.target as HTMLElement).closest('.to-list')) focus = 'options';
+  }
+  function openSection(sec: string): void {
+    if (sec !== entry && stops(() => openSection(sec))) return;
+    query = '';
+    focus = 'sections';
+    atList = false;
+    show(sec);
   }
   function toList(): void {
     focus = 'sections';
@@ -511,14 +555,17 @@
         else close();
         return;
       case 'palette':
+        if (stops(() => run(a))) return;
         close();
         void tick().then(() => openLeader(''));
         return;
       case 'cmdline':
+        if (stops(() => run(a))) return;
         close();
         void tick().then(() => openCmdline());
         return;
       case 'help':
+        if (stops(() => run(a))) return;
         close();
         uiState.helpOpen = true;
         return;
@@ -542,7 +589,7 @@
   function doConfirm(): void {
     const c = confirm;
     confirm = null;
-    if (!c) return;
+    if (!c || c.kind === 'drop') return;
     if (c.kind === 'row') {
       const r = ROW.get(c.id);
       if (r) resetRows([r]);
@@ -557,7 +604,17 @@
     return !!el.closest?.('[contenteditable]:not([contenteditable="false"])');
   }
 
-  function onKey(e: KeyboardEvent): void {
+  /** Keys pressed inside a book's tab reach the tab first: the window
+   *  listener lets them through, and this takes what the tab left. */
+  function afterTab(e: KeyboardEvent): void {
+    if (letThrough !== e) return;
+    letThrough = null;
+    if (e.defaultPrevented) e.stopPropagation();
+    else onKey(e, true);
+  }
+  let letThrough: KeyboardEvent | null = null;
+
+  function onKey(e: KeyboardEvent, offered = false): void {
     // A dialog or the hints over the screen have the keyboard.
     if (uiState.accountModal || uiState.accountSwitcher || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
     const tgt = e.target as HTMLElement | null;
@@ -584,8 +641,13 @@
       toSearch();
       return;
     }
-    const inPage = inBook() && (tgt === document.body || !!tgt?.closest?.('[data-book-page]'));
+    const inPage = !confirm && inBook() && (tgt === document.body || tgt === rootEl || !!tgt?.closest?.('[data-book-page]'));
+    if (inPage && !offered && tgt?.closest?.('[role="tabpanel"]')) {
+      letThrough = e;
+      return;
+    }
     if (inPage && bookPage?.confirmKey(e)) return e.stopPropagation();
+    if (inPage && bookPage?.tabKey(e)) return e.stopPropagation();
     if (tgt?.closest?.('.detail') || isTextTarget(tgt)) {
       // A rich editor is focused: its keys are its own; Esc hands the keyboard back.
       if (e.key === 'Escape') {
@@ -611,6 +673,15 @@
       }
       if (e.key === 'Tab') return km.clear();
     }
+    if (confirm?.kind === 'drop') {
+      // The focused button is pressed as any button; `y` / `n` answer too.
+      if ((e.key === 'Enter' || e.key === ' ') && tgt?.closest?.('.drop')) return;
+      if (e.key === 'Tab') return void trapTab(e, dropNo?.parentElement ?? null);
+      e.preventDefault();
+      if (e.key === 'y') dropAnswer(true);
+      else if (e.key === 'n' || e.key === 'Escape') dropAnswer(false);
+      return;
+    }
     if (confirm) {
       e.preventDefault();
       if (e.key === 'y' || e.key === 'Enter') doConfirm();
@@ -630,10 +701,11 @@
   $effect(() => {
     const restoreFocus = captureFocus();
     const uncover = rootEl ? coverView(rootEl, leave) : () => {};
-    window.addEventListener('keydown', onKey, true);
+    const keys = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', keys, true);
     focusHere();
     return () => {
-      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', keys, true);
       uncover();
       restoreFocus();
       bookVisit.stay(); // unless it went back
@@ -668,7 +740,7 @@
     class:dim={matchIds != null && !groups.some((g) => g.section === sec) && !DETAILS.some((d) => d.section === sec && detailVisible(d))}
     aria-current={!matchIds && entry === sec ? 'page' : undefined}
     data-section={sec}
-    onclick={() => { query = ''; focus = 'sections'; atList = false; show(sec); }}
+    onclick={() => openSection(sec)}
   >
     <span class="sec-label">{sectionLabel(sec)}</span>
     {#if counts[sec]}<span class="sec-count" title={sc.nonDefault}>{counts[sec]}</span>{/if}
@@ -690,7 +762,8 @@
   </button>
 {/snippet}
 
-<div class="settings" class:at-list={atList} class:finding={!!matchIds} role="region" aria-label={t.view.title} data-testid="settings-view" bind:this={rootEl} tabindex="-1">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div class="settings" class:at-list={atList} class:finding={!!matchIds} role="region" aria-label={t.view.title} data-testid="settings-view" bind:this={rootEl} tabindex="-1" onkeydown={afterTab}>
   <aside class="nav chrome">
     <div class="nav-head">
       <button class="ui-btn ghost sm back" type="button" onclick={close} data-testid="settings-back">
@@ -729,7 +802,8 @@
     </nav>
   </aside>
 
-  <main class="page">
+  <!-- A click or Tab into the page takes the keys there. -->
+  <main class="page" onpointerdown={inThePage} onfocusin={inThePage}>
     <button class="ui-btn ghost sm to-list" type="button" onclick={toList} data-testid="settings-to-list">‹ {t.view.title}</button>
     {#if onBook && BookPage.current}
       <div class="book-host" hidden={!!matchIds}>
@@ -853,6 +927,13 @@
     {/if}
   </main>
   <footer class="foot">
+    {#if confirm?.kind === 'drop'}
+      <span class="drop" role="alertdialog" aria-label={sc.drop[confirm.what]} data-testid="settings-drop">
+        <span>{sc.drop[confirm.what]}</span>
+        <button class="ui-btn sm" type="button" onclick={() => dropAnswer(true)}>{sc.drop.yes}</button>
+        <button class="ui-btn ghost sm" type="button" bind:this={dropNo} onclick={() => dropAnswer(false)}>{sc.no}</button>
+      </span>
+    {/if}
     <span class="legend" data-testid="settings-legend">{legend}</span>
     <span class="msg" aria-live="polite" data-testid="settings-notice">{notice}</span>
   </footer>
@@ -887,6 +968,7 @@
     color: var(--color-text-dim);
     font-family: var(--font-mono);
   }
+  .drop { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--color-text); font-family: var(--font-sans, inherit); font-size: var(--text-sm); }
   .msg { color: var(--color-text); text-align: right; }
   .nav {
     display: flex;

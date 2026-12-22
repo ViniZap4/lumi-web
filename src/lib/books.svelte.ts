@@ -421,7 +421,9 @@ export class BooksStore {
 
   // ---- selection -------------------------------------------------------------
 
-  setActive(id: string): void {
+  /** `look`: only for its settings (lib/settings/visit): it is not the last
+   *  book opened, nor the one a reload opens. */
+  setActive(id: string, look = false): void {
     const b = this.list.find((x) => x.id === id);
     if (!b) return;
     this.leaveAccount(this.accountKeyOf(b));
@@ -429,6 +431,7 @@ export class BooksStore {
     this.activeID = id;
     this.pickerOpen = false;
     this.homeOpen = false;
+    if (look) return this.syncVaults();
     const at = this.now().toISOString();
     this.list = this.list.map((x) => (x.id === id ? { ...x, last_opened_at: at } : x));
     try {

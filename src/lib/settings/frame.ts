@@ -8,8 +8,9 @@ const VIEWS = '.vault-home, .home-view, .vaults-view';
 /** Places `node` under the top bar and makes what it covers inert, also
  *  when the view underneath changes (another book, Início leaving).
  *  `onleave` runs when the top bar is used: whatever it opens belongs to
- *  the view underneath. Returns the undo. */
-export function coverView(node: HTMLElement, onleave: () => void): () => void {
+ *  the view underneath. When it says no (edits to ask about), the click
+ *  goes nowhere. Returns the undo. */
+export function coverView(node: HTMLElement, onleave: () => boolean): () => void {
   const covered = new Set<HTMLElement>();
   const views = () => [...document.querySelectorAll<HTMLElement>(VIEWS)];
   const barOf = (v: HTMLElement) => v.querySelector<HTMLElement>(':scope > .topbar');
@@ -39,7 +40,10 @@ export function coverView(node: HTMLElement, onleave: () => void): () => void {
   window.addEventListener('resize', place);
   const onbar = (e: MouseEvent) => {
     const el = e.target as HTMLElement;
-    if (!node.contains(el) && el.closest(':is(.vault-home, .home-view, .vaults-view) > .topbar') && el.closest('button, a[href]')) onleave();
+    if (!node.contains(el) && el.closest(':is(.vault-home, .home-view, .vaults-view) > .topbar') && el.closest('button, a[href]') && !onleave()) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
   document.addEventListener('click', onbar, true);
   return () => {

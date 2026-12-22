@@ -292,6 +292,11 @@ export const messages = {
     noBookOpen: 'Abra um livro para ver as configurações dele.',
     resetRow: 'Restaurar o padrão',
     resetSection: 'Restaurar a seção',
+    drop: {
+      edits: 'Descartar as edições que não foram salvas neste livro?',
+      token: 'O que está na tela só aparece uma vez. Sair mesmo assim?',
+      yes: 'Descartar e sair',
+    },
     confirmRow: 'Restaurar “{label}” ao padrão?',
     confirmSection: {
       one: 'Restaurar {n} opção de {section} ao padrão?',

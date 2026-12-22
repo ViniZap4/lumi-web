@@ -4,6 +4,7 @@
 // pane releases its session, the pool keeps what was not sent). This holds
 // the way back: Esc returns to the book, note, scroll and mode one came from.
 
+import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { keepBook } from './keep.svelte.ts';
 import { bookShell } from './shell.ts';
@@ -22,6 +23,9 @@ interface Origin {
 class BookVisit {
   /** Set while the active book is not the one the settings opened over. */
   origin = $state.raw<Origin | null>(null);
+  /** The book visited. */
+  private at = '';
+
   /** Open book `id` for its settings. The first visit keeps the way back;
    *  choosing the book one came from is going back. */
   go(id: string, title: string): void {
@@ -35,7 +39,9 @@ class BookVisit {
       this.origin = { bookID: books.activeID, home, picker, title, bookless: books.bookless, previousAccount: books.previousAccount };
       bookShell.away = true;
     }
-    books.setActive(id);
+    // Looking is not opening: the book one came from stays the last one.
+    this.at = id;
+    books.setActive(id, true);
   }
 
   /** Return to where the settings opened. */
@@ -44,14 +50,18 @@ class BookVisit {
     if (!o) return;
     this.origin = null;
     bookShell.away = false;
-    // The book may have left the list meanwhile (removed, account gone).
-    if (o.bookID && books.list.some((b) => b.id === o.bookID)) books.setActive(o.bookID);
+    // The book may have left the list meanwhile (removed, its account
+    // signed out): then Início, never the book of someone else.
+    const b = books.list.find((x) => x.id === o.bookID);
+    const there = !!b && !!accounts.get(books.accountKeyOf(b));
+    if (there) books.setActive(b.id, true);
     else bookShell.kept = null;
-    if (o.home) books.openHome();
-    else if (o.picker) books.openPicker();
-    books.bookless = o.bookless;
+    if (o.picker) books.openPicker();
+    else if (o.home || !there) books.openHome();
+    const known = (key: string | null) => (key && accounts.get(key) ? key : null);
+    books.bookless = known(o.bookless);
     // Looking at settings is not an account switch (`Space u Enter`).
-    books.previousAccount = o.previousAccount;
+    books.previousAccount = known(o.previousAccount);
   }
 
   /** Stay in the book on screen: the way back is forgotten. */
@@ -60,6 +70,12 @@ class BookVisit {
     bookShell.away = false;
     this.origin = null;
     bookShell.kept = null;
+    // Now it is open, as any other: the last book, and the one a reload
+    // opens. Later, because a teardown reads the active book as it was.
+    const at = this.at;
+    queueMicrotask(() => {
+      if (books.activeID === at && !books.homeOpen && !books.pickerOpen && !bookShell.away) books.setActive(at);
+    });
   }
 }
 

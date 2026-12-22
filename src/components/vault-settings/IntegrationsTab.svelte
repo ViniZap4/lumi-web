@@ -26,7 +26,7 @@
     /** Tests inject the clipboard. */
     copy?: (text: string) => Promise<void>;
   }
-  const { copy }: Props = $props();
+  const { s, copy }: Props = $props();
 
   const vid = untrack(() => vaults.selectedID ?? '');
   const w = new Integrations(vid ? books.clientForVault(vid) : null, vid);
@@ -83,7 +83,10 @@
     await focusRow(id);
   }
 
-  function onkey(e: KeyboardEvent): void {
+  $effect(() => s.hold?.(() => (w.secret ? 'token' : null)));
+
+  /** Also called by the page for a key pressed on the tab strip. */
+  export function onkey(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || isTextTarget(e.target)) return;
     if (e.key === 'a' && !creating && !w.blocked && !w.loading) {
       e.preventDefault();
@@ -97,6 +100,12 @@
       const id = pendingDelete ?? pendingRotate;
       pendingDelete = pendingRotate = null;
       void focusRow(id);
+      return;
+    }
+    // A stray Esc never takes the secret with the screen (WebhookSecret).
+    if (e.key === 'Escape' && w.secret) {
+      e.preventDefault();
+      e.stopPropagation();
     }
   }
 

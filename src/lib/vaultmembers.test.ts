@@ -364,3 +364,93 @@ describe('VaultMembersStore.createInvite + revokeInvite', () => {
     expect(vaultMembers.lastError).toBe('Este convite já foi revogado.');
   });
 });
+
+// The settings visit one book after another (LUMI-362): what belongs to one
+// must never show, or be acted on, under the next.
+describe('moving to another book', () => {
+  const carol: RemoteMember = { ...bob, vault_id: 'v2', user_id: 'u-carol', username: 'carol', display_name: 'Carol' };
+  function later<T>() {
+    let ok!: (v: T) => void, no!: (e: unknown) => void;
+    const p = new Promise<T>((a, b) => ((ok = a), (no = b)));
+    return { p, ok, no };
+  }
+  const empty = () => {
+    expect([vaultMembers.members, vaultMembers.roles, vaultMembers.invites]).toEqual([[], [], []]);
+    expect(vaultMembers.loadedVaultID).toBeNull();
+    expect(vaultMembers.userHasCapability('u-alice', 'members.manage')).toBe(false);
+  };
+
+  it('a slow book starts empty, with no permission carried over', async () => {
+    await vaultMembers.openVault('v1');
+    const slow = later<RemoteMember[]>();
+    vi.mocked(api.listVaultMembers).mockReturnValueOnce(slow.p);
+    const p = vaultMembers.openVault('v2');
+    empty();
+    slow.ok([carol]);
+    await p;
+    expect(vaultMembers.members).toEqual([carol]);
+    expect(vaultMembers.loadedVaultID).toBe('v2');
+  });
+
+  it.each([
+    ['a 403', () => new ApiError(403, { error: 'forbidden' })],
+    ['no network', () => new TypeError('Failed to fetch')],
+  ])('%s leaves it empty, with the error', async (_, err) => {
+    await vaultMembers.openVault('v1');
+    vi.mocked(api.listVaultMembers).mockRejectedValueOnce(err());
+    await vaultMembers.openVault('v2');
+    empty();
+    expect(vaultMembers.lastError).not.toBeNull();
+    // Asked again, it loads.
+    await vaultMembers.openVault('v2');
+    expect(vaultMembers.loadedVaultID).toBe('v2');
+  });
+
+  it('late failures and answers of the book before touch nothing', async () => {
+    await vaultMembers.openVault('v1');
+    const calls = [later<never>(), later<never>(), later<never>(), later<never>(), later<never>()];
+    const created = later<RemoteRole>();
+    const updated = later<RemoteRole>();
+    vi.mocked(api.updateMemberRole).mockReturnValueOnce(calls[0]!.p);
+    vi.mocked(api.removeMember).mockReturnValueOnce(calls[1]!.p);
+    vi.mocked(api.revokeInvite).mockReturnValueOnce(calls[2]!.p);
+    vi.mocked(api.deleteRole).mockReturnValueOnce(calls[3]!.p);
+    vi.mocked(api.createInvite).mockReturnValueOnce(calls[4]!.p);
+    vi.mocked(api.createRole).mockReturnValueOnce(created.p);
+    vi.mocked(api.updateRole).mockReturnValueOnce(updated.p);
+    const acts = [
+      vaultMembers.changeRole('u-bob', 'r-admin'),
+      vaultMembers.removeMember('u-bob'),
+      vaultMembers.revokeInvite('inv-1'),
+      vaultMembers.deleteRole('r-viewer'),
+      vaultMembers.createInvite({ role_id: 'r-viewer', max_uses: 1, expires_at: '2027-01-01T00:00:00Z' }),
+      vaultMembers.createRole({ name: 'X', capabilities: [] }),
+      vaultMembers.updateRole('r-admin', { name: 'Y' }),
+    ];
+    vi.mocked(api.listVaultMembers).mockResolvedValue([carol]);
+    vi.mocked(api.listVaultRoles).mockResolvedValue([adminRole]);
+    vi.mocked(api.listVaultInvites).mockResolvedValue([]);
+    await vaultMembers.openVault('v2');
+    for (const c of calls) c.no(new ApiError(500, { error: 'internal' }));
+    created.ok({ ...viewerRole, id: 'r-x' });
+    updated.ok({ ...adminRole, name: 'Y' });
+    await Promise.allSettled(acts);
+    expect(vaultMembers.members).toEqual([carol]);
+    expect(vaultMembers.roles).toEqual([adminRole]);
+    expect(vaultMembers.invites).toEqual([]);
+    expect(vaultMembers.lastError).toBeNull();
+  });
+
+  it('nor does one from an earlier stay in the same book', async () => {
+    await vaultMembers.openVault('v1');
+    const c = later<never>();
+    vi.mocked(api.removeMember).mockReturnValueOnce(c.p);
+    const act = vaultMembers.removeMember('u-bob');
+    await vaultMembers.openVault('v2');
+    vi.mocked(api.listVaultMembers).mockResolvedValue([alice]);
+    await vaultMembers.openVault('v1');
+    c.no(new ApiError(500, { error: 'internal' }));
+    await act.catch(() => {});
+    expect(vaultMembers.members).toEqual([alice]);
+  });
+});

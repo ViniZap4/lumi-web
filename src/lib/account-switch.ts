@@ -3,6 +3,7 @@
 import { accounts } from './accounts.svelte.ts';
 import { accountDisplay } from './account-display.ts';
 import { books } from './books.svelte.ts';
+import { bookVisit } from './settings/visit.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { toasts } from './toasts.svelte.ts';
 import { uiState } from './uistate.svelte.ts';
@@ -19,6 +20,7 @@ export function goToAccount(key: string): void {
   }
   const from = accounts.get(books.activeAccountKey() ?? '');
   if (!books.switchAccount(key)) return;
+  bookVisit.stay(); // from another book's settings: there is no way back now
   const say = { account: accountDisplay(accounts.list, a), from: from ? accountDisplay(accounts.list, from) : '' };
   const queued = !!from && from.key !== key && offline.hasUnsent(from);
   toasts.push(fmt(queued ? t.nowQueued : t.now, say));

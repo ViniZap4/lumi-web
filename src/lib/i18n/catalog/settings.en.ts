@@ -267,6 +267,11 @@ export default {
     noBookOpen: 'Open a book to see its settings.',
     resetRow: 'Reset to default',
     resetSection: 'Reset the section',
+    drop: {
+      edits: 'Discard the edits not saved in this book?',
+      token: 'What is on screen shows only once. Leave anyway?',
+      yes: 'Discard and leave',
+    },
     confirmRow: 'Reset “{label}” to its default?',
     confirmSection: {
       one: 'Reset {n} option in {section} to its default?',

@@ -9,12 +9,14 @@
   import { publishConsentText, publishScope } from '../../lib/publish.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
-  const { s }: { s: VaultSettingsController } = $props();
+  const { s, ready = true }: { s: VaultSettingsController; ready?: boolean } = $props();
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-federation" aria-labelledby="vs-tab-federation">
   {#if federation.loading}
     <div class="placeholder">{tb.common.loading}</div>
+  {:else if !ready}
+    <div class="error">{federation.lastError}</div>
   {:else}
     {#if federation.lastError}<div class="error">{federation.lastError}</div>{/if}
     {#if s.fedRowError}<div class="error">{s.fedRowError}</div>{/if}

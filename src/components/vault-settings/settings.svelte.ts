@@ -15,13 +15,18 @@ import tb from '../../lib/i18n/catalog/bookSettings.ts';
 import { errorMessage } from '../../lib/error-message.ts';
 import { defaultExpiresAtInputValue, memberErrorText, transferErrorText, copyErrorText, fedErrorText } from './format.ts';
 
+/** Unsaved edits, or something shown only once. */
+export type Held = 'edits' | 'token';
+
 export class VaultSettingsController {
   // ---- capability gates (UX only — server still enforces) ----
   //
   // Use the wildcard-aware hasCapability so an Admin (role granted `*`)
   // sees every affordance. Previous slice used raw .includes() with
   // misspelled namespace strings — neither one worked for admins.
-  readonly myCaps = $derived.by(() => vaultMembers.capabilitiesOf(auth.user?.id));
+  /** The members and roles in the store are this book's. */
+  readonly ready = $derived.by(() => vaultMembers.loadedVaultID != null && vaultMembers.loadedVaultID === vaults.selectedID);
+  readonly myCaps = $derived.by(() => (this.ready ? vaultMembers.capabilitiesOf(auth.user?.id) : []));
   readonly canManageMembers = $derived.by(() => hasCapability(this.myCaps, 'members.manage'));
   readonly canInvite = $derived.by(() => hasCapability(this.myCaps, 'members.invite'));
   readonly canManageRoles = $derived.by(() => hasCapability(this.myCaps, 'roles.manage'));
@@ -118,18 +123,27 @@ export class VaultSettingsController {
   copiedAt = $state<number>(0);
 
   install(): void {
-    // Pre-select the first role for the invite forms once roles load.
+    // The forms start on the first role, and leave one that is not this
+    // book's (or no longer is).
     $effect(() => {
-      if (!this.inviteRoleID && vaultMembers.roles.length > 0) {
-        this.inviteRoleID = vaultMembers.roles[0].id;
-      }
+      const roles = this.ready ? vaultMembers.roles : [];
+      const has = (id: string) => roles.some((r) => r.id === id);
+      if (!has(this.inviteRoleID)) this.inviteRoleID = roles[0]?.id ?? '';
+      if (!has(this.fedMemberRoleID)) this.fedMemberRoleID = roles[0]?.id ?? '';
     });
-    $effect(() => {
-      if (!this.fedMemberRoleID && vaultMembers.roles.length > 0) {
-        this.fedMemberRoleID = vaultMembers.roles[0].id;
-      }
-    });
+  }
 
+  // ---- what leaving this book would lose ----
+  private holders = new Set<() => Held | null>();
+  /** A tab says what it holds; returns the undo (for an $effect). */
+  hold = (f: () => Held | null): (() => void) => {
+    this.holders.add(f);
+    return () => void this.holders.delete(f);
+  };
+  held(): Held | null {
+    if (this.lastFedInviteToken && !this.fedTokenCopiedAt) return 'token';
+    const all = [...this.holders].map((f) => f());
+    return all.includes('token') ? 'token' : all.includes('edits') ? 'edits' : null;
   }
 
   /** Esc: close the topmost layer (a confirm, then an inline form).
@@ -186,10 +200,11 @@ export class VaultSettingsController {
     this.transferSubmitting = true;
     this.transferError = null;
     try {
-      await vaults.transferOwnership(vaults.selectedID, this.pendingTransfer.user_id);
+      const id = vaults.selectedID;
+      await vaults.transferOwnership(id, this.pendingTransfer.user_id);
       // The new owner gains an untouchable Admin-equivalent grant, so
       // the member list's roles/caps may have changed server-side.
-      await vaultMembers.refresh();
+      if (vaultMembers.vaultID === id) await vaultMembers.refresh();
       this.pendingTransfer = null;
       this.transferTargetID = '';
     } catch (e) {
@@ -337,6 +352,7 @@ export class VaultSettingsController {
         ...(publishing && scope ? { publish: { allowed: true, scope, index: this.fedPublishIndex } } : {}),
       });
       this.lastFedInviteToken = created.token;
+      this.fedTokenCopiedAt = 0;
       this.closeFedInviteForm();
     } catch (e) {
       this.fedInviteError = fedErrorText(e);

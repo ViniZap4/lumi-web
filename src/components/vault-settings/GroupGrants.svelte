@@ -48,7 +48,7 @@
   onMount(() => void load());
   // Default role of a new grant: Editor, as the server's group books (§5.2).
   $effect(() => {
-    if (!pickRole && roles.length) pickRole = roles.find((r) => r.name === 'Editor')?.id ?? roles[0].id;
+    if (!roles.some((r) => r.id === pickRole)) pickRole = roles.find((r) => r.name === 'Editor')?.id ?? roles[0]?.id ?? '';
   });
 
   function nameOf(g: BookGrant): string {

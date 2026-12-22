@@ -22,7 +22,7 @@
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { federation } from '../../lib/federation.svelte.ts';
-  import { VaultSettingsController } from './settings.svelte.ts';
+  import { VaultSettingsController, type Held } from './settings.svelte.ts';
   import PeopleTab from './PeopleTab.svelte';
   import RolesTab from './RolesTab.svelte';
   import SharingTab from './SharingTab.svelte';
@@ -56,6 +56,8 @@
 
   const BASE_TABS: Tab[] = ['people', 'roles', 'sharing', 'federation', 'ai', 'calendar', 'folders', 'tasks', 'projects'];
   const ALL_TABS: Tab[] = [...BASE_TABS, 'integrations'];
+  /** Tabs made of the members, roles and links of the book. */
+  const NEEDS_MEMBERS: Tab[] = ['people', 'roles', 'sharing', 'federation'];
   const known = (t: string | null | undefined): Tab | null => (ALL_TABS.includes(t as Tab) ? (t as Tab) : null);
   const vid = untrack(() => vaults.selectedID ?? '');
   let tab = $state<Tab>(untrack(() => known(request.tab) ?? known(lastTab.get(vid)) ?? 'people'));
@@ -71,13 +73,15 @@
   // members load says the caller holds webhook.manage.
   const TABS = $derived<Tab[]>(s.canManageWebhooks || tab === 'integrations' ? ALL_TABS : BASE_TABS);
 
+  const plain = (label: string): string => label.replace(/\s*\(\{n\}\)/, '');
+  const fedReady = $derived(federation.loadedVaultID != null && federation.loadedVaultID === vaults.selectedID);
   const tabLabel = (t: Tab): string => {
     const L = tb.modal.tabs;
     switch (t) {
-      case 'people': return fmt(L.people, { n: vaultMembers.members.length });
-      case 'roles': return fmt(L.roles, { n: vaultMembers.roles.length });
+      case 'people': return s.ready ? fmt(L.people, { n: vaultMembers.members.length }) : plain(L.people);
+      case 'roles': return s.ready ? fmt(L.roles, { n: vaultMembers.roles.length }) : plain(L.roles);
       case 'sharing': return L.sharing;
-      case 'federation': return fmt(L.federation, { n: federation.federations.length });
+      case 'federation': return fedReady ? fmt(L.federation, { n: federation.federations.length }) : plain(L.federation);
       case 'ai': return L.ai;
       case 'calendar': return L.calendar;
       case 'folders': return L.folders;
@@ -89,7 +93,7 @@
 
   // ---- who you are in this book --------------------------------------------
   const book = $derived(books.active);
-  const mine = $derived(vaultMembers.members.find((m) => m.user_id === auth.user?.id));
+  const mine = $derived(s.ready ? vaultMembers.members.find((m) => m.user_id === auth.user?.id) : undefined);
   const role = $derived(mine?.role_name ?? books.info[vid]?.role ?? '');
   const seesOnly = $derived(!!mine && !s.canManageVault && !s.canManageMembers && !s.canManageRoles);
   const who = $derived(
@@ -97,6 +101,12 @@
   );
 
   let root = $state<HTMLElement | null>(null);
+  let integrations = $state<{ onkey(e: KeyboardEvent): void } | null>(null);
+  // Also when something else moved the shared stores to another book.
+  $effect(() => {
+    if (vaultMembers.vaultID !== vid) untrack(() => void vaultMembers.openVault(vid || null));
+    if (federation.vaultID !== vid) untrack(() => void federation.openVault(vid || null));
+  });
   onMount(() => {
     void vaultMembers.openVault(vid || null);
     void federation.openVault(vid || null);
@@ -176,6 +186,14 @@
     void tick().then(() => !root?.contains(active()) && focusTab());
     return true;
   }
+  /** A key pressed outside the tab's own panel, offered to the tab. True
+   *  when it took it. */
+  export function tabKey(e: KeyboardEvent): boolean {
+    if (tab === 'integrations' && !panel()?.contains(e.target as Node)) integrations?.onkey(e);
+    return e.defaultPrevented;
+  }
+  /** What leaving this book would lose. */
+  export const held = (): Held | null => s.held();
   /** A confirm is open: it has the keyboard. True when it took the key. */
   export function confirmKey(e: KeyboardEvent): boolean {
     if (!confirming) return false;
@@ -219,20 +237,23 @@
       {/each}
     </div>
 
-    {#if vaultMembers.loading}
+    {#if !s.ready && vaultMembers.loading}
       <div class="placeholder">{tb.modal.loading}</div>
     {:else if vaultMembers.lastError}
       <div class="error">{vaultMembers.lastError}</div>
     {/if}
 
-    {#if tab === 'people'}
+    {#if !s.ready && NEEDS_MEMBERS.includes(tab)}
+      <!-- Not this book's people and roles yet, or refused: nothing to act on. -->
+      <div class="body" role="tabpanel" id="vs-panel-{tab}" aria-labelledby="vs-tab-{tab}"></div>
+    {:else if tab === 'people'}
       <PeopleTab {s} />
     {:else if tab === 'roles'}
       <RolesTab {s} />
     {:else if tab === 'sharing'}
       <SharingTab {s} />
     {:else if tab === 'federation'}
-      <FederationTab {s} />
+      <FederationTab {s} ready={fedReady} />
     {:else if tab === 'ai' && AITab.current}
       <AITab.current {s} />
     {:else if tab === 'calendar' && CalendarTab.current}
@@ -244,7 +265,7 @@
     {:else if tab === 'projects' && ProjectsTab.current}
       <ProjectsTab.current {s} />
     {:else if tab === 'integrations' && IntegrationsTab.current}
-      <IntegrationsTab.current {s} />
+      <IntegrationsTab.current {s} bind:this={integrations} />
     {/if}
 
     <SettingsConfirms {s} />

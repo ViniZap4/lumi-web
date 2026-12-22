@@ -54,6 +54,7 @@
 
   const invalid = $derived(registryError(rows));
   const dirty = $derived(JSON.stringify(rows) !== saved);
+  $effect(() => s.hold?.(() => (dirty ? 'edits' : null)));
   const editable = $derived(s.canManageVault && !saving);
 
   function set(i: number, patch: Partial<TaskStatus>): void {

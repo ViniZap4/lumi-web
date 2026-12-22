@@ -2,6 +2,7 @@
 // `a | b`: the first form whose names are all known is used; `[ ... ]` is left out when a name inside it is not known.
 // `.self`: the person did it to themselves. `.unknown`: neither who did it nor the person is still known.
 // `.declined`, `.raised`, `.kept`: what the payload says about the action (lib/audit.ts `variantsOf`).
+// Actions the server logs before it runs them say they were started: they may still have failed.
 // Actions without a sentence show their label (auditLabels).
 
 export const messages = {
@@ -46,13 +47,14 @@ export const messages = {
 		'admin.user.enable': '{who} reativou a conta de {person} | A conta de {person} foi reativada',
 		'admin.user.unlock': '{who} desbloqueou a conta de {person} | A conta de {person} foi desbloqueada',
 		'admin.user.logout': '{who} encerrou as sessões de {person} | As sessões de {person} foram encerradas',
-		'admin.user.delete': '{who} apagou a conta de {person} | {who} apagou uma conta',
+		'admin.user.delete': '{who} iniciou a exclusão da conta de {person} | {who} iniciou a exclusão de uma conta',
 		'admin.session.revoke': '{who} encerrou uma sessão de {person} | Uma sessão de {person} foi encerrada',
-		'admin.vault.delete': '{who} apagou {book}',
+		'admin.vault.delete': '{who} iniciou a exclusão de {book}',
 		'admin.invite.revoke': '{who} revogou um convite para {book}',
-		'admin.federation.revoke': '{who} revogou a federação de {book}[ com {peer}]',
-		'admin.federation.pause': '{who} pausou a federação de {book}[ com {peer}]',
-		'admin.federation.resume': '{who} retomou a federação de {book}[ com {peer}]',
+		'admin.federation.revoke': '{who} iniciou a revogação da federação de {book}[ com {peer}]',
+		'admin.federation.pause': '{who} iniciou a pausa da federação de {book}[ com {peer}]',
+		'admin.federation.resume': '{who} iniciou a retomada da federação de {book}[ com {peer}]',
+		'admin.mirror.resync': '{who} iniciou uma ressincronização do espelho {book}[ com {peer}]',
 		'admin.user.identity_prelink': '{who} ligou um login externo à conta de {person}, à espera dessa pessoa',
 		'auth.mfa.reset': '{who} redefiniu o segundo fator de {person} | O segundo fator de {person} foi redefinido',
 		'admin.session.create': '{person} entrou no painel',

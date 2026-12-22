@@ -219,7 +219,7 @@ describe('sentenceOf: the log in sentences', () => {
 	it('keeps the short id of a name nobody could read, and the kept name of a deleted account without a link', () => {
 		expect(say('auth.login', { subject: GROUP })).toBe('pessoa 00000004 entrou');
 		const words = sentenceOf(row('admin.user.delete', { subject: GROUP, by: ANA, payload: { username: 'silvio' } }), names);
-		expect(sentenceText(words)).toBe('Ana Lima apagou a conta de silvio');
+		expect(sentenceText(words)).toBe('Ana Lima iniciou a exclusão da conta de silvio');
 		expect(words.find((w) => w.text === 'silvio')!.href).toBeUndefined();
 	});
 	it('shows the label of an action without a sentence, and an unknown action as it is', () => {
@@ -307,6 +307,33 @@ describe('sentenceOf: the log in sentences', () => {
 			expect(say(action, x)).toBe(br);
 			expect(say(action, x, en)).toBe(us);
 		}
+	});
+	it('an action logged before it runs says it was started, in the sentence and in the label', async () => {
+		const en = await loadBundle('en');
+		const at = { by: ANA, vaultId: BOOK, payload: { peer_url: 'https://notas.example' } };
+		const cases = [
+			['admin.user.delete', { by: ANA, subject: BIA }, 'Ana Lima iniciou a exclusão da conta de Bia Reis', 'Ana Lima started deleting the account of Bia Reis'],
+			['admin.vault.delete', at, 'Ana Lima iniciou a exclusão de Cardápios', 'Ana Lima started deleting Cardápios'],
+			['admin.federation.revoke', at, 'Ana Lima iniciou a revogação da federação de Cardápios com https://notas.example', 'Ana Lima started revoking the federation of Cardápios with https://notas.example'],
+			['admin.federation.pause', at, 'Ana Lima iniciou a pausa da federação de Cardápios com https://notas.example', 'Ana Lima started pausing the federation of Cardápios with https://notas.example'],
+			['admin.federation.resume', at, 'Ana Lima iniciou a retomada da federação de Cardápios com https://notas.example', 'Ana Lima started resuming the federation of Cardápios with https://notas.example'],
+			['admin.mirror.resync', at, 'Ana Lima iniciou uma ressincronização do espelho Cardápios com https://notas.example', 'Ana Lima started a resync of the mirror Cardápios with https://notas.example']
+		] as const;
+		for (const [action, x, br, us] of cases) {
+			expect(say(action, x)).toBe(br);
+			expect(say(action, x, en)).toBe(us);
+			expect(pt.auditLabels.actions[action]).toContain('iniciada');
+			expect(en.auditLabels.actions[action]).toContain('started');
+		}
+	});
+	it('the name of an erased person, redacted by the server, is nobody\'s name', async () => {
+		const en = await loadBundle('en');
+		const payload = { username: '<redacted>' };
+		expect(say('admin.user.delete', { by: ANA, payload })).toBe('Ana Lima iniciou a exclusão de uma conta');
+		expect(say('admin.user.delete', { by: ANA, payload }, en)).toBe('Ana Lima started deleting an account');
+		expect(say('admin.login_failed', { payload })).toBe('Login recusado no painel');
+		expect(targetOf({ payload })).toBe('');
+		for (const t of [pt, en]) for (const action of Object.keys(t.auditLabels.actions)) expect(say(action, { payload }, t), action).not.toContain('redacted');
 	});
 	it('a name with an "@" in it, however written, shows the real @username too', () => {
 		for (const at of ['@', '\uff20', '\ufe6b']) {

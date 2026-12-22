@@ -56,6 +56,9 @@ export function actionFilters(t: Bundle = pt): readonly { value: string; label: 
 	];
 }
 
+/** What the server leaves in a payload where an erased person's name was (LGPD): nobody's name. */
+const REDACTED = '<redacted>';
+
 function payloadOf(e: Pick<AuditEntry, 'payload'>): Record<string, unknown> {
 	return typeof e.payload === 'object' && e.payload !== null && !Array.isArray(e.payload)
 		? (e.payload as Record<string, unknown>)
@@ -114,7 +117,7 @@ export function actorOf(e: Pick<AuditEntry, 'action' | 'userId' | 'payload'>, t:
 export function targetOf(e: Pick<AuditEntry, 'payload'>): string {
 	const p = payloadOf(e);
 	for (const k of ['username', 'member_key', 'slug', 'vault_slug', 'target_token_name', 'peer_url']) {
-		if (typeof p[k] === 'string' && p[k]) return p[k] as string;
+		if (typeof p[k] === 'string' && p[k] && p[k] !== REDACTED) return p[k] as string;
 	}
 	return '';
 }
@@ -162,7 +165,7 @@ export const steady = (name: string): string => name.replace(/[\u202a-\u202e\u20
 /** What the names in a row's sentence are. A missing one is undefined, never invented. */
 function slotsOf(e: AuditRow, names: AuditNames, t: Bundle): Record<string, Word | undefined> {
 	const p = payloadOf(e);
-	const str = (...keys: string[]) => keys.map((k) => p[k]).find((v): v is string => typeof v === 'string' && v !== '');
+	const str = (...keys: string[]) => keys.map((k) => p[k]).find((v): v is string => typeof v === 'string' && v !== '' && v !== REDACTED);
 	const word = (text: string | undefined, href?: string): Word | undefined => (text ? { text: steady(text), name: true, href } : undefined);
 	const label = (table: Record<string, string>, v: string | undefined) => word(v && (table[v] ?? v));
 	const feed = t.components.feed;

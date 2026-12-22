@@ -55,7 +55,7 @@
 	let hintState = $state<{ mode: 'click' | 'focus'; targets: HTMLElement[]; labels: string[]; typed: string; rects: { top: number; left: number }[] } | null>(null);
 	let filter = $state<{ q: string; shown: number; total: number } | null>(null);
 	let filterInput: HTMLInputElement | undefined = $state();
-	let confirmReq = $state<{ action: string; subject: string; el: HTMLElement } | null>(null);
+	let confirmReq = $state<{ action: string; subject: string; el: HTMLElement; row: HTMLElement | null } | null>(null);
 	let confirmOpen = $state(false);
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -234,14 +234,33 @@
 	function ask(el: HTMLElement) {
 		before = document.activeElement as HTMLElement | null;
 		const row = el.closest<HTMLElement>('tbody tr');
-		confirmReq = { action: textOf(el), subject: rowSubject(row), el };
+		confirmReq = { action: textOf(el), subject: rowSubject(row), el, row };
 		confirmOpen = true;
 	}
 	/** The dialog goes away as it closes and cannot give the focus back itself. */
-	async function unasked() {
-		confirmReq = null;
+	async function restore() {
 		await tick();
 		if (document.activeElement === document.body) (before?.isConnected ? before : document.getElementById('conteudo'))?.focus({ preventScroll: true });
+	}
+	function unasked() {
+		confirmReq = null;
+		restore();
+	}
+	function confirmedAsk() {
+		const req = confirmReq;
+		confirmReq = null;
+		if (!req) return;
+		if (req.el.isConnected) {
+			sure = req.el;
+			req.el.click();
+			sure = null;
+		} else {
+			// The list refreshed under the dialog: a click on what is gone would do nothing, and say nothing.
+			refresh();
+			say(req.row && !req.row.isConnected ? gone() : fmt(k.notice.none, { action: req.action }));
+		}
+		// Before the answer arrives, so a refusal leaves the focus here too.
+		restore();
 	}
 	/** The control the person has just confirmed: its next click goes through. */
 	let sure: HTMLElement | null = null;
@@ -516,13 +535,7 @@
 		bind:open={confirmOpen}
 		action={confirmReq.action}
 		subject={confirmReq.subject}
-		onconfirm={() => {
-			const el = confirmReq?.el;
-			confirmReq = null;
-			sure = el ?? null;
-			el?.click();
-			sure = null;
-		}}
+		onconfirm={confirmedAsk}
 		oncancel={unasked}
 	/>
 {/if}

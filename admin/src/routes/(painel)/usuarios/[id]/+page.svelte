@@ -117,7 +117,7 @@
 {#if user.state === 'disabled'}
 	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p>
 		<form method="POST" action="?/enable" use:enhance={track('enable')}>
-			<button class="btn small" type="submit" data-key="e" data-confirm disabled={busy === 'enable'}>{t.enable} <kbd aria-hidden="true">e</kbd></button>
+			<button class="btn small" type="submit" data-key="e" data-confirm="tap" disabled={busy === 'enable'}>{t.enable} <kbd aria-hidden="true">e</kbd></button>
 		</form>
 	</div>
 {:else if lockedNow}

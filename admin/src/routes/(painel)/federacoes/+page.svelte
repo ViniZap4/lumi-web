@@ -109,7 +109,7 @@
 									{#if fd.pausedAt}
 										<form method="POST" action="?/resume" use:enhance={withToast({ pending: (on) => (busy = on ? fd.id : null) })}>
 											<input type="hidden" name="federation" value={fd.id} />
-											<button class="btn small" type="submit" data-key="e" data-confirm disabled={busy === fd.id}>{t.resume}</button>
+											<button class="btn small" type="submit" data-key="e" data-confirm="tap" disabled={busy === fd.id}>{t.resume}</button>
 										</form>
 									{:else}
 										<button class="btn small" type="button" data-opens-confirm onclick={() => ask(fd, 'pause')}>{t.pause}</button>

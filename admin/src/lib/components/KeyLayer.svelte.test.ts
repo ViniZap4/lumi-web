@@ -205,6 +205,49 @@ it('a tap on a data-confirm="tap" control asks like its key, and runs once only 
 	expect(dialog()).not.toBeNull();
 });
 
+describe('after "yes" in the confirm', () => {
+	const LIST = '<table><tbody><tr id="a"><td>Bia</td><td><form><button id="un" type="submit" data-key="u" data-confirm="tap">Desbloquear</button></form></td></tr><tr id="b"><td>Caio</td></tr></tbody></table>';
+	const submitted = vi.fn((e: Event) => e.preventDefault());
+	const yes = async () => {
+		document.querySelector<HTMLElement>('.keyconfirm[open] [data-ok]')!.click();
+		flushSync();
+		await tick();
+	};
+	const start = (html = LIST) => {
+		open('/', html);
+		submitted.mockClear();
+		document.querySelector('form')!.addEventListener('submit', submitted);
+	};
+	it('the focus is back on the control before the server answers, so a refusal keeps it', async () => {
+		start();
+		document.getElementById('un')!.click();
+		flushSync();
+		await yes();
+		expect(submitted).toHaveBeenCalledTimes(1);
+		expect(document.activeElement!.id).toBe('un');
+	});
+	it('a row removed while the dialog is open: no submit, a notice, and the focus on the page', async () => {
+		start();
+		document.getElementById('un')!.click();
+		flushSync();
+		document.getElementById('a')!.remove();
+		await yes();
+		expect(submitted).not.toHaveBeenCalled();
+		expect(clicked).not.toHaveBeenCalled();
+		expect(legend()).toContain(pt.keys.notice.pickRow);
+		expect(document.activeElement!.id).toBe('conteudo');
+	});
+	it('a page control removed while the dialog is open says there is nothing to do', async () => {
+		start('<h1>Bia</h1><form><button id="un" type="submit" data-key="u" data-confirm="tap">Desbloquear</button></form>');
+		document.getElementById('un')!.click();
+		flushSync();
+		document.querySelector('form')!.remove();
+		await yes();
+		expect(submitted).not.toHaveBeenCalled();
+		expect(legend()).toContain('Nada para “Desbloquear” aqui.');
+	});
+});
+
 describe('Esc in a page field', () => {
 	it('goes to the page content and stays on the page; the next Esc goes up', () => {
 		open('/provedores/abc', '<input id="f">');

@@ -37,7 +37,7 @@
   <div class="toast-item" animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }} in:springUp|global out:dropOut>
     {#if t.actions}
       {@const acts = t.actions}
-      <div class="toast {t.tone} with-action multi" data-testid="toast" role="group" aria-label={t.text}>{#if t.icon}<span class="tone-ic"><DateIcon kind={t.icon} size={13} /></span>{:else}<span class="tone-dot" aria-hidden="true"></span>{/if}<span class="toast-text">{t.text}</span><span class="toast-actions">{#each acts as a (a.label)}<button
+      <div class="toast {t.tone} with-action multi" data-testid="toast">{#if t.icon}<span class="tone-ic"><DateIcon kind={t.icon} size={13} /></span>{:else}<span class="tone-dot" aria-hidden="true"></span>{/if}<span class="toast-text">{t.text}</span><span class="toast-actions">{#each acts as a (a.label)}<button
             type="button"
             class="toast-action"
             data-testid="toast-action"

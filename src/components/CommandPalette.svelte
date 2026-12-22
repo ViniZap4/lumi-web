@@ -7,7 +7,7 @@
   import { loadSettingsPalette } from '../lib/settings/palette-hook.svelte.ts';
   import { fuzzyScore, linkCandidates } from '../lib/links.ts';
   import type { NoteSummary } from '../lib/types.ts';
-  import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
+  import { keyAgain, leaderCommand, type PaletteCommand } from '../lib/palette.ts';
   import { keyLabel } from '../lib/platform.ts';
   import t from '../lib/i18n/catalog/palette.ts';
   import { kinds } from '../lib/kind-index.svelte.ts';
@@ -47,6 +47,7 @@
   function onInput(): void {
     const first = fresh;
     fresh = false;
+    waiting = []; // text that came another way (paste): not what Enter was for
     if (commandMode) return;
     if (query === ';' && oncommandmode) {
       query = '';
@@ -153,13 +154,33 @@
   });
 
   let sheetEl = $state<HTMLElement | null>(null);
+  /** `initialKeys` not pressed yet. */
+  // svelte-ignore state_referenced_locally
+  let waiting: readonly string[] = initialKeys;
+  const SETTINGS_MS = 3000;
+  function pressWaiting(enter = true): void {
+    const keys = waiting;
+    waiting = [];
+    for (const [i, key] of keys.entries()) {
+      // `;` then Enter: the empty command line has nothing to run.
+      if (key === 'Enter' && (!enter || (!i && !query.trim()))) return;
+      inputEl?.dispatchEvent(keyAgain(key));
+    }
+  }
   onMount(() => {
-    loadSettingsPalette();
+    const settings = loadSettingsPalette();
     // Opens with a spring from just above (bouncy: overshoots, settles).
     springIn(sheetEl, { scale: 0.9, y: -18, opacity: 0 }, { spring: 'bouncy', origin: '50% 0' });
     void tick().then(() => {
       inputEl?.focus();
-      for (const key of initialKeys) inputEl?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      if (commandMode || !waiting.includes('Enter')) return pressWaiting();
+      // Enter runs a row: the one of the whole list, settings included. When
+      // they take too long nothing runs by itself, and the keys are free.
+      const late = setTimeout(() => pressWaiting(false), SETTINGS_MS);
+      void settings.then(tick).then(() => {
+        clearTimeout(late);
+        pressWaiting();
+      });
     });
   });
 
@@ -184,7 +205,10 @@
 
   function onKey(e: KeyboardEvent): void {
     const n = items.length;
-    if (e.key === 'Escape') {
+    if (e.key !== 'Escape' && waiting.includes('Enter')) {
+      // After that Enter there is nothing to add.
+      if (!e.ctrlKey && !e.metaKey) e.preventDefault();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       onclose();
     } else if (e.key === 'ArrowDown' || (e.ctrlKey && (e.key === 'n' || e.key === 'j'))) {
@@ -205,6 +229,7 @@
       if (n) cursor = Math.max(0, Math.min(n - 1, cursor + (e.key === 'PageDown' ? 8 : -8)));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (e.repeat) return e.stopPropagation(); // held down since before
       if (commandMode && onex && query.trim()) {
         const line = query;
         onclose();

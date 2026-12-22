@@ -5,15 +5,14 @@
 import type { PaletteCommand } from '../palette.ts';
 
 let mod = $state.raw<typeof import('./palette.ts') | null>(null);
-let loading = false;
+let loading: Promise<void> | null = null;
 
-export function loadSettingsPalette(): void {
-  if (mod || loading) return;
-  loading = true;
-  import('./palette.ts').then(
-    (m) => (mod = m),
-    () => (loading = false),
-  );
+/** Settles when they are in, or could not be loaded (the next palette retries). */
+export function loadSettingsPalette(): Promise<void> {
+  return (loading ??= import('./palette.ts').then(
+    (m) => void (mod = m),
+    () => void (loading = null),
+  ));
 }
 
 /** "Ajustes: <label> · <value>" for every setting; [] until the chunk is in. */

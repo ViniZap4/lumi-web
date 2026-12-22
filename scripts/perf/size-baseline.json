@@ -37,6 +37,21 @@
     "assets/tones.js"
   ],
   "chunks": {
+    "account-commands": {
+      "raw": 1623,
+      "gz": 845,
+      "files": 1
+    },
+    "account-display": {
+      "raw": 226,
+      "gz": 180,
+      "files": 1
+    },
+    "accountSwitch": {
+      "raw": 1232,
+      "gz": 632,
+      "files": 1
+    },
     "action": {
       "raw": 1538,
       "gz": 775,
@@ -57,6 +72,11 @@
       "gz": 107970,
       "files": 1
     },
+    "app-nav.svelte": {
+      "raw": 7928,
+      "gz": 3042,
+      "files": 1
+    },
     "auth-second": {
       "raw": 4294,
       "gz": 1921,
@@ -70,6 +90,21 @@
     "board-issues": {
       "raw": 1921,
       "gz": 1021,
+      "files": 1
+    },
+    "board-parse": {
+      "raw": 2996,
+      "gz": 1511,
+      "files": 1
+    },
+    "bookSettings": {
+      "raw": 14613,
+      "gz": 5605,
+      "files": 1
+    },
+    "BookSettingsPage": {
+      "raw": 55861,
+      "gz": 16597,
       "files": 1
     },
     "BurndownChart": {
@@ -90,6 +125,11 @@
     "card-view": {
       "raw": 4745,
       "gz": 2009,
+      "files": 1
+    },
+    "catalogue": {
+      "raw": 31670,
+      "gz": 11565,
       "files": 1
     },
     "change-flash": {
@@ -140,6 +180,11 @@
     "comment-section": {
       "raw": 1037,
       "gz": 619,
+      "files": 1
+    },
+    "ContextMenu": {
+      "raw": 5325,
+      "gz": 2204,
       "files": 1
     },
     "ConversationLine": {
@@ -315,6 +360,11 @@
     "links-copy": {
       "raw": 94,
       "gz": 109,
+      "files": 1
+    },
+    "list-keys": {
+      "raw": 3106,
+      "gz": 1354,
       "files": 1
     },
     "list-motion": {
@@ -1147,6 +1197,11 @@
       "gz": 30832,
       "files": 1
     },
+    "own.svelte": {
+      "raw": 15700,
+      "gz": 7081,
+      "files": 1
+    },
     "p21": {
       "raw": 2856,
       "gz": 1329,
@@ -1170,6 +1225,11 @@
     "p2open": {
       "raw": 2030,
       "gz": 1004,
+      "files": 1
+    },
+    "palette": {
+      "raw": 3605,
+      "gz": 1595,
       "files": 1
     },
     "pane-notes": {
@@ -1205,6 +1265,11 @@
     "Picker": {
       "raw": 3973,
       "gz": 1819,
+      "files": 1
+    },
+    "picker-keys": {
+      "raw": 849,
+      "gz": 344,
       "files": 1
     },
     "placement.svelte": {
@@ -1297,6 +1362,16 @@
       "gz": 115,
       "files": 1
     },
+    "settings-keymap": {
+      "raw": 1927,
+      "gz": 760,
+      "files": 1
+    },
+    "SettingsView": {
+      "raw": 75434,
+      "gz": 24730,
+      "files": 1
+    },
     "simple-mode": {
       "raw": 2277,
       "gz": 1093,
@@ -1305,6 +1380,16 @@
     "size": {
       "raw": 592,
       "gz": 353,
+      "files": 1
+    },
+    "src/components/AccountChip.svelte": {
+      "raw": 1965,
+      "gz": 1069,
+      "files": 1
+    },
+    "src/components/AccountSwitcher.svelte": {
+      "raw": 9463,
+      "gz": 4007,
       "files": 1
     },
     "src/components/ai/AIConfirmDialog.svelte": {
@@ -1532,6 +1617,11 @@
       "gz": 2061,
       "files": 1
     },
+    "src/components/ToastItems.svelte": {
+      "raw": 3986,
+      "gz": 1765,
+      "files": 1
+    },
     "src/components/vault-settings/AITab.svelte": {
       "raw": 4922,
       "gz": 2191,
@@ -1575,6 +1665,11 @@
     "src/components/VaultCreateModal.svelte": {
       "raw": 3574,
       "gz": 1730,
+      "files": 1
+    },
+    "src/lib/account-switch.ts": {
+      "raw": 957,
+      "gz": 559,
       "files": 1
     },
     "src/lib/ai/inbox.svelte.ts": {
@@ -1872,6 +1967,11 @@
       "gz": 2904,
       "files": 1
     },
+    "src/lib/themes/import.ts": {
+      "raw": 10898,
+      "gz": 4869,
+      "files": 1
+    },
     "src/lib/transclusion/copy-link.ts": {
       "raw": 4395,
       "gz": 2045,
@@ -1922,9 +2022,24 @@
       "gz": 6029,
       "files": 1
     },
+    "src/views/settings/EntryPage.svelte": {
+      "raw": 4160,
+      "gz": 2009,
+      "files": 1
+    },
     "src/views/settings/mfa/MfaSection.svelte": {
       "raw": 11416,
       "gz": 4634,
+      "files": 1
+    },
+    "src/views/settings/Places.svelte": {
+      "raw": 4790,
+      "gz": 2384,
+      "files": 1
+    },
+    "src/views/settings/VimSection.svelte": {
+      "raw": 10829,
+      "gz": 4166,
       "files": 1
     },
     "src/views/SettingsView.svelte": {
@@ -1942,9 +2057,24 @@
       "gz": 3695,
       "files": 1
     },
+    "src/views/vault/palette-commands.ts": {
+      "raw": 15092,
+      "gz": 4941,
+      "files": 1
+    },
     "src/views/vault/PrimaryNote.svelte": {
       "raw": 38606,
       "gz": 13024,
+      "files": 1
+    },
+    "src/views/vault/ShellMenu.svelte": {
+      "raw": 1123,
+      "gz": 658,
+      "files": 1
+    },
+    "src/views/vault/ShellPalette.svelte": {
+      "raw": 1806,
+      "gz": 916,
       "files": 1
     },
     "src/views/vault/templates-actions.ts": {
@@ -1972,9 +2102,19 @@
       "gz": 967,
       "files": 1
     },
+    "structured-mode.svelte": {
+      "raw": 2277,
+      "gz": 1088,
+      "files": 1
+    },
     "suppress": {
       "raw": 945,
       "gz": 586,
+      "files": 1
+    },
+    "syncPanel": {
+      "raw": 3830,
+      "gz": 1857,
       "files": 1
     },
     "table-commands": {
@@ -2022,6 +2162,11 @@
       "gz": 20661,
       "files": 1
     },
+    "themeFile": {
+      "raw": 3074,
+      "gz": 1403,
+      "files": 1
+    },
     "today": {
       "raw": 1397,
       "gz": 773,
@@ -2037,9 +2182,24 @@
       "gz": 13132,
       "files": 1
     },
+    "transitions": {
+      "raw": 3736,
+      "gz": 1832,
+      "files": 1
+    },
+    "vaultmembers.svelte": {
+      "raw": 6402,
+      "gz": 2309,
+      "files": 1
+    },
     "VaultSettingsModal": {
       "raw": 68047,
       "gz": 20993,
+      "files": 1
+    },
+    "visit.svelte": {
+      "raw": 2125,
+      "gz": 1066,
       "files": 1
     },
     "when": {

@@ -40,6 +40,7 @@
   import { setLanguage } from './lib/i18n/core.svelte.ts';
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
+  import { installReloadOffer } from './lib/reload-offer.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
   import { otherServerLink, SERVER_LOCKED } from './lib/fixed-server.ts';
   import tFixed from './lib/i18n/catalog/fixedServer.ts';
@@ -94,6 +95,8 @@
     uiState.notice = tFixed.otherServer;
     setTimeout(() => (uiState.notice = null), 6000);
   }
+
+  onMount(() => installReloadOffer());
 
   let offAmbient: (() => void) | null = null;
   onMount(async () => {

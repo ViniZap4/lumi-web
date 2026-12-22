@@ -17,7 +17,10 @@ export function lazyComponent<T>(load: () => Promise<{ default: T }>): LazyCompo
     (pending ??= load().then(
       (m) => (comp = m.default),
       (e) => {
-        // A failed chunk (offline, deploy in between) can be retried.
+        // A failed chunk (offline, deploy in between) can be retried. Some
+        // browsers remember a failed import until the page reloads: there the
+        // retry fails at once, without the network. Callers must cope with it
+        // (a toast is drawn plainly; lib/reload-offer.ts offers the reload).
         pending = null;
         throw e;
       },

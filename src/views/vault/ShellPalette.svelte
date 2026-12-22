@@ -15,17 +15,17 @@
   // Keys typed while this chunk loaded, taken one by one as the palette
   // would: a first `;` is the command line, a whole leader sequence runs
   // its command, the rest is the query; Enter and the arrows act on it.
-  const { hit, query, toLine, press } = untrack(() => {
-    const { chars: keys, press } = typedAhead(cmd.early.splice(0));
+  const { hit, query, toLine, press, edited } = untrack(() => {
     let query = cmd.paletteQuery;
+    const { chars: keys, press, edited, lost } = typedAhead(cmd.early.splice(0), !!query);
     const toLine = keys[0] === ';' && cmd.paletteMode === 'all' && !query;
     if (toLine) keys.shift();
     for (const k of keys) {
       query += k;
-      const hit = toLine || cmd.paletteMode === 'command' ? null : leaderCommand(commands, query, cmd.paletteLeader && query.length === 1);
-      if (hit) return { hit, query, toLine, press };
+      const hit = toLine || lost || cmd.paletteMode === 'command' ? null : leaderCommand(commands, query, cmd.paletteLeader && !edited && query.length === 1);
+      if (hit) return { hit, query, toLine, press, edited };
     }
-    return { hit: null, query, toLine, press };
+    return { hit: null, query, toLine, press, edited };
   });
   onMount(() => {
     if (toLine) cmd.paletteMode = 'command';
@@ -43,7 +43,7 @@
     onex={cmd.runExLine}
     initialQuery={query}
     initialKeys={press}
-    fromLeader={cmd.paletteLeader}
+    fromLeader={cmd.paletteLeader && !edited}
     oncommandmode={() => (cmd.paletteMode = 'command')}
     onnote={(id) => ws.openNote(id)}
     onfolder={(dir) => ws.explorer.open({ dir })}

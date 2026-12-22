@@ -10,7 +10,14 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 
 type Lazy = import('./vault/lazy.svelte.ts').LazyComponent<never>;
 /** Per test: when each chunk arrives (or fails). */
-const net = vi.hoisted(() => ({ gate: Promise.resolve() as Promise<void>, loads: 0, palette: null as unknown, menu: null as unknown }));
+const net = vi.hoisted(() => ({ gate: Promise.resolve() as Promise<void>, loads: 0, palette: null as unknown, menu: null as unknown, ran: null as string[] | null, ws: null as unknown }));
+/** `net.ran` set: commands are noted there instead of run. */
+vi.mock('./vault/palette-commands.ts', async (orig) => {
+  const real = await orig<typeof import('./vault/palette-commands.ts')>();
+  return { ...real, paletteCommands: (ws: never) => (net.ws = ws, real.paletteCommands(ws)).map((c) => ({ ...c, run: () => void (net.ran ? net.ran.push(c.id) : c.run()) })) };
+});
+const convertOne = vi.hoisted(() => vi.fn());
+vi.mock('./vault/links-ui.ts', async (orig) => ({ ...(await orig<object>()), convertOne }));
 vi.mock('./vault/chunks.ts', async (importOriginal) => {
   const via = (k: 'palette' | 'menu') => ({
     get current() { return (net[k] as Lazy).current; },
@@ -78,8 +85,8 @@ const until = async <T>(fn: () => T | null | undefined | false): Promise<T> => {
   await vi.waitFor(() => { flushSync(); v = fn(); if (!v) throw new Error('not yet: ' + fn); }, { timeout: 8000 });
   return v as unknown as T;
 };
-function key(k: string): KeyboardEvent {
-  const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+function key(k: string, mods: KeyboardEventInit = {}): KeyboardEvent {
+  const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods });
   (document.activeElement ?? document.body).dispatchEvent(e);
   return e;
 }
@@ -95,6 +102,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   localStorage.clear();
   net.loads = 0;
+  net.ran = null;
   net.palette = lazyComponent(() => (net.loads++, net.gate.then(() => import('./vault/ShellPalette.svelte')) as never));
   net.menu = lazyComponent(() => (net.loads++, net.gate.then(() => import('./vault/ShellMenu.svelte')) as never));
   hold();
@@ -195,6 +203,115 @@ describe('the palette before its chunk is in', () => {
     await until(input);
     expect(net.loads).toBeGreaterThan(tries);
   });
+
+  /** Space, the keys and Enter: the command that ran, or null. */
+  async function ranBy(when: 'before' | 'after', keys: Array<string | [string, KeyboardEventInit]>): Promise<string | null> {
+    net.ran = [];
+    net.palette = lazyComponent(() => net.gate.then(() => import('./vault/ShellPalette.svelte')) as never);
+    hold();
+    if (when === 'after') { open(); await (net.palette as Lazy).preload(); }
+    key(' ');
+    await rounds();
+    if (when === 'after') await until(() => document.activeElement === input());
+    for (const k of [...keys, 'Enter']) {
+      const [name, mods] = typeof k === 'string' ? [k] : k;
+      const el = when === 'after' ? input() : null;
+      if (el && !mods && name.length === 1) el.value += name;
+      else if (el && name === 'Backspace') el.value = el.value.slice(0, -1);
+      else { key(name, mods); continue; }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+    }
+    open();
+    if (when === 'before') await (net.palette as Lazy).preload();
+    await rounds(12);
+    if (input()) { key('Escape'); await rounds(); return null; }
+    return net.ran[0];
+  }
+
+  it('Tab, Shift+Tab, PageUp and PageDown choose the same command as with the palette there', async () => {
+    await ranBy('after', ['x']); // the settings commands are in
+    const seen = new Set<string | null>();
+    for (const keys of [
+      ['l', 'i'],
+      ['l', 'i', 'Tab'],
+      ['l', 'i', 'PageDown'],
+      ['l', 'i', 'PageDown', ['Tab', { shiftKey: true }]],
+      ['l', 'i', 'PageDown', 'PageUp', 'Tab', 'Tab'],
+      ['l', 'i', 'v', 'ArrowDown', 'Backspace'],
+    ] as Parameters<typeof ranBy>[1][]) {
+      const id = await ranBy('before', keys);
+      expect(id, String(keys)).toBeTruthy();
+      expect(id, String(keys)).toBe(await ranBy('after', keys));
+      seen.add(id);
+    }
+    expect(seen.size).toBe(5); // the last is the first again
+  });
+
+  it('nothing runs on an Enter alone, nor after a movement or a character that was dropped', async () => {
+    expect(await ranBy('before', [])).toBeNull();
+    expect(await ranBy('before', ['l', 'i', ['n', { ctrlKey: true }]])).toBeNull();
+    expect(await ranBy('before', ['l', 'Dead', 'i'])).toBeNull();
+    expect(await ranBy('before', ['l', ['@', { ctrlKey: true, altKey: true }]])).toBeNull();
+  });
+
+  it.each([[['x', 'Backspace', 'u']], [['Dead', 'u']]])('after an erased or a lost character `u` is a search, not `Space u`: %s', async (keys) => {
+    key(' ');
+    await rounds();
+    for (const k of keys) key(k);
+    open();
+    expect((await until(input)).value).toBe('u');
+    expect(uiState.accountSwitcher).toBe(false);
+  });
+
+  it('no key, paste or other text reaches what is under it; the browser keeps its shortcuts', async () => {
+    const under = vi.fn();
+    const stop = ['keydown', 'paste', 'beforeinput'].map((n) => (document.body.addEventListener(n, under), () => document.body.removeEventListener(n, under)));
+    key(' ');
+    await rounds();
+    under.mockClear();
+    for (const k of ['Tab', 'Delete', 'Dead', 'Home', 'ArrowLeft']) expect(key(k).defaultPrevented, k).toBe(true);
+    expect(key('€', { altKey: true }).defaultPrevented).toBe(true);
+    expect(key('d', { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(key('r', { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const n of ['paste', 'beforeinput']) {
+      const e = new Event(n, { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      expect(e.defaultPrevented, n).toBe(true);
+    }
+    expect(under).not.toHaveBeenCalled();
+    key('Escape');
+    await rounds();
+    key('Shift');
+    expect(under).toHaveBeenCalledOnce();
+    stop.forEach((f) => f());
+  });
+
+  it('says "abrindo…" when it takes a while, and gives up in the end', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      key(' ');
+      await tick();
+      const texts = () => toasts.list.map((t) => t.text);
+      vi.advanceTimersByTime(499);
+      expect(texts()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      flushSync();
+      expect(texts()).toEqual(['abrindo…']);
+      expect(target.querySelector('[role="status"][aria-live="polite"]')!.textContent).toContain('abrindo…');
+      vi.advanceTimersByTime(9500);
+      flushSync();
+      await tick();
+      expect(texts()).toEqual(['não foi possível abrir agora; tente de novo']);
+    } finally {
+      vi.useRealTimers();
+    }
+    open();
+    await rounds(8);
+    expect(input()).toBeNull();
+    key(',');
+    expect(uiState.settings).not.toBeNull();
+  });
 });
 
 describe('the context menu before its chunk is in', () => {
@@ -207,6 +324,48 @@ describe('the context menu before its chunk is in', () => {
     await until(() => m.contains(document.activeElement));
     await rounds();
     expect([...m.querySelectorAll('[role="menuitem"]')].indexOf(document.activeElement!)).toBe(1);
+  });
+
+  it('a click elsewhere cancels it', async () => {
+    rightClick();
+    await rounds();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await rounds();
+    open();
+    await rounds(8);
+    expect(menu()).toBeNull();
+  });
+
+  it.each([
+    // Backspace is no eraser in a menu: both `j` count.
+    ['two rows down', ['j', 'Backspace', 'j'], 2],
+    // A lost key: the row Enter would run is unknown, so it is left to the person.
+    ['a lost key', ['j', 'Dead', 'j', 'Enter'], 1],
+    ['Enter, the last key', ['j', 'Enter', 'j'], null],
+  ])('acts on every key in order: %s', async (_what, keys, row) => {
+    rightClick();
+    await rounds();
+    keys.forEach((k) => key(k));
+    open();
+    await (net.menu as Lazy).preload();
+    await rounds(8);
+    const m = menu();
+    expect(m && [...m.querySelectorAll('[role="menuitem"]')].indexOf(document.activeElement!)).toBe(row);
+  });
+
+  it('"Converter em link markdown" converts the wikilink it was opened on', async () => {
+    open();
+    const link = reader()!.appendChild(document.createElement('a'));
+    link.className = 'md-wikilink';
+    link.setAttribute('data-wiki-link', 'Outra nota');
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const m = await until(menu);
+    expect(m.querySelectorAll('[role="menuitem"]')).toHaveLength(1);
+    m.querySelector<HTMLElement>('[role="menuitem"]')!.click();
+    await vi.waitFor(() => expect(convertOne).toHaveBeenCalledOnce());
+    expect(convertOne.mock.calls[0].slice(1)).toEqual(['Outra nota', 'one.md']);
+    flushSync();
+    expect(menu()).toBeNull();
   });
 
   it('Esc and a failed load both give the keyboard back', async () => {
@@ -231,6 +390,68 @@ describe('the leader maps’ commands (`:lumirun`)', () => {
     open();
     await until(() => uiState.accountSwitcher);
     expect(runShellCommand('nope')).toBe(false);
+  });
+
+  it('hold the keyboard: what is typed is nobody’s, and Esc cancels', async () => {
+    runShellCommand('account-switch');
+    await rounds();
+    for (const k of [',', 'x', 'Enter', 'Tab']) expect(key(k).defaultPrevented).toBe(true);
+    expect(uiState.settings).toBeNull();
+    key('Escape');
+    await rounds();
+    open();
+    await rounds(8);
+    expect(uiState.accountSwitcher).toBe(false);
+    key(',');
+    expect(uiState.settings).not.toBeNull();
+  });
+
+  it('one at most waits: the last asked for', async () => {
+    net.ran = [];
+    runShellCommand('help');
+    runShellCommand('account-switch');
+    open();
+    await until(() => net.ran!.length);
+    await rounds();
+    expect(net.ran).toEqual(['account-switch']);
+  });
+
+  /** The shell's workspace, seen when a palette of this test opened. */
+  async function workspace() {
+    open();
+    key(' ');
+    await until(input);
+    await until(() => document.activeElement === input());
+    key('Escape');
+    await rounds();
+    hold();
+    return net.ws as import('./vault/workspace.svelte.ts').Workspace;
+  }
+  let caret = 0;
+  it.each([
+    ['nothing', () => {}, ['account-switch']],
+    ['note', () => (notes.selectedID = null), []],
+    ['book', () => {
+      books.addCreated({ id: 'v2', name: 'Outro', slug: 'outro', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
+      books.setActive(books.list.find((b) => b.vault_id === 'v2')!.id);
+    }, []],
+    ['caret', () => (caret = 7), []],
+    ['layer on top', () => (uiState.helpOpen = true), []],
+    ['focus, by a click,', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })), []],
+  ])('dropped when it changed meanwhile: %s', async (_what, move, ran) => {
+    const ws = await workspace();
+    caret = 3;
+    ws.edit.editorRef = { editorView: () => ({ state: { selection: { main: { head: caret } } } }) } as never;
+    await rounds();
+    net.ran = [];
+    runShellCommand('account-switch');
+    await rounds();
+    expect(net.ran).toEqual([]);
+    move();
+    open();
+    await rounds(8);
+    expect(net.ran).toEqual(ran);
+    uiState.helpOpen = false;
   });
 
   it('say so when the command does not exist or cannot load', async () => {

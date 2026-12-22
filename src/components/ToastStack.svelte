@@ -41,7 +41,7 @@
 <div class="toast-stack" style="bottom: {bottom}px" role="status" aria-live="polite" aria-atomic="false" data-testid="toast-stack">
   {#each toasts.list.filter((t) => t.id <= plainUntil) as t (t.id)}
     {@const acts = t.actions ?? (t.action ? [t.action] : [])}
-    <div class="plain {t.tone}" data-testid="toast" role="group" aria-label={t.text}>
+    <div class="plain {t.tone}" data-testid="toast">
       <span>{t.text}</span>
       {#each acts as a (a.label)}
         <button type="button" class="ui-btn sm" data-testid="toast-action" onclick={() => { toasts.dismiss(t.id); a.run(); }}>{a.label}</button>

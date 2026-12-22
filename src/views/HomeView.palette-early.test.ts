@@ -12,9 +12,14 @@ const gate = vi.hoisted(() => {
   const wait = new Promise<void>((r) => (open = r));
   return { wait, open: () => open() };
 });
+type Cmd = import('../lib/palette.ts').PaletteCommand;
+/** The commands the palette ran. */
+const ran = vi.hoisted(() => ({ list: [] as string[] }));
 vi.mock('../components/CommandPalette.svelte', async (orig) => {
   await gate.wait;
-  return await orig();
+  const real = await orig<{ default: (...a: any[]) => unknown }>();
+  const spied = (cs: Cmd[]) => cs.map((c) => ({ ...c, run: () => void ran.list.push(c.id) }));
+  return { default: (at: unknown, props: object) => real.default(at, new Proxy(props, { get: (o, k, r) => (k === 'commands' ? spied(Reflect.get(o, k, r)) : Reflect.get(o, k, r)) })) };
 });
 
 import HomeView from './HomeView.svelte';
@@ -22,8 +27,8 @@ import { accounts } from '../lib/accounts.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 
 let cmp: Record<string, any>;
-const press = (key: string) => {
-  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+const press = (key: string, mods: KeyboardEventInit = {}) => {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods });
   window.dispatchEvent(e);
   flushSync();
   return e;
@@ -42,7 +47,23 @@ afterEach(() => {
   uiState.accountSwitcher = false;
 });
 
-it('Space u runs at once, Escape leaves, and a search arrives in the palette', async () => {
+/** The same keys with the palette there. */
+async function live(query: string, ...keys: string[]): Promise<string> {
+  ran.list = [];
+  press(' ');
+  await vi.waitFor(() => expect(input()).not.toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(input()));
+  input()!.value = query;
+  input()!.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+  for (const k of keys) input()!.dispatchEvent(new KeyboardEvent('keydown', { key: k.replace('Shift+', ''), shiftKey: k.startsWith('Shift+'), bubbles: true, cancelable: true }));
+  flushSync();
+  expect(ran.list).toHaveLength(1);
+  return ran.list[0];
+}
+
+// One gate for the file: everything before `gate.open()` is before the chunk.
+it('keys typed before the palette: leaders run at once, Escape leaves, and Enter runs the row they chose', async () => {
   press(' ');
   expect(press('u').defaultPrevented).toBe(true);
   expect(uiState.accountSwitcher).toBe(true);
@@ -51,10 +72,36 @@ it('Space u runs at once, Escape leaves, and a search arrives in the palette', a
   press(' ');
   press('x');
   press('Escape');
+
+  // An erased character: `u` is a search now, not `Space u`.
   press(' ');
-  for (const k of ['t', 'e', 'x', 'Backspace', 'm']) press(k);
-  expect(press('Tab').defaultPrevented).toBe(false);
+  press('x');
+  press('Backspace');
+  press('u');
+  expect(uiState.accountSwitcher).toBe(false);
+  press('Escape');
+
+  // After a lost key no leader sequence runs either.
+  press(' ');
+  press('Dead');
+  press('u');
+  expect(uiState.accountSwitcher).toBe(false);
+  press('Escape');
+
+  press(' ');
+  for (const k of ['t', 'e', 'x', 'ArrowDown', 'Backspace', 'm']) press(k);
+  expect(press('Tab').defaultPrevented).toBe(true);
+  press('Tab', { shiftKey: true });
+  press('PageDown');
+  press('Tab', { shiftKey: true });
+  press('Enter', { repeat: true });
+  press('Enter');
   expect(uiState.accountSwitcher).toBe(false);
   gate.open();
-  await vi.waitFor(() => expect(input()?.value).toBe('tem'), { timeout: 10_000 });
+  await vi.waitFor(() => expect(ran.list).toHaveLength(1), { timeout: 10_000 });
+  const [early] = ran.list;
+  expect(input()).toBeNull();
+  const first = await live('tem', 'Enter');
+  expect(early).toBe(await live('tem', 'PageDown', 'Shift+Tab', 'Enter'));
+  expect(early).not.toBe(first);
 });

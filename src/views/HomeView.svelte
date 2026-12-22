@@ -52,13 +52,14 @@
   import { accountState, relTime } from '../lib/home/today.ts';
   import { stateLabel } from '../lib/bookstatus.ts';
   import { sortBooks, type Book } from '../lib/books-model.ts';
-  import { leaderCommand, typeAhead, typedAhead, type PaletteCommand } from '../lib/palette.ts';
+  import { leaderCommand, typedAhead, type PaletteCommand } from '../lib/palette.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import type { LegendItem } from '../lib/legend.ts';
   import SyncDot from '../components/SyncDot.svelte';
   import NoteIcon from '../components/NoteIcon.svelte';
   import { kinds } from '../lib/kind-index.svelte.ts';
   import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
+  import { holdKeyboard } from '../lib/hold-keyboard.ts';
   import ToastStack from '../components/ToastStack.svelte';
   import CommandLegend from '../components/CommandLegend.svelte';
   import QuietBackdrop from '../components/QuietBackdrop.svelte';
@@ -448,25 +449,30 @@
   let paletteMode = $state<null | 'all' | 'command'>(null);
   let paletteLeader = $state(false);
   /** Keys typed after Space while the palette's chunk still loads. */
-  let paletteEarly = $state<string[]>([]);
+  const paletteEarly: string[] = [];
   function closePalette(): void {
     paletteMode = null;
     paletteLeader = false;
-    paletteEarly = [];
+    paletteEarly.length = 0;
   }
-  function earlyPaletteKey(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape') closePalette();
-    else if (!typeAhead(paletteEarly, e.key)) return;
-    else if (e.key.length === 1) {
-      const typed = typedAhead(paletteEarly).chars.join('');
-      const hit = paletteMode === 'command' ? null : leaderCommand(paletteCommands, typed, paletteLeader && typed.length === 1);
-      if (hit) {
-        closePalette();
-        hit.run();
-      }
+  $effect(() => {
+    if (!paletteMode || CommandPalette.ready) return;
+    return holdKeyboard({ load: CommandPalette.preload, keys: paletteEarly, onkey: earlyPaletteKey, giveUp: closePalette });
+  });
+  /** `;` first is the command line, a whole leader sequence runs its command. */
+  function earlyPaletteKey(): void {
+    const { chars, edited, lost } = typedAhead(paletteEarly);
+    if (paletteMode === 'command' || lost || paletteEarly.at(-1)?.length !== 1) return;
+    const typed = chars.join('');
+    if (typed === ';') {
+      paletteEarly.length = 0;
+      paletteMode = 'command';
+      return;
     }
-    e.preventDefault();
+    const hit = leaderCommand(paletteCommands, typed, paletteLeader && !edited && typed.length === 1);
+    if (!hit) return;
+    closePalette();
+    hit.run();
   }
   const paletteCommands = $derived<PaletteCommand[]>([
     { id: 'today', title: t.palette.today, keys: '␣dh :hoje', leader: 'dh', group: 'daily diário nota do dia today hoje', run: () => inBook('today') },
@@ -564,7 +570,6 @@
   }
 
   function handleKey(e: KeyboardEvent): void {
-    if (paletteMode && !CommandPalette.current && !e.defaultPrevented) return earlyPaletteKey(e);
     if (e.defaultPrevented || isEditableTarget(e.target) || overlayOpen() || itemMenu || hintsOpen || e.metaKey || e.altKey) return;
     keyboardFirst = true;
     if (e.ctrlKey && e.key === 'k') {
@@ -786,7 +791,7 @@
     onnote={(id) => { const r = allRecents[Number(id)]; if (r) openNote(r.vault, r.note); }}
     initialQuery={early.chars.join('')}
     initialKeys={early.press}
-    fromLeader={paletteLeader}
+    fromLeader={paletteLeader && !early.edited}
     onclose={closePalette}
   />
 {/if}

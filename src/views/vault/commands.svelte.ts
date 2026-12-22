@@ -24,7 +24,7 @@ import type { NoteSummary } from '../../lib/types.ts';
 import { panel } from '../../lib/panel.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svelte.ts';
-import { typeAhead } from '../../lib/palette.ts';
+import { holdKeyboard } from '../../lib/hold-keyboard.ts';
 import { ShellMenu, ShellPalette, loadPaletteCommands } from './chunks.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
@@ -78,7 +78,7 @@ export class CommandController {
   hintRoot = $state<(() => HTMLElement | null) | null>(null);
   menu = $state<MenuState | null>(null);
   /** Keys pressed while the palette or the menu still loads: theirs. */
-  early: string[] = [];
+  readonly early: string[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly eff = $derived(effectiveSettings(editorSettings.value));
@@ -142,6 +142,8 @@ export class CommandController {
 
   /** Loaded with the palette; the leader maps use it alone. */
   private commandsMod: typeof import('./palette-commands.ts') | null = null;
+  /** The `:lumirun` that waits for them (one at most), and where it was asked. */
+  private pendingRun = $state.raw<{ id: string; at: string } | null>(null);
 
   constructor(private readonly ws: Workspace) {}
 
@@ -156,51 +158,46 @@ export class CommandController {
     // `:lumirun <id>` (the vim leader maps `<leader>nt|it|tn`).
     $effect(() =>
       setCommandRunner((id) => {
-        const run = (m: typeof import('./palette-commands.ts')): boolean => {
-          const c = m.paletteCommands(this.ws).find((x) => x.id === id);
-          c?.run();
-          return !!c;
-        };
-        if (this.commandsMod) return untrack(() => run(this.commandsMod!));
-        void loadPaletteCommands().then(
-          (m) => {
-            this.commandsMod = m;
-            if (!untrack(() => run(m))) this.ws.flash(tS.ex.unavailable, 'warn');
-          },
-          () => this.ws.flash(tS.toast.loadFailed, 'warn'),
-        );
+        if (this.commandsMod) return untrack(() => this.runCommand(id));
+        this.pendingRun = { id, at: untrack(() => this.place()) };
         return true;
       }),
     );
     // A layer whose chunk is still on its way owns the keyboard already:
     // what is typed meanwhile is kept for it (never the note's or vim's),
-    // Esc gives up, and a failed load gives the keyboard back.
+    // Esc gives up, and a failed load gives the keyboard back. The first
+    // `:lumirun` holds it the same way, but its keys are nobody's.
     $effect(() => {
       const layer = this.paletteMode ? ShellPalette : this.menu ? ShellMenu : null;
-      if (!layer || layer.ready) return;
-      this.early = [];
-      const giveUp = (): void => {
-        this.closePalette();
-        this.menu = null;
-      };
-      const onkey = (e: KeyboardEvent): void => {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-        if (e.key === 'Escape') giveUp();
-        else if (!typeAhead(this.early, e.key)) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      };
-      window.addEventListener('keydown', onkey, true);
-      let on = true;
-      layer.preload().catch(() => {
-        if (!on) return;
-        giveUp();
-        this.ws.flash(tS.toast.loadFailed, 'warn');
+      if (layer) {
+        this.pendingRun = null;
+        if (layer.ready) return;
+        return holdKeyboard({
+          load: layer.preload,
+          keys: this.early,
+          giveUp: () => {
+            this.closePalette();
+            this.menu = null;
+          },
+        });
+      }
+      const p = this.pendingRun;
+      if (!p) return;
+      return holdKeyboard({
+        load: () => {
+          const mod = loadPaletteCommands();
+          void mod.then((m) => {
+            this.commandsMod = m;
+            if (this.pendingRun !== p) return;
+            this.pendingRun = null;
+            // Asked for there and then: not in another note, nor elsewhere in it.
+            if (this.place() !== p.at || this.layerOpen()) return;
+            if (!this.runCommand(p.id)) this.ws.flash(tS.ex.unavailable, 'warn');
+          }, () => {});
+          return mod;
+        },
+        giveUp: () => (this.pendingRun = null),
       });
-      return () => {
-        on = false;
-        window.removeEventListener('keydown', onkey, true);
-      };
     });
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).
     $effect(() => {
@@ -222,6 +219,18 @@ export class CommandController {
       const t = setTimeout(() => (this.panePending = this.paneKeys.pending), PANE_CHORD_MS + 20);
       return () => clearTimeout(t);
     });
+  }
+
+  private runCommand(id: string): boolean {
+    const c = this.commandsMod!.paletteCommands(this.ws).find((x) => x.id === id);
+    c?.run();
+    return !!c;
+  }
+
+  /** Book, pane, note and caret (a click elsewhere gives up by itself). */
+  private place(): string {
+    const { edit, panes } = this.ws;
+    return JSON.stringify([books.active?.id, panes.activeLeafId, notes.selectedID, edit.mode, edit.editorRef?.editorView()?.state.selection.main.head]);
   }
 
   destroy(): void {
@@ -774,20 +783,21 @@ export class CommandController {
     if (entry) this.openMenu((r?.left ?? 0) + 48, (r?.top ?? 0) + 48, entry);
   }
 
-  runMenu = (it: MenuItem): void => {
+  /** `menu`: the one the item was in, closed by now. */
+  runMenu = (it: MenuItem, menu: MenuState | null): void => {
     switch (it.action) {
       case 'copyLink': {
-        const e = this.menu?.entry ?? noteEntryFor(notes.selected);
+        const e = menu?.entry ?? noteEntryFor(notes.selected);
         if (e?.kind === 'note') this.ws.copyLinkTo(e, notes.selected?.path ?? '');
         return;
       }
       case 'convertLink': {
-        const l = this.menu?.link;
+        const l = menu?.link;
         if (l) void this.ws.links.convertOne(l.raw, l.fromPath);
         return;
       }
       case 'adopt': {
-        const e = this.menu?.entry ?? noteEntryFor(notes.selected);
+        const e = menu?.entry ?? noteEntryFor(notes.selected);
         if (e?.kind === 'note') adoptHost.open({ vaultID: e.note.vault_id, notePath: e.note.path, noteID: e.note.id });
         return;
       }

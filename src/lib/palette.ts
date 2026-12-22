@@ -13,22 +13,56 @@ export interface PaletteCommand {
   run: () => void;
 }
 
-/** Keeps a key pressed while the palette's chunk still loads in `keys`; false
- *  when it is not one the palette takes. After Enter there is nothing to add. */
-export function typeAhead(keys: string[], key: string): boolean {
-  if (key !== 'Backspace' && key.length !== 1 && !/^(Arrow(Up|Down)|Enter)$/.test(key)) return false;
-  if (keys.includes('Enter')) return true;
-  if (key !== 'Backspace') return !!keys.push(key);
-  const last = keys.map((k) => k.length === 1).lastIndexOf(true);
-  if (last >= 0) keys.splice(last, 1);
-  return true;
+/** Keeps a key pressed while the palette's (or the menu's) chunk still loads;
+ *  true when it is the layer's, false for the browser's shortcuts and for
+ *  modifiers alone. What cannot be replayed is kept as "Unidentified". */
+export function keepKey(keys: string[], e: KeyboardEvent): boolean {
+  const { key } = e;
+  // An accent, an IME, AltGr; ⌃n / ⌃p / ⌃j / ⌃k / ⌃d / ⌃u move in the list.
+  if (e.isComposing || /^(Dead|Process|Unidentified)$/.test(key) || (e.altKey && key.length === 1) || (e.ctrlKey && /^[npjkdu]$/i.test(key))) return !!keys.push('Unidentified');
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (key.length > 1 && !/^(Enter|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|Arrow(Up|Down|Left|Right))$/.test(key)) return false;
+  // Held down: Enter must not run something by itself, nor the key that
+  // opened the layer be its first text.
+  if (e.repeat && (key === 'Enter' || !keys.length)) return true;
+  return !!keys.push(key === 'Tab' && e.shiftKey ? 'Shift+Tab' : key);
 }
 
-/** What `typeAhead` kept: the characters, and the keys to press on the list
- *  they give (typing brings the cursor back to the first row). */
-export function typedAhead(keys: readonly string[]): { chars: string[]; press: string[] } {
-  const last = keys.map((k) => k.length === 1).lastIndexOf(true);
-  return { chars: keys.filter((k) => k.length === 1), press: keys.slice(last + 1) };
+/** The kept key as an event again. */
+export function keyAgain(key: string): KeyboardEvent {
+  const shiftKey = key === 'Shift+Tab';
+  return new KeyboardEvent('keydown', { key: shiftKey ? 'Tab' : key, shiftKey, bubbles: true, cancelable: true });
+}
+
+/** What the palette makes of the kept keys: the characters, and the keys to
+ *  press on the list they give (a change of the text brings the cursor back
+ *  to the first row). `edited`: a first letter is a search now, not a leader
+ *  key. `lost`: something could not be kept, so nothing may run by itself.
+ *  `started`: the palette opens with text already (`Space n`). */
+export function typedAhead(keys: readonly string[], started = false): { chars: string[]; press: string[]; edited: boolean; lost: boolean } {
+  const chars: string[] = [];
+  let press: string[] = [];
+  let edited = false;
+  let lost = false;
+  for (const k of keys) {
+    if (k === 'Enter') {
+      // Alone it would run the first row, which nobody saw.
+      if (lost || !(started || chars.length || press.length)) continue;
+      press.push(k);
+      break;
+    }
+    if (k === 'Backspace') {
+      if (!chars.length) continue;
+      chars.pop();
+      press = [];
+      edited = true;
+    } else if (k.length === 1) {
+      chars.push(k);
+      press = [];
+    } else if (/^((Shift\+)?Tab|Page(Up|Down)|Arrow(Up|Down))$/.test(k)) press.push(k);
+    else if (k !== 'Delete' && k !== 'Insert') lost = true;
+  }
+  return { chars, press, edited, lost };
 }
 
 /** The command a fresh palette query names as a leader sequence

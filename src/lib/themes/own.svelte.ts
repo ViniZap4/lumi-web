@@ -109,7 +109,9 @@ class OwnThemes {
     return this.put(id, c.text);
   }
 
-  /** The undo of `remove`: under a free id when another took its own since. */
+  /** The undo of `remove`: under a free id when another took its own since.
+   *  It may pass MAX_THEMES when others came in meanwhile: an undo never loses
+   *  a theme, and `add` stays closed until there is room. */
   restore(x: Pick<OwnTheme, 'id' | 'src'>): OwnTheme | null {
     this.load();
     return this.put(this.has(x.id) ? freeId(x.id, this.taken) : x.id, x.src);

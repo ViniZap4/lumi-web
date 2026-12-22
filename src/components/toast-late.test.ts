@@ -75,6 +75,7 @@ describe('a toast without its chunk', () => {
     // Several actions (a reminder), and the dismiss button.
     m.push('Lembrete', 'info', 0, [{ label: 'Concluir', run }, { label: 'Adiar', run }], 'bell');
     expect(m.all()[0].querySelectorAll('[data-testid="toast-action"]')).toHaveLength(2);
+    expect(m.region.querySelector('[role="group"], [aria-label*="Lembrete"]')).toBeNull(); // its text is said once
     m.all()[0].querySelector<HTMLElement>('[aria-label="Dispensar"]')!.click();
     flushSync();
     expect(toasts.list).toEqual([]);
@@ -110,6 +111,9 @@ describe('a toast without its chunk', () => {
     expect(m.all()[0]).toBe(first);
     expect(document.activeElement).toBe(button);
     for (const text of ['Nota apagada', 'durante', 'depois']) expect(m.said.filter((x) => x.includes(text))).toHaveLength(1);
+    m.push('Lembrete', 'info', 0, [{ label: 'Concluir', run() {} }], 'bell');
+    await vi.waitFor(() => expect(m.target.querySelector('.toast.multi')).not.toBeNull());
+    expect(m.region.querySelector('[role="group"], [aria-label*="Lembrete"]')).toBeNull();
     expect(m.region.getAttribute('aria-atomic')).toBe('false'); // role=status says all of it again otherwise
   });
 });

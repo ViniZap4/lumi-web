@@ -3,6 +3,8 @@
 // "Adicionar servidor…" and for re-entering an account that
 // "Precisa entrar" (SPEC-LIVROS §5).
 
+import { vaults } from './vaults.svelte.ts';
+
 export interface AccountModalState {
   server: string | null;
   username: string | null;
@@ -12,8 +14,8 @@ export interface AccountModalState {
  *  id or unique suffix (`editor.vim`), an old section name (`vim`, `keys`,
  *  `storage`, `account`), or a whole link (`#/settings/ia`, `:settings ia`);
  *  the screen resolves it with SPEC-SETTINGS §7.8. Two more are the app's
- *  own: `landing` (the open book, else the first section) and `book[:tab]`
- *  (the open book's page). */
+ *  own: `landing` (the open book, else the first section) and
+ *  `book[:tab][@vault]` (a book's page: the open one, or `vault`'s). */
 export type SettingsSection = string;
 
 class UIState {
@@ -28,9 +30,11 @@ class UIState {
   }
 
   /** The open book's page (`Space b`, SPEC-KEYMAP §4.16) on `tab`, or on
-   *  the tab used there last. */
-  openBookSettings(tab?: string): void {
-    this.settings = tab ? `book:${tab}` : 'book';
+   *  the tab used there last. `vault`: the focused pane's book when it is
+   *  not the open one (a cross-book pane). */
+  openBookSettings(tab?: string, vault: string | null = null): void {
+    const other = vault && vault !== vaults.selectedID ? `@${vault}` : '';
+    this.settings = (tab ? `book:${tab}` : 'book') + other;
   }
 
   /** `:settings [arg]` typed in any command line. */

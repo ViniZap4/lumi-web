@@ -109,7 +109,7 @@
     overflow-y: auto;
   }
   h3 { color: var(--color-primary); margin-bottom: var(--sp-2); font-weight: 500; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px var(--sp-4); }
-  dt { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text); white-space: nowrap; }
+  dl { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 5px var(--sp-4); }
+  dt { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text); }
   dd { font-size: var(--text-sm); color: var(--color-text-dim); }
 </style>

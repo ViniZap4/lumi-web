@@ -30,7 +30,7 @@
               {#if m.user_id === s.ownerID}<span class="badge owner">{tb.members.owner}</span>{/if}
               {#if m.user_id === auth.user?.id}<span class="badge">{tb.members.you}</span>{/if}
             </div>
-            <div class="meta">{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })} · <span class="badge" data-testid="role-chip">{m.role_name}</span></div>
+            <div class="meta">{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })}</div>
           </div>
           <div class="row-actions">
             {#if m.user_id === s.ownerID}
@@ -53,7 +53,7 @@
                   {/each}
                 </select>
               {:else}
-                <span class="role-readonly">{m.role_name}</span>
+                <span class="role-readonly" data-testid="role-chip">{m.role_name}</span>
               {/if}
               {#if s.canManageMembers && m.user_id !== auth.user?.id}
                 {#if s.pendingRemove?.user_id === m.user_id}

@@ -461,7 +461,7 @@
     { id: 'accounts', title: t.palette.accounts, keys: 's', group: 'contas accounts servidores servers', run: openAccounts },
     // `u` already says "Adicionar conta" when the server is fixed.
     ...(SERVER_LOCKED ? [] : [{ id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() }]),
-    { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
+    { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('landing') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
     { id: 'help', title: t.palette.help, keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
     // SPEC-NAVEGACAO: history of the app screens, `Space [` / `Space ]` / `Space w N`.
@@ -537,7 +537,7 @@
       case 'refresh': return refresh();
       case 'palette': paletteLeader = true; paletteMode = 'all'; return;
       case 'command': paletteMode = 'command'; return;
-      case 'settings': uiState.openSettings('general'); return;
+      case 'settings': uiState.openSettings('landing'); return;
       case 'help': uiState.helpOpen = true; return;
     }
   }
@@ -623,7 +623,7 @@
       <button class="ui-btn ghost sm icon" onclick={() => uiState.openThemePicker()} type="button" title={t.theme} aria-label={t.theme}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
       </button>
-      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('general')} type="button" title={t.settingsKey} aria-label={t.settings}>
+      <button class="ui-btn ghost sm icon" onclick={() => uiState.openSettings('landing')} type="button" title={t.settingsKey} aria-label={t.settings}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
       </button>
     </div>

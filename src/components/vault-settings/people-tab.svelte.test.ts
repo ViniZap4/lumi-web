@@ -45,11 +45,12 @@ afterEach(() => {
 });
 
 describe('PeopleTab', () => {
-  it('shows role chip and joined date per member', () => {
+  it('shows the role once and the joined date per member', () => {
     render(true);
     const rows = target.querySelectorAll('[data-testid=person-row]');
     expect(rows.length).toBe(2);
-    expect(rows[1].querySelector('[data-testid=role-chip]')?.textContent).toBe('Editor');
+    expect(rows[1].querySelector('select')!.selectedOptions[0]!.textContent).toBe('Editor');
+    expect(rows[1].querySelector('[data-testid=role-chip]')).toBeNull();
     expect(rows[1].textContent).toMatch(/@bia/);
   });
 
@@ -70,6 +71,9 @@ describe('PeopleTab', () => {
   it('is read-only without members.manage', () => {
     render(false);
     expect(target.querySelector('select')).toBeNull();
+    const rows = target.querySelectorAll('[data-testid=person-row]');
+    expect(rows[1].textContent!.match(/Editor/g)).toHaveLength(1);
+    expect(rows[1].querySelector('[data-testid=role-chip]')?.textContent).toBe('Editor');
     expect([...target.querySelectorAll('button')].some((b) => b.textContent === 'Remover')).toBe(false);
   });
 });

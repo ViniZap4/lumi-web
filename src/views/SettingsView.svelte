@@ -8,12 +8,18 @@
   // (SPEC-KEYMAP §4.7, settings-keymap.ts). Rows that are lists or long
   // strings open their rich editor (a detail panel); nothing is mouse-only.
   //
-  // The open book is one of the entries (LUMI-362): its page is lazy and
-  // reads the stores of the active book. The screen is a view below the top
-  // bar, over the shell it leaves mounted, so Esc returns to the same note.
+  // The list has three groups (SPEC-SETTINGS §2.1, LUMI-362): this device,
+  // the accounts, the books. A book's page is lazy and reads the stores of
+  // the active book, so another book opens first (lib/settings/visit). The
+  // screen is a view below the top bar, over the shell it leaves mounted,
+  // so Esc returns to the same note.
   import { flushSync, onDestroy, tick, untrack } from 'svelte';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
+  import type { Book } from '../lib/books-model.ts';
+  import { accounts } from '../lib/accounts.svelte.ts';
+  import { serverLabel } from '../lib/serverurl.ts';
+  import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
   import { captureFocus } from '../lib/list-keys.ts';
@@ -33,7 +39,6 @@
   import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
   import AppearanceSection from './settings/AppearanceSection.svelte';
   import EditorSection from './settings/EditorSection.svelte';
-  import VimSection from './settings/VimSection.svelte';
   import KeysSection from './settings/KeysSection.svelte';
   import StorageSection from './settings/StorageSection.svelte';
   import AccountSection from './settings/AccountSection.svelte';
@@ -41,6 +46,8 @@
   import { DeviceStorage } from './settings/storage.svelte.ts';
   // IA e agentes loads on first view (SPEC-AI §11: AI unused, nothing loads).
   const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
+  const VimSection = lazyComponent(() => import('./settings/VimSection.svelte'));
+  const EntryPage = lazyComponent(() => import('./settings/EntryPage.svelte'));
   const BookPage = lazyComponent(() => import('../components/vault-settings/BookSettingsPage.svelte'));
 
   const lang = $derived<Lang>(locale() === 'en' ? 'en' : 'pt-BR');
@@ -75,9 +82,11 @@
   const SECTIONS = REG.sections;
 
   // ---- state --------------------------------------------------------------------
-  let section = $state('general');
-  /** The open book's page instead of a section. */
-  let onBook = $state(false);
+  /** The entry of the list on the page: a section, `acct:<key>` or
+   *  `book:<id>`. */
+  let entry = $state('general');
+  const section = $derived(SECTIONS.includes(entry) ? entry : '');
+  let entryPage = $state<ReturnType<typeof import('./settings/EntryPage.svelte').default> | null>(null);
   let bookRequest = $state.raw<{ tab: string | null }>({ tab: null });
   let bookPage = $state<ReturnType<typeof import('../components/vault-settings/BookSettingsPage.svelte').default> | null>(null);
   /** Narrow screens show the list or the page, one at a time. */
@@ -112,16 +121,33 @@
   /** The book under the screen: none on Início or in the books overview. */
   const openBook = $derived(books.homeOpen || books.pickerOpen || !vaults.selectedID ? null : books.active);
   const backLabel = $derived(
-    openBook ? fmt(sc.backTo, { name: notes.selected?.title || openBook.name }) : books.homeOpen ? sc.backHome : t.view.close,
+    bookVisit.origin?.title ?? (openBook ? fmt(sc.backTo, { name: notes.selected?.title || openBook.name }) : books.homeOpen ? sc.backHome : t.view.close),
   );
-  const BOOK = 'book';
-  /** The list on the left, in order: the open book, then the sections. */
-  const entries = $derived<string[]>(openBook ? [BOOK, ...SECTIONS] : [...SECTIONS]);
-  const entry = $derived(onBook ? BOOK : section);
+  /** The book one came from: open under the screen, or left for another
+   *  book's settings. */
+  const here = $derived.by<Book | null>(() => {
+    const o = bookVisit.origin;
+    if (!o) return openBook;
+    return o.home || o.picker ? null : (books.list.find((b) => b.id === o.bookID) ?? null);
+  });
+  const nowKey = $derived(here ? books.accountKeyOf(here) : books.activeAccountKey());
+  const bookList = $derived([...books.ordered].sort((a, b) => Number(b.id === here?.id) - Number(a.id === here?.id)));
+  const DEVICE = SECTIONS.filter((s) => s !== 'accounts' && s !== 'books');
+  /** The list on the left, in order. */
+  const entries = $derived<string[]>([...DEVICE, 'accounts', ...accounts.list.map((a) => 'acct:' + a.key), 'books', ...bookList.map((b) => 'book:' + b.id)]);
+  const shownBook = $derived(entry.startsWith('book:') ? (books.list.find((b) => 'book:' + b.id === entry) ?? null) : null);
+  const shownAccount = $derived(accounts.list.find((a) => a.key === (shownBook ? books.accountKeyOf(shownBook) : entry.slice(5))) ?? null);
+  /** Its tabs can show: it is the active book and its account is signed in. */
+  const onBook = $derived(!!shownBook && openBook?.id === shownBook.id && shownAccount?.status !== 'needs_login');
+  const onEntry = $derived(!section && !onBook);
+  // An entry that left the list (signed out, book gone): its section.
+  $effect(() => {
+    if (!entries.includes(entry)) entry = entry.startsWith('acct:') ? 'accounts' : 'books';
+  });
 
   /** Rows in display order: the open section, or the search matches by section. */
   const groups = $derived.by(() => {
-    if (!matchIds) return onBook ? [] : [{ section, rows: rowsOf(section) }];
+    if (!matchIds) return section ? [{ section, rows: rowsOf(section) }] : [];
     const out: { section: string; rows: UIRow[] }[] = [];
     for (const id of search(REG, query, lang, 'web')) {
       const r = ROW.get(id);
@@ -136,7 +162,7 @@
   const cur = $derived(flat[Math.min(cursor, Math.max(0, flat.length - 1))] ?? null);
 
   function detailVisible(d: Detail): boolean {
-    if (!matchIds) return !onBook && section === d.section;
+    if (!matchIds) return section === d.section;
     if (d.rows.some((id) => matchIds.has(id))) return true;
     const words = q.split(' ');
     return d.idx.some((i) => words.every((w) => fold(INDEX[i]?.[1] ?? '').includes(w)));
@@ -244,8 +270,12 @@
   }
   function applyLink(arg: string): void {
     const landing = arg === 'landing';
-    if (landing) arg = openBook ? BOOK : 'general';
-    if (openBook && (arg === BOOK || arg.startsWith(BOOK + ':'))) return showBook(arg.slice(BOOK.length + 1) || null);
+    const m = landing ? [] : /^book(?::([a-z]+))?(?:@(.+))?$/.exec(arg);
+    if (m) {
+      const b = (m[2] && books.bookForVault(m[2])) || here;
+      if (b) return showBook(b, m[1] ?? null);
+    }
+    if (landing) arg = 'general';
     const l = linkOf(arg);
     if (l.target === 'invalid') {
       uiState.closeSettings();
@@ -255,10 +285,9 @@
     stepper = false;
     confirm = null;
     notice = l.notice ? sc.unknown : '';
-    onBook = false;
-    section = l.section ?? 'general';
+    entry = l.section ?? 'general';
     atList = landing || !l.section;
-    const i = l.id ? rowsOf(section).findIndex((r) => r.id === l.id) : -1;
+    const i = l.id ? rowsOf(entry).findIndex((r) => r.id === l.id) : -1;
     if (i >= 0) {
       cursor = i;
       focus = 'options';
@@ -271,14 +300,16 @@
     focusHere();
   }
 
-  /** The open book's page, on `tab` or the tab used there last. */
-  function showBook(tab: string | null): void {
+  /** A book's page, on `tab` or the tab used there last. A book that is
+   *  not the open one opens first; one that needs a sign-in asks for it. */
+  function showBook(b: Book, tab: string | null): void {
+    if (accounts.get(books.accountKeyOf(b))?.status !== 'needs_login') bookVisit.go(b.id, backLabel);
     query = '';
     stepper = false;
     confirm = null;
     notice = '';
     bookRequest = { tab };
-    onBook = true;
+    entry = 'book:' + b.id;
     atList = false;
     focus = 'options';
     focusHere();
@@ -288,9 +319,10 @@
    *  book's page or the rows. */
   function focusHere(): void {
     void tick().then(() => {
-      const el = focus === 'sections' && !matchIds ? navEl?.querySelector<HTMLElement>('.sec.active') : onBook && !matchIds ? null : listEl;
+      const el = focus === 'sections' && !matchIds ? navEl?.querySelector<HTMLElement>('.sec.active') : !section && !matchIds ? null : listEl;
       if (el) el.focus({ preventScroll: el === listEl });
       else if (bookPage && onBook && !matchIds) bookPage.focusTab();
+      else if (entryPage && onEntry && !matchIds) entryPage.focusFirst();
       else rootEl?.focus({ preventScroll: true });
     });
   }
@@ -301,7 +333,17 @@
 
   // ---- actions --------------------------------------------------------------------
   function close(): void {
+    bookVisit.back();
     uiState.closeSettings();
+  }
+  /** The view underneath takes over: no way back to keep. */
+  function leave(): void {
+    bookVisit.stay();
+    uiState.closeSettings();
+  }
+  function switchTo(key: string): void {
+    leave();
+    void import('../lib/account-switch.ts').then((m) => m.goToAccount(key));
   }
 
   function gotoDetail(key: string): void {
@@ -328,8 +370,8 @@
     }
   }
   function openBookSettings(tab: string): void {
-    if (!openBook) return say(sc.noBookOpen);
-    showBook(tab);
+    if (!here) return say(sc.noBookOpen);
+    showBook(here, tab);
   }
 
   function setEnum(r: UIRow, v: unknown): void {
@@ -360,6 +402,7 @@
       return;
     }
     if (inBook()) return bookPage?.move(n);
+    if (inEntry()) return entryPage?.move(n);
     cursor = Math.max(0, Math.min(flat.length - 1, cursor + n));
     stepper = false;
   }
@@ -367,21 +410,38 @@
     if (focus === 'sections') {
       if (!matchIds) show(end === 'top' ? entries[0]! : entries.at(-1)!);
     } else if (inBook()) return bookPage?.move(end === 'top' ? -Infinity : Infinity);
+    else if (inEntry()) return entryPage?.move(end === 'top' ? -Infinity : Infinity);
     else cursor = end === 'top' ? 0 : Math.max(0, flat.length - 1);
     stepper = false;
   }
 
   /** The keyboard is in the book's page (its rows, its tabs). */
   const inBook = (): boolean => onBook && !matchIds && focus === 'options';
+  /** … or in an account's page, or that of a book not open yet. */
+  const inEntry = (): boolean => onEntry && !matchIds && focus === 'options';
+  // The page changed under the keyboard (signed in, session over).
+  let wasReady = false;
+  $effect(() => {
+    if (onBook !== wasReady && focus === 'options' && !matchIds) focusHere();
+    wasReady = onBook;
+  });
 
   /** An entry of the list becomes the page on the right; the list keeps the keyboard. */
   function show(id: string): void {
-    onBook = id === BOOK;
-    if (!onBook) section = id;
+    entry = id;
     bookRequest = { tab: null };
     cursor = 0;
     stepper = false;
     focusHere();
+  }
+  /** A click on an account or a book: its page, with the keyboard in it. */
+  function pick(id: string): void {
+    const b = id.startsWith('book:') ? books.list.find((x) => 'book:' + x.id === id) : null;
+    if (b) return showBook(b, null);
+    query = '';
+    focus = 'options';
+    atList = false;
+    show(id);
   }
   function toList(): void {
     focus = 'sections';
@@ -409,6 +469,7 @@
         }
         if (focus === 'sections') {
           if (matchIds) query = '';
+          if (shownBook) return showBook(shownBook, null);
           focus = 'options';
           atList = false;
           cursor = 0;
@@ -416,6 +477,7 @@
           return;
         }
         if (inBook()) return bookPage?.enter();
+        if (inEntry()) return entryPage?.enter();
         return change(cur);
       case 'step':
         if (stepper && cur) stepBy(cur, a.n);
@@ -429,7 +491,7 @@
       case 'redo': return redo();
       case 'reset':
         if (focus === 'sections') {
-          const rows = onBook ? [] : rowsOf(section).filter(isNonDefault);
+          const rows = rowsOf(section).filter(isNonDefault);
           if (!rows.length) return say(sc.nothingToReset);
           confirm = { kind: 'section', section };
         } else if (cur && bridgeOf(cur)) {
@@ -496,7 +558,7 @@
 
   function onKey(e: KeyboardEvent): void {
     // A dialog or the hints over the screen have the keyboard.
-    if (uiState.accountModal || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
+    if (uiState.accountModal || uiState.accountSwitcher || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
     const tgt = e.target as HTMLElement | null;
     if (e.key === 'Escape' && tgt?.closest?.('.vimrc-host')) return; // Esc belongs to vim there
     if (tgt === searchEl) {
@@ -566,13 +628,14 @@
 
   $effect(() => {
     const restoreFocus = captureFocus();
-    const uncover = rootEl ? coverView(rootEl, close) : () => {};
+    const uncover = rootEl ? coverView(rootEl, leave) : () => {};
     window.addEventListener('keydown', onKey, true);
     focusHere();
     return () => {
       window.removeEventListener('keydown', onKey, true);
       uncover();
       restoreFocus();
+      bookVisit.stay(); // unless it went back
     };
   });
   onDestroy(() => km.clear());
@@ -585,7 +648,7 @@
     void tick().then(() => cursorRow()?.scrollIntoView?.({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'auto' }));
   });
 
-  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? sc.legend.sections : onBook && !matchIds ? sc.legend.book : sc.legend.options);
+  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? (section && rowsOf(section).length ? sc.legend.sections : sc.legend.entries) : onBook && !matchIds ? sc.legend.book : onEntry && !matchIds ? sc.legend.entry : sc.legend.options);
 
   function parts(text: string): [string, string, string] {
     const m = q ? matchRange(text, q) : null;
@@ -594,6 +657,37 @@
   const confirmCount = (s: string): number => rowsOf(s).filter(isNonDefault).length;
   const aboutVersion = SETTINGS_REGISTRY;
 </script>
+
+{#snippet sectionEntry(sec: string)}
+  <button
+    type="button"
+    class="sec"
+    class:active={!matchIds && entry === sec}
+    class:focus={focus === 'sections' && !matchIds && entry === sec}
+    class:dim={matchIds != null && !groups.some((g) => g.section === sec) && !DETAILS.some((d) => d.section === sec && detailVisible(d))}
+    aria-current={!matchIds && entry === sec ? 'page' : undefined}
+    data-section={sec}
+    onclick={() => { query = ''; focus = 'sections'; atList = false; show(sec); }}
+  >
+    <span class="sec-label">{sectionLabel(sec)}</span>
+    {#if counts[sec]}<span class="sec-count" title={sc.nonDefault}>{counts[sec]}</span>{/if}
+  </button>
+{/snippet}
+{#snippet item(id: string, label: string, sub: string, mark: string, warn = false)}
+  <button
+    type="button"
+    class="sec two"
+    class:active={!matchIds && entry === id}
+    class:focus={focus === 'sections' && !matchIds && entry === id}
+    class:dim={matchIds != null}
+    aria-current={!matchIds && entry === id ? 'page' : undefined}
+    data-entry={id}
+    onclick={() => pick(id)}
+  >
+    <span class="sec-label">{label}{#if sub}<small>{sub}</small>{/if}</span>
+    {#if mark}<span class="mark" class:warn>{mark}</span>{/if}
+  </button>
+{/snippet}
 
 <div class="settings" class:at-list={atList} class:finding={!!matchIds} role="region" aria-label={t.view.title} data-testid="settings-view" bind:this={rootEl} tabindex="-1">
   <aside class="nav chrome">
@@ -619,36 +713,17 @@
       <kbd>/</kbd>
     </div>
     <nav class="sections" aria-label={t.view.sectionsNav} bind:this={navEl}>
-      {#if openBook}
-        <h2 class="sec-h">{sc.openBook}</h2>
-        <button
-          type="button"
-          class="sec"
-          class:active={!matchIds && onBook}
-          class:focus={focus === 'sections' && !matchIds && onBook}
-          class:dim={matchIds != null}
-          aria-current={!matchIds && onBook ? 'page' : undefined}
-          data-testid="settings-book"
-          onclick={() => showBook(null)}
-        >
-          <span class="sec-label">{openBook.name}</span>
-        </button>
-        <h2 class="sec-h">{sc.device}</h2>
-      {/if}
-      {#each SECTIONS as sec (sec)}
-        <button
-          type="button"
-          class="sec"
-          class:active={!matchIds && entry === sec}
-          class:focus={focus === 'sections' && !matchIds && entry === sec}
-          class:dim={matchIds != null && !groups.some((g) => g.section === sec) && !DETAILS.some((d) => d.section === sec && detailVisible(d))}
-          aria-current={!matchIds && entry === sec ? 'page' : undefined}
-          data-section={sec}
-          onclick={() => { query = ''; focus = 'sections'; atList = false; show(sec); }}
-        >
-          <span class="sec-label">{sectionLabel(sec)}</span>
-          {#if counts[sec]}<span class="sec-count" title={sc.nonDefault}>{counts[sec]}</span>{/if}
-        </button>
+      <h2 class="sec-h">{sc.device}</h2>
+      {#each DEVICE as sec (sec)}{@render sectionEntry(sec)}{/each}
+      <h2 class="sec-h">{sc.accounts}</h2>
+      {@render sectionEntry('accounts')}
+      {#each accounts.list as a (a.key)}
+        {@render item('acct:' + a.key, '@' + a.username, serverLabel(a.server_url), a.status === 'needs_login' ? sc.expired : a.key === nowKey ? sc.current : '', a.status === 'needs_login')}
+      {/each}
+      <h2 class="sec-h">{sc.books}</h2>
+      {@render sectionEntry('books')}
+      {#each bookList as b (b.id)}
+        {@render item('book:' + b.id, b.name, books.accountKeyOf(b) === nowKey ? '' : fmt(sc.at, { user: b.account, server: serverLabel(b.server_url) }), b.id === here?.id ? sc.open : '')}
       {/each}
     </nav>
   </aside>
@@ -659,8 +734,10 @@
       <div class="book-host" hidden={!!matchIds}>
         {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={focus === 'options'} />{/key}
       </div>
+    {:else if onEntry && !matchIds && EntryPage.current}
+      {#key entry}<EntryPage.current autofocus={focus === 'options'} bind:this={entryPage} account={shownAccount} book={shownBook} now={nowKey} onbook={(b) => showBook(b, null)} onswitch={switchTo} />{/key}
     {/if}
-    {#if !onBook || matchIds}
+    {#if section || matchIds}
     <div class="body chrome">
     <div class="inner" bind:this={listEl} tabindex="-1" data-testid="settings-list">
       {#if matchIds && flat.length === 0 && visibleDetails.length === 0}
@@ -761,7 +838,7 @@
       {#each visibleDetails as d (d.key)}
         <div class="detail" data-detail={d.key} data-testid={`detail-${d.key}`}>
           {#if d.key === 'themes'}<AppearanceSection show={showFor('themes')} />
-          {:else if d.key === 'vim'}<VimSection show={showFor('vim')} />
+          {:else if d.key === 'vim' && VimSection.current}<VimSection.current show={showFor('vim')} />
           {:else if d.key === 'readable'}<EditorSection show={showFor('readable')} />
           {:else if d.key === 'keymap'}<KeysSection show={showFor('keymap')} />
           {:else if d.key === 'storage'}<StorageSection show={showFor('storage')} {storage} />
@@ -881,6 +958,10 @@
       text-align: left;
       cursor: pointer;
     }
+    .sec.two { height: auto; min-height: 30px; padding-block: 5px; gap: var(--sp-2); }
+    .sec small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-xs); font-weight: 400; color: var(--ink-3); }
+    .mark { flex: none; font-size: var(--text-xs); font-weight: 400; color: var(--ink-3); }
+    .mark.warn { color: var(--color-warning); }
     .sec:hover { background: var(--tint-hover); color: var(--color-text); }
     .sec.active { background: var(--tint-active); color: var(--color-text); font-weight: 550; }
     .sec.dim { opacity: 0.4; }
@@ -1099,6 +1180,7 @@
     .detail :global(.group > h2) { display: none; }
     @media (max-width: 720px) {
       .sec { height: 40px; }
+      .sec.two { min-height: 40px; }
       .inner { padding: var(--sp-5) var(--sp-4) 20vh; }
       .row { gap: var(--sp-3); }
       .map-form { grid-template-columns: 1fr 1fr; }

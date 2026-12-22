@@ -13,7 +13,7 @@ export interface KeymapSection {
 }
 
 /** Section order of the sheet. */
-export const KEYMAP_SECTIONS = ['explorer', 'files', 'books', 'home', 'note', 'links', 'editor', 'structured', 'panes', 'preview', 'app'] as const satisfies readonly (keyof typeof messages.help)[];
+export const KEYMAP_SECTIONS = ['explorer', 'files', 'books', 'home', 'note', 'links', 'editor', 'structured', 'panes', 'preview', 'settings', 'app'] as const satisfies readonly (keyof typeof messages.help)[];
 
 /** The keymap in the active language (catalog `keymap.help`). */
 export function keymapSections(): KeymapSection[] {

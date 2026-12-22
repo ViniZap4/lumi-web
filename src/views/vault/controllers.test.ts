@@ -162,6 +162,10 @@ describe('workspace commands', () => {
 
     paletteCommands(ws).find((c) => c.id === 'book-settings')!.run();
     expect(uiState.settings).toBe('book');
+    // A cross-book pane has the focus: its own book.
+    vi.spyOn(ws.panes, 'leafVault').mockReturnValue('v2');
+    paletteCommands(ws).find((c) => c.id === 'book-settings')!.run();
+    expect(uiState.settings).toBe('book@v2');
     uiState.closeSettings();
   });
 

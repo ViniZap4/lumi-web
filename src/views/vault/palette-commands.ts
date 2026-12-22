@@ -203,7 +203,7 @@ export function paletteCommands(ws: Workspace): PaletteCommand[] {
     { id: 'appearance', title: t.cmd.appearance, group: 'preferences colour color dark light', run: () => uiState.openSettings('appearance') },
     { id: 'legend', title: s.legend ? t.cmd.hideLegend : t.cmd.showLegend, group: 'view keys hints', run: () => editorSettings.update({ legend: !editorSettings.value.legend }) },
     { id: 'keys', title: t.cmd.keys, keys: '?', group: 'help', run: () => (uiState.helpOpen = true) },
-    { id: 'book-settings', title: t.cmd.bookSettings, keys: '␣b', leader: 'b', group: 'vault admin', run: () => uiState.openBookSettings() },
+    { id: 'book-settings', title: t.cmd.bookSettings, keys: '␣b', leader: 'b', group: 'vault admin', run: () => uiState.openBookSettings(undefined, ws.panes.leafVault()) },
     { id: 'folder-settings', title: t.cmd.folderSettings, group: 'pastas folders regras rules modelos templates configurações livro', run: () => uiState.openBookSettings('folders') },
     { id: 'new-book', title: t.cmd.newBook, group: 'create vault', run: () => (uiState.createBookOpen = true) },
     ...settingsPaletteCommands(),

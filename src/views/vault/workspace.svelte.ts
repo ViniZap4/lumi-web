@@ -57,6 +57,7 @@ import { HoverController } from './hover.svelte.ts';
 import { LinksController } from './links.svelte.ts';
 import { TemplatesController } from './templates.svelte.ts';
 import { ExplorerController } from './explorer.svelte.ts';
+import { bookShell } from '../../lib/settings/shell.ts';
 import { CommandController } from './commands.svelte.ts';
 
 export type ScrollBy = number | 'top' | 'bottom' | 'half' | '-half' | 'page' | '-page';
@@ -295,7 +296,7 @@ export class Workspace {
 
   /** Bring the reader back to where it was (content lands async: retry
    *  a few frames until the page is tall enough, then stop). */
-  private restoreScroll(vid: string, id: string): void {
+  restoreScroll(vid: string, id: string): void {
     const top = scrollOf(vid, id);
     if (top <= 0 || typeof requestAnimationFrame !== 'function') return;
     let tries = 0;
@@ -337,6 +338,12 @@ export class Workspace {
       if (c && notes.vaultID) kinds.learn(notes.vaultID, c.path, c.frontmatter);
     });
     this.installBookEffects();
+    $effect(() => {
+      bookShell.ws = this;
+      return () => {
+        if (bookShell.ws === this) bookShell.ws = null;
+      };
+    });
     this.installEmptyBook();
     this.edit.install();
     this.panes.install();
@@ -536,7 +543,8 @@ export class Workspace {
       const id = books.activeID;
       const prev = untrack(() => this.lastBook);
       this.lastBook = id;
-      if (!prev || !id || prev === id || !motionAllowed()) return;
+      // Not for a look at another book's settings, nor the way back.
+      if (!prev || !id || prev === id || !motionAllowed() || uiState.settings || bookShell.kept) return;
       void tick().then(() => {
         const page = this.rootEl?.querySelector<HTMLElement>('[data-testid="stage"], [data-testid="book-home"]');
         animate(page, [
@@ -556,12 +564,20 @@ export class Workspace {
       if (!ready || this.plannedFor === vid) return;
       untrack(() => {
         if (uiState.pendingNote?.vault === vid) return; // the deep link decides
+        // Back from another book's settings: as it was.
+        const { kept, away } = bookShell;
+        if (kept?.vault === vid && !away) {
+          bookShell.kept = null;
+          this.plannedFor = vid;
+          kept.restore();
+          return;
+        }
         const saved = this.panes.savedLayout(vid!);
         // "Ao abrir um livro" (owner 2026-12-03); a launch with "Ao abrir
         // o lumi: Última nota aberta" restores this first book fully.
         // A new window starts calm (SPEC-NAVEGACAO §5.1): the book's home
         // with the explorer, unless this tab already saved a layout.
-        const mode = isSecondaryWindow() && !saved ? 'root' : uiState.launchRestore ? 'last_note' : editorSettings.value.onBookOpen;
+        const mode = bookShell.away || (isSecondaryWindow() && !saved) ? 'root' : uiState.launchRestore ? 'last_note' : editorSettings.value.onBookOpen;
         uiState.launchRestore = false;
         const plan = planBookOpen({
           notes: notes.list,

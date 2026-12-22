@@ -52,7 +52,7 @@ describe('SettingsView', () => {
     expect(text()).not.toMatch(/Ao abrir o app/);
     // ten sections of the taxonomy, in order
     const names = [...target.querySelectorAll('[data-section]')].map((b) => b.getAttribute('data-section'));
-    expect(names).toEqual(['general', 'appearance', 'editor', 'keyboard', 'books', 'accounts', 'ai', 'sync', 'privacy', 'about']);
+    expect(names).toEqual(['general', 'appearance', 'editor', 'keyboard', 'ai', 'sync', 'privacy', 'about', 'accounts', 'books']);
     key('j');
     await settle();
     expect(target.querySelector('[data-section="keyboard"]')!.getAttribute('aria-current')).toBe('page');

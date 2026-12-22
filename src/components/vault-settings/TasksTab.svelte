@@ -157,8 +157,9 @@
   h3 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }
   .hint { color: var(--ink-3); font-size: var(--text-sm); margin: 0 0 var(--sp-2); line-height: 1.45; }
   .table { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--sp-2); overflow-x: auto; }
-  .tr { display: grid; grid-template-columns: 4.5rem 3rem minmax(8rem, 1.4fr) minmax(7rem, 1fr) minmax(8rem, 1fr) minmax(6.5rem, 1fr) minmax(6.5rem, 1fr) 6rem; gap: 6px; align-items: center; min-width: 52rem; }
+  .tr { display: grid; grid-template-columns: 4.5rem 3.5rem minmax(8rem, 1.2fr) minmax(8.75rem, 1fr) minmax(11rem, 1.2fr) minmax(8.5rem, 1fr) minmax(8.5rem, 1fr) 6rem; gap: 6px; align-items: center; min-width: 61.5rem; }
   .th { font-size: var(--text-xs); color: var(--ink-3); padding: 0 0 2px; }
+  .th span { white-space: nowrap; }
   .tr .ui-input { width: 100%; min-width: 0; padding: 3px 6px; font-size: var(--text-sm); }
   .sym { text-align: center; font-family: var(--font-mono); }
   .preview { display: inline-flex; align-items: center; gap: 6px; }

@@ -197,7 +197,7 @@
   onfocusin={() => (hadFocus = true)}
   onfocusout={(e) => { if (e.relatedTarget) hadFocus = root?.contains(e.relatedTarget as Node) ?? false; }}
 >
-  <div class="in">
+  <div class="in" class:wide={tab === 'tasks'}>
     <header class="head">
       <h2 id="vs-title">{vaults.selected?.name ?? book?.name ?? tb.modal.fallbackTitle}</h2>
       <p class="who">{who} {#if seesOnly}{tb.page.seesOnly}{/if}</p>
@@ -254,6 +254,8 @@
 <style>
   .book-page { flex: 1; min-height: 0; overflow-y: auto; outline: none; }
   .in { width: 100%; max-width: 780px; padding: var(--sp-6) var(--sp-5) 20vh; }
+  /* The statuses table needs its columns. */
+  .in.wide { max-width: 1060px; }
   .head h2 { margin: 0; font-size: var(--text-xl, 20px); font-weight: 650; letter-spacing: -0.01em; color: var(--color-text); }
   .who { margin: var(--sp-1) 0 var(--sp-3); font-size: var(--text-sm); line-height: 1.55; color: var(--ink-3); }
   .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 calc(var(--sp-2) * -1); }
@@ -509,7 +511,10 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    .body > h3 { margin: 0.2rem 0 0.5rem; }
+    .body > h3 { margin: var(--sp-6) 0 var(--sp-2); }
+    .body > h3:first-child { margin-top: 0; }
+    .body > p.hint { margin: var(--sp-2) 0 var(--sp-3); }
+    .body > h3 + p.hint { margin-top: 0; }
     .owner-zone .error { padding: 0; text-align: left; }
 
     .provenance { margin-bottom: 0.9rem; }

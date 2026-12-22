@@ -5,32 +5,47 @@
 
 const VIEWS = '.vault-home, .home-view, .vaults-view';
 
-/** Places `node` under the top bar and makes what it covers inert.
+/** Places `node` under the top bar and makes what it covers inert, also
+ *  when the view underneath changes (another book, Início leaving).
  *  `onleave` runs when the top bar is used: whatever it opens belongs to
  *  the view underneath. Returns the undo. */
 export function coverView(node: HTMLElement, onleave: () => void): () => void {
-  const view = document.querySelector<HTMLElement>(VIEWS);
-  const bar = view?.querySelector<HTMLElement>(':scope > .topbar') ?? null;
-  const covered: HTMLElement[] = [];
-  for (const el of Array.from(view?.children ?? []) as HTMLElement[]) {
-    if (el === bar || el.inert) continue;
-    el.inert = true;
-    covered.push(el);
-  }
+  const covered = new Set<HTMLElement>();
+  const views = () => [...document.querySelectorAll<HTMLElement>(VIEWS)];
+  const barOf = (v: HTMLElement) => v.querySelector<HTMLElement>(':scope > .topbar');
   const place = () => {
     // Modo zen hides the bar: then the screen has the whole window.
+    const bar = views().map(barOf).find((b) => b) ?? null;
     const shown = bar && getComputedStyle(bar).visibility !== 'hidden';
-    node.style.top = `${shown ? Math.max(0, bar.getBoundingClientRect().bottom) : 0}px`;
+    const top = `${shown ? Math.max(0, bar.getBoundingClientRect().bottom) : 0}px`;
+    if (node.style.top !== top) node.style.top = top;
   };
-  place();
+  const cover = () => {
+    for (const v of views()) {
+      const bar = barOf(v);
+      for (const el of Array.from(v.children) as HTMLElement[]) {
+        if (el === bar || el.inert) continue;
+        el.inert = true;
+        covered.add(el);
+      }
+    }
+    place();
+  };
+  cover();
+  const watch = new MutationObserver((ms) => {
+    if (ms.some((m) => !node.contains(m.target) && (m.target as HTMLElement).matches?.(`body, ${VIEWS}, :has(> :is(${VIEWS}))`))) cover();
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', place);
   const onbar = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button, a[href]')) onleave();
+    const el = e.target as HTMLElement;
+    if (!node.contains(el) && el.closest(':is(.vault-home, .home-view, .vaults-view) > .topbar') && el.closest('button, a[href]')) onleave();
   };
-  bar?.addEventListener('click', onbar, true);
+  document.addEventListener('click', onbar, true);
   return () => {
+    watch.disconnect();
     window.removeEventListener('resize', place);
-    bar?.removeEventListener('click', onbar, true);
+    document.removeEventListener('click', onbar, true);
     for (const el of covered) el.inert = false;
   };
 }

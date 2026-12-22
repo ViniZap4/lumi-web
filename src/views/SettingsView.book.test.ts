@@ -30,6 +30,7 @@ import { auth } from '../lib/auth.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { federation } from '../lib/federation.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
+import { bookVisit } from '../lib/settings/visit.svelte.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
 
@@ -60,6 +61,7 @@ async function key(k: string, init: KeyboardEventInit = {}): Promise<KeyboardEve
   await settle();
   return e;
 }
+const openEntry = () => q('[data-entry="book:' + books.bookForVault('v1')!.id + '"]');
 const page = () => q('[data-book-page]');
 const tabOn = () => q('[role="tab"][aria-selected="true"]')?.id ?? null;
 async function open(link: string): Promise<void> {
@@ -102,7 +104,7 @@ describe('where it opens', () => {
     await open('landing');
     await until(() => page() && at().getAttribute('role') === 'tab', 'landing');
     expect(tabOn()).toBe('vs-tab-people');
-    expect(q('[data-testid="settings-book"]')!.getAttribute('aria-current')).toBe('page');
+    expect(openEntry()!.getAttribute('aria-current')).toBe('page');
     await until(() => page()!.textContent!.includes('Você é Admin'), 'the role');
     expect(page()!.textContent).toContain('Você é Admin como @ana em lumi.work.com.');
     expect(page()!.textContent).not.toContain('aqui você só vê');
@@ -187,13 +189,12 @@ describe('keys in the page', () => {
     await key('1');
     // `h`, from the tab strip too: the list, where digits count.
     await key('h');
-    expect(at()).toBe(q('[data-testid="settings-book"]'));
+    expect(at()).toBe(openEntry());
     await key('3');
-    await key('j');
-    expect(at()).toBe(q('[data-section="editor"]'));
+    await key('k');
+    expect(at()).toBe(q('[data-section="accounts"]'));
     expect(page()).toBeNull();
-    await key('g');
-    await key('g');
+    await key('G');
     await key('l');
     await until(() => at().getAttribute('role') === 'tab', 'back in the page');
   });
@@ -224,6 +225,124 @@ describe('keys in the page', () => {
     expect(at().getAttribute('role')).toBe('tab');
     expect(uiState.settings).not.toBeNull();
     await key('1');
+  });
+});
+
+describe('one list: this device, the accounts, the books', () => {
+  const list = () => [...target.querySelectorAll<HTMLElement>('.sections > *')].map((e) => (e.tagName === 'H2' ? '# ' + e.textContent : (e.dataset.section ?? e.dataset.entry)));
+  const BIA = 'https://notas.example.org#bia';
+  const id = (v: string) => books.bookForVault(v)!.id;
+  beforeEach(async () => {
+    await accounts.add(
+      { server_url: 'https://notas.example.org', username: 'bia', user_id: 'u2', display_name: 'Bia', added_at: '2026-01-02T00:00:00Z', expires_at: null, remember: false },
+      'tk2',
+    );
+    books.addCreated({ id: 'v2', name: 'Receitas', slug: 'receitas', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
+    books.addCreated({ id: 'v3', name: 'Viagem', slug: 'viagem', created_by: 'u2', created_at: '', owner_user_id: 'u2' }, BIA);
+    books.setActive(id('v1'));
+  });
+
+  it('three groups in order; sections first, the open book first; what is current and open is marked', async () => {
+    await open('landing');
+    expect(list()).toEqual([
+      '# Este aparelho', 'general', 'appearance', 'editor', 'keyboard', 'ai', 'sync', 'privacy', 'about',
+      '# Contas', 'accounts', 'acct:https://lumi.work.com#ana', 'acct:' + BIA,
+      '# Livros', 'books', 'book:' + id('v1'), 'book:' + id('v2'), 'book:' + id('v3'),
+    ]);
+    expect(q('[data-entry="acct:https://lumi.work.com#ana"]')!.textContent).toMatch(/@ana.*atual/s);
+    expect(openEntry()!.textContent).toMatch(/Cardápios.*aberto/s);
+    expect(q(`[data-entry="book:${id('v3')}"]`)!.textContent).toContain('@bia em notas.example.org');
+  });
+
+  it('walking past a book does not open it; `l` does, and Esc goes back to the one before', async () => {
+    const was = books.previousAccount;
+    await open('landing');
+    await key('h');
+    await key('j');
+    expect(at().dataset.entry).toBe('book:' + id('v2'));
+    expect(books.activeID).toBe(id('v1'));
+    await until(() => q('[data-testid="settings-entry"]'), 'the page of the book'); // lazy
+    expect(q('[data-testid="settings-entry"]')!.textContent).toContain('Livro de @ana em lumi.work.com.');
+    await key('j');
+    await key('l');
+    expect(books.activeID).toBe(id('v3'));
+    await until(() => at().getAttribute('role') === 'tab', 'the other book');
+    expect(q('#vs-title')!.textContent).toBe('Viagem');
+    // Where one came from still reads as open, current, and the way back.
+    expect(q('[data-testid="settings-back"]')!.textContent).toContain('Voltar para Cardápios');
+    expect(openEntry()!.textContent).toContain('aberto');
+    expect(q('[data-entry="acct:https://lumi.work.com#ana"]')!.textContent).toContain('atual');
+    await key('Escape');
+    expect(uiState.settings).toBeNull();
+    expect(books.activeID).toBe(id('v1'));
+    expect(books.previousAccount).toBe(was);
+  });
+
+  it('Space b in a pane with another book opens that book (`book@vault`)', async () => {
+    uiState.openBookSettings(undefined, 'v2');
+    expect(uiState.settings).toBe('book@v2');
+    await open(uiState.settings!);
+    expect(books.activeID).toBe(id('v2'));
+    expect(q('#vs-title')!.textContent).toBe('Receitas');
+    await key('Escape');
+    expect(books.activeID).toBe(id('v1'));
+    uiState.openBookSettings('ai', 'v1');
+    expect(uiState.settings).toBe('book:ai');
+  });
+
+  it('from Início a book opens for its settings and Esc returns to Início', async () => {
+    books.openHome();
+    await open('landing');
+    await settle();
+    q(`[data-entry="book:${id('v2')}"]`)!.click();
+    await until(() => at().getAttribute('role') === 'tab', 'the book');
+    expect(q('[data-testid="settings-back"]')!.textContent).toContain('Voltar ao Início');
+    await key('Escape');
+    expect(books.homeOpen).toBe(true);
+    expect(books.activeID).toBe(id('v1'));
+  });
+
+  it('using the top bar stays in the book on screen', async () => {
+    await open('book@v2');
+    shell.querySelector<HTMLElement>('#bar')!.click();
+    await settle();
+    expect(uiState.settings).toBeNull();
+    expect(books.activeID).toBe(id('v2'));
+    expect(bookVisit.origin).toBeNull();
+  });
+
+  it('an account page: its actions and books by keyboard; an expired one offers the sign-in, its book too', async () => {
+    await open('landing');
+    q(`[data-entry="acct:${BIA}"]`)!.click();
+    await until(() => at().dataset.go, 'the page of the account'); // lazy
+    expect(at().dataset.go).toBe('switch');
+    await key('G');
+    expect(at().textContent).toContain('Viagem');
+    accounts.markNeedsLogin(BIA);
+    await settle();
+    expect(q(`[data-entry="acct:${BIA}"]`)!.textContent).toContain('expirada');
+    await key('g');
+    await key('g');
+    expect(at().dataset.go).toBe('signin');
+    await key('l');
+    expect(uiState.accountModal).toEqual({ server: 'https://notas.example.org', username: 'bia' });
+    uiState.closeAccountModal();
+    q(`[data-entry="book:${id('v3')}"]`)!.click();
+    await until(() => q('[data-testid="settings-entry"] h2')!.textContent === 'Viagem' && at().dataset.go, 'the page of the book');
+    expect(books.activeID).toBe(id('v1')); // nothing opens without a session
+    expect(at().dataset.go).toBe('signin');
+    expect(q('[data-testid="settings-entry"]')!.textContent).toContain('A sessão desta conta expirou.');
+  });
+
+  it('what shows up under the screen later is covered too', async () => {
+    await open('book');
+    const el = document.createElement('div');
+    shell.querySelector('.vault-home')!.append(el);
+    await settle();
+    expect(el.inert).toBe(true);
+    unmount(cmp!);
+    cmp = null;
+    expect(el.inert).toBe(false);
   });
 });
 

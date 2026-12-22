@@ -6,6 +6,8 @@ const sent: { vault: string; body: unknown }[] = [];
 let answer: (key: string, signal?: AbortSignal) => unknown = () => null;
 let listed: () => unknown = () => ({ ok: true, result: { threads: [] } });
 let holder: Record<string, string | null> = {};
+/** The id the server gives a comment it takes. */
+let posted: (args: unknown) => string | undefined = () => undefined;
 vi.mock('../api.ts', () => ({
   isNetworkError: (e: unknown) => (e as Error)?.message === 'offline',
   ops: vi.fn(async (vault: string, list: { op: string; args: unknown }[], o: { key: string; signal?: AbortSignal }) => {
@@ -14,7 +16,7 @@ vi.mock('../api.ts', () => ({
     if (a instanceof Promise) await a;
     else if (a) throw a;
     sent.push({ vault, body: list[0].args });
-    return { changeset_id: 'cs', results: [{ ok: true, result: {} }] };
+    return { changeset_id: 'cs', results: [{ ok: true, result: { id: posted(list[0].args) } }] };
   }),
 }));
 vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana' } }));
@@ -35,6 +37,7 @@ describe('Pendente comments and accounts', () => {
     sent.length = 0;
     answer = () => null;
     listed = () => ({ ok: true, result: { threads: [] } });
+    posted = () => undefined;
     toasts.list = [];
   });
   it("user A's Pendente is never sent while the book belongs to user B", async () => {
@@ -129,7 +132,8 @@ describe('Pendente comments and accounts', () => {
 
   const DAY = 24 * 3600 * 1000;
   const wall = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
-  const inNote = (at: number, o: object = {}) => (listed = () => ({ ok: true, result: { threads: [{ root: { id: 'c', author: 'ana', agent: false, at: wall(at), body: 'ok', ...o }, replies: [] }] } }));
+  let made = 0; // an id known in this tab stays known
+  const inNote = (at: number, o: object = {}, id = 'n' + ++made) => (listed = () => ({ ok: true, result: { threads: [{ root: { id, author: 'ana', agent: false, at: wall(at), body: 'ok', ...o }, replies: [] }] } }));
   const bodies = () => sent.map((s) => (s.body as { body: string }).body);
 
   it.each([
@@ -203,6 +207,58 @@ describe('Pendente comments and accounts', () => {
       answer = () => null;
       expect(await flushPendingComments('v1')).toBe(1);
       expect(bodies()).toEqual(['ok']);
+    });
+    // Each test's own note: ids known in this tab stay known.
+    const put = (note: string, key: string, when: number, o: object = {}) => addPending(A, 'v1', note, { key, op: 'comment.add', args: { body: '+1' }, at: when, ...o });
+    const thread = (...cs: [string, number][]) => (listed = () => ({ ok: true, result: { threads: cs.map(([id, ms]) => ({ root: { id, author: 'ana', agent: false, at: wall(ms), body: '+1' }, replies: [] })) } }));
+    const state = (note: string) => pendingFor('v1', note).map((p) => [p.key, !!p.maybe]);
+
+    it('A: the same text twice, one of them there: neither is deleted nor posted, both are asked', async () => {
+      put('twice', 'k1', at);
+      put('twice', 'k2', at + 20_000);
+      thread(['c1', at]);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(sent).toEqual([]);
+      expect(state('twice')).toEqual([['k1', true], ['k2', true]]);
+    });
+    it('A: one waiting and two there: asked', async () => {
+      put('two', 'k1', at);
+      thread(['c1', at], ['c2', at + 3 * DAY / 2]);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(state('two')).toEqual([['k1', true]]);
+    });
+    it.each([['ten minutes', 600_000], ['hours', 6 * 3600_000], ['a day and a half', 1.5 * DAY]])('A: "+1" posted on another device %s later: asked, not deleted', async (n, ms) => {
+      put('other-' + n, 'k1', at);
+      thread(['c1', at + ms]);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(sent).toEqual([]);
+      expect(state('other-' + n)).toEqual([['k1', true]]);
+    });
+    it('A: the one a run just posted does not answer for another entry', async () => {
+      // The clock of this device was behind when the second was written.
+      put('own', 'k1', at + 1000);
+      put('own', 'k0', at, { sure: true });
+      posted = () => 'c1';
+      listed = () => ({ ok: true, result: { threads: sent.length ? [{ root: { id: 'c1', author: 'ana', agent: false, at: wall(at), body: '+1' }, replies: [] }] : [] } });
+      expect(await flushPendingComments('v1')).toBe(2);
+      expect(bodies()).toEqual(['+1', '+1']);
+      expect(state('own')).toEqual([]);
+    });
+    it('A: one found in the note answers for one entry only', async () => {
+      put('once', 'k1', at);
+      thread(['c1', at]);
+      expect(await flushPendingComments('v1')).toBe(1);
+      expect(sent).toEqual([]);
+      put('once', 'k2', at + 1000);
+      expect(await flushPendingComments('v1')).toBe(1);
+      expect(bodies()).toEqual(['+1']);
+    });
+    it('A: a refused one tried again after 23 h goes: it never arrived, whatever the note has', async () => {
+      put('refused', 'k1', at, { error: 'Sem permissão.' });
+      thread(['c1', at]);
+      expect(await retryPendingComment('v1', 'refused', 'k1')).toBe(1);
+      expect(bodies()).toEqual(['+1']);
+      expect(state('refused')).toEqual([]);
     });
     it('the note could not be read: it waits', async () => {
       old();

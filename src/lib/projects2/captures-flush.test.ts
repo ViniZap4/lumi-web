@@ -12,6 +12,8 @@ import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { scopeKey } from '../offline-store.ts';
 import { ApiError } from '../types.ts';
+import { toasts } from '../toasts.svelte.ts';
+import { write } from './p2api.ts';
 import { modelOf } from './p2book.ts';
 import { addPending, dropPending, loadPending, newPending } from './pending.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
@@ -31,6 +33,7 @@ const creates = () => net.ops.mock.calls.filter((c) => c[1][0].op === 'issue.cre
 beforeEach(async () => {
   localStorage.clear();
   net.ops.mockReset();
+  toasts.list = [];
   await accounts.add({ server_url: 'https://a.example', username: 'ana', user_id: 'u-ana', display_name: 'Ana', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
   books.addCreated({ id: 'v1', name: 'L', slug: 'l', created_by: 'ana', created_at: '', owner_user_id: 'u-ana' }, ANA);
   for (const l of ['um', 'dois', 'três']) addPending(A, 'v1', newPending(l, { title: l }));
@@ -47,6 +50,7 @@ describe('captures on their way', () => {
     ['500', new ApiError(500, { error: 'internal' })],
     ['a page of a proxy', new ApiError(403, { error: 'unknown' })],
     ['no connection', new ApiError(0, { error: 'network_error' })],
+    ['a 200 that is not JSON: a page of a proxy', { results: [] }],
     ['an error result that is the server\'s', { results: [{ ok: false, error: { code: 'internal', message_pt: '' } }] }],
   ])('%s: the run stops, none is marked, and they go once later', async (_n, a) => {
     if (a instanceof ApiError) net.ops.mockRejectedValue(a);
@@ -85,6 +89,24 @@ describe('captures on their way', () => {
     net.ops.mockImplementation(async () => (dropPending(A, 'v1', second.key), ok));
     await store().flush();
     expect(creates().map((c) => c[1][0].args.title)).toEqual(['um', 'três']);
+  });
+
+  it('B: a new capture answered by a page (200) is not reported as created', async () => {
+    dropPending(A, 'v1', loadPending(A, 'v1')[0].key);
+    net.ops.mockResolvedValue({ results: [] });
+    const s = store();
+    const r = await s.capture('novo');
+    expect(creates()).toHaveLength(1);
+    expect(toasts.list.map((x) => x.text).join()).not.toMatch(/criad/i);
+    expect(r).toEqual({ ok: false, error: expect.any(String) });
+    expect(s.rows).toEqual([]);
+  });
+
+  it('B: a request of two ops needs two answers', async () => {
+    net.ops.mockResolvedValue(ok);
+    const call = { op: 'issue.create', args: {} };
+    await expect(write('v1', [call, call])).rejects.toMatchObject({ code: 'empty', refused: false });
+    await expect(write('v1', [call])).resolves.toMatchObject({ changeset: 'c' });
   });
 
   it('they wait for someone signed in', () => {

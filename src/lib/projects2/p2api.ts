@@ -139,6 +139,8 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
     const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key, dryRun });
     const bad = res.results.find((x) => !x?.ok);
     if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, refusedCode(bad.error?.code));
+    // One answer for each op, or it is not lumi's (a proxy's page is a 200 too).
+    if (res.results.length !== calls.length) throw new P2Error('empty', t.err.failed);
     return { results: res.results, changeset: res.changeset_id };
   } catch (e) {
     return fail(e);

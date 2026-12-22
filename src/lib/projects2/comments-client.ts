@@ -30,6 +30,9 @@ export function pendingFor(vault: string, note: string): PendingComment[] {
 /** A request that hangs must not hold the others: no answer in time is "not
  *  now", like no connection. */
 export const ANSWER_MS = 30_000;
+/** The comments known to be some entry's own (`book|note|id`): posted from
+ *  this tab, or found by `look`. None of them answers for another entry. */
+const taken = new Set<string>();
 /** One op, its result or a throw: ApiError when the server refused it. */
 async function run(vault: string, call: OpCallWire, key?: string): Promise<{ result: OpResultWire; changeset?: string }> {
   const stop = new AbortController();
@@ -38,6 +41,8 @@ async function run(vault: string, call: OpCallWire, key?: string): Promise<{ res
     const r = await ops(vault, [call], { key, signal: stop.signal });
     const result = r.results[0];
     if (!result?.ok) throw new ApiError(refusedCode(result?.error?.code) ? 422 : 503, { error: result?.error?.code ?? 'internal', message_pt: result?.error?.message_pt });
+    const id = (result.result as { id?: string } | null | undefined)?.id;
+    if (id && (call.op === 'comment.add' || call.op === 'comment.reply')) taken.add(`${vault}|${call.note}|${id}`);
     return { result, changeset: r.changeset_id };
   } finally {
     clearTimeout(timer);
@@ -73,9 +78,9 @@ export async function commentOp(vault: string, note: string, op: string, args: R
 /** The server forgets a key 24 h after it first saw it. */
 const KEY_LIFE_MS = 23 * 3600 * 1000;
 /** The key says nothing any more: is this comment in the note already? */
-async function look(vault: string, p: PendingComment & { note: string }): Promise<'yes' | 'no' | 'maybe'> {
+async function look(scope: string, vault: string, p: PendingComment & { note: string }): Promise<'yes' | 'no' | 'maybe'> {
   const [{ arrived }, r] = await Promise.all([import('./comment-arrived.ts'), run(vault, { op: 'comment.list', note: p.note, args: {} })]);
-  return arrived(r.result.result as CommentList, vault, p);
+  return arrived(r.result.result as CommentList, scope, vault, p, taken);
 }
 
 const flushing = new Map<string, Promise<number>>();
@@ -112,7 +117,7 @@ async function sendAll(scope: string, vault: string): Promise<number> {
     if (!p) break;
     tried.add(p.key);
     try {
-      const there = !p.sure && Math.abs(Date.now() - p.at) > KEY_LIFE_MS ? await look(vault, p) : 'no';
+      const there = !p.sure && Math.abs(Date.now() - p.at) > KEY_LIFE_MS ? await look(scope, vault, p) : 'no';
       if (scopeOf(vault) !== scope) break;
       if (there === 'maybe') {
         markPending(scope, vault, p.note, p.key, { error: tq.comments.maybe, maybe: true });
@@ -134,11 +139,13 @@ async function sendAll(scope: string, vault: string): Promise<number> {
   return sent;
 }
 
-/** "Tentar de novo" on a refused comment: the same request, same key. A run
- *  on its way may have tried it already: this one goes after it. */
+/** "Tentar de novo" on a comment its author had to decide about: the same
+ *  request, same key, and no more questions (a refused one never arrived; a
+ *  `maybe` one they have read). A run on its way may have tried it already:
+ *  this one goes after it. */
 export async function retryPendingComment(vault: string, note: string, key: string): Promise<number> {
   const scope = scopeOf(vault);
-  const sure = pendingOf(scope, vault, note).some((p) => p.key === key && (p.maybe || p.sure));
+  const sure = pendingOf(scope, vault, note).some((p) => p.key === key && (!!p.error || p.sure));
   markPending(scope, vault, note, key, sure ? { sure } : {});
   await flushing.get(`${scope}|${vault}`);
   return flushPendingComments(vault);

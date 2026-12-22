@@ -2,11 +2,11 @@
 //
 // The server has no folder objects: a folder exists because a note
 // path lives under it, and POST /notes always creates `<slug>.md` at
-// the book root. So:
+// the book root (in a folder, `note.create` names the final path). So:
 //   - `a name`        → create note "name" in the current folder
-//                       (POST, then PATCH path into the folder)
+//                       (one request, at its final path)
 //   - `a a/b/name`    → same, in a/b under the current folder (made on
-//                       the fly by the PATCH: the server mkdir -p's)
+//                       the fly: the server mkdir -p's)
 //   - `a dir/`        → a folder: kept client-side (virtual) until a
 //                       note lands in it
 //   - `r name`        → rename the title

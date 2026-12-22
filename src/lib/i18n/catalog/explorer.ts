@@ -75,6 +75,7 @@ export const messages = {
     renameNeedsServer: 'renomear precisa do servidor',
     deleteNeedsServer: 'apagar precisa do servidor',
     pasteNeedsServer: 'colar precisa do servidor',
+    pasteOtherBook: 'a nota copiada é de outro livro',
     moveNeedsServer: 'mover precisa do servidor',
     noFilter: 'nenhum filtro ainda — / para filtrar',
     showingHidden: 'mostrando arquivos ocultos',

@@ -23,10 +23,11 @@ import type { ShellAction } from '../../lib/shell-keymap.ts';
 import type { OpenWhere } from '../../lib/link-open.ts';
 import type { FxOps, FxPrompt, FxPlan, FxInitial } from '../../components/explorer/fx-types.ts';
 import type { Workspace } from './workspace.svelte.ts';
-import type { NoteSummary } from '../../lib/types.ts';
+import type { Created } from '../../lib/templates/templates.ts';
+import { ApiError, type NoteSummary } from '../../lib/types.ts';
 import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 import t from '../../lib/i18n/catalog/explorer.ts';
-import { errorMessage } from '../../lib/error-message.ts';
+import { codeMessage, errorMessage } from '../../lib/error-message.ts';
 
 /** The structural-offline hint in the active language. */
 export function offlineHintText(): string {
@@ -165,12 +166,13 @@ export class ExplorerController {
       if (this.ws.structuralOffline) throw new Error(offlineHintText());
       const vid = vaults.selectedID;
       if (!vid) return;
+      if (src.note.vault_id !== vid) throw new Error(t.flash.pasteOtherBook);
       const c = await api.getNoteContent(vid, src.note.id);
       const taken = new Set(notes.list.map((x) => x.title));
       const view = noteViewKind({ path: src.note.path, kind: src.note.kind ?? c.kind, frontmatter: c.frontmatter });
       // A board's marker lives in the frontmatter: the copy carries it.
       const kind = view === 'markdown' ? undefined : view;
-      await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, c.body ?? '', kind, kanbanFormatOf(c.frontmatter) ?? 'board');
+      await this.createNoteIn(n, vid, copyTitle(src.note.title ?? src.name, taken), n.dir, c.body ?? '', kind, kanbanFormatOf(c.frontmatter) ?? 'board');
     },
     move: async (key, folder) => {
       const note = notes.list.find((n) => 'n:' + n.id === key);
@@ -201,7 +203,8 @@ export class ExplorerController {
       } else if (plan.kind === 'folder') {
         await this.moveFolder(plan.from, plan.to, n);
       } else if (plan.kind === 'note' && 'folder' in plan) {
-        await this.createNoteIn(n, plan.title, plan.folder, '', plan.noteKind, undefined, true);
+        const vid = vaults.selectedID;
+        if (vid) await this.createNoteIn(n, vid, plan.title, plan.folder, '', plan.noteKind, undefined, true);
       } else if (plan.kind === 'note' && p.kind === 'rename' && p.entry.kind === 'note') {
         const input: { title?: string; path?: string } = {};
         if (plan.title) input.title = plan.title;
@@ -227,47 +230,57 @@ export class ExplorerController {
     }
   }
 
-  /** POST (always at the book root), then PATCH the path into `folder`. */
-  private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: NewNoteKind, format?: KanbanFormat, fresh = false): Promise<void> {
+  /** One request, which already names the final path: POST /notes writes at
+   *  the book's root, where every member would read a note meant for a
+   *  restricted folder. So a failure here never falls back to it. */
+  private async createNoteIn(n: MillerNav, vid: string, title: string, folder: string, body = '', kind?: NewNoteKind, format?: KanbanFormat, fresh = false): Promise<void> {
     // A folder with a rule (SPEC-TEMPLATES §3): `note.create` on the
     // executor, which names, fills and shapes the note. Copies (paste)
-    // keep their bytes: never through a rule.
-    if (fresh && (await this.createByRule(n, title, folder, kind))) return;
-    // A new (empty) canvas opens in Edit: Reading would show nothing to do.
-    const created = await notes.create(noteCreateInput(title, body, kind, format), fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
-    if (!created) return;
-    let final = created;
+    // keep their own text: never through a rule.
+    if (fresh && (await this.createByRule(n, vid, title, folder, kind))) return;
+    const input = noteCreateInput(title, body, kind, format);
     if (folder) {
-      const file = normalizePath(created.path || created.id + '.md').split('/').pop()!;
-      final = (await notes.patch(created.id, { path: `${folder}/${file}` })) ?? created;
-      n.removeFolder(folder); // real now
+      const L = await import('../../lib/templates/templates.ts');
+      const c = await this.sent(L, L.createInFolder(vid, folder, input, new Set(notes.list.map((x) => x.path))));
+      return this.landed(n, vid, folder, c, fresh && kind === 'canvas');
     }
-    n.reveal(final.id);
+    if (notes.vaultID !== vid) throw new Error(t.flash.createFailed); // the book changed meanwhile
+    // A new (empty) canvas opens in Edit: Reading would show nothing to do.
+    const created = await notes.create(input, fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
+    if (created) n.reveal(created.id);
   }
 
   /** true when `folder` has a rule and note.create made the note. */
-  private async createByRule(n: MillerNav, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
-    const vid = vaults.selectedID;
-    if (!vid) return false;
+  private async createByRule(n: MillerNav, vid: string, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
     const L = await import('../../lib/templates/templates.ts');
     const cfg = await L.templateConfig(vid);
     if (!L.folderHasRule(cfg, folder)) return false;
     const path = (folder ? folder + '/' : '') + title + (kind === 'canvas' ? '.canvas' : '');
-    let c: Awaited<ReturnType<typeof L.createNote>>;
+    const c = await this.sent(L, L.createNote(vid, { path, ...(kind === 'canvas' ? { kind: 'canvas' as const } : kind === 'kanban' ? { kind: 'board' as const } : {}) }));
+    await this.landed(n, vid, folder, c, c.kind === 'canvas');
+    return true;
+  }
+
+  private async sent(L: typeof import('../../lib/templates/templates.ts'), made: Promise<Created>): Promise<Created> {
     try {
-      c = await L.createNote(vid, { path, ...(kind === 'canvas' ? { kind: 'canvas' as const } : kind === 'kanban' ? { kind: 'board' as const } : {}) });
+      return await made;
     } catch (e) {
-      throw new Error(L.opMessage(e, t.flash.createFailed));
+      throw new Error((e instanceof ApiError && codeMessage(e)) || L.opMessage(e, t.flash.createFailed));
     }
+  }
+
+  /** The executor made the note: show it, unless the book changed. */
+  private async landed(n: MillerNav, vid: string, folder: string, c: Created, inEdit: boolean): Promise<void> {
+    if (vaults.selectedID !== vid) return;
     await notes.refresh();
+    if (vaults.selectedID !== vid) return;
     const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id ?? null;
     if (folder) n.removeFolder(folder);
     if (c.rule != null) this.ws.flash(fmt(t.flash.folderRule, { path: c.path, rule: c.rule || t.flash.ruleRoot }));
-    if (!id) return true;
-    if (c.kind === 'canvas') freshStructured.mark(vid, id);
+    if (!id) return;
+    if (inEdit) freshStructured.mark(vid, id);
     await notes.select(id);
     n.reveal(id);
-    return true;
   }
 
   /** Folder styles follow a folder move / delete (SPEC-CORES-TIPOS §7.4).

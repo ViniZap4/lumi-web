@@ -3,15 +3,14 @@ import { describe, it, expect } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { CompletionContext, type Completion } from '@codemirror/autocomplete';
-import { ensureSyntaxTree } from '@codemirror/language';
 import { lumiMarkdown } from '../markdown-lang.ts';
 import { inputAt, runSuggest, applyItem, langInfos, forgetIndex, type SuggestDeps } from './source.ts';
 import type { NoteSummary } from '../types.ts';
+import { parsedState } from '../../test/parsed-state.ts';
 
 const ext = [lumiMarkdown([])];
 function stateOf(doc: string, pos = doc.length) {
-  const s = EditorState.create({ doc, selection: { anchor: pos }, extensions: ext });
-  ensureSyntaxTree(s, s.doc.length, 5000);
+  const s = parsedState({ doc, selection: { anchor: pos }, extensions: ext });
   return s;
 }
 

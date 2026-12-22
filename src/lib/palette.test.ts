@@ -32,7 +32,12 @@ describe('typed ahead of the palette', () => {
     expect(after('a', 'Enter', 'b', 'Backspace')).toMatchObject({ chars: ['a'], press: ['Enter'] });
     expect(after('Enter', 'a')).toMatchObject({ chars: ['a'], press: [] });
     expect(after('a', ev('Enter', { repeat: true })).press).toEqual([]);
-    expect(typedAhead(['Enter'], true).press).toEqual(['Enter']); // `Space n`, Enter
+    expect(typedAhead(['Enter'], 'n').press).toEqual(['Enter']); // `Space n`, Enter
+  });
+  it('the letters the editor typed are erased like the others', () => {
+    expect(typedAhead(['Backspace', 't'], 't')).toMatchObject({ chars: ['t'], edited: true });
+    expect(typedAhead(['k'], 'n')).toMatchObject({ chars: ['n', 'k'], edited: false });
+    expect(typedAhead(['Backspace', 'Enter'], 'n')).toMatchObject({ chars: [], press: [] });
   });
   it('once something could not be kept, no Enter counts', () => {
     for (const e of [ev('d', { ctrlKey: true }), ev('n', { ctrlKey: true }), ev('Dead'), ev('Process'), ev('a', { isComposing: true }), ev('@', { ctrlKey: true, altKey: true }), ev('ł', { altKey: true }), ev('ArrowLeft'), ev('Home')]) {
@@ -44,7 +49,7 @@ describe('typed ahead of the palette', () => {
   });
   it('Delete is taken and does nothing; the browser keeps its shortcuts', () => {
     const keys: string[] = [];
-    expect([ev('Shift'), ev('F5'), ev('r', { ctrlKey: true }), ev('c', { metaKey: true }), ev('ArrowLeft', { altKey: true })].map((e) => keepKey(keys, e))).toEqual([false, false, false, false, false]);
+    expect([ev('Shift'), ev('F5'), ev('r', { ctrlKey: true }), ev('c', { metaKey: true }), ev('ArrowLeft', { altKey: true }), ev('i', { metaKey: true, altKey: true })].map((e) => keepKey(keys, e))).toEqual([false, false, false, false, false, false]);
     expect(keys).toEqual([]);
     expect(keepKey(keys, ev('Delete'))).toBe(true);
     expect(typedAhead([...keys, 'a', 'Enter'])).toMatchObject({ lost: false, press: ['Enter'] });

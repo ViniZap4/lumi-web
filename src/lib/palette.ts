@@ -18,8 +18,8 @@ export interface PaletteCommand {
  *  modifiers alone. What cannot be replayed is kept as "Unidentified". */
 export function keepKey(keys: string[], e: KeyboardEvent): boolean {
   const { key } = e;
-  // An accent, an IME, AltGr; ⌃n / ⌃p / ⌃j / ⌃k / ⌃d / ⌃u move in the list.
-  if (e.isComposing || /^(Dead|Process|Unidentified)$/.test(key) || (e.altKey && key.length === 1) || (e.ctrlKey && /^[npjkdu]$/i.test(key))) return !!keys.push('Unidentified');
+  // An accent, an IME, AltGr (with ⌘ it is a shortcut of the browser); ⌃n / ⌃p / ⌃j / ⌃k / ⌃d / ⌃u move in the list.
+  if (e.isComposing || /^(Dead|Process|Unidentified)$/.test(key) || (e.altKey && !e.metaKey && key.length === 1) || (e.ctrlKey && /^[npjkdu]$/i.test(key))) return !!keys.push('Unidentified');
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (key.length > 1 && !/^(Enter|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|Arrow(Up|Down|Left|Right))$/.test(key)) return false;
   // Held down: Enter must not run something by itself, nor the key that
@@ -38,16 +38,16 @@ export function keyAgain(key: string): KeyboardEvent {
  *  press on the list they give (a change of the text brings the cursor back
  *  to the first row). `edited`: a first letter is a search now, not a leader
  *  key. `lost`: something could not be kept, so nothing may run by itself.
- *  `started`: the palette opens with text already (`Space n`). */
-export function typedAhead(keys: readonly string[], started = false): { chars: string[]; press: string[]; edited: boolean; lost: boolean } {
-  const chars: string[] = [];
+ *  `start`: the letters it opens with (the editor's `Space n`), typed first. */
+export function typedAhead(keys: readonly string[], start = ''): { chars: string[]; press: string[]; edited: boolean; lost: boolean } {
+  const chars = [...start];
   let press: string[] = [];
   let edited = false;
   let lost = false;
   for (const k of keys) {
     if (k === 'Enter') {
       // Alone it would run the first row, which nobody saw.
-      if (lost || !(started || chars.length || press.length)) continue;
+      if (lost || !(chars.length || press.length)) continue;
       press.push(k);
       break;
     }

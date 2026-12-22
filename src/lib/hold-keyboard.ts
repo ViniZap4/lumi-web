@@ -18,14 +18,41 @@ interface Hold {
   /** A key was added to `keys`. */
   onkey?: () => void;
   /** Esc, a click elsewhere, a failed load or one that takes too long. */
-  giveUp: () => void;
+  giveUp: (why: 'esc' | 'click' | 'failed') => void;
 }
 
-/** Holds the keyboard until the returned function is called. */
+/** No listener stops a dead key or an IME that composes in the text: the
+ *  focus waits right after the editor, where a screen reader stays in its
+ *  place and hears "abrindo…". Returns what gives it back; the editor kept
+ *  its caret. */
+function leaveText(): () => void {
+  const text = document.activeElement as HTMLElement | null;
+  if (!text?.matches('.cm-content')) return () => {};
+  const wait = document.createElement('div');
+  wait.tabIndex = -1;
+  wait.setAttribute('role', 'group');
+  wait.setAttribute('aria-label', tS.toast.opening);
+  wait.style.cssText = 'position:absolute;width:1px;height:1px;outline:none';
+  text.closest('.cm-editor')?.after(wait);
+  wait.focus({ preventScroll: true });
+  return () => {
+    // Someone else may have it by now.
+    if (document.activeElement === wait) text.focus({ preventScroll: true });
+    wait.remove();
+  };
+}
+
+/** Holds the keyboard until the returned function is called (once or more). */
 export function holdKeyboard({ load, keys = [], onkey, giveUp }: Hold): () => void {
   let on = true;
   let slowToast = 0;
   keys.length = 0;
+  const back = leaveText();
+  const cancel = (why: 'esc' | 'click' | 'failed'): void => {
+    release();
+    giveUp(why);
+  };
+  const click = (): void => cancel('click');
 
   const keydown = (e: KeyboardEvent): void => {
     // Saving stays with the editor (else the browser's own dialog opens).
@@ -33,14 +60,14 @@ export function holdKeyboard({ load, keys = [], onkey, giveUp }: Hold): () => vo
     e.stopImmediatePropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
-      return giveUp();
+      return cancel('esc');
     }
     const n = keys.length;
     // The browser keeps its shortcuts (reload, copy).
     if (keepKey(keys, e)) e.preventDefault();
     if (keys.length > n) onkey?.();
   };
-  // Text that comes without a key of its own: paste, an IME, dictation.
+  // Text that comes or goes without a key of its own: paste, cut, dictation.
   const text = (e: Event): void => {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -48,20 +75,22 @@ export function holdKeyboard({ load, keys = [], onkey, giveUp }: Hold): () => vo
   };
   const failed = (): void => {
     if (!on) return;
-    giveUp();
+    cancel('failed');
     toasts.push(tS.toast.loadFailed, 'warn');
   };
 
   window.addEventListener('keydown', keydown, true);
   window.addEventListener('beforeinput', text, true);
   window.addEventListener('paste', text, true);
-  window.addEventListener('pointerdown', giveUp, true);
+  window.addEventListener('cut', text, true);
+  window.addEventListener('pointerdown', click, true);
   // The toast stack is the live region: a screen reader hears it too.
   const slow = setTimeout(() => (slowToast = toasts.push(tS.toast.opening, 'info', 0)), SLOW_MS);
   const late = setTimeout(failed, GIVE_UP_MS);
   load().catch(failed);
 
-  return () => {
+  function release(): void {
+    if (!on) return;
     on = false;
     clearTimeout(slow);
     clearTimeout(late);
@@ -71,6 +100,9 @@ export function holdKeyboard({ load, keys = [], onkey, giveUp }: Hold): () => vo
     window.removeEventListener('keydown', keydown, true);
     window.removeEventListener('beforeinput', text, true);
     window.removeEventListener('paste', text, true);
-    window.removeEventListener('pointerdown', giveUp, true);
-  };
+    window.removeEventListener('cut', text, true);
+    window.removeEventListener('pointerdown', click, true);
+    back();
+  }
+  return release;
 }

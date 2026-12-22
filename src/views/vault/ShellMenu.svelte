@@ -20,7 +20,7 @@
   let closed: MenuState | null = null;
 
   // Keys pressed while this chunk loaded act on the menu now.
-  const early = untrack(() => cmd.early.splice(0));
+  const early = untrack(() => cmd.takeEarly());
   onMount(() => {
     if (!early.length) return;
     void tick().then(() => {

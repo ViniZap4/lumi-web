@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree } from '@codemirror/language';
 import { dueOf, isOverdue, localDay, markOverdue } from './overdue.ts';
 import { renderMarkdown } from './markdown.ts';
 import { computeLivePreview } from './live-preview.ts';
 import { cancelSymbol, planCancel } from './task-actions.ts';
+import { parsedState } from '../test/parsed-state.ts';
 
 const PAST = '2001-01-02';
 const FUTURE = '2999-12-31';
@@ -39,8 +38,7 @@ describe('overdue (SPEC-QUADRO-VIVO §7)', () => {
 
   it('Live: a mark on the overdue token of an open task only', () => {
     const doc = `x\n\n- [ ] late 📅 ${PAST}\n- [x] done 📅 ${PAST}\n- [ ] ok 📅 ${FUTURE}\n`;
-    const st = EditorState.create({ doc, selection: { anchor: 0 }, extensions: [markdown({ base: markdownLanguage })] });
-    ensureSyntaxTree(st, st.doc.length, 5000);
+    const st = parsedState({ doc, selection: { anchor: 0 }, extensions: [markdown({ base: markdownLanguage })] });
     const marks = computeLivePreview(st).filter((s) => s.type === 'mark' && s.cls.includes('cm-lp-overdue'));
     expect(marks.map((m) => doc.slice((m as { from: number }).from, (m as { to: number }).to))).toEqual([`📅 ${PAST}`]);
   });

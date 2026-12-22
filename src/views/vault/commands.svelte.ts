@@ -79,6 +79,7 @@ export class CommandController {
   menu = $state<MenuState | null>(null);
   /** Keys pressed while the palette or the menu still loads: theirs. */
   readonly early: string[] = [];
+  private release: () => void = () => {};
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly eff = $derived(effectiveSettings(editorSettings.value));
@@ -170,34 +171,36 @@ export class CommandController {
     $effect(() => {
       const layer = this.paletteMode ? ShellPalette : this.menu ? ShellMenu : null;
       if (layer) {
-        this.pendingRun = null;
+        if (untrack(() => this.pendingRun)) this.dropRun();
         if (layer.ready) return;
-        return holdKeyboard({
+        return (this.release = holdKeyboard({
           load: layer.preload,
           keys: this.early,
           giveUp: () => {
             this.closePalette();
             this.menu = null;
           },
-        });
+        }));
       }
       const p = this.pendingRun;
       if (!p) return;
-      return holdKeyboard({
+      const release = holdKeyboard({
         load: () => {
           const mod = loadPaletteCommands();
           void mod.then((m) => {
             this.commandsMod = m;
             if (this.pendingRun !== p) return;
-            this.pendingRun = null;
             // Asked for there and then: not in another note, nor elsewhere in it.
-            if (this.place() !== p.at || this.layerOpen()) return;
+            if (this.place() !== p.at || this.layerOpen()) return this.dropRun();
+            this.pendingRun = null;
+            release(); // the command finds the focus where it was
             if (!this.runCommand(p.id)) this.ws.flash(tS.ex.unavailable, 'warn');
           }, () => {});
           return mod;
         },
-        giveUp: () => (this.pendingRun = null),
+        giveUp: (why) => (why === 'click' ? this.dropRun() : (this.pendingRun = null)),
       });
+      return release;
     });
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).
     $effect(() => {
@@ -221,6 +224,18 @@ export class CommandController {
     });
   }
 
+  /** The waiting `:lumirun` does not run any more, and says so. */
+  private dropRun(): void {
+    this.pendingRun = null;
+    untrack(() => this.ws.flash(tS.toast.commandDropped, 'warn'));
+  }
+
+  /** The keys kept for the layer that is here now, which has the keyboard. */
+  takeEarly(): string[] {
+    this.release();
+    return this.early.splice(0);
+  }
+
   private runCommand(id: string): boolean {
     const c = this.commandsMod!.paletteCommands(this.ws).find((x) => x.id === id);
     c?.run();
@@ -234,6 +249,7 @@ export class CommandController {
   }
 
   destroy(): void {
+    this.pendingRun = null;
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
   }
 

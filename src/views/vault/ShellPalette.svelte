@@ -13,14 +13,18 @@
   const commands = $derived(paletteCommands(ws));
 
   // Keys typed while this chunk loaded, taken one by one as the palette
-  // would: a first `;` is the command line, a whole leader sequence runs
-  // its command, the rest is the query; Enter and the arrows act on it.
+  // would, after the letters it opens with: a first `;` is the command line,
+  // a whole leader sequence runs its command, the rest is the query; Enter
+  // and the arrows act on it. What follows a whole sequence (`Space n n
+  // Title`) is dropped: the command opens its own lazy view (explorer, dialog,
+  // editor), there is no telling when it has the keyboard or what a key does
+  // in it, and text typed blind could edit the note instead.
   const { hit, query, toLine, press, edited } = untrack(() => {
-    let query = cmd.paletteQuery;
-    const { chars: keys, press, edited, lost } = typedAhead(cmd.early.splice(0), !!query);
-    const toLine = keys[0] === ';' && cmd.paletteMode === 'all' && !query;
-    if (toLine) keys.shift();
-    for (const k of keys) {
+    const { chars, press, edited, lost } = typedAhead(cmd.takeEarly(), cmd.paletteQuery);
+    const toLine = chars[0] === ';' && cmd.paletteMode === 'all';
+    if (toLine) chars.shift();
+    let query = '';
+    for (const k of chars) {
       query += k;
       const hit = toLine || lost || cmd.paletteMode === 'command' ? null : leaderCommand(commands, query, cmd.paletteLeader && !edited && query.length === 1);
       if (hit) return { hit, query, toLine, press, edited };

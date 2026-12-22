@@ -10,14 +10,14 @@ import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { computeLivePreview, livePreview, type LPSpec } from './live-preview.ts';
+import { parsedState } from '../test/parsed-state.ts';
 
 function stateAt(doc: string, cursor: number, readOnly = false): EditorState {
-  const st = EditorState.create({
+  const st = parsedState({
     doc,
     selection: { anchor: cursor },
     extensions: [markdown({ base: markdownLanguage }), EditorState.readOnly.of(readOnly)],
   });
-  ensureSyntaxTree(st, st.doc.length, 5000);
   return st;
 }
 

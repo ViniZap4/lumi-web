@@ -10,11 +10,11 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 
 type Lazy = import('./vault/lazy.svelte.ts').LazyComponent<never>;
 /** Per test: when each chunk arrives (or fails). */
-const net = vi.hoisted(() => ({ gate: Promise.resolve() as Promise<void>, loads: 0, palette: null as unknown, menu: null as unknown, ran: null as string[] | null, ws: null as unknown }));
+const net = vi.hoisted(() => ({ gate: Promise.resolve() as Promise<void>, loads: 0, palette: null as unknown, menu: null as unknown, ran: null as string[] | null, ws: null as unknown, onrun: () => {} }));
 /** `net.ran` set: commands are noted there instead of run. */
 vi.mock('./vault/palette-commands.ts', async (orig) => {
   const real = await orig<typeof import('./vault/palette-commands.ts')>();
-  return { ...real, paletteCommands: (ws: never) => (net.ws = ws, real.paletteCommands(ws)).map((c) => ({ ...c, run: () => void (net.ran ? net.ran.push(c.id) : c.run()) })) };
+  return { ...real, paletteCommands: (ws: never) => (net.ws = ws, real.paletteCommands(ws)).map((c) => ({ ...c, run: () => void (net.ran ? (net.onrun(), net.ran.push(c.id)) : c.run()) })) };
 });
 const convertOne = vi.hoisted(() => vi.fn());
 vi.mock('./vault/links-ui.ts', async (orig) => ({ ...(await orig<object>()), convertOne }));
@@ -52,7 +52,7 @@ import { accounts } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 import { toasts } from '../lib/toasts.svelte.ts';
-import { runShellCommand } from '../lib/cmdline.ts';
+import { openLeader, runShellCommand } from '../lib/cmdline.ts';
 import { LAST_NOTE_KEY } from '../lib/book-home.ts';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
 
@@ -95,6 +95,18 @@ const menu = () => target.querySelector<HTMLElement>('[data-testid="context-menu
 const reader = () => target.querySelector<HTMLElement>('.rendered');
 const rightClick = () => reader()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
 
+/** The shell's workspace, seen when a palette of this test opened. */
+async function workspace() {
+  open();
+  key(' ');
+  await until(input);
+  await until(() => document.activeElement === input());
+  key('Escape');
+  await rounds();
+  hold();
+  return net.ws as import('./vault/workspace.svelte.ts').Workspace;
+}
+
 beforeAll(async () => {
   await Promise.all([import('./vault/ShellPalette.svelte'), import('./vault/ShellMenu.svelte'), import('../components/ToastItems.svelte')]);
 }, 120_000);
@@ -103,6 +115,7 @@ beforeEach(async () => {
   localStorage.clear();
   net.loads = 0;
   net.ran = null;
+  net.onrun = () => {};
   net.palette = lazyComponent(() => (net.loads++, net.gate.then(() => import('./vault/ShellPalette.svelte')) as never));
   net.menu = lazyComponent(() => (net.loads++, net.gate.then(() => import('./vault/ShellMenu.svelte')) as never));
   hold();
@@ -314,6 +327,26 @@ describe('the palette before its chunk is in', () => {
   });
 });
 
+describe('leader keys the editor already typed (`Space t`)', () => {
+  it.each([
+    ['t', ['t'], 'task-toggle'],
+    ['t', ['Backspace', 't'], null],
+    ['n', ['Backspace', 'n', 'k'], 'new-board'],
+  ])('%s, then %s', async (first, keys, ran) => {
+    (await workspace()).edit.mode = true; // the task commands are the editor's
+    net.palette = lazyComponent(() => net.gate.then(() => import('./vault/ShellPalette.svelte')) as never);
+    net.ran = [];
+    openLeader(first);
+    await rounds();
+    keys.forEach((k) => key(k));
+    open();
+    await (net.palette as Lazy).preload();
+    await rounds(8);
+    expect(net.ran).toEqual(ran ? [ran] : []);
+    expect(input()?.value).toBe(ran ? undefined : 't');
+  });
+});
+
 describe('the context menu before its chunk is in', () => {
   it('opens on the note when it arrives and acts on the keys pressed meanwhile', async () => {
     rightClick();
@@ -402,8 +435,37 @@ describe('the leader maps’ commands (`:lumirun`)', () => {
     open();
     await rounds(8);
     expect(uiState.accountSwitcher).toBe(false);
+    expect(toasts.list).toEqual([]); // their own doing: nothing to say
     key(',');
     expect(uiState.settings).not.toBeNull();
+  });
+
+  it('do not run after the book shell left', async () => {
+    net.ran = [];
+    runShellCommand('account-switch');
+    await rounds();
+    unmount(cmp!);
+    cmp = null;
+    open();
+    await rounds(8);
+    expect(net.ran).toEqual([]);
+    expect(toasts.list).toEqual([]);
+  });
+
+  it('run with the focus back in the editor', async () => {
+    const ed = document.querySelector('.rendered')!.appendChild(document.createElement('div'));
+    ed.innerHTML = '<div class="cm-editor"><div class="cm-content" contenteditable="true" tabindex="0"></div></div>';
+    const text = ed.querySelector<HTMLElement>('.cm-content')!;
+    text.focus();
+    let at: Element | null = null;
+    net.onrun = () => (at = document.activeElement);
+    net.ran = [];
+    runShellCommand('account-switch');
+    await rounds();
+    expect(document.activeElement).not.toBe(text);
+    open();
+    await until(() => net.ran!.length);
+    expect(at).toBe(text);
   });
 
   it('one at most waits: the last asked for', async () => {
@@ -416,17 +478,6 @@ describe('the leader maps’ commands (`:lumirun`)', () => {
     expect(net.ran).toEqual(['account-switch']);
   });
 
-  /** The shell's workspace, seen when a palette of this test opened. */
-  async function workspace() {
-    open();
-    key(' ');
-    await until(input);
-    await until(() => document.activeElement === input());
-    key('Escape');
-    await rounds();
-    hold();
-    return net.ws as import('./vault/workspace.svelte.ts').Workspace;
-  }
   let caret = 0;
   it.each([
     ['nothing', () => {}, ['account-switch']],
@@ -451,6 +502,7 @@ describe('the leader maps’ commands (`:lumirun`)', () => {
     open();
     await rounds(8);
     expect(net.ran).toEqual(ran);
+    expect(toasts.list.map((t) => t.text)).toEqual(ran.length ? [] : ['comando não executado: o lugar mudou; tente de novo']);
     uiState.helpOpen = false;
   });
 

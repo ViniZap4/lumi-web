@@ -4,6 +4,7 @@ import { EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
+import { parsedState } from '../test/parsed-state.ts';
 import {
   computeLivePreview,
   livePreview,
@@ -19,8 +20,7 @@ import {
 
 function stateAt(doc: string, cursor: number | [number, number]): EditorState {
   const [anchor, head] = typeof cursor === 'number' ? [cursor, cursor] : cursor;
-  const st = EditorState.create({ doc, selection: { anchor, head }, extensions: [markdown({ base: markdownLanguage })] });
-  ensureSyntaxTree(st, st.doc.length, 5000);
+  const st = parsedState({ doc, selection: { anchor, head }, extensions: [markdown({ base: markdownLanguage })] });
   return st;
 }
 

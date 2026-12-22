@@ -9,10 +9,10 @@ const renderMermaid = vi.fn(async (_src: string) => ({ svg: '<svg id="lumimmd1q"
 vi.mock('./mermaid-render.ts', () => ({ renderMermaid: (s: string) => renderMermaid(s) }));
 
 import { computeLivePreview, livePreview } from './live-preview.ts';
+import { parsedState } from '../test/parsed-state.ts';
 
 function stateAt(doc: string, cursor: number): EditorState {
-  const st = EditorState.create({ doc, selection: { anchor: cursor }, extensions: [markdown({ base: markdownLanguage })] });
-  ensureSyntaxTree(st, st.doc.length, 5000);
+  const st = parsedState({ doc, selection: { anchor: cursor }, extensions: [markdown({ base: markdownLanguage })] });
   return st;
 }
 

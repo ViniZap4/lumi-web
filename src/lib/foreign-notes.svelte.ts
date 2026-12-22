@@ -7,6 +7,7 @@
 // no content, no selection. Refreshed when the account feed reports a
 // change in that book (remoteActivity), throttled.
 
+import { mergeByID } from './note-merge.ts';
 import * as api from './api.ts';
 import { notes, PAGE_SIZE } from './notes.svelte.ts';
 import type { NoteSummary } from './types.ts';
@@ -62,9 +63,7 @@ export class ForeignNotes {
           out.push(...r.notes);
           if (r.notes.length < PAGE_SIZE) break;
         }
-        const seen = new Set<string>();
-        const list = out.filter((n) => (seen.has(n.id) ? false : (seen.add(n.id), true)));
-        this.set(vault, { list, loading: false, error: null, loaded: true });
+        this.set(vault, { list: mergeByID(out), loading: false, error: null, loaded: true });
       } catch (e) {
         // Offline / gone: keep what we had (the pane still shows its note).
         this.set(vault, { ...(this.lists[vault] ?? EMPTY), loading: false, error: e instanceof Error ? e.message : String(e) });

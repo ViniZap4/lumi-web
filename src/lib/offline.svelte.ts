@@ -29,7 +29,7 @@ import { accounts as defaultAccounts, type AccountRegistry } from './accounts.sv
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
-import type { ChangesFetcher, LossAccount, LossVerdict, ReadAccess, Tombstone } from './note-loss.ts';
+import type { ChangesFetcher, FullListOpts, LossAccount, LossVerdict, ReadAccess, Tombstone } from './note-loss.ts';
 /** Tombstone verdicts and the /changes lookup (SPEC-ENTERPRISE §8.8): a lazy chunk. */
 const noteLoss = () => import('./note-loss.ts');
 import t from './i18n/catalog/sync.ts';
@@ -257,9 +257,10 @@ export class OfflineCoordinator {
     if (entries.length) await (await noteLoss()).onNotesDeleted(this, vaultID, entries);
   }
 
-  /** A successful FULL note list: replicas missing from it go (§8.8). */
-  async onFullList(vaultID: string, list: NoteSummary[]): Promise<void> {
-    await (await noteLoss()).onFullList(this, vaultID, list);
+  /** A successful FULL note list: replicas of notes missing from it, and
+   *  that the server refuses, go (§8.8). Returns the ones it still serves. */
+  async onFullList(vaultID: string, list: NoteSummary[], o?: FullListOpts): Promise<NoteSummary[]> {
+    return (await noteLoss()).onFullList(this, vaultID, list, o);
   }
 
   /** `vault.updated{fields:["folders"]}` (§8.8); the caller resyncs. */

@@ -276,6 +276,7 @@ describe('offline data follows the account (LGPD wipes)', () => {
   }
 
   it('vault.updated{folders}: a note that leaves the resynced list reads "sem acesso" (SPEC-ENTERPRISE §8.8)', async () => {
+    await import('./folder-rules.ts'); // the resync's lazy chunk: its load is not what is timed
     sync.stop();
     const { noteAccess } = await import('./note-access.svelte.ts');
     noteAccess.forget();
@@ -310,7 +311,45 @@ describe('offline data follows the account (LGPD wipes)', () => {
     noteAccess.forget();
   });
 
+  it('vault.updated{folders}: a live note the list pages skipped never reads "sem acesso"', async () => {
+    await import('./folder-rules.ts'); // the resync's lazy chunk: its load is not what is timed
+    sync.stop();
+    const { noteAccess } = await import('./note-access.svelte.ts');
+    noteAccess.forget();
+    let list = [note('n1'), note('n2'), note('n3')];
+    let answer!: () => void;
+    const asked = new Promise<void>((r) => (answer = r));
+    const off = { onFoldersChanged: vi.fn(async () => {}), wipeVault: vi.fn(async () => []), wipeAccount: vi.fn(async () => []), allowAccount: vi.fn(), pendingNotes: () => [] };
+    sync = new SyncCoordinator({
+      accounts, books, headless: true, offline: off as any,
+      notes: {
+        vaultID: 'va',
+        get list() { return list; },
+        async refresh() { list = [note('n1')]; },
+        settled: asked.then(() => void (list = [note('n1'), note('n2')])),
+        applyChanges: () => true,
+      },
+      feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
+    });
+    sync.start();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false));
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3, state: 'idle' }));
+    list = [note('n1'), note('n2'), note('n3')];
+    sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
+    await vi.waitFor(() => expect(list).toHaveLength(1));
+    // Still asking: the round runs under the folder rule.
+    expect(noteAccess.resyncing).toBe('va');
+    expect(noteAccess.isLost('va', 'n2')).toBe(false);
+    answer();
+    await vi.waitFor(() => expect(noteAccess.isLost('va', 'n3')).toBe(true));
+    expect(noteAccess.isLost('va', 'n2')).toBe(false);
+    expect(noteAccess.resyncing).toBeNull();
+    noteAccess.forget();
+  });
+
   it('vault.updated{folders}: a note really deleted meanwhile reads as deleted, not "sem acesso"', async () => {
+    await import('./folder-rules.ts'); // the resync's lazy chunk: its load is not what is timed
     sync.stop();
     const { noteAccess } = await import('./note-access.svelte.ts');
     noteAccess.forget();

@@ -545,8 +545,8 @@ export class ApiClient {
     return this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal: opts.signal });
   }
 
-  getNote(vaultID: string, noteID: string): Promise<NoteSummary> {
-    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}`);
+  getNote(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteSummary> {
+    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}`, { signal });
   }
 
   getNoteContent(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteContent> {
@@ -787,7 +787,7 @@ export async function updateFederatedMemberRole(v: string, m: string, r: string)
 export async function removeFederatedMember(v: string, m: string) { return vc(v).removeFederatedMember(v, m); }
 export async function listNotes(v: string, o: ListNotesOpts = {}) { return vc(v).listNotes(v, o); }
 export async function getChanges(v: string, after: number, limit?: number) { return vc(v).getChanges(v, after, limit); }
-export async function getNote(v: string, n: string) { return vc(v).getNote(v, n); }
+export async function getNote(v: string, n: string, s?: AbortSignal) { return vc(v).getNote(v, n, s); }
 export async function getNoteContent(v: string, n: string, s?: AbortSignal) { return vc(v).getNoteContent(v, n, s); }
 export async function createNote(v: string, i: CreateNoteInput) { return vc(v).createNote(v, i); }
 export async function updateNote(v: string, n: string, i: UpdateNoteInput) { return vc(v).updateNote(v, n, i); }

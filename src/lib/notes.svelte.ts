@@ -10,13 +10,16 @@ import { isNetworkError } from './api.ts';
 import t from './i18n/catalog/sync.ts';
 import { errorMessage } from './error-message.ts';
 import { kinds } from './kind-index.svelte.ts';
+import { mergeByID } from './note-merge.ts';
+import { noteAccess } from './note-access.svelte.ts';
+import type { Ask, FullListOpts, NoteAnswer } from './note-loss.ts';
 
 /** Offline hooks (lib/offline.svelte.ts). Injected so this store keeps
  *  no dependency on the books/accounts graph. */
 export interface NotesOfflineHooks {
   loadNotesCache(vaultID: string): Promise<{ at: number; list: NoteSummary[] } | null>;
   saveNotesCache(vaultID: string, list: NoteSummary[]): Promise<void>;
-  onFullList(vaultID: string, list: NoteSummary[]): Promise<void>;
+  onFullList(vaultID: string, list: NoteSummary[], o: FullListOpts): Promise<NoteSummary[] | void>;
   replicaText(vaultID: string, noteID: string): Promise<string | null>;
 }
 
@@ -39,6 +42,9 @@ export const PAGE_SIZE = 200;
 const PAGE_CONCURRENCY = 4;
 /** Hard stop (100k notes) against a server that ignores `offset`. */
 const MAX_PAGES = 500;
+/** Rows asked for one by one after a full list left them out (the rest of
+ *  the round's ASK_MAX is for offline replicas). */
+const MAX_MISSING = 100;
 
 class NotesStore {
   vaultID = $state<string | null>(null);
@@ -66,6 +72,10 @@ class NotesStore {
    *  not a delete made here). Return true to keep it open (it holds
    *  edits not yet sent); false lets it close. */
   onSelectedGone: ((vaultID: string, id: string, was: NoteSummary | null) => boolean) | null = null;
+  /** Ends when the rows the last full list left out are settled. */
+  settled: Promise<void> = Promise.resolve();
+  /** The round asking for them, and the ids that left meanwhile. */
+  private missing: { stop: AbortController; left: Set<string> } | null = null;
   /** A network list arrived for the current vault. */
   private fresh = false;
 
@@ -94,6 +104,8 @@ class NotesStore {
   async openVault(vaultID: string | null): Promise<void> {
     if (this.vaultID === vaultID) return;
     this.vaultEpoch++;
+    this.missing?.stop.abort();
+    this.missing = null;
     this.abortList();
     this.abortContent();
     this.vaultID = vaultID;
@@ -153,7 +165,11 @@ class NotesStore {
       const all = await this.fetchAll(vaultID, ctrl.signal, () => seq === this.listSeq && vaultID === this.vaultID);
       if (seq !== this.listSeq || vaultID !== this.vaultID) return;
       const prevList = this.list;
-      this.list = all;
+      // The open note stays until the server says it is gone.
+      const id = this.selectedID;
+      const open = id && !all.some((n) => n.id === id) ? id : null;
+      const row = open && prevList.find((n) => n.id === open);
+      this.list = row ? [...all, row] : all;
       // The CT3 `meta` (SPEC-CORES-TIPOS §3.1) feeds the kind index.
       kinds.learnList(vaultID, all);
       if (this.selectedID && all.some((n) => n.id === this.selectedID)) void this.refreshContent(this.selectedID);
@@ -162,16 +178,7 @@ class NotesStore {
       this.stale = false;
       this.staleAt = null;
       void this.offlineHooks?.saveNotesCache(vaultID, all).catch(() => {});
-      void this.offlineHooks?.onFullList(vaultID, all).catch(() => {});
-      // Keep selectedID stable if the note still exists; drop it otherwise
-      // (unless it still holds unsent edits).
-      if (this.selectedID && !this.list.some((n) => n.id === this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
-        this.selectedID = null;
-        this.content = null;
-        this.abortContent();
-        this.contentSeq++;
-        this.loadingContent = false;
-      }
+      this.settled = this.settleMissing(vaultID, all, prevList, open);
     } catch (e) {
       if (seq !== this.listSeq || vaultID !== this.vaultID || isAbort(e)) return;
       if (isNetworkError(e) && this.list.length > 0) {
@@ -192,16 +199,77 @@ class NotesStore {
   }
 
   /**
+   * Known notes missing from a full list: deleted, hidden, or skipped by
+   * the offset pages. Each is asked for (bounded, note-loss.ts): served, it
+   * joins the list; refused, it is gone. No answer: the open note and the
+   * replicas stay, except after a folder rule, where what the server does
+   * not show again closes (SPEC-ENTERPRISE §8.8).
+   */
+  private async settleMissing(vaultID: string, all: NoteSummary[], prev: readonly NoteSummary[], open: string | null): Promise<void> {
+    this.missing?.stop.abort();
+    const round = (this.missing = { stop: new AbortController(), left: new Set<string>() });
+    const rules = noteAccess.resyncing === vaultID;
+    let asker: Promise<Ask> | null = null;
+    const ask = async (id: string): Promise<NoteAnswer> => {
+      asker ??= import('./note-loss.ts').then((m) => m.askOnce((n, signal) => m.readNote(() => api.getNote(vaultID, n, signal)), round.stop.signal));
+      return asker.then((f) => f(id), () => ({ access: 'unknown' }));
+    };
+    const join = (found: Array<NoteSummary | undefined>): void => {
+      if (this.missing !== round) return;
+      const have = new Set(this.list.map((n) => n.id));
+      const back = found.filter((n): n is NoteSummary => !!n && typeof n.path === 'string' && !have.has(n.id) && !round.left.has(n.id));
+      if (!back.length) return;
+      this.list = mergeByID([...back, ...this.list]);
+      kinds.learnList(vaultID, back);
+      rememberNoteCount(vaultID, this.list.length);
+      void this.offlineHooks?.saveNotesCache(vaultID, this.list).catch(() => {});
+    };
+    const have = new Set(all.map((n) => n.id));
+    const rows = prev.filter((n) => !have.has(n.id) && n.id !== open).slice(0, MAX_MISSING);
+    const first = open ? ask(open).then((a) => this.settleOpen(vaultID, open, a, prev, rules, round)) : null;
+    void this.offlineHooks
+      ?.onFullList(vaultID, all, { ask, rules })
+      .then((live) => join(live ?? []))
+      .catch(() => {});
+    const found = await Promise.all(rows.map(async (n) => (await ask(n.id)).note));
+    await first;
+    join(found);
+  }
+
+  private settleOpen(vaultID: string, id: string, a: NoteAnswer, prev: readonly NoteSummary[], rules: boolean, round: { left: Set<string> }): void {
+    if (this.missing !== round) return;
+    if (a.note && typeof a.note.path === 'string') {
+      const note = a.note;
+      this.list = this.list.some((n) => n.id === id) ? this.list.map((n) => (n.id === id ? note : n)) : round.left.has(id) ? this.list : [note, ...this.list];
+      void this.offlineHooks?.saveNotesCache(vaultID, this.list).catch(() => {});
+      void this.refreshContent(id);
+      return;
+    }
+    if (a.access === 'unknown' && !rules) return;
+    this.list = this.list.filter((n) => n.id !== id);
+    // Closed, unless it still holds unsent edits.
+    if (this.selectedID === id && !this.selectedGone(vaultID, id, prev)) this.closeSelected();
+  }
+
+  private closeSelected(): void {
+    this.contentSeq++;
+    this.abortContent();
+    this.selectedID = null;
+    this.content = null;
+    this.loadingContent = false;
+  }
+
+  /**
    * Every note of the vault (no 200 cap): offset pages of PAGE_SIZE,
    * the first alone, then PAGE_CONCURRENCY at a time until a short
-   * page. Duplicates (a note that moved between pages while paging —
-   * the server orders by updated_at) are dropped, first copy wins.
+   * page. A note that moved between pages while paging (the server
+   * orders by updated_at) is one row: the newest copy wins.
    * On an initial load (empty list) the first page is published right
    * away so the browser is usable while the rest streams in.
    */
   private async fetchAll(vaultID: string, signal: AbortSignal, current: () => boolean): Promise<NoteSummary[]> {
     const first = await api.listNotes(vaultID, { limit: PAGE_SIZE, offset: 0, signal });
-    const out: NoteSummary[] = [...first.notes];
+    const out: NoteSummary[] = mergeByID(first.notes);
     if (first.notes.length < PAGE_SIZE) return out;
     if (current() && this.list.length === 0) {
       this.list = out.slice();
@@ -222,8 +290,7 @@ class NotesStore {
         if (r.notes.length < PAGE_SIZE) done = true;
       }
     }
-    const seen = new Set<string>();
-    return out.filter((n) => (seen.has(n.id) ? false : (seen.add(n.id), true)));
+    return mergeByID(out);
   }
 
   /** Select a note and load its body. `seed` (a body already cached,
@@ -365,13 +432,8 @@ class NotesStore {
     await api.deleteNote(vaultID, id);
     if (epoch !== this.vaultEpoch) return;
     this.list = this.list.filter((n) => n.id !== id);
-    if (this.selectedID === id) {
-      this.contentSeq++;
-      this.abortContent();
-      this.selectedID = null;
-      this.content = null;
-      this.loadingContent = false;
-    }
+    this.missing?.left.add(id);
+    if (this.selectedID === id) this.closeSelected();
   }
 
   /** Reflect a body we already know (e.g. the final collaborative text
@@ -398,22 +460,19 @@ class NotesStore {
   ): boolean {
     if (vaultID !== this.vaultID) return false;
     const gone = new Set(deleted.map((d) => d.id));
+    for (const id of gone) this.missing?.left.add(id);
     const prevList = this.list;
     const upd = new Map(changed.map((n) => [n.id, n]));
     const sel = this.selectedID ? upd.get(this.selectedID) : undefined;
     let list = this.list.filter((n) => !gone.has(n.id)).map((n) => upd.get(n.id) ?? n);
     const known = new Set(list.map((n) => n.id));
-    const fresh = changed.filter((n) => !known.has(n.id) && !gone.has(n.id));
+    const fresh = mergeByID(changed).filter((n) => !known.has(n.id) && !gone.has(n.id));
     if (fresh.length) list = [...fresh, ...list];
     this.list = list;
     kinds.learnList(vaultID, changed);
     void this.offlineHooks?.saveNotesCache(vaultID, list).catch(() => {});
     if (this.selectedID && gone.has(this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
-      this.contentSeq++;
-      this.abortContent();
-      this.selectedID = null;
-      this.content = null;
-      this.loadingContent = false;
+      this.closeSelected();
     } else if (sel && !gone.has(sel.id)) {
       void this.refreshContent(sel.id);
     }

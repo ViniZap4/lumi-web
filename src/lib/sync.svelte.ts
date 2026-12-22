@@ -62,6 +62,8 @@ interface NotesLike {
   vaultID: string | null;
   /** The open book's notes (a folder resync compares before / after). */
   list?: readonly { id: string }[];
+  /** Ends when the notes the last full list left out were asked for. */
+  settled?: Promise<void>;
   refresh(): Promise<void>;
   applyChanges(vaultID: string, changed: any[], deleted: Array<{ id: string }>): boolean;
 }
@@ -442,6 +444,7 @@ export class SyncCoordinator {
             noteAccess.resyncing = ev.vault_id;
             try {
               await this.fullReload(b, this.cu(b.id).head);
+              await this.notes.settled;
             } finally {
               noteAccess.resyncing = null;
             }
@@ -573,10 +576,11 @@ export class SyncCoordinator {
   private async dropHiddenReplicas(key: string, vaultID: string): Promise<void> {
     try {
       const client = this.accounts.client(key);
-      const { listAll } = await import('./note-loss.ts');
+      const { listAll, askOnce, readNote } = await import('./note-loss.ts');
       const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
-      await this.offline.onFullList(vaultID, all);
-      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, all.map((n) => n.id));
+      const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
+      const live = await this.offline.onFullList(vaultID, all, { ask, rules: true });
+      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, [...all, ...live].map((n) => n.id));
     } catch {
       // Offline or refused: the next full list (book open) does it.
     }

@@ -10,6 +10,7 @@
 // Pure and tiny (part of the eager offline coordinator): no Yjs, no DOM.
 
 import { ApiError, type ChangesResponse, type NoteSummary } from './types.ts';
+import { mergeByID } from './note-merge.ts';
 import { scopeKey, type OfflineStore, type ReplicaKey } from './offline-store.ts';
 
 export type LossReason = 'deleted' | 'hidden' | 'rekeyed';
@@ -66,14 +67,86 @@ export type ReadAccess = 'yes' | 'no' | 'gone' | 'unknown';
  * - `unknown`: everything else, bodies that are not lumi's included.
  */
 export async function readAccess(getNote: () => Promise<unknown>): Promise<ReadAccess> {
+  return (await readNote(getNote)).access;
+}
+
+export interface NoteAnswer {
+  access: ReadAccess;
+  /** The note, when the server served it. */
+  note?: NoteSummary;
+  /** The failure is not about this note: asking for others is no use. */
+  stop?: boolean;
+}
+
+/** `readAccess` with the note it read. */
+export async function readNote(getNote: () => Promise<unknown>): Promise<NoteAnswer> {
   try {
-    const n = (await getNote()) as { id?: unknown } | null | undefined;
-    return typeof n?.id === 'string' ? 'yes' : 'unknown';
+    const n = (await getNote()) as NoteSummary | null | undefined;
+    return typeof n?.id === 'string' ? { access: 'yes', note: n } : { access: 'unknown' };
   } catch (e) {
-    if (!(e instanceof ApiError)) return 'unknown';
-    if (e.status === 403 && e.code === 'capability_missing' && e.capability === 'note.read') return 'no';
-    return e.status === 404 && e.code === 'not_found' ? 'gone' : 'unknown';
+    if (!(e instanceof ApiError)) return { access: 'unknown', stop: true };
+    if (e.status === 403 && e.code === 'capability_missing' && e.capability === 'note.read') return { access: 'no' };
+    if (e.status === 404 && e.code === 'not_found') return { access: 'gone' };
+    return { access: 'unknown', stop: [0, 401, 429, 502, 503, 504].includes(e.status) };
   }
+}
+
+// ---- notes missing from a full list ---------------------------------------------
+//
+// The list is read in offset pages, so a delete between two pages can leave
+// out a live note: missing from it proves nothing until the server refuses
+// the note itself.
+
+export type Ask = (noteID: string) => Promise<NoteAnswer>;
+
+/** One round asks for at most this many notes, ASK_WIDTH at a time, and
+ *  ends ASK_MS after its first request. What is left is `unknown`. */
+export const ASK_MAX = 200;
+export const ASK_MS = 5_000;
+const ASK_WIDTH = 6;
+
+/** Asks the server for single notes: one request per id, bounded as above,
+ *  stopped by the first failure that is not about the note, or by `stop`. */
+export function askOnce(read: (noteID: string, signal: AbortSignal) => Promise<NoteAnswer>, stop?: AbortSignal): Ask {
+  const asked = new Map<string, Promise<NoteAnswer>>();
+  const waiting: Array<() => void> = [];
+  let active = 0;
+  let deadline = 0;
+  let over = false;
+
+  async function one(noteID: string): Promise<NoteAnswer> {
+    if (active >= ASK_WIDTH) await new Promise<void>((go) => waiting.push(go));
+    else active++;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cut = () => ctrl.abort();
+    try {
+      deadline ||= Date.now() + ASK_MS;
+      const left = deadline - Date.now();
+      if (over || left <= 0 || stop?.aborted) return { access: 'unknown' };
+      const ended = new Promise<NoteAnswer>((done) => ctrl.signal.addEventListener('abort', () => done({ access: 'unknown', stop: true })));
+      timer = setTimeout(cut, left);
+      stop?.addEventListener('abort', cut);
+      const a = await Promise.race([read(noteID, ctrl.signal).catch((): NoteAnswer => ({ access: 'unknown' })), ended]);
+      if (a.stop) over = true;
+      return a;
+    } finally {
+      clearTimeout(timer);
+      stop?.removeEventListener('abort', cut);
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  }
+
+  return (noteID) => {
+    let a = asked.get(noteID);
+    if (!a) {
+      if (over || asked.size >= ASK_MAX) return Promise.resolve({ access: 'unknown' });
+      asked.set(noteID, (a = one(noteID)));
+    }
+    return a;
+  };
 }
 
 export type ChangesFetcher = (vaultID: string, after: number) => Promise<Pick<ChangesResponse, 'deleted' | 'notes' | 'files' | 'more' | 'head'>>;
@@ -262,18 +335,47 @@ export async function onNotesDeleted(h: LossHost, vaultID: string, entries: Arra
   }
 }
 
-/** A FULL list is authoritative: replicas of notes missing from it were
- *  deleted, hidden or re-keyed. Dirty ones ask /changes (one lookup for
- *  all); clean ones hold nothing unsent and just go. */
-export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary[]): Promise<void> {
+export interface FullListOpts {
+  /** Asks the server for one note (shared with the caller's own round). */
+  ask?: Ask;
+  /** The list was read because the folder rules changed. */
+  rules?: boolean;
+}
+
+/** A FULL list arrived. Replicas of notes missing from it were deleted,
+ *  hidden or re-keyed, or the pages skipped the note: each is asked for,
+ *  those with unsent edits first. Refused: the dirty ones ask /changes (one
+ *  lookup for all), clean ones just go. Served, or no answer: they stay,
+ *  except that after a folder rule (§8.8) a clean one leaves without an
+ *  answer too: at most ASK_MS later, and it holds nothing unsent.
+ *  Returns the notes the server served. */
+export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary[], o: FullListOpts = {}): Promise<NoteSummary[]> {
   const scope = h.scopeForVault(vaultID);
-  if (!scope) return;
+  if (!scope) return [];
   const present = new Set(list.map((n) => n.id));
   const absent = (await h.store.listReplicas(scope, vaultID)).filter((r) => !present.has(r.noteID));
-  if (!absent.length) return;
-  const dirty = absent.filter((r) => r.dirty && r.text !== '').map((r) => r.noteID);
-  const verdicts = dirty.length ? await lossVerdicts(h, vaultID, dirty) : new Map<string, LossVerdict>();
-  for (const r of absent) await applyLoss(h, r.vaultID, r.noteID, verdicts.get(r.noteID) ?? COPY);
+  if (!absent.length) return [];
+  const unsent = (r: (typeof absent)[number]) => r.dirty && r.text !== '';
+  const ask = o.ask ?? askOnce(async (id) => ({ access: await h.canRead(vaultID, id) }));
+  const live: NoteSummary[] = [];
+  const refused: string[] = [];
+  // The book may be bound to another account by the time an answer comes.
+  const same = () => h.scopeForVault(vaultID) === scope;
+  const settle = async (r: (typeof absent)[number]) => {
+    const a = await ask(r.noteID);
+    if (a.note) live.push(a.note);
+    const no = a.access === 'no' || a.access === 'gone';
+    if (unsent(r)) {
+      if (no) refused.push(r.noteID);
+    } else if (same() && (no || (o.rules && a.access === 'unknown'))) await applyLoss(h, vaultID, r.noteID, COPY);
+  };
+  await Promise.all([...absent.filter(unsent), ...absent.filter((r) => !unsent(r))].map(settle));
+  if (refused.length) {
+    const own = { scope, changes: h.changes, canRead: async (_v: string, id: string) => (await ask(id)).access };
+    const verdicts = await lossVerdicts(h, vaultID, refused, own);
+    for (const id of refused) if (same()) await applyLoss(h, vaultID, id, verdicts.get(id) ?? KEEP);
+  }
+  return live;
 }
 
 /** Folder rules changed (`vault.updated{fields:["folders"]}`): forget the
@@ -302,5 +404,5 @@ export async function listAll(list: (offset: number) => Promise<{ notes: NoteSum
     all.push(...r.notes);
     if (r.notes.length < page) break;
   }
-  return all;
+  return mergeByID(all);
 }

@@ -13,6 +13,7 @@ export const messages = {
     nothingRedo: 'Nada para refazer.',
     undone: 'Desfeito: {what}.',
     rest: 'O que faltava foi desfeito, menos o que já tinha mudado.',
+    newer: 'Algo foi alterado depois desta mudança. A tecla u desfaz primeiro o mais recente.',
     redone: 'Refeito: {what}.',
   },
   store: {

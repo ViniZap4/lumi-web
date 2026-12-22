@@ -90,6 +90,12 @@ export class ProjectsStore2 {
 
   private journal: Journal[] = [];
   private redone: Journal[] = [];
+  /** The entry being undone: no page joins it meanwhile. */
+  private undoing: Journal | null = null;
+  /** Undo and redo run one at a time. */
+  private steps: Promise<unknown> = Promise.resolve();
+  /** Writes with no answer yet (`mutate`). */
+  private writing = new Set<Promise<unknown>>();
   private ctl: AbortController | null = null;
   private flushing: Promise<void> | null = null;
   private closed = false;
@@ -259,6 +265,16 @@ export class ProjectsStore2 {
 
   /** One request, one changeset: optimistic paint first, the old rows back on failure. */
   async mutate(o: MutateOpts): Promise<boolean> {
+    const p = this.writeOne(o);
+    this.writing.add(p);
+    try {
+      return await p;
+    } finally {
+      this.writing.delete(p);
+    }
+  }
+
+  private async writeOne(o: MutateOpts): Promise<boolean> {
     const before = this.rows;
     if (o.optimistic) this.setRows(sortRows(o.optimistic(before)));
     try {
@@ -269,13 +285,14 @@ export class ProjectsStore2 {
         this.setRows(sortRows(rows));
       }
       const top = this.journal[this.journal.length - 1];
-      if (r.changeset && o.group && top?.group === o.group) {
+      if (r.changeset && o.group && top?.group === o.group && top !== this.undoing) {
         (top.earlier ??= []).push(top.changeset);
         top.changeset = r.changeset;
       } else if (r.changeset) {
-        this.journal.push({ changeset: r.changeset, calls: o.calls, label: o.label, ...(o.group ? { group: o.group } : {}) });
+        const j: Journal = { changeset: r.changeset, calls: o.calls, label: o.label, ...(o.group ? { group: o.group } : {}) };
+        this.journal.push(j);
         this.redone = [];
-        this.undoToast(o.label);
+        this.offer(j, o.label);
       } else toasts.push(o.label);
       void this.reload();
       return true;
@@ -286,55 +303,88 @@ export class ProjectsStore2 {
     }
   }
 
-  private undoToast(label: string): void {
-    toasts.push(label, 'info', 8000, { label: t.undo.action, run: () => void this.undo() });
+  /** A toast with "Desfazer" for `j`, and only while it is the newest. */
+  private offer(j: Journal, text: string, tone: 'info' | 'warn' = 'info', ms = UNDO_TOAST_MS): void {
+    const run = (): Promise<void> =>
+      this.step(async () => {
+        if (!this.journal.includes(j)) return void toasts.push(t.undo.nothing, 'info');
+        const why = this.overtaken(j);
+        if (why) return void toasts.push(why, 'warn');
+        await this.undoTop();
+      });
+    toasts.push(text, tone, ms, { label: t.undo.action, run: () => void run() });
+  }
+
+  /** Why `j` cannot be undone now: the server puts the old values back
+   *  without looking, over what was written since. */
+  private overtaken(j: Journal): string | null {
+    return this.writing.size || this.journal[this.journal.length - 1] !== j ? t.undo.newer : null;
+  }
+
+  /** Runs `f` after the undo or redo before it and the writes on their way. */
+  private step(f: () => Promise<void>): Promise<void> {
+    const p = this.steps.then(async () => {
+      await Promise.allSettled([...this.writing]);
+      await f();
+    });
+    this.steps = p.catch(() => {});
+    return p;
   }
 
   /** `u`: reverts the last changeset of this view. */
-  async undo(): Promise<void> {
-    const j = this.journal.pop();
+  undo(): Promise<void> {
+    return this.step(() => this.undoTop());
+  }
+
+  /** The entry keeps its place, with what is still applied, until all of it
+   *  went back. */
+  private async undoTop(): Promise<void> {
+    const j = this.journal[this.journal.length - 1];
     if (!j) return void toasts.push(t.undo.nothing, 'info');
-    // Newest first; what is still applied stays in the entry.
-    const all = [...(j.earlier ?? []), j.changeset];
-    const keep = (): void => {
-      if (!all.length) return;
-      j.changeset = all[all.length - 1];
-      j.earlier = all.slice(0, -1);
-      this.journal.push(j);
-    };
-    /** The toast's own button: this entry, whatever was written since. */
-    const again = () => {
-      if (!this.journal.includes(j)) return;
-      this.journal = [...this.journal.filter((x) => x !== j), j];
-      void this.undo();
-    };
-    while (all.length) {
-      const r = await revertOutcome(this.vaultID, all[all.length - 1]);
-      if (r.how === 'none') {
-        keep();
-        if (r.again) toasts.push(r.text, 'warn', r.again, { label: t.undo.action, run: again });
-        else toasts.push(r.text, 'warn');
-        return void this.reload();
-      }
-      all.pop();
-      if (r.how === 'part') {
-        // Not whole any more: it does not run again (`Ctrl-r`).
-        j.partly = true;
-        keep();
-        toasts.push(r.text, 'warn', UNDO_TOAST_MS);
-        return void this.reload();
-      }
-    }
-    if (j.partly) toasts.push(t.undo.rest);
-    else {
-      this.redone.push(j);
-      toasts.push(fmt(t.undo.undone, { what: j.label }));
+    this.undoing = j;
+    try {
+      await this.revertEntry(j);
+    } finally {
+      this.undoing = null;
     }
     void this.reload();
   }
 
+  private async revertEntry(j: Journal): Promise<void> {
+    const why = () => this.overtaken(j);
+    for (;;) {
+      const stop = why();
+      if (stop) return void toasts.push(stop, 'warn');
+      const r = await revertOutcome(this.vaultID, j.changeset, why);
+      if (r.how === 'none') {
+        if (r.again) this.offer(j, r.text, 'warn', r.again);
+        else toasts.push(r.text, 'warn');
+        return;
+      }
+      // Newest first.
+      const older = j.earlier?.pop();
+      if (older) j.changeset = older;
+      const newest = !why();
+      if (!older) this.journal = this.journal.filter((x) => x !== j);
+      if (r.how === 'part') {
+        // Not whole any more: it does not run again (`Ctrl-r`).
+        j.partly = true;
+        return void toasts.push(r.text, 'warn', UNDO_TOAST_MS);
+      }
+      if (older) continue;
+      if (j.partly) return void toasts.push(t.undo.rest);
+      // Run again over a newer write, it would replace that one.
+      if (newest) this.redone.push(j);
+      return void toasts.push(fmt(t.undo.undone, { what: j.label }));
+    }
+  }
+
   /** `Ctrl-r`: re-applies the last undone write (a fresh request). */
-  async redo(): Promise<void> {
+  redo(): Promise<void> {
+    return this.step(() => this.redoTop());
+  }
+
+  private async redoTop(): Promise<void> {
     const j = this.redone.pop();
     if (!j) return void toasts.push(t.undo.nothingRedo, 'info');
     const as = this.scope;

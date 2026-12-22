@@ -9,6 +9,7 @@ import { tick, untrack } from 'svelte';
 import { MillerNav } from '../../lib/miller.svelte.ts';
 import { ShellKeymap, type ShellAction } from '../../lib/shell-keymap.ts';
 import { notes } from '../../lib/notes.svelte.ts';
+import { toasts } from '../../lib/toasts.svelte.ts';
 import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
 import { explorerLegend, type LegendItem } from '../../lib/legend.ts';
 import { parentDir, type Entry } from '../../lib/notetree.ts';
@@ -399,7 +400,9 @@ export class FxController {
       if (msg) this.flash(msg);
       this.nav.removeFolder(target.path);
     } catch (e) {
-      this.flash((e as Error).message);
+      const why = (e as Error).message;
+      if (this.closed) toasts.push(why, 'warn', 20_000);
+      else this.flash(why);
     }
   };
 

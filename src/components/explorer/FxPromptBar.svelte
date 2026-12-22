@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { planCreate, planRename, planFolderRename } from '../../lib/fileops.ts';
   import type { FxPrompt, FxPlan } from './fx-types.ts';
+  import { toasts } from '../../lib/toasts.svelte.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/explorer.ts';
 
@@ -76,6 +77,8 @@
       ondone();
     } catch (e) {
       err = (e as Error).message;
+      // The explorer closed meanwhile: nothing here to show it on.
+      if (!input) toasts.push(err, 'warn', 20_000);
     } finally {
       busy = false;
     }

@@ -13,6 +13,7 @@ export default {
     nothingRedo: 'Nothing to redo.',
     undone: 'Undone: {what}.',
     rest: 'The rest was undone, except what had already changed.',
+    newer: 'Something was changed after this. The u key undoes the newest first.',
     redone: 'Redone: {what}.',
   },
   store: {

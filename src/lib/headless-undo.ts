@@ -70,18 +70,25 @@ export async function paced<T>(run: () => Promise<T>, most = SHORT_PAUSE_S, wait
 }
 
 /** How a revert went. `all`: every note went back (`already`: before this).
- *  `part`: some did, or it is not known how much; the server takes one revert of a changeset, so there is
- *  no second try. `none`: nothing did; with `again`, it can be asked again
+ *  `part`: some did, or it is not known how much; the server takes one
+ *  revert of a changeset, so there is no second try. `none`: nothing did; with `again`, it can be asked again
  *  (`again`: how long the offer should stay, ms). */
 export type RevertOutcome = { how: 'all'; text?: string } | { how: 'part'; text: string } | { how: 'none'; text: string; again?: number };
 
 /** Changesets whose revert got no answer: it may have run, all or in part. */
 const unanswered = new Set<string>();
 
-/** Reverts one changeset, without a word on screen. */
-export async function revertOutcome(vaultID: string, changesetID: string): Promise<RevertOutcome> {
+/** Reverts one changeset, without a word on screen. `overtaken`: asked after a
+ *  pause, why it must not be sent any more (null: it may). The server puts old
+ *  property values back over whatever is there now. */
+export async function revertOutcome(vaultID: string, changesetID: string, overtaken: () => string | null = () => null): Promise<RevertOutcome> {
+  const stop = new ApiError(0, { error: 'overtaken' });
+  let waited = false;
   try {
-    const r = await paced(() => revertChangeset(vaultID, changesetID));
+    const r = await paced(async () => {
+      if (waited && overtaken()) throw stop;
+      return revertChangeset(vaultID, changesetID);
+    }, undefined, () => (waited = true));
     const failed = r.results.find((x) => !x.ok);
     if (!failed) return { how: 'all' };
     const why = serverMessage(failed.error);
@@ -92,6 +99,10 @@ export async function revertOutcome(vaultID: string, changesetID: string): Promi
     const left = new Set(r.results.map((x, i) => (x.ok ? null : name(x, i))).filter((x) => x !== null));
     return { how: 'part', text: fmt(t.undo.partly, { done: total.size - left.size, total: total.size, why: why ?? '' }).trim() };
   } catch (e) {
+    if (e === stop) {
+      if (stop.replay) unanswered.add(changesetID);
+      return { how: 'none', text: overtaken() ?? t.undo.failed };
+    }
     const api = e instanceof ApiError ? e : null;
     if (api?.code === 'conflict' && api.body.details?.reason === 'already reverted') {
       return api.replay || unanswered.has(changesetID) ? { how: 'part', text: t.undo.unknown } : { how: 'all', text: t.undo.already };

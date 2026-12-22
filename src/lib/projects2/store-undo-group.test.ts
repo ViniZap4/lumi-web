@@ -101,12 +101,105 @@ describe('journal groups', () => {
     api.revert.mockRejectedValueOnce(Object.assign(new ApiError(429, { error: 'rate_limited' } as never), { retryAfter: 50 }));
     await s.undo();
     expect(toasts.list.at(-1)!.text).toBe('Muitas operações seguidas. Tente de novo em 50 segundos.');
-    const again = toasts.list.at(-1)!.action!;
-    // Something else was written meanwhile: the button is still about this one.
-    await close(s, 'g2');
-    again.run();
+    toasts.list.at(-1)!.action!.run();
     await vi.waitFor(() => expect(undoneToasts()).toHaveLength(1));
     expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs1', 'cs1']);
+  });
+
+  // The server puts the old value of a property back without looking at the
+  // one there now: a revert behind a newer write would lose that write.
+  const set = (s: ProjectsStore2, status: string) => s.mutate({ calls: [{ op: 'issue.set', args: { issue: 'I.md', set: { status } } }], label: status });
+  const NEWER = 'Algo foi alterado depois desta mudança. A tecla u desfaz primeiro o mais recente.';
+  const limited = (retryAfter: number) => Object.assign(new ApiError(429, { error: 'rate_limited' } as never), { retryAfter });
+  const reverted = () => api.revert.mock.calls.map((c) => c[1]);
+  it('two status changes on one issue: the older "Desfazer" undoes nothing, and u goes newest first', async () => {
+    toasts.clear();
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await set(s, 'B');
+    api.revert.mockRejectedValueOnce(limited(50));
+    await s.undo();
+    const old = toasts.list.at(-1)!.action!;
+    await set(s, 'C');
+    api.revert.mockClear();
+    old.run();
+    await vi.waitFor(() => expect(toasts.list.at(-1)!.text).toBe(NEWER));
+    expect(api.revert).not.toHaveBeenCalled();
+    await s.undo();
+    await s.undo();
+    expect(reverted()).toEqual(['cs2', 'cs1']);
+  });
+  it('the toast of the write itself follows the same rule', async () => {
+    toasts.clear();
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await set(s, 'B');
+    const old = toasts.list.at(-1)!.action!;
+    await set(s, 'C');
+    old.run();
+    await vi.waitFor(() => expect(toasts.list.at(-1)!.text).toBe(NEWER));
+    expect(api.revert).not.toHaveBeenCalled();
+  });
+  it('a write during the pause, answered or not: the revert is not sent after it', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const answered of [true, false]) {
+        toasts.clear();
+        n = 0;
+        const s = new ProjectsStore2('v', 'P.md', 'me');
+        await set(s, 'B');
+        api.revert.mockClear();
+        api.revert.mockRejectedValueOnce(limited(4));
+        const u = s.undo();
+        await vi.advanceTimersByTimeAsync(1000);
+        let answer = (): void => {};
+        if (!answered) api.write.mockImplementationOnce(() => new Promise((r) => (answer = () => r({ changeset: `cs${++n}`, results: [{ ok: true, result: {} }] }))));
+        const w = set(s, 'C');
+        await vi.advanceTimersByTimeAsync(3000);
+        await u;
+        expect(reverted()).toEqual(['cs1']);
+        expect(toasts.list.map((x) => x.text)).toContain(NEWER);
+        expect(undoneToasts()).toEqual([]);
+        answer();
+        await w;
+        await s.undo();
+        await s.undo();
+        expect(reverted()).toEqual(['cs1', 'cs2', 'cs1']);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('a write between two pages of an undo: the older page waits', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g1', 'k1');
+    api.revert.mockImplementationOnce(async () => (await close(s, 'g1', 'k2'), { results: [{ ok: true }] }));
+    await s.undo();
+    expect(reverted()).toEqual(['cs2']);
+    await s.undo();
+    await s.undo();
+    expect(reverted()).toEqual(['cs2', 'cs3', 'cs1']);
+  });
+  it('u u: one after the other, the second does not pass the first', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await set(s, 'B');
+    await set(s, 'C');
+    let back = (): void => {};
+    api.revert.mockImplementationOnce(() => new Promise((r) => (back = () => r({ results: [{ ok: true }] }))));
+    const both = [s.undo(), s.undo()];
+    await vi.waitFor(() => expect(reverted()).toEqual(['cs2']));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reverted()).toEqual(['cs2']);
+    back();
+    await Promise.all(both);
+    expect(reverted()).toEqual(['cs2', 'cs1']);
+  });
+  it('u right after a write that was not answered yet undoes that write', async () => {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await set(s, 'B');
+    const w = set(s, 'C');
+    await s.undo();
+    await w;
+    expect(reverted()).toEqual(['cs2']);
   });
 
   /** Two pages undone, ready to run again over three. */

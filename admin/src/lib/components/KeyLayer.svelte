@@ -500,6 +500,26 @@
 	const leavesField = (target: EventTarget | null) =>
 		target instanceof HTMLElement && !!target.closest('#conteudo') && !target.closest('dialog') && target.matches('input, select, textarea');
 	function onkeydown(e: KeyboardEvent) {
+		// Nothing behind an open dialog answers a key, also when the focus fell out of it (its button is off while it waits).
+		// What is typed then goes to the password it asks for, and to no other field: there it would be read on the screen.
+		const modal = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+		if (modal && !(e.target as Element | null)?.closest?.('dialog[open]')) {
+			hintState = null;
+			km.reset();
+			pending = null;
+			if (e.defaultPrevented) return;
+			const shortcut = (e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph');
+			if (e.key === 'Enter') e.preventDefault();
+			// `Dead` is an accent typed before its letter.
+			else if (!shortcut && (e.key.length === 1 || e.key === 'Dead')) {
+				const pw = modal.querySelector<HTMLInputElement>('input[name="stepup_password"]');
+				const code = modal.querySelector<HTMLInputElement>('input[name="stepup_code"]');
+				const field = code && pw?.value ? code : pw;
+				if (field) field.focus();
+				else e.preventDefault();
+			}
+			return;
+		}
 		if (hintState) return hintKey(e);
 		if (e.defaultPrevented) return;
 		// Esc leaves a page field for the page, so the keys work again without a mouse; dialogs keep their own Esc.

@@ -4,6 +4,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { pt } from '#lib/i18n/index.ts';
 import { HELP, bindings } from '#lib/keys/keymap.ts';
 import { GOTO } from '#lib/nav.ts';
+import { ui } from '#lib/ui.svelte.ts';
 
 const nav = vi.hoisted(() => ({ goto: vi.fn(), navigating: { to: null as null | { url: URL } }, page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, afterNavigate: () => {} }));
@@ -25,6 +26,8 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	document.body.innerHTML = '';
+	// The `?` sheet of one test is not left open over the next.
+	ui.help = ui.palette = false;
 	nav.goto.mockReset();
 	vi.restoreAllMocks();
 });
@@ -419,4 +422,73 @@ it('f labels a closed "Avançado" and opens it', async () => {
 	// The only target on the page besides the hidden field: its label is the first letter.
 	press('a');
 	expect(document.querySelector('details')!.open).toBe(true);
+});
+
+describe('an open dialog', () => {
+	const PW = '<input id="pw" name="stepup_password" type="password">';
+	const page = `${ROWS}<button id="new" data-key="a" data-opens-confirm>Nova</button>`;
+	const at = () => document.activeElement!.id;
+	const lose = () => (document.activeElement as HTMLElement | null)?.blur();
+	const quiet = () => {
+		expect(clicked).not.toHaveBeenCalled();
+		expect(nav.goto).not.toHaveBeenCalled();
+	};
+	it('keeps every key: what is typed with the focus out of it goes to the password, an accent first too', () => {
+		open('/usuarios/x', `${page}<dialog open>${PW}</dialog>`);
+		for (const key of ['j', 'd', 'y', 'a', 'n', 'Dead', ' ']) {
+			lose();
+			press(key);
+			expect(at()).toBe('pw');
+		}
+		quiet();
+	});
+	it('never sends it to another field, not even one that comes first', () => {
+		open('/usuarios/x', `${page}<dialog open><input id="name" name="confirm" type="text"><input id="r" type="radio">${PW}</dialog>`);
+		lose();
+		press('s');
+		expect(at()).toBe('pw');
+		expect(document.querySelector<HTMLInputElement>('#name')!.value).toBe('');
+	});
+	it('that only has buttons, or fields that are not for a password, drops what is typed', () => {
+		for (const inside of ['<button id="no">Cancelar</button>', '<input id="name" type="text"><button id="no">Cancelar</button>']) {
+			open('/usuarios/x', `${page}<dialog open>${inside}</dialog>`);
+			lose();
+			for (const key of ['n', 'd', 'y', ' ', 'Enter', 'Dead']) {
+				const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+				document.body.dispatchEvent(e);
+				flushSync();
+				expect([key, e.defaultPrevented, document.activeElement]).toEqual([key, true, document.body]);
+			}
+			expect(document.querySelector('dialog')!.open).toBe(true);
+			quiet();
+			void unmount(app!);
+			app = null;
+		}
+	});
+	it('goes to the code once the password is there', () => {
+		open('/usuarios/x', `${page}<dialog open>${PW}<input id="code" name="stepup_code" type="text"></dialog>`);
+		lose();
+		press('1');
+		expect(at()).toBe('pw');
+		document.querySelector<HTMLInputElement>('#pw')!.value = 'segredo';
+		lose();
+		press('1');
+		expect(at()).toBe('code');
+	});
+	it('of two, the one with the focus keeps its keys', () => {
+		open('/usuarios/x', `${page}<dialog open><input id="top" type="text"></dialog><dialog open>${PW}</dialog>`);
+		document.getElementById('top')!.focus();
+		press('d');
+		expect(at()).toBe('top');
+		quiet();
+	});
+	it('leaves copying, Tab and Esc to the browser', () => {
+		open('/usuarios/x', `${page}<dialog open>${PW}</dialog>`);
+		for (const init of [{ key: 'c', metaKey: true }, { key: 'c', ctrlKey: true }, { key: 'Tab' }, { key: 'Escape' }]) {
+			lose();
+			const e = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+			document.body.dispatchEvent(e);
+			expect([e.defaultPrevented, document.activeElement]).toEqual([false, document.body]);
+		}
+	});
 });

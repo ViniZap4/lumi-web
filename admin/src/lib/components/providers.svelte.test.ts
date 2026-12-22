@@ -17,6 +17,10 @@ vi.mock('$app/forms', () => ({
 const { default: ProviderFields } = await import('./ProviderFields.svelte');
 const { default: ProviderSetup } = await import('./ProviderSetup.svelte');
 const { default: StepUpForm } = await import('./StepUpForm.svelte');
+const { default: ConfirmDialog } = await import('./ConfirmDialog.svelte');
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+	this.setAttribute('open', '');
+};
 
 const raw = (over: Record<string, unknown> = {}) => ({
 	id: '55555555-6666-4777-8888-999999999999', slug: 'microsoft', display_name: 'Microsoft', kind: 'oidc',
@@ -192,6 +196,32 @@ describe('StepUpForm', () => {
 		expect(input('tenant').value).toBe('digitado');
 		expect(document.activeElement).toBe(button);
 	});
+	it('keeps what is typed off the page\'s keys: letters run nothing while it waits, and the password has the focus from then on', async () => {
+		show(StepUpForm, { action: '?/save', submitLabel: 'Salvar', label: 'x', children });
+		const button = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+		const type = (key: string) => {
+			const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+			document.activeElement!.dispatchEvent(e);
+			return e.defaultPrevented;
+		};
+		button.focus();
+		expect(type('d')).toBe(false);
+		const first = submits[0]({ cancel: () => {} })!;
+		flushSync();
+		expect(['d', 'y', ' ', 'Dead', 'Tab'].map(type)).toEqual([true, true, true, true, false]);
+		await first(failure({ ok: false, message: 'senha?', stepUp: true }));
+		await tick();
+		input('stepup_password').value = 'minha-senha';
+		input('stepup_password').dispatchEvent(new Event('input', { bubbles: true }));
+		button.focus();
+		const second = submits[0]({ cancel: () => {} })!;
+		expect(document.activeElement).toBe(input('stepup_password'));
+		button.focus();
+		await second(failure({ ok: false, message: 'o servidor falhou' }));
+		await tick();
+		expect(document.activeElement).toBe(input('stepup_password'));
+		expect(input('stepup_password').value).toBe('minha-senha');
+	});
 	it('opens the advanced part and goes to the refused field', async () => {
 		show(StepUpForm, { action: '?/save', submitLabel: 'Salvar', label: 'x', children });
 		await submits[0]({ cancel: () => {} })!(failure({ ok: false, message: 'já existe', field: 'slug' }));
@@ -201,4 +231,16 @@ describe('StepUpForm', () => {
 		expect(document.activeElement).toBe(input('slug'));
 		expect(document.querySelector('[role="alert"]')!.textContent).toBe('já existe');
 	});
+});
+
+it('a dialog that waits for an answer does not take a letter for one', () => {
+	show(ConfirmDialog, { open: true, title: 'x', action: '?/x', confirmLabel: 'Ok', danger: true });
+	const dialog = document.querySelector('dialog')!;
+	submits[0]({ cancel: () => {} });
+	flushSync();
+	const cancel = dialog.querySelector<HTMLButtonElement>('button[type=button]')!;
+	for (const key of ['n', 'y']) cancel.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+	flushSync();
+	expect(dialog.hasAttribute('open')).toBe(true);
+	expect(submits).toHaveLength(1);
 });

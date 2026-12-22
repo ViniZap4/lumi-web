@@ -1,5 +1,5 @@
 // A saved form never drops the keyboard focus on the page body (Kit does, on every successful action).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withToast } from './enhance.ts';
 import { toasts } from './toast.svelte.ts';
 
@@ -38,4 +38,11 @@ it('refusals of one form replace each other, and one shown in place is not a toa
 	expect(toasts.list.map((t) => t.message)).toEqual(['dois']);
 	await refuse({ message: 'senha', stepUp: true });
 	expect(toasts.list).toEqual([]);
+});
+
+it('the answer stays on the page it was asked from, whatever the address of the action left out', async () => {
+	const update = vi.fn(async () => {});
+	const submit = withToast();
+	for (const result of [{ type: 'failure', status: 428, data: { stepUp: true } }, { type: 'success', status: 200, data: { ok: true } }]) await (await submit({} as never))!({ result, update } as never);
+	expect(update.mock.calls).toEqual([[{ reset: false, navigate: false }], [{ reset: true, navigate: false }]]);
 });

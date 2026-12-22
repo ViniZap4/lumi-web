@@ -44,7 +44,10 @@
 	let agreed: string | null = null;
 
 	const withToastSubmit = withToast({
-		pending: (on) => (pending = on),
+		pending: (on) => {
+			pending = on;
+			if (on && stepUp) secret()?.focus();
+		},
 		reset: false,
 		// The message is beside the button. A refusal about a field may be off screen there, so it is a toast as well,
 		// and so is one that comes after the form was closed.
@@ -54,6 +57,8 @@
 	});
 
 	const inputOf = (name: string) => form?.querySelector<HTMLElement>(`[name="${name}"]`);
+	/** Where what is typed belongs once the password was asked for: never the button, from which letters reach the page's keys. */
+	const secret = () => inputOf(needsCode && password ? 'stepup_code' : 'stepup_password');
 
 	const emptySecrets = () => form?.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((el) => (el.value = ''));
 
@@ -80,17 +85,19 @@
 			else password = '';
 			code = '';
 			await tick();
-			inputOf(needsCode && password ? 'stepup_code' : 'stepup_password')?.focus();
+			secret()?.focus();
 		} else if (invalidField) {
 			await tick();
 			const el = inputOf(invalidField);
 			el?.closest('details')?.setAttribute('open', '');
 			el?.focus();
-		} else submit?.focus();
+		} else (stepUp ? secret() : submit)?.focus();
 	}
 	/** Enter held down is one press: it never sends, nor sends again. */
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+		// While it waits, a letter on the button may be the start of the password: it runs nothing.
+		if (pending && e.target === submit && (e.key.length === 1 || e.key === 'Dead') && !e.ctrlKey && !e.metaKey) e.preventDefault();
 	}
 </script>
 

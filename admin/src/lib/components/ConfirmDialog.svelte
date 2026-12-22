@@ -71,7 +71,8 @@
 		if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
 		const target = e.target as HTMLElement | null;
 		if (target && target !== dialog && target.tagName !== 'BUTTON') return;
-		if (e.key === 'n') {
+		// While it waits, a letter is the start of a password, not an answer.
+		if (e.key === 'n' && !pending) {
 			e.preventDefault();
 			open = false;
 		} else if (e.key === 'y' && !requireText && ready && !pending) {

@@ -293,6 +293,7 @@ export default {
       book: '[ ] tab · j/k move · l enter · h list · / search · f hints · Esc back',
       entries: 'l open · j/k move · / search · f hints · Esc back',
       entry: 'j/k move · Enter open · h list · / search · f hints · Esc back',
+      place: 'Enter open · j/k move · h list · / search · f hints · Esc clear',
       stepper: 'h/l adjust · H/L ±10 · Enter ok · Esc cancel',
       confirm: 'y confirms · n cancels',
     },

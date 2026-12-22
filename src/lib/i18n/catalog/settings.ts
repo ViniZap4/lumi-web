@@ -318,6 +318,7 @@ export const messages = {
       book: '[ ] aba · j/k mover · l entrar · h lista · / buscar · f dicas · Esc voltar',
       entries: 'l entrar · j/k mover · / buscar · f dicas · Esc voltar',
       entry: 'j/k mover · Enter abrir · h lista · / buscar · f dicas · Esc voltar',
+      place: 'Enter abrir · j/k mover · h lista · / buscar · f dicas · Esc limpar',
       stepper: 'h/l ajustar · H/L ±10 · Enter ok · Esc cancelar',
       confirm: 'y confirma · n cancela',
     },

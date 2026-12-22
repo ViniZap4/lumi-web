@@ -37,6 +37,7 @@
   import { SettingsKeymap, pressesWithSpace, type SettingsAction } from '../lib/settings/settings-keymap.ts';
   import { BOOK_TAB, DETAIL_OF, REG, WEB_ROWS, bridgeOf, cycle, kindOf, matchRange, rowsOf, runAction, stepInfo, stepValue, valueLabel, type RowKind } from '../lib/settings/screen-model.ts';
   import { SECTION_LABELS, fold, resolveLink, search, type Lang, type Link, type UIRow } from '../lib/settings/ui.ts';
+  import { MAX_PLACES, type Place } from '../lib/settings/places.ts';
   import { SETTINGS_INDEX as INDEX } from './settings/search-index.ts';
   import AppearanceSection from './settings/AppearanceSection.svelte';
   import EditorSection from './settings/EditorSection.svelte';
@@ -49,6 +50,8 @@
   const AISection = lazyComponent(() => import('./settings/AISection.svelte'));
   const VimSection = lazyComponent(() => import('./settings/VimSection.svelte'));
   const EntryPage = lazyComponent(() => import('./settings/EntryPage.svelte'));
+  // What `/` finds beyond the registry, with its copy: loads with the first search.
+  const Places = lazyComponent(() => import('./settings/Places.svelte').then((m) => ({ default: m })));
   const BookPage = lazyComponent(() => import('../components/vault-settings/BookSettingsPage.svelte'));
 
   const lang = $derived<Lang>(locale() === 'en' ? 'en' : 'pt-BR');
@@ -57,15 +60,16 @@
 
   // ---- what each section shows ------------------------------------------------
   // Rich editors that are not one scalar value, hosted by their section.
-  interface Detail { key: string; section: string; rows: string[]; idx: string[] }
+  // `asks`: it reads from a server when it shows, so the search only points to it.
+  interface Detail { key: string; section: string; rows: string[]; idx: string[]; asks?: boolean }
   const DETAILS: Detail[] = [
     { key: 'themes', section: 'appearance', rows: ['appearance.theme-dark', 'appearance.theme-light'], idx: ['themes'] },
     { key: 'vim', section: 'editor', rows: ['editor.escape-sequences', 'editor.mappings', 'editor.vimrc'], idx: ['escape', 'mappings', 'vimrc'] },
     { key: 'readable', section: 'editor', rows: [], idx: ['readable'] },
     { key: 'keymap', section: 'keyboard', rows: [], idx: ['keymap'] },
     { key: 'storage', section: 'sync', rows: [], idx: ['storage', 'conflicts'] },
-    { key: 'accounts', section: 'accounts', rows: ['accounts.add', 'accounts.sign-out'], idx: ['accounts'] },
-    { key: 'ai', section: 'ai', rows: ['ai.accounts', 'ai.token.create'], idx: ['aiTokens', 'aiConsents'] },
+    { key: 'accounts', section: 'accounts', rows: ['accounts.add', 'accounts.sign-out'], idx: ['accounts'], asks: true },
+    { key: 'ai', section: 'ai', rows: ['ai.accounts', 'ai.token.create'], idx: ['aiTokens', 'aiConsents'], asks: true },
   ];
   const SHOW: Record<string, readonly string[]> = {
     themes: ['themes'],
@@ -160,9 +164,6 @@
     }
     return out;
   });
-  const flat = $derived(groups.flatMap((g) => g.rows));
-  const cur = $derived(flat[Math.min(cursor, Math.max(0, flat.length - 1))] ?? null);
-
   function detailVisible(d: Detail): boolean {
     if (!matchIds) return section === d.section;
     if (d.rows.some((id) => matchIds.has(id))) return true;
@@ -171,6 +172,27 @@
   }
   const visibleDetails = $derived(DETAILS.filter(detailVisible));
   const detailKeys = $derived(new Set(visibleDetails.map((d) => d.key)));
+
+  const flat = $derived(groups.flatMap((g) => g.rows));
+  /** Then the panels it points to, the accounts, books and book tabs. */
+  const found = $derived<Place[]>(
+    matchIds ? [...visibleDetails.filter((d) => d.asks).map((d) => ({ entry: d.section, tab: null })), ...(Places.current?.find(query, bookList) ?? [])] : [],
+  );
+  const places = $derived(found.slice(0, MAX_PLACES));
+  const placed = $derived(new Set(found.map((h) => h.entry)));
+  const last = $derived(Math.max(0, flat.length + places.length - 1));
+  const cur = $derived(flat[Math.min(cursor, last)] ?? null);
+  const place = $derived(cur ? null : (places[Math.min(cursor, last) - flat.length] ?? null));
+  /** Enter on a result: the account's page, or the book on that tab. */
+  function goPlace(h: Place): void {
+    const b = books.list.find((x) => 'book:' + x.id === h.entry);
+    if (b) showBook(b, h.tab);
+    else if (!stops(() => goPlace(h))) {
+      pick(h.entry);
+      const d = DETAILS.find((x) => x.asks && x.section === h.entry);
+      if (d) gotoDetail(d.key);
+    }
+  }
 
   // A setting the .vimrc overrides while vim is on shows ".vimrc" (as before S2).
   const vimrcOver = $derived(effectiveSettings(editorSettings.value).overridden as string[]);
@@ -380,6 +402,11 @@
   }
 
   function gotoDetail(key: string): void {
+    const d = DETAILS.find((x) => x.key === key);
+    if (matchIds && d?.asks) {
+      if (stops(() => gotoDetail(key))) return;
+      pick(d.section);
+    }
     void tick().then(() => {
       const el = listEl?.querySelector<HTMLElement>(`[data-detail="${key}"]`);
       if (!el) return;
@@ -436,7 +463,7 @@
     }
     if (inBook()) return bookPage?.move(n);
     if (inEntry()) return entryPage?.move(n);
-    cursor = Math.max(0, Math.min(flat.length - 1, cursor + n));
+    cursor = Math.max(0, Math.min(last, cursor + n));
     stepper = false;
   }
   function jump(end: 'top' | 'bottom'): void {
@@ -444,7 +471,7 @@
       if (!matchIds) show(end === 'top' ? entries[0]! : entries.at(-1)!);
     } else if (inBook()) return bookPage?.move(end === 'top' ? -Infinity : Infinity);
     else if (inEntry()) return entryPage?.move(end === 'top' ? -Infinity : Infinity);
-    else cursor = end === 'top' ? 0 : Math.max(0, flat.length - 1);
+    else cursor = end === 'top' ? 0 : last;
     stepper = false;
   }
 
@@ -455,9 +482,12 @@
   // The page changed under the keyboard (signed in, session over).
   let wasReady = false;
   $effect(() => {
-    if (onBook !== wasReady && focus === 'options' && !matchIds) focusHere();
+    if (onBook !== wasReady && wants()) focusHere();
     wasReady = onBook;
   });
+
+  /** A page that loads late takes the keyboard, unless one is searching. */
+  const wants = (): boolean => focus === 'options' && !matchIds && document.activeElement !== searchEl;
 
   /** An entry of the list becomes the page on the right; the list keeps the keyboard. */
   function show(id: string): void {
@@ -503,6 +533,7 @@
       case 'half': return move(a.dir * 5);
       case 'sections':
         if (stepper) return;
+        query = '';
         toList();
         return;
       case 'tab': return bookPage?.goTab(a.n);
@@ -523,7 +554,7 @@
         }
         if (inBook()) return bookPage?.enter();
         if (inEntry()) return entryPage?.enter();
-        return change(cur);
+        return place ? goPlace(place) : change(cur);
       case 'step':
         if (stepper && cur) stepBy(cur, a.n);
         return;
@@ -718,13 +749,16 @@
     void cursor;
     void focus;
     void flat;
+    void places;
     void tick().then(() => cursorRow()?.scrollIntoView?.({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'auto' }));
   });
 
-  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : focus === 'sections' ? (section && rowsOf(section).length ? sc.legend.sections : sc.legend.entries) : onBook && !matchIds ? sc.legend.book : onEntry && !matchIds ? sc.legend.entry : sc.legend.options);
+  const legend = $derived(confirm ? sc.legend.confirm : stepper ? sc.legend.stepper : place ? sc.legend.place : focus === 'sections' ? (section && rowsOf(section).length ? sc.legend.sections : sc.legend.entries) : onBook && !matchIds ? sc.legend.book : onEntry && !matchIds ? sc.legend.entry : sc.legend.options);
 
   function parts(text: string): [string, string, string] {
-    const m = q ? matchRange(text, q) : null;
+    // The whole query, else the first of its words that is in the text.
+    let m: [number, number] | null = null;
+    for (const w of q ? [q, ...q.split(' ')] : []) if ((m = matchRange(text, w))) break;
     return m ? [text.slice(0, m[0]), text.slice(m[0], m[1]), text.slice(m[1])] : [text, '', ''];
   }
   const confirmCount = (s: string): number => rowsOf(s).filter(isNonDefault).length;
@@ -752,7 +786,7 @@
     class="sec two"
     class:active={!matchIds && entry === id}
     class:focus={focus === 'sections' && !matchIds && entry === id}
-    class:dim={matchIds != null}
+    class:dim={matchIds != null && !placed.has(id)}
     aria-current={!matchIds && entry === id ? 'page' : undefined}
     data-entry={id}
     onclick={() => pick(id)}
@@ -782,6 +816,7 @@
         aria-label={t.view.search}
         data-testid="settings-search"
         bind:value={query}
+        onfocus={() => void Places.preload().catch(() => {})}
         oninput={() => { cursor = 0; stepper = false; }}
       />
       <kbd>/</kbd>
@@ -807,15 +842,15 @@
     <button class="ui-btn ghost sm to-list" type="button" onclick={toList} data-testid="settings-to-list">‹ {t.view.title}</button>
     {#if onBook && BookPage.current}
       <div class="book-host" hidden={!!matchIds}>
-        {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={focus === 'options'} />{/key}
+        {#key vaults.selectedID}<BookPage.current bind:this={bookPage} request={bookRequest} autofocus={wants()} />{/key}
       </div>
     {:else if onEntry && !matchIds && EntryPage.current}
-      {#key entry}<EntryPage.current autofocus={focus === 'options'} bind:this={entryPage} account={shownAccount} book={shownBook} now={nowKey} onbook={(b) => showBook(b, null)} onswitch={switchTo} />{/key}
+      {#key entry}<EntryPage.current autofocus={wants()} bind:this={entryPage} account={shownAccount} book={shownBook} now={nowKey} onbook={(b) => showBook(b, null)} onswitch={switchTo} />{/key}
     {/if}
     {#if section || matchIds}
     <div class="body chrome">
     <div class="inner" bind:this={listEl} tabindex="-1" data-testid="settings-list">
-      {#if matchIds && flat.length === 0 && visibleDetails.length === 0}
+      {#if matchIds && flat.length === 0 && !places.length && visibleDetails.length === 0}
         <p class="empty">{fmt(t.view.noResults, { query })}</p>
       {/if}
 
@@ -863,7 +898,7 @@
                 <span class="dot" class:on={nd} role={nd ? 'img' : undefined} aria-label={nd ? sc.nonDefault : undefined} title={nd ? sc.nonDefault : undefined}></span>
                 <div class="row-text">
                   <span class="row-title">
-                    {pre}{#if hit}<mark>{hit}</mark>{/if}{post}
+                    <span>{pre}{#if hit}<mark>{hit}</mark>{/if}{post}</span>
                     {#if overriddenByVimrc(r)}<span class="badge" title={t.vim.overridden}>.vimrc</span>{/if}
                     {#if bridgeOf(r) || kind === 'pointer'}
                       <span class="badge src" title={fmt(sc.sourceTitle, { source: nd ? sc.source.device : sc.source.default })}>{BOOK_TAB[r.id] ? sc.source.book : nd ? sc.source.device : sc.source.default}</span>
@@ -909,8 +944,12 @@
         {/if}
       {/each}
 
+      {#if places.length && Places.current}
+        <Places.current.default hits={places} more={found.length - places.length} cursor={place ? places.indexOf(place) : -1} now={nowKey} here={here?.id ?? null} {parts} ongo={goPlace} />
+      {/if}
+
       <!-- Rich editors that are not a single value (themes, vim, keys, offline, accounts, AI). -->
-      {#each visibleDetails as d (d.key)}
+      {#each visibleDetails.filter((d) => !matchIds || !d.asks) as d (d.key)}
         <div class="detail" data-detail={d.key} data-testid={`detail-${d.key}`}>
           {#if d.key === 'themes'}<AppearanceSection show={showFor('themes')} />
           {:else if d.key === 'vim' && VimSection.current}<VimSection.current show={showFor('vim')} />
@@ -1227,6 +1266,7 @@
     }
     .srow .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: transparent; margin-left: -2px; }
     .srow .dot.on { background: var(--color-primary); box-shadow: 0 0 0 2px var(--tint-primary); }
+    .srow { scroll-margin-block: var(--sp-5); }
     .srow .row-text { flex: 1; }
     .srow.cursor { background: var(--tint-hover); box-shadow: inset 2px 0 0 var(--color-primary); }
     .srow.flash { animation: srow-flash 700ms var(--ease); }

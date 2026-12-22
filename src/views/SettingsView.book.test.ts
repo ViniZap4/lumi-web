@@ -337,6 +337,128 @@ describe('one list: this device, the accounts, the books', () => {
     expect(q('[data-testid="settings-entry"]')!.textContent).toContain('A sessão desta conta expirou.');
   });
 
+  async function type(text: string): Promise<void> {
+    await key('/');
+    const input = at() as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await until(() => q('[data-places], .empty, .srow[data-row]'), 'the search');
+    await until(() => q('[data-places], .empty') || !/^(tarefas|receitas|integ|@)/.test(text), 'the places'); // lazy
+  }
+  const found = () => [...target.querySelectorAll<HTMLElement>('[data-place]')].map((e) => e.dataset.place);
+
+  it('the search finds accounts, books and their tabs after the settings, says where each leads, and Enter opens exactly there', async () => {
+    await open('book');
+    await type('tarefas');
+    expect(found()).toEqual(['v1', 'v2', 'v3'].map((v) => `book:${id(v)}/tasks`));
+    expect(q(`[data-place="book:${id('v2')}/tasks"]`)!.textContent).toContain('Aba do livro Receitas, de @ana em lumi.work.com');
+    const settings = target.querySelectorAll('.srow[data-row]');
+    if (settings.length) expect(settings[settings.length - 1]!.compareDocumentPosition(q('[data-place]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await key('Enter');
+    await key('G');
+    await key('k');
+    expect(q('.srow.cursor')!.dataset.place).toBe(`book:${id('v2')}/tasks`);
+    expect(q('[data-testid="settings-legend"]')!.textContent).toContain('Enter abrir');
+    expect(books.activeID).toBe(id('v1'));
+    await key('Enter');
+    await until(() => tabOn() === 'vs-tab-tasks' && at().getAttribute('role') === 'tab', 'the tab');
+    expect(books.activeID).toBe(id('v2'));
+    await key('1');
+    await key('Escape');
+    expect(uiState.settings).toBeNull();
+    expect(books.activeID).toBe(id('v1'));
+  });
+
+  it('searching opens no book and asks no server, whatever is typed', async () => {
+    await open('book');
+    const net = vi.spyOn(globalThis, 'fetch');
+    const activate = vi.spyOn(books, 'setActive');
+    const api = await import('../lib/api.ts');
+    const asked = vi.mocked(api.listVaultMembers).mock.calls.length;
+    for (const s of ['conta', 'token', 'tema', 'conflito', 'r', 're', 'rec', 'rece', 'receitas']) await type(s);
+    expect(found()).toEqual(['book:' + id('v2')]);
+    await key('Enter');
+    await key('j');
+    expect(activate).not.toHaveBeenCalled();
+    expect(net.mock.calls.map((c) => String(c[0]))).toEqual([]);
+    expect(vi.mocked(api.listVaultMembers).mock.calls.length).toBe(asked);
+    await key('Escape');
+    expect(uiState.settings).not.toBeNull();
+    expect(found()).toEqual([]);
+    expect(at().getAttribute('role')).toBe('tab');
+    net.mockRestore();
+    activate.mockRestore();
+  });
+
+  it('the books of an account without a session are not found; the account is, and leads to its sign-in', async () => {
+    await open('book');
+    accounts.markNeedsLogin(BIA);
+    await type('viagem');
+    expect(found()).toEqual([]);
+    expect(q('.empty')).not.toBeNull();
+    await key('Escape');
+    await type('receitas calendario');
+    expect(q('[data-place] mark')!.textContent).toBe('Calendário');
+    await key('Escape');
+    await type('calendario');
+    expect(found()).toEqual(['v1', 'v2'].map((v) => `book:${id(v)}/calendar`));
+    await key('Escape');
+    await type('@bia');
+    expect(found()).toEqual(['acct:' + BIA]);
+    expect(q('[data-place]')!.textContent).toContain('Entrar de novo');
+    await key('Enter');
+    await key('Enter');
+    await until(() => at().dataset.go === 'signin', 'the sign-in row');
+    expect(q('[data-entry="acct:' + BIA + '"]')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('Integrações is found only where it shows', async () => {
+    await open('book');
+    await type('integracoes');
+    expect(found()).toEqual([`book:${id('v1')}/integrations`]);
+    await key('Escape');
+    vaultMembers.members = vaultMembers.members.map((m) => ({ ...m, capabilities: ['note.read'], }));
+    await type('integracoes');
+    expect(found()).toEqual([]);
+  });
+
+  it('a result that leaves the book asks first about edits not saved', async () => {
+    const api = new FakeAIApi().on('GET /api/vaults/v1/settings', { status: 200, body: { task_statuses: null } });
+    const client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+    await open('book:tasks');
+    await until(() => page()!.querySelector('[role="tabpanel"] input'), 'the tab');
+    const name = [...page()!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value === 'Feito')!;
+    name.value = 'Pronto';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    name.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    q('#vs-tab-tasks')!.focus();
+    for (const [text, answer] of [['@bia', 'n'], ['consentimento', 'n'], ['receitas', 'n'], ['consentimento', 'y']] as const) {
+      await type(text);
+      await until(() => q('[data-place]'), 'the result');
+      await key('Enter');
+      await key('G');
+      await key('Enter');
+      expect(q('[data-testid="settings-drop"]'), text).not.toBeNull();
+      expect(books.activeID).toBe(id('v1'));
+      await key(answer);
+      expect(q('[data-testid="settings-drop"]')).toBeNull();
+      if (answer === 'n') await key('Escape'); // the results
+      expect([...(page()?.querySelectorAll('input') ?? [])].some((i) => i.value === 'Pronto')).toBe(answer === 'n');
+    }
+    expect(q('[data-section="ai"]')!.getAttribute('aria-current')).toBe('page');
+    client.mockRestore();
+  });
+
+  it('`h` on the results clears them and goes to the list', async () => {
+    await open('book');
+    await type('receitas');
+    await key('Enter');
+    await key('h');
+    expect(found()).toEqual([]);
+    expect(at()).toBe(openEntry());
+  });
+
   it('what shows up under the screen later is covered too', async () => {
     await open('book');
     const el = document.createElement('div');
@@ -535,6 +657,20 @@ describe('moving from a book to another', () => {
     goToAccount('https://lumi.work.com#ana');
     await settle();
     expect(bookVisit.origin).toBeNull();
+  });
+
+  it.each(['tasks', 'folders', 'calendar'])('%s: nothing is asked when nothing was edited, with an answer without values or none', async (tab) => {
+    for (const status of [200, 403]) {
+      const api = new FakeAIApi().on('GET /api/vaults/v1/settings', { status, body: status === 200 ? {} : { error: 'forbidden' } });
+      client = vi.spyOn(books, 'clientForVault').mockReturnValue(api.client);
+      await open('book:' + tab);
+      await until(() => page()!.querySelector('[role="tabpanel"]') && api.calls('GET /api/vaults/v1/settings').length, 'the tab');
+      await settle();
+      await key('Escape');
+      expect(q('[data-testid="settings-drop"]')).toBeNull();
+      expect(uiState.settings).toBeNull();
+      client.mockRestore();
+    }
   });
 
   it('edits not saved are asked about before another book, Esc or the top bar takes them', async () => {

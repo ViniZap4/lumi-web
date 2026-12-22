@@ -211,7 +211,7 @@
     const b = bridgeOf(r);
     if (!b) return false;
     void ver;
-    return !equalValues(b.get(), r.row.default);
+    return b.clear ? b.get() !== undefined : !equalValues(b.get(), r.row.default);
   }
   const countIn = (sec: string): number => rowsOf(sec).filter(isNonDefault).length;
   const counts = $derived(Object.fromEntries(SECTIONS.map((s) => [s, countIn(s)])) as Record<string, number>);
@@ -275,7 +275,7 @@
       const b = bridgeOf(r);
       if (!b || !isNonDefault(r)) continue;
       const before = b.get();
-      const after = writeValue(r.row, b, r.row.default);
+      const after = writeValue(r.row, b, b.clear ? undefined : r.row.default);
       if (!equalValues(before, after)) items.push({ id: r.id, before, after });
     }
     ver++;

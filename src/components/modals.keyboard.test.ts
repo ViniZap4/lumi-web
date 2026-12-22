@@ -97,12 +97,22 @@ describe('ThemePickerModal', () => {
     key('j');
     expect(document.activeElement).toBe(filter);
     await settle();
+    const status = target.querySelector('[role="status"]')!;
+    expect(status.closest('[role="listbox"]')).toBeNull();
+    expect(status.textContent).toBe('2 temas encontrados.');
     key('ArrowDown');
     expect((document.activeElement as HTMLElement).dataset.themeId).toBe('dracula');
     key('/');
     key('Escape');
     await settle();
     expect(filter.value).toBe('');
+    expect(target.querySelectorAll('.theme-row[tabindex="0"]')).toHaveLength(2); // one Tab stop per list
+    filter.value = 'zzz';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(status.textContent).toBe('Nenhum tema encontrado.');
+    key('Escape');
+    await settle();
     expect(uiState.themePickerOpen).toBe(true);
 
     const ev = key('Escape');
@@ -118,9 +128,11 @@ describe('ThemePickerModal', () => {
     await settle();
     const panel = target.querySelector<HTMLElement>('[role="dialog"]')!;
     const btns = [...panel.querySelectorAll<HTMLElement>('button')];
-    btns[btns.length - 1].focus();
+    btns[btns.length - 1].focus(); // a row that is not a Tab stop itself
     key('Tab');
     expect(document.activeElement).toBe(btns[0]);
+    key('Tab', document.activeElement, { shiftKey: true });
+    expect((document.activeElement as HTMLElement).matches('.theme-row[tabindex="0"]')).toBe(true);
     key('q');
     expect(uiState.themePickerOpen).toBe(false);
   });

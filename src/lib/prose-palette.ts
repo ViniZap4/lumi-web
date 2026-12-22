@@ -137,7 +137,8 @@ export function proseVars(t: Theme): Record<string, string> {
   const bg = s.bg;
   const text = t.text;
   const toward = inkOf(t);
-  const e = (c: string, min: number = FLOOR.text, on = bg) => ensureContrast(c, on, toward, min);
+  // Notes are also read on a raised card, tinted on a canvas.
+  const e = (c: string, min: number = FLOOR.text, on: string | null = null) => pull(c, toward, min, on ? [on] : [bg, mix(text, raised(t), 0.04)]);
   const green = themeGreen(t);
   const v: Record<string, string> = {
     // Headings: h1 primary, h2 secondary, h3/h4 tints of them, h5/h6
@@ -151,7 +152,8 @@ export function proseVars(t: Theme): Record<string, string> {
     '--md-strong': e(mix(t.warning, text, 0.3)),
     '--md-em': e(mix(t.secondary, text, 0.3)),
     '--md-link': e(t.accent),
-    '--md-del': e(mix(text, bg, 0.62), FLOOR.ui),
+    '--md-del': e(mix(text, bg, 0.62)),
+    '--md-dim': pull(mix(text, bg, 0.82), toward, FLOOR.text, [bg, s.codeBg, s.quoteBg]),
     '--md-list-marker': e(t.primary, FLOOR.ui),
     '--md-code-fg': e(green, FLOOR.text, s.inlineBg),
     '--md-code-bg-hue': green,
@@ -162,7 +164,7 @@ export function proseVars(t: Theme): Record<string, string> {
     '--md-quote-a': pct(s.quoteA),
     '--md-tag-a': pct(s.tagA),
     '--md-callout-a': pct(s.calloutA),
-    '--md-th-a': pct(s.thA),
+    '--md-th-bg': s.thBg,
     '--md-quote-fg': e(mix(text, bg, 0.84), FLOOR.text, s.quoteBg),
     '--md-th-fg': e(t.primary, FLOOR.text, s.thBg),
     '--md-green': green,
@@ -201,16 +203,33 @@ export function proseVars(t: Theme): Record<string, string> {
 export function uiInkVars(t: Theme): Record<string, string> {
   const bg = t.background;
   const toward = inkOf(t);
-  const surfaces = [bg, mix(t.primary, bg, 0.16), mix(t.primary, bg, 0.26)];
-  const held = (c: string) => surfaces.reduce((x, on) => ensureContrast(x, on, toward, FLOOR.text + 0.1), c);
+  const primary = toneText(t.primary, t);
+  const surfaces = [bg, raised(t), mix(primary, bg, 0.16), mix(primary, bg, 0.26)];
+  // The vim mode pill: a tone on its own wash, on a bar.
+  const mode = (c: string): string => {
+    const m = toneText(c, t);
+    return pull(m, toward, FLOOR.text + 0.1, [mix(m, raised(t), 0.17), mix(m, bg, 0.17)]);
+  };
+  const held = (c: string) => pull(c, toward, FLOOR.text + 0.1, surfaces);
   return {
     '--ink-2': held(mix(t.text, bg, 0.78)),
     '--ink-3': held(t.textDim),
     '--ink-4': pull(mix(t.text, bg, 0.36), toward, 2.2, [bg]),
-    '--ok': pull(t.success, toward, FLOOR.text, (c) => [bg, t.overlayBg, t.selectedBg, surfaces[1], mix(c, bg, 0.18)]),
+    '--ok': pull(t.success, toward, FLOOR.text, (c) => [bg, t.overlayBg, t.selectedBg, surfaces[2], mix(c, bg, 0.18)]),
+    '--mode-ink': mode(t.primary),
+    '--mode-insert-ink': mode(t.accent),
+    '--mode-visual-ink': mode(t.secondary),
+    '--mode-replace-ink': mode(t.error),
     '--accent-ink': held(mix(t.primary, t.text, 0.82)),
   };
 }
+
+/** `--surface-1` of styles/tokens.css: a raised panel, a card, the bars. */
+const raised = (t: Theme): string => (t.isDark ? mix(t.text, t.background, 0.035) : mix(t.overlayBg, t.background, 0.55));
+
+/** A tone as the web draws it: with one variable for text and icons, it
+ *  holds the text floor (SPEC-THEMES §6.1). */
+export const toneText = (c: string, t: Theme): string => pull(c, inkOf(t), FLOOR.text, [t.background, t.overlayBg]);
 
 /** The first of the page, the text, black and white that reads on `fill`. */
 export function inkOn(fill: string, t: Theme): string {

@@ -155,7 +155,7 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute('inert') && el.getAttribute('aria-hidden') !== 'true');
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute('inert') && el.getAttribute('aria-hidden') !== 'true' && el.tabIndex >= 0);
 }
 
 /**
@@ -178,7 +178,8 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement | null): boolean {
     last.focus();
     return true;
   }
-  if (!e.shiftKey && (a === last || !root.contains(a))) {
+  // After the last stop: a row of a roving list is not a Tab stop itself.
+  if (!e.shiftKey && (a === last || !root.contains(a) || (a && last.compareDocumentPosition(a) & 4))) {
     e.preventDefault();
     first.focus();
     return true;

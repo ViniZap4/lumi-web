@@ -105,6 +105,82 @@ describe('the start: no other theme shows first', () => {
   });
 });
 
+describe('a request for the catalogue that never ends', () => {
+  it('holds the start for 1.5 s, then draws the default; the theme arrives later', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'dracula' }));
+    let arrive = () => {};
+    const real = await import('./themes/catalogue.ts');
+    vi.doMock('./themes/catalogue.ts', () => new Promise((r) => (arrive = () => r({ ...real }))));
+    vi.useFakeTimers();
+    try {
+      const { theme, wait } = await start();
+      let mounted = false;
+      const done = (wait as Promise<void>).then(() => (mounted = true));
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(mounted).toBe(false);
+      expect(css('--color-background')).toBe('');
+      await vi.advanceTimersByTimeAsync(200);
+      await done;
+      expect(theme.active.id).toBe(DARK);
+      expect(css('--color-background')).toBe(theme.active.background);
+      expect(theme.missing('dark')).toBeNull();
+      vi.useRealTimers();
+      await vi.waitFor(() => {
+        arrive();
+        expect(theme.active.id).toBe('dracula');
+      });
+      expect(stored()).toEqual({ mode: 'dark', darkName: 'dracula' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('two tabs', () => {
+  const other = (v: unknown) => localStorage.setItem(KEY, typeof v === 'string' ? v : JSON.stringify(v));
+  const tell = (key: string | null = KEY) => window.dispatchEvent(new StorageEvent('storage', { key }));
+  let store: Awaited<ReturnType<typeof start>>['theme'];
+  afterEach(() => store.destroy());
+
+  it('a pick here keeps what the other tab picked', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    store = (await start()).theme;
+    other({ mode: 'dark', lightName: 'alucard' });
+    store.choose('dark', by('nord')); // no storage event yet
+    expect(stored()).toEqual({ mode: 'dark', lightName: 'alucard', darkName: 'nord' });
+  });
+  it('only what is valid is taken from the storage', async () => {
+    store = (await start()).theme;
+    other({ mode: 'neon', lightName: 7, extra: '<b>' });
+    store.choose('dark', by('nord'));
+    expect(stored()).toEqual({ darkName: 'nord' });
+  });
+  it('a pick or a reset there shows here', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    store = (await start()).theme;
+    other({ mode: 'dark', darkName: 'dracula' });
+    tell('lumi.v2.other');
+    expect(store.active.id).toBe(DARK);
+    tell();
+    await vi.waitFor(() => expect(store.active.id).toBe('dracula'));
+    localStorage.clear();
+    tell(null);
+    expect(store.active.id).toBe(DARK);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+  it('with the storage full the pick applies to this tab, and stays through a later change', async () => {
+    store = (await start()).theme;
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    store.choose('light', by('alucard'));
+    expect(store.active.id).toBe('alucard');
+    set.mockRestore();
+    store.setMode('light');
+    expect(stored()).toEqual({ lightName: 'alucard', mode: 'light' });
+  });
+});
+
 describe('ids', () => {
   it('the 12 ids people already have keep working', async () => {
     const old = ['tokyo-night', 'tokyo-day', 'catppuccin-mocha', 'catppuccin-latte', 'dracula', 'lgbt-dark', 'lgbt-light', 'trans-dark', 'trans-light', 'transfem', 'transmasc', 'obsidian'];
@@ -206,8 +282,10 @@ describe('before the first paint (public/theme-start.js)', () => {
     expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6)); // not kept yet
     await (await start()).wait;
     expect(await run()).toBe('#' + by('dracula').colors.slice(0, 6));
-    localStorage.setItem(CACHE, JSON.stringify({ rev: REV, themes: { dracula: 'url(x)' } }));
-    expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6));
+    for (const bad of ['url(x)', ['f'.repeat(168)], { length: 168 }]) {
+      localStorage.setItem(CACHE, JSON.stringify({ rev: REV, themes: { dracula: bad } }));
+      expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6));
+    }
     localStorage.setItem(KEY, '{');
     expect(await run()).toBe('#' + DEFAULT_PAIR.light.colors.slice(0, 6));
   });

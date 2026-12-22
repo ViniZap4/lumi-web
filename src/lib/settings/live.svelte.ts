@@ -17,6 +17,8 @@ import type { SettingRow } from './types.ts';
 export interface Bridge {
   get(): unknown;
   set(v: unknown): void;
+  /** Rows whose reset is "never chose", not a stored default: `get` is then undefined. */
+  clear?(): void;
 }
 
 const BOOK_OPEN: Record<string, string> = { last_folder: 'last-folder', last_note: 'last-note' };
@@ -59,12 +61,20 @@ export function bridgeFor(row: SettingRow): Bridge | null {
   if (web === 'lumi.v2.theme#mode') {
     return { get: () => theme.settings.mode, set: (v) => theme.setMode(v as ThemeMode) };
   }
+  if (web === 'lumi.v2.theme#darkName' || web === 'lumi.v2.theme#lightName') {
+    const slot = web.endsWith('darkName') ? 'dark' : 'light';
+    return { get: () => theme.choice(slot), set: (v) => theme.restore(slot, v as string), clear: () => theme.restore(slot, undefined) };
+  }
   if (web === 'lumi.v2.zen') return { get: () => zen.on, set: (v) => zen.set(v === true) };
   return null;
 }
 
 /** What `set` actually stored (the legacy sanitiser may clamp). */
 export function writeValue(row: SettingRow, b: Bridge, v: unknown): unknown {
+  if (v === undefined && b.clear) {
+    b.clear();
+    return b.get();
+  }
   if (!validValue(row, v)) return b.get();
   b.set(v);
   return b.get();

@@ -3,6 +3,8 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import SettingsView from './SettingsView.svelte';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
+import { theme } from '../lib/theme.svelte.ts';
+import { findBuiltin } from '../lib/themes/catalogue.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 
 let target: HTMLElement;
@@ -135,6 +137,10 @@ describe('SettingsView', () => {
     press('j');
     expect(document.activeElement).toBe(filter);
     await settle();
+    const status = () => target.querySelector('.themes [role="status"]')!;
+    expect(status().textContent).toBe('1 tema encontrado.');
+    expect(status().closest('[role="group"]')).toBeNull();
+    expect([...target.querySelectorAll('.swatches')].map((g) => [g.getAttribute('role'), g.getAttribute('aria-label')])).toEqual([['group', 'Tema escuro: Clássicos']]);
     press('ArrowDown');
     expect(name()).toBe('Nord');
     press('Escape');
@@ -148,6 +154,28 @@ describe('SettingsView', () => {
     press('j');
     expect(name()).toBe('Lamparina');
     expect(localStorage.getItem('lumi.v2.theme')).toBeNull(); // walking is not choosing
+  });
+
+  it('the theme rows reset to "never chose", with undo; a pick equal to the default counts as one', async () => {
+    const KEY = 'lumi.v2.theme';
+    theme.choose('dark', findBuiltin(theme.settings.darkName)!);
+    uiState.openSettingsArg('appearance.theme-dark');
+    cmp = mount(SettingsView, { target });
+    const row = await waitFor(() => target.querySelector('[data-row="appearance.theme-dark"].cursor'), 'the row');
+    expect(row.classList.contains('nd')).toBe(true);
+    key('R');
+    await settle();
+    key('y');
+    await settle();
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({});
+    expect(row.classList.contains('nd')).toBe(false);
+    key('u');
+    await settle();
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ darkName: theme.settings.darkName });
+    key('r', { ctrlKey: true });
+    await settle();
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({});
+    localStorage.removeItem(KEY);
   });
 
   it('a deep link opens the row; an unknown one opens the screen with a notice', async () => {

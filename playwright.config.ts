@@ -6,7 +6,7 @@
 // presence or edits.
 //
 //   npm run build && npm run e2e            # PR smoke: 2 themes, 1440 px
-//   E2E_MATRIX=full npm run e2e             # nightly: 12 themes x 3 widths x 2 schemes
+//   E2E_MATRIX=full npm run e2e             # nightly: 12 themes x 3 widths x 2 schemes; axe on all 73
 //   npm run e2e:update                      # re-record this platform's baselines
 //
 // Baselines live per platform (e2e/__snapshots__/<platform>/…): fonts

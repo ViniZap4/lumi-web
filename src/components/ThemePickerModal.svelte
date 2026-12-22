@@ -13,7 +13,7 @@
 
   import { onMount, onDestroy, tick } from 'svelte';
   import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
-  import { fmt } from '../lib/i18n/core.svelte.ts';
+  import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   import { findBuiltin, swatchOf, textOf, themeFamilies } from '../lib/themes/catalogue.ts';
   import { theme } from '../lib/theme.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
@@ -33,6 +33,7 @@
   let panelEl = $state<HTMLElement | null>(null);
   let filterEl = $state<HTMLInputElement | null>(null);
   let query = $state('');
+  const found = $derived([...themeFamilies('dark', query), ...themeFamilies('light', query)].reduce((n, f) => n + f.themes.length, 0));
   const chord = newChord();
   const restoreFocus = captureFocus();
 
@@ -132,6 +133,7 @@
 
     <div class="row filter">
       <input class="ui-input" type="search" bind:this={filterEl} bind:value={query} placeholder={tt.filter} aria-label={tt.filter} data-testid="theme-filter" />
+      <p class="hint found" role="status">{query.trim() ? (found ? plural(tt.found, found) : tt.none) : ''}</p>
     </div>
 
     {@render list('dark', tt.dark, tt.darkList, theme.settings.darkName, darkLive)}
@@ -146,6 +148,9 @@
 {#snippet list(slot: ThemeSlot, title: string, label: string, stored: string, live: boolean)}
   {@const chosen = findBuiltin(stored)?.id}
   {@const missing = theme.missing(slot)}
+  {@const families = themeFamilies(slot, query)}
+  <!-- One Tab stop per list: the chosen theme, else the first; j/k walk. -->
+  {@const stop = families.some((f) => f.themes.some((x) => x.id === chosen)) ? chosen : families[0]?.themes[0].id}
   <section class="row" class:dim={!live}>
     <h3>
       {title}
@@ -153,7 +158,7 @@
     </h3>
     {#if missing}<p class="hint missing" data-testid="theme-missing">{fmt(tt.missing, { id: missing.slice(0, 40) })}</p>{/if}
     <div class="theme-list" role="listbox" aria-label={label}>
-      {#each themeFamilies(slot, query) as f (f.id)}
+      {#each families as f (f.id)}
         <div role="group" aria-label={f.label}>
           <span class="family" aria-hidden="true">{f.label}</span>
           {#each f.themes as x (x.id)}
@@ -166,6 +171,7 @@
               role="option"
               aria-selected={chosen === x.id}
               data-theme-id={x.id}
+              tabindex={stop === x.id ? 0 : -1}
               title={x.description && textOf(x.description)}
             >
               <span class="theme-name">{textOf(x.name)}</span>
@@ -177,8 +183,6 @@
             </button>
           {/each}
         </div>
-      {:else}
-        <p class="hint missing">{tt.none}</p>
       {/each}
     </div>
   </section>
@@ -297,6 +301,8 @@
 
   .filter .ui-input { width: 100%; }
   .missing { margin: 0 0 0.4rem; }
+  .found { margin: 0.4rem 0 0; }
+  .found:empty { margin: 0; }
   .family {
     margin-top: 0.35rem;
     font-size: 0.75rem;

@@ -43,6 +43,7 @@
 <style>
   .mode-pill {
     --m: var(--color-primary);
+    --mi: var(--mode-ink);
     position: relative;
     display: inline-grid;
     flex: none;
@@ -58,13 +59,13 @@
     text-transform: uppercase;
     line-height: 1.5em;
     background: color-mix(in oklch, var(--m) 16%, transparent);
-    color: var(--m);
+    color: var(--mi, var(--m));
     box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--m) 28%, transparent), 0 0 12px -3px color-mix(in oklch, var(--m) 55%, transparent);
     transition: width var(--spring-glide-ms, 220ms) var(--spring-glide, ease-out), background var(--dur-fade) ease, color var(--dur-fade) ease, box-shadow var(--dur-fade) ease;
   }
-  .mode-pill[data-mode='insert'] { --m: var(--mode-insert); }
-  .mode-pill[data-mode='visual'] { --m: var(--mode-visual); }
-  .mode-pill[data-mode='replace'] { --m: var(--mode-replace); }
+  .mode-pill[data-mode='insert'] { --m: var(--mode-insert); --mi: var(--mode-insert-ink); }
+  .mode-pill[data-mode='visual'] { --m: var(--mode-visual); --mi: var(--mode-visual-ink); }
+  .mode-pill[data-mode='replace'] { --m: var(--mode-replace); --mi: var(--mode-replace-ink); }
   .mode-pill[data-mode='plain'] { display: none; }
   .txt { grid-area: 1 / 1; white-space: nowrap; }
   .measure { position: absolute; visibility: hidden; white-space: nowrap; pointer-events: none; }

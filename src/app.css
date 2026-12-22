@@ -1085,7 +1085,7 @@ details.md-callout[open] > summary::after { transform: rotate(90deg); }
   position: sticky;
   top: 0;
   z-index: 1;
-  background: color-mix(in srgb, var(--color-primary) var(--md-th-a, 10%), var(--color-background));
+  background: var(--md-th-bg, color-mix(in srgb, var(--color-primary) 10%, var(--color-background)));
   color: var(--md-th-fg);
   font-weight: 650;
   font-size: 0.94em;

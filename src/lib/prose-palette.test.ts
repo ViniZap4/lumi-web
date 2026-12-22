@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { unpack } from './themes.ts';
 import { BUILTINS } from './themes/catalogue.ts';
-import { proseVars, proseSurfaces, contrast, ensureContrast, mix, tagHue, TAG_HUES, themeGreen, calloutColours, uiInkVars } from './prose-palette.ts';
+import { proseVars, proseSurfaces, contrast, ensureContrast, mix, tagHue, TAG_HUES, themeGreen, calloutColours, uiInkVars, toneText } from './prose-palette.ts';
 import { renderMarkdown } from './markdown.ts';
 
 const themes = Object.fromEntries(BUILTINS.map((t) => [t.id, unpack(t.id, t.colors)]));
@@ -21,7 +21,8 @@ describe('prose palette contrast (all themes)', () => {
       const on = (k: string, bg: string, min: number) => expect(contrast(v[k], bg), `${name} ${k}`).toBeGreaterThanOrEqual(min - 1e-9);
       for (const k of ['--md-h1', '--md-h2', '--md-h3', '--md-h4', '--md-h5', '--md-strong', '--md-em', '--md-link']) on(k, s.bg, 4.5);
       on('--md-list-marker', s.bg, 3);
-      on('--md-del', s.bg, 3);
+      on('--md-del', s.bg, 4.5);
+      for (const bg of [s.bg, s.codeBg, s.quoteBg]) on('--md-dim', bg, 4.5);
       on('--md-code-fg', s.inlineBg, 4.5);
       on('--md-mark-fg', s.markBg, 4.5);
       on('--md-quote-fg', s.quoteBg, 4.5);
@@ -61,6 +62,13 @@ describe('prose palette helpers', () => {
     const c = ensureContrast('#f5a9b8', '#d6d6d6', '#2b2d42', 4.5);
     expect(contrast(c, '#d6d6d6')).toBeGreaterThanOrEqual(4.5);
     expect(c).not.toBe('#2b2d42');
+  });
+  it('the vim mode pill reads on its own wash, on the page and on a bar', () => {
+    for (const t of Object.values(themes)) {
+      const v = uiInkVars(t);
+      for (const [name, slot] of [['--mode-ink', 'primary'], ['--mode-insert-ink', 'accent'], ['--mode-visual-ink', 'secondary'], ['--mode-replace-ink', 'error']] as const)
+        for (const on of [t.background, mix(t.text, t.background, t.isDark ? 0.035 : 0)]) expect(contrast(v[name], mix(toneText(t[slot], t), on, 0.16)), `${t.id} ${name}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
   it('mix matches color-mix(in srgb)', () => {
     expect(mix('#ff0000', '#0000ff', 0.5)).toBe('#800080');

@@ -12,6 +12,12 @@ const SKIP = [/\.map$/, /^sw\.js$/];
 /** Public-dir files that belong to the shell. */
 const PUBLIC_SHELL = ['/theme-start.js', '/vite.svg'];
 
+/** What the version covers besides the hashed names: index.html and the
+ *  public files of the shell, which keep their names between builds. */
+export function versionContent(indexHtml: string, read: (publicFile: string) => string): string {
+  return [indexHtml, ...PUBLIC_SHELL.map(read)].join('\0');
+}
+
 export function precacheList(fileNames: string[], exclude: ReadonlySet<string> = new Set()): string[] {
   const out = new Set<string>(['/index.html']);
   for (const f of fileNames) {

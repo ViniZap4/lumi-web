@@ -67,7 +67,7 @@
     align-items: center;
     gap: 0.35rem;
     font-size: 0.78rem;
-    color: var(--color-text-dim, var(--color-muted));
+    color: var(--ink-3);
     white-space: nowrap;
   }
   .dot {

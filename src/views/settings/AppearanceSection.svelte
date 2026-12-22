@@ -6,7 +6,7 @@
   import { theme } from '../../lib/theme.svelte.ts';
   import { findBuiltin, swatchOf, textOf, themeFamilies } from '../../lib/themes/catalogue.ts';
   import { unpack } from '../../lib/themes.ts';
-  import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import tt from '../../lib/i18n/catalog/theme.ts';
   import type { ThemeMode } from '../../lib/types.ts';
   import { checked, type ShowRow } from './form.ts';
@@ -17,6 +17,7 @@
   const s = $derived(editorSettings.value);
 
   let query = $state('');
+  const found = $derived([...themeFamilies('dark', query), ...themeFamilies('light', query)].reduce((n, f) => n + f.themes.length, 0));
   const MODES: ThemeMode[] = ['auto', 'dark', 'light'];
 </script>
 
@@ -35,6 +36,7 @@
   {#if show('themes')}
     <div class="themes">
       <input class="ui-input theme-filter" type="search" bind:value={query} placeholder={tt.filter} aria-label={tt.filter} data-testid="theme-filter" />
+      <p class="row-desc sw-found" role="status">{query.trim() ? (found ? plural(tt.found, found) : tt.none) : ''}</p>
       {#each [['dark', t.appearance.darkTheme, theme.settings.darkName], ['light', t.appearance.lightTheme, theme.settings.lightName]] as const as [slot, label, stored] (slot)}
         {@const families = themeFamilies(slot, query)}
         {@const chosen = findBuiltin(stored)?.id}
@@ -43,9 +45,9 @@
         {@const stop = families.some((f) => f.themes.some((x) => x.id === chosen)) ? chosen : families[0]?.themes[0].id}
         <div class="row stack">
           <div class="row-text"><span class="row-title">{label}</span>{#if missing}<span class="row-desc" data-testid="theme-missing">{fmt(tt.missing, { id: missing.slice(0, 40) })}</span>{/if}</div>
-          <div class="swatches" role="group" aria-label={label}>
-            {#each families as f (f.id)}
-              <span class="sw-family">{f.label}</span>
+          {#each families as f (f.id)}
+            <div class="swatches" role="group" aria-label="{label}: {f.label}">
+              <span class="sw-family" aria-hidden="true">{f.label}</span>
               {#each f.themes as x (x.id)}
                 {@const c = unpack(x.id, x.colors)}
                 <button type="button" class="swatch" class:on={chosen === x.id} aria-pressed={chosen === x.id} tabindex={stop === x.id ? 0 : -1} title={x.description && textOf(x.description)} onclick={() => theme.choose(slot, x)}
@@ -54,8 +56,8 @@
                   <span class="sw-name">{textOf(x.name)}</span>
                 </button>
               {/each}
-            {:else}<span class="sw-family">{tt.none}</span>{/each}
-          </div>
+            </div>
+          {/each}
         </div>
       {/each}
     </div>

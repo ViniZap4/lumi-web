@@ -10,9 +10,11 @@ import { BUILTINS } from '../src/lib/themes/catalogue.gen.ts';
 
 export { expect };
 
-/** PR smoke themes: the default dark and light pair. */
+/** PR smoke themes: one dark, one light. */
 export const SMOKE_THEMES = ['tokyo-night', 'catppuccin-latte'] as const;
+/** axe walks the whole catalogue; the stills, some of every family. */
 export const ALL_THEMES = BUILTINS.map((t) => t.id);
+export const STILL_THEMES = ['lumi-noite', 'lumi-dia', 'tokyo-night', 'tokyo-day', 'contraste-noite', 'contraste-dia', 'lgbt-dark', 'lgbt-light', 'catppuccin-mocha', 'catppuccin-latte', 'dracula', 'gruvbox-light'] as const;
 export const WIDTHS = [390, 1024, 1440] as const;
 export const HEIGHTS: Record<number, number> = { 390: 844, 1024: 768, 1440: 900 };
 export const SCHEMES = ['dark', 'light'] as const;

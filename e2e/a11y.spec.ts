@@ -1,7 +1,6 @@
 // Accessibility gate (WP 0.10, research 09 Q7): axe-core on every key
 // screen must report 0 serious or critical violations. PR smoke: the 2
-// default themes. Nightly (@matrix): all 12 themes, which is where
-// colour-contrast regressions in the dim identity themes show up.
+// smoke themes. Nightly (@matrix): the whole catalogue, 73 themes.
 //
 // KNOWN lists what fails today (found when this harness landed,
 // 2026-11-26), keyed `screen:rule@theme` with `*` wildcards, with the
@@ -13,15 +12,6 @@ import type { Page } from '@playwright/test';
 import { test, expect, seed, signIn, settle, openNote, SMOKE_THEMES, ALL_THEMES } from './fixtures.ts';
 
 const KNOWN: Record<string, string> = {
-  // Muted labels below 4.5:1 on tokyo-night: the sync dot's "Offline"
-  // label, the palette label, the TOC label, board meta, the home
-  // eyebrow and status-line items (design tokens, Phase 3 design v3).
-  '*:color-contrast@tokyo-night': 'muted text tokens under 4.5:1 on tokyo-night',
-  // Same muted tokens in the other dark themes (nightly matrix).
-  '*:color-contrast@catppuccin-mocha': 'muted text tokens under 4.5:1',
-  '*:color-contrast@dracula': 'muted text tokens under 4.5:1',
-  '*:color-contrast@transfem': 'muted text tokens under 4.5:1',
-  '*:color-contrast@transmasc': 'muted text tokens under 4.5:1',
   // Explorer rows are role=option with action buttons inside.
   'explorer:nested-interactive@*': 'floating explorer rows nest buttons inside options',
   // Note embeds on a canvas scroll but cannot take keyboard focus.
@@ -46,7 +36,10 @@ async function audit(page: Page, screen: Screen, theme: string): Promise<string[
   for (const v of bad) {
     const line = `${screen} · ${theme} · ${v.id} (${v.impact}): ${v.help} — ${v.nodes
       .slice(0, 3)
-      .map((n) => n.target.join(' '))
+      .map((n) => {
+        const c = (n.any[0]?.data ?? {}) as { fgColor?: string; bgColor?: string; contrastRatio?: number };
+        return n.target.join(' ') + (c.fgColor ? ` (${c.fgColor} on ${c.bgColor}, ${c.contrastRatio}:1)` : '');
+      })
       .join(' | ')}`;
     if (known(screen, v.id, theme)) test.info().annotations.push({ type: 'known a11y debt', description: line });
     else failures.push(line);

@@ -1,13 +1,19 @@
 // App-shell service worker: build-time generation + registration.
 import { describe, it, expect, vi } from 'vitest';
 import template from './sw-template.js?raw';
-import { precacheList, swVersion, renderServiceWorker, lazyOnlyFiles, type ChunkInfo } from './sw-build.ts';
+import { precacheList, swVersion, versionContent, renderServiceWorker, lazyOnlyFiles, type ChunkInfo } from './sw-build.ts';
 import { registerServiceWorker } from '../lib/sw-register.ts';
 
 describe('precache list', () => {
   it('holds the shell and every built asset, never maps or the worker itself', () => {
     const list = precacheList(['index.html', 'assets/index-abc.js', 'assets/index-abc.js.map', 'assets/NoteEditor-x.js', 'assets/a.css', 'sw.js']);
     expect(list).toEqual(['/assets/NoteEditor-x.js', '/assets/a.css', '/assets/index-abc.js', '/index.html', '/theme-start.js', '/vite.svg']);
+  });
+
+  it('a change in theme-start.js alone is a new version', () => {
+    const v = (script: string) => swVersion(['/a.js'], versionContent('<html>', (f) => (f === '/theme-start.js' ? script : '')));
+    expect(v('one')).not.toBe(v('two'));
+    expect(v('one')).toBe(v('one'));
   });
 
   it('the version follows the build content', () => {

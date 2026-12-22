@@ -2,7 +2,7 @@
 // 1440 px. Nightly (@matrix): 12 themes x 3 widths x 2 color schemes.
 // Stills run with reduced motion so every screen is in its rest state.
 import type { Page } from '@playwright/test';
-import { test, expect, seed, signIn, settle, openNote, SMOKE_THEMES, ALL_THEMES, WIDTHS, HEIGHTS, SCHEMES, FIXED_NOW } from './fixtures.ts';
+import { test, expect, seed, signIn, settle, openNote, SMOKE_THEMES, STILL_THEMES, WIDTHS, HEIGHTS, SCHEMES, FIXED_NOW } from './fixtures.ts';
 
 async function shoot(page: Page, name: string): Promise<void> {
   await settle(page);
@@ -54,7 +54,7 @@ for (const theme of SMOKE_THEMES) {
   });
 }
 
-for (const theme of ALL_THEMES) {
+for (const theme of STILL_THEMES) {
   for (const width of WIDTHS) {
     for (const scheme of SCHEMES) {
       test.describe(`visual matrix · ${theme} · ${width} · ${scheme}`, () => {

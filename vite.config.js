@@ -1,7 +1,7 @@
 import { defineConfig, defaultClientConditions, loadEnv } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { readFileSync } from 'node:fs'
-import { precacheList, swVersion, renderServiceWorker, lazyOnlyFiles, isLazyGrammarModule } from './src/sw/sw-build.ts'
+import { precacheList, swVersion, versionContent, renderServiceWorker, lazyOnlyFiles, isLazyGrammarModule } from './src/sw/sw-build.ts'
 import { stripHeavyLayouts, CYTOSCAPE_IDS, CYTOSCAPE_STUB_ID, CYTOSCAPE_STUB, isInsideMermaid } from './src/build/mermaid-diet.ts'
 import { rerouteMarkdownGrammar } from './src/build/lang-data-diet.ts'
 import { serverConfig, serverDefine } from './src/build/server-config.ts'
@@ -45,11 +45,12 @@ function lumiServiceWorker() {
       const runtime = [...lazy].map((f) => '/' + f).sort()
       const html = bundle['index.html']
       const htmlSrc = html && html.type === 'asset' ? String(html.source) : ''
+      const content = versionContent(htmlSrc, (f) => readFileSync(new URL(`./public${f}`, import.meta.url), 'utf8'))
       const template = readFileSync(new URL('./src/sw/sw-template.js', import.meta.url), 'utf8')
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
-        source: renderServiceWorker(template, list, swVersion([...list, ...runtime], htmlSrc), runtime),
+        source: renderServiceWorker(template, list, swVersion([...list, ...runtime], content), runtime),
       })
     },
   }

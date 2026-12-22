@@ -15,6 +15,6 @@
   var dark = chosen.mode === 'dark' || (chosen.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   var colors = (kept.rev === '640f0c4c' && kept.themes && kept.themes[dark ? chosen.darkName : chosen.lightName]) || '';
   var root = document.documentElement.style;
-  root.setProperty('--color-background', /^[0-9a-f]{168}$/.test(colors) ? '#' + colors.slice(0, 6) : dark ? '#1a1b26' : '#e1e2e7');
+  root.setProperty('--color-background', typeof colors === 'string' && /^[0-9a-f]{168}$/.test(colors) ? '#' + colors.slice(0, 6) : dark ? '#1a1b26' : '#e1e2e7');
   root.setProperty('color-scheme', dark ? 'dark' : 'light');
 })();

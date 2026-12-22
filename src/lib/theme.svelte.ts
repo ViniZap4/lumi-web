@@ -10,7 +10,7 @@ import { PACKED, TONES, SLOTS, cssName, unpack, type PackedTheme, type Theme, ty
 import { DEFAULT_PAIR, REV } from './themes/defaults.gen.ts';
 import type { ThemeMode } from './types.ts';
 import { mirrorSettings } from './settings/mirror.ts';
-import { FLOOR, inkOf, inkOn, proseVars, pull } from './prose-palette.ts';
+import { FLOOR, inkOf, inkOn, proseVars, pull, toneText } from './prose-palette.ts';
 
 const STORAGE_KEY = 'lumi.v2.theme';
 /** The colours of the chosen built-ins: `{rev, themes: {id: colours | null}}`,
@@ -28,13 +28,27 @@ function read(key: string): Record<string, unknown> {
     return {};
   }
 }
-function write(key: string, v: unknown): void {
+/** False when the storage is full or blocked: it applies to this tab. */
+function write(key: string, v: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(v));
+    return true;
   } catch {
-    // full or blocked: it applies to this tab
+    return false;
   }
 }
+
+/** The stored choice, only what is valid in it. */
+function stored(): Partial<ThemeSettings> {
+  const s = read(STORAGE_KEY);
+  const out: Partial<ThemeSettings> = {};
+  if (['auto', 'dark', 'light'].includes(s.mode as string)) out.mode = s.mode as ThemeMode;
+  for (const f of ['darkName', 'lightName'] as const) if (typeof s[f] === 'string' && s[f]) out[f] = s[f] as string;
+  return out;
+}
+
+/** The longest a start waits for the colours of the theme in use. */
+const WAIT_MS = 1500;
 
 /** The one way a theme reaches the page. */
 function applyTheme(t: Theme): void {
@@ -47,7 +61,7 @@ function applyTheme(t: Theme): void {
   for (const s of TONES) {
     const tone = `--tone-${s === 'error' ? 'danger' : s}-strong`;
     const fill = t.strong[s];
-    r.setProperty(cssName(s), pull(t[s], ink, FLOOR.text, [t.background, t.overlayBg]));
+    r.setProperty(cssName(s), toneText(t[s], t));
     r.setProperty(tone, fill);
     r.setProperty(tone + '-ink', inkOn(fill, t));
     // An icon or a line, not a fill (§6.2).
@@ -65,6 +79,8 @@ class ThemeStore {
   /** What the person chose, and nothing else: what is stored. A theme gets
    *  here only by `choose`, also when it is the default (§8.0). */
   private chosen = $state.raw<Partial<ThemeSettings>>({});
+  /** What could not be stored: this tab's own. */
+  private unsaved: Partial<ThemeSettings> = {};
   /** Colours by id; null: no such theme. Absent: not known yet. */
   private known = $state.raw<ReadonlyMap<string, string | null>>(new Map());
   readonly settings: ThemeSettings = $derived({
@@ -75,15 +91,10 @@ class ThemeStore {
   active = $state.raw<Theme>(unpack(DEFAULT_PAIR.dark.id, DEFAULT_PAIR.dark.colors));
   private query: MediaQueryList | null = null;
 
-  /** Applies the theme in use. A promise when its colours have to load. */
+  /** Applies the theme in use. A promise when its colours have to load: it
+   *  settles in WAIT_MS at most, on the default until they arrive. */
   init(): Promise<void> | void {
-    const s = read(STORAGE_KEY);
-    const id = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
-    this.chosen = {
-      ...(['auto', 'dark', 'light'].includes(s.mode as string) ? { mode: s.mode as ThemeMode } : {}),
-      ...(id(s.darkName) ? { darkName: id(s.darkName) } : {}),
-      ...(id(s.lightName) ? { lightName: id(s.lightName) } : {}),
-    };
+    this.chosen = stored();
     const kept = read(CACHE_KEY);
     const themes = kept.rev === REV && kept.themes && typeof kept.themes === 'object' ? Object.entries(kept.themes) : [];
     this.known = new Map([
@@ -93,14 +104,35 @@ class ThemeStore {
     if (!this.query && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.query = window.matchMedia('(prefers-color-scheme: dark)');
       this.query.addEventListener('change', this.apply);
+      window.addEventListener('storage', this.fromOtherTab);
     }
+    const loaded = this.refresh();
+    if (!loaded) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<void>((done) => {
+      timer = setTimeout(() => {
+        this.apply();
+        done();
+      }, WAIT_MS);
+    });
+    return Promise.race([loaded, late]).finally(() => clearTimeout(timer));
+  }
+
+  /** Draws the theme in use, now when its colours are here. A promise when
+   *  they have to load; until then the page keeps what it has. */
+  private refresh(): Promise<void> | void {
     const missing = SLOTS_OF_CHOICE.filter((k) => !this.known.has(this.settings[FIELD[k]]));
     const wait = missing.includes(this.slot);
     if (!wait) this.apply();
-    if (!missing.length) return;
-    const loaded = this.load();
+    const loaded = missing.length ? this.load() : undefined;
     if (wait) return loaded;
   }
+
+  private fromOtherTab = (e: StorageEvent): void => {
+    if (e.key !== STORAGE_KEY && e.key !== null) return;
+    this.chosen = { ...stored(), ...this.unsaved };
+    void this.refresh();
+  };
 
   /** Looks the chosen ids up in the catalogue and keeps their colours. */
   private async load(): Promise<void> {
@@ -128,6 +160,16 @@ class ThemeStore {
     return this.known.get(id) === null ? id : null;
   }
 
+  /** The id the person chose for `slot`; undefined when they never did. */
+  choice(slot: ThemeSlot): string | undefined {
+    return this.chosen[FIELD[slot]];
+  }
+
+  /** Puts a choice back by its id, or none: the default, and nothing stored. */
+  restore(slot: ThemeSlot, id: string | undefined): void {
+    this.store({ [FIELD[slot]]: id });
+  }
+
   setMode(mode: ThemeMode): void {
     this.store({ mode });
   }
@@ -142,13 +184,16 @@ class ThemeStore {
   destroy(): void {
     this.query?.removeEventListener('change', this.apply);
     this.query = null;
+    if (typeof window !== 'undefined') window.removeEventListener('storage', this.fromOtherTab);
   }
 
   private store(change: Partial<ThemeSettings>): void {
-    this.chosen = { ...this.chosen, ...change };
-    write(STORAGE_KEY, this.chosen);
+    // Over what is stored now: another tab may have written since.
+    this.unsaved = { ...this.unsaved, ...change };
+    this.chosen = { ...stored(), ...this.unsaved };
+    if (write(STORAGE_KEY, this.chosen)) this.unsaved = {};
     mirrorSettings();
-    this.apply();
+    void this.refresh();
   }
 
   /** Keeps the two in use; the default pair is in the code. */

@@ -1,6 +1,6 @@
 # Qualidade noturna do lumi-web (Phase 3, WP 0.10):
 # - matriz visual completa: 12 temas × 3 larguras (390/1024/1440) × 2
-#   esquemas de cor, e axe em todos os 12 temas (contraste dos temas
+#   esquemas de cor, e axe em todo o catálogo, 73 temas (contraste dos temas
 #   escuros/identitários aparece aqui);
 # - testes de propriedade (fast-check) dos parsers de kanban e canvas com
 #   20 000 execuções cada (no PR, `npm test` roda poucas centenas).

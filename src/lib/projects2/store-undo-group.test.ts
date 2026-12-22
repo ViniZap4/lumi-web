@@ -13,6 +13,7 @@ vi.mock('./issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIs
 
 import { offline } from '../offline.svelte.ts';
 import { noteQueued } from './pending.ts';
+import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 
@@ -55,6 +56,57 @@ describe('journal groups', () => {
     api.revert.mockReset().mockResolvedValue({ results: [{ ok: true }] });
     await s.undo();
     expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs2', 'cs1']);
+  });
+
+  const part = { partial: true, results: [{ ok: true }, { ok: false, error: { code: 'stale_address', message_pt: 'A nota mudou.' } }] };
+  const undoneToasts = () => toasts.list.filter((x) => x.text.startsWith('Desfeito: '));
+  it('a revert that worked in part is not shown as undone, nor run again', async () => {
+    toasts.clear();
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await s.mutate({ calls: [{ op: 'issue.set', args: {} }], label: 'Concluída' });
+    api.revert.mockResolvedValue(part);
+    await s.undo();
+    expect(undoneToasts()).toEqual([]);
+    expect(toasts.list.at(-1)!.text).toBe('Desfeito só em parte: 1 de 2 notas voltaram. A nota mudou.');
+    api.write.mockClear();
+    await s.redo();
+    expect(api.write).not.toHaveBeenCalled();
+    // The server takes one revert of a changeset: `u` does not ask again.
+    api.revert.mockClear();
+    await s.undo();
+    expect(api.revert).not.toHaveBeenCalled();
+  });
+  it('a page that went back in part stops there: the older ones wait for the next u', async () => {
+    toasts.clear();
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g1', 'k1');
+    await close(s, 'g1', 'k2');
+    api.revert.mockResolvedValueOnce({ results: [{ ok: true }] }).mockResolvedValueOnce(part);
+    await s.undo();
+    expect(undoneToasts()).toEqual([]);
+    api.revert.mockClear();
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs1']);
+    // The gesture did not come back whole: it does not run again.
+    expect(undoneToasts()).toEqual([]);
+    api.write.mockClear();
+    await s.redo();
+    expect(api.write).not.toHaveBeenCalled();
+  });
+  it('too many operations: says when, and it can still be undone', async () => {
+    toasts.clear();
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    api.revert.mockRejectedValueOnce(Object.assign(new ApiError(429, { error: 'rate_limited' } as never), { retryAfter: 50 }));
+    await s.undo();
+    expect(toasts.list.at(-1)!.text).toBe('Muitas operações seguidas. Tente de novo em 50 segundos.');
+    const again = toasts.list.at(-1)!.action!;
+    // Something else was written meanwhile: the button is still about this one.
+    await close(s, 'g2');
+    again.run();
+    await vi.waitFor(() => expect(undoneToasts()).toHaveLength(1));
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs1', 'cs1']);
   });
 
   /** Two pages undone, ready to run again over three. */

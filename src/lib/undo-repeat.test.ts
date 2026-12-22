@@ -48,13 +48,23 @@ describe('VerbHistory', () => {
     expect(log).toEqual(['again2 b', 'undo 2', 'undo 1']);
   });
 
-  it('a write that cannot repeat clears `.`; a failed undo says so', async () => {
+  it('a write that cannot repeat clears `.`; a failed undo has its own toast: nothing is said twice', async () => {
     const h = new VerbHistory<string>();
     h.record(() => true, () => {});
     h.record(() => false);
     expect(h.canRepeat).toBe(false);
-    expect(await h.undo()).toBe('Não foi possível desfazer.');
+    expect(await h.undo()).toBeNull();
   });
+});
+
+it('an undo that worked in part shows one message, not two', async () => {
+  const { toasts } = await import('./toasts.svelte.ts');
+  toasts.clear();
+  api.revert.mockResolvedValue({ partial: true, results: [{ ok: true }, { ok: false, error: { code: 'x', message_pt: 'Mudou.' } }] });
+  const a = new ProjectActions('v', 'P.md', () => {});
+  a.record('cs');
+  expect(await a.undo()).toBeNull();
+  expect(toasts.list.map((x) => x.text)).toEqual(['Desfeito só em parte: 1 de 2 notas voltaram. Mudou.']);
 });
 
 describe('board `.` (kanban-keys)', () => {

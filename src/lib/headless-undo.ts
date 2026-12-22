@@ -8,6 +8,7 @@
 import { revertChangeset } from './api.ts';
 import { ApiError } from './types.ts';
 import { toasts, type ToastTone } from './toasts.svelte.ts';
+import type { OpResultWire } from './ops-wire.ts';
 import t from './i18n/catalog/sync.ts';
 import te from './i18n/catalog/errors.ts';
 import { fmt, locale, plural } from './i18n/core.svelte.ts';
@@ -48,7 +49,8 @@ export function busyText(e: unknown): string | null {
 }
 
 /** Runs a request of the executor; told to wait `most` seconds or less, it
- *  waits (`waiting` says so) and runs it once more. */
+ *  waits (`waiting` says so) and runs it once more. A request with a key
+ *  makes it before, once: both are the same action. */
 export async function paced<T>(run: () => Promise<T>, most = SHORT_PAUSE_S, waiting?: (seconds: number) => void): Promise<T> {
   try {
     return await run();
@@ -57,37 +59,57 @@ export async function paced<T>(run: () => Promise<T>, most = SHORT_PAUSE_S, wait
     if (!s || s > most) throw e;
     waiting?.(s);
     await new Promise((r) => setTimeout(r, s * 1000));
-    return run();
+    try {
+      return await run();
+    } catch (again) {
+      // The answer lost before the pause is still lost.
+      if ((e as ApiError).replay && again instanceof ApiError) again.replay = true;
+      throw again;
+    }
   }
 }
 
-/** true when every note went back. A part: false, and it says how much (the
- *  server takes one revert of a changeset, so there is no second try). When
- *  the request did not go through, "Desfazer" stays. */
-export async function undoChangeset(vaultID: string, changesetID: string, onReverted?: () => void): Promise<boolean> {
+/** How a revert went. `all`: every note went back (`already`: before this).
+ *  `part`: some did, or it is not known how much; the server takes one revert of a changeset, so there is
+ *  no second try. `none`: nothing did; with `again`, it can be asked again
+ *  (`again`: how long the offer should stay, ms). */
+export type RevertOutcome = { how: 'all'; text?: string } | { how: 'part'; text: string } | { how: 'none'; text: string; again?: number };
+
+/** Changesets whose revert got no answer: it may have run, all or in part. */
+const unanswered = new Set<string>();
+
+/** Reverts one changeset, without a word on screen. */
+export async function revertOutcome(vaultID: string, changesetID: string): Promise<RevertOutcome> {
   try {
     const r = await paced(() => revertChangeset(vaultID, changesetID));
     const failed = r.results.find((x) => !x.ok);
-    if (failed) {
-      const why = serverMessage(failed.error);
-      if (!r.partial) {
-        toasts.push(why ?? t.undo.failed, 'warn');
-        return false;
-      }
-      toasts.push(fmt(t.undo.partly, { done: r.results.filter((x) => x.ok).length, total: r.results.length, why: why ?? '' }).trim(), 'warn', UNDO_TOAST_MS);
-    }
-    onReverted?.();
-    return !failed;
+    if (!failed) return { how: 'all' };
+    const why = serverMessage(failed.error);
+    if (!r.partial) return { how: 'none', text: why ?? t.undo.failed };
+    // A note can have more than one entry: it is back when all of them are.
+    const name = (x: OpResultWire, i: number) => x.note ?? i;
+    const total = new Set(r.results.map(name));
+    const left = new Set(r.results.map((x, i) => (x.ok ? null : name(x, i))).filter((x) => x !== null));
+    return { how: 'part', text: fmt(t.undo.partly, { done: total.size - left.size, total: total.size, why: why ?? '' }).trim() };
   } catch (e) {
     const api = e instanceof ApiError ? e : null;
     if (api?.code === 'conflict' && api.body.details?.reason === 'already reverted') {
-      toasts.push(t.undo.already, 'info');
-      onReverted?.();
-      return true;
+      return api.replay || unanswered.has(changesetID) ? { how: 'part', text: t.undo.unknown } : { how: 'all', text: t.undo.already };
     }
-    const msg = busyText(e) ?? (api?.code === 'stale_address' ? te.code.stale_address : (api ? serverMessage(api.body) : null) ?? t.undo.failed);
-    if (api && (busy(api) || api.status === 0 || api.status >= 500)) offerUndo(vaultID, changesetID, msg, onReverted, 'warn', UNDO_TOAST_MS + (busy(api) ? (api.retryAfter ?? 60) * 1000 : 0));
-    else toasts.push(msg, 'warn');
-    return false;
+    const text = busyText(e) ?? (api?.code === 'stale_address' ? te.code.stale_address : (api ? serverMessage(api.body) : null) ?? t.undo.failed);
+    if (!api || !(busy(api) || api.status === 0 || api.status >= 500)) return { how: 'none', text };
+    if (!busy(api) || api.replay) unanswered.add(changesetID);
+    return { how: 'none', text, again: UNDO_TOAST_MS + (busy(api) ? (api.retryAfter ?? 60) * 1000 : 0) };
   }
+}
+
+/** Reverts and says what did not go back; true when every note did. While it
+ *  can be asked again, "Desfazer" stays. */
+export async function undoChangeset(vaultID: string, changesetID: string, onReverted?: () => void): Promise<boolean> {
+  const r = await revertOutcome(vaultID, changesetID);
+  if (r.how === 'none' && r.again) offerUndo(vaultID, changesetID, r.text, onReverted, 'warn', r.again);
+  else if (r.how === 'part') toasts.push(r.text, 'warn', UNDO_TOAST_MS);
+  else if (r.text) toasts.push(r.text, r.how === 'all' ? 'info' : 'warn');
+  if (r.how !== 'none') onReverted?.();
+  return r.how === 'all';
 }

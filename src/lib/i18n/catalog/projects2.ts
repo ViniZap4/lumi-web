@@ -12,9 +12,8 @@ export const messages = {
     nothing: 'Nada para desfazer.',
     nothingRedo: 'Nada para refazer.',
     undone: 'Desfeito: {what}.',
+    rest: 'O que faltava foi desfeito, menos o que já tinha mudado.',
     redone: 'Refeito: {what}.',
-    failed: 'Não foi possível desfazer.',
-    stale: 'A nota mudou desde então: nada foi desfeito.',
   },
   store: {
     created: 'Issue criada.',

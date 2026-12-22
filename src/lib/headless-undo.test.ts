@@ -11,6 +11,7 @@ const back = vi.fn();
 const ok = { ok: true, op: 'changeset.revert' };
 const bad = { ok: false, op: 'changeset.revert', error: { code: 'stale_address', message_pt: 'A nota mudou.' } };
 const busy = (s: number) => Object.assign(new ApiError(429, { error: 'rate_limited' } as never), { retryAfter: s });
+const gone = (replay = false) => Object.assign(new ApiError(409, { error: 'conflict', details: { reason: 'already reverted' } } as never), replay ? { replay } : {});
 beforeEach(() => {
   vi.useFakeTimers();
   revert.mockReset();
@@ -53,11 +54,36 @@ it('a long one: says when, and "Desfazer" stays until after that', async () => {
 it('no answer: "Desfazer" stays; if it had been undone, that is what it says', async () => {
   revert.mockRejectedValueOnce(new ApiError(0, { error: 'network_error' } as never));
   expect(await undoChangeset('v', 'cs', back)).toBe(false);
-  revert.mockRejectedValueOnce(new ApiError(409, { error: 'conflict', details: { reason: 'already reverted' } } as never));
+  revert.mockRejectedValueOnce(gone());
   toasts.list[0].action!.run();
   await vi.advanceTimersByTimeAsync(0);
   expect(back).toHaveBeenCalledOnce();
-  expect(toasts.list.at(-1)!.text).toBe('Já estava desfeito.');
+  expect(toasts.list.at(-1)!.text).toBe('O servidor não confirmou o desfazer. Confira se as notas voltaram.');
+});
+it('already undone, by someone else: says that', async () => {
+  revert.mockRejectedValueOnce(gone());
+  expect(await undoChangeset('v', 'other', back)).toBe(true);
+  expect(toasts.list.map((x) => x.text)).toEqual(['Já estava desfeito.']);
+});
+it('already undone, after it was sent again: it is not known how much came back', async () => {
+  revert.mockRejectedValueOnce(gone(true));
+  expect(await undoChangeset('v', 'cs', back)).toBe(false);
+  expect(back).toHaveBeenCalledOnce();
+  expect(toasts.list.map((x) => x.text)).toEqual(['O servidor não confirmou o desfazer. Confira se as notas voltaram.']);
+  expect(toasts.list[0].action).toBeUndefined();
+  // The answer was lost, then a pause, then this.
+  toasts.clear();
+  revert.mockRejectedValueOnce(Object.assign(busy(4), { replay: true })).mockRejectedValueOnce(gone());
+  const r = undoChangeset('v', 'cs2', back);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(await r).toBe(false);
+  expect(toasts.list.map((x) => x.text)).toEqual(['O servidor não confirmou o desfazer. Confira se as notas voltaram.']);
+});
+it('counts notes, not the steps of each: one with a step missing did not come back', async () => {
+  const of = (r: object, note: string) => ({ ...r, note });
+  revert.mockResolvedValue({ results: [of(ok, 'a.md'), of(ok, 'a.md'), of(ok, 'b.md'), of(bad, 'b.md'), of(ok, 'c.md')], partial: true });
+  await undoChangeset('v', 'cs', back);
+  expect(toasts.list[0].text).toBe('Desfeito só em parte: 2 de 3 notas voltaram. A nota mudou.');
 });
 it('the note changed since: says so, with nothing to try again', async () => {
   revert.mockRejectedValueOnce(new ApiError(409, { error: 'stale_address' } as never));

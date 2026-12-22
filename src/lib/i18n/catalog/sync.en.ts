@@ -118,6 +118,7 @@ export default {
     failed: 'Could not undo.',
     partly: 'Only partly undone: {done} of {total} notes went back. {why}',
     already: 'It was already undone.',
+    unknown: 'The server did not confirm the undo. Check whether the notes went back.',
   },
   busy: {
     retryIn: {

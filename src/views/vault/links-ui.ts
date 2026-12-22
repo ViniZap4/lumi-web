@@ -10,8 +10,10 @@ import { editHeadless, editorPool } from '../../lib/editor-boot.ts';
 import { getNoteContent } from '../../lib/api.ts';
 import { busyText, offerUndo, paced } from '../../lib/headless-undo.ts';
 import { neverRan } from '../../lib/refusal.ts';
+import { saving } from '../../lib/unsaved.ts';
+import { ulid } from '../../lib/ops-wire.ts';
 import * as m from '../../lib/links-convert.ts';
-import { ApiError, type NoteSummary } from '../../lib/types.ts';
+import type { NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import { skipReason } from './links-copy.ts';
 import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
@@ -153,37 +155,52 @@ const PARTLY_MS = 20_000;
  * nothing.
  * `fallback`: the caller does the plain PATCH (a server without the op, or
  * "Só mover" with no own link to keep); `cancel`: the caller does nothing
- * more (nothing moved, or a part did and that was said).
+ * more (called off, or the write failed, all or in part, and a toast says so).
  */
 export async function moveWithLinks(ws: Workspace, vid: string, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
-  const failed = (e: unknown) => new Error(busyText(e) ?? m.opsErrorText(e, tl.convert.moveNoteFailed));
+  const failed = (e: unknown): string => busyText(e) ?? m.moveErrorText(e);
+  /** After a wait, or a write: the explorer that asked may be closed. */
+  const tell = (text: string): 'cancel' => (toasts.push(text, 'warn', PARTLY_MS), 'cancel');
+  let waited = false;
+  const refuse = (text: string): 'cancel' => {
+    if (waited) return tell(text);
+    throw new Error(text);
+  };
   const paths = moves.map((x) => ({ path: m.notePath(x.note), to: x.to }));
   const many = moves.length > m.MAX_OPS;
   let plan: Awaited<ReturnType<typeof m.planMoves>>;
   try {
     // Too many: one is asked about, to know whether the server has the op.
-    plan = await paced(() => m.planMoves(vid, many ? paths.slice(0, 1) : paths));
+    plan = await paced(() => m.planMoves(vid, many ? paths.slice(0, 1) : paths), undefined, () => (waited = true));
   } catch (e) {
     if (m.moveUnsupported(e)) return 'fallback';
-    if (!many) throw failed(e);
+    if (m.moveStale(e)) {
+      void notes.refresh();
+      // The row that asked goes with the refresh: a toast.
+      if (!many) return tell(failed(e));
+    }
+    if (!many) return refuse(failed(e));
   }
-  if (many) throw new Error(fmt(tl.move.tooMany, { n: moves.length, max: m.MAX_OPS }));
+  if (many) return refuse(fmt(tl.move.tooMany, { n: moves.length, max: m.MAX_OPS }));
   plan = plan!;
   const choice = await ws.links.confirmMove(label, plan.others);
   if (choice === null) return 'cancel';
 
-  const write = async (relink?: 'own'): Promise<m.MoveOutcome> => {
+  /** null: it failed, and that was said. */
+  const write = async (relink?: 'own'): Promise<m.MoveOutcome | null> => {
+    const key = ulid();
     try {
-      return await paced(() => plan.apply(relink), WRITE_PAUSE_S, (s) => ws.flash(plural(tl.move.waiting, s), 'info'));
+      return await saving(paced(() => plan.apply(relink, key), WRITE_PAUSE_S, (s) => ws.flash(plural(tl.move.waiting, s), 'info')));
     } catch (e) {
       if (relink && m.relinkUnsupported(e)) throw e;
-      throw neverRan(e) ? failed(e) : new Error(tl.move.unknown);
+      tell(neverRan(e) ? failed(e) : tl.move.unknown);
+      return null;
     } finally {
       void notes.refresh();
     }
   };
   let own = choice === 'skip';
-  let done: m.MoveOutcome;
+  let done: m.MoveOutcome | null;
   try {
     done = await write(own ? 'own' : undefined);
   } catch (e) {
@@ -193,11 +210,13 @@ export async function moveWithLinks(ws: Workspace, vid: string, moves: Array<{ n
     own = false;
     done = await write();
   }
+  if (!done) return 'cancel';
+  const { changesetID } = done;
   const left = own && done.left.links ? plural(tl.move.left, done.left.links, { notes: plural(tc.count.notes, done.left.notes) }) : '';
   const undo = (text: string, tone: 'info' | 'warn', ms?: number) =>
-    done.changesetID ? offerUndo(vid, done.changesetID, text, () => void notes.refresh(), tone, ms) : ws.flash(text, tone);
+    changesetID ? offerUndo(vid, changesetID, text, () => void notes.refresh(), tone, ms) : ws.flash(text, tone);
   if (done.failed) {
-    const why = m.opsErrorText(new ApiError(422, { error: done.failed.code, message_pt: done.failed.message_pt } as never), tl.convert.moveFailed);
+    const why = m.opsErrorText(done.failed, tl.convert.moveFailed);
     const what = done.moved ? fmt(tl.move.partly, { done: done.moved, total: moves.length, why }) : fmt(tl.move.broken, { why });
     undo([what, left && `${left}.`, own && tl.move.leftFailed].filter(Boolean).join(' '), 'warn', PARTLY_MS);
     return 'cancel';

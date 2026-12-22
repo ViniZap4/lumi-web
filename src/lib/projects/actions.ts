@@ -156,8 +156,9 @@ export class ProjectActions {
   async undo(): Promise<string | null> {
     const cs = this.undoStack.pop();
     if (!cs) return t.lib.nothingUndo;
-    const ok = await undoChangeset(this.vaultID, cs, () => this.changed());
-    return ok ? null : t.lib.undoFailed;
+    // What did not go back has its own toast.
+    await undoChangeset(this.vaultID, cs, () => this.changed());
+    return null;
   }
 
   get canUndo(): boolean {

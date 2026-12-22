@@ -102,7 +102,6 @@ export default {
   },
   history: {
     nothingToUndo: "Nothing to undo.",
-    undoFailed: "Could not undo.",
     nothingToRepeat: "Nothing to repeat.",
     noItemUnderCursor: "No item under the cursor.",
   },

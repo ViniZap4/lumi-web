@@ -70,10 +70,14 @@ export function otherNotes(p: Pick<MovePreview, 'from' | 'to' | 'rewritten'>[]):
 
 export const notePath = (n: Pick<NoteSummary, 'id' | 'path'>): string => n.path || n.id + '.md';
 
+/** A 404 that names no results: the server has no executor. With them, the
+ *  executor answered, about a note that is not there. */
+const noExecutor = (e: ApiError): boolean => e.status === 405 || e.status === 501 || e.code === 'unknown_op' || (e.status === 404 && !Array.isArray(e.body?.results));
+
 /** pt-BR text of an executor failure. */
 export function opsErrorText(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
-    if (e.status === 404 || e.status === 405 || e.status === 501 || e.code === 'unknown_op') return tl.convert.unsupported;
+    if (noExecutor(e)) return tl.convert.unsupported;
     // message_pt is the server's pt-BR copy: English shows the client's own message.
     return (locale() === 'pt-BR' ? e.body?.message_pt : '') || fallback;
   }
@@ -181,8 +185,8 @@ export interface MovePlan {
   /** Of these, the ones in notes that stay. */
   others: { links: number; notes: number };
   /** Write the moves (+ rewrites) as one changeset. `own`: only the moved
-   *  notes' own links. */
-  apply(relink?: 'own'): Promise<MoveOutcome>;
+   *  notes' own links. `key` names this write: sent again, the same one. */
+  apply(relink?: 'own', key?: string): Promise<MoveOutcome>;
 }
 
 /** The server moves note by note: some can fail with the others written. */
@@ -190,7 +194,7 @@ export interface MoveOutcome {
   changesetID?: string;
   moved: number;
   /** The first failure (null: all moved). */
-  failed: OpErrorWire | null;
+  failed: ApiError | null;
   /** With own: the links that would have followed, and stayed. */
   left: { links: number; notes: number };
 }
@@ -218,7 +222,12 @@ function leftBehind(p: MovePreview[]): { links: number; notes: number } {
 export async function planMoves(vaultID: string, moves: Array<{ path: string; to: string }>): Promise<MovePlan> {
   const calls = (relink?: 'own') => moves.map((m) => ({ op: 'note.move', args: { path: m.path, to: m.to, ...(relink ? { relink } : {}) } }));
   const failure = (e: OpErrorWire | undefined) => new ApiError(422, { error: e?.code ?? 'failed', message_pt: e?.message_pt ?? tl.convert.moveFailed } as never);
-  const dry = await runOps(vaultID, calls(), { dryRun: true });
+  /** One result per move, or it is not the executor's answer. */
+  const whole = (r: OpsResponse): OpsResponse => {
+    if (r.results.length !== moves.length) throw new ApiError(200, { error: 'invalid_json' } as never);
+    return r;
+  };
+  const dry = whole(await runOps(vaultID, calls(), { dryRun: true }));
   const previews = dry.results.map((res) => {
     if (!res.ok) throw failure(res.error);
     return res.result as MovePreview;
@@ -227,19 +236,31 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
     moves: previews,
     counts: moveCounts(previews),
     others: otherNotes(previews),
-    apply: async (relink) => {
-      const r = await runOps(vaultID, calls(relink));
+    apply: async (relink, key) => {
+      const r = whole(await runOps(vaultID, calls(relink), { key }));
       const ok = r.results.filter((x) => x.ok).map((x) => x.result as MovePreview);
       const bad = r.results.find((x) => !x.ok);
       if (bad && !ok.length && !r.changeset_id) throw failure(bad.error);
-      return { changesetID: r.changeset_id, moved: ok.length, failed: bad ? (bad.error ?? { code: 'failed', message_pt: '' }) : null, left: leftBehind(ok) };
+      return { changesetID: r.changeset_id, moved: ok.length, failed: bad ? failure(bad.error) : null, left: leftBehind(ok) };
     },
   };
 }
 
 /** The executor cannot run note.move (older server): use the plain PATCH. */
 export function moveUnsupported(e: unknown): boolean {
-  return e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === 'unknown_op' || e.body?.error === 'unknown_op');
+  return e instanceof ApiError && noExecutor(e);
+}
+
+/** A note of the move is not where the list says (or out of sight). */
+export function moveStale(e: unknown): boolean {
+  return e instanceof ApiError && (e.code === 'not_found' || e.status === 404) && !noExecutor(e);
+}
+
+/** Why a move failed, on a server that has the op (`moveUnsupported` is
+ *  asked first): never "no converter". */
+export function moveErrorText(e: unknown): string {
+  if (moveStale(e)) return tl.move.stale;
+  return moveUnsupported(e) ? tl.convert.moveNoteFailed : opsErrorText(e, tl.convert.moveNoteFailed);
 }
 
 // ---- links.convert {part: frontmatter} (SPEC-PROJECTS-V2 §3.4, Option A) ---------

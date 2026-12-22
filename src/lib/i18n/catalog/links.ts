@@ -85,6 +85,7 @@ export const messages = {
     broken: 'A mudança parou no meio. {why}',
     leftFailed: 'Links das notas que não foram movidas podem apontar para o lugar antigo.',
     unknown: 'O servidor não confirmou a mudança: ela pode ter sido feita. Confira antes de repetir.',
+    stale: 'Uma das notas não está mais onde a lista mostrava. A lista foi atualizada: confira e tente de novo.',
     tooMany: 'São {n} notas, e o limite é mover {max} de uma vez. Mova em partes menores.',
     waiting: {
       one: 'O servidor pediu uma pausa: a mudança continua em {n} segundo.',

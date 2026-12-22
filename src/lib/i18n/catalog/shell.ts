@@ -103,7 +103,6 @@ export const messages = {
   },
   history: {
     nothingToUndo: "Nada para desfazer.",
-    undoFailed: "Não foi possível desfazer.",
     nothingToRepeat: "Nada para repetir.",
     noItemUnderCursor: "Nenhum item sob o cursor.",
   },

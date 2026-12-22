@@ -7,7 +7,7 @@
 // SPEC-PROJECTS-V2 §6.1). Lazy chunk only.
 
 import { toasts } from '../toasts.svelte.ts';
-import { revertChangeset } from '../api.ts';
+import { revertOutcome, UNDO_TOAST_MS } from '../headless-undo.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import type { OpCallWire } from '../ops-wire.ts';
 import { parseCaptureLabels, type IssueRegistry } from '../ops/projects2-parse.ts';
@@ -35,6 +35,8 @@ interface Journal {
    *  the earlier changesets, oldest first; undo reverts newest first. */
   group?: string;
   earlier?: string[];
+  /** Some of it went back only in part. */
+  partly?: boolean;
 }
 
 export interface MutateOpts {
@@ -292,25 +294,41 @@ export class ProjectsStore2 {
   async undo(): Promise<void> {
     const j = this.journal.pop();
     if (!j) return void toasts.push(t.undo.nothing, 'info');
-    try {
-      // Newest first; a failure keeps what is still applied in the entry.
-      const all = [...(j.earlier ?? []), j.changeset];
-      while (all.length) {
-        const r = await revertChangeset(this.vaultID, all[all.length - 1]);
-        const bad = r.results.find((x) => !x.ok);
-        if (bad && !r.partial) {
-          j.changeset = all.pop()!;
-          j.earlier = all;
-          throw new Error(bad.error?.message_pt ?? t.undo.failed);
-        }
-        all.pop();
+    // Newest first; what is still applied stays in the entry.
+    const all = [...(j.earlier ?? []), j.changeset];
+    const keep = (): void => {
+      if (!all.length) return;
+      j.changeset = all[all.length - 1];
+      j.earlier = all.slice(0, -1);
+      this.journal.push(j);
+    };
+    /** The toast's own button: this entry, whatever was written since. */
+    const again = () => {
+      if (!this.journal.includes(j)) return;
+      this.journal = [...this.journal.filter((x) => x !== j), j];
+      void this.undo();
+    };
+    while (all.length) {
+      const r = await revertOutcome(this.vaultID, all[all.length - 1]);
+      if (r.how === 'none') {
+        keep();
+        if (r.again) toasts.push(r.text, 'warn', r.again, { label: t.undo.action, run: again });
+        else toasts.push(r.text, 'warn');
+        return void this.reload();
       }
+      all.pop();
+      if (r.how === 'part') {
+        // Not whole any more: it does not run again (`Ctrl-r`).
+        j.partly = true;
+        keep();
+        toasts.push(r.text, 'warn', UNDO_TOAST_MS);
+        return void this.reload();
+      }
+    }
+    if (j.partly) toasts.push(t.undo.rest);
+    else {
       this.redone.push(j);
       toasts.push(fmt(t.undo.undone, { what: j.label }));
-    } catch (e) {
-      this.journal.push(j);
-      const code = (e as { code?: string }).code;
-      toasts.push(code === 'stale_address' ? t.undo.stale : t.undo.failed, 'warn');
     }
     void this.reload();
   }

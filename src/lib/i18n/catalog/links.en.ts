@@ -85,6 +85,7 @@ export default {
     broken: 'The move stopped halfway. {why}',
     leftFailed: 'Links in the notes that did not move may point to the old place.',
     unknown: 'The server did not confirm the move: it may have been made. Check before you repeat it.',
+    stale: 'One of the notes is no longer where the list showed it. The list was updated: check it and try again.',
     tooMany: 'That is {n} notes, and the limit is {max} at once. Move them in smaller parts.',
     waiting: {
       one: 'The server asked for a pause: the move goes on in {n} second.',

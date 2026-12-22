@@ -12,9 +12,8 @@ export default {
     nothing: 'Nothing to undo.',
     nothingRedo: 'Nothing to redo.',
     undone: 'Undone: {what}.',
+    rest: 'The rest was undone, except what had already changed.',
     redone: 'Redone: {what}.',
-    failed: 'Could not undo.',
-    stale: 'The note changed since: nothing was undone.',
   },
   store: {
     created: 'Issue created.',

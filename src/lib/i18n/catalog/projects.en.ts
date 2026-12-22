@@ -13,7 +13,6 @@ export default {
     nothingRepeat: 'Nothing to repeat.',
     noItem: 'No item under the cursor.',
     nothingUndo: 'Nothing to undo.',
-    undoFailed: 'Could not undo.',
     emptyResponse: 'Empty response from the server.',
     internal: 'Internal error.',
     allCardsIssues: 'Every card is already an issue.',

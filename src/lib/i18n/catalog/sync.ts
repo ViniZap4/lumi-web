@@ -120,6 +120,7 @@ export const messages = {
     failed: 'Não foi possível desfazer.',
     partly: 'Desfeito só em parte: {done} de {total} notas voltaram. {why}',
     already: 'Já estava desfeito.',
+    unknown: 'O servidor não confirmou o desfazer. Confira se as notas voltaram.',
   },
   busy: {
     retryIn: {

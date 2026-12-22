@@ -13,7 +13,6 @@ export const messages = {
     nothingRepeat: 'Nada para repetir.',
     noItem: 'Nenhum item sob o cursor.',
     nothingUndo: 'Nada para desfazer.',
-    undoFailed: 'Não foi possível desfazer.',
     emptyResponse: 'Resposta vazia do servidor.',
     internal: 'Erro interno.',
     allCardsIssues: 'Todos os cartões já são issues.',

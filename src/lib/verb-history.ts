@@ -38,11 +38,13 @@ export class VerbHistory<T> {
     return this.again != null;
   }
 
-  /** `u`: null when undone, else the reason (in the active language). */
+  /** `u`: the reason when there is nothing to undo (in the active
+   *  language). An undo that fails says so itself. */
   async undo(): Promise<string | null> {
     const f = this.stack.pop();
     if (!f) return tS.history.nothingToUndo;
-    return (await f()) ? null : tS.history.undoFailed;
+    await f();
+    return null;
   }
 
   /** `.` on `target`: null when it ran, else the reason (in the active language). */

@@ -4,7 +4,7 @@
 
 import type { Federation, PublishPolicy } from './types.ts';
 import { fmt, plural, formatDate } from './i18n/core.svelte.ts';
-import t from './i18n/catalog/sync.ts';
+import t from './i18n/catalog/syncPanel.ts';
 
 export interface FederationRowView {
   /** "Origem" | "Seguidor" | "Espelho" (this server's side). */

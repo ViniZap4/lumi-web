@@ -17,6 +17,9 @@ RUN npm ci --no-audit --no-fund
 # servidor sugerido no formulário "Adicionar servidor"; o usuário pode cadastrar
 # outros em tempo de execução. O deploy passa https://lumi-api.<tailnet>.ts.net.
 ARG VITE_LUMI_SERVER_URL=http://localhost:8080
+# true: este web só fala com o servidor acima e não mostra opção de trocá-lo.
+# O build falha se a URL faltar, for inválida ou continuar no padrão localhost.
+ARG VITE_LUMI_SERVER_LOCKED=false
 
 COPY . .
 RUN npm run build

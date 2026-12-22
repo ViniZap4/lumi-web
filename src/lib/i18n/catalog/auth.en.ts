@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './auth.ts';
 
@@ -5,7 +6,7 @@ export default {
   login: {
     subtitle: 'Markdown notes, local-first, synced to your own server.',
     signInTitle: 'Sign in',
-    addServer: 'Add server',
+    addServer: SERVER_LOCKED ? 'Add account' : 'Add server',
     inviteA: 'You’ve been invited to a book. Pick',
     inviteB: 'if you’re new here, or',
     inviteC: 'if you already have an account on this server — either way you’ll join the book on submit.',

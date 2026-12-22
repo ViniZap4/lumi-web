@@ -1,9 +1,10 @@
-import { defineConfig, defaultClientConditions } from 'vite'
+import { defineConfig, defaultClientConditions, loadEnv } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { readFileSync } from 'node:fs'
 import { precacheList, swVersion, renderServiceWorker, lazyOnlyFiles, isLazyGrammarModule } from './src/sw/sw-build.ts'
 import { stripHeavyLayouts, CYTOSCAPE_IDS, CYTOSCAPE_STUB_ID, CYTOSCAPE_STUB, isInsideMermaid } from './src/build/mermaid-diet.ts'
 import { rerouteMarkdownGrammar } from './src/build/lang-data-diet.ts'
+import { serverConfig, serverDefine } from './src/build/server-config.ts'
 import { fileURLToPath } from 'node:url'
 
 // App-shell service worker: emits /sw.js with the precache list of
@@ -91,10 +92,12 @@ function lumiLangDataDiet() {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Throws on a bad VITE_LUMI_SERVER_LOCKED / _URL pair (LUMI-365).
+  define: serverDefine(serverConfig(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_LUMI_'))),
   plugins: [lumiMermaidDiet(), lumiLangDataDiet(), svelte(), lumiServiceWorker()],
   // The workspace packages (packages/*, @lumi/*) export their TypeScript
   // source under `lumi-source`: the app bundles the one source, never a
   // stale dist/.
   resolve: { conditions: ['lumi-source', ...defaultClientConditions] },
-})
+}))

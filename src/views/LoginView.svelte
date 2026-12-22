@@ -3,7 +3,7 @@
   // servidor"). Used full-screen when there is no account on this
   // device, and embedded in a modal for "Adicionar servidor…" and for
   // re-entering an account that "Precisa entrar".
-  import { onMount, untrack, tick } from 'svelte';
+  import { onDestroy, onMount, untrack, tick } from 'svelte';
   import { auth, describeError, type ProbeResult } from '../lib/auth.svelte.ts';
   import { ApiError } from '../lib/types.ts';
   import type { MfaChallenge } from '../lib/auth-second.ts';
@@ -13,6 +13,9 @@
   const SsoButtons = lazyComponent(() => import('./login/SsoButtons.svelte'));
   import { vaults } from '../lib/vaults.svelte.ts';
   import { DEFAULT_SERVER_URL } from '../lib/api.ts';
+  import { FIXED_SERVER, SERVER_LOCKED } from '../lib/fixed-server.ts';
+  import tf from '../lib/i18n/catalog/fixedServer.ts';
+  import { uiState } from '../lib/uistate.svelte.ts';
   import { isInsecure, normalizeServerUrl, serverLabel } from '../lib/serverurl.ts';
   import t from '../lib/i18n/catalog/auth.ts';
 
@@ -29,6 +32,8 @@
   let mode = $state<Mode>('signin');
 
   function initialServer(): string {
+    // One server for good: no field, no address, no choice (LUMI-365).
+    if (SERVER_LOCKED) return FIXED_SERVER ?? '';
     if (presetServer) return presetServer;
     if (DEFAULT_SERVER_URL) return DEFAULT_SERVER_URL;
     try {
@@ -107,7 +112,7 @@
   let first = true;
   $effect(() => {
     if (!serverKey || untrack(() => policy?.url) === serverKey) return;
-    const timer = setTimeout(() => void ask(untrack(() => serverInput.trim())), first ? 0 : 350);
+    const timer = setTimeout(() => void (SERVER_LOCKED ? runProbe() : ask(untrack(() => serverInput.trim()))), first ? 0 : 350);
     first = false;
     return () => clearTimeout(timer);
   });
@@ -183,7 +188,7 @@
 
   async function runProbe(): Promise<ProbeResult> {
     const input = serverInput.trim();
-    if (probe && probedFor === input) return probe;
+    if (probe && probedFor === input && (!SERVER_LOCKED || probe.ok)) return probe;
     probing = true;
     try {
       const r = await ask(input);
@@ -202,6 +207,13 @@
       if (serverInput.trim() === input) probing = false;
     }
   }
+
+  /** "Tentar de novo": the button stays while asking, so the focus does too. */
+  async function retry(): Promise<void> {
+    if (probing) return;
+    if ((await runProbe()).ok) void tick().then(focusField);
+  }
+  onDestroy(() => (uiState.otherServer = false));
 
   function hideHttpWarning(): void {
     if (!probe?.ok) return;
@@ -313,6 +325,9 @@
       <h2 class="embedded-title">{presetUsername ? t.login.signInTitle : t.login.addServer}</h2>
     {/if}
 
+    {#if SERVER_LOCKED && uiState.otherServer}
+      <div class="invite-banner" role="status" data-testid="other-server">{tf.otherServer}</div>
+    {/if}
     {#if inviteToken}
       <div class="invite-banner">
         {t.login.inviteA} <strong>{t.login.createAccount}</strong> {t.login.inviteB}
@@ -352,6 +367,13 @@
     {/if}
 
     <form class="login-form" onsubmit={onSubmit}>
+      {#if SERVER_LOCKED}
+        {#if probe && !probe.ok}
+          <div class="login-error" role="alert" data-testid="server-unreachable">
+            {tf.unreachable} <button type="button" class="ui-link" onclick={() => void retry()}>{tf.retry}</button>
+          </div>
+        {/if}
+      {:else}
       <div class="field">
         <label class="ui-label" for="lumi-server-url">{t.login.server}</label>
         <input
@@ -387,6 +409,7 @@
           {/if}
         {/if}
       </div>
+      {/if}
 
       <div class="field">
         <label class="ui-label" for="lumi-username">{t.login.username}</label>
@@ -493,7 +516,7 @@
         <button class="ui-btn ghost cancel" type="button" onclick={oncancel}>{t.login.cancel}</button>
       {/if}
     </form>
-    {#if mode === 'signin' && !inviteToken && SsoButtons.current}
+    {#if mode === 'signin' && !inviteToken && SsoButtons.current && (!SERVER_LOCKED || probe?.ok)}
       <SsoButtons.current server={serverInput} {remember} disabled={submitting} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
     {/if}
     {/if}

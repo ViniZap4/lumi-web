@@ -17,7 +17,7 @@ import {
   type FederatedMember,
 } from './types.ts';
 import * as api from './api.ts';
-import t from './i18n/catalog/sync.ts';
+import t from './i18n/catalog/syncPanel.ts';
 import te from './i18n/catalog/errors.ts';
 import { errorMessage } from './error-message.ts';
 

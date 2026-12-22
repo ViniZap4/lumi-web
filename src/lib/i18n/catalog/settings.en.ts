@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './settings.ts';
 
@@ -15,7 +16,7 @@ export default {
     appearance: { label: 'Appearance', hint: 'Theme, legend' },
     keys: { label: 'Keys', hint: 'Keymap reference' },
     storage: { label: 'Offline & storage', hint: 'Local copies, conflicts' },
-    account: { label: 'Account', hint: 'Servers and sign-in' },
+    account: { label: 'Account', hint: SERVER_LOCKED ? 'Accounts and sign-in' : 'Servers and sign-in' },
     ai: { label: 'AI and agents', hint: 'Tokens, consents' },
     general: { label: 'General', hint: 'Opening lumi, opening a book, language' },
   },
@@ -236,8 +237,8 @@ export default {
     signedIn: 'signed in',
     books: {
       title: 'Books & accounts',
-      desc: 'Add a server, sign out of an account in this browser (with an export of unsent text), manage books.',
-      addServer: 'Add server',
+      desc: SERVER_LOCKED ? 'Add an account, sign out of an account in this browser (with an export of unsent text), manage books.' : 'Add a server, sign out of an account in this browser (with an export of unsent text), manage books.',
+      addServer: SERVER_LOCKED ? 'Add account' : 'Add server',
       openBooks: 'Open books',
     },
   },

@@ -9,7 +9,7 @@
 
 import { parseCanvas, canvasColor, type CanvasNode, type FileNode, type GroupNode, type LinkNode, type TextNode } from '../canvas/canvas.ts';
 import { boundsOf, edgeGeometry } from '../canvas/canvas-view.ts';
-import { parseKanban } from '../kanban/kanban.ts';
+import { parseKanban } from '../kanban/board-parse.ts';
 import { noteViewKind, type NoteViewKind } from '../note-kind.ts';
 
 export const MINI_DETAIL_LIMIT = 500;

@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './bookSettings.ts';
 
@@ -20,8 +21,8 @@ export default {
     },
   },
   page: {
-    as: 'You are {role} as @{user} on {server}.',
-    asNoRole: 'As @{user} on {server}.',
+    as: SERVER_LOCKED ? 'You are {role} as @{user}.' : 'You are {role} as @{user} on {server}.',
+    asNoRole: SERVER_LOCKED ? 'As @{user}.' : 'As @{user} on {server}.',
     seesOnly: 'The people who manage the book change these settings; here you can only see them.',
   },
   common: {

@@ -1,5 +1,6 @@
 // pt-BR source catalog: the book shell (top bar, book home, panes, note stage, editor frame, zen, help, legend, context menu, hints, ex messages, undo/repeat).
 // Generated shape; keep shell.en.ts in step (catalog-parity.test.ts).
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -147,7 +148,7 @@ export const messages = {
   vault: {
     revoked: "Você não tem mais acesso a este livro.",
     removeFromList: "Remover da lista",
-    signInTo: "Entre em {server} para sincronizar.",
+    signInTo: SERVER_LOCKED ? "Entre como {server} para sincronizar." : "Entre em {server} para sincronizar.",
     signIn: "Entrar",
     noAccess: "Você ainda não tem acesso às notas deste livro. Se ele é uma réplica federada, talvez o servidor de origem ainda não tenha liberado o acesso — fale com quem o administra e atualize.",
     created: "Criado: {label}",

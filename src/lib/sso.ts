@@ -15,6 +15,9 @@
 //    (POST /api/auth/device-links/redeem). The verifier never leaves the
 //    app before that call; the code alone is useless (T12, T13).
 
+import { ApiError } from './types.ts';
+import { serverAllowed } from './fixed-server.ts';
+
 const STORE_KEY = 'lumi.sso.pending';
 const TTL_MS = 10 * 60 * 1000;
 
@@ -64,6 +67,7 @@ export async function startSso(
   p: Omit<PendingSso, 'verifier' | 'at'>,
   deps: { storage?: Storage; navigate?: (url: string) => void; crypto?: Crypto; origin?: string; now?: () => number } = {},
 ): Promise<void> {
+  if (!serverAllowed(p.serverUrl)) throw new ApiError(0, { error: 'other_server' });
   const { verifier, challenge } = await pkcePair(deps.crypto);
   const storage = deps.storage ?? sessionStorage;
   const pending: PendingSso = { ...p, verifier, at: (deps.now ?? Date.now)() };

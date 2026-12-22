@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './home.ts';
 
@@ -13,7 +14,7 @@ export default {
   filterLabel: 'Filter Home',
   noBooks: 'No books yet',
   createBookKey: 'creates a book',
-  signInServer: 'Link a book from a server',
+  signInServer: SERVER_LOCKED ? 'Add account' : 'Link a book from a server',
   status: {
     aria: 'Summary',
     tasks: { one: '{n} task today', other: '{n} tasks today' },
@@ -22,8 +23,8 @@ export default {
   actions: {
     aria: 'Book actions',
     newBook: 'New book',
-    link: 'Link a book from a server',
-    accounts: 'Accounts and servers',
+    link: SERVER_LOCKED ? 'Add account' : 'Link a book from a server',
+    accounts: SERVER_LOCKED ? 'Accounts' : 'Accounts and servers',
   },
   groups: {
     personal: 'Personal',
@@ -65,9 +66,9 @@ export default {
     openBook: 'Open book: {name}',
     manage: 'Manage books and accounts',
     newBook: 'New book…',
-    addServer: 'Add server…',
-    linkBook: 'Link a book from a server',
-    accounts: 'Accounts and servers',
+    addServer: SERVER_LOCKED ? 'Add account…' : 'Add server…',
+    linkBook: SERVER_LOCKED ? 'Add account' : 'Link a book from a server',
+    accounts: SERVER_LOCKED ? 'Accounts' : 'Accounts and servers',
     settings: 'Settings',
     theme: 'Theme…',
     help: 'Shortcuts',
@@ -83,7 +84,7 @@ export default {
     matches: 'matches',
     agenda: 'agenda',
     newBook: 'new book',
-    link: 'link book',
+    link: SERVER_LOCKED ? 'add account' : 'link book',
     accounts: 'accounts',
     beside: 'beside',
     menu: 'menu',

@@ -1,4 +1,5 @@
 // pt-BR source catalog: Início (HomeView and its row menu).
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -13,7 +14,7 @@ export const messages = {
   filterLabel: 'Filtrar Início',
   noBooks: 'Nenhum livro ainda',
   createBookKey: 'cria um livro',
-  signInServer: 'Ligar um livro de um servidor',
+  signInServer: SERVER_LOCKED ? 'Adicionar conta' : 'Ligar um livro de um servidor',
   status: {
     aria: 'Resumo',
     tasks: { one: '{n} tarefa hoje', other: '{n} tarefas hoje' },
@@ -22,8 +23,8 @@ export const messages = {
   actions: {
     aria: 'Ações dos livros',
     newBook: 'Novo livro',
-    link: 'Ligar livro de um servidor',
-    accounts: 'Contas e servidores',
+    link: SERVER_LOCKED ? 'Adicionar conta' : 'Ligar livro de um servidor',
+    accounts: SERVER_LOCKED ? 'Contas' : 'Contas e servidores',
   },
   groups: {
     personal: 'Pessoais',
@@ -65,9 +66,9 @@ export const messages = {
     openBook: 'Abrir livro: {name}',
     manage: 'Gerenciar livros e contas',
     newBook: 'Novo livro…',
-    addServer: 'Adicionar servidor…',
-    linkBook: 'Ligar livro de um servidor',
-    accounts: 'Contas e servidores',
+    addServer: SERVER_LOCKED ? 'Adicionar conta…' : 'Adicionar servidor…',
+    linkBook: SERVER_LOCKED ? 'Adicionar conta' : 'Ligar livro de um servidor',
+    accounts: SERVER_LOCKED ? 'Contas' : 'Contas e servidores',
     settings: 'Configurações',
     theme: 'Tema…',
     help: 'Atalhos',
@@ -83,7 +84,7 @@ export const messages = {
     matches: 'resultados',
     agenda: 'agenda',
     newBook: 'novo livro',
-    link: 'ligar livro',
+    link: SERVER_LOCKED ? 'adicionar conta' : 'ligar livro',
     accounts: 'contas',
     beside: 'ao lado',
     menu: 'menu',

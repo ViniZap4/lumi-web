@@ -13,6 +13,7 @@ import { createClient, type RegisterInput } from './api.ts';
 import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { normalizeServerUrl } from './serverurl.ts';
+import { SERVER_LOCKED, serverAllowed } from './fixed-server.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/auth.ts';
 import te from './i18n/catalog/errors.ts';
@@ -81,6 +82,7 @@ class AuthStore {
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
+    if (SERVER_LOCKED && !serverAllowed(serverUrl)) return { ok: false, error: describeError(new ApiError(0, { error: 'other_server' })) };
     const pageOrigin = typeof location !== 'undefined' ? location.origin : '';
     if (pageOrigin.startsWith('https:') && serverUrl.startsWith('http:')) {
       return {

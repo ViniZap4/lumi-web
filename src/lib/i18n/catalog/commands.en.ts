@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './commands.ts';
 
@@ -73,7 +74,7 @@ export default {
   "reading.open": "open",
   "reading.ai.summary": "section summary",
   "books.create": "new book",
-  "books.link": "link a book from a server",
+  "books.link": SERVER_LOCKED ? "add account" : "link a book from a server",
   "books.open": "books (home)",
   "books.prev": "previous book",
   "books.next": "next book",
@@ -149,7 +150,7 @@ export default {
   "palette.prev": "previous",
   "palette.run": "run",
   "palette.close": "close",
-  "accounts.open": "accounts and servers",
+  "accounts.open": SERVER_LOCKED ? "accounts" : "accounts and servers",
   "pending": "(prefix)",
   "table.row.add": "new row",
   "table.row.delete": "delete row",

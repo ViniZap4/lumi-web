@@ -11,6 +11,9 @@
 // key MUST go through `normalizeServerUrl`.
 
 import t from './i18n/catalog/auth.ts';
+import { canonicalServerUrl } from './server-url-core.ts';
+
+export { isPrivateHost } from './server-url-core.ts';
 
 export class ServerUrlError extends Error {
   constructor(message: string) {
@@ -19,54 +22,15 @@ export class ServerUrlError extends Error {
   }
 }
 
-/** True for hosts where plain http is tolerated (§2.1). */
-export function isPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost')) return true;
-  if (h.endsWith('.local')) return true;
-  if (h === '::1') return true;
-  // IPv6 unique-local (fc00::/7) and link-local (fe80::/10).
-  if (/^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h)) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-  if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  if (a === 127 || a === 10) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT / Tailscale
-  if (a === 169 && b === 254) return true;
-  return false;
-}
-
 /**
  * Normalise user input into a canonical `server_url`. Input without a
  * scheme is treated as https. Throws ServerUrlError with a localized
  * message the form can show verbatim.
  */
 export function normalizeServerUrl(input: string): string {
-  let raw = (input ?? '').trim();
-  if (!raw) throw new ServerUrlError(t.url.empty);
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = 'https://' + raw;
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    throw new ServerUrlError(t.url.invalid);
-  }
-  const scheme = u.protocol.toLowerCase();
-  if (scheme !== 'https:' && scheme !== 'http:') {
-    throw new ServerUrlError(t.url.scheme);
-  }
-  if (u.username || u.password) {
-    throw new ServerUrlError(t.url.credentials);
-  }
-  if (!u.hostname) throw new ServerUrlError(t.url.noHost);
-  if (scheme === 'http:' && !isPrivateHost(u.hostname)) {
-    throw new ServerUrlError(t.url.insecureHttp);
-  }
-  // URL already lowercases scheme/host and drops default ports.
-  const path = u.pathname.replace(/\/+$/, '');
-  return `${scheme}//${u.host.toLowerCase()}${path}`;
+  const r = canonicalServerUrl(input);
+  if ('fault' in r) throw new ServerUrlError(t.url[r.fault]);
+  return r.url;
 }
 
 /** True when the server is reached over plain http (UI warning). */

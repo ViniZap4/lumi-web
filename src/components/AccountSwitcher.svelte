@@ -16,6 +16,7 @@
   import { bundleMarkdown, downloadText, exportFilename, offline } from '../lib/offline.svelte.ts';
   import type { RescuedText } from '../lib/offline-store.ts';
   import { pickerKey } from '../lib/projects2/nav/picker-keys.ts';
+  import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
@@ -39,7 +40,7 @@
     return [...by].map(([server, all]) => ({
       server,
       total: all.length,
-      rows: all.filter((a) => !query.trim() || matches(`@${a.username} ${a.display_name} ${serverLabel(server)} ${books.lastBookOf(a.key)?.name ?? ''}`, query)),
+      rows: all.filter((a) => !query.trim() || matches(`@${a.username} ${a.display_name} ${SERVER_LOCKED ? '' : serverLabel(server)} ${books.lastBookOf(a.key)?.name ?? ''}`, query)),
     })).filter((g) => g.rows.length);
   });
   const rows = $derived<Row[]>([...groups.flatMap((g) => g.rows.map((a) => ({ id: a.key, account: a }))), { id: 'add' }, { id: 'manage' }]);
@@ -182,7 +183,7 @@
       </div>
       <div class="list" id="acct-list" role="listbox" aria-label={t.title}>
         {#each groups as g (g.server)}
-          <div class="srv" role="presentation"><span>{serverLabel(g.server)}</span>{#if g.total > 1}<span>{plural(t.onServer, g.total)}</span>{/if}</div>
+          {#if !SERVER_LOCKED}<div class="srv" role="presentation"><span>{serverLabel(g.server)}</span>{#if g.total > 1}<span>{plural(t.onServer, g.total)}</span>{/if}</div>{/if}
           {#each g.rows as a (a.key)}{@render item({ id: a.key, account: a })}{/each}
         {:else}
           <p class="none">{t.none}</p>

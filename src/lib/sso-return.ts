@@ -5,6 +5,7 @@
 
 import { auth } from './auth.svelte.ts';
 import { ApiError } from './types.ts';
+import { serverAllowed } from './fixed-server.ts';
 import { confirmSsoPending, describe, redeemSso } from './auth-second.ts';
 import { accounts } from './accounts.svelte.ts';
 import { uiState } from './uistate.svelte.ts';
@@ -16,10 +17,17 @@ export async function handleSsoReturn(hash: string, deps: { storage?: Storage } 
   if (!f) return false;
   clearFragment();
   const storage = deps.storage ?? sessionStorage;
-  const fail = (code: string) => {
+  const fail = (code: string | ApiError) => {
     auth.lastError = describe(code);
     if (accounts.list.length > 0) uiState.openAddServer();
   };
+  // A sign-in started for another server, before this lumi was fixed to its own.
+  const begun = peekPending(storage);
+  if (begun && !serverAllowed(begun.serverUrl)) {
+    takePending(storage);
+    fail(new ApiError(0, { error: 'other_server' }));
+    return true;
+  }
   switch (f.kind) {
     case 'linked':
       return true;

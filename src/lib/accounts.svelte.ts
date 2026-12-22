@@ -22,6 +22,7 @@
 import { ApiClient, createClient, type RestOutcome } from './api.ts';
 import { ApiError, type SessionUser } from './types.ts';
 import { accountKey } from './books-model.ts';
+import { SERVER_LOCKED, serverAllowed } from './fixed-server.ts';
 import t from './i18n/catalog/auth.ts';
 import {
   getDeviceKey,
@@ -89,6 +90,9 @@ function safeStorage(name: 'localStorage' | 'sessionStorage'): Storage | null {
 export class AccountRegistry {
   list = $state<Account[]>([]);
   ready = $state(false);
+  /** Accounts of other servers on this device, in a fixed-server build
+   *  (LUMI-365): never contacted nor listed, and never deleted. */
+  held = $state<AccountMeta[]>([]);
 
   private tokens = new Map<string, string>();
   private clients = new Map<string, ApiClient>();
@@ -125,9 +129,14 @@ export class AccountRegistry {
   /** Load remembered + tab accounts and purge the legacy session. */
   async init(): Promise<void> {
     const loaded: Account[] = [];
+    const held: AccountMeta[] = [];
     const add = async (s: StoredAccount) => {
       const key = accountKey(s.meta.server_url, s.meta.username);
       if (loaded.some((a) => a.key === key)) return;
+      if (SERVER_LOCKED && !serverAllowed(s.meta.server_url)) {
+        if (!held.some((m) => accountKey(m.server_url, m.username) === key)) held.push(s.meta);
+        return;
+      }
       let status: AccountStatus = 'needs_login';
       if (s.token) {
         try {
@@ -149,6 +158,7 @@ export class AccountRegistry {
       this.tabCache.set(accountKey(s.meta.server_url, s.meta.username), s);
       await add(s);
     }
+    this.held = held;
     this.list = loaded;
     this.purgeLegacy();
     this.ready = true;
@@ -164,6 +174,12 @@ export class AccountRegistry {
     } catch {
       // ignore
     }
+  }
+
+  /** Every account on this device, the `held` ones included: what the boot
+   *  sweeps must keep the data of. */
+  get known(): AccountMeta[] {
+    return [...this.list, ...this.held];
   }
 
   // ---- queries ---------------------------------------------------------------
@@ -221,6 +237,7 @@ export class AccountRegistry {
   /** Add or re-authenticate an account. Re-login of an existing key
    *  keeps `added_at` (it decides dedupe ties) and replaces the token. */
   async add(meta: AccountMeta, token: string): Promise<Account> {
+    if (!serverAllowed(meta.server_url)) throw new ApiError(0, { error: 'other_server' });
     const key = accountKey(meta.server_url, meta.username);
     const prev = this.get(key);
     const full: AccountMeta = { ...meta, added_at: prev?.added_at ?? meta.added_at };
@@ -286,7 +303,8 @@ export class AccountRegistry {
   private tabCache = new Map<string, StoredAccount>();
 
   private writeTab(): void {
-    for (const k of [...this.tabCache.keys()]) {
+    for (const [k, s] of [...this.tabCache]) {
+      if (!serverAllowed(s.meta.server_url)) continue; // held
       const a = this.get(k);
       if (!a || a.remember) this.tabCache.delete(k);
     }

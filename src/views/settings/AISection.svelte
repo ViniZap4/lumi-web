@@ -6,6 +6,7 @@
   import { onMount, untrack } from 'svelte';
   import { accounts } from '../../lib/accounts.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
+  import { accountAt } from '../../lib/fixed-server.ts';
   import { serverLabel } from '../../lib/serverurl.ts';
   import { aiShell } from '../../lib/ai-shell.svelte.ts';
   import { AISettings, EXPIRY_CHOICES, MAX_NAME, MCP_ADD_CMD, MCP_TOKEN_CMD } from '../../lib/ai/settings.svelte.ts';
@@ -55,7 +56,7 @@
       <span class="row-ctl">
         <select class="ui-input" aria-label={ta.settings.account} value={ai.accountKey ?? ''} onchange={(e) => void ai.open(e.currentTarget.value || null)}>
           {#each usable as a (a.key)}
-            <option value={a.key}>{a.username} @ {serverLabel(a.server_url)}</option>
+            <option value={a.key}>{accountAt(a.username, serverLabel(a.server_url))}</option>
           {/each}
         </select>
       </span>

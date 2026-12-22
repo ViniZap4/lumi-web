@@ -20,7 +20,7 @@
   import { linkOnlyTarget } from '../../lib/panel-body.ts';
   import type { AnimationConfig } from 'svelte/animate';
   import type { LiveText } from '../../lib/live-text.ts';
-  import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/kanban.ts';
+  import { parseKanban, showCheckboxes, type KanbanBoard, type KanbanCard, type KanbanLane } from '../../lib/kanban/board-parse.ts';
   import { planKanban, type KanbanOp } from '../../lib/kanban/kanban-edits.ts';
   import { KanbanKeys, clampCursor, type KanbanCursor } from '../../lib/kanban/kanban-keys.ts';
   import { cardView, chipIcon, dayDiff, todayISO, withRest, type CardView, type Chip, type MetaArgs } from '../../lib/kanban/card-view.ts';

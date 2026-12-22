@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './editorShell.ts';
 
@@ -6,7 +7,7 @@ export default {
   offlineSave: 'Offline: your edits are kept locally and sync when the connection returns.',
   headless: {
     noAccount: 'No account on this device is linked to this book.',
-    signIn: 'Sign in to {server} to edit.',
+    signIn: SERVER_LOCKED ? 'Sign in as {server} to edit.' : 'Sign in to {server} to edit.',
     sessionExpired: 'session expired',
     noteChanged: 'The note changed: try again.',
     readOnly: 'Read-only: you can\'t change this note.',

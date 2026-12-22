@@ -18,6 +18,7 @@
   import { books } from '../lib/books.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
+  import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { installPaneClickFocus } from '../lib/pane-click.ts';
   import { registerStructuredViews } from '../lib/structured-views.ts';
@@ -167,7 +168,7 @@
     </div>
   {:else if ws.activeStatus?.state === 'needs_login' && books.active}
     <div class="placeholder" data-testid="book-needs-login">
-      <p>{fmt(t.vault.signInTo, { server: serverLabel(books.active.server_url) })}</p>
+      <p>{fmt(t.vault.signInTo, { server: SERVER_LOCKED ? '@' + books.active.account : serverLabel(books.active.server_url) })}</p>
       <button class="ui-btn sm primary" type="button" onclick={() => books.active && uiState.openSignIn(books.active.server_url, books.active.account)}>{t.vault.signIn}</button>
     </div>
   {:else if notes.listErrorStatus === 403}

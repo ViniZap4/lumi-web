@@ -3,6 +3,7 @@
 // and refresh every account's vault list in the background.
 
 import { accounts } from './accounts.svelte.ts';
+import { accountKey } from './books-model.ts';
 import { books } from './books.svelte.ts';
 import { sync } from './sync.svelte.ts';
 import { auth } from './auth.svelte.ts';
@@ -23,7 +24,7 @@ export function boot(): Promise<void> {
         notes.offlineHooks = offline;
         void offline.sweep();
         // Início recents of accounts no longer on this device (LGPD).
-        const keep = new Set(accounts.list.map((a) => a.key));
+        const keep = new Set(accounts.known.map((a) => accountKey(a.server_url, a.username)));
         void import('./home/recents.ts').then((m) => m.sweepRecents(keep));
         sync.start();
         // Validate sessions + discover books without blocking first

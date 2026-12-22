@@ -1,12 +1,13 @@
 // pt-BR source catalog: sign-in / sign-up / invites, server URLs and
 // account status reasons.
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
   login: {
     subtitle: 'Notas em markdown, local-first, sincronizadas com o seu próprio servidor.',
     signInTitle: 'Entrar',
-    addServer: 'Adicionar servidor',
+    addServer: SERVER_LOCKED ? 'Adicionar conta' : 'Adicionar servidor',
     inviteA: 'Você foi convidado para um livro. Escolha',
     inviteB: 'se é novo por aqui, ou',
     inviteC: 'se já tem uma conta neste servidor — de um jeito ou de outro, você entra no livro ao enviar.',

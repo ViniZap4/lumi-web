@@ -9,10 +9,12 @@
   import { accounts } from '../lib/accounts.svelte.ts';
   import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
+  import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel, isInsecure } from '../lib/serverurl.ts';
   import { stateLabel } from '../lib/bookstatus.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
-  import t from '../lib/i18n/catalog/sync.ts';
+  import t from '../lib/i18n/catalog/syncPanel.ts';
+  import ts from '../lib/i18n/catalog/sync.ts';
   import tc from '../lib/i18n/catalog/common.ts';
   import { errorMessage } from '../lib/error-message.ts';
   import type { Alternate, Book } from '../lib/books-model.ts';
@@ -121,7 +123,7 @@
   class="panel"
   id="sync-status-panel"
   role="dialog"
-  aria-label={t.popover.title}
+  aria-label={ts.popover.title}
   data-testid="sync-panel"
   tabindex="-1"
   onkeydown={onKey}
@@ -154,7 +156,7 @@
       <ul>
         {#each alts as a (a.server_url + '#' + a.account)}
           <li>
-            {serverLabel(a.server_url)} · {a.account}{#if a.federation_role} · {a.federation_role === 'home' ? t.popover.home : a.federation_role === 'mirror' ? t.popover.mirror : t.popover.follower}{/if}
+            {SERVER_LOCKED ? a.account : `${serverLabel(a.server_url)} · ${a.account}`}{#if a.federation_role} · {a.federation_role === 'home' ? t.popover.home : a.federation_role === 'mirror' ? t.popover.mirror : t.popover.follower}{/if}
             {#if showAlts}<button type="button" class="link-button" onclick={() => switchTo(a)}>{t.popover.useThis}</button>{/if}
           </li>
         {/each}

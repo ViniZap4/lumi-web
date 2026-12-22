@@ -6,6 +6,8 @@
 import { ApiError } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import te from './i18n/catalog/errors.ts';
+import tf from './i18n/catalog/fixedServer.ts';
+import { SERVER_LOCKED } from './fixed-server.ts';
 
 /** 423 account_locked (the password was right, the account is locked
  *  after too many wrong ones): whole minutes, rounded up, at least 1. */
@@ -52,6 +54,8 @@ export function codeMessage(err: ApiError): string | null {
       return c.invite_invalid;
     case 'capability_missing':
       return err.capability ? fmt(c.capability_missing, { capability: err.capability }) : c.forbidden;
+    case 'other_server':
+      return SERVER_LOCKED ? tf.otherServer : null;
     default:
       return null;
   }

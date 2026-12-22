@@ -1,6 +1,7 @@
 // pt-BR source catalog: Settings (Configurações). Descriptions marked
 // "html" may hold <kbd>/<code>/<strong> and are rendered with {@html};
 // they are static copy, never user data.
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -17,7 +18,7 @@ export const messages = {
     appearance: { label: 'Aparência', hint: 'Tema, legenda' },
     keys: { label: 'Teclas', hint: 'Referência do mapa de teclas' },
     storage: { label: 'Offline e armazenamento', hint: 'Cópias locais, conflitos' },
-    account: { label: 'Conta', hint: 'Servidores e entrada' },
+    account: { label: 'Conta', hint: SERVER_LOCKED ? 'Contas e entrada' : 'Servidores e entrada' },
     ai: { label: 'IA e agentes', hint: 'Tokens, consentimentos' },
     general: { label: 'Geral', hint: 'Ao abrir o lumi, ao abrir um livro, idioma' },
   },
@@ -259,8 +260,8 @@ export const messages = {
     signedIn: 'conectada',
     books: {
       title: 'Livros e contas',
-      desc: 'Adicione um servidor, saia de uma conta neste navegador (com uma exportação do texto não enviado), gerencie livros.',
-      addServer: 'Adicionar servidor',
+      desc: SERVER_LOCKED ? 'Adicione uma conta, saia de uma conta neste navegador (com uma exportação do texto não enviado), gerencie livros.' : 'Adicione um servidor, saia de uma conta neste navegador (com uma exportação do texto não enviado), gerencie livros.',
+      addServer: SERVER_LOCKED ? 'Adicionar conta' : 'Adicionar servidor',
       openBooks: 'Abrir livros',
     },
   },

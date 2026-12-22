@@ -16,6 +16,7 @@
 // feed in `disabled` — shown as "Offline (feed indisponível)" — and we
 // re-probe every few minutes instead of erroring or hammering.
 
+import { serverAllowed } from './fixed-server.ts';
 import { SSEParser } from './sse.ts';
 import type { ChangesResponse, VaultAccess } from './types.ts';
 import t from './i18n/catalog/sync.ts';
@@ -227,7 +228,7 @@ export class FeedConnection {
   }
 
   start(): void {
-    if (this.running) return;
+    if (this.running || !serverAllowed(this.o.serverUrl)) return;
     this.running = true;
     void this.connect();
   }
@@ -241,6 +242,7 @@ export class FeedConnection {
 
   /** User asked to retry ("Tentar agora") or the browser came online. */
   retryNow(): void {
+    if (!serverAllowed(this.o.serverUrl)) return;
     if (this.state === 'auth_dead' && !this.o.getToken()) return;
     this.running = true;
     this.attempt = 0;

@@ -32,6 +32,7 @@
   import { uiState } from '../lib/uistate.svelte.ts';
   import { toasts } from '../lib/toasts.svelte.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
+  import { SERVER_LOCKED, accountAt } from '../lib/fixed-server.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { isEditableTarget } from '../lib/shortcuts.ts';
   import { HomeKeymap, type HomeAction } from '../lib/home/home-keymap.ts';
@@ -198,7 +199,7 @@
     | { sec: 'conversas'; key: string; label: string; conv: Conversation };
   /** Account (and server group) sections, filtered; headers are not rows. */
   const sections = $derived(
-    homeSections(manual, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: serverLabel }, query),
+    homeSections(manual, (b) => books.groupOf(b.vault_id), { thisDevice: tb.thisDevice, personal: t.groups.personal, org: t.groups.org, server: SERVER_LOCKED ? () => '' : serverLabel }, query),
   );
   /** The current account's section, and that account when it has no book. */
   const current = $derived(accounts.get(books.activeAccountKey() ?? ''));
@@ -458,7 +459,8 @@
     { id: 'link-book', title: t.palette.linkBook, keys: 'u', group: 'livro book ligar link servidor server', run: linkBook },
     ...accountCommands(),
     { id: 'accounts', title: t.palette.accounts, keys: 's', group: 'contas accounts servidores servers', run: openAccounts },
-    { id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() },
+    // `u` already says "Adicionar conta" when the server is fixed.
+    ...(SERVER_LOCKED ? [] : [{ id: 'add-server', title: t.palette.addServer, group: 'conta account servidor server entrar login', run: () => uiState.openAddServer() }]),
     { id: 'settings', title: t.palette.settings, keys: ',', group: 'settings ajustes preferências', run: () => uiState.openSettings('general') },
     { id: 'theme', title: t.palette.theme, group: 'theme tema cores', run: () => uiState.openThemePicker() },
     { id: 'help', title: t.palette.help, keys: '?', group: 'keys teclas atalhos ajuda help', run: () => (uiState.helpOpen = true) },
@@ -699,7 +701,7 @@
           {/each}
         </ul>
         {#if bookless && !query.trim()}
-          <p class="calm small" data-testid="home-bookless">{fmt(ta.bookless, { account: `${bookless.username}@${serverLabel(bookless.server_url)}` })} <span class="grp-now">{ta.current}</span></p>
+          <p class="calm small" data-testid="home-bookless">{fmt(ta.bookless, { account: accountAt(bookless.username, serverLabel(bookless.server_url), '@') })} <span class="grp-now">{ta.current}</span></p>
         {/if}
         {#if convRows.length}
           <h2 class="conv-h" data-testid="home-conversations">{t.conversations.title}</h2>

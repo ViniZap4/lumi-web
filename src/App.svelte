@@ -37,6 +37,8 @@
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
+  import { otherServerLink, SERVER_LOCKED } from './lib/fixed-server.ts';
+  import tFixed from './lib/i18n/catalog/fixedServer.ts';
   import { navGuarded } from './lib/nav/guard.ts';
   import { initWindowRole, windowParam } from './lib/nav/window.ts';
   import { appRoute, launchesHome } from './lib/home/route.ts';
@@ -70,6 +72,25 @@
     else delete root.dataset.hr;
   });
 
+  /** A fixed-server build: a link that names another server opens nothing
+   *  and leaves the address (LUMI-365). */
+  function refuseOtherServer(): boolean {
+    if (!SERVER_LOCKED) return false;
+    const clean = otherServerLink(window.location.href);
+    if (clean === null) return false;
+    window.history.replaceState(window.history.state, '', clean);
+    return true;
+  }
+  function sayOtherServer(): void {
+    if (!SERVER_LOCKED) return;
+    if (!auth.authenticated) {
+      uiState.otherServer = true;
+      return;
+    }
+    uiState.notice = tFixed.otherServer;
+    setTimeout(() => (uiState.notice = null), 6000);
+  }
+
   let offAmbient: (() => void) | null = null;
   onMount(async () => {
     theme.init();
@@ -87,11 +108,13 @@
         /* sandboxed */
       }
     }
+    const refused = refuseOtherServer();
     const launchLink = parseDeepLink(window.location.hash);
     initWindowRole();
     // A new window (tab) opened on #/home?window=new starts at Início.
     if (launchesHome(editorSettings.value.onLaunch, window.location.hash) || (!launchLink && windowParam(window.location.hash))) books.homeOpen = true;
     await boot();
+    if (refused) sayOtherServer();
     if (ssoHash) void import('./lib/sso-return.ts').then((m) => m.handleSsoReturn(ssoHash));
     // "Última nota aberta": the active book restores fully (saved layout,
     // last note, scroll), whatever "Ao abrir um livro" says.
@@ -111,6 +134,7 @@
   // Only books already on this device open; nothing is ever added.
   let lastHash = '';
   function followDeepLink(): void {
+    if (refuseOtherServer()) return sayOtherServer();
     const hash = window.location.hash;
     if (hash === lastHash || navGuarded()) return;
     lastHash = hash;

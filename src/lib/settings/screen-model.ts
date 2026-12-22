@@ -3,6 +3,7 @@
 // row is edited (switch, cycle, stepper, pointer, action) and the value
 // helpers. Lazy chunk: imports the generated registry and labels.
 
+import { SERVER_LOCKED } from '../fixed-server.ts';
 import { books } from '../books.svelte.ts';
 import t from '../i18n/catalog/settings.ts';
 import { uiState } from '../uistate.svelte.ts';
@@ -13,6 +14,8 @@ import { SETTINGS_META } from './registry.meta.gen.ts';
 import { buildUI, type UIRow } from './ui.ts';
 
 export const REG = buildUI(SETTINGS_REGISTRY.rows, SETTINGS_META);
+// One server for good (LUMI-365): no "Entra em um servidor".
+if (SERVER_LOCKED) REG.byId.get('accounts.add')!.help = { 'pt-BR': 'Entra com outra conta.', en: 'Sign in with another account.' };
 
 /** Rows that exist for the registry but mean nothing on the web screen. */
 const HIDDEN = new Set(['ai.banner-dismissed']);

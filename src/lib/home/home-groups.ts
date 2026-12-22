@@ -38,7 +38,9 @@ export interface GroupLabels {
 const KIND_RANK: Record<string, number> = { none: 0, personal: 1, group: 2, org: 3 };
 
 export function accountLabel(b: GroupBook, l: GroupLabels): string {
-  return b.server_url ? `${b.account}@${l.server(b.server_url)}` : l.thisDevice;
+  if (!b.server_url) return l.thisDevice;
+  const server = l.server(b.server_url); // '' when there is only one
+  return server ? `${b.account}@${server}` : '@' + b.account;
 }
 
 /** `books` in manual order → the sections to draw, filtered by `query`. */

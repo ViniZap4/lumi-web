@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './books.ts';
 
@@ -34,19 +35,19 @@ export default {
     settings: 'Settings',
     settingsKey: 'Settings (,)',
     keep: 'Keep',
-    switchServer: 'Switch server…',
+    switchServer: SERVER_LOCKED ? 'Switch account…' : 'Switch server…',
     dismiss: 'Dismiss notice',
-    onboarding: 'Each book is a separate space for notes. It can stay on this device only or be linked to a server, and each linked book syncs with a single server.',
+    onboarding: SERVER_LOCKED ? 'Each book is a separate space for notes and syncs with one account of this server.' : 'Each book is a separate space for notes. It can stay on this device only or be linked to a server, and each linked book syncs with a single server.',
     gotIt: 'got it',
     title: 'Books',
     newBook: 'New book',
-    addServer: 'Add server',
+    addServer: SERVER_LOCKED ? 'Add account' : 'Add server',
     joinFederated: 'Join a federated book',
     refresh: 'Refresh',
     refreshKey: 'Refresh (R)',
     loading: 'Loading…',
     emptyTitle: 'No books yet',
-    emptySub: 'Create a book on this device or connect a lumi server.',
+    emptySub: SERVER_LOCKED ? 'Create a book or sign in with another account.' : 'Create a book on this device or connect a lumi server.',
     booksOn: 'Books on {server}',
     removeFromList: 'Remove from list',
     signIn: 'Sign in',
@@ -57,6 +58,7 @@ export default {
     signOut: 'Sign out of {account} in this browser',
     pendingLabel: 'Unsent changes',
     pendingTitle: 'Changes not sent yet',
+    theServer: 'the server',
     pendingBody: {
       one: "{n} note has text that didn't reach {server}. Signing out deletes this account's offline copies, saved lists and conflict copies from this browser.",
       other: "{n} notes have text that didn't reach {server}. Signing out deletes this account's offline copies, saved lists and conflict copies from this browser.",

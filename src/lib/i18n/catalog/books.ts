@@ -1,5 +1,6 @@
 // pt-BR source catalog: books (the book switcher, book rows, the
 // focused book, the full-screen books list and the books store).
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -35,19 +36,19 @@ export const messages = {
     settings: 'Configurações',
     settingsKey: 'Configurações (,)',
     keep: 'Manter',
-    switchServer: 'Trocar servidor…',
+    switchServer: SERVER_LOCKED ? 'Trocar conta…' : 'Trocar servidor…',
     dismiss: 'Fechar aviso',
-    onboarding: 'Cada livro é um espaço separado de notas. Ele pode ficar só neste aparelho ou ligado a um servidor, e cada livro ligado sincroniza com um único servidor.',
+    onboarding: SERVER_LOCKED ? 'Cada livro é um espaço separado de notas e sincroniza com uma conta deste servidor.' : 'Cada livro é um espaço separado de notas. Ele pode ficar só neste aparelho ou ligado a um servidor, e cada livro ligado sincroniza com um único servidor.',
     gotIt: 'entendi',
     title: 'Livros',
     newBook: 'Novo livro',
-    addServer: 'Adicionar servidor',
+    addServer: SERVER_LOCKED ? 'Adicionar conta' : 'Adicionar servidor',
     joinFederated: 'Entrar num livro federado',
     refresh: 'Atualizar',
     refreshKey: 'Atualizar (R)',
     loading: 'Carregando…',
     emptyTitle: 'Nenhum livro ainda',
-    emptySub: 'Crie um livro neste aparelho ou conecte um servidor lumi.',
+    emptySub: SERVER_LOCKED ? 'Crie um livro ou entre com outra conta.' : 'Crie um livro neste aparelho ou conecte um servidor lumi.',
     booksOn: 'Livros em {server}',
     removeFromList: 'Remover da lista',
     signIn: 'Entrar',
@@ -58,6 +59,7 @@ export const messages = {
     signOut: 'Sair de {account} neste navegador',
     pendingLabel: 'Alterações não enviadas',
     pendingTitle: 'Alterações ainda não enviadas',
+    theServer: 'este servidor',
     pendingBody: {
       one: '{n} nota tem texto que não chegou a {server}. Sair apaga deste navegador as cópias offline, as listas guardadas e as cópias em conflito desta conta.',
       other: '{n} notas têm texto que não chegou a {server}. Sair apaga deste navegador as cópias offline, as listas guardadas e as cópias em conflito desta conta.',

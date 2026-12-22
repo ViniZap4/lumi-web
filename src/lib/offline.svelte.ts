@@ -354,7 +354,7 @@ export class OfflineCoordinator {
 
   /** Boot: rows of accounts that left the device are swept. */
   async sweep(): Promise<void> {
-    const known = new Set(this.accounts.list.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
+    const known = new Set(this.accounts.known.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
     try {
       await this.store.sweepOrphans(known);
       await (await readingPositions()).sweepOrphans(known);

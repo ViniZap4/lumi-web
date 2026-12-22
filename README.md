@@ -56,11 +56,23 @@ npm run build     # Production build
 
 ### Environment Variables
 
-`VITE_LUMI_SERVER_URL` is a **build-time** variable baked into the bundle by Vite.
+Both are **build-time** variables baked into the bundle by Vite.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_LUMI_SERVER_URL` | `http://localhost:8080` | URL the browser uses to reach the API server. Baked into the JS bundle — changing it requires a rebuild. |
+| `VITE_LUMI_SERVER_URL` | `http://localhost:8080` | The server the sign-in form suggests. People can still add others, unless it is fixed (below). Changing it requires a rebuild. |
+| `VITE_LUMI_SERVER_LOCKED` | `false` | `true` fixes the server: this lumi works only with `VITE_LUMI_SERVER_URL`. Any other value than `true` or `false` fails the build. |
+
+#### Fixed server
+
+With `VITE_LUMI_SERVER_LOCKED=true`:
+
+- The sign-in shows no server field or address. "Add server" becomes "Add account"; several accounts on the one server still work.
+- Nothing is sent to another lumi server, whatever asks for it: a link, a single sign-on return, an account already stored in the browser. A link that names another server says so and opens nothing.
+- Accounts of other servers already in the browser are not used and not deleted: their offline copies and unsent edits stay, and Settings > Account says how many there are.
+- Books federated with other servers work as before: they go through the fixed server.
+
+The build fails with a message when the URL is missing, invalid, plain `http://` to a public host, or still the localhost default.
 
 ### Docker
 
@@ -68,9 +80,13 @@ npm run build     # Production build
 docker build --build-arg VITE_LUMI_SERVER_URL=http://your-server:8080 \
   -t lumi-web .
 docker run -d -p 3000:80 lumi-web
+
+# Only this server, with no option to change it:
+docker build --build-arg VITE_LUMI_SERVER_URL=https://lumi.example.com \
+  --build-arg VITE_LUMI_SERVER_LOCKED=true -t lumi-web .
 ```
 
-The server URL is baked at image build time via `ARG`. Changing it requires a rebuild.
+Both are baked at image build time via `ARG`. Changing them requires a rebuild.
 
 ## Headless packages
 

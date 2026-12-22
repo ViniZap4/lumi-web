@@ -13,6 +13,7 @@ import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { makeServerProbe } from './lineage.ts';
+import { SERVER_LOCKED } from './fixed-server.ts';
 import { serverLabel } from './serverurl.ts';
 import { SessionPool } from './session-pool.ts';
 import { scopeKey, type ConflictCopy, type ReplicaRecord } from './offline-store.ts';
@@ -66,7 +67,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   const user = key ? accounts.user(key) : null;
   if (!key || !acct || !user) return te.headless.noAccount;
   const token = accounts.tokenFor(key);
-  if (!token) return fmt(te.headless.signIn, { server: serverLabel(acct.server_url) });
+  if (!token) return fmt(te.headless.signIn, { server: SERVER_LOCKED ? '@' + acct.username : serverLabel(acct.server_url) });
   // Everything the session sends goes through THIS account for its whole life
   // (LUMI-363): a held session outlives a book, server or account switch, so
   // nothing here may look the binding up again.

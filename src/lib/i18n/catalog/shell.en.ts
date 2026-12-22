@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './shell.ts';
 
@@ -146,7 +147,7 @@ export default {
   vault: {
     revoked: "You no longer have access to this book.",
     removeFromList: "Remove from the list",
-    signInTo: "Sign in to {server} to sync.",
+    signInTo: SERVER_LOCKED ? "Sign in as {server} to sync." : "Sign in to {server} to sync.",
     signIn: "Sign in",
     noAccess: "You do not have access to this book's notes yet. If it is a federated replica, its home server may not have granted access yet — ask whoever runs it, then refresh.",
     created: "Created: {label}",

@@ -6,6 +6,7 @@
   import { offline } from '../lib/offline.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
+  import { SERVER_LOCKED, accountAt } from '../lib/fixed-server.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/accountSwitch.ts';
 
@@ -13,13 +14,13 @@
   const unsent = $derived(accounts.list.some((x) => offline.hasUnsent(x)));
   const expired = $derived(a?.status === 'needs_login');
   const label = $derived(
-    a ? [fmt(t.chip, { account: `@${a.username} ${serverLabel(a.server_url)}` }), expired && t.chipExpired, unsent && t.unsent].filter(Boolean).join(' · ') : '',
+    a ? [fmt(t.chip, { account: accountAt('@' + a.username, serverLabel(a.server_url), ' ') }), expired && t.chipExpired, unsent && t.unsent].filter(Boolean).join(' · ') : '',
   );
 </script>
 
 {#if a}
   <button class="acct" class:expired type="button" onclick={() => (uiState.accountSwitcher = true)} title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={uiState.accountSwitcher} data-testid="account-chip">
-    <span class="who"><span class="user">@{a.username}</span><span class="server">{serverLabel(a.server_url)}</span></span>
+    <span class="who"><span class="user">@{a.username}</span>{#if !SERVER_LOCKED}<span class="server">{serverLabel(a.server_url)}</span>{/if}</span>
     {#if unsent}<span class="mark" data-testid="account-unsent" aria-hidden="true"></span>{/if}
     <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>

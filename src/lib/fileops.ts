@@ -24,7 +24,7 @@
 // segments, no backslashes, bounded) so errors show before a request.
 
 import { baseName, dirOf, normalizePath } from './notetree.ts';
-import { newBoardBody, type KanbanFormat } from './kanban/kanban.ts';
+import { newBoardBody, type KanbanFormat } from './kanban/board-text.ts';
 import type { FolderStyleEntry } from './kindstyle.ts';
 import { fmt } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/explorer.ts';

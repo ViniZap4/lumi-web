@@ -12,7 +12,7 @@ import * as api from '../../lib/api.ts';
 import { rememberLastNote } from '../../lib/book-home.ts';
 import { rememberCursor } from '../../lib/home/home-cursor.ts';
 import { noteViewKind } from '../../lib/note-kind.ts';
-import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/kanban.ts';
+import { kanbanFormatOf, type KanbanFormat } from '../../lib/kanban/board-text.ts';
 import { dirOf, normalizePath, type Entry } from '../../lib/notetree.ts';
 import { movedPath, copyTitle, noteCreateInput, folderStylesTouched, type NewNoteKind } from '../../lib/fileops.ts';
 import { kinds } from '../../lib/kind-index.svelte.ts';

@@ -71,6 +71,9 @@ class UIState {
   /** The account switcher (`Space u`, the account chip). */
   accountSwitcher = $state(false);
   createBookOpen = $state(false);
+  /** A link named another server, in a fixed-server build (LUMI-365): the
+   *  login says so. */
+  otherServer = $state(false);
 
   openThemePicker(): void {
     this.themePickerOpen = true;

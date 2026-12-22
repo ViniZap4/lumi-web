@@ -12,7 +12,7 @@
   import { federation } from '../lib/federation.svelte.ts';
   import { ApiError } from '../lib/types.ts';
   import { errorMessage } from '../lib/error-message.ts';
-  import t from '../lib/i18n/catalog/sync.ts';
+  import t from '../lib/i18n/catalog/syncPanel.ts';
   import te from '../lib/i18n/catalog/errors.ts';
 
   interface Props {

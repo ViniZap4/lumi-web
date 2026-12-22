@@ -1,5 +1,6 @@
 // pt-BR source catalog: the keymap reference (the `?` overlay and Settings → Keys).
 // SPEC-KEYMAP command labels live in commands.ts.
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -46,7 +47,7 @@ export const messages = {
         ["j k  3j  gg G  ⌃d ⌃u", "mover, contagem, topo / fim, meia página"],
         ["⏎  l", "abrir o livro sob o cursor"],
         ["/  n N  Esc", "filtrar livros, próximo / anterior, limpar"],
-        ["h", "Contas e servidores (só com 3+ contas)"],
+        ["h", SERVER_LOCKED ? "Contas (só com 3+ contas)" : "Contas e servidores (só com 3+ contas)"],
         ["[  ]", "livro anterior / próximo"],
         ["g1–9  ⌃⌘1–9", "livro pelo número"],
       ],

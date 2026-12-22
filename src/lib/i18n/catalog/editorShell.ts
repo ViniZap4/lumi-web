@@ -1,4 +1,5 @@
 // pt-BR source catalog: the part of `editor` the app shell needs at first paint (the rest stays in `editor`, in lazy chunks).
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -6,7 +7,7 @@ export const messages = {
   offlineSave: 'Offline: suas edições ficam guardadas aqui e sincronizam quando a conexão voltar.',
   headless: {
     noAccount: 'Nenhuma conta deste aparelho está ligada a este livro.',
-    signIn: 'Entre em {server} para editar.',
+    signIn: SERVER_LOCKED ? 'Entre como {server} para editar.' : 'Entre em {server} para editar.',
     sessionExpired: 'sessão expirada',
     noteChanged: 'A nota mudou: tente de novo.',
     readOnly: 'Somente leitura: você não pode alterar esta nota.',

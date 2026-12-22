@@ -2,6 +2,7 @@
 // port of lumi-spec go/settings/ui.go held to vectors/settings/{search,
 // deeplink}.cases.json (ui.vectors.test.ts). Pure: no DOM, no storage.
 
+import { SERVER_LOCKED } from '../fixed-server.ts';
 import type { SettingRow } from './types.ts';
 
 export type Lang = 'pt-BR' | 'en';
@@ -47,7 +48,7 @@ export const SECTION_LABELS: Record<string, Record<Lang, string>> = {
   editor: { 'pt-BR': 'Editor', en: 'Editor' },
   keyboard: { 'pt-BR': 'Teclado', en: 'Keyboard' },
   books: { 'pt-BR': 'Livros', en: 'Books' },
-  accounts: { 'pt-BR': 'Contas e servidores', en: 'Accounts & servers' },
+  accounts: SERVER_LOCKED ? { 'pt-BR': 'Contas', en: 'Accounts' } : { 'pt-BR': 'Contas e servidores', en: 'Accounts & servers' },
   ai: { 'pt-BR': 'IA', en: 'AI' },
   sync: { 'pt-BR': 'Sincronização', en: 'Sync' },
   privacy: { 'pt-BR': 'Privacidade', en: 'Privacy' },

@@ -1,6 +1,7 @@
 // pt-BR source catalog: the book settings modal (Configurações do
 // livro) and its tabs. Entries marked "html" hold <code>/<kbd>/<strong>
 // and render with {@html}; static copy only.
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -22,8 +23,8 @@ export const messages = {
     },
   },
   page: {
-    as: 'Você é {role} como @{user} em {server}.',
-    asNoRole: 'Como @{user} em {server}.',
+    as: SERVER_LOCKED ? 'Você é {role} como @{user}.' : 'Você é {role} como @{user} em {server}.',
+    asNoRole: SERVER_LOCKED ? 'Como @{user}.' : 'Como @{user} em {server}.',
     seesOnly: 'Quem gerencia o livro muda estes ajustes; aqui você só vê.',
   },
   common: {

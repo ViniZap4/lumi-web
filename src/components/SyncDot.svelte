@@ -58,7 +58,7 @@
       {#key rings}{#if rings > 0}<span class="ping" data-testid="sync-ping"></span><span class="ping late" aria-hidden="true"></span>{/if}{/key}
     </span>
   {/if}
-  {#if label}<span class="label">{text.toLowerCase()}</span>{:else}<span class="sr-only">{text}</span>{/if}
+  {#if label}<span class="label">{stateLabel(st).toLowerCase()}{#if pending}<span class="more">{` · ${pendingLabel().toLowerCase()}`}</span>{/if}</span>{:else}<span class="sr-only">{text}</span>{/if}
 </span>
 
 <style>
@@ -110,5 +110,10 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  /* A phone's bar keeps search and settings on its row: "pendente" is still
+     read out, and the account chip carries the visible mark. */
+  @media (max-width: 720px) {
+    .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   }
 </style>

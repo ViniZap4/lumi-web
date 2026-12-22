@@ -1,3 +1,4 @@
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './keymap.ts';
 
@@ -43,7 +44,7 @@ export default {
         ["j k  3j  gg G  ⌃d ⌃u", "move, count, top / end, half page"],
         ["⏎  l", "open the book under the cursor"],
         ["/  n N  Esc", "filter books, next / previous, clear"],
-        ["h", "Accounts and servers (only with 3+ accounts)"],
+        ["h", SERVER_LOCKED ? "Accounts (only with 3+ accounts)" : "Accounts and servers (only with 3+ accounts)"],
         ["[  ]", "previous / next book"],
         ["g1–9  ⌃⌘1–9", "book by number"],
       ],

@@ -44,6 +44,8 @@
 // the write transaction through a caller-supplied `merge` callback,
 // supplied by lib/replica.ts from the lazily-loaded editor chunk.
 
+import { serverAllowed } from './fixed-server.ts';
+
 export const OFFLINE_DB = 'lumi-offline';
 const OFFLINE_DB_VERSION = 1;
 
@@ -341,7 +343,8 @@ export class OfflineStore {
   async evict(): Promise<string[]> {
     const db = await this.db();
     if (!db) return [];
-    const all = await this.listReplicas();
+    // Copies held for other servers (fixed-server build) are never dropped.
+    const all = (await this.listReplicas()).filter((r) => serverAllowed(decodeURIComponent(r.scope.split('|')[0])));
     let bytes = all.reduce((s, r) => s + r.bytes, 0);
     let count = all.length;
     if (bytes <= this.maxBytes && count <= this.maxReplicas) return [];

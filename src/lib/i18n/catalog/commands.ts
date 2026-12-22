@@ -3,6 +3,7 @@
 // (the vectors stay pt-BR and untouched); `keymap-labels.test.ts` keeps them in
 // sync. Translation happens at display time through `commandLabel(id)`; a
 // separate catalog so only the code that shows command labels bundles it.
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
@@ -77,7 +78,7 @@ export const messages = {
   "reading.open": "abrir",
   "reading.ai.summary": "resumo da seção",
   "books.create": "novo livro",
-  "books.link": "ligar livro de um servidor",
+  "books.link": SERVER_LOCKED ? "adicionar conta" : "ligar livro de um servidor",
   "books.open": "livros (início)",
   "books.prev": "livro anterior",
   "books.next": "próximo livro",
@@ -153,7 +154,7 @@ export const messages = {
   "palette.prev": "anterior",
   "palette.run": "executar",
   "palette.close": "fechar",
-  "accounts.open": "contas e servidores",
+  "accounts.open": SERVER_LOCKED ? "contas" : "contas e servidores",
   "pending": "(prefixo)",
   "table.row.add": "nova linha",
   "table.row.delete": "apagar linha",

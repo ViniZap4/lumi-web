@@ -13,9 +13,10 @@
   import { vaults } from '../lib/vaults.svelte.ts';
   import { accounts } from '../lib/accounts.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
+  import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel } from '../lib/serverurl.ts';
   import { errorMessage } from '../lib/error-message.ts';
-  import t from '../lib/i18n/catalog/sync.ts';
+  import t from '../lib/i18n/catalog/syncPanel.ts';
 
   interface Props {
     onclose: () => void;
@@ -102,7 +103,7 @@
         <label class="hint" for="new-book-account">{t.newBook.where}</label>
         <select id="new-book-account" class="input" bind:value={accountKey} disabled={submitting}>
           {#each usable as a (a.key)}
-            <option value={a.key}>{serverLabel(a.server_url)} · {a.username}</option>
+            <option value={a.key}>{SERVER_LOCKED ? a.username : `${serverLabel(a.server_url)} · ${a.username}`}</option>
           {/each}
         </select>
       {/if}

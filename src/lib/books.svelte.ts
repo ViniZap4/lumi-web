@@ -30,6 +30,7 @@ import { moveInGroup } from './home/books-order.ts';
 import { openDurableStore, type DurableStore } from './storage.ts';
 import { offlineStore as defaultOfflineStore, scopeKey, type OfflineStore } from './offline-store.ts';
 import { serverLabel } from './serverurl.ts';
+import { accountAt, SERVER_LOCKED, serverAllowed } from './fixed-server.ts';
 import { fmt, plural } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/booksShell.ts';
 import { errorMessage } from './error-message.ts';
@@ -115,6 +116,10 @@ export class BooksStore {
   /** account key → last GET /api/vaults answer. */
   private sources = new Map<string, AccountVaults>();
   private bannerSeq = 0;
+  /** Rows of accounts of other servers (fixed-server build, LUMI-365): not
+   *  listed, kept as they are. Book id → row; `tabHeld` came from this tab. */
+  private held = new Map<string, Book>();
+  private tabHeld: Book[] = [];
 
   constructor(deps: BooksDeps = {}) {
     this.accounts = deps.accounts ?? defaultAccounts;
@@ -183,7 +188,7 @@ export class BooksStore {
   otherAccountOf(vaultID: string): string {
     const b = this.bookForVault(vaultID);
     if (!b || this.accountKeyOf(b) === this.activeAccountKey()) return '';
-    return `@${b.account} ${serverLabel(b.server_url)}`;
+    return accountAt('@' + b.account, serverLabel(b.server_url), ' ');
   }
 
   /** The book an account switch opens: its most recently opened one, else
@@ -248,13 +253,17 @@ export class BooksStore {
     try {
       const raw = this.tab?.getItem(TAB_BOOKS_KEY);
       const arr = raw ? (JSON.parse(raw) as Book[]) : [];
-      if (Array.isArray(arr)) rows.push(...arr);
+      if (Array.isArray(arr)) {
+        rows.push(...arr);
+        if (SERVER_LOCKED) this.tabHeld = arr.filter((b) => b && !serverAllowed(b.server_url));
+      }
     } catch {
       // ignore
     }
+    if (SERVER_LOCKED) for (const b of rows) if (b && !serverAllowed(b.server_url)) this.held.set(b.id, b);
     const seen = new Set<string>();
     this.list = sortBooks(
-      rows.filter((b) => b && b.kind === 'bound' && b.vault_id && !seen.has(b.id) && seen.add(b.id)),
+      rows.filter((b) => b && b.kind === 'bound' && b.vault_id && serverAllowed(b.server_url) && !seen.has(b.id) && seen.add(b.id)),
     );
     let wanted: string | null = null;
     try {
@@ -268,6 +277,13 @@ export class BooksStore {
     await this.loadVaultCache();
     this.ready = true;
     this.syncVaults();
+  }
+
+  /** A federated book has one id on every server: ours is stored beside a
+   *  held row, never over it (`@` sorts after the bare id, so an ordinary
+   *  build reads the held row first). */
+  private rowKey(id: string): string {
+    return SERVER_LOCKED && this.held.has(id) ? id + '@fixed' : id;
   }
 
   /** Last-known vault DTOs (name, slug, role, can_edit) per account, so
@@ -335,7 +351,7 @@ export class BooksStore {
       }
       return true;
     } catch (e) {
-      this.lastError = `${serverLabel(a.server_url)}: ${describe(e)}`;
+      this.lastError = `${SERVER_LOCKED ? '@' + a.username : serverLabel(a.server_url)}: ${describe(e)}`;
       return false;
     }
   }
@@ -368,7 +384,7 @@ export class BooksStore {
       this.pushBanner({
         kind: 'dedupe',
         vault_id: d.vault_id,
-        text: fmt(t.banner.dedupe, { others: d.others.map(serverLabel).join(', '), bound: serverLabel(d.bound) }),
+        text: fmt(t.banner.dedupe, { others: d.others.map(serverLabel).join(', '), bound: SERVER_LOCKED ? '@' + this.bookForVault(d.vault_id)?.account : serverLabel(d.bound) }),
       });
     }
     if (announce) {
@@ -516,7 +532,7 @@ export class BooksStore {
     const revoked = { ...this.revoked };
     delete revoked[bookID];
     this.revoked = revoked;
-    void this.durable.delete('books', bookID).catch(() => {});
+    void this.durable.delete('books', this.rowKey(bookID)).catch(() => {});
     if (this.activeID === bookID) this.activeID = resolveActive(this.list, null)?.id ?? null;
     if (!this.active) this.pickerOpen = true;
     void this.persist();
@@ -533,7 +549,7 @@ export class BooksStore {
     // ... and its pane histories (SPEC-NAVEGACAO §1.3).
     void import('../views/vault/nav.svelte.ts').then((m) => m.clearNavStorage());
     const gone = this.list.filter((b) => this.accountKeyOf(b) === key);
-    for (const b of gone) void this.durable.delete('books', b.id).catch(() => {});
+    for (const b of gone) void this.durable.delete('books', this.rowKey(b.id)).catch(() => {});
     this.list = this.list.filter((b) => this.accountKeyOf(b) !== key);
     const alts: Record<string, Alternate[]> = {};
     for (const [vid, list] of Object.entries(this.alternates)) {
@@ -628,19 +644,19 @@ export class BooksStore {
   // ---- persistence + facade ------------------------------------------------------
 
   private async persist(): Promise<void> {
-    const tabRows: Book[] = [];
+    const tabRows: Book[] = [...this.tabHeld];
     for (const b of this.list) {
       const a = this.accounts.get(this.accountKeyOf(b));
       if (a?.remember) {
         try {
-          await this.durable.put('books', b.id, $state.snapshot(b));
+          await this.durable.put('books', this.rowKey(b.id), $state.snapshot(b));
         } catch (e) {
           console.warn('books: durable write failed', e);
         }
       } else {
         tabRows.push($state.snapshot(b) as Book);
         // Was it remembered before (account switched to tab-only)?
-        void this.durable.delete('books', b.id).catch(() => {});
+        void this.durable.delete('books', this.rowKey(b.id)).catch(() => {});
       }
     }
     try {

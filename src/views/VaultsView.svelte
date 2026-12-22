@@ -23,6 +23,7 @@
   import { offline, bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
   import type { Account } from '../lib/accounts.svelte.ts';
   import type { RescuedText } from '../lib/offline-store.ts';
+  import { SERVER_LOCKED, accountAt } from '../lib/fixed-server.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/books.ts';
   import ta from '../lib/i18n/catalog/accountSwitch.ts';
@@ -122,7 +123,7 @@
   /** "where · role · mirror" line of a row (SPEC-LIVROS-SERVIDORES §7). */
   function placeLine(b: (typeof order)[number]): string {
     const info = books.info[b.vault_id];
-    const parts = [serverLabel(b.server_url), b.account];
+    const parts = SERVER_LOCKED ? [b.account] : [serverLabel(b.server_url), b.account];
     if (info?.role) parts.push(info.role);
     const fr = info?.federation?.role;
     if (fr === 'mirror') parts.push(t.list.mirror);
@@ -250,8 +251,8 @@
       {/if}
     {:else}
       {#each books.groups as g (g.server_url)}
-        <h2 class="ui-eyebrow group">{serverLabel(g.server_url)}</h2>
-        <ul class="vault-list" role="listbox" aria-label={fmt(t.list.booksOn, { server: serverLabel(g.server_url) })}>
+        {#if !SERVER_LOCKED}<h2 class="ui-eyebrow group">{serverLabel(g.server_url)}</h2>{/if}
+        <ul class="vault-list" role="listbox" aria-label={SERVER_LOCKED ? t.list.title : fmt(t.list.booksOn, { server: serverLabel(g.server_url) })}>
           {#each g.books as b (b.id)}
             {@const i = order.findIndex((x) => x.id === b.id)}
             {@const st = sync.statusOf(b)}
@@ -295,7 +296,7 @@
           <span class="avatar" aria-hidden="true">{(a.display_name || a.username).slice(0, 1).toUpperCase()}</span>
           <span class="account-main">
             <span class="account-name">{a.display_name || a.username}</span>
-            <span class="vault-slug">{a.username} @ {serverLabel(a.server_url)}{a.remember ? '' : t.list.tabOnly}</span>
+            <span class="vault-slug">{accountAt(a.username, serverLabel(a.server_url))}{a.remember ? '' : t.list.tabOnly}</span>
           </span>
           <span class="banner-actions">
             {#if a.status === 'needs_login'}
@@ -328,7 +329,7 @@
       <h2>{t.list.pendingTitle}</h2>
       {#if signOutAsk.items.length}
       <p class="modal-body">
-        {plural(t.list.pendingBody, signOutAsk.items.length, { server: serverLabel(signOutAsk.account.server_url) })}
+        {plural(t.list.pendingBody, signOutAsk.items.length, { server: SERVER_LOCKED ? t.list.theServer : serverLabel(signOutAsk.account.server_url) })}
       </p>
       {/if}
       {#if signOutAsk.unchecked}<p class="modal-body" data-testid="signout-unchecked">{ta.outUnchecked}</p>{/if}

@@ -46,6 +46,7 @@ import {
 import type { WsTicket } from './ws-ticket.ts';
 import { ulid, type OpCallWire, type OpsRequestBody, type OpsResponse } from './ops-wire.ts';
 import te from './i18n/catalog/errors.ts';
+import { serverAllowed } from './fixed-server.ts';
 
 export type { OpCallWire, OpsRequestBody, OpsResponse } from './ops-wire.ts';
 
@@ -203,7 +204,15 @@ export class ApiClient {
     return this.ctx.serverUrl;
   }
 
+  /** The one place that turns a path into an address: a fixed-server build
+   *  never sends anything to another server (LUMI-365). */
+  private url(path: string): string {
+    if (!serverAllowed(this.ctx.serverUrl)) throw new ApiError(0, { error: 'other_server' });
+    return this.ctx.serverUrl + path;
+  }
+
   async request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
+    const url = this.url(path);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const sentToken = !opts.anonymous ? this.ctx.getToken() : null;
     if (sentToken) headers['X-Lumi-Token'] = sentToken;
@@ -219,7 +228,7 @@ export class ApiClient {
 
     let res: Response;
     try {
-      res = await doFetch(`${this.ctx.serverUrl}${path}`, {
+      res = await doFetch(url, {
         method: opts.method ?? 'GET',
         headers,
         body: opts.body != null ? JSON.stringify(opts.body) : undefined,
@@ -623,13 +632,14 @@ export class ApiClient {
    * returned as is for any status; only network failures throw.
    */
   async raw(path: string, init: { method?: Method; headers?: Record<string, string>; body?: BodyInit; signal?: AbortSignal } = {}): Promise<Response> {
+    const url = this.url(path);
     const headers: Record<string, string> = { ...(init.headers ?? {}) };
     const sentToken = this.ctx.getToken();
     if (sentToken) headers['X-Lumi-Token'] = sentToken;
     const doFetch = this.ctx.fetch ?? globalThis.fetch.bind(globalThis);
     let res: Response;
     try {
-      res = await doFetch(`${this.ctx.serverUrl}${path}`, { method: init.method ?? 'GET', headers, body: init.body, signal: init.signal, credentials: 'omit' });
+      res = await doFetch(url, { method: init.method ?? 'GET', headers, body: init.body, signal: init.signal, credentials: 'omit' });
     } catch (e) {
       if (isAbortError(e)) throw e;
       throw new ApiError(0, { error: 'network_error', detail: e instanceof Error ? e.message : 'network error' });

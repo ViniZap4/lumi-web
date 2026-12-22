@@ -3,7 +3,7 @@
 // (SPEC-PARTE2 §5/§6). Server DTOs may carry `kind: "markdown" |
 // "canvas"`; older servers do not, so the file extension decides.
 
-import { kanbanFormatOf, isKanbanText } from './kanban/kanban.ts';
+import { kanbanFormatOf, isKanbanText } from './kanban/board-text.ts';
 
 export type NoteViewKind = 'markdown' | 'kanban' | 'canvas';
 

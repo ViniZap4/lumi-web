@@ -192,7 +192,7 @@
         <p class="path" data-testid="template-path">→ <code>{finalPath}</code>{#if rule}<span class="rule"> · {fmt(tt.dialog.rule, { folder: rule.folder || tt.root })}</span>{/if}</p>
       {/if}
     {/if}
-    <input class="ui-input filter" bind:this={filterEl} bind:value={filter} placeholder={fmt(tt.dialog.filterPlaceholder, { folder: tplFolder })} aria-label={tt.dialog.filter} />
+    <input class="ui-input filter" data-no-draft bind:this={filterEl} bind:value={filter} placeholder={fmt(tt.dialog.filterPlaceholder, { folder: tplFolder })} aria-label={tt.dialog.filter} />
     <div class="body">
       <ul class="list" role="listbox" aria-label={tt.dialog.list}>
         {#if loading}

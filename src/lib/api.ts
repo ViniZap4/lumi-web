@@ -46,6 +46,7 @@ import {
 import type { WsTicket } from './ws-ticket.ts';
 import { ulid, type OpCallWire, type OpsRequestBody, type OpsResponse } from './ops-wire.ts';
 import te from './i18n/catalog/errors.ts';
+import { saving } from './unsaved.ts';
 import { serverAllowed } from './fixed-server.ts';
 
 export type { OpCallWire, OpsRequestBody, OpsResponse } from './ops-wire.ts';
@@ -219,7 +220,13 @@ export class ApiClient {
     return this.ctx.serverUrl + path;
   }
 
-  async request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
+  request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
+    const p = this.send<T>(path, opts);
+    // A reload waits for the writes on their way (lib/reload-offer.ts).
+    return (opts.method ?? 'GET') === 'GET' ? p : saving(p);
+  }
+
+  private async send<T>(path: string, opts: RequestOpts): Promise<T> {
     const url = this.url(path);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const sentToken = !opts.anonymous ? this.ctx.getToken() : null;

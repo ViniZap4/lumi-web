@@ -64,6 +64,8 @@ export const messages = {
     reload: "Recarregar",
     reloadAnyway: "Recarregar mesmo assim",
     reloadLoses: "o que está aberto e não foi salvo se perde ao recarregar",
+    reloadSaving: "salvando antes de recarregar…",
+    reloadLate: "ainda há uma alteração sendo salva; recarregar agora pode perdê-la",
     commandDropped: "comando não executado: o lugar mudou; tente de novo",
     copied: "copiado: {text}",
     copiedLink: "link copiado",

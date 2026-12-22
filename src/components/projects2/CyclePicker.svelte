@@ -129,7 +129,7 @@
   <header class="cp-t">{fmt(tc.picker.heading, { n: cycles.length })}</header>
   <label class="cp-q" class:on={q !== ''}>
     <span class="cp-slash" aria-hidden="true">/</span>
-    <input bind:this={input} bind:value={q} oninput={land} type="text" placeholder={tc.picker.placeholder} aria-label={tc.picker.search} autocomplete="off" spellcheck="false" />
+    <input data-no-draft bind:this={input} bind:value={q} oninput={land} type="text" placeholder={tc.picker.placeholder} aria-label={tc.picker.search} autocomplete="off" spellcheck="false" />
   </label>
   {#if rows.length}
     <div class="cp-list">

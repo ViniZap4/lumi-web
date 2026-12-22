@@ -2,12 +2,14 @@
 //
 // A tab older than the deploy: the second chunk that does not load offers the
 // reload, when the server has another build; nothing reloads by itself.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installReloadOffer } from './reload-offer.ts';
+import { holdUnsaved, saving } from './unsaved.ts';
 import { toasts } from './toasts.svelte.ts';
 
 const reload = vi.fn();
-const page = (entry: string) => `<!doctype html><script src="/theme-start.js"></script><script type="module" crossorigin src="${entry}"></script>`;
+const MARK = '<meta name="application-name" content="lumi" />';
+const page = (entry: string, mark = MARK) => `<!doctype html>${mark}<script src="/theme-start.js"></script><script type="module" crossorigin src="${entry}"></script>`;
 const server = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 let stop: () => void;
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -67,6 +69,8 @@ it('offers nothing when the server has this build, does not answer, or answers s
     async () => { throw new TypeError('Failed to fetch'); },
     async () => new Response(page('/assets/index-new.js'), { status: 502 }),
     async () => new Response('<html>Entre na rede</html>'),
+    // A login page of whoever guards the address, a module of its own and all.
+    async () => new Response(page('/assets/login-1.js', '<meta name="application-name" content="portal">')),
   ];
   await fail();
   for (const a of answers) {
@@ -103,18 +107,24 @@ it('the first failure is forgotten after a while', async () => {
   expect(labels()).toEqual(['Recarregar']);
 });
 
-it.each([
-  ['a capture line', '<input type="text">', 'comprar pão'],
-  ['a settings form', '<select><option>a</option><option selected>b</option></select>', null],
-  ['the vimrc editor', '<div class="cm-content" contenteditable="true"></div>', null],
-])('asks first while %s has something that was not saved', async (_what, html, text) => {
-  document.body.innerHTML = html;
-  const el = document.body.firstElementChild as HTMLInputElement;
-  if (text) el.value = text;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+/** Two failures: the offer is up. */
+async function offered() {
   await fail();
   later();
   await fail();
+}
+const typeIn = (el: HTMLInputElement, text: string) => {
+  el.value = text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+it.each([
+  ['a capture line', '<input type="text">'],
+  ['a comment', '<textarea></textarea>'],
+])('asks first while %s has text', async (_what, html) => {
+  document.body.innerHTML = html;
+  typeIn(document.body.firstElementChild as HTMLInputElement, 'comprar pão');
+  await offered();
   press('Recarregar');
   expect(reload).not.toHaveBeenCalled();
   expect(toasts.list.at(-1)!.text).toContain('não foi salvo');
@@ -123,13 +133,83 @@ it.each([
   expect(reload).toHaveBeenCalledOnce();
 });
 
-it('does not ask for a field that is empty or gone, nor for the note, which saves itself', async () => {
-  document.body.innerHTML = '<input id="empty"><input id="gone" value="x"><div data-pane="editor"><div class="cm-content" contenteditable="true"></div></div><div data-leaf="l2"><div class="cm-content" contenteditable="true"></div></div>';
-  for (const el of document.querySelectorAll('input, .cm-content')) el.dispatchEvent(new Event('input', { bubbles: true }));
-  document.querySelector('#gone')!.remove();
-  await fail();
-  later();
+it('asks while a view says that it holds something, and not after it left', async () => {
+  let dirty = true;
+  const leave = holdUnsaved(() => dirty);
+  await offered();
+  press('Recarregar');
+  expect(reload).not.toHaveBeenCalled();
+  dirty = false;
+  press('Recarregar mesmo assim');
+  expect(reload).toHaveBeenCalledOnce();
+  dirty = true;
+  leave();
+  toasts.clear();
   await fail();
   press('Recarregar');
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it('does not ask for a field that is empty, gone, a search, or of a view that answers for it; nor for the note', async () => {
+  document.body.innerHTML = `<input id="empty"><input id="gone" value="x"><input type="search" value="x"><input role="combobox" value="x"><input type="checkbox">
+    <div data-no-draft><input value="salvo"></div><div data-pane="editor"><div class="cm-content" contenteditable="true"></div></div><div data-leaf="l2"><div class="cm-content" contenteditable="true"></div></div>`;
+  for (const el of document.querySelectorAll('input, .cm-content')) el.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('#gone')!.remove();
+  await offered();
+  press('Recarregar');
   expect(reload).toHaveBeenCalledOnce();
+});
+
+describe('a field that saves when it is left', () => {
+  /** Answers the write that leaving the field sends. */
+  let answer: { ok: () => void; no: () => void };
+  let sent = 0;
+  beforeEach(() => {
+    sent = 0;
+    document.body.innerHTML = '<input id="prop"><button>outro</button>';
+    const el = document.querySelector<HTMLInputElement>('#prop')!;
+    el.addEventListener('blur', () => {
+      sent++;
+      el.remove();
+      void saving(new Promise<void>((ok, no) => (answer = { ok, no: () => no(new Error('409')) }))).catch(() => {});
+    });
+    el.focus();
+    typeIn(el, 'alta');
+  });
+
+  it.each([
+    ['by pointer: the press took the focus', () => document.querySelector('button')!.focus()],
+    ['by keyboard or a hint: the field still has it', () => {}],
+  ])('%s; the reload waits for the write', async (_how, leave) => {
+    await offered();
+    leave();
+    press('Recarregar');
+    await settle();
+    expect(sent).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reload).not.toHaveBeenCalled();
+    answer.ok();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(toasts.list).toEqual([]);
+  });
+
+  it('says so when the write takes too long, and when it failed', async () => {
+    await offered();
+    press('Recarregar');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(toasts.list.map((t) => t.text)).toEqual(['ainda há uma alteração sendo salva; recarregar agora pode perdê-la']);
+    press('Recarregar mesmo assim');
+    expect(reload).toHaveBeenCalledOnce();
+    reload.mockReset();
+    const again = saving(new Promise<void>((_, no) => setTimeout(() => no(new Error('409')), 500)));
+    again.catch(() => {});
+    answer.ok();
+    await fail();
+    press('Recarregar');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(toasts.list.at(-1)!.text).toContain('não foi salvo');
+  });
 });

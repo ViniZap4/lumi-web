@@ -1813,6 +1813,7 @@
     <span class="p2-slash" aria-hidden="true">/</span>
     <input
       bind:this={filterEl}
+      data-no-draft
       bind:value={filterText}
       type="text"
       tabindex="-1"

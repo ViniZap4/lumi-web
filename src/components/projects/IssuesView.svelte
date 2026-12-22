@@ -26,6 +26,7 @@
     type IssueCol,
     type IssueQuery,
   } from '../../lib/projects/issues-table.ts';
+  import { saving } from '../../lib/unsaved.ts';
   import tp from '../../lib/i18n/catalog/projects.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
@@ -154,7 +155,7 @@
       },
     };
     try {
-      await setIssue(store.vaultID, issue.path, field, value, undefined, (cs) => store.wrote(cs, again));
+      await saving(setIssue(store.vaultID, issue.path, field, value, undefined, (cs) => store.wrote(cs, again)));
       void store.changed();
     } catch (e) {
       all = before;

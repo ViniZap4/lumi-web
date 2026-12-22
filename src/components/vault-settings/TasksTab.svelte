@@ -93,7 +93,7 @@
   const toneOf = (t: string | undefined) => (t && STATUS_TONES.includes(t) ? t : 'muted');
 </script>
 
-<div class="body" role="tabpanel" id="vs-panel-tasks" aria-labelledby="vs-tab-tasks" data-testid="tasks-settings">
+<div class="body" role="tabpanel" id="vs-panel-tasks" data-no-draft aria-labelledby="vs-tab-tasks" data-testid="tasks-settings">
   <h3>{tb.tasks.title}</h3>
   <p class="hint">{@html tb.tasks.hint}</p>
   {#if loading}

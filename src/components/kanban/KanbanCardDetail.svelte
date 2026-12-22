@@ -294,6 +294,7 @@
         {#snippet titleEditor()}
           <textarea
             class="kbd-title"
+            data-no-draft
             class:done={checked}
             rows="1"
             bind:this={titleEl}
@@ -329,7 +330,7 @@
 
     {#snippet main()}
       {#if descEditing}
-        <textarea class="kbd-desc" bind:this={descEl} bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} aria-label={tk.detail.descriptionLabel} placeholder={tk.detail.descriptionPlaceholder}></textarea>
+        <textarea class="kbd-desc" data-no-draft bind:this={descEl} bind:value={descDraft} use:fit onblur={commitDesc} onkeydown={onDescKey} aria-label={tk.detail.descriptionLabel} placeholder={tk.detail.descriptionPlaceholder}></textarea>
         <p class="kbd-muted">{tk.detail.editHint}</p>
       {:else if view.rest.trim()}
         <!-- svelte-ignore a11y_no_static_element_interactions -->

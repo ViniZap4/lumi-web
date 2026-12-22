@@ -3,6 +3,7 @@
   // (a draft until Apply or ⌘S, with inline diagnostics) and mappings.
   import { onDestroy, untrack } from 'svelte';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+  import { holdUnsaved } from '../../lib/unsaved.ts';
   import {
     validateEscapeSequence,
     validateMapping,
@@ -81,6 +82,7 @@
   let draft = $state(untrack(() => editorSettings.value.vimrc));
   const parsed = $derived(parseVimrc(draft));
   const dirty = $derived(draft !== s.vimrc);
+  $effect(() => holdUnsaved(() => dirty));
   const draftBytes = $derived(new TextEncoder().encode(draft).length);
   const counts = $derived({
     errors: errorCount(parsed),
@@ -181,7 +183,7 @@
         <span class="row-title">.vimrc</span>
         <span class="row-desc">{@html t.vim.vimrc.desc}</span>
       </div>
-      <div class="vimrc-host" bind:this={vimrcHost} data-testid="vimrc-editor">
+      <div class="vimrc-host" data-no-draft bind:this={vimrcHost} data-testid="vimrc-editor">
         {#if vimrcFallback}
           <textarea class="ui-input mono vimrc-fallback" spellcheck="false" bind:value={draft} aria-label=".vimrc"></textarea>
         {/if}

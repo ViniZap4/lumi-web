@@ -154,7 +154,7 @@
   {#if loading}
     <div class="placeholder">{tb.common.loading}</div>
   {:else if settings}
-    <fieldset class="grid" disabled={!s.canManageVault || saving}>
+    <fieldset class="grid" data-no-draft disabled={!s.canManageVault || saving}>
       <label><span>{tb.calendar.folder}</span><input class="ui-input" bind:value={folder} placeholder={tb.calendar.folderPlaceholder} /></label>
       <label><span>{tb.calendar.format}</span><input class="ui-input" bind:value={format} placeholder="YYYY-MM-DD" aria-invalid={!formatOK} /></label>
       <label><span>{tb.calendar.template}</span><input class="ui-input" bind:value={template} placeholder={tb.calendar.templatePlaceholder} /></label>

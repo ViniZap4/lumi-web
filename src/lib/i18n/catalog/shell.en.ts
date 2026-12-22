@@ -63,6 +63,8 @@ export default {
     reload: "Reload",
     reloadAnyway: "Reload anyway",
     reloadLoses: "what is open and was not saved is lost on reload",
+    reloadSaving: "saving before the reload…",
+    reloadLate: "a change is still being saved; reloading now may lose it",
     commandDropped: "command not run: the place changed; try again",
     copied: "copied {text}",
     copiedLink: "copied link",

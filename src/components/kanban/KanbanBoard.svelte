@@ -1859,6 +1859,7 @@
       {#if filterOpen || filter}
         <input
           class="kb-filter"
+          data-no-draft
           bind:this={filterInput}
           bind:value={filter}
           placeholder={tk.board.filterPlaceholder}

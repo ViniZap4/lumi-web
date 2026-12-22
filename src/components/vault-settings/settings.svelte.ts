@@ -11,6 +11,7 @@ import { federation, validateMemberKey } from '../../lib/federation.svelte.ts';
 import { publishScope } from '../../lib/publish.ts';
 import { ApiError, type Federation, type FederationInvite, type FederatedMember, type Invite, type RemoteMember, type RemoteRole } from '../../lib/types.ts';
 import { CAPABILITY_CATALOGUE, hasCapability } from '../../lib/capabilities.ts';
+import { holdUnsaved } from '../../lib/unsaved.ts';
 import tb from '../../lib/i18n/catalog/bookSettings.ts';
 import { errorMessage } from '../../lib/error-message.ts';
 import { defaultExpiresAtInputValue, memberErrorText, transferErrorText, copyErrorText, fedErrorText } from './format.ts';
@@ -124,6 +125,8 @@ export class VaultSettingsController {
   private linkCopied = false;
 
   install(): void {
+    // What a reload would lose: a changed form, or something shown once.
+    $effect(() => holdUnsaved(() => !!this.held() || this.roleEditorOpen));
     // The forms start on the first role, and leave one that is not this
     // book's (or no longer is).
     $effect(() => {

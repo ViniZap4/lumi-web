@@ -98,7 +98,7 @@
     <span class="pk-t">{title}</span>
     <span class="pk-h">{multi ? t.picker.hintMulti : t.picker.hint}</span>
   </header>
-  <input bind:this={input} bind:value={q} oninput={() => (at = 0)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
+  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (at = 0)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
   <div class="pk-list" bind:this={list} role="listbox" aria-multiselectable={multi}>
     {#each shown as it, i (it.id)}
       <button type="button" role="option" class="pk-it" class:sel={i === at} class:off={it.disabled} aria-selected={i === at} onpointerenter={() => (at = i)} onclick={() => choose(i)} tabindex="-1">

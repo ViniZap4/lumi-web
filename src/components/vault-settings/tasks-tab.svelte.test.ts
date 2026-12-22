@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({ client: null as any }));
 vi.mock('../../lib/books.svelte.ts', () => ({ books: { clientForVault: () => h.client, isReadOnly: () => false } }));
 
 import TasksTab from './TasksTab.svelte';
+import { VaultSettingsController } from './settings.svelte.ts';
+import { hasUnsaved } from '../../lib/unsaved.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { FakeAIApi } from '../../test/fake-ai-api.ts';
 
@@ -54,5 +56,25 @@ describe('TasksTab', () => {
     await render(200, { timezone: 'America/Sao_Paulo' });
     expect(q('tasks-read-error')).toBeNull();
     expect(q('task-status-save')).not.toBeNull();
+  });
+
+  it('a status added or removed with the buttons counts as unsaved until it is saved or the tab goes', async () => {
+    h.client = new FakeAIApi().on(`GET ${P}`, { status: 200, body: { timezone: 'America/Sao_Paulo' } }).client;
+    const s = new VaultSettingsController();
+    Object.defineProperty(s, 'canManageVault', { value: true });
+    const stop = $effect.root(() => s.install());
+    cmp = mount(TasksTab, { target, props: { s } });
+    await vi.waitFor(() => { flushSync(); expect(q('task-status-save')).not.toBeNull(); });
+    expect(hasUnsaved()).toBe(false);
+    target.querySelector<HTMLElement>('[data-testid="task-status-add"], .row-actions button:not([data-testid])')!.click();
+    flushSync();
+    expect(hasUnsaved()).toBe(true);
+    unmount(cmp);
+    cmp = null;
+    expect(hasUnsaved()).toBe(false);
+    s.lastCreatedURL = 'https://lumi.example/i/x'; // shown once
+    expect(hasUnsaved()).toBe(true);
+    stop();
+    expect(hasUnsaved()).toBe(false);
   });
 });

@@ -67,7 +67,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="vp" class:anim={motionAllowed()} role="dialog" tabindex="-1" aria-label={t.views.pickerTitle} onkeydown={onkey} data-testid="p2-view-picker">
   <header class="vp-t">{t.views.pickerTitle}</header>
-  <input bind:this={input} bind:value={q} oninput={() => (at = 0)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
+  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (at = 0)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
   <div class="vp-list" role="listbox">
     {#each shown as r, i (r.id)}
       <button type="button" role="option" class="vp-it" class:sel={i === at} class:sep={r.id === 'overview'} aria-selected={i === at} tabindex="-1" onpointerenter={() => (at = i)} onclick={() => onpick(r.id)}>

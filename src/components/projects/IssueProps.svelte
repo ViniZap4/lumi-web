@@ -11,6 +11,7 @@
   import { loadNote } from '../../lib/note-content.ts';
   import { ISSUE_FIELDS, fieldText, parseFieldInput, projectOfIssue, type IssueFieldDef } from '../../lib/projects/issue-fields.ts';
   import { setIssueField } from '../../lib/projects/issue-ops.ts';
+  import { saving } from '../../lib/unsaved.ts';
   import { listIssues, type Issue } from '../../lib/projects/api.ts';
   import tp from '../../lib/i18n/catalog/projects.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
@@ -100,7 +101,7 @@
     fm = { ...fm, [e.f.id]: parsed.value ?? undefined };
     flashField = e.f.id;
     setTimeout(() => (flashField = null), 700);
-    const r = await setIssueField(vaultID, notePath, e.f.id, parsed.value, () => void reload());
+    const r = await saving(setIssueField(vaultID, notePath, e.f.id, parsed.value, () => void reload()), (w) => w.ok);
     if (!r.ok) {
       toasts.push(r.error, 'warn');
       void reload();

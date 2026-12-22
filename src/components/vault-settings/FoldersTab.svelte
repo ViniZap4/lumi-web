@@ -180,7 +180,7 @@
   const ruleErr = (i: number) => (local && local.rule === i ? local.message : errorRule === i ? error : null);
 </script>
 
-<div class="body" role="tabpanel" id="vs-panel-folders" aria-labelledby="vs-tab-folders" data-testid="folders-settings">
+<div class="body" role="tabpanel" id="vs-panel-folders" data-no-draft aria-labelledby="vs-tab-folders" data-testid="folders-settings">
   <h3>{tb.folders.templates}</h3>
   <p class="hint">{@html tb.folders.templatesHint}</p>
   {#if loading}

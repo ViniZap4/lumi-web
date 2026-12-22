@@ -1,6 +1,7 @@
 // pt-BR source catalog: auditSay, the audit log in sentences (lib/audit.ts `sentenceOf`).
 // `a | b`: the first form whose names are all known is used; `[ ... ]` is left out when a name inside it is not known.
 // `.self`: the person did it to themselves. `.unknown`: neither who did it nor the person is still known.
+// `.declined`, `.raised`, `.kept`: what the payload says about the action (lib/audit.ts `variantsOf`).
 // Actions without a sentence show their label (auditLabels).
 
 export const messages = {
@@ -22,12 +23,14 @@ export const messages = {
 		'group.update': '{who} alterou o grupo {group}',
 		'group.delete': '{who} apagou o grupo {group}',
 		'group.reparent': '{who} moveu o grupo {group}',
-		'group.member_add': '{who} pôs {person} no grupo {group}[, como {groupRole}] | {person} entrou no grupo {group}',
+		'group.member_add': '{who} pôs {person} no grupo {group}[, como {groupRole}] | {person} passou a fazer parte do grupo {group}[, como {groupRole}]',
+		'group.member_add.self': '{person} entrou no grupo {group}[, como {groupRole}]',
 		'group.member_remove': '{who} tirou {person} do grupo {group} | Tiraram {person} do grupo {group}',
 		'group.member_remove.self': '{person} saiu do grupo {group}',
 		'group.member_remove.unknown': '{person} deixou de fazer parte do grupo {group}',
 		'group.member_role': '{who} mudou o papel de {person} no grupo {group}[ para {groupRole}] | O papel de {person} no grupo {group} mudou[ para {groupRole}]',
 		'group.self_join': '{who} entrou no grupo {group} | {person} entrou no grupo {group}',
+		'group.self_join.raised': '{who} subiu o próprio papel no grupo {group}[, de {oldGroupRole}][ para {groupRole}] | Alguém subiu o próprio papel no grupo {group}[, de {oldGroupRole}][ para {groupRole}]',
 		'group.idp_sync': '{provider} atualizou os grupos de {person}',
 		'idp.create': '{who} criou o provedor {provider}',
 		'idp.update': '{who} alterou o provedor {provider}',
@@ -74,7 +77,7 @@ export const messages = {
 		'auth.logout': '{person} saiu',
 		'auth.password_change': '{person} trocou a própria senha',
 		'user.update': '{person} atualizou o próprio perfil',
-		'user.delete': '{person} apagou a própria conta',
+		'user.delete': 'Exclusão da conta de {person} iniciada | Exclusão de uma conta iniciada',
 		'user.export_request': '{person} pediu a exportação dos dados',
 		'consent.accept': '{person} aceitou os termos',
 		'consent.update': '{person} atualizou o consentimento',
@@ -85,7 +88,8 @@ export const messages = {
 		'vault.export': '{who} exportou {book}',
 		'vault.copy': '{who} copiou {book}',
 		'vault.federate': '{who} federou {book}[ com {peer}]',
-		'member.add': '{who} pôs {person} em {book}[, como {role}] | {person} entrou em {book}[, como {role}]',
+		'member.add': '{who} pôs {person} em {book}[, como {role}] | {person} passou a fazer parte de {book}[, como {role}]',
+		'member.add.self': '{person} entrou em {book}[, como {role}]',
 		'member.remove': '{who} tirou {person} de {book} | Tiraram {person} de {book}',
 		'member.remove.self': '{person} saiu de {book}',
 		'member.remove.unknown': '{person} deixou de fazer parte de {book}',
@@ -96,8 +100,10 @@ export const messages = {
 		'invite.create': '{who} criou um convite para {book}',
 		'invite.accept': '{person} aceitou o convite para {book}',
 		'invite.revoke': '{who} revogou um convite para {book}',
+		'invite.revoke.declined': '{who} recusou o convite para {book} | Convite para {book} recusado',
 		'note.create': '{who} criou uma nota em {book}',
 		'note.delete': '{who} apagou uma nota em {book}',
+		'note.delete.kept': '{who} apagou uma nota em {book}, mas o arquivo ainda está no disco | Uma nota foi apagada em {book}, mas o arquivo ainda está no disco',
 		'note.move': '{who} moveu uma nota em {book}',
 		'federation.invite': '{who} convidou outro servidor para {book}',
 		'federation.accept': '{who} aceitou a federação de {book}[ com {peer}]',

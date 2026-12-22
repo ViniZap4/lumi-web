@@ -40,7 +40,12 @@ export const GET: RequestHandler = async (event) => {
 			for (let n = 1; ; n++) {
 				const chunk = (f.scope === 'access' ? accessChanges(page.entries) : page.entries).map((e) => csvRow(e, t) + '\r\n').join('');
 				if (chunk) controller.enqueue(encoder.encode(chunk));
-				if (!page.more || !page.next || n >= MAX_PAGES) break;
+				if (!page.more || !page.next) break;
+				if (n >= MAX_PAGES) {
+					// A file that stops here must not pass for the whole log.
+					controller.enqueue(encoder.encode(csvCell(t.audit.export.capped) + '\r\n'));
+					break;
+				}
 				try {
 					page = await api.audit({ ...query, before: Number(page.next), limit: 100 });
 				} catch {

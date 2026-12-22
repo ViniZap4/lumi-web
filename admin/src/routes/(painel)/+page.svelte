@@ -125,7 +125,7 @@
 								{#if a.unlock}
 									<form method="POST" action="?/unlock" use:enhance={withToast()}>
 										<input type="hidden" name="user" value={a.unlock} />
-										<button class="btn ghost small" type="submit" data-key="u" data-confirm>{t.alerts.unlock} <kbd aria-hidden="true">u</kbd></button>
+										<button class="btn ghost small" type="submit" data-key="u" data-confirm="tap">{t.alerts.unlock} <kbd aria-hidden="true">u</kbd></button>
 									</form>
 								{:else}{a.cta ?? ''}{/if}
 							</td>

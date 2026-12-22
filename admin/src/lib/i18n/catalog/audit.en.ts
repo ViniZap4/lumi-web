@@ -37,6 +37,7 @@ export default {
 		invalidFilter: 'Invalid filter.',
 		unknownFilter: 'The filter\'s user or book was not found.',
 		interrupted: '# export interrupted: the API stopped answering',
+		capped: '# limit of 10,000 records read: there are older ones, filter by date to export them',
 		filename: 'lumi-audit'
 	}
 } satisfies Catalog<typeof messages>;

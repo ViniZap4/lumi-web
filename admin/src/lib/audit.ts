@@ -23,9 +23,10 @@ export function actionTone(action: string): ActionTone {
 const ACCESS = new RegExp(
 	[
 		'^(member|grant|role|group|org|idp|policy|folder\\.rule|invite|exchange_client|agent_token|calendar_token|publish)\\.',
-		'^federation\\.(trust\\.|(invite|accept|revoke)$)',
+		'^ai_policy\\.set$',
+		'^federation\\.(trust\\.|(invite|accept|revoke|files_set)$)',
 		'^auth\\.(register|sso\\.(provision|link|unlink)|mfa\\.(reset|remove))$',
-		'^admin\\.(user\\.(create|disable|enable|delete|server_admin|password|identity_prelink)$|token\\.|federation\\.|vault\\.delete$|invite\\.revoke$)',
+		'^admin\\.(user\\.(create|disable|enable|unlock|delete|server_admin|password|identity_prelink)$|token\\.|federation\\.|vault\\.delete$|invite\\.revoke$)',
 		'^vault\\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$'
 	].join('|')
 );
@@ -149,10 +150,10 @@ export interface Word {
 	readonly title?: string;
 }
 
-/** A person's name as the log shows it, with the @username when the name alone could be someone else's. */
+/** A person's name as the log shows it, with the @username when the name alone could be someone else's, or carries an "@" of its own. */
 export function personName(names: AuditNames, id: string): string | undefined {
 	const [name, handle] = [names.people[id], names.handles?.[id]];
-	return name && handle && names.alike?.includes(id) ? `${name} (@${handle})` : name;
+	return name && handle && (names.alike?.includes(id) || name.normalize('NFKC').includes('@')) ? `${name} (@${handle})` : name;
 }
 
 /** A name without the characters that force a writing direction: one of them would also turn the @username after it around. */
@@ -194,6 +195,7 @@ function slotsOf(e: AuditRow, names: AuditNames, t: Bundle): Record<string, Word
 		role: word(str('role_new', 'role', 'role_name')),
 		orgRole: label(t.org.roles, str('new')),
 		groupRole: label(t.groups.roles, str('role')),
+		oldGroupRole: label(t.groups.roles, str('old_role')),
 		provider: word(str('provider')),
 		policy: word(key && (policies[key] ?? key)),
 		value: word(value && (values?.[value] ?? value)),
@@ -218,13 +220,26 @@ function fill(form: string, slots: Record<string, Word | undefined>): Word[] | n
 const capital = (words: Word[]): Word[] =>
 	words.map((w, n) => (n === 0 && w.name && !w.href ? { ...w, text: w.text.charAt(0).toUpperCase() + w.text.slice(1) } : w));
 
+/** The forms of a sentence that fit a row better than the plain one, best first; an action has only some of them. */
+function variantsOf(e: AuditRow, names: AuditNames, known: boolean): string[] {
+	const p = payloadOf(e);
+	const out: string[] = [];
+	if (p.declined === true) out.push('declined');
+	if (p.old_role) out.push('raised');
+	if (p.fs_error) out.push('kept');
+	// With the actor's account erased the row alone cannot tell; only accepting an invite is always one's own act.
+	if (p.via === 'invite' || (e.subject !== null && e.userId === e.subject)) out.push('self');
+	else if (!known && e.subject && !names.people[e.subject]) out.push('unknown');
+	return out;
+}
+
 /** An audit row as a sentence. An action without one shows its label and whatever names the row has. */
 export function sentenceOf(e: AuditRow, names: AuditNames = NO_NAMES, t: Bundle = pt): Word[] {
 	const all: Record<string, string> = t.auditSay.sentences;
 	const slots = slotsOf(e, names, t);
 	const enabled = payloadOf(e).enabled;
-	const own = e.subject !== null && e.userId === e.subject ? 'self' : !slots.who && e.subject && !names.people[e.subject] ? 'unknown' : '';
-	const template = all[`${e.action}.${own}`] ?? all[e.action] ?? all[`${e.action}.${enabled === true ? 'on' : enabled === false ? 'off' : ''}`];
+	const variant = variantsOf(e, names, !!slots.who).map((v) => all[`${e.action}.${v}`]).find(Boolean);
+	const template = variant ?? all[e.action] ?? all[`${e.action}.${enabled === true ? 'on' : enabled === false ? 'off' : ''}`];
 	for (const form of template?.split(' | ') ?? []) {
 		const words = fill(form, slots);
 		if (words) return capital(words);

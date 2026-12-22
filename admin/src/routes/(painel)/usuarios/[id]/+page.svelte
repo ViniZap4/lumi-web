@@ -123,7 +123,7 @@
 {:else if lockedNow}
 	<div class="banner warn"><Icon name="lock" /><p>{fmt(t.lockedBanner, { until: f.formatDateTime(user.lockedUntil), failures: f.plural(t.wrongPasswords, user.failedLogins) })}</p>
 		<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
-			<button class="btn small" type="submit" data-key="u" data-confirm disabled={busy === 'unlock'}>{t.unlock} <kbd aria-hidden="true">u</kbd></button>
+			<button class="btn small" type="submit" data-key="u" data-confirm="tap" disabled={busy === 'unlock'}>{t.unlock} <kbd aria-hidden="true">u</kbd></button>
 		</form>
 	</div>
 {/if}

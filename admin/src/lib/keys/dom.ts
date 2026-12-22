@@ -67,7 +67,7 @@ export function moveIndex(from: number | null, delta: number, length: number): n
 /**
  * The element a row/page key drives. A row with the cursor looks inside the row first; the page level is the elements
  * outside any table row. Only elements the page marked with one of the three markers are ever returned:
- * `data-confirm` (the layer asks first, then clicks), `data-opens-confirm` (a click opens the page's own confirm
+ * `data-confirm` (the layer asks first, then clicks; with the value `tap`, a click asks too), `data-opens-confirm` (a click opens the page's own confirm
  * dialog), `data-safe` (read-only, such as a CSV download). With the cursor on a row, the page answers only with a
  * `data-safe` control: `d` on a person who cannot be removed must not offer to delete the whole book.
  */

@@ -100,20 +100,20 @@ describe('accessChanges over every action the server writes', () => {
 		invite.accept invite.create invite.revoke folder.rule.create folder.rule.delete folder.rule.update
 		exchange_client.create exchange_client.delete exchange_client.disable exchange_client.enable exchange_client.key_add exchange_client.key_remove exchange_client.update
 		agent_token.create agent_token.revoke calendar_token.create calendar_token.revoke publish.disable publish.enable
-		federation.invite federation.accept federation.revoke federation.trust.approve federation.trust.expire federation.trust.key_refused federation.trust.repin federation.trust.revoke federation.trust.rotate federation.trust.update
+		federation.invite federation.accept federation.revoke federation.files_set federation.trust.approve federation.trust.expire federation.trust.key_refused federation.trust.repin federation.trust.revoke federation.trust.rotate federation.trust.update
 		auth.register auth.sso.provision auth.sso.link auth.sso.unlink auth.mfa.reset auth.mfa.remove
-		admin.user.create admin.user.delete admin.user.disable admin.user.enable admin.user.identity_prelink admin.user.password admin.user.server_admin
+		admin.user.create admin.user.delete admin.user.disable admin.user.enable admin.user.identity_prelink admin.user.password admin.user.server_admin admin.user.unlock ai_policy.set
 		admin.token.create admin.token.revoke admin.vault.delete admin.invite.revoke admin.federation.pause admin.federation.resume admin.federation.revoke
 		vault.transfer vault.owner_auto_transfer vault.kind_change vault.read_only
 	`.trim().split(/\s+/);
 	const OTHER = `
-		access_history.prune admin.access.history admin.audit.export admin.login_failed admin.mirror.resync admin.session.create admin.session.logout admin.session.revoke admin.user.logout admin.user.unlock
-		ai_consent.delete ai_consent.erase ai_consent.set ai_policy.set ai.confirm.approve ai.confirm.deny ai.confirm.request audit.prune
+		access_history.prune admin.access.history admin.audit.export admin.login_failed admin.mirror.resync admin.session.create admin.session.logout admin.session.revoke admin.user.logout
+		ai_consent.delete ai_consent.erase ai_consent.set ai.confirm.approve ai.confirm.deny ai.confirm.request audit.prune
 		auth.device_link_failed auth.device_link_issue auth.device_link_redeem auth.device.approve auth.device.code auth.device.deny auth.device.token
 		auth.exchange.client_throttled auth.exchange.failed auth.exchange.sessions_ended auth.exchange.success auth.login auth.login_failed auth.logout auth.logout_device
 		auth.mfa.enrol auth.mfa.recovery_regenerate auth.mfa.verify_failed auth.password_change auth.sso.login auth.sso.login_failed auth.step_up
 		book_settings.set changeset.revert comment.pseudonymise consent.accept consent.update events.log
-		federation.erasure_lagging federation.file_quota federation.file_rejected federation.files_set federation.mirror_divergent federation.mirror_violation federation.peer_denied federation.unlinked
+		federation.erasure_lagging federation.file_quota federation.file_rejected federation.mirror_divergent federation.mirror_violation federation.peer_denied federation.unlinked
 		file.delete file.put folder.rename import.batch mirror.integrity mirror.local_write_blocked mirror.promote mirror.purged
 		note.create note.delete note.edit note.meta note.move note.op secrets.rotate user.delete user.export_request user.update vault.copy vault.create vault.delete vault.update
 		webhook.admin.delete webhook.admin.disable webhook.admin.pause webhook.admin.resume webhook.create webhook.delete webhook.disable webhook.redrive webhook.rotate webhook.test webhook.update
@@ -213,8 +213,6 @@ describe('sentenceOf: the log in sentences', () => {
 	});
 	it('leaves out what the server does not say, and never fills it in', () => {
 		expect(say('member.role_change', { subject: BIA, by: ANA, vaultId: BOOK, payload: { role_id_new: GROUP } })).toBe('Ana Lima trocou o papel de Bia Reis em Cardápios');
-		// The server keeps the new member as the one who acted: who added them is not known.
-		expect(say('member.add', { subject: BIA, vaultId: BOOK })).toBe('Bia Reis entrou em Cardápios');
 		expect(say('auth.login_failed', { subject: BIA, payload: { reason: 'locked' } })).toBe('Login de Bia Reis recusado');
 		expect(say('auth.login_failed', { payload: { username: 'si***' } })).toBe('Login de si*** recusado');
 	});
@@ -233,7 +231,7 @@ describe('sentenceOf: the log in sentences', () => {
 		const everything = { subject: BIA, by: ANA, vaultId: BOOK, payload: { group_id: GROUP, role: 'member', role_name: 'x', new: 'open', key: 'registration', provider: 'p', prefix: 'a/', peer_url: 'https://x', target_token_name: 't', subject_kind: 'org', enabled: true } };
 		for (const t of [pt, en]) {
 			for (const id of Object.keys(t.auditSay.sentences)) {
-				const action = id.replace(/\.(on|off|self|unknown)$/, '');
+				const action = id.replace(/\.(on|off|self|unknown|declined|raised|kept)$/, '');
 				for (const x of [everything, {}, { subject: BIA }, { by: ANA }]) {
 					const text = say(action, x, t);
 					expect(text, id).not.toMatch(/[{}[\]|]|undefined/);
@@ -270,6 +268,50 @@ describe('sentenceOf: the log in sentences', () => {
 		for (const [action, x, br, us] of cases) {
 			expect(say(action, { ...at, ...x })).toBe(br);
 			expect(say(action, { ...at, ...x }, en)).toBe(us);
+		}
+	});
+	it('someone added says "joined" only for the person\'s own act or an invite, also after the adder was erased', async () => {
+		const en = await loadBundle('en');
+		const group = { payload: { group_id: GROUP, user_id: BIA, role: 'member' } };
+		const cases = [
+			['member.add', { userId: BIA, subject: BIA, payload: { via: 'invite' } }, 'Bia Reis entrou em Cardápios', 'Bia Reis joined Cardápios'],
+			['member.add', { userId: null, subject: BIA, payload: { via: 'invite' } }, 'Bia Reis entrou em Cardápios', 'Bia Reis joined Cardápios'],
+			['member.add', { userId: null, subject: BIA, payload: { via: 'admin', role: 'Editor' } }, 'Bia Reis passou a fazer parte de Cardápios, como Editor', 'Bia Reis became a member of Cardápios, as Editor'],
+			['member.add', { userId: ANA, by: ANA, subject: BIA }, 'Ana Lima pôs Bia Reis em Cardápios', 'Ana Lima added Bia Reis to Cardápios'],
+			['group.member_add', { userId: BIA, subject: BIA, ...group }, 'Bia Reis entrou no grupo Salão, como Membro', 'Bia Reis joined the group Salão, as Member'],
+			['group.member_add', { userId: null, subject: BIA, ...group }, 'Bia Reis passou a fazer parte do grupo Salão, como Membro', 'Bia Reis became a member of the group Salão, as Member']
+		] as const;
+		for (const [action, x, br, us] of cases) {
+			expect(say(action, { vaultId: BOOK, ...x })).toBe(br);
+			expect(say(action, { vaultId: BOOK, ...x }, en)).toBe(us);
+		}
+	});
+	it('says what the payload adds: declined, raised, file kept, deletion only started', async () => {
+		const en = await loadBundle('en');
+		const ana = { userId: ANA, by: ANA, vaultId: BOOK };
+		const raise = { group_id: GROUP, role: 'owner', old_role: 'member' };
+		const cases = [
+			['invite.revoke', { ...ana, payload: { declined: true } }, 'Ana Lima recusou o convite para Cardápios', 'Ana Lima declined the invite to Cardápios'],
+			['invite.revoke', { vaultId: BOOK, payload: { declined: true } }, 'Convite para Cardápios recusado', 'Invite to Cardápios declined'],
+			['invite.revoke', { ...ana, payload: {} }, 'Ana Lima revogou um convite para Cardápios', 'Ana Lima revoked an invite to Cardápios'],
+			['group.self_join', { userId: ANA, by: ANA, payload: raise }, 'Ana Lima subiu o próprio papel no grupo Salão, de Membro para Dono', 'Ana Lima raised their own role in the group Salão, from Member to Owner'],
+			['group.self_join', { payload: raise }, 'Alguém subiu o próprio papel no grupo Salão, de Membro para Dono', 'Someone raised their own role in the group Salão, from Member to Owner'],
+			['group.self_join', { userId: ANA, by: ANA, payload: { ...raise, old_role: '' } }, 'Ana Lima entrou no grupo Salão', 'Ana Lima joined the group Salão'],
+			['note.delete', { ...ana, payload: { fs_error: 'x' } }, 'Ana Lima apagou uma nota em Cardápios, mas o arquivo ainda está no disco', 'Ana Lima deleted a note in Cardápios, but the file is still on disk'],
+			['note.delete', { vaultId: BOOK, payload: { fs_error: 'x' } }, 'Uma nota foi apagada em Cardápios, mas o arquivo ainda está no disco', 'A note was deleted in Cardápios, but the file is still on disk'],
+			['note.delete', { ...ana, payload: {} }, 'Ana Lima apagou uma nota em Cardápios', 'Ana Lima deleted a note in Cardápios'],
+			['user.delete', { userId: BIA, subject: BIA }, 'Exclusão da conta de Bia Reis iniciada', 'Deletion of the account of Bia Reis started'],
+			['user.delete', {}, 'Exclusão de uma conta iniciada', 'Deletion of an account started']
+		] as const;
+		for (const [action, x, br, us] of cases) {
+			expect(say(action, x)).toBe(br);
+			expect(say(action, x, en)).toBe(us);
+		}
+	});
+	it('a name with an "@" in it, however written, shows the real @username too', () => {
+		for (const at of ['@', '\uff20', '\ufe6b']) {
+			const fake = { ...names, people: { [BIA]: `Ana Lima (${at}ana)` }, handles: { [BIA]: 'golpe' }, alike: [] };
+			expect(sentenceText(sentenceOf(row('auth.login', { userId: BIA, subject: BIA }), fake))).toBe(`Ana Lima (${at}ana) (@golpe) entrou`);
 		}
 	});
 	it('two people who read the same carry their @username, and every person carries it as the title', async () => {

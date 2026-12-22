@@ -180,6 +180,31 @@ it(', opens appearance and account and lands on the theme', () => {
 	Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
 });
 
+it('a tap on a data-confirm="tap" control asks like its key, and runs once only after yes', async () => {
+	open('/', '<table><tbody><tr><td>Bia</td><td><button id="un" data-key="u" data-confirm="tap"><b>Desbloquear</b></button></td></tr></tbody></table>');
+	const tap = () => {
+		document.querySelector<HTMLElement>('#un b')!.click();
+		flushSync();
+	};
+	const dialog = () => document.querySelector<HTMLDialogElement>('.keyconfirm[open]');
+	tap();
+	expect(dialog()!.textContent).toContain('Desbloquear');
+	expect(dialog()!.textContent).toContain('Bia');
+	expect(clicked).not.toHaveBeenCalled();
+	dialog()!.querySelector<HTMLElement>('[data-cancel]')!.click();
+	flushSync();
+	expect(clicked).not.toHaveBeenCalled();
+	await tick();
+	expect(document.activeElement!.id).toBe('un');
+	tap();
+	dialog()!.querySelector<HTMLElement>('[data-ok]')!.click();
+	flushSync();
+	expect(clicked).toHaveBeenCalledTimes(1);
+	tap();
+	expect(clicked).toHaveBeenCalledTimes(1);
+	expect(dialog()).not.toBeNull();
+});
+
 describe('Esc in a page field', () => {
 	it('goes to the page content and stays on the page; the next Esc goes up', () => {
 		open('/provedores/abc', '<input id="f">');

@@ -36,6 +36,7 @@ export const messages = {
 		invalidFilter: 'Filtro inválido.',
 		unknownFilter: 'Usuário ou livro do filtro não encontrado.',
 		interrupted: '# exportação interrompida: a API parou de responder',
+		capped: '# limite de 10 000 registros lidos: há mais antigos, filtre por datas para exportá-los',
 		filename: 'lumi-auditoria'
 	}
 };

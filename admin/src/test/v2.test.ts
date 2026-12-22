@@ -267,6 +267,16 @@ describe('audit', () => {
 		expect((r.value as { names: { people: unknown } }).names.people).toEqual({ [USER_ID]: 'Ana' });
 	});
 
+	it.each([[101, true], [100, false]])('a log of %i pages: the CSV says so when it stops at the limit', async (pages, cut) => {
+		let n = 0;
+		fakeApi({ 'GET /audit': () => json(++n < pages ? { entries: [entry(9000 - n)], more: true, next: String(9000 - n) } : { entries: [entry(1)], more: false, next: null }) });
+		const res = (await (exportAudit as unknown as Any)(actionEvent({ path: '/auditoria/exportar' }) as never)) as Response;
+		const lines = (await res.text()).trim().split('\r\n');
+		expect(n).toBe(100);
+		expect(lines).toHaveLength(cut ? 102 : 101);
+		expect(lines[lines.length - 1].startsWith('"# limite de 10 000 registros')).toBe(cut);
+	});
+
 	it('exports every page as CSV, guarded against formulas', async () => {
 		const api = fakeApi({
 			'GET /audit': (c) =>

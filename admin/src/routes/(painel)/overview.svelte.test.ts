@@ -41,7 +41,7 @@ it('names each locked account and links to the person', () => {
 });
 
 it('names the person and the book of an access change', () => {
-	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u2', vaultId: 'v1', ip: null, userAgent: null, payload: {}, subject: 'u2', by: 'u1', credential: null };
+	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u1', vaultId: 'v1', ip: null, userAgent: null, payload: {}, subject: 'u2', by: 'u1', credential: null };
 	const text = render({}, { changes: [row], names: { people: { u1: 'Ana Lima', u2: 'Tomás Reis' }, books: { v1: 'Cardápios' }, groups: {} } });
 	expect(text).toContain('Ana Lima pôs Tomás Reis em Cardápios');
 	expect(document.querySelector('a[href="/usuarios/u2"]')!.textContent).toBe('Tomás Reis');
@@ -80,10 +80,10 @@ it('a new server says what to do first', () => {
 	expect(document.querySelector('[data-key="a"]')!.getAttribute('href')).toBe('/usuarios?nova=1');
 });
 
-it('unlocks a person from the row, only after the key asks', () => {
+it('unlocks a person from the row, only after the key or the tap asks', () => {
 	render({ users_locked: 1 }, { locked: [{ id: 'u3', name: 'Sílvio Prado', failedLogins: 6 }] });
 	const b = document.querySelector<HTMLButtonElement>('tbody [data-key="u"]')!;
-	expect(b.hasAttribute('data-confirm')).toBe(true);
+	expect(b.getAttribute('data-confirm')).toBe('tap');
 	expect(new FormData(b.form!).get('user')).toBe('u3');
 });
 

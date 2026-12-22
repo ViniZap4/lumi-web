@@ -230,10 +230,30 @@
 	}
 
 	// ---- actions (always behind a confirm) ----
+	let before: HTMLElement | null = null;
 	function ask(el: HTMLElement) {
+		before = document.activeElement as HTMLElement | null;
 		const row = el.closest<HTMLElement>('tbody tr');
 		confirmReq = { action: textOf(el), subject: rowSubject(row), el };
 		confirmOpen = true;
+	}
+	/** The dialog goes away as it closes and cannot give the focus back itself. */
+	async function unasked() {
+		confirmReq = null;
+		await tick();
+		if (document.activeElement === document.body) (before?.isConnected ? before : document.getElementById('conteudo'))?.focus({ preventScroll: true });
+	}
+	/** The control the person has just confirmed: its next click goes through. */
+	let sure: HTMLElement | null = null;
+	/** `data-confirm="tap"`: a tap or click asks the same as the key. Without the layer the form still works on its own. */
+	function onclickcapture(e: MouseEvent) {
+		const el = (e.target as Element | null)?.closest?.<HTMLElement>('[data-confirm="tap"]');
+		if (!el || el === sure) return;
+		e.preventDefault();
+		e.stopPropagation();
+		// Safari does not focus a clicked button.
+		el.focus({ preventScroll: true });
+		ask(el);
 	}
 	/** Row or page action by letter. Control kinds: asks first (`data-confirm`), opens the page's dialog, or is read-only. */
 	function act(letter: string, name: string, onPage = false) {
@@ -451,6 +471,7 @@
 </script>
 
 <svelte:window {onkeydown} />
+<svelte:document {onclickcapture} />
 
 <Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} version={page.data.version} />
 
@@ -498,9 +519,11 @@
 		onconfirm={() => {
 			const el = confirmReq?.el;
 			confirmReq = null;
+			sure = el ?? null;
 			el?.click();
+			sure = null;
 		}}
-		oncancel={() => (confirmReq = null)}
+		oncancel={unasked}
 	/>
 {/if}
 

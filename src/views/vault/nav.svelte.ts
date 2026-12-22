@@ -13,6 +13,7 @@ import { kinds } from '../../lib/kind-index.svelte.ts';
 import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
 import { NavKeymap } from '../../lib/nav/nav-keys.ts';
 import { navGuard } from '../../lib/nav/guard.ts';
+import { ListedBooks, NAV_KEY, pruneStored, type GoneBooks } from '../../lib/nav/listed.ts';
 import { appNav } from '../../lib/nav/app-nav.svelte.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { modeOf, modeStep, scrollFraction, scrollTopFor } from '../../lib/nav/restore.ts';
@@ -45,8 +46,6 @@ export interface NavData {
 }
 export type NavItem = NavEntry<NavData>;
 
-export const NAV_KEY = 'lumi.nav.v1:';
-
 const SETTLE_MS = 90;
 const NOTICE_MS = 1200;
 
@@ -69,6 +68,7 @@ export class NavController {
    *  page a moment later. `from`: the entry they still show until then. */
   private going = new Map<string, { from: string | null; to: NavItem }>();
   private seeded = false;
+  private readonly listed = new ListedBooks();
   private lastActive: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,6 +111,11 @@ export class NavController {
   }
 
   private watch(): void {
+    // Sign-out, vault.revoked, a book off the list: nothing of it stays.
+    $effect(() => {
+      const gone = this.listed.update();
+      if (gone) untrack(() => this.prune(gone));
+    });
     $effect(() => {
       const pn = this.ws.panes;
       void pn.leafList;
@@ -251,7 +256,8 @@ export class NavController {
       tab = this.ws.soloTab;
       app = this.ws.soloApp;
     } else return null;
-    return note ? this.item(id, vault, note, tab, app) : null;
+    // Its page may still show for a moment after the book is gone.
+    return note && !this.listed.isGone(vault) ? this.item(id, vault, note, tab, app) : null;
   }
 
   private item(id: string, vault: string, note: string, tab: string | null, app: PaneApp | null): NavItem {
@@ -336,7 +342,7 @@ export class NavController {
     this.arrive(id);
     // A new navigation: the pane no longer waits for the last H / L.
     this.restoring.delete(id);
-    if (vault) this.going.set(id, { from: this.snapshot(id)?.key ?? null, to: this.item(id, vault, note, tab, null) });
+    if (vault && !this.listed.isGone(vault)) this.going.set(id, { from: this.snapshot(id)?.key ?? null, to: this.item(id, vault, note, tab, null) });
   }
 
   /** The note pane `id` is on its way to counts as already there. */
@@ -435,12 +441,19 @@ export class NavController {
     this.going.delete(id);
   }
 
-  /** Sign-out / vault.revoked: nothing of that account stays. */
-  dropAll(): void {
-    this.hist.clear();
-    this.restoring.clear();
-    this.going.clear();
-    clearNavStorage();
+  /** Entries of the books in `gone` leave every pane, then the storage. */
+  private prune(gone: GoneBooks): void {
+    const alive = (e: NavItem): boolean => !gone.vaults.has(e.data!.vault);
+    for (const [id, g] of this.going) if (!alive(g.to)) this.going.delete(id);
+    for (const [id, h] of this.hist) {
+      h.prune(alive);
+      // A move under way ended with its entry, or its key is still there.
+      const r = this.restoring.get(id);
+      if (r && h.current?.key !== r.key) this.restoring.delete(id);
+      this.save(id, h);
+    }
+    if (vaults.selectedID && gone.vaults.has(vaults.selectedID)) this.ws.noteHistory.reset();
+    pruneStored(gone);
     this.version++;
   }
 

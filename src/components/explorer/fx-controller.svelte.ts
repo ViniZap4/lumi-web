@@ -61,6 +61,7 @@ export class FxController {
   styling = $state<{ path: string; name: string; anchor: { top: number; left: number } | null } | null>(null);
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private lastDir: string | null = null;
+  private closed = false;
 
   readonly legendState = $derived.by(() =>
     this.pendingDelete ? 'confirm' : this.prompt ? 'prompt' : this.filterFocused ? 'filter' : 'files',
@@ -97,6 +98,7 @@ export class FxController {
   /** The overlay mounted: focus, fly in, ripple the rows, run `initial`. */
   mounted(): void {
     void tick().then(() => {
+      if (this.closed) return; // in the same tick it opened
       this.focusCurrent();
       this.flyIn();
       this.entrance();
@@ -105,6 +107,7 @@ export class FxController {
   }
 
   destroy(): void {
+    this.closed = true;
     if (this.flashTimer) clearTimeout(this.flashTimer);
   }
 

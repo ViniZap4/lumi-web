@@ -15,6 +15,7 @@ import { isEditableTarget } from '../shortcuts.ts';
 import { appRoute } from '../home/route.ts';
 import { NavHistory, type NavEntry } from './history.ts';
 import { NavKeymap, type NavContext } from './nav-keys.ts';
+import { ListedBooks, pruneStored, type GoneBooks } from './listed.ts';
 import { navGuard } from './guard.ts';
 import { bookShell } from '../settings/shell.ts';
 import { pressesWithSpace } from '../settings/settings-keymap.ts';
@@ -66,7 +67,12 @@ export class AppNav {
 
   install(): void {
     if (this.dispose) return;
+    const listed = new ListedBooks();
     this.dispose = $effect.root(() => {
+      $effect(() => {
+        const gone = listed.update();
+        if (gone) untrack(() => this.prune(gone));
+      });
       $effect(() => {
         const e = appEntryFor({
           authenticated: auth.authenticated,
@@ -117,15 +123,24 @@ export class AppNav {
     this.version++;
   }
 
+  /** Books gone from the list (one account of several signed out, say):
+   *  their names leave this history, their notes the kept pane histories,
+   *  also with no book on screen. */
+  private prune(gone: GoneBooks): void {
+    const alive = (e: AppEntry): boolean => !(e.data?.kind === 'book' && gone.books.has(e.data.ref!));
+    this.hist.prune(alive);
+    if (this.restoring !== this.hist.current?.key) this.restoring = null;
+    if (this.hist.length) save(this.hist);
+    else forgetStored();
+    pruneStored(gone);
+    this.version++;
+  }
+
   /** Signed out: nothing of the account stays. */
   drop(): void {
     if (!this.hist.length) return;
     this.hist = new NavHistory<AppNavData>();
-    try {
-      sessionStorage.removeItem(APP_NAV_KEY);
-    } catch {
-      /* storage unavailable */
-    }
+    forgetStored();
     this.version++;
   }
 
@@ -252,6 +267,13 @@ function load(): NavHistory<AppNavData> | null {
     return NavHistory.from<AppNavData>(JSON.parse(sessionStorage.getItem(APP_NAV_KEY) ?? 'null'));
   } catch {
     return null;
+  }
+}
+function forgetStored(): void {
+  try {
+    sessionStorage.removeItem(APP_NAV_KEY);
+  } catch {
+    /* storage unavailable */
   }
 }
 function save(h: NavHistory<AppNavData>): void {

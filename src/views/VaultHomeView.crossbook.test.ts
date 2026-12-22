@@ -6,7 +6,7 @@
 // and resolves its links in its own book, saves its vault with the
 // layout, and `Ctrl-w o` on it opens that book instead.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 // v2 has its own task status registry: `[/]` is "Revisão" (eye icon)
@@ -79,7 +79,7 @@ async function settle(): Promise<void> {
   }
   flushSync();
 }
-async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {
+async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 15_000): Promise<T> {
   const deadline = Date.now() + ms;
   for (let i = 0; i < 100 || Date.now() < deadline; i++) {
     const v = fn();
@@ -97,6 +97,16 @@ async function press(key: string, o: KeyboardEventInit = {}): Promise<void> {
 const panes = () => target.querySelectorAll<HTMLElement>('[data-testid="note-pane"]');
 const chip = () => panes()[0]?.querySelector('[data-testid="pane-book-chip"]')?.textContent?.trim() ?? null;
 const paneName = () => panes()[0]?.querySelector('.pane-name')?.textContent ?? null;
+
+// Compiled up front: the waits below cover the app, not the compiler.
+beforeAll(async () => {
+  await Promise.all([
+    import('../components/NotePane.svelte'),
+    import('../components/AppPane.svelte'),
+    import('../components/dates/CalendarView.svelte'),
+    import('../components/FloatingExplorer.svelte'),
+  ]);
+}, 120_000);
 
 beforeEach(async () => {
   try { localStorage.clear(); } catch { /* none */ }

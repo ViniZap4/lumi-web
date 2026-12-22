@@ -6,7 +6,7 @@
 // sync…" after an edit, and creating/deleting notes is disabled.
 
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 vi.mock('y-websocket', async () => {
@@ -55,8 +55,8 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-// Time-bounded as well as round-bounded, so a slow CI runner gets 5 s.
-async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {
+// Returns as soon as it holds; the deadline is only for a wait that never ends.
+async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 15_000): Promise<T> {
   const deadline = Date.now() + ms;
   for (let i = 0; i < 100 || Date.now() < deadline; i++) {
     const v = fn();
@@ -88,6 +88,14 @@ function goOffline(): void {
   vi.mocked(api.createNoteWsTicket).mockRejectedValue(net());
   offline.browserOnline = false;
 }
+
+// Compiled up front: the waits below cover the app, not the compiler.
+beforeAll(async () => {
+  await Promise.all([
+    import('../components/NoteEditor.svelte'),
+    import('../components/FloatingExplorer.svelte'),
+  ]);
+}, 120_000);
 
 beforeEach(async () => {
   fakeServer.reset();
@@ -123,6 +131,7 @@ describe('offline editing in the view', () => {
     // 1. Online: open, edit once → replica persisted after Step2.
     cmp = mount(VaultHomeView, { target });
     await settle();
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
     await notes.select('n1');
     await settle();
     (await waitFor(() => findButton('Editar'), 'Edit')).click();

@@ -6,7 +6,7 @@
 // cancelled by the selection effect, and Esc inside CodeMirror does
 // not close the editor.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 vi.mock('y-websocket', async () => {
@@ -49,8 +49,8 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-// Time-bounded as well as round-bounded, so a slow CI runner gets 5 s.
-async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {
+// Returns as soon as it holds; the deadline is only for a wait that never ends.
+async function waitFor<T>(fn: () => T | null | undefined | false, label: string, ms = 15_000): Promise<T> {
   const deadline = Date.now() + ms;
   for (let i = 0; i < 100 || Date.now() < deadline; i++) {
     const v = fn();
@@ -69,12 +69,21 @@ function findButton(text: string): HTMLButtonElement | undefined {
 async function openNoteAndEdit(): Promise<HTMLElement> {
   cmp = mount(VaultHomeView, { target });
   await settle();
+  await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
   await notes.select('n1');
   await settle();
   const edit = await waitFor(() => findButton('Editar'), 'Edit button');
   edit.click();
   return waitFor(() => target.querySelector<HTMLElement>('.cm-content'), 'CodeMirror content');
 }
+
+// Compiled up front: the waits below cover the app, not the compiler.
+beforeAll(async () => {
+  await Promise.all([
+    import('../components/NoteEditor.svelte'),
+    import('../components/FloatingExplorer.svelte'),
+  ]);
+}, 120_000);
 
 beforeEach(async () => {
   fakeServer.reset();
@@ -148,6 +157,7 @@ describe('VaultHomeView editor', () => {
     books.canEdit = { ...books.canEdit, v1: false };
     cmp = mount(VaultHomeView, { target });
     await settle();
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
     await notes.select('n1');
     const boxes = await waitFor(() => {
       const b = target.querySelectorAll<HTMLInputElement>('input[data-task]');
@@ -170,6 +180,7 @@ describe('VaultHomeView editor', () => {
     books.canEdit = { ...books.canEdit, v1: false };
     cmp = mount(VaultHomeView, { target });
     await settle();
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
     await notes.select('n1');
     await settle();
     (await waitFor(() => findButton('Ao vivo'), 'Ao vivo button')).click();
@@ -198,6 +209,7 @@ describe('VaultHomeView editor', () => {
     fakeServer.autoSync = false;
     cmp = mount(VaultHomeView, { target });
     await settle();
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
     await notes.select('n1');
     await settle();
     (await waitFor(() => findButton('Editar'), 'Edit button')).click();
@@ -231,6 +243,7 @@ describe('VaultHomeView editor', () => {
   it('the Reading view is live: a remote keystroke shows without a refetch', async () => {
     cmp = mount(VaultHomeView, { target });
     await settle();
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
     await notes.select('n1');
     await settle();
     fakeServer.doc('n1/sync').getText('content').insert(BODY.length, '\nAO VIVO\n');

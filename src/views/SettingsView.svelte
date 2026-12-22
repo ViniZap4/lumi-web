@@ -24,7 +24,7 @@
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
-  import { captureFocus, trapTab } from '../lib/list-keys.ts';
+  import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
   import { coverView } from '../lib/settings/frame.ts';
   import { openCmdline, openLeader } from '../lib/cmdline.ts';
   import { locale, fmt, plural } from '../lib/i18n/core.svelte.ts';
@@ -650,6 +650,7 @@
     else onKey(e, true);
   }
   let letThrough: KeyboardEvent | null = null;
+  const themeChord = newChord();
 
   function onKey(e: KeyboardEvent, offered = false): void {
     // A dialog or the hints over the screen have the keyboard.
@@ -687,6 +688,14 @@
     if (inPage && bookPage?.tabKey(e)) return e.stopPropagation();
     if (tgt?.closest?.('.detail') || isTextTarget(tgt)) {
       // A rich editor is focused: its keys are its own; Esc hands the keyboard back.
+      const themes = tgt?.closest<HTMLElement>('.themes');
+      if (themes && rovingKey(e, themes, '.swatch', null, { chord: themeChord, halfPage: 8 })) return e.stopPropagation();
+      if (themes && isTextTarget(tgt) && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+        e.preventDefault();
+        e.stopPropagation();
+        themes.querySelector<HTMLElement>('.swatch')?.focus();
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -883,6 +892,10 @@
               <div class="row">
                 <div class="row-text"><span class="row-title">{sc.about.version}</span><span class="row-desc">{sc.about.noTelemetry}</span></div>
                 <span class="value">{fmt(sc.about.versionValue, { registry: aboutVersion.registry, version: aboutVersion.version })}</span>
+              </div>
+              <div class="row">
+                <div class="row-text"><span class="row-title">{sc.about.themes}</span><span class="row-desc">{sc.about.themesDesc}</span></div>
+                <span class="value"><a href="/theme-credits.txt" target="_blank" rel="noopener">{sc.about.credits}</a> · <a href="/theme-licenses.txt" target="_blank" rel="noopener">{sc.about.licenses}</a></span>
               </div>
             {/if}
             {#each g.rows as r (r.id)}
@@ -1214,6 +1227,7 @@
     .swatch {
       display: flex;
       flex-direction: column;
+      align-items: stretch; /* Chromium gives buttons flex-start */
       gap: 6px;
       padding: 6px;
       border-radius: var(--radius);
@@ -1238,9 +1252,8 @@
     .sw-bar { height: 4px; width: 70%; border-radius: 2px; background: var(--sw-fg); opacity: 0.85; }
     .sw-bar.short { width: 45%; opacity: 0.45; }
     .sw-dots { position: absolute; right: 7px; bottom: 7px; display: flex; gap: 3px; }
-    .sw-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--sw-a); }
-    .sw-dots i:nth-child(2) { background: var(--sw-b); }
-    .sw-dots i:nth-child(3) { background: var(--sw-c); }
+    .sw-dots i { width: 7px; height: 7px; border-radius: 50%; }
+    .sw-family { grid-column: 1 / -1; margin-top: var(--sp-2); font-size: var(--text-xs); font-weight: 500; color: var(--ink-3); }
     .sw-name { font-size: var(--text-xs); color: var(--color-text-dim); padding: 0 2px; }
     .swatch.on .sw-name { color: var(--color-text); }
 

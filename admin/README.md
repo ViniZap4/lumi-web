@@ -32,9 +32,9 @@ npm test && npm run check && npm run build
 - **Federações**: estado e mudanças de controle pendentes no lado de origem.
 - **Auditoria**: filtros por ação (grupos como `auth.*`), usuário e cofre (nome ou id), período (horário de Brasília) e origem; exportação CSV (até 10 000 linhas, células protegidas contra fórmulas).
 - **Tema** e idioma em "Aparência e conta" (`,`). O servidor põe na página só as cores do tema em uso; `/tema/<id>` devolve
-  as de outro na troca. As cores vêm dos temas do app: `node scripts/gen-themes.mjs` (ou `--catalogue <arquivo>` para o
-  catálogo do spec) escreve `themes.gen.ts`, e `node scripts/sync-shared.mjs` traz tipografia, raios, molas, a marca e os
-  ícones. Rode os dois quando `src/` do web mudar e versione o resultado: a imagem do painel não enxerga `../src`.
+  as de outro na troca. As cores vêm do catálogo do spec (`spec/themes/catalog.json`): `node scripts/gen-themes.mjs`
+  (par padrão: o do registro de configurações do web) escreve os `themes.gen.ts` e os créditos das paletas (`static/theme-*.txt`), e `node scripts/sync-shared.mjs` traz tipografia, raios, molas, a marca e os
+  ícones. Rode os dois quando o catálogo ou `src/` do web mudar e versione o resultado: a imagem do painel não enxerga nada fora de `admin/`.
 
 ## Teclado
 

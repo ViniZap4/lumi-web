@@ -35,15 +35,24 @@ export function isStrongTone(tone: string | null | undefined): boolean {
   return !!tone && tone.endsWith('-strong');
 }
 
-/** The CSS colour of a tone (`var(...)`), or null for an invalid one.
- *  `<t>-strong` reads `--tone-<t>-strong` when a theme defines it, else
- *  the base tone (SPEC-THEMES W1 adds the derived slot). */
+/** The CSS colour of a tone (`var(...)`), or null for an invalid one. A
+ *  `-strong` tone is a fill (SPEC-THEMES §6.2): what is written on it takes
+ *  `toneInk`, and as an icon or a line it is `toneIcon`. */
 export function toneVar(tone: string | null | undefined): string | null {
   if (!validTone(tone)) return null;
   if (/^[1-6]$/.test(tone)) return `var(--palette-${tone})`;
   if (tone.endsWith('-strong')) {
-    const base = tone.slice(0, -'-strong'.length);
-    return `var(--tone-${base}-strong, var(${TONE_WEB_VAR[base]}))`;
+    return `var(--tone-${tone}, var(${TONE_WEB_VAR[tone.slice(0, -'-strong'.length)]}))`;
   }
   return `var(${TONE_WEB_VAR[tone]})`;
+}
+
+/** A tone drawn as an icon or a line: `-strong` is held to 3:1 there. */
+export function toneIcon(tone: string | null | undefined): string | null {
+  return isStrongTone(tone) && validTone(tone) ? `var(--tone-${tone}-icon, ${toneVar(tone)})` : toneVar(tone);
+}
+
+/** What reads on the fill of a `-strong` tone (§6.3). */
+export function toneInk(tone: string): string {
+  return `var(--tone-${tone}-ink, var(--color-background))`;
 }

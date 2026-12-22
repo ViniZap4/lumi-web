@@ -13,13 +13,12 @@
 
   import { onMount, onDestroy, tick } from 'svelte';
   import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
-  import { themes, themeOrder, type Theme } from '../lib/themes.ts';
+  import { fmt } from '../lib/i18n/core.svelte.ts';
+  import { findBuiltin, swatchOf, textOf, themeFamilies } from '../lib/themes/catalogue.ts';
   import { theme } from '../lib/theme.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
+  import type { ThemeSlot } from '../lib/themes.ts';
   import type { ThemeMode } from '../lib/types.ts';
-
-  const darkThemes = themeOrder.filter((n) => themes[n].isDark);
-  const lightThemes = themeOrder.filter((n) => !themes[n].isDark);
 
   const MODES: ThemeMode[] = ['dark', 'light', 'auto'];
 
@@ -28,14 +27,34 @@
   }
 
   // Keyboard: j/k (↓/↑) walk the mode buttons + both theme lists,
-  // gg/G jump, Enter/l/space picks, Esc/q closes, Tab stays inside.
+  // gg/G jump, Enter/l/space picks, / goes to the filter, Esc/q closes,
+  // Tab stays inside.
   // Focus returns to whatever opened the picker.
   let panelEl = $state<HTMLElement | null>(null);
+  let filterEl = $state<HTMLInputElement | null>(null);
+  let query = $state('');
   const chord = newChord();
   const restoreFocus = captureFocus();
 
   function handleKey(e: KeyboardEvent): void {
     if (trapTab(e, panelEl)) return;
+    if (e.target === filterEl) {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        panelEl?.querySelector<HTMLElement>('.theme-row')?.focus();
+        return;
+      }
+      if (e.key === 'Escape' && query) {
+        e.preventDefault();
+        query = '';
+        return;
+      }
+    } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      filterEl?.focus();
+      filterEl?.select();
+      return;
+    }
     if (rovingKey(e, panelEl, '.mode-btn, .theme-row', close, { chord, halfPage: 6 })) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -57,11 +76,6 @@
     restoreFocus();
   });
 
-  // The "currently active" theme — used to mark the right row in the
-  // list with a check. When mode=auto we look at the resolved active
-  // theme; otherwise it's whichever name is set for the chosen mode.
-  let activeName = $derived(theme.active.name);
-
   // Whether each list is "live" — i.e. its selection actually affects
   // the screen right now. dim the other one to communicate that.
   let darkLive = $derived(
@@ -75,14 +89,6 @@
 
   function pickMode(m: ThemeMode): void {
     theme.setMode(m);
-  }
-
-  function pickDark(name: string): void {
-    theme.setDarkName(name);
-  }
-
-  function pickLight(name: string): void {
-    theme.setLightName(name);
   }
 </script>
 
@@ -124,65 +130,12 @@
       </div>
     </section>
 
-    <section class="row" class:dim={!darkLive}>
-      <h3>
-        {tt.dark}
-        {#if !darkLive}<span class="hint">{tt.inactive}</span>{/if}
-      </h3>
-      <ul class="theme-list" role="listbox" aria-label={tt.darkList}>
-        {#each darkThemes as name (name)}
-          {@const t = themes[name]}
-          <li>
-            <button
-              type="button"
-              class="theme-row"
-              class:active={theme.settings.darkName === name}
-              class:current={darkLive && activeName === name}
-              onclick={() => pickDark(name)}
-              role="option"
-              aria-selected={theme.settings.darkName === name}
-            >
-              <span class="theme-name">{name}</span>
-              <span class="swatches" aria-hidden="true">
-                {#each swatchColors(t) as color, i (i)}
-                  <span class="swatch" style="background: {color}"></span>
-                {/each}
-              </span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    <div class="row filter">
+      <input class="ui-input" type="search" bind:this={filterEl} bind:value={query} placeholder={tt.filter} aria-label={tt.filter} data-testid="theme-filter" />
+    </div>
 
-    <section class="row" class:dim={!lightLive}>
-      <h3>
-        {tt.light}
-        {#if !lightLive}<span class="hint">{tt.inactive}</span>{/if}
-      </h3>
-      <ul class="theme-list" role="listbox" aria-label={tt.lightList}>
-        {#each lightThemes as name (name)}
-          {@const t = themes[name]}
-          <li>
-            <button
-              type="button"
-              class="theme-row"
-              class:active={theme.settings.lightName === name}
-              class:current={lightLive && activeName === name}
-              onclick={() => pickLight(name)}
-              role="option"
-              aria-selected={theme.settings.lightName === name}
-            >
-              <span class="theme-name">{name}</span>
-              <span class="swatches" aria-hidden="true">
-                {#each swatchColors(t) as color, i (i)}
-                  <span class="swatch" style="background: {color}"></span>
-                {/each}
-              </span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {@render list('dark', tt.dark, tt.darkList, theme.settings.darkName, darkLive)}
+    {@render list('light', tt.light, tt.lightList, theme.settings.lightName, lightLive)}
 
     <footer class="panel-foot">
       <span class="hint">{@html tt.footer}</span>
@@ -190,15 +143,46 @@
   </div>
 </div>
 
-<script lang="ts" module>
-  // Five-swatch preview per theme. Picked to span the palette without
-  // showing redundant near-duplicates — primary/secondary/accent are
-  // the personality, background/text fix the contrast feel.
-  import type { Theme as ThemeT } from '../lib/themes.ts';
-  export function swatchColors(t: ThemeT): string[] {
-    return [t.primary, t.secondary, t.accent, t.background, t.text];
-  }
-</script>
+{#snippet list(slot: ThemeSlot, title: string, label: string, stored: string, live: boolean)}
+  {@const chosen = findBuiltin(stored)?.id}
+  {@const missing = theme.missing(slot)}
+  <section class="row" class:dim={!live}>
+    <h3>
+      {title}
+      {#if !live}<span class="hint">{tt.inactive}</span>{/if}
+    </h3>
+    {#if missing}<p class="hint missing" data-testid="theme-missing">{fmt(tt.missing, { id: missing.slice(0, 40) })}</p>{/if}
+    <div class="theme-list" role="listbox" aria-label={label}>
+      {#each themeFamilies(slot, query) as f (f.id)}
+        <div role="group" aria-label={f.label}>
+          <span class="family" aria-hidden="true">{f.label}</span>
+          {#each f.themes as x (x.id)}
+            <button
+              type="button"
+              class="theme-row"
+              class:active={chosen === x.id}
+              class:current={live && chosen === x.id}
+              onclick={() => theme.choose(slot, x)}
+              role="option"
+              aria-selected={chosen === x.id}
+              data-theme-id={x.id}
+              title={x.description && textOf(x.description)}
+            >
+              <span class="theme-name">{textOf(x.name)}</span>
+              <span class="swatches" aria-hidden="true">
+                {#each swatchOf(x) as color, i (i)}
+                  <span class="swatch" style:background={color}></span>
+                {/each}
+              </span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="hint missing">{tt.none}</p>
+      {/each}
+    </div>
+  </section>
+{/snippet}
 
 <style>
   .overlay {
@@ -311,10 +295,15 @@
     color: var(--color-primary);
   }
 
-  .theme-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .filter .ui-input { width: 100%; }
+  .missing { margin: 0 0 0.4rem; }
+  .family {
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+  .theme-list,
+  .theme-list > div {
     display: flex;
     flex-direction: column;
     gap: 0.3rem;

@@ -4,7 +4,7 @@
 
    Layers:
    1. theme inputs  — --color-* (set on :root by lib/theme.svelte.ts from
-      the shared theme catalogue; tokyo-night is the fallback here);
+      the shared theme catalogue; before that, theme-defaults.gen.css);
    2. derived ramps — surfaces, ink, accent, lines (oklch mixes of the
       inputs, so EVERY theme gets the same structure);
    3. depth         — elevation shadows, glass;
@@ -13,30 +13,6 @@
    Components use layers 2–5, never raw hex. */
 
 :root {
-  /* 1 ── theme inputs (fallback: tokyo-night) */
-  --color-primary: #7aa2f7;
-  --color-secondary: #bb9af7;
-  --color-accent: #7dcfff;
-  --color-muted: #565f89;
-  --color-background: #1a1b26;
-  --color-selected-bg: #292e42;
-  --color-overlay-bg: #16161e;
-  --color-text: #c0caf5;
-  --color-text-dim: #565f89;
-  --color-border: #3b4261;
-  --color-separator: #292e42;
-  --color-error: #f7768e;
-  --color-warning: #e0af68;
-  --color-info: #7dcfff;
-  /* `success` is a theme slot (themes.ts `success`, set by theme.svelte.ts; this is tokyo-night's). */
-  --color-success: #9ece6a;
-  --color-logo-0: #7aa2f7;
-  --color-logo-1: #7dcfff;
-  --color-logo-2: #bb9af7;
-  --color-logo-3: #7aa2f7;
-  --color-logo-4: #7dcfff;
-  --color-logo-5: #bb9af7;
-
   /* 2 ── derived ramps (oklch: perceptually even steps in every theme) */
   /* Surfaces, from sunk to floating. */
   --surface-sunk: color-mix(in oklch, var(--color-overlay-bg) 55%, var(--color-background));

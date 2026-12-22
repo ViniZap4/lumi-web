@@ -121,6 +121,35 @@ describe('SettingsView', () => {
     expect(target.querySelector('[data-testid="settings-view"]')).not.toBeNull();
   });
 
+  it('the theme lists: ↓ leaves the filter for the first match, j/k walk, one Tab stop per list, Esc hands the keyboard back', async () => {
+    uiState.openSettings('appearance');
+    cmp = mount(SettingsView, { target });
+    const filter = await waitFor(() => target.querySelector<HTMLInputElement>('[data-testid="theme-filter"]'), 'the theme lists');
+    const press = (k: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const name = () => document.activeElement!.querySelector('.sw-name')?.textContent;
+    expect(target.querySelectorAll('.swatch')).toHaveLength(73);
+    expect(target.querySelectorAll('.swatch[tabindex="0"]')).toHaveLength(2);
+    filter.value = 'nord';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    filter.focus();
+    press('j');
+    expect(document.activeElement).toBe(filter);
+    await settle();
+    press('ArrowDown');
+    expect(name()).toBe('Nord');
+    press('Escape');
+    await settle();
+    expect(document.activeElement!.matches('.swatch, input')).toBe(false);
+    filter.value = '';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    filter.focus();
+    await settle();
+    press('ArrowDown');
+    press('j');
+    expect(name()).toBe('Lamparina');
+    expect(localStorage.getItem('lumi.v2.theme')).toBeNull(); // walking is not choosing
+  });
+
   it('a deep link opens the row; an unknown one opens the screen with a notice', async () => {
     uiState.settings = '#/settings/vim';
     cmp = mount(SettingsView, { target });

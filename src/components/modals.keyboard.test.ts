@@ -85,7 +85,25 @@ describe('ThemePickerModal', () => {
     darkRows[1].focus();
     key('Enter');
     await settle();
-    expect(theme.settings.darkName).toBe(darkRows[1].querySelector('.theme-name')!.textContent);
+    expect(theme.settings.darkName).toBe(darkRows[1].dataset.themeId);
+    expect(darkRows[1].querySelector('.theme-name')!.textContent).toBe('Lamparina');
+
+    // The filter: / goes to it, typing j there does not move, ↓ goes to the first match.
+    key('/');
+    const filter = target.querySelector<HTMLInputElement>('[data-testid="theme-filter"]')!;
+    expect(document.activeElement).toBe(filter);
+    filter.value = 'dracula';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    key('j');
+    expect(document.activeElement).toBe(filter);
+    await settle();
+    key('ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.themeId).toBe('dracula');
+    key('/');
+    key('Escape');
+    await settle();
+    expect(filter.value).toBe('');
+    expect(uiState.themePickerOpen).toBe(true);
 
     const ev = key('Escape');
     expect(ev.defaultPrevented).toBe(true);

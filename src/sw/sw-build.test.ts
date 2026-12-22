@@ -7,7 +7,7 @@ import { registerServiceWorker } from '../lib/sw-register.ts';
 describe('precache list', () => {
   it('holds the shell and every built asset, never maps or the worker itself', () => {
     const list = precacheList(['index.html', 'assets/index-abc.js', 'assets/index-abc.js.map', 'assets/NoteEditor-x.js', 'assets/a.css', 'sw.js']);
-    expect(list).toEqual(['/assets/NoteEditor-x.js', '/assets/a.css', '/assets/index-abc.js', '/index.html', '/vite.svg']);
+    expect(list).toEqual(['/assets/NoteEditor-x.js', '/assets/a.css', '/assets/index-abc.js', '/index.html', '/theme-start.js', '/vite.svg']);
   });
 
   it('the version follows the build content', () => {
@@ -58,7 +58,7 @@ describe('lazy diagram chunks (mermaid)', () => {
 
   it('keeps them out of the precache list', () => {
     const files = [...chunks.map((c) => c.fileName), 'assets/katex-e.css', 'index.html'];
-    expect(precacheList(files, lazy)).toEqual(['/assets/NoteEditor-b.js', '/assets/index-main.js', '/assets/shared-x.js', '/index.html', '/vite.svg']);
+    expect(precacheList(files, lazy)).toEqual(['/assets/NoteEditor-b.js', '/assets/index-main.js', '/assets/shared-x.js', '/index.html', '/theme-start.js', '/vite.svg']);
   });
 
   // Runs the generated worker against fake Cache Storage / fetch.

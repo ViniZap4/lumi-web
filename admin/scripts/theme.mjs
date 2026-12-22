@@ -51,7 +51,7 @@ export function derive(t) {
 	const accent = tone(t.accent);
 	const error = tone(t.error);
 	const warning = tone(t.warning);
-	const success = tone(t.success ?? (dark ? '#9ece6a' : '#387068'));
+	const success = tone(t.success);
 	const all = [...base(), ...[secondary, accent, error, warning, success].flatMap((c) => [read, sunk, list].map((p) => mix(c, p, WASH)))];
 	text = ensure(text, all, to, FLOOR);
 	// The quieter inks stay off the coloured notices, where only `ink-1` and the tone itself are used.
@@ -80,7 +80,7 @@ export function derive(t) {
 			'ink-1': text,
 			'ink-2': ink(80),
 			'ink-3': ink(62),
-			'ink-4': mix(text, read, 36),
+			'ink-4': ensure(mix(text, read, 36), [read], text, 2.2),
 			'color-primary': primary,
 			'color-secondary': secondary,
 			'color-accent': accent,
@@ -109,33 +109,20 @@ export function css({ dark, colors }) {
 // ---- sources -----------------------------------------------------------------------
 
 const HEX = /^#[0-9a-f]{6}$/;
-const SLOTS = ['background', 'overlay', 'text', 'border', 'primary', 'secondary', 'accent', 'error', 'warning', 'info'];
+const SLOTS = ['background', 'overlay', 'text', 'border', 'primary', 'secondary', 'accent', 'success', 'error', 'warning', 'info'];
 
 function checked(t) {
-	const bad = [...SLOTS.map((k) => [k, t[k]]), ...[0, 1, 2].map((n) => [`logo ${n}`, t.logo?.[n]]), ...(t.success ? [['success', t.success]] : [])].filter(([, v]) => !HEX.test(v ?? ''));
+	const bad = [...SLOTS.map((k) => [k, t[k]]), ...[0, 1, 2].map((n) => [`logo ${n}`, t.logo?.[n]])].filter(([, v]) => !HEX.test(v ?? ''));
 	if (!/^[a-z0-9][a-z0-9-]*$/.test(t.id) || bad.length) throw new Error(`theme ${t.id}: ${bad.map(([k, v]) => `${k} = ${v}`).join(', ')}`);
 	return t;
 }
 
-/** `catppuccin-mocha` -> "Catppuccin Mocha", while the app's own table has no names. */
-const nameOf = (id) => id.split('-').map((w) => (w === 'lgbt' ? 'LGBT' : w[0].toUpperCase() + w.slice(1))).join(' ');
-
-/** The panel's light theme before the catalogue: the app's `tokyo-day` has a saturated blue as its text, and labels read as links. */
-const PANEL_LIGHT = {
-	'tokyo-day': { primary: '#225dac', secondary: '#7440b7', accent: '#006688', background: '#e1e2e7', overlayBg: '#f4f4f7', text: '#343b58', error: '#b81846', warning: '#735933', info: '#006688' }
-};
-
-/** The web app's table (`src/lib/themes.ts`). */
-export function fromApp(themes) {
-	const list = Object.entries(themes).map(([id, own]) => [id, { ...own, ...PANEL_LIGHT[id] }]).map(([id, t]) =>
-		checked({ ...t, id, overlay: t.overlayBg, logo: t.logoColors, name: { pt: nameOf(id), en: nameOf(id) }, aliases: [] })
-	);
-	return { defaults: { dark: 'tokyo-night', light: 'tokyo-day' }, themes: list };
-}
+/** While `tokyo-day` is the default (settings registry 4): its saturated blue text makes the panel's labels read as links. */
+const PANEL_LIGHT = { primary: '#225dac', secondary: '#7440b7', accent: '#006688', background: '#e1e2e7', overlay: '#f4f4f7', text: '#343b58', error: '#b81846', warning: '#735933', info: '#006688' };
 
 /** The shared catalogue (`spec/themes/catalog.json`, SPEC-THEMES §8.0), in the order of its picker. */
-export function fromCatalogue(doc) {
+export function fromCatalogue(doc, defaults) {
 	if (doc.format !== 'lumi-theme-catalogue/1') throw new Error(`unknown catalogue format ${doc.format}`);
-	const list = doc.themes.map((t) => checked({ ...t.colors, id: t.id, name: { pt: t.name['pt-BR'], en: t.name.en }, aliases: t.aliases }));
-	return { defaults: { dark: doc.defaults.dark, light: doc.defaults.light }, themes: list };
+	const own = (id) => (id === 'tokyo-day' && id === defaults.light ? PANEL_LIGHT : {});
+	return doc.themes.map((t) => checked({ ...t.colors, ...own(t.id), id: t.id, name: { pt: t.name['pt-BR'], en: t.name.en }, aliases: t.aliases }));
 }

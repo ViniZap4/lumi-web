@@ -4,7 +4,7 @@
 // inline code, syntax, callouts, tags — and guarantees contrast: every
 // colour is pulled toward the theme's text colour (in sRGB, in 4 %
 // steps) until it clears its floor against the surface it sits on.
-// applyTheme() writes the result as CSS custom properties; app.css
+// applyTheme() (theme.svelte.ts) writes the result as CSS custom properties; app.css
 // falls back to plain theme tokens when they are absent.
 
 import type { Theme } from './themes.ts';
@@ -38,41 +38,26 @@ export function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-/** `c` pulled toward `toward` until it reaches `min` contrast on `bg`
- *  (or becomes `toward`). Keeps as much of the hue as the floor allows. */
-export function ensureContrast(c: string, bg: string, toward: string, min: number): string {
+/** `c` pulled toward `toward` in 4 % steps until it has `min` contrast on
+ *  every surface (or becomes `toward`): SPEC-THEMES §5.1. Keeps as much of
+ *  the hue as the floor allows. `on` as a function: surfaces made of the
+ *  colour itself, like its own tint. */
+export function pull(c: string, toward: string, min: number, on: readonly string[] | ((c: string) => readonly string[])): string {
   for (let k = 0; k <= 25; k++) {
     const m = mix(c, toward, 1 - k * 0.04);
-    if (contrast(m, bg) >= min) return m;
+    if ((typeof on === 'function' ? on(m) : on).every((bg) => contrast(m, bg) >= min)) return m;
   }
   return toward;
 }
+export const ensureContrast = (c: string, bg: string, toward: string, min: number): string => pull(c, toward, min, [bg]);
 
-function hsl(hex: string): { h: number; s: number; l: number } {
-  const [r, g, b] = hexToRgb(hex).map((c) => c / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const d = max - min;
-  if (!d) return { h: 0, s: 0, l };
-  const s = d / (1 - Math.abs(2 * l - 1));
-  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h *= 60;
-  if (h < 0) h += 360;
-  return { h, s, l };
-}
+/** What colours are pulled toward: the text on dark themes, a deep ink on
+ *  light ones (the theme text is often a grey that washes the hue out). */
+export const inkOf = (t: Theme): string => (t.isDark ? t.text : mix(t.text, '#000000', 0.45));
 
-/** A green from the theme when it has one (lgbt-dark's accent, …),
- *  else a calm default for the theme's brightness. Used for strings,
- *  inline code and the "tip / success" callouts. */
-export function themeGreen(t: Theme): string {
-  const pool = [t.accent, t.info, t.secondary, t.primary, ...t.logoColors];
-  const g = pool.find((c) => {
-    const x = hsl(c);
-    return x.h >= 80 && x.h <= 165 && x.s > 0.25;
-  });
-  return g ?? (t.isDark ? '#9ece6a' : '#3f7d32');
-}
+/** The theme's green: strings, inline code and the "tip / success"
+ *  callouts. Always the `success` slot (SPEC-THEMES §6.1). */
+export const themeGreen = (t: Theme): string => t.success;
 
 /** Callout kinds → their semantic base colour. */
 export function calloutColours(t: Theme): Record<string, string> {
@@ -151,10 +136,7 @@ export function proseVars(t: Theme): Record<string, string> {
   const s = proseSurfaces(t);
   const bg = s.bg;
   const text = t.text;
-  // Light themes darken toward a deep ink (keeps the hue's chroma; the
-  // theme text is often a grey that would wash the colour out); dark
-  // themes lighten toward their own text.
-  const toward = t.isDark ? text : mix(text, '#000000', 0.45);
+  const toward = inkOf(t);
   const e = (c: string, min: number = FLOOR.text, on = bg) => ensureContrast(c, on, toward, min);
   const green = themeGreen(t);
   const v: Record<string, string> = {
@@ -208,21 +190,30 @@ export function proseVars(t: Theme): Record<string, string> {
 }
 
 /**
- * The UI ink ramps of styles/tokens.css (`--ink-2`, `--ink-3`,
- * `--accent-ink`) held to the body-text floor. The plain mixes fail on
- * themes whose page is a mid-tone (catppuccin-latte's #ccd0da: ink-3
- * lands at 2.8:1), so each is pulled toward the deep ink until it clears
- * 4.5:1 on the surfaces it sits on: the page, a primary-tinted cursor
- * row or mode pill, and a primary chip on that row.
+ * The UI inks of styles/tokens.css. `--ink-2`, `--ink-3` and `--accent-ink`
+ * hold the body-text floor on the surfaces they sit on: the page, a
+ * primary-tinted cursor row or mode pill, and a primary chip on that row.
+ * `--ink-3` is the theme's `text-dim`, the same as the tone `muted`
+ * (SPEC-THEMES §6.1). `--ink-4` holds its own 2.2:1, which the plain 36 %
+ * mix misses in many themes (§5.2). `--ok` is the success tone as text, which
+ * also sits on a selected row, the cursor row and its own tint.
  */
 export function uiInkVars(t: Theme): Record<string, string> {
   const bg = t.background;
-  const toward = t.isDark ? t.text : mix(t.text, '#000000', 0.45);
+  const toward = inkOf(t);
   const surfaces = [bg, mix(t.primary, bg, 0.16), mix(t.primary, bg, 0.26)];
   const held = (c: string) => surfaces.reduce((x, on) => ensureContrast(x, on, toward, FLOOR.text + 0.1), c);
   return {
     '--ink-2': held(mix(t.text, bg, 0.78)),
-    '--ink-3': held(mix(t.text, bg, t.isDark ? 0.58 : 0.66)),
+    '--ink-3': held(t.textDim),
+    '--ink-4': pull(mix(t.text, bg, 0.36), toward, 2.2, [bg]),
+    '--ok': pull(t.success, toward, FLOOR.text, (c) => [bg, t.overlayBg, t.selectedBg, surfaces[1], mix(c, bg, 0.18)]),
     '--accent-ink': held(mix(t.primary, t.text, 0.82)),
   };
+}
+
+/** The first of the page, the text, black and white that reads on `fill`. */
+export function inkOn(fill: string, t: Theme): string {
+  const all = [t.background, t.text, '#000000', '#ffffff'];
+  return all.find((c) => contrast(c, fill) >= FLOOR.text) ?? all.reduce((a, b) => (contrast(b, fill) > contrast(a, fill) ? b : a));
 }

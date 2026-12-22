@@ -94,7 +94,7 @@
     g.clearRect(0, 0, w, H);
     const css = getComputedStyle(cv);
     const color = (tone: string): string => {
-      const v = /var\((--[^)]+)\)/.exec(toneVar(tone) ?? '')?.[1];
+      const v = /var\((--[\w-]+)/.exec(toneVar(tone) ?? '')?.[1];
       return (v && css.getPropertyValue(v).trim()) || css.color;
     };
     const marks = bucketsNow;

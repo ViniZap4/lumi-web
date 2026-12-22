@@ -1,142 +1,169 @@
-// Minimal theme application. Reads user preference from
-// localStorage, applies the matching theme's CSS variables to
-// :root, and watches the system dark/light query when mode=auto.
+// The theme in use: the person's choice (one for dark, one for light), and
+// its colours as CSS variables on :root. SPEC-THEMES §5, §6, §8.
 //
-// Theme catalogue lives in themes.ts (shared with TUI + site).
-// Slice 4.1 only ships application; a "pick a theme" UI is a
-// later polish slice.
+// The first load holds the default pair only. The two themes in use are kept
+// on this device (CACHE_KEY), so a start draws the right one at once; when
+// they are not kept yet, or a new version changed the colours, `init`
+// returns a promise and main.ts mounts after it: no other theme shows first.
 
-import { themes, type Theme, type ThemeSettings } from './themes.ts';
+import { PACKED, TONES, SLOTS, cssName, unpack, type PackedTheme, type Theme, type ThemeSettings, type ThemeSlot } from './themes.ts';
+import { DEFAULT_PAIR, REV } from './themes/defaults.gen.ts';
 import type { ThemeMode } from './types.ts';
 import { mirrorSettings } from './settings/mirror.ts';
-import { proseVars } from './prose-palette.ts';
+import { FLOOR, inkOf, inkOn, proseVars, pull } from './prose-palette.ts';
 
 const STORAGE_KEY = 'lumi.v2.theme';
+/** The colours of the chosen built-ins: `{rev, themes: {id: colours | null}}`,
+ *  null when no theme has that id. */
+const CACHE_KEY = 'lumi.v2.theme-cache';
 
-const DEFAULTS: ThemeSettings = {
-  mode: 'auto',
-  darkName: 'tokyo-night',
-  lightName: 'tokyo-day',
-};
+const SLOTS_OF_CHOICE: readonly ThemeSlot[] = ['dark', 'light'];
+const FIELD = { dark: 'darkName', light: 'lightName' } as const;
 
-function readSettings(): ThemeSettings {
+function read(key: string): Record<string, unknown> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULTS;
-    const parsed = JSON.parse(raw) as Partial<ThemeSettings>;
-    return {
-      mode: parsed.mode ?? DEFAULTS.mode,
-      darkName: parsed.darkName ?? DEFAULTS.darkName,
-      lightName: parsed.lightName ?? DEFAULTS.lightName,
-    };
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   } catch {
-    return DEFAULTS;
+    return {};
   }
 }
-
-function persist(s: ThemeSettings): void {
+function write(key: string, v: unknown): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    mirrorSettings();
+    localStorage.setItem(key, JSON.stringify(v));
   } catch {
-    // ignore
+    // full or blocked: it applies to this tab
   }
-}
-
-function systemPrefersDark(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-function resolveActive(settings: ThemeSettings): Theme {
-  const useDark =
-    settings.mode === 'dark' || (settings.mode === 'auto' && systemPrefersDark());
-  const name = useDark ? settings.darkName : settings.lightName;
-  return themes[name] ?? themes['tokyo-night'];
 }
 
 /** The one way a theme reaches the page. */
-function applyTheme(theme: Theme): void {
+function applyTheme(t: Theme): void {
   if (typeof document === 'undefined') return;
   const r = document.documentElement.style;
-  r.setProperty('--color-primary', theme.primary);
-  r.setProperty('--color-secondary', theme.secondary);
-  r.setProperty('--color-accent', theme.accent);
-  r.setProperty('--color-muted', theme.muted);
-  r.setProperty('--color-background', theme.background);
-  r.setProperty('--color-selected-bg', theme.selectedBg);
-  r.setProperty('--color-overlay-bg', theme.overlayBg);
-  r.setProperty('--color-text', theme.text);
-  r.setProperty('--color-text-dim', theme.textDim);
-  r.setProperty('--color-border', theme.border);
-  r.setProperty('--color-separator', theme.separator);
-  r.setProperty('--color-error', theme.error);
-  r.setProperty('--color-warning', theme.warning);
-  r.setProperty('--color-info', theme.info);
-  r.setProperty('--color-success', theme.success);
-  theme.logoColors.forEach((c, i) => r.setProperty(`--color-logo-${i}`, c));
+  const ink = inkOf(t);
+  for (const s of SLOTS) r.setProperty(cssName(s), t[s]);
+  // The web draws a tone as text and as an icon with one variable, so it
+  // holds the text floor (§6.1); most built-ins need no change.
+  for (const s of TONES) {
+    const tone = `--tone-${s === 'error' ? 'danger' : s}-strong`;
+    const fill = t.strong[s];
+    r.setProperty(cssName(s), pull(t[s], ink, FLOOR.text, [t.background, t.overlayBg]));
+    r.setProperty(tone, fill);
+    r.setProperty(tone + '-ink', inkOn(fill, t));
+    // An icon or a line, not a fill (§6.2).
+    r.setProperty(tone + '-icon', pull(fill, ink, FLOOR.ui, [t.background, t.overlayBg, t.selectedBg]));
+  }
+  t.logoColors.forEach((c, i) => r.setProperty(`--color-logo-${i}`, c));
   // Rich prose palette, contrast-checked per theme (lib/prose-palette.ts).
-  for (const [k, v] of Object.entries(proseVars(theme))) r.setProperty(k, v);
+  for (const [k, v] of Object.entries(proseVars(t))) r.setProperty(k, v);
   // Native controls (scrollbars, form widgets) follow the theme.
-  r.setProperty('color-scheme', theme.isDark ? 'dark' : 'light');
-  document.documentElement.dataset.theme = theme.isDark ? 'dark' : 'light';
+  r.setProperty('color-scheme', t.isDark ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t.isDark ? 'dark' : 'light';
 }
 
 class ThemeStore {
-  settings = $state<ThemeSettings>(DEFAULTS);
-  active = $state<Theme>(themes['tokyo-night']);
-  private mediaQuery: MediaQueryList | null = null;
-  private mediaHandler: ((e: MediaQueryListEvent) => void) | null = null;
+  /** What the person chose, and nothing else: what is stored. A theme gets
+   *  here only by `choose`, also when it is the default (§8.0). */
+  private chosen = $state.raw<Partial<ThemeSettings>>({});
+  /** Colours by id; null: no such theme. Absent: not known yet. */
+  private known = $state.raw<ReadonlyMap<string, string | null>>(new Map());
+  readonly settings: ThemeSettings = $derived({
+    mode: this.chosen.mode ?? 'auto',
+    darkName: this.chosen.darkName ?? DEFAULT_PAIR.dark.id,
+    lightName: this.chosen.lightName ?? DEFAULT_PAIR.light.id,
+  });
+  active = $state.raw<Theme>(unpack(DEFAULT_PAIR.dark.id, DEFAULT_PAIR.dark.colors));
+  private query: MediaQueryList | null = null;
 
-  init(): void {
-    this.settings = readSettings();
-    this.apply();
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      this.mediaHandler = () => this.apply();
-      this.mediaQuery.addEventListener('change', this.mediaHandler);
+  /** Applies the theme in use. A promise when its colours have to load. */
+  init(): Promise<void> | void {
+    const s = read(STORAGE_KEY);
+    const id = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+    this.chosen = {
+      ...(['auto', 'dark', 'light'].includes(s.mode as string) ? { mode: s.mode as ThemeMode } : {}),
+      ...(id(s.darkName) ? { darkName: id(s.darkName) } : {}),
+      ...(id(s.lightName) ? { lightName: id(s.lightName) } : {}),
+    };
+    const kept = read(CACHE_KEY);
+    const themes = kept.rev === REV && kept.themes && typeof kept.themes === 'object' ? Object.entries(kept.themes) : [];
+    this.known = new Map([
+      ...themes.filter((e): e is [string, string | null] => e[1] === null || (typeof e[1] === 'string' && PACKED.test(e[1]))),
+      ...SLOTS_OF_CHOICE.map((k) => [DEFAULT_PAIR[k].id, DEFAULT_PAIR[k].colors] as const),
+    ]);
+    if (!this.query && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.query = window.matchMedia('(prefers-color-scheme: dark)');
+      this.query.addEventListener('change', this.apply);
     }
+    const missing = SLOTS_OF_CHOICE.filter((k) => !this.known.has(this.settings[FIELD[k]]));
+    const wait = missing.includes(this.slot);
+    if (!wait) this.apply();
+    if (!missing.length) return;
+    const loaded = this.load();
+    if (wait) return loaded;
+  }
+
+  /** Looks the chosen ids up in the catalogue and keeps their colours. */
+  private async load(): Promise<void> {
+    try {
+      const { findBuiltin } = await import('./themes/catalogue.ts');
+      const now = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]);
+      this.known = new Map([...this.known, ...now.map((x) => [x, findBuiltin(x)?.colors ?? null] as const)]);
+      this.keep();
+    } catch {
+      // Not reachable: the default now, and it is looked up on the next start.
+    }
+    this.apply();
+  }
+
+  /** Which of the two choices is on screen. */
+  get slot(): ThemeSlot {
+    const { mode } = this.settings;
+    return mode === 'auto' ? (this.query?.matches ? 'dark' : 'light') : mode;
+  }
+
+  /** The chosen id of `slot` when no theme here has it: the default is drawn
+   *  and the choice stays stored (§8.2). */
+  missing(slot: ThemeSlot): string | null {
+    const id = this.settings[FIELD[slot]];
+    return this.known.get(id) === null ? id : null;
   }
 
   setMode(mode: ThemeMode): void {
-    this.settings = { ...this.settings, mode };
-    persist(this.settings);
-    this.apply();
+    this.store({ mode });
   }
 
-  /** Pick which theme applies when mode resolves to "dark". Silently
-   *  ignores names that don't exist or aren't dark themes — guards
-   *  against bad localStorage data and any future UI bugs. */
-  setDarkName(name: string): void {
-    const t = themes[name];
-    if (!t || !t.isDark) return;
-    this.settings = { ...this.settings, darkName: name };
-    persist(this.settings);
-    this.apply();
-  }
-
-  /** Pick which theme applies when mode resolves to "light". */
-  setLightName(name: string): void {
-    const t = themes[name];
-    if (!t || t.isDark) return;
-    this.settings = { ...this.settings, lightName: name };
-    persist(this.settings);
-    this.apply();
+  choose(slot: ThemeSlot, t: PackedTheme): void {
+    if (!PACKED.test(t.colors)) return;
+    this.known = new Map([...this.known, [t.id, t.colors]]);
+    this.store({ [FIELD[slot]]: t.id });
+    this.keep();
   }
 
   destroy(): void {
-    if (this.mediaQuery && this.mediaHandler) {
-      this.mediaQuery.removeEventListener('change', this.mediaHandler);
-    }
-    this.mediaQuery = null;
-    this.mediaHandler = null;
+    this.query?.removeEventListener('change', this.apply);
+    this.query = null;
   }
 
-  private apply(): void {
-    this.active = resolveActive(this.settings);
-    applyTheme(this.active);
+  private store(change: Partial<ThemeSettings>): void {
+    this.chosen = { ...this.chosen, ...change };
+    write(STORAGE_KEY, this.chosen);
+    mirrorSettings();
+    this.apply();
   }
+
+  /** Keeps the two in use; the default pair is in the code. */
+  private keep(): void {
+    const ids = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]).filter((id) => id !== DEFAULT_PAIR.dark.id && id !== DEFAULT_PAIR.light.id);
+    write(CACHE_KEY, { rev: REV, themes: Object.fromEntries(ids.map((id) => [id, this.known.get(id)])) });
+  }
+
+  private apply = (): void => {
+    const id = this.settings[FIELD[this.slot]];
+    const colors = this.known.get(id);
+    const t = colors ? { id, colors } : DEFAULT_PAIR[this.slot];
+    this.active = unpack(t.id, t.colors);
+    applyTheme(this.active);
+  };
 }
 
 export const theme = new ThemeStore();

@@ -23,7 +23,7 @@
   import tp21 from '../../lib/i18n/catalog/p21.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import { issueStyle } from '../../lib/kindstyle.ts';
-  import { isStrongTone, toneVar } from '../../lib/tones.ts';
+  import { isStrongTone, toneInk, toneVar } from '../../lib/tones.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import StageIcon from './StageIcon.svelte';
   import { statsOf, stageColor, stageIcon } from '../../lib/projects2/quadro.svelte.ts';
@@ -1057,7 +1057,7 @@
       <!-- Type icon + chip (SPEC-CORES-TIPOS §5.3); the key stays ink. -->
       {@const ts = issueStyle(row.type, reg?.types)}
       {@const filled = isStrongTone(ts.tone) && editorSettings.value.kindTones ? toneVar(ts.tone) : null}
-      <span class="ip-type" class:filled={!!filled} style={filled ? `--chip: ${filled}` : undefined} data-testid="issue-type-chip"><NoteIcon kind={ts.icon} size={12} tone={filled ? null : ts.tone} dash={!!ts.unregistered} />{reg?.type(row.type)?.name ?? row.type}</span>
+      <span class="ip-type" class:filled={!!filled} style={filled ? `--chip: ${filled}; --chip-ink: ${toneInk(ts.tone)}` : undefined} data-testid="issue-type-chip"><NoteIcon kind={ts.icon} size={12} tone={filled ? null : ts.tone} dash={!!ts.unregistered} />{reg?.type(row.type)?.name ?? row.type}</span>
       <span class="ip-key">{row.key}</span>
     {/if}
     <span class="ip-sp"></span>
@@ -1105,7 +1105,7 @@
 
 <style>
   .ip-type { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2, var(--ink-1)); white-space: nowrap; }
-  .ip-type.filled { padding: 0 6px; border-radius: 8px; background: var(--chip); color: var(--color-background); font-weight: 600; }
+  .ip-type.filled { padding: 0 6px; border-radius: 8px; background: var(--chip); color: var(--chip-ink); font-weight: 600; }
   .ip { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--surface-0); --qc-bg: var(--surface-0); position: relative; }
   .ip-bar { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 3px 8px 3px 14px; box-sizing: border-box; border-bottom: 1px solid var(--hairline); font-size: var(--text-sm); }
   .ip-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent-ink, var(--accent)); background: var(--accent-wash); border-radius: 5px; padding: 1px 6px; }

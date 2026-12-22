@@ -8,7 +8,7 @@
   import type { ProjectNote, Row } from '../../lib/projects2/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import { issueStyle } from '../../lib/kindstyle.ts';
-  import { isStrongTone, toneVar } from '../../lib/tones.ts';
+  import { isStrongTone, toneInk, toneVar } from '../../lib/tones.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { labelName, labelStyle } from '../../lib/projects2/labels.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
@@ -91,7 +91,7 @@
   {/if}
   <button type="button" class="ir-st" data-cat={row.category} tabindex="-1" aria-label={fmt(t.row.statusIs, { status: statusName })} title={statusName} onclick={(e) => { e.stopPropagation(); onstatus?.(); }}><span class="dot"></span></button>
   <span class="ir-key">{row.key || '·'}</span>
-  <span class="ir-type" class:filled={!!filled} style={filled ? `--chip: ${filled}` : undefined} title={type?.name ?? row.type} aria-label={type?.name ?? row.type} data-type={row.type}><NoteIcon kind={ts.icon} size={13} tone={filled ? null : ts.tone} dash={!!ts.unregistered} /></span>
+  <span class="ir-type" class:filled={!!filled} style={filled ? `--chip: ${filled}; --chip-ink: ${toneInk(ts.tone)}` : undefined} title={type?.name ?? row.type} aria-label={type?.name ?? row.type} data-type={row.type}><NoteIcon kind={ts.icon} size={13} tone={filled ? null : ts.tone} dash={!!ts.unregistered} /></span>
   <span class="ir-title" class:done={!open}>{row.title}{#if shared}<span class="ir-shared" title={t.row.shared} aria-label={t.row.shared}> ⧉</span>{/if}{#if note}<span class="ir-note" title={noteTitle} data-testid="issue-row-note">{note}</span>{/if}</span>
   {#if flags.length}<span class="ir-flag" title={flags.join(' · ')} aria-label={flags.join(' · ')}>●</span>{/if}
   {#if rollup}<span class="ir-roll" title={fmt(t.tree.progress, { done: rollup.done, leaves: rollup.leaves })}><span class="bar" style="--p: {rollup.percent}%"></span><span class="pct">{rollup.percent}%</span></span>{/if}
@@ -151,7 +151,7 @@
   .bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--accent); }
   .pct { font-variant-numeric: tabular-nums; }
   .ir-type { display: grid; place-items: center; color: var(--ink-3); }
-  .ir-type.filled { padding: 2px; border-radius: 5px; background: var(--chip); color: var(--color-background); }
+  .ir-type.filled { padding: 2px; border-radius: 5px; background: var(--chip); color: var(--chip-ink); }
   .ir-chips { display: inline-flex; gap: 4px; min-width: 0; }
   .chip { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
   .chip.more { color: var(--ink-3); }

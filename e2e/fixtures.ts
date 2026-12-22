@@ -6,13 +6,13 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { themes, themeOrder } from '../src/lib/themes.ts';
+import { BUILTINS } from '../src/lib/themes/catalogue.gen.ts';
 
 export { expect };
 
 /** PR smoke themes: the default dark and light pair. */
 export const SMOKE_THEMES = ['tokyo-night', 'catppuccin-latte'] as const;
-export const ALL_THEMES = themeOrder;
+export const ALL_THEMES = BUILTINS.map((t) => t.id);
 export const WIDTHS = [390, 1024, 1440] as const;
 export const HEIGHTS: Record<number, number> = { 390: 844, 1024: 768, 1440: 900 };
 export const SCHEMES = ['dark', 'light'] as const;
@@ -28,9 +28,9 @@ export interface LumiOptions {
 /** Seeds theme + motion settings before any app script runs. */
 export async function seed(ctx: BrowserContext | Page, opts: LumiOptions = {}): Promise<void> {
   const name = opts.theme ?? 'tokyo-night';
-  const t = themes[name];
+  const t = BUILTINS.find((x) => x.id === name);
   if (!t) throw new Error(`unknown theme ${name}`);
-  const theme = t.isDark
+  const theme = t.dark
     ? { mode: 'dark', darkName: name, lightName: 'catppuccin-latte' }
     : { mode: 'light', darkName: 'tokyo-night', lightName: name };
   await ctx.addInitScript(

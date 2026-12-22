@@ -4,7 +4,10 @@
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import type { HrStyle, MotionSetting } from '../../lib/editor-settings.ts';
   import { theme } from '../../lib/theme.svelte.ts';
-  import { themes, themeOrder } from '../../lib/themes.ts';
+  import { findBuiltin, swatchOf, textOf, themeFamilies } from '../../lib/themes/catalogue.ts';
+  import { unpack } from '../../lib/themes.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import tt from '../../lib/i18n/catalog/theme.ts';
   import type { ThemeMode } from '../../lib/types.ts';
   import { checked, type ShowRow } from './form.ts';
   import { noteProps, type PropsPlace } from '../../lib/props/placement.svelte.ts';
@@ -13,8 +16,7 @@
   const { show }: { show: ShowRow } = $props();
   const s = $derived(editorSettings.value);
 
-  const darkThemes = themeOrder.filter((n) => themes[n].isDark);
-  const lightThemes = themeOrder.filter((n) => !themes[n].isDark);
+  let query = $state('');
   const MODES: ThemeMode[] = ['auto', 'dark', 'light'];
 </script>
 
@@ -31,21 +33,32 @@
     </div>
   {/if}
   {#if show('themes')}
-    {#each [{ label: t.appearance.darkTheme, list: darkThemes, cur: theme.settings.darkName, set: (n: string) => theme.setDarkName(n) }, { label: t.appearance.lightTheme, list: lightThemes, cur: theme.settings.lightName, set: (n: string) => theme.setLightName(n) }] as grp (grp.label)}
-      <div class="row stack">
-        <div class="row-text"><span class="row-title">{grp.label}</span></div>
-        <div class="swatches">
-          {#each grp.list as name (name)}
-            {@const th = themes[name]}
-            <button type="button" class="swatch" class:on={grp.cur === name} aria-pressed={grp.cur === name} onclick={() => grp.set(name)}
-              style="--sw-bg: {th.background}; --sw-fg: {th.text}; --sw-a: {th.primary}; --sw-b: {th.secondary}; --sw-c: {th.accent}; --sw-line: {th.border}">
-              <span class="sw-preview"><span class="sw-bar"></span><span class="sw-bar short"></span><span class="sw-dots"><i></i><i></i><i></i></span></span>
-              <span class="sw-name">{name}</span>
-            </button>
-          {/each}
+    <div class="themes">
+      <input class="ui-input theme-filter" type="search" bind:value={query} placeholder={tt.filter} aria-label={tt.filter} data-testid="theme-filter" />
+      {#each [['dark', t.appearance.darkTheme, theme.settings.darkName], ['light', t.appearance.lightTheme, theme.settings.lightName]] as const as [slot, label, stored] (slot)}
+        {@const families = themeFamilies(slot, query)}
+        {@const chosen = findBuiltin(stored)?.id}
+        {@const missing = theme.missing(slot)}
+        <!-- One Tab stop per list: the chosen theme, else the first; j/k walk. -->
+        {@const stop = families.some((f) => f.themes.some((x) => x.id === chosen)) ? chosen : families[0]?.themes[0].id}
+        <div class="row stack">
+          <div class="row-text"><span class="row-title">{label}</span>{#if missing}<span class="row-desc" data-testid="theme-missing">{fmt(tt.missing, { id: missing.slice(0, 40) })}</span>{/if}</div>
+          <div class="swatches" role="group" aria-label={label}>
+            {#each families as f (f.id)}
+              <span class="sw-family">{f.label}</span>
+              {#each f.themes as x (x.id)}
+                {@const c = unpack(x.id, x.colors)}
+                <button type="button" class="swatch" class:on={chosen === x.id} aria-pressed={chosen === x.id} tabindex={stop === x.id ? 0 : -1} title={x.description && textOf(x.description)} onclick={() => theme.choose(slot, x)}
+                  style:--sw-bg={c.background} style:--sw-fg={c.text} style:--sw-line={c.border}>
+                  <span class="sw-preview"><span class="sw-bar"></span><span class="sw-bar short"></span><span class="sw-dots">{#each swatchOf(x).slice(0, 3) as color, i (i)}<i style:background={color}></i>{/each}</span></span>
+                  <span class="sw-name">{textOf(x.name)}</span>
+                </button>
+              {/each}
+            {:else}<span class="sw-family">{tt.none}</span>{/each}
+          </div>
         </div>
-      </div>
-    {/each}
+      {/each}
+    </div>
   {/if}
   {#if show('legend')}
     <label class="row">

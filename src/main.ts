@@ -15,8 +15,16 @@ const pub = typeof location !== 'undefined' ? parsePublicPath(location.pathname)
 // parallel with the view chunk.
 const i18nReady = initI18n()
 
+/** The view chunk, with its theme on the page before anything mounts: the
+ *  colours load first when this device does not have them yet. */
+async function ready<M extends { theme: { init(): Promise<void> | void } }>(view: Promise<M>): Promise<M> {
+  const m = await view
+  await Promise.all([m.theme.init(), i18nReady])
+  return m
+}
+
 const app = pub
-  ? Promise.all([import('./public/PublicReader.svelte'), i18nReady]).then(([m]) =>
+  ? ready(import('./public/PublicReader.svelte')).then((m) =>
       mount(m.default, {
         target,
         props: {
@@ -25,6 +33,6 @@ const app = pub
         },
       }),
     )
-  : Promise.all([import('./App.svelte'), i18nReady]).then(([m]) => mount(m.default, { target }))
+  : ready(import('./App.svelte')).then((m) => mount(m.default, { target }))
 
 export default app

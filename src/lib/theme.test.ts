@@ -1,121 +1,214 @@
 // @vitest-environment jsdom
 //
-// Tests for the ThemeStore setters. The store is a singleton — tests
-// share state with each other and with any prior runs, so each test
-// resets to a known baseline in beforeEach. localStorage and document
-// come from the jsdom environment.
+// The theme in use: what is stored, what is drawn before the catalogue is
+// loaded, and what reaches the page (SPEC-THEMES §5, §6, §8).
 
-import { describe, it, expect, beforeEach } from 'vitest';
-import { theme } from './theme.svelte.ts';
-import { themes, themeOrder } from './themes.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { unpack } from './themes.ts';
+import { DEFAULT_PAIR, REV } from './themes/defaults.gen.ts';
+import { BUILTINS, findBuiltin } from './themes/catalogue.ts';
+import { contrast } from './prose-palette.ts';
 
-const STORAGE_KEY = 'lumi.v2.theme';
+const KEY = 'lumi.v2.theme';
+const CACHE = 'lumi.v2.theme-cache';
+const css = (name: string) => document.documentElement.style.getPropertyValue(name);
+const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
+const { dark: { id: DARK }, light: { id: LIGHT } } = DEFAULT_PAIR;
+const by = (id: string) => findBuiltin(id)!;
 
-beforeEach(() => {
-  localStorage.clear();
-  theme.setMode('dark');
-  theme.setDarkName('tokyo-night');
-  theme.setLightName('tokyo-day');
+/** A new start of the app: the module state is fresh, the storage stays. */
+async function start() {
+  vi.resetModules();
+  document.documentElement.removeAttribute('style');
+  delete document.documentElement.dataset.theme;
+  const { theme } = await import('./theme.svelte.ts');
+  return { theme, wait: theme.init() };
+}
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.doUnmock('./themes/catalogue.ts');
+  vi.unstubAllGlobals();
 });
 
-describe('ThemeStore.setMode', () => {
-  it('updates settings and persists', () => {
-    theme.setMode('light');
-    expect(theme.settings.mode).toBe('light');
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(stored.mode).toBe('light');
+describe('storage: only what the person chose', () => {
+  it('a start stores nothing, and draws the default pair', async () => {
+    const { theme, wait } = await start();
+    expect(wait).toBeUndefined();
+    expect(theme.settings).toEqual({ mode: 'auto', darkName: DARK, lightName: LIGHT });
+    expect(theme.active.id).toBe(LIGHT); // jsdom has no dark preference
+    expect(localStorage.length).toBe(0);
   });
-
-  it('changes the resolved active theme when toggling dark→light', () => {
+  it('the mode alone never writes a theme', async () => {
+    const { theme } = await start();
     theme.setMode('dark');
-    expect(theme.active.isDark).toBe(true);
-    theme.setMode('light');
-    expect(theme.active.isDark).toBe(false);
+    expect(stored()).toEqual({ mode: 'dark' });
+    expect(theme.active.id).toBe(DARK);
+  });
+  it('choosing the default is a choice, and is stored', async () => {
+    const { theme } = await start();
+    theme.choose('dark', by(DARK));
+    expect(stored()).toEqual({ darkName: DARK });
+  });
+  it('one half does not write the other', async () => {
+    const { theme } = await start();
+    theme.choose('light', by('alucard'));
+    expect(stored()).toEqual({ lightName: 'alucard' });
+    expect(theme.active.id).toBe('alucard');
   });
 });
 
-describe('ThemeStore.setDarkName', () => {
-  it('accepts a valid dark theme and applies it', () => {
-    theme.setMode('dark');
-    theme.setDarkName('catppuccin-mocha');
-    expect(theme.settings.darkName).toBe('catppuccin-mocha');
-    expect(theme.active.name).toBe('catppuccin-mocha');
+describe('the start: no other theme shows first', () => {
+  it('a theme this device has not kept is awaited, and nothing is drawn before it', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'dracula', lightName: 'alucard' }));
+    const { theme, wait } = await start();
+    expect(wait).toBeInstanceOf(Promise);
+    expect(css('--color-background')).toBe('');
+    await wait;
+    expect(theme.active.id).toBe('dracula');
+    expect(stored()).toEqual({ mode: 'dark', darkName: 'dracula', lightName: 'alucard' });
   });
-
-  it('rejects a light theme name silently', () => {
-    theme.setDarkName('tokyo-day'); // tokyo-day is a light theme
-    // settings.darkName must NOT have been overwritten with a light theme,
-    // otherwise mode=dark would resolve to a light theme.
-    expect(theme.settings.darkName).toBe('tokyo-night');
+  it('the next start draws it at once', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'dracula', lightName: 'alucard' }));
+    await (await start()).wait;
+    const { theme, wait } = await start();
+    expect(wait).toBeUndefined();
+    expect(theme.active.id).toBe('dracula');
+    expect(css('--color-background')).toBe(theme.active.background);
   });
-
-  it('rejects a non-existent theme name silently', () => {
-    theme.setDarkName('does-not-exist');
-    expect(theme.settings.darkName).toBe('tokyo-night');
+  it('the half that is not on screen does not hold the start', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'light', darkName: 'nord' }));
+    const { theme, wait } = await start();
+    expect(wait).toBeUndefined();
+    expect(theme.active.id).toBe(LIGHT);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(CACHE)!).themes).toHaveProperty('nord'));
   });
-
-  it('persists to localStorage', () => {
-    theme.setDarkName('dracula');
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(stored.darkName).toBe('dracula');
+  it('colours kept by another version are read again', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'nord' }));
+    localStorage.setItem(CACHE, JSON.stringify({ rev: 'old', themes: { nord: 'f'.repeat(168) } }));
+    const { theme, wait } = await start();
+    await wait;
+    expect(theme.active).toEqual(unpack('nord', by('nord').colors));
+    expect(JSON.parse(localStorage.getItem(CACHE)!).rev).toBe(REV);
   });
-});
-
-describe('ThemeStore.setLightName', () => {
-  it('accepts a valid light theme', () => {
-    theme.setMode('light');
-    theme.setLightName('catppuccin-latte');
-    expect(theme.settings.lightName).toBe('catppuccin-latte');
-    expect(theme.active.name).toBe('catppuccin-latte');
-  });
-
-  it('rejects a dark theme name silently', () => {
-    theme.setLightName('tokyo-night'); // dark theme
-    expect(theme.settings.lightName).toBe('tokyo-day');
-  });
-
-  it('rejects a non-existent theme name silently', () => {
-    theme.setLightName('does-not-exist');
-    expect(theme.settings.lightName).toBe('tokyo-day');
-  });
-
-  it('persists to localStorage', () => {
-    theme.setLightName('lgbt-light');
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(stored.lightName).toBe('lgbt-light');
+  it('without the catalogue the default is drawn, and the choice stays', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'nord' }));
+    vi.doMock('./themes/catalogue.ts', () => {
+      throw new Error('offline');
+    });
+    const { theme, wait } = await start();
+    await wait;
+    expect(theme.active.id).toBe(DARK);
+    expect(theme.missing('dark')).toBeNull(); // not known to be missing
+    expect(stored().darkName).toBe('nord');
+    expect(localStorage.getItem(CACHE)).toBeNull();
   });
 });
 
-describe('ThemeStore CSS application', () => {
-  it('writes color variables to the document root', () => {
-    theme.setMode('dark');
-    theme.setDarkName('dracula');
-    const root = document.documentElement;
-    expect(root.style.getPropertyValue('--color-primary')).toBe('#bd93f9');
-    expect(root.style.getPropertyValue('--color-background')).toBe('#282a36');
-  });
-
-  it('switches CSS variables when the dark theme changes', () => {
-    theme.setMode('dark');
-    theme.setDarkName('tokyo-night');
-    const before = document.documentElement.style.getPropertyValue('--color-background');
-    theme.setDarkName('dracula');
-    const after = document.documentElement.style.getPropertyValue('--color-background');
-    expect(after).not.toBe(before);
-  });
-});
-
-describe('what reaches the page', () => {
-  it('every colour of the chosen theme, success included, for all of them', () => {
-    const css = (k: string) => document.documentElement.style.getPropertyValue('--color-' + k);
-    for (const name of themeOrder) {
-      const t = themes[name]!;
-      theme.setMode(t.isDark ? 'dark' : 'light');
-      if (t.isDark) theme.setDarkName(name);
-      else theme.setLightName(name);
-      for (const [k, v] of Object.entries(t)) {
-        if (typeof v === 'string' && k !== 'name') expect(css(k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())), `${name} ${k}`).toBe(v);
-      }
+describe('ids', () => {
+  it('the 12 ids people already have keep working', async () => {
+    const old = ['tokyo-night', 'tokyo-day', 'catppuccin-mocha', 'catppuccin-latte', 'dracula', 'lgbt-dark', 'lgbt-light', 'trans-dark', 'trans-light', 'transfem', 'transmasc', 'obsidian'];
+    for (const id of old) {
+      const t = by(id);
+      localStorage.clear();
+      localStorage.setItem(KEY, JSON.stringify({ mode: t.dark ? 'dark' : 'light', [t.dark ? 'darkName' : 'lightName']: id }));
+      const { theme, wait } = await start();
+      await wait;
+      expect(theme.active.id).toBe(id);
+      expect(theme.missing(t.dark ? 'dark' : 'light')).toBeNull();
     }
+  });
+  it.each(['dark', 'light'] as const)('an unknown id draws the %s default, says so and stays stored', async (slot) => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: slot, [slot + 'Name']: 'serra' }));
+    for (let n = 0; n < 2; n++) {
+      const { theme, wait } = await start();
+      expect(wait instanceof Promise).toBe(n === 0); // the second start knows
+      await wait;
+      expect(theme.active.id).toBe(DEFAULT_PAIR[slot].id);
+      expect(theme.missing(slot)).toBe('serra');
+      expect(stored()[slot + 'Name']).toBe('serra');
+    }
+  });
+  it('a theme of the other appearance is used as named', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'light', lightName: 'nord' }));
+    const { theme, wait } = await start();
+    await wait;
+    expect(theme.active.id).toBe('nord');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+});
+
+describe('security: what is in the storage is not trusted', () => {
+  it('only colours reach a style', async () => {
+    const bad = ['url(https://x.example/a)', 'f'.repeat(167) + ';', 'f'.repeat(169), 'F'.repeat(168), '\n' + 'f'.repeat(168), 'f'.repeat(168) + '\n', 7, { length: 168 }];
+    for (const colors of bad) {
+      localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'nord' }));
+      localStorage.setItem(CACHE, JSON.stringify({ rev: REV, themes: { nord: colors } }));
+      const { theme, wait } = await start();
+      expect(wait).toBeInstanceOf(Promise);
+      await wait;
+      expect(theme.active.background).toBe(unpack('nord', by('nord').colors).background);
+      theme.choose('dark', { id: 'x', colors: colors as string });
+      expect(theme.settings.darkName).toBe('nord');
+    }
+  });
+  it('ids that are names of the language, and broken storage, are a missing theme or nothing', async () => {
+    for (const id of ['__proto__', 'constructor', 'toString']) {
+      localStorage.setItem(KEY, `{"mode":"dark","darkName":"${id}"}`);
+      const { theme, wait } = await start();
+      await wait;
+      expect(theme.active.id).toBe(DARK);
+      expect(theme.missing('dark')).toBe(id);
+    }
+    for (const raw of ['{', '3', 'null', '[]', '{"mode":1,"darkName":{},"lightName":""}']) {
+      localStorage.setItem(KEY, raw);
+      localStorage.setItem(CACHE, raw);
+      const { theme, wait } = await start();
+      expect(wait).toBeUndefined();
+      expect(theme.settings).toEqual({ mode: 'auto', darkName: DARK, lightName: LIGHT });
+    }
+  });
+});
+
+describe('what reaches the page, for every theme', () => {
+  it('its slots, and tones and their inks that can be read', async () => {
+    const { theme } = await start();
+    for (const b of BUILTINS) {
+      const slot = b.dark ? 'dark' : 'light';
+      theme.setMode(slot);
+      theme.choose(slot, b);
+      const t = theme.active;
+      for (const k of ['background', 'overlay-bg', 'selected-bg', 'text', 'text-dim', 'muted', 'border', 'separator']) expect(css('--color-' + k), `${b.id} ${k}`).toBe(t[k.replace(/-./g, (m) => m[1].toUpperCase()) as 'muted']);
+      expect(t.isDark, b.id).toBe(b.dark);
+      expect(css('color-scheme')).toBe(slot);
+      for (const s of ['primary', 'secondary', 'accent', 'success', 'warning', 'error', 'info']) for (const on of [t.background, t.overlayBg]) expect(contrast(css('--color-' + s), on), `${b.id} ${s}`).toBeGreaterThanOrEqual(4.5);
+      for (const s of ['primary', 'secondary', 'accent', 'success', 'warning', 'danger', 'info']) {
+        const fill = css(`--tone-${s}-strong`);
+        expect(contrast(css(`--tone-${s}-strong-ink`), fill), `${b.id} on ${s}-strong`).toBeGreaterThanOrEqual(4.5);
+        for (const on of [t.background, t.overlayBg, t.selectedBg]) expect(contrast(css(`--tone-${s}-strong-icon`), on), `${b.id} ${s}-strong as an icon`).toBeGreaterThanOrEqual(3);
+      }
+      expect(contrast(css('--ink-4'), t.background), `${b.id} ink-4`).toBeGreaterThanOrEqual(2.2);
+    }
+  });
+});
+
+describe('before the first paint (public/theme-start.js)', () => {
+  const run = async () => {
+    const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as { readFileSync(p: string, enc: string): string };
+    const proc = (globalThis as unknown as { process: { cwd(): string } }).process;
+    document.documentElement.removeAttribute('style');
+    new Function('matchMedia', fs.readFileSync(`${proc.cwd()}/public/theme-start.js`, 'utf8'))(() => ({ matches: false }));
+    return css('--color-background');
+  };
+  it('paints the page of the theme in use, and only a colour', async () => {
+    expect(await run()).toBe('#' + DEFAULT_PAIR.light.colors.slice(0, 6));
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'dracula' }));
+    expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6)); // not kept yet
+    await (await start()).wait;
+    expect(await run()).toBe('#' + by('dracula').colors.slice(0, 6));
+    localStorage.setItem(CACHE, JSON.stringify({ rev: REV, themes: { dracula: 'url(x)' } }));
+    expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6));
+    localStorage.setItem(KEY, '{');
+    expect(await run()).toBe('#' + DEFAULT_PAIR.light.colors.slice(0, 6));
   });
 });

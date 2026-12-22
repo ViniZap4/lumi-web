@@ -1,8 +1,12 @@
+<script module lang="ts">
+  // main.ts starts it before the mount.
+  export { theme } from './lib/theme.svelte.ts';
+</script>
+
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { auth } from './lib/auth.svelte.ts';
   import { books } from './lib/books.svelte.ts';
-  import { theme } from './lib/theme.svelte.ts';
   import { uiState } from './lib/uistate.svelte.ts';
   import { boot } from './lib/session.ts';
 
@@ -93,7 +97,6 @@
 
   let offAmbient: (() => void) | null = null;
   onMount(async () => {
-    theme.init();
     offAmbient = installAmbient();
     // Launch rule (SPEC-PARTE2 §2.1): Início unless the setting says
     // "Última nota aberta" or the URL is a deep link (it wins either way).
@@ -126,7 +129,6 @@
 
   onDestroy(() => {
     offAmbient?.();
-    theme.destroy();
     window.removeEventListener('hashchange', followDeepLink);
   });
 

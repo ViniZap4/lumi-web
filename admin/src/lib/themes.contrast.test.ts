@@ -18,7 +18,7 @@ const worst = (fg: string, bgs: readonly string[]) => Math.min(...bgs.map((b) =>
 describe('theme contrast (AA)', () => {
 	it('covers the whole list', () => {
 		expect(Object.keys(THEME_CSS)).toEqual(THEME_LIST.map((t) => t.id));
-		expect(THEME_LIST.length).toBeGreaterThanOrEqual(12);
+		expect(THEME_LIST.length).toBe(73);
 	});
 	it.each(Object.entries(THEME_CSS))('%s', (_, css) => {
 		const c = colorsOf(css);
@@ -54,8 +54,8 @@ describe('the theme on the page', () => {
 });
 
 // The admin image builds with only admin/ as its context: there is nothing to compare with.
-describe.skipIf(!existsSync(new URL('../../../src/lib/themes.ts', import.meta.url)))('shared with the web app', () => {
-	it.each(['gen-themes.mjs', 'sync-shared.mjs'])('%s was run after the last change', (script) => {
-		expect(() => execFileSync(process.execPath, [fileURLToPath(new URL(`../../scripts/${script}`, import.meta.url)), '--check'], { stdio: 'pipe' })).not.toThrow();
-	});
-});
+const has = (path: string) => existsSync(new URL(path, import.meta.url));
+const current = (script: string) =>
+	expect(() => execFileSync(process.execPath, [fileURLToPath(new URL(`../../scripts/${script}`, import.meta.url)), '--check'], { stdio: 'pipe' })).not.toThrow();
+it.skipIf(!has('../../../../spec/themes/catalog.json'))('gen-themes.mjs was run after the last change of the shared catalogue', () => current('gen-themes.mjs'));
+it.skipIf(!has('../../../src/styles/tokens.css'))('sync-shared.mjs was run after the last change in the web app', () => current('sync-shared.mjs'));

@@ -4,9 +4,13 @@
 // is drawn on, and the palette stays rich (headings are not just the
 // body colour).
 import { describe, it, expect } from 'vitest';
-import { themes, themeOrder } from './themes.ts';
+import { unpack } from './themes.ts';
+import { BUILTINS } from './themes/catalogue.ts';
 import { proseVars, proseSurfaces, contrast, ensureContrast, mix, tagHue, TAG_HUES, themeGreen, calloutColours, uiInkVars } from './prose-palette.ts';
 import { renderMarkdown } from './markdown.ts';
+
+const themes = Object.fromEntries(BUILTINS.map((t) => [t.id, unpack(t.id, t.colors)]));
+const themeOrder = BUILTINS.map((t) => t.id);
 
 describe('prose palette contrast (all themes)', () => {
   for (const name of themeOrder) {
@@ -61,9 +65,8 @@ describe('prose palette helpers', () => {
   it('mix matches color-mix(in srgb)', () => {
     expect(mix('#ff0000', '#0000ff', 0.5)).toBe('#800080');
   });
-  it('themeGreen finds the theme green, else a default', () => {
-    expect(themeGreen(themes['lgbt-dark'])).toBe('#6bcb77');
-    expect(themeGreen(themes['tokyo-night'])).toBe('#9ece6a');
+  it('themeGreen is the success slot in every theme', () => {
+    for (const t of Object.values(themes)) expect(themeGreen(t)).toBe(t.success);
   });
   it('tagHue is stable and in range', () => {
     expect(tagHue('research')).toBe(tagHue('research'));

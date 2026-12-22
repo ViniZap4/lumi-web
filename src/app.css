@@ -1,6 +1,7 @@
 /* Global styles. Every token lives in styles/tokens.css (one source);
    this file holds the base, the `ui-` primitives, the motion language's
    shared keyframes, the prose system and the editor's live preview. */
+@import './styles/theme-defaults.gen.css';
 @import './styles/tokens.css';
 
 :root {

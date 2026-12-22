@@ -383,6 +383,6 @@ export class ApiError extends Error {
 // fragments slice 4.x may eventually use.
 export type RouteKind = 'login' | 'vaults' | 'vault';
 
-// Kept for compatibility with lib/themes.ts which is shared with TUI
-// and site.
+// The mode setting of lib/themes.ts, the same values as the TUI
+// and Apple.
 export type ThemeMode = 'dark' | 'light' | 'auto';

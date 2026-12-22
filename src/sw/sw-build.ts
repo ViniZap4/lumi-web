@@ -10,7 +10,7 @@
 const SKIP = [/\.map$/, /^sw\.js$/];
 
 /** Public-dir files that belong to the shell. */
-const PUBLIC_SHELL = ['/vite.svg'];
+const PUBLIC_SHELL = ['/theme-start.js', '/vite.svg'];
 
 export function precacheList(fileNames: string[], exclude: ReadonlySet<string> = new Set()): string[] {
   const out = new Set<string>(['/index.html']);

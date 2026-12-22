@@ -7,7 +7,7 @@
   // Toned by kind (SPEC-CORES-TIPOS §6): only the icon takes the tone;
   // `appearance.kind-tones` off draws it in the row's colour.
   import { coreIcon, legacyIconId, loadMoreIcons, type IconDef } from '../lib/icons.ts';
-  import { isStrongTone, toneVar } from '../lib/tones.ts';
+  import { isStrongTone, toneIcon } from '../lib/tones.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
 
   interface Props {
@@ -19,7 +19,7 @@
     dash?: boolean;
   }
   const { kind, size = 14, tone = null, dash = false }: Props = $props();
-  const color = $derived(tone && tone !== 'ink' && editorSettings.value.kindTones ? toneVar(tone) : null);
+  const color = $derived(tone && tone !== 'ink' && editorSettings.value.kindTones ? toneIcon(tone) : null);
   const strong = $derived(!!color && isStrongTone(tone));
   const id = $derived(legacyIconId(kind));
   let more = $state.raw<Partial<Record<string, IconDef>> | null>(null);

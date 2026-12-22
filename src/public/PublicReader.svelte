@@ -1,3 +1,8 @@
+<script module lang="ts">
+  // main.ts starts it before the mount.
+  export { theme } from '../lib/theme.svelte.ts';
+</script>
+
 <script lang="ts">
   // Public reader for a published book (/p/:slug, M3). Anonymous: every
   // request goes through public-api.ts (no token, no cookies, no
@@ -7,7 +12,6 @@
   import { renderBlocks } from '../lib/markdown.ts';
   import MarkdownView from '../components/MarkdownView.svelte';
   import { memoryLiveText } from '../lib/live-text.ts';
-  import { theme } from '../lib/theme.svelte.ts';
   import { getPublicBook, getPublicNote, publicNotePath, PublicError, type PublicBook, type PublicNote } from './public-api.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import type { TranscludeHost, TNote } from '../lib/transclusion/transclude.ts';
@@ -101,7 +105,6 @@
   }
 
   onMount(() => {
-    theme.init();
     const onPop = (e: PopStateEvent) => {
       const id = (e.state as { id?: string } | null)?.id;
       if (id) void open(id, false);
@@ -124,7 +127,6 @@
     })();
     return () => {
       window.removeEventListener('popstate', onPop);
-      theme.destroy();
     };
   });
 

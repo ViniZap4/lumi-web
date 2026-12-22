@@ -5,12 +5,14 @@
   import { tick } from 'svelte';
   import { books } from '../lib/books.svelte.ts';
   import { sync } from '../lib/sync.svelte.ts';
-  import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
   import t from '../lib/i18n/catalog/sync.ts';
   import SyncDot from './SyncDot.svelte';
   import { lazyComponent } from '../views/vault/lazy.svelte.ts';
 
   const Panel = lazyComponent(() => import('./SyncStatusPanel.svelte'));
+
+  /** Who may manage the book (the panel imports it, so it comes with it). */
+  const loadMembers = () => import('../lib/vaultmembers.svelte.ts');
 
   let open = $state(false);
   let rootEl = $state<HTMLElement | null>(null);
@@ -33,7 +35,8 @@
     } catch {
       return;
     }
-    if (book) void vaultMembers.openVault(book.vault_id);
+    const id = book?.vault_id;
+    if (id) void loadMembers().then((m) => m.vaultMembers.openVault(id), () => {});
     open = true;
   }
 

@@ -28,7 +28,7 @@
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
   import { adoptHost } from '../lib/projects2/adopt-host.svelte.ts';
-  import { loadHoverCard, preloadBookChunks } from './vault/chunks.ts';
+  import { loadHoverCard, preloadBookChunks, ShellMenu, ShellPalette } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
   import BookBanners from './vault/BookBanners.svelte';
   import BookHome from './vault/BookHome.svelte';
@@ -36,8 +36,6 @@
   import StatusBar from './vault/StatusBar.svelte';
   import ToastStack from '../components/ToastStack.svelte';
   import ZenCorner from '../components/ZenCorner.svelte';
-  const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
-  import ContextMenu from '../components/ContextMenu.svelte';
   import { lazyComponent as lazyHints } from './vault/lazy.svelte.ts';
   const HintOverlay = lazyHints(() => import('../components/HintOverlay.svelte'));
   const FloatingExplorer = lazyComponent(() => import('../components/FloatingExplorer.svelte'));
@@ -142,7 +140,7 @@
     } catch {
       /* jsdom */
     }
-    const cancelPreload = whenIdle(() => { preloadBookChunks(); void CommandPalette.preload(); void FloatingExplorer.preload(); });
+    const cancelPreload = whenIdle(() => { preloadBookChunks(); FloatingExplorer.preload().catch(() => {}); });
     return () => {
       cancelPreload();
       offClick();
@@ -189,23 +187,12 @@
   <ToastStack />
   <ZenCorner />
 
-  {#if cmd.paletteMode && CommandPalette.current}
-    <CommandPalette.current
-      commands={cmd.paletteCommands}
-      notes={notes.list}
-      commandMode={cmd.paletteMode === 'command'}
-      onex={cmd.runExLine}
-      initialQuery={cmd.paletteQuery}
-      fromLeader={cmd.paletteLeader}
-      oncommandmode={() => (cmd.paletteMode = 'command')}
-      onnote={(id) => ws.openNote(id)}
-      onfolder={(dir) => ws.explorer.open({ dir })}
-      onclose={() => { cmd.paletteMode = null; cmd.paletteQuery = ''; cmd.paletteLeader = false; }}
-    />
+  {#if cmd.paletteMode && ShellPalette.current}
+    <ShellPalette.current />
   {/if}
 
-  {#if cmd.menu}
-    <ContextMenu x={cmd.menu.x} y={cmd.menu.y} items={cmd.menu.items} title={cmd.menu.title} onrun={cmd.runMenu} onclose={() => (cmd.menu = null)} />
+  {#if cmd.menu && ShellMenu.current}
+    <ShellMenu.current menu={cmd.menu} />
   {/if}
 
   {#if ex.fx && vaults.selectedID && FloatingExplorer.current}

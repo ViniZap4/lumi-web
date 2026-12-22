@@ -3,16 +3,16 @@
   "gzipLevel": 9,
   "metrics": {
     "shell.js": {
-      "raw": 528836,
-      "gz": 183046
+      "raw": 492186,
+      "gz": 170854
     },
     "entry.css": {
       "raw": 67015,
       "gz": 13882
     },
     "shell.css": {
-      "raw": 102440,
-      "gz": 20996
+      "raw": 100560,
+      "gz": 20712
     },
     "editor.js": {
       "raw": 900061,
@@ -25,13 +25,13 @@
   },
   "shellFiles": [
     "assets/App.js",
-    "assets/DateIcon.js",
     "assets/api.js",
     "assets/fragment.js",
     "assets/index.js",
     "assets/link-resolve.js",
     "assets/reltime.js",
     "assets/reveal.js",
+    "assets/structured-mode.svelte.js",
     "assets/table-commands.js",
     "assets/theme.svelte.js",
     "assets/tones.js"
@@ -53,8 +53,8 @@
       "files": 3
     },
     "App": {
-      "raw": 365632,
-      "gz": 119818,
+      "raw": 331115,
+      "gz": 107970,
       "files": 1
     },
     "auth-second": {

@@ -1324,7 +1324,7 @@
     @media (prefers-reduced-motion: reduce) {
       .srow.flash { animation: none; }
     }
-    .badge.src { color: var(--color-text-dim); background: var(--tint-hover); text-transform: lowercase; }
+    .badge.src { color: var(--ink-3, var(--color-text-dim)); background: var(--tint-hover); text-transform: lowercase; }
     .row-title mark { background: color-mix(in srgb, var(--color-primary) 28%, transparent); color: inherit; border-radius: 2px; }
     .sec-count { font-family: var(--font-mono); font-size: var(--text-2xs); padding: 0 5px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
     .sec.focus { outline: 1px solid var(--color-primary); outline-offset: -1px; }

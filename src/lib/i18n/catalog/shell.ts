@@ -58,6 +58,7 @@ export const messages = {
     copiedSelection: "seleção copiada",
     copiedNoteText: "texto da nota copiado",
     clipboardUnavailable: "área de transferência indisponível",
+    loadFailed: "não foi possível abrir agora; tente de novo",
     copied: "copiado: {text}",
     copiedLink: "link copiado",
     noEarlierNote: "nenhuma nota anterior",

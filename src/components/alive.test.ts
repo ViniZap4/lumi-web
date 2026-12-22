@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Alive-motion components: SyncDot pulse, ToastStack, ModePill.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import SyncDot from './SyncDot.svelte';
 import ToastStack from './ToastStack.svelte';
@@ -58,14 +58,15 @@ describe('SyncDot', () => {
 });
 
 describe('ToastStack', () => {
-  it('renders the stack in a polite live region; click dismisses', () => {
+  it('renders the stack in a polite live region; click dismisses', async () => {
     setReduceMotion(true); // instant transitions in jsdom
     render(ToastStack, {});
-    toasts.push('one');
-    toasts.push('two', 'warn');
-    flushSync();
+    // The region is there before the first toast and before its lazy half.
     const region = target.querySelector('[data-testid="toast-stack"]')!;
     expect(region.getAttribute('aria-live')).toBe('polite');
+    toasts.push('one');
+    toasts.push('two', 'warn');
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="toast"]')).toHaveLength(2));
     const items = Array.from(target.querySelectorAll<HTMLElement>('[data-testid="toast"]'));
     expect(items.map((x) => x.textContent)).toEqual(['one', 'two']);
     expect(items[1].classList.contains('warn')).toBe(true);
@@ -82,5 +83,6 @@ describe('ModePill', () => {
     const pill = target.querySelector<HTMLElement>('[data-testid="vim-mode"]')!;
     expect(pill.dataset.mode).toBe('normal');
     expect(pill.textContent?.trim()).toBe('Normal');
+    expect(pill.querySelector('.old')).toBeNull();
   });
 });

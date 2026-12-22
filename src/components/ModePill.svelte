@@ -4,8 +4,7 @@
   // from NORMAL to INSERT to VISUAL…, with the label cross-fading. The
   // width comes from a hidden measurer, so the morph never waits on the
   // keystroke that changed the mode. Reduced motion: instant.
-  import { fade } from 'svelte/transition';
-  import { motionAllowed, springIn } from '../lib/motion.ts';
+  import { springIn } from '../lib/motion.ts';
   import t from '../lib/i18n/catalog/shell.ts';
 
   interface Props {
@@ -22,7 +21,14 @@
     const w = measureEl?.offsetWidth ?? 0;
     width = w > 0 ? w : null;
   });
-  const dur = () => (motionAllowed() ? 140 : 0);
+  // The label it replaces, fading out behind the new one (CSS animations,
+  // so Reduce Motion's global switch covers them).
+  let last = '';
+  const swap = $derived.by(() => {
+    const from = last === label ? '' : last;
+    last = label;
+    return { label, from };
+  });
   // Motion v2: each mode change gives the pill a small bouncy kick.
   let pillEl = $state<HTMLElement | null>(null);
   let lastMode = '';
@@ -35,8 +41,9 @@
 
 <span class="mode-pill" data-mode={mode} data-testid="vim-mode" style={width != null ? `--w: ${width}px` : undefined} title={t.modePill.title} bind:this={pillEl}>
   <span class="measure" bind:this={measureEl} data-label={label} aria-hidden="true"></span>
-  {#key label}
-    <span class="txt" in:fade={{ duration: dur() }} out:fade={{ duration: dur() * 0.6 }}>{label}</span>
+  {#key swap}
+    {#if swap.from}<span class="txt old" data-label={swap.from} aria-hidden="true"></span>{/if}
+    <span class="txt" class:new={swap.from}>{label}</span>
   {/key}
 </span>
 
@@ -68,6 +75,11 @@
   .mode-pill[data-mode='replace'] { --m: var(--mode-replace); --mi: var(--mode-replace-ink); }
   .mode-pill[data-mode='plain'] { display: none; }
   .txt { grid-area: 1 / 1; white-space: nowrap; }
+  .old { opacity: 0; animation: pill-out 84ms linear; }
+  .old::after { content: attr(data-label); }
+  .new { animation: pill-in 140ms linear; }
+  @keyframes pill-in { from { opacity: 0; } }
+  @keyframes pill-out { from { opacity: 1; } }
   .measure { position: absolute; visibility: hidden; white-space: nowrap; pointer-events: none; }
   .measure::after { content: attr(data-label); }
 </style>

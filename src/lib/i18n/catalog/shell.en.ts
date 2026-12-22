@@ -57,6 +57,7 @@ export default {
     copiedSelection: "copied selection",
     copiedNoteText: "copied note text",
     clipboardUnavailable: "clipboard unavailable",
+    loadFailed: "could not open it now; try again",
     copied: "copied {text}",
     copiedLink: "copied link",
     noEarlierNote: "no earlier note",

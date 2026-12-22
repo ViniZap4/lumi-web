@@ -5,6 +5,8 @@
 
 export interface LazyComponent<T> {
   readonly current: T | null;
+  /** The chunk is in (reactive). Reading it never starts the import. */
+  readonly ready: boolean;
   preload(): Promise<T>;
 }
 
@@ -24,6 +26,9 @@ export function lazyComponent<T>(load: () => Promise<{ default: T }>): LazyCompo
     get current() {
       if (!comp) void start().catch(() => {});
       return comp;
+    },
+    get ready() {
+      return comp != null;
     },
     preload: start,
   };

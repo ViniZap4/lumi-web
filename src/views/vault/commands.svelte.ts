@@ -18,20 +18,20 @@ import { PaneKeys, fallsThroughWithoutTarget, PANE_CHORD_MS } from '../../lib/pa
 import { PreviewKeymap, type PreviewAction } from '../../lib/preview-keys.ts';
 import { legendFor, contextForVimMode, type LegendContext, type LegendItem } from '../../lib/legend.ts';
 import { effectiveSettings, appliedMappings, LEADER_TOKEN } from '../../lib/vim-config.ts';
-import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
+import type { MenuContext, MenuItem } from '../../lib/context-actions.ts';
 import { normalizePath, type Entry, type NoteEntry } from '../../lib/notetree.ts';
 import type { NoteSummary } from '../../lib/types.ts';
-import type { PaletteCommand } from '../../lib/palette.ts';
 import { panel } from '../../lib/panel.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svelte.ts';
-import { paletteCommands } from './palette-commands.ts';
+import { ShellMenu, ShellPalette, loadPaletteCommands } from './chunks.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
 import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
-export type MenuState = { x: number; y: number; items: MenuItem[]; entry: Entry | null; title: string; link?: { raw: string; fromPath: string } };
+/** What the menu is for; ShellMenu makes its items. `link`: a wikilink ("Converter em link markdown"). */
+export type MenuState = { x: number; y: number; entry: Entry | null; title: string; ctx?: MenuContext; link?: { raw: string; fromPath: string } };
 
 const PREVIEW_ALIASES: Record<string, PreviewAction> = {
   down: { kind: 'scroll', unit: 'line', n: 1 },
@@ -76,6 +76,8 @@ export class CommandController {
   /** Hint mode scope (the split preview's `f` labels only its links). */
   hintRoot = $state<(() => HTMLElement | null) | null>(null);
   menu = $state<MenuState | null>(null);
+  /** Keys pressed while the palette or the menu still loads: theirs. */
+  early: string[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly eff = $derived(effectiveSettings(editorSettings.value));
@@ -137,7 +139,8 @@ export class CommandController {
     return ctx;
   });
 
-  readonly paletteCommands: PaletteCommand[] = $derived.by(() => paletteCommands(this.ws));
+  /** Loaded with the palette; the leader maps use it alone. */
+  private commandsMod: typeof import('./palette-commands.ts') | null = null;
 
   constructor(private readonly ws: Workspace) {}
 
@@ -152,12 +155,54 @@ export class CommandController {
     // `:lumirun <id>` (the vim leader maps `<leader>nt|it|tn`).
     $effect(() =>
       setCommandRunner((id) => {
-        const c = this.paletteCommands.find((x) => x.id === id);
-        if (!c) return false;
-        c.run();
+        const run = (m: typeof import('./palette-commands.ts')): boolean => {
+          const c = m.paletteCommands(this.ws).find((x) => x.id === id);
+          c?.run();
+          return !!c;
+        };
+        if (this.commandsMod) return untrack(() => run(this.commandsMod!));
+        void loadPaletteCommands().then(
+          (m) => {
+            this.commandsMod = m;
+            if (!untrack(() => run(m))) this.ws.flash(tS.ex.unavailable, 'warn');
+          },
+          () => this.ws.flash(tS.toast.loadFailed, 'warn'),
+        );
         return true;
       }),
     );
+    // A layer whose chunk is still on its way owns the keyboard already:
+    // what is typed meanwhile is kept for it (never the note's or vim's),
+    // Esc gives up, and a failed load gives the keyboard back.
+    $effect(() => {
+      const layer = this.paletteMode ? ShellPalette : this.menu ? ShellMenu : null;
+      if (!layer || layer.ready) return;
+      this.early = [];
+      const giveUp = (): void => {
+        this.closePalette();
+        this.menu = null;
+      };
+      const onkey = (e: KeyboardEvent): void => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (e.key === 'Escape') giveUp();
+        else if (e.key === 'Backspace') this.early.pop();
+        else if (e.key.length === 1 || /^(Arrow(Up|Down)|Enter)$/.test(e.key)) this.early.push(e.key);
+        else return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      window.addEventListener('keydown', onkey, true);
+      let on = true;
+      layer.preload().catch(() => {
+        if (!on) return;
+        giveUp();
+        this.ws.flash(tS.toast.loadFailed, 'warn');
+      });
+      return () => {
+        on = false;
+        window.removeEventListener('keydown', onkey, true);
+      };
+    });
     // The shell arms the configured vim leader (`<leader>z` = Modo zen).
     $effect(() => {
       this.keymap.leader = this.eff.leader;
@@ -183,6 +228,12 @@ export class CommandController {
   destroy(): void {
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
   }
+
+  closePalette = (): void => {
+    this.paletteMode = null;
+    this.paletteQuery = '';
+    this.paletteLeader = false;
+  };
 
   resetPreviewKeys(): void {
     this.previewKeys.reset();
@@ -685,9 +736,9 @@ export class CommandController {
   // ---- context menu (the open note) -----------------------------------------
 
   private openMenu(x: number, y: number, entry: Entry | null): void {
-    const items = menuFor(entry, { offline: this.ws.structuralOffline, canPaste: !!this.ws.explorer.yanked, reader: true });
+    const ctx: MenuContext = { offline: this.ws.structuralOffline, canPaste: !!this.ws.explorer.yanked, reader: true };
     const title = entry ? (entry.kind === 'note' ? (entry.note.title ?? entry.name) : entry.name + '/') : (vaults.selected?.name ?? tS.menu.book);
-    this.menu = { x, y, items, entry, title };
+    this.menu = { x, y, ctx, entry, title };
   }
 
   onReaderContext = (ev: MouseEvent): void => {
@@ -705,7 +756,6 @@ export class CommandController {
           title: `[[${raw}]]`,
           entry: null,
           link: { raw, fromPath },
-          items: [{ id: 'convertLink', label: tS.menu.convertLink, keys: '', action: 'convertLink' }],
         };
         return;
       }

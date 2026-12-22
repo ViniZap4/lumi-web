@@ -81,9 +81,11 @@
     });
   });
   let sheet = $state<{ compose: boolean } | null>(null);
+  let closing = $state(false);
   $effect(() => {
     const v = vaultID;
-    if (sheet) return untrack(() => sheetOpened(v));
+    // In a thread or the raw text it does not list what waits.
+    if (sheet && !closing) return untrack(() => sheetOpened(v, () => !wrap?.querySelector('[data-testid="conv-back"], .cs-raw')));
   });
   let Sheet = $state<Component<any> | null>(null);
   let sheetRef = $state<any>(null); // { startComposer(): void } (a lazy component)
@@ -108,12 +110,14 @@
   }
   /** Content height, at least 3 rows, at most min(60 %, column − 160 px);
    *  a narrow column (< 360 px wide or < 480 px tall) gets all of it below
-   *  its header. */
+   *  its header and properties. */
   function measure(): void {
     const col = (sticky ? scrollParent(root!) : (root?.closest<HTMLElement>('[data-conv-host]') ?? root?.parentElement)) ?? null;
     if (!col) return;
     const h = col.clientHeight;
-    const head = sticky ? 0 : (col.querySelector<HTMLElement>(':scope > header')?.offsetHeight ?? 0);
+    const tall = (q: string) => [...col.querySelectorAll<HTMLElement>(q)].reduce((n, e) => n + e.offsetHeight, 0);
+    // The reader's header sits in its scroller's top padding.
+    const head = sticky ? Math.max(tall('.reading-head'), parseFloat(getComputedStyle(col).paddingTop) || 0) : tall(':scope > header, :scope > .ef-props');
     const full = col.clientWidth < 360 || h < 480;
     size = { full, max: Math.round(full ? h - head : Math.max(120, Math.min(0.6 * h, h - 160))) };
   }
@@ -141,8 +145,10 @@
   }
   export function close(): void {
     if (!sheet) return;
+    closing = true;
     const done = () => {
       sheet = null;
+      closing = false;
       composing = false;
       rev++;
       if (back?.isConnected) back.focus({ preventScroll: true });

@@ -134,19 +134,27 @@ export async function flushAccountComments(scope: string): Promise<void> {
   await Promise.all([...vaults].filter((v) => scopeOf(v) === scope).map(flushPendingComments));
 }
 
+/** Tried again by hand: `retryPendingComment` gives the answer. */
+const byHand = new Set<string>();
+
 async function sendAll(scope: string, vault: string): Promise<number> {
+  const told = { refused: 0, asked: 0 };
   const n = await sendEach({
     list: () => pendingIn(scope, vault),
     here: () => scopeOf(vault) === scope,
     send: (p) => post(scope, vault, p.note, p),
     drop: (p) => dropPending(scope, vault, p.note, p.key),
-    mark: (p, m) => markPending(scope, vault, p.note, p.key, m),
+    mark: (p, m) => {
+      if (m.error && byHand.has(p.key)) told[m.maybe ? 'asked' : 'refused']++;
+      markPending(scope, vault, p.note, p.key, m);
+    },
     lost: (p) => lost(scope, vault, p),
     used: tq.comments.gone,
     why,
   });
-  if (n.refused) sayWaiting(vault, plural(tq.comments.refused, n.refused));
-  if (n.asked) sayWaiting(vault, plural(tq.comments.asked, n.asked));
+  const [no, maybe] = [n.refused - told.refused, n.asked - told.asked];
+  if (no) sayWaiting(vault, plural(tq.comments.refused, no));
+  if (maybe) sayWaiting(vault, plural(tq.comments.asked, maybe));
   if (n.stuck) toasts.push(tq.comments.stuck, 'warn');
   // An open conversation line reads the note again.
   if (n.sent) window.dispatchEvent(new CustomEvent('lumi:comments', { detail: { vault, sent: n.sent } }));
@@ -160,7 +168,8 @@ export async function retryPendingComment(vault: string, note: string, key: stri
   const p = pendingOf(scope, vault, note).find((x) => x.key === key);
   if (p) markPending(scope, vault, note, key, again(p));
   await flushing.get(`${scope}|${vault}`);
-  const sent = await flushPendingComments(vault);
+  byHand.add(key);
+  const sent = await flushPendingComments(vault).finally(() => byHand.delete(key));
   // Turned away again: its row looks the same, so this is the answer.
   const still = pendingOf(scope, vault, note).find((x) => x.key === key)?.error;
   if (still) toasts.push(still, 'warn');

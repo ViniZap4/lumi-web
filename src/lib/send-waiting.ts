@@ -153,21 +153,24 @@ export async function sendEach<T extends Waiting>(o: Sending<T>): Promise<{ sent
 }
 
 // Notices about comments that wait for their author. The conversation sheet
-// says it itself, next to what can be done: while it is open for a book its
-// notices are not needed, and one still up when it opens goes away.
+// says it itself, next to what can be done: while one shows the list of a
+// book, that book's notices are not needed, and one still up when it opens
+// goes away.
 
-/** Books with an open sheet, and the notices up for each. */
-const open = new Map<string, number>();
+/** The open sheets, each with whether it shows its list now, and the
+ *  notices up for each book. */
+const open = new Set<{ vault: string; lists: () => boolean }>();
 const up = new Map<string, number[]>();
 
 export function sayWaiting(vault: string, text: string): void {
-  if (!open.get(vault)) up.set(vault, [...(up.get(vault) ?? []).slice(-2), toasts.push(text, 'warn')]);
+  if (![...open].some((s) => s.vault === vault && s.lists())) up.set(vault, [...(up.get(vault) ?? []).slice(-2), toasts.push(text, 'warn')]);
 }
 
-/** A sheet of this book opened; call the answer when it closes. */
-export function sheetOpened(vault: string): () => void {
-  open.set(vault, (open.get(vault) ?? 0) + 1);
+/** A sheet of this book opened; call the answer when it starts to close. */
+export function sheetOpened(vault: string, lists: () => boolean): () => void {
+  const s = { vault, lists };
+  open.add(s);
   up.get(vault)?.forEach((id) => toasts.dismiss(id));
   up.delete(vault);
-  return () => void open.set(vault, open.get(vault)! - 1);
+  return () => void open.delete(s);
 }

@@ -18,6 +18,7 @@ import { accounts } from '../../lib/accounts.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import { addPending, draftOf, pendingOf, saveDraft } from '../../lib/conv-local.ts';
 import '../../lib/editor-boot.ts';
+import { sayWaiting } from '../../lib/send-waiting.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import { offline } from '../../lib/offline.svelte.ts';
 import { scopeKey } from '../../lib/offline-store.ts';
@@ -47,9 +48,9 @@ const THREAD = '# Nota\n\n## Comentários\n\n> [!comment] @bia · 2026-12-01 10:
 let cmp: Record<string, any> | null = null;
 let root: HTMLElement;
 const q = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-async function open(noteID = 'n1'): Promise<void> {
+async function open(noteID = 'n1', body = '# Nota'): Promise<void> {
   root = document.body.appendChild(document.createElement('div'));
-  cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID, body: '# Nota', me: 'ana', readOnly: false } });
+  cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID, body, me: 'ana', readOnly: false } });
   await settle();
 }
 
@@ -447,6 +448,105 @@ describe('comments written offline', () => {
     addPending(SA, 'v1', 'n1', { key: 'k3', op: 'comment.add', args: { body: 'e este' }, at: Date.now() });
     await flushPendingComments('v1');
     expect(toasts.list.map((x) => x.text).join()).toContain('não foi aceito');
+  });
+
+  it('N1: inside a thread or the raw text the list does not say it: the notice does; "tentar de novo" there says it once', async () => {
+    localStorage.clear();
+    toasts.list = [];
+    net.ops.mockImplementation(async (_v: string, [o]: { op: string }[]) => {
+      if (o.op === 'comment.list') return { results: [{ ok: true, result: { threads: [] } }] };
+      throw new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' });
+    });
+    const texts = () => toasts.list.map((x) => x.text);
+    const refuse = async (key: string, re?: string) => {
+      toasts.list = [];
+      addPending(SA, 'v1', 'n1', { key, op: 'comment.add', args: { body: key, ...(re && { re }) }, at: Date.now() });
+      await flushPendingComments('v1');
+      await settle();
+    };
+    await open('n1', THREAD);
+    await open2();
+    await refuse('na lista');
+    expect(texts()).toEqual([]);
+    sayWaiting('v2', 'de outro livro');
+    expect(texts()).toEqual(['de outro livro']);
+    const raw = () => [...root.querySelectorAll<HTMLElement>('.cs-h .lk')].find((b) => !b.dataset.testid)!.click();
+    raw();
+    await settle();
+    await refuse('no texto cru');
+    expect(texts().join()).toContain('não foi aceito');
+    raw();
+    await settle();
+    q('conv-thread')!.click();
+    await settle();
+    expect(q('conv-back')).not.toBeNull();
+    await refuse('na conversa', 'c1');
+    expect(texts()).toHaveLength(1);
+    expect(texts()[0]).toContain('não foi aceito');
+    toasts.list = [];
+    q('conv-retry')!.click();
+    await settle();
+    expect(texts()).toEqual(['Sem permissão.']);
+    // Another one refused in the same run is still told.
+    toasts.list = [];
+    addPending(SA, 'v1', 'n1', { key: 'outro', op: 'comment.add', args: { body: 'outro' }, at: Date.now() });
+    q('conv-retry')!.click();
+    await settle();
+    expect(texts()).toHaveLength(2);
+    expect(texts().join()).toMatch(/Um comentário.*não foi aceito.*Sem permissão/);
+  });
+
+  it('N2: a sheet on its way out says nothing any more: the notice comes', async () => {
+    localStorage.clear();
+    toasts.list = [];
+    net.ops.mockRejectedValue(new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' }));
+    await open();
+    await open2();
+    const was = EP.animate;
+    let end = () => {};
+    EP.animate = () => ({ cancel() {}, finished: new Promise<void>((r) => (end = r)) });
+    try {
+      q('conv-close')!.click();
+      await tick();
+      expect(q('conv-sheet')).not.toBeNull();
+      addPending(SA, 'v1', 'n1', { key: 'k', op: 'comment.add', args: { body: 'x' }, at: Date.now() });
+      await flushPendingComments('v1');
+      expect(toasts.list.map((x) => x.text).join()).toContain('não foi aceito');
+    } finally {
+      EP.animate = was;
+      end();
+    }
+    await settle();
+    expect(q('conv-sheet')).toBeNull();
+    // Open again, it counts again.
+    toasts.list = [];
+    await open2();
+    addPending(SA, 'v1', 'n1', { key: 'k2', op: 'comment.add', args: { body: 'y' }, at: Date.now() });
+    await flushPendingComments('v1');
+    expect(toasts.list).toEqual([]);
+  });
+
+  it('N7: in a short pane the sheet takes what is left below the header and the properties, no more', async () => {
+    const size = (el: Element, k: string, v: number) => Object.defineProperty(el, k, { configurable: true, value: v });
+    await open();
+    size(root, 'clientHeight', 369);
+    size(root, 'clientWidth', 1280);
+    root.style.cssText = 'overflow-y: auto; padding-top: 12px';
+    const add = (tag: string, cls: string, h: number) => size(root.insertBefore(Object.assign(document.createElement(tag), { className: cls }), root.firstChild), 'offsetHeight', h);
+    add('div', 'ef-props', 40);
+    add('header', '', 36);
+    await open2();
+    expect(q('conv-sheet')!.style.height).toBe('293px');
+    // The reader: its scroller's padding, or the header that sits in it.
+    for (const [head, want] of [[0, 357], [45, 324]]) {
+      unmount(cmp!);
+      root.textContent = '';
+      if (head) add('header', 'reading-head', head);
+      cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID: 'n1', body: '# Nota', me: 'ana', readOnly: false, sticky: true } });
+      await settle();
+      await open2();
+      expect(q('conv-sheet')!.style.height).toBe(want + 'px');
+    }
   });
 
   it('one the server fails on says so in the sheet, with something to do about it', async () => {

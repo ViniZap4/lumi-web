@@ -868,6 +868,8 @@ export interface AdminClientOptions {
 	readonly timeoutMs?: number;
 	/** The panel user's address, sent as X-Forwarded-For for the audit and the failure budget. */
 	readonly forwardedFor?: string;
+	/** Ends every call of this client, on top of the timeout of each. */
+	readonly signal?: AbortSignal;
 }
 
 /** Only an address: anything else would let a header value reach the request unchecked. */
@@ -894,6 +896,7 @@ export class AdminClient {
 	readonly #fetch: AdminFetch;
 	readonly #timeoutMs: number;
 	readonly #forwardedFor: string | undefined;
+	readonly #stop: AbortSignal | undefined;
 
 	/** token '' makes a client without credentials: only login() works with it. */
 	constructor(baseURL: string, token: string, options: AdminClientOptions = {}) {
@@ -906,6 +909,7 @@ export class AdminClient {
 		this.#fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
 		this.#timeoutMs = options.timeoutMs ?? 15_000;
 		this.#forwardedFor = safeAddress(options.forwardedFor);
+		this.#stop = options.signal;
 	}
 
 	async status(): Promise<AdminStatus> {
@@ -1471,7 +1475,7 @@ export class AdminClient {
 				headers,
 				body: body === undefined ? undefined : JSON.stringify(body),
 				redirect: 'error',
-				signal: AbortSignal.timeout(this.#timeoutMs)
+				signal: this.#stop ? AbortSignal.any([this.#stop, AbortSignal.timeout(this.#timeoutMs)]) : AbortSignal.timeout(this.#timeoutMs)
 			});
 		} catch (cause) {
 			throw new AdminError('offline', undefined, {}, { cause });

@@ -15,6 +15,15 @@ export default {
 	searchLabel: 'Search books',
 	searchPlaceholder: 'Search by name',
 	clear: 'Clear',
+	order: {
+		label: 'Sort by',
+		nome: 'Name',
+		slug: 'Identifier',
+		mudanca: 'Change',
+		tamanho: 'Size',
+		first: 'The first {n} of {of}. Search to find the others.',
+		partial: 'The first {n} among the {of} books read; there are more, and the largest or the newest may be among those not read. Search to find the others.'
+	},
 	emptySearchTitle: 'No book matches this search',
 	emptyTitle: 'No books yet',
 	emptySearchDesc: 'Try another part of the identifier or name.',

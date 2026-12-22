@@ -319,8 +319,12 @@ describe('person: books they reach', () => {
 		const rows = render([raw(1, { direct: { id: READER, name: 'Viewer' }, org: { role: { id: EDITOR, name: 'Editor' } } }), raw(2, { groups: many }), raw(3, { level: 'read', ceilings: ['read_only_book', 'mirror'] })]);
 		const cell = (r: Element, c: string) => r.querySelector(`td.${c}`)!.textContent!.trim();
 		expect(cell(rows[0], 'value')).toBe('Mudar papel: Edita');
-		expect(rows.map((r) => cell(r, 'why'))).toEqual(['direto e pela organização', 'direto e mais 2', 'limitado: só leitura']);
-		expect(rows[0].textContent).not.toContain('Viewer');
+		expect(rows.map((r) => cell(r, 'why .one'))).toEqual(['direto e pela organização', 'direto e mais 2', 'limitado: só leitura']);
+		// The short line is for the eye; a screen reader gets all of it.
+		expect(rows.map((r) => r.querySelector('td.why .one')!.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true']);
+		expect(cell(rows[1], 'why .sr-only')).toBe('direto · por Engenharia · por Operações · Papel: Editor');
+		rows[0].querySelector('td.why .sr-only')!.remove();
+		expect(rows[0].querySelector('td.why')!.textContent).not.toContain('Viewer');
 		expect(rows[0].querySelector('td.why [title]')!.getAttribute('title')).toContain('Papel: Viewer');
 	});
 	it('shows the identifier of a book only when another has the same name', () => {

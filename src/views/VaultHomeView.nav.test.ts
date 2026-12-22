@@ -615,8 +615,11 @@ describe('file operations run inside the overlay', () => {
     await press('a');
     await waitFor(fx, 'explorer');
     await typePrompt('Fresh');
-    await waitFor(() => vi.mocked(api.ops).mock.calls.length > 0, 'the new note');
-    expect(vi.mocked(api.ops).mock.calls[0][1]).toEqual([{ op: 'note.create', args: { path: 'alpha/fresh.md', text: '', meta: { title: 'Fresh' }, rules: false } }]);
+    // The home reads the agenda through the same call, at its own pace.
+    const created = () => vi.mocked(api.ops).mock.calls.filter((c) => (c[1] as Array<{ op: string }>)[0]?.op === 'note.create');
+    await waitFor(() => created().length > 0, 'the new note');
+    expect(created()).toHaveLength(1);
+    expect(created()[0][1]).toEqual([{ op: 'note.create', args: { path: 'alpha/fresh.md', text: '', meta: { title: 'Fresh' }, rules: false } }]);
     expect(api.createNote).not.toHaveBeenCalled();
     expect(api.updateNote).not.toHaveBeenCalled();
   });

@@ -14,6 +14,15 @@ export const messages = {
 	searchLabel: 'Buscar livros',
 	searchPlaceholder: 'Buscar por nome',
 	clear: 'Limpar',
+	order: {
+		label: 'Ordenar por',
+		nome: 'Nome',
+		slug: 'Identificador',
+		mudanca: 'Mudança',
+		tamanho: 'Tamanho',
+		first: 'Os {n} primeiros de {of}. Busque para achar os outros.',
+		partial: 'Os {n} primeiros entre os {of} livros lidos; há mais, e o maior ou o mais recente pode estar entre os que não foram. Busque para achar os outros.'
+	},
 	emptySearchTitle: 'Nenhum livro com essa busca',
 	emptyTitle: 'Nenhum livro ainda',
 	emptySearchDesc: 'Tente outro trecho do identificador ou do nome.',

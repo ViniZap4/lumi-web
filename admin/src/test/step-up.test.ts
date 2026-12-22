@@ -109,6 +109,18 @@ describe('actions behind a step-up', () => {
 			expect(JSON.stringify([first, again])).not.toContain(PW);
 		});
 
+		it(`${name}: refused after the password was accepted, it says that the password and the code are used`, async () => {
+			const routes = { ...reads, 'POST /step-up': () => json({ expires_at: 'x' }), [write]: () => json({ error: 'invalid', detail: 'x' }, 422) };
+			fakeApi(routes);
+			const used = await outcome(() => (action as Any)(event({ stepup_password: PW, stepup_code: '123456' }) as never));
+			expect(used.value).toMatchObject({ data: { ok: false, passed: true } });
+			expect(JSON.stringify(used)).not.toMatch(new RegExp(`${PW}|123456`));
+			// Without one there is nothing used, and a refusal that asks for it again is not one.
+			expect((await outcome(() => (action as Any)(event() as never))).value).not.toHaveProperty('data.passed');
+			fakeApi({ ...routes, [write]: () => json({ error: 'step_up_required' }, 428) });
+			expect((await outcome(() => (action as Any)(event({ stepup_password: PW }) as never))).value).not.toHaveProperty('data.passed');
+		});
+
 		it(`${name}: a token is told that a person must sign in, and stays signed in`, async () => {
 			fakeApi({ ...reads, [write]: () => json({ error: 'session_required' }, 403) });
 			const r = await outcome(() => (action as Any)(event() as never));

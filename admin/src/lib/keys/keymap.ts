@@ -84,7 +84,7 @@ export function bindings(sections: readonly GotoSection[]): Binding[] {
 	];
 }
 
-/** Opens and collapses the menu at the side. Not in SPEC-KEYMAP yet (keymap.vectors.test.ts, PROPOSED). */
+/** Opens and collapses the menu at the side (SPEC-KEYMAP §4.6). */
 export const RAIL_KEY = 'b';
 
 export interface HelpLine {

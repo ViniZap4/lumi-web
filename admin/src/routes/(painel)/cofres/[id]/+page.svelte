@@ -61,7 +61,7 @@
 	<title>{fmt(t.pageTitle, { slug: v.slug })} · {L.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader title={v.name || v.slug} back={{ href: withQuery('/cofres', data.shelf.query), label: L.t.vaults.title }}>
+<PageHeader title={v.name || v.slug} back={{ href: withQuery('/cofres', data.shelfQuery), label: L.t.vaults.title }}>
 	{#snippet lead()}<Disc big square icon="book" />{/snippet}
 	{#snippet meta()}
 		<p>

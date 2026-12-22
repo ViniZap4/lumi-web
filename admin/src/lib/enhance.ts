@@ -30,7 +30,12 @@ async function keepingFocus(update: () => Promise<void>): Promise<void> {
 	if (document.activeElement === document.body) document.getElementById('conteudo')?.focus({ preventScroll: true });
 }
 
-/** `use:enhance` that toasts the action's message (already in the request's language) and reports a pending flag. */
+/**
+ * `use:enhance` that toasts the action's message (already in the request's language) and reports a pending flag.
+ * The answer stays on the page it was asked from: the address of an action (`?/name`) drops the page's own query, and Kit
+ * would go there, losing the filter of the list and the focus of the password field. With the focus on the page body, the
+ * password being typed would run the page's keys.
+ */
 export function withToast(options: Options = {}): SubmitFunction {
 	const i = i18n();
 	let last = 0;
@@ -44,13 +49,13 @@ export function withToast(options: Options = {}): SubmitFunction {
 				const data = result.data as Result & Record<string, unknown>;
 				if (data?.message && !options.quiet) toast(data.message, 'ok');
 				options.success?.(data);
-				await keepingFocus(() => update({ reset: options.reset ?? true }));
+				await keepingFocus(() => update({ reset: options.reset ?? true, navigate: false }));
 			} else if (result.type === 'failure') {
 				const data = result.data as Record<string, unknown> | undefined;
 				const message = typeof data?.message === 'string' ? data.message : i.t.common.feedback.failed;
 				if (!options.inline?.(data)) last = toast(message, 'alert');
 				options.failure?.(message, data);
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			} else if (result.type === 'error') {
 				const message = result.error?.message || i.t.common.feedback.panelError;
 				last = toast(message, 'alert');

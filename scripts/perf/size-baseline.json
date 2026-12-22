@@ -20,7 +20,7 @@
     }
   },
   "totals": {
-    "jsGz": 2685565,
+    "jsGz": 2686583,
     "jsChunks": 443
   },
   "shellFiles": [
@@ -1483,8 +1483,8 @@
       "files": 1
     },
     "src/components/note/ConversationSheet.svelte": {
-      "raw": 27050,
-      "gz": 9887,
+      "raw": 29740,
+      "gz": 10905,
       "files": 1
     },
     "src/components/note/NoteMetaProps.svelte": {

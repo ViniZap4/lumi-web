@@ -71,6 +71,7 @@
 	let letters = $state<Letter[]>([]);
 	/** Where the keyboard is and what the row under the cursor answers to, for the bottom line. */
 	let spot = $state<Omit<Spot, 'letters' | 'detail'>>({ zone: 'page', rows: false, enter: null, search: false });
+	let about = $state('');
 	/** What a page opened over itself. */
 	let over = $state<'confirm' | 'menu' | null>(null);
 
@@ -145,6 +146,7 @@
 	function look() {
 		const el = document.activeElement;
 		const main = document.getElementById('conteudo');
+		about = cursorRow()?.dataset.about ?? '';
 		const opens = cursorRow() && rowLink(cursorRow());
 		spot = {
 			zone: el?.closest('[data-rail-nav]') ? 'rail' : !el || !main?.contains(el) || !isTyping(el) ? 'page' : el.matches('input[type="search"]') ? 'search' : el.matches('[data-part] input[type="radio"]') ? 'choice' : 'field',
@@ -218,7 +220,7 @@
 			frame = requestAnimationFrame(refresh);
 		});
 		// `open`: a folded list, a menu or a dialog opened or closed; `aria-expanded`: a row opened in place.
-		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open', 'aria-expanded'] });
+		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open', 'aria-expanded', 'data-about'] });
 		const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => light(cursorRow())) : null;
 		if (main) size?.observe(main);
 		return () => {
@@ -500,6 +502,26 @@
 	const leavesField = (target: EventTarget | null) =>
 		target instanceof HTMLElement && !!target.closest('#conteudo') && !target.closest('dialog') && target.matches('input, select, textarea');
 	function onkeydown(e: KeyboardEvent) {
+		// Nothing behind an open dialog answers a key, also when the focus fell out of it (its button is off while it waits).
+		// What is typed then goes to the password it asks for, and to no other field: there it would be read on the screen.
+		const modal = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+		if (modal && !(e.target as Element | null)?.closest?.('dialog[open]')) {
+			hintState = null;
+			km.reset();
+			pending = null;
+			if (e.defaultPrevented) return;
+			const shortcut = (e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph');
+			if (e.key === 'Enter') e.preventDefault();
+			// `Dead` is an accent typed before its letter.
+			else if (!shortcut && (e.key.length === 1 || e.key === 'Dead')) {
+				const pw = modal.querySelector<HTMLInputElement>('input[name="stepup_password"]');
+				const code = modal.querySelector<HTMLInputElement>('input[name="stepup_code"]');
+				const field = code && pw?.value ? code : pw;
+				if (field) field.focus();
+				else e.preventDefault();
+			}
+			return;
+		}
 		if (hintState) return hintKey(e);
 		if (e.defaultPrevented) return;
 		// Esc leaves a page field for the page, so the keys work again without a mouse; dialogs keep their own Esc.
@@ -574,7 +596,7 @@
 <!-- Leaving a field for nothing has no focusin of its own. -->
 <svelte:document {onclickcapture} onfocusin={followFocus} onfocusout={(e) => e.relatedTarget === null && queueMicrotask(look)} />
 
-<Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} />
+<Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} about={!mode && spot.zone === 'page' ? about : ''} />
 
 {#if hintState}<HintOverlay {hints} typed={hintState.typed} />{/if}
 

@@ -15,10 +15,12 @@ import '../../lib/projects2/comments-client.ts';
 import '../../lib/forget-book.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
-import { addPending, pendingOf } from '../../lib/conv-local.ts';
+import { addPending, draftOf, pendingOf, saveDraft } from '../../lib/conv-local.ts';
+import '../../lib/editor-boot.ts';
+import { toasts } from '../../lib/toasts.svelte.ts';
 import { offline } from '../../lib/offline.svelte.ts';
 import { scopeKey } from '../../lib/offline-store.ts';
-import { SyncCoordinator } from '../../lib/sync.svelte.ts';
+import { POLL_MS, SyncCoordinator } from '../../lib/sync.svelte.ts';
 import { ApiError } from '../../lib/types.ts';
 
 const EP = Element.prototype as any;
@@ -28,6 +30,7 @@ EP.scrollIntoView ??= () => {};
 
 const ANA = 'https://a.example#ana';
 const SA = scopeKey('https://a.example', 'u-ana');
+const SB = scopeKey('https://b.example', 'u-bia');
 const signIn = () => accounts.add({ server_url: 'https://a.example', username: 'ana', user_id: 'u-ana', display_name: 'Ana', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
 const stored = () => pendingOf(SA, 'v1', 'n1').map((p) => p.args.body);
 const bodies = () => net.ops.mock.calls.map((c) => c[1][0]).filter((o) => o.op !== 'comment.list').map((o) => o.args.body);
@@ -53,7 +56,7 @@ beforeEach(async () => {
   net.ops.mockReset();
   await signIn();
   books.addCreated({ id: 'v1', name: 'L', slug: 'l', created_by: 'ana', created_at: '', owner_user_id: 'u-ana' }, ANA);
-  ['um', 'dois', 'três'].forEach((body, at) => addPending(SA, 'v1', 'n1', { key: 'k' + at, op: 'comment.add', args: { body }, at }));
+  ['um', 'dois', 'três'].forEach((body, at) => addPending(SA, 'v1', 'n1', { key: 'k' + at, op: 'comment.add', args: { body }, at: Date.now() + at }));
 });
 afterEach(async () => {
   if (cmp) unmount(cmp);
@@ -104,7 +107,7 @@ describe('comments written offline', () => {
         if (cmp) unmount(cmp);
         cmp = null;
         root.remove();
-        addPending(SA, 'v1', 'n1', { key: 'k9', op: 'comment.add', args: { body: 'de novo' }, at: 9 });
+        addPending(SA, 'v1', 'n1', { key: 'k9', op: 'comment.add', args: { body: 'de novo' }, at: Date.now() });
       }
     } finally {
       sync.stop();
@@ -122,23 +125,48 @@ describe('comments written offline', () => {
     await vi.waitFor(() => expect(q('conv-line')!.textContent).not.toContain('pendente'));
   });
 
-  it('while the server says "not now" it asks again by itself', async () => {
-    net.ops.mockRejectedValue(new ApiError(503, { error: 'unknown' }));
-    await open();
-    expect(stored()).toHaveLength(3);
-    unmount(cmp!);
-    root.remove();
+  it('while the server says "not now" they go again by themselves, whatever is on screen', async () => {
+    net.ops.mockRejectedValue(new ApiError(429, { error: 'rate_limited' })); // an answer: its health stays good
     vi.useFakeTimers();
+    const sync = new SyncCoordinator({ feedFactory: () => ({ start() {}, stop() {}, retryNow() {} }) as never });
     try {
-      root = document.body.appendChild(document.createElement('div'));
-      cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID: 'n1', body: '# Nota', me: 'ana', readOnly: false } });
-      await vi.advanceTimersByTimeAsync(100);
+      sync.start();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(bodies().length).toBeGreaterThan(0);
+      expect(stored()).toHaveLength(3);
       net.ops.mockReset().mockResolvedValue({ results: [{ ok: true, result: {} }] });
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(bodies()).toEqual(['um', 'dois', 'três']);
+      expect(stored()).toEqual([]);
+      net.ops.mockClear();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(net.ops).not.toHaveBeenCalled();
     } finally {
+      sync.stop();
+      accounts.setHooks({});
       vi.useRealTimers();
     }
-    expect(stored()).toEqual([]);
+    root = document.body.appendChild(document.createElement('div'));
+  });
+
+  it('signed in again, the answer comes before the books are listed: they go once they are', async () => {
+    const sync = new SyncCoordinator({ headless: true, feedFactory: () => ({ start() {}, stop() {}, retryNow() {} }) as never });
+    sync.start();
+    books.clear();
+    net.ops.mockResolvedValue({ results: [{ ok: true, result: {} }] });
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { headers: { 'content-type': 'application/json' } })));
+      await accounts.client(ANA).me();
+      await settle();
+      expect(stored()).toHaveLength(3);
+      books.addCreated({ id: 'v1', name: 'L', slug: 'l', created_by: 'ana', created_at: '', owner_user_id: 'u-ana' }, ANA);
+      await vi.waitFor(() => expect(stored()).toEqual([]));
+    } finally {
+      sync.stop();
+      accounts.setHooks({});
+      vi.unstubAllGlobals();
+    }
+    root = document.body.appendChild(document.createElement('div'));
   });
 
   it('refused: its author sees why, copies, tries again, discards; the focus stays in the sheet', async () => {
@@ -183,9 +211,108 @@ describe('comments written offline', () => {
     unmount(cmp!);
     root.remove();
     await open('n2');
+    expect(q('conv-line')!.textContent).toContain('3 não enviados'); // said before it is opened
     q('conv-line')!.click();
     await settle();
     expect(q('conv-refused')!.textContent).toContain('de outra nota');
     expect(q('conv-refused')!.textContent).toContain('Nota não encontrada.');
+  });
+
+  // ---- the composer -----------------------------------------------------------
+  const compose = async (text: string) => {
+    if (!q('conv-sheet')) q('conv-line')!.click();
+    await settle();
+    q('conv-sheet')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'C', shiftKey: true, bubbles: true, cancelable: true }));
+    await settle();
+    type(text);
+  };
+  const type = (text: string) => {
+    const ta = q('conv-composer') as HTMLTextAreaElement;
+    ta.value = text;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+
+  it('the book passes to another account with the composer open: the text stays with the first', async () => {
+    localStorage.clear();
+    await accounts.add({ server_url: 'https://b.example', username: 'bia', user_id: 'u-bia', display_name: 'Bia', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
+    net.ops.mockResolvedValue({ results: [{ ok: true, result: { threads: [] } }] });
+    await open();
+    await compose('de Ana');
+    const id = books.bookForVault('v1')!.id;
+    books.switchServer(id, { server_url: 'https://b.example', account: 'bia', federation_role: null });
+    await settle();
+    await new Promise((r) => setTimeout(r, 350)); // the draft's own timer
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('de Ana');
+    expect(draftOf(SB, 'v1', 'n1').text).toBe('');
+    expect((q('conv-composer') as HTMLTextAreaElement | null)?.value ?? '').toBe('');
+    expect(q('conv-sheet')).not.toBeNull();
+    books.switchServer(id, { server_url: 'https://a.example', account: 'ana', federation_role: null });
+    await settle();
+    await compose('de Ana, mais');
+    expect(bodies()).toEqual([]);
+  });
+
+  it('the answer comes after the book passed on: the draft of the other account is not touched', async () => {
+    localStorage.clear();
+    await accounts.add({ server_url: 'https://b.example', username: 'bia', user_id: 'u-bia', display_name: 'Bia', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
+    saveDraft(SB, 'v1', 'n1', { text: 'de Bia', re: null });
+    let answer!: (r: unknown) => void;
+    net.ops.mockImplementation((_v: string, [o]: { op: string }[]) => (o.op === 'comment.list' ? Promise.resolve({ results: [{ ok: true, result: { threads: [] } }] }) : new Promise((r) => (answer = r))));
+    await open();
+    await compose('de Ana');
+    q('conv-send')!.click();
+    await settle();
+    books.switchServer(books.bookForVault('v1')!.id, { server_url: 'https://b.example', account: 'bia', federation_role: null });
+    await settle();
+    answer({ results: [{ ok: true, result: { id: 'c1' } }] });
+    await settle();
+    expect(draftOf(SB, 'v1', 'n1').text).toBe('de Bia');
+    expect(draftOf(SA, 'v1', 'n1').text).toBe(''); // sent
+  });
+
+  it('typed on while the comment was going: that text stays', async () => {
+    localStorage.clear();
+    let answer!: (r: unknown) => void;
+    net.ops.mockImplementation((_v: string, [o]: { op: string }[]) => (o.op === 'comment.list' ? Promise.resolve({ results: [{ ok: true, result: { threads: [] } }] }) : new Promise((r) => (answer = r))));
+    await open();
+    await compose('um');
+    q('conv-send')!.click();
+    await settle();
+    type('um e outro');
+    answer({ results: [{ ok: true, result: { id: 'c1' } }] });
+    await settle();
+    expect((q('conv-composer') as HTMLTextAreaElement).value).toBe('um e outro');
+    q('conv-send')!.click();
+    await settle();
+    answer({ results: [{ ok: true, result: { id: 'c2' } }] });
+    await settle();
+    expect(q('conv-composer')).toBeNull();
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('');
+    expect(bodies()).toEqual(['um', 'um e outro']);
+  });
+
+  it('M3: with the storage full it says to keep the tab, and closing the tab asks', async () => {
+    localStorage.clear();
+    const close = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    net.ops.mockRejectedValue(new ApiError(503, { error: 'unknown' }));
+    await open();
+    await compose('sem espaço');
+    expect(close()).toBe(false);
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    q('conv-send')!.click();
+    await settle();
+    set.mockRestore();
+    expect(toasts.list.map((t) => t.text).join()).toContain('só nesta aba');
+    expect(stored()).toEqual(['sem espaço']);
+    expect(close()).toBe(true);
+    net.ops.mockReset().mockResolvedValue({ results: [{ ok: true, result: {} }] });
+    offline.sendWaiting(accounts.get(ANA)!);
+    await vi.waitFor(() => expect(stored()).toEqual([]));
+    expect(close()).toBe(false);
   });
 });

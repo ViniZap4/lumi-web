@@ -8,7 +8,12 @@
 // in memory only (`scope` null): nothing lands under a shared key.
 
 import { captureItems, captureScopes, legacyCaptures, noteQueued, wipeCaptures } from './projects2/pending.ts';
+import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
+import { listKeys, readList, writeList } from './pending-list.ts';
+import { claim, setUnowned, unowned } from './unowned.ts';
+
+export { claim };
 
 export interface Draft {
   text: string;
@@ -22,9 +27,14 @@ export interface PendingComment {
   key: string;
   op: 'comment.add' | 'comment.reply';
   args: { body: string; re?: string };
+  /** When it was first sent. */
   at: number;
   /** The server refused it: the reason (kept until its author decides). */
   error?: string;
+  /** Not refused: an equal one is there and may be this one. */
+  maybe?: true;
+  /** Its author read that and wants it sent. */
+  sure?: true;
 }
 
 /** A note's local item, with where it belongs (exports, flushes). */
@@ -39,9 +49,6 @@ const DRAFT = 'lumi.conv.draft:';
 const SEEN = 'lumi.conv.seen:';
 const PENDING = 'lumi.conv.pending:';
 const PREFIXES = [DRAFT, SEEN, PENDING];
-/** `{ scope: ms }`: when a start first met text of an account it does not
- *  know. It may be signed in in another tab only, so it is not gone yet. */
-const UNOWNED = 'lumi.conv.unowned';
 /** First-wave keys, without an account: never sent, offered in the next
  *  sign-out export, then removed. */
 const LEGACY_DRAFT = 'lumi.comments.draft:';
@@ -100,39 +107,42 @@ export function markSeen(scope: string | null, vault: string, note: string, wall
 }
 
 export function pendingOf(scope: string | null, vault: string, note: string): PendingComment[] {
-  try {
-    const v = JSON.parse(get(scope, key(PENDING, scope, vault, note)) ?? '[]');
-    return Array.isArray(v) ? (v as PendingComment[]) : [];
-  } catch {
-    return [];
-  }
+  const k = key(PENDING, scope, vault, note);
+  return scope == null ? (JSON.parse(memory.get(k) ?? '[]') as PendingComment[]) : readList<PendingComment>(k);
 }
-export function addPending(scope: string | null, vault: string, note: string, p: PendingComment): void {
-  put(scope, key(PENDING, scope, vault, note), JSON.stringify([...pendingOf(scope, vault, note), p]));
+/** Every change of a list ends here. False: it is in this tab only. */
+function setPending(scope: string | null, vault: string, note: string, list: readonly PendingComment[]): boolean {
+  const k = key(PENDING, scope, vault, note);
+  let kept = false;
+  if (scope == null) put(null, k, list.length ? JSON.stringify(list) : null);
+  else {
+    kept = writeList(k, list);
+    claim(scope);
+  }
+  // An open conversation line reads it again.
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lumi:comments', { detail: { vault } }));
+  return kept;
+}
+export function addPending(scope: string | null, vault: string, note: string, p: PendingComment): boolean {
+  return setPending(scope, vault, note, [...pendingOf(scope, vault, note), p]);
 }
 export function dropPending(scope: string | null, vault: string, note: string, k: string): void {
-  const rest = pendingOf(scope, vault, note).filter((p) => p.key !== k);
-  put(scope, key(PENDING, scope, vault, note), rest.length ? JSON.stringify(rest) : null);
+  setPending(scope, vault, note, pendingOf(scope, vault, note).filter((p) => p.key !== k));
 }
 
-/** The server's reason, or none to send it again. */
-export function failPending(scope: string | null, vault: string, note: string, k: string, error: string | undefined): void {
+/** Its author has to decide (`error`, `maybe`), or decided to send it. */
+export function markPending(scope: string | null, vault: string, note: string, k: string, mark: Pick<PendingComment, 'error' | 'maybe' | 'sure'>): void {
   const list = pendingOf(scope, vault, note);
   // Wiped meanwhile (a sign-out): nothing to write back.
-  if (list.some((p) => p.key === k)) put(scope, key(PENDING, scope, vault, note), JSON.stringify(list.map((p) => (p.key === k ? { ...p, error } : p))));
+  if (list.some((p) => p.key === k)) setPending(scope, vault, note, list.map((p) => (p.key === k ? { key: p.key, op: p.op, args: p.args, at: p.at, ...mark } : p)));
 }
 
 /** Every stored key of a prefix in a scope: [vault, note]. */
 function notesIn(prefix: string, scope: string | null): [string, string][] {
   const head = prefix + (scope ?? '\u0000') + '|';
-  const keys = new Set(memory.keys());
-  if (scope != null)
-    try {
-      for (let i = 0; i < localStorage.length; i++) keys.add(localStorage.key(i) ?? '');
-    } catch {
-      /* storage unavailable */
-    }
-  return [...keys].filter((k) => k.startsWith(head)).map((k) => k.slice(head.length).split('|').map(decodeURIComponent) as [string, string]);
+  const keys = new Set([...memory.keys()].filter((k) => k.startsWith(head)));
+  if (scope != null) for (const k of listKeys(head)) keys.add(k);
+  return [...keys].map((k) => k.slice(head.length).split('|').map(decodeURIComponent) as [string, string]);
 }
 
 /** The Pendente comments of an account (a flush sends only these). */
@@ -211,6 +221,10 @@ function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boo
     const own = whose(k, prefixes);
     if (own && (own[0].startsWith('\u0000') || match(...own))) memory.delete(k);
   }
+  for (const k of [...tabText.keys()]) {
+    const own = whose(k, prefixes);
+    if (own && match(...own)) tabText.delete(k);
+  }
 }
 
 export function wipeConvScope(scope: string): void {
@@ -224,26 +238,6 @@ export function wipeConvVault(scope: string, vault: string): void {
 }
 /** Read markers of gone books: they name notes and hold no text. */
 export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN]);
-
-function unowned(): Record<string, number> {
-  try {
-    const o = JSON.parse(localStorage.getItem(UNOWNED) ?? '{}') as Record<string, number> | null;
-    return o && typeof o === 'object' ? o : {};
-  } catch {
-    return {};
-  }
-}
-/** Its account signed in, wrote or signed out here: nothing to count. */
-export function claim(scope: string): void {
-  const { [scope]: was, ...rest } = unowned();
-  if (was == null) return;
-  try {
-    if (Object.keys(rest).length) localStorage.setItem(UNOWNED, JSON.stringify(rest));
-    else localStorage.removeItem(UNOWNED);
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 /** Boot: what accounts this tab does not know wrote. A sign-out took its
  *  own away already; these closed their tab or are signed in in another
@@ -266,8 +260,7 @@ export function sweepConvLocal(known: ReadonlySet<string>, now = Date.now()): vo
       if (now - at >= ORPHAN_DIRTY_RETENTION_MS) gone.add(s);
       else next[s] = at;
     }
-    if (Object.keys(next).length) localStorage.setItem(UNOWNED, JSON.stringify(next));
-    else localStorage.removeItem(UNOWNED);
+    setUnowned(next);
   } catch {
     /* storage unavailable: nothing is counted, nothing goes */
   }

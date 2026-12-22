@@ -179,7 +179,10 @@
   }
 
   // ---- the composer ---------------------------------------------------------------
-  const initial = untrack(() => draftOf(scope, vaultID, noteID));
+  // The book may pass to another account while this is open: the text stays
+  // with the one it was begun with (the line opens a new sheet for the other).
+  const own = untrack(() => ({ scope, vaultID, noteID }));
+  const initial = draftOf(own.scope, own.vaultID, own.noteID);
   let composing = $state(false);
   let text = $state(initial.text);
   let re = $state<string | null>(initial.re);
@@ -202,7 +205,7 @@
   function persist(now = false): void {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
-    if (now) saveDraft(scope, vaultID, noteID, { text, re });
+    if (now) saveDraft(own.scope, own.vaultID, own.noteID, { text, re });
     else saveTimer = setTimeout(() => persist(true), 300);
   }
   /** `C` / `c` while the sheet is open: the composer (a reply in a thread). */
@@ -222,14 +225,17 @@
     if (!t) return refuseShake(box);
     if (readOnly || sending) return;
     sending = true;
+    const to = re;
     const r = await commentOp(vaultID, noteID, re ? 'comment.reply' : 'comment.add', re ? { re, body: t } : { body: t });
     sending = false;
     if (!r.ok && !r.pending) return void toasts.push(r.message ?? tq.comments.failed, 'warn');
-    const to = re;
-    text = '';
-    re = null;
-    persist(true);
-    leave();
+    // Typed on while it was going: that is another comment.
+    if (text.trim() === t && re === to) {
+      text = '';
+      re = null;
+      persist(true);
+      leave();
+    }
     if (r.ok) {
       lastCs = r.changeset ?? null;
       fresh = (r.result as { id?: string } | null)?.id ?? null;
@@ -237,7 +243,7 @@
       onchanged?.();
     } else {
       bump++;
-      toasts.push(tq.comments.pending, 'info');
+      toasts.push(r.tabOnly ? tq.comments.tabOnly : tq.comments.pending, r.tabOnly ? 'warn' : 'info');
     }
   }
   // A sent comment gets the remote-edit flash once it is in the text.
@@ -370,6 +376,7 @@
     window.addEventListener('pagehide', save);
     return () => {
       if (saveTimer) save();
+      if (composing) oncomposing?.(false);
       document.removeEventListener('visibilitychange', vis);
       window.removeEventListener('pagehide', save);
     };
@@ -425,7 +432,7 @@
   <div class="msg" data-testid="conv-refused">
     <span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>
     <div>
-      <div class="mh"><b>@{me}</b><span class="unver">{tn.sheet.refused}</span>{#if note !== noteID} · {tn.sheet.elsewhere}{/if}</div>
+      <div class="mh"><b>@{me}</b><span class="unver">{p.maybe ? tn.sheet.maybe : tn.sheet.refused}</span>{#if note !== noteID} · {tn.sheet.elsewhere}{/if}</div>
       <div class="mb txt">{p.args.body}</div>
       <div class="mh">{p.error}</div>
       <!-- Enter and Space belong to the button here, not to the sheet's list. -->

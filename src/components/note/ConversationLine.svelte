@@ -11,7 +11,7 @@
   import { onMount, tick, untrack, type Component } from 'svelte';
   import { summarise } from '../../lib/notaline.ts';
   import { convThreads } from '../../lib/comment-heads.ts';
-  import { draftOf, markSeen, pendingOf, seenOf } from '../../lib/conv-local.ts';
+  import { draftOf, markSeen, pendingIn, pendingOf, seenOf } from '../../lib/conv-local.ts';
   import { offline } from '../../lib/offline.svelte.ts';
   import { accounts } from '../../lib/accounts.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
@@ -84,9 +84,11 @@
   let sheetRef = $state<any>(null); // { startComposer(): void } (a lazy component)
   let composing = $state(false);
   const pending = $derived.by(() => (void rev, pendingOf(scope, vaultID, noteID)));
+  // Refused ones of the book's other notes too: theirs may be gone.
+  const refused = $derived.by(() => (void rev, scope == null ? pending : pendingIn(scope, vaultID)).filter((p) => p.error).length);
   const conv = $derived.by(() => {
     void rev;
-    return summarise({ me, last_seen: seen, draft: !composing && !!draftOf(scope, vaultID, noteID).text, pending: pending.length, can_comment: !readOnly, threads });
+    return summarise({ me, last_seen: seen, draft: !composing && !!draftOf(scope, vaultID, noteID).text, pending: pending.filter((p) => !p.error).length + refused, can_comment: !readOnly, threads });
   });
 
   // ---- open / close, focus return ---------------------------------------------
@@ -177,7 +179,6 @@
     if (c.open) out.push({ text: plural(tn.conv.open, c.open) });
     if (c.last && drop < 2) out.push({ text: fmt(c.last.agent ? tn.conv.lastAgent : tn.conv.last, { author: c.last.author, when: when(c.last.at, tz) }) });
     if (c.resolved && (!c.open || drop < 1)) out.push({ text: plural(tn.conv.resolved, c.resolved) });
-    const refused = pending.filter((p) => p.error).length;
     if (c.pending > refused) out.push({ text: plural(tn.conv.pending, c.pending - refused) });
     if (refused) out.push({ text: plural(tn.conv.refused, refused), cls: 'refused' });
     if (c.draft) out.push({ text: tn.conv.draft, cls: 'draft' });
@@ -195,24 +196,16 @@
     return () => sc.removeEventListener('scroll', check);
   });
 
-  // Pendente comments go out through this book's account only (whatever
-  // is on screen: lib/sync.svelte.ts). From here too: when the note opens, the connection is back, the account signed in again, and
-  // every 30 s while the server says "not now".
+  // Pendente comments go out through this book's account only, whatever is
+  // on screen (lib/sync.svelte.ts). From here too: when the note opens, the
+  // connection is back, or the account signed in again.
   const signedIn = $derived.by(() => {
     const b = books.bookForVault(vaultID);
     return !b || accounts.get(books.accountKeyOf(b))?.status === 'ok';
   });
   const waiting = $derived(pending.some((p) => !p.error));
-  let again: ReturnType<typeof setTimeout> | undefined;
   function flush(): void {
-    clearTimeout(again);
-    if (!waiting || !signedIn || navigator.onLine === false) return;
-    void import('../../lib/projects2/comments-client.ts').then(async (m) => {
-      await m.flushPendingComments(vaultID);
-      rev++;
-      clearTimeout(again);
-      if (root) again = setTimeout(flush, 30_000);
-    });
+    if (waiting && signedIn && navigator.onLine !== false) void import('../../lib/projects2/comments-client.ts').then((m) => m.flushPendingComments(vaultID));
   }
   $effect(() => {
     if (signedIn && waiting) untrack(flush);
@@ -227,7 +220,7 @@
     root?.addEventListener('lumi:conv', onConv);
     window.addEventListener('online', flush);
     const onSent = (e: Event) => {
-      const d = (e as CustomEvent<{ vault: string; sent: number }>).detail;
+      const d = (e as CustomEvent<{ vault: string; sent?: number }>).detail;
       if (d.vault !== vaultID) return;
       rev++;
       if (d.sent) onchanged?.();
@@ -238,7 +231,6 @@
       root?.removeEventListener('lumi:conv', onConv);
       window.removeEventListener('online', flush);
       window.removeEventListener('lumi:comments', onSent);
-      clearTimeout(again);
     };
   });
 </script>
@@ -246,7 +238,8 @@
 <div class="qc" class:sticky class:under class:hint={!sheet && !conv.show} bind:this={root} data-conv data-testid="conv">
   {#if sheet && Sheet}
     <div class="qc-sheet" bind:this={wrap}>
-      <Sheet bind:this={sheetRef} {vaultID} {noteID} {body} {me} {readOnly} {scope} {tz} {rev} {onlink} compose={sheet.compose} max={size.max} full={size.full} onclose={close} {onchanged} oncomposing={(on: boolean) => { composing = on; rev++; }} />
+      <!-- What is being written belongs to the account it was begun with. -->
+      {#key scope}<Sheet bind:this={sheetRef} {vaultID} {noteID} {body} {me} {readOnly} {scope} {tz} {rev} {onlink} compose={sheet.compose} max={size.max} full={size.full} onclose={close} {onchanged} oncomposing={(on: boolean) => { composing = on; rev++; }} />{/key}
     </div>
   {:else if conv.show || conv.hint}
     <button type="button" class="qc-line" bind:this={lineEl} bind:clientWidth={width} data-prow={row ? 'action' : undefined} data-prow-id={row ? 'conv' : undefined} title={tn.conv.title} onclick={() => void open(!conv.show)} data-testid="conv-line">

@@ -116,6 +116,7 @@ export class SyncCoordinator {
   // ---- lifecycle -------------------------------------------------------------
 
   start(): void {
+    this.books.onReconciled = () => this.sendWaiting();
     this.accounts.setHooks({
       onAdded: (k) => {
         const a = this.accounts.get(k);
@@ -306,12 +307,18 @@ export class SyncCoordinator {
     };
     if (prev.last === next.last && prev.nonTransientFailures === next.nonTransientFailures) return;
     this.health = { ...this.health, [key]: next };
-    const a = this.accounts.get(key);
-    if (o === 'ok' && a?.user_id) this.offline.sendWaiting(a);
+    if (o === 'ok') this.sendWaiting();
     if (o !== 'ok') {
       const b = this.books.active;
       if (b && this.books.accountKeyOf(b) === key) this.logError(b.id, next.reason ?? o);
     }
+  }
+
+  /** Comments that wait go when a server answers again, when the books are
+   *  listed (an account may answer before that) and on each poll tick (a
+   *  429 is an answer too). */
+  private sendWaiting(): void {
+    if (this.offline.browserOnline) for (const a of this.accounts.list) if (a.status === 'ok' && a.user_id) this.offline.sendWaiting(a);
   }
 
   private logError(bookID: string, message: string): void {
@@ -575,6 +582,7 @@ export class SyncCoordinator {
   }
 
   private pollTick(): void {
+    this.sendWaiting();
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const b = this.books.active;
     if (!b || this.notes.vaultID !== b.vault_id) return;

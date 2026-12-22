@@ -47,6 +47,7 @@ export default {
     edited: 'edited',
     pending: 'pending',
     refused: 'not sent',
+    maybe: 'may have been sent already',
     elsewhere: 'from another note',
     discard: 'discard',
     copy: 'copy',

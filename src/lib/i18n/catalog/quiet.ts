@@ -49,6 +49,7 @@ export const messages = {
     edited: 'editado',
     pending: 'pendente',
     refused: 'não enviado',
+    maybe: 'pode já ter sido enviado',
     elsewhere: 'de outra nota',
     discard: 'descartar',
     copy: 'copiar',

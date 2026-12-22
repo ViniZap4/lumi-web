@@ -20,6 +20,7 @@ export default {
     created: 'Issue created.',
     createdKey: '{key} created.',
     queued: 'Offline: the capture is kept as Pending.',
+    queuedTab: 'Offline, and this browser is out of space: the capture is in this tab only. Keep it open until it is sent.',
     sent: 'Pending captures sent.',
   },
   cap: {

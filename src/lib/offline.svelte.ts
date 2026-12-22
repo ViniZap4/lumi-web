@@ -349,7 +349,7 @@ export class OfflineCoordinator {
     return items;
   }
 
-  /** Comments written while the account's server did not answer go now. */
+  /** Comments its server did not take yet go now, if any wait. */
   sendWaiting(a: AccountLike): void {
     void convLocal().then((m) => m.sendWaiting(this.scopeOfAccount(a))).catch((e) => console.warn('offline: comments not sent', e));
   }

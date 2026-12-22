@@ -4,6 +4,7 @@
 
 import { ops, isNetworkError } from '../api.ts';
 import { ApiError } from '../types.ts';
+import { refused, refusedCode } from '../refusal.ts';
 import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
 import { editorSettings } from '../editor-settings.svelte.ts';
 import { serverText } from '../dates/server-text.ts';
@@ -18,6 +19,8 @@ export class P2Error extends Error {
     readonly code: string,
     message: string,
     readonly offline = false,
+    /** The server read it and will not take it (lib/refusal.ts). */
+    readonly refused = false,
   ) {
     super(message);
   }
@@ -26,7 +29,7 @@ export class P2Error extends Error {
 function fail(e: unknown): never {
   if (e instanceof P2Error) throw e;
   if (isNetworkError(e)) throw new P2Error('offline', t.err.offline, true);
-  if (e instanceof ApiError) throw new P2Error(e.code ?? 'error', describe(e.code, e.body?.message_pt ?? e.message));
+  if (e instanceof ApiError) throw new P2Error(e.code ?? 'error', describe(e.code, e.body?.message_pt ?? e.message), false, refused(e));
   throw new P2Error('error', t.err.failed);
 }
 
@@ -135,7 +138,7 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
   try {
     const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key, dryRun });
     const bad = res.results.find((x) => !x?.ok);
-    if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt));
+    if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, refusedCode(bad.error?.code));
     return { results: res.results, changeset: res.changeset_id };
   } catch (e) {
     return fail(e);

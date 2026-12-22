@@ -11,6 +11,8 @@
 
 import { offline } from '../offline.svelte.ts';
 import { ulid } from '../ops-wire.ts';
+import { listKeys, readList, writeList } from '../pending-list.ts';
+import { claim } from '../unowned.ts';
 
 export interface PendingCapture {
   /** Idempotency key: the same request is never created twice. */
@@ -29,38 +31,15 @@ const KEY = 'lumi.p2.captures:';
 /** Without an account (`<prefix><vault>`), until 0.4. */
 const LEGACY = 'lumi.p2.pending:';
 
-/** What the storage refused (private mode, quota): this tab's memory. */
-const memory = new Map<string, string>();
 const keyOf = (scope: string, vault: string): string => `${KEY}${scope}|${encodeURIComponent(vault)}`;
+const keys = listKeys;
+const read = (k: string): PendingCapture[] => readList<PendingCapture>(k).filter((p) => typeof p.line === 'string');
 
-function read(k: string): PendingCapture[] {
-  try {
-    const v = JSON.parse(memory.get(k) ?? localStorage.getItem(k) ?? '[]');
-    return Array.isArray(v) ? (v as PendingCapture[]).filter((p) => p && typeof p.key === 'string' && typeof p.line === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function write(k: string, list: readonly PendingCapture[]): void {
-  memory.delete(k);
-  try {
-    if (list.length) localStorage.setItem(k, JSON.stringify(list));
-    else localStorage.removeItem(k);
-  } catch {
-    if (list.length) memory.set(k, JSON.stringify(list));
-  }
+function write(k: string, list: readonly PendingCapture[]): boolean {
+  const kept = writeList(k, list);
+  if (list.length && k.startsWith(KEY)) claim(whose(k)[0]);
   noteQueued();
-}
-
-function keys(prefix: string): string[] {
-  const out = new Set(memory.keys());
-  try {
-    for (let i = 0; i < localStorage.length; i++) out.add(localStorage.key(i) ?? '');
-  } catch {
-    /* storage unavailable */
-  }
-  return [...out].filter((k) => k.startsWith(prefix));
+  return kept;
 }
 
 /** [scope, vault] of a key: scope is `origin|user`, both URI-encoded. */
@@ -78,14 +57,15 @@ export function noteQueued(): void {
 
 export const loadPending = (scope: string, vault: string): PendingCapture[] => read(keyOf(scope, vault));
 
-export function addPending(scope: string, vault: string, p: PendingCapture): void {
-  write(keyOf(scope, vault), [...loadPending(scope, vault), p]);
+/** False: it is in this tab only (the storage is full or blocked). */
+export function addPending(scope: string, vault: string, p: PendingCapture): boolean {
+  return write(keyOf(scope, vault), [...loadPending(scope, vault), p]);
 }
 export function dropPending(scope: string, vault: string, key: string): void {
   write(keyOf(scope, vault), loadPending(scope, vault).filter((p) => p.key !== key));
 }
-/** The server refused it: it stays, with the reason. */
-export function failPending(scope: string, vault: string, key: string, error: string): void {
+/** The server refused it: it stays, with the reason (none: send it again). */
+export function failPending(scope: string, vault: string, key: string, error: string | undefined): void {
   const list = loadPending(scope, vault);
   // Wiped meanwhile (a sign-out): nothing to write back.
   if (list.some((p) => p.key === key)) write(keyOf(scope, vault), list.map((p) => (p.key === key ? { ...p, error } : p)));

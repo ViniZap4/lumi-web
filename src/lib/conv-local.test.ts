@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
 import { addPending, claim, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConvScope, wipeConvVault } from './conv-local.ts';
 
@@ -96,5 +97,18 @@ describe('conversation drafts, read markers and Pendente (per device and account
     expect(pendingIn(A)).toHaveLength(1);
     wipeConvScope(A);
     expect(pendingIn(A)).toEqual([]);
+    expect(tabText.size).toBe(0);
+  });
+  it('what another tab stored while this one could not is not lost when the storage works again', () => {
+    addPending(A, 'v1', 'n1', P('k0', 'antes'));
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    expect(addPending(A, 'v1', 'n1', P('k1', 'desta aba'))).toBe(false);
+    set.mockRestore();
+    const k = [...tabText.keys()][0];
+    localStorage.setItem(k, JSON.stringify([...JSON.parse(localStorage.getItem(k)!), P('k2', 'de outra aba')])); // the other tab
+    expect(pendingOf(A, 'v1', 'n1').map((p) => p.key)).toEqual(['k0', 'k2', 'k1']);
+    expect(addPending(A, 'v1', 'n1', P('k3', 'mais'))).toBe(true);
+    expect(tabText.size).toBe(0);
+    expect(JSON.parse(localStorage.getItem(k)!).map((p: { key: string }) => p.key)).toEqual(['k0', 'k2', 'k1', 'k3']);
   });
 });

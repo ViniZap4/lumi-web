@@ -20,6 +20,7 @@ import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
 import { addPending, dropLegacy, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
 import { accounts } from '../accounts.svelte.ts';
+import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
 import { placeRank, sortRows } from './rows.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
@@ -472,8 +473,8 @@ export class ProjectsStore2 {
     } catch (e) {
       // Kept for its author only, who must still be here to send it.
       if ((e as P2Error).offline && scope && accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) {
-        addPending(scope, this.vaultID, p);
-        toasts.push(t.store.queued);
+        if (addPending(scope, this.vaultID, p)) toasts.push(t.store.queued);
+        else toasts.push(t.store.queuedTab, 'warn');
         return { ok: true };
       }
       return { ok: false, error: (e as Error).message };
@@ -489,7 +490,8 @@ export class ProjectsStore2 {
   }
 
   /** Sends the Pendente captures, oldest first, each with its own key and
-   *  only as the account that wrote them. */
+   *  only as the account that wrote them. One fails only when the server
+   *  refused it; any other answer stops here and the rest waits. */
   async flush(): Promise<void> {
     const scope = this.scope;
     if (this.flushing || !scope || !this.pending.length) return;
@@ -497,15 +499,16 @@ export class ProjectsStore2 {
     let sent = 0;
     try {
       for (const p of [...this.pending]) {
-        if (p.error) continue;
         // Another account holds the book since the last answer.
         if (this.scope !== scope) break;
+        // Asked again: another tab may have sent it, or someone dropped it.
+        if (!loadPending(scope, this.vaultID).some((x) => x.key === p.key && !x.error)) continue;
         try {
           await write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key);
           dropPending(scope, this.vaultID, p.key);
           sent++;
         } catch (e) {
-          if ((e as P2Error).offline) break;
+          if (!(e as P2Error).refused) break;
           failPending(scope, this.vaultID, p.key, (e as Error).message);
         }
       }
@@ -516,6 +519,18 @@ export class ProjectsStore2 {
       toasts.push(t.store.sent);
       void this.reload();
     }
+  }
+
+  /** Something to send, and someone signed in to send it. */
+  get waiting(): boolean {
+    const b = books.bookForVault(this.vaultID);
+    return !!b && accounts.get(books.accountKeyOf(b))?.status === 'ok' && this.pending.some((p) => !p.error);
+  }
+
+  /** "Tentar de novo" on a refused capture: the same request, same key. */
+  async retryPending(key: string): Promise<void> {
+    if (this.scope) failPending(this.scope, this.vaultID, key, undefined);
+    await this.flush();
   }
 
   dropPending(key: string): void {

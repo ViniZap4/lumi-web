@@ -11,6 +11,8 @@ vi.mock('./issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIs
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { ORPHAN_DIRTY_RETENTION_MS, scopeKey } from '../offline-store.ts';
+import { tabText } from '../tab-text.ts';
+import { toasts } from '../toasts.svelte.ts';
 import { P2Error } from './p2api.ts';
 import { modelOf } from './p2book.ts';
 import { addPending, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
@@ -83,6 +85,26 @@ describe('pending captures', () => {
     sweepConvLocal(new Set([B]), t0 + ORPHAN_DIRTY_RETENTION_MS);
     expect(loadPending(A, 'v1')).toEqual([]);
     expect(loadPending(B, 'v1')).toHaveLength(1);
+  });
+  it('a capture written here says its account did not leave: the count is off', () => {
+    const t0 = 1e12;
+    addPending(A, 'v1', newPending('um', {}));
+    sweepConvLocal(new Set(), t0);
+    addPending(A, 'v1', newPending('dois', {}));
+    sweepConvLocal(new Set(), t0 + ORPHAN_DIRTY_RETENTION_MS);
+    expect(loadPending(A, 'v1')).toHaveLength(2);
+  });
+  it('a storage that refuses: the toast says the capture is in this tab only', async () => {
+    await signIn('ana');
+    bind('ana');
+    api.write.mockRejectedValue(offlineError());
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    expect(await store().capture('!bug x')).toEqual({ ok: true });
+    set.mockRestore();
+    expect(toasts.list.at(-1)!.text).toContain('só nesta aba');
+    expect(tabText.size).toBe(1);
+    dropPending(A, 'v1', loadPending(A, 'v1')[0].key);
+    expect(tabText.size).toBe(0);
   });
 });
 

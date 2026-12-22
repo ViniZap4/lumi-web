@@ -6,6 +6,7 @@
 import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { offline } from './offline.svelte.ts';
+import { tabText } from './tab-text.ts';
 import { notes } from './notes.svelte.ts';
 import { foreignNotes } from './foreign-notes.svelte.ts';
 import { isAuthFailure, isNetworkError, ops as opsCall } from './api.ts';
@@ -420,7 +421,7 @@ export function sessionOver(s: EditorSession): boolean {
 // `pagehide`, so the question comes up without one, or when it is failing.
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => {
-    if (editorPool.losesOnClose) e.preventDefault();
+    if (editorPool.losesOnClose || tabText.size) e.preventDefault();
   });
 }
 

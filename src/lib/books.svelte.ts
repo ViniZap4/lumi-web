@@ -401,6 +401,9 @@ export class BooksStore {
     }
   }
 
+  /** The list follows the servers again (lib/sync.svelte.ts). */
+  onReconciled: (() => void) | null = null;
+
   private reconcile(announce: boolean): void {
     const r = reconcileBooks(this.list, [...this.sources.values()], this.now().toISOString());
     const info: Record<string, Vault> = { ...this.info };
@@ -444,6 +447,7 @@ export class BooksStore {
     if (!this.active) this.activeID = resolveActive(this.list, this.activeID)?.id ?? null;
     void this.persist();
     this.syncVaults();
+    this.onReconciled?.();
   }
 
   // ---- selection -------------------------------------------------------------

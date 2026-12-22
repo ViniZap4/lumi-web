@@ -15,6 +15,7 @@
   import tnApp from '../../lib/i18n/catalog/navapp.ts';
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
   import { insetOf } from '../../lib/panel-window.ts';
+  import common from '../../lib/i18n/catalog/common.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { parseCaptureLabels, categoryClosed } from '../../lib/ops/projects2-parse.ts';
@@ -183,6 +184,16 @@
     window.addEventListener('online', online);
     if (p.active) void tick().then(() => root?.focus({ preventScroll: true }));
     return () => window.removeEventListener('online', online);
+  });
+  // Captures go when the account signs in again, and every minute while the
+  // server says "not now".
+  const waiting = $derived(store.waiting);
+  $effect(() => {
+    if (!waiting) return;
+    const send = () => void (navigator.onLine !== false && store.model && store.flush());
+    untrack(send);
+    const id = setInterval(send, 60_000);
+    return () => clearInterval(id);
   });
 
   // Feed changes (any note of the book): re-read the rows, debounced.
@@ -1832,8 +1843,11 @@
         <li class:err={!!pc.error}>
           <span class="p2-badge">{pc.error ? t.cap.failed : t.cap.pending}</span>
           <span class="p2-pl">{pc.line}</span>
-          {#if pc.error}<span class="p2-pe">{pc.error}</span>{/if}
-          <button type="button" class="p2-x" aria-label={t.cap.drop} title={t.cap.drop} onclick={() => store.dropPending(pc.key)}>×</button>
+          {#if pc.error}
+            <span class="p2-pe">{pc.error}</span>
+            <button type="button" class="ui-btn ghost sm" onclick={() => { void store.retryPending(pc.key); root?.focus({ preventScroll: true }); }} data-testid="p2-retry">{common.action.retry}</button>
+          {/if}
+          <button type="button" class="p2-x" aria-label={t.cap.drop} title={t.cap.drop} onclick={() => { store.dropPending(pc.key); root?.focus({ preventScroll: true }); }}>×</button>
         </li>
       {/each}
     </ul>
@@ -2075,6 +2089,10 @@
   .p2-pend { list-style: none; margin: 0; padding: 4px var(--sp-3); display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--hairline); background: var(--surface-1, var(--surface-0)); }
   .p2-pend li { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); min-height: 26px; }
   .p2-badge { font-size: 10px; text-transform: uppercase; letter-spacing: var(--tracking-caps); padding: 0 6px; border-radius: 8px; background: var(--accent-wash); color: var(--accent-ink, var(--accent)); }
+  /* The reason goes under the line it is about, which stays whole. */
+  .p2-pend li.err { flex-wrap: wrap; padding: 4px 0; }
+  .p2-pend li.err .p2-pl { flex: 1 1 60%; white-space: normal; overflow-wrap: anywhere; }
+  .p2-pend li.err .p2-pe { flex: 1 1 180px; }
   .p2-pend li.err .p2-badge { background: color-mix(in oklch, var(--color-warning) 18%, transparent); color: var(--color-warning); }
   .p2-pl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p2-pe { color: var(--color-warning); font-size: var(--text-xs); }

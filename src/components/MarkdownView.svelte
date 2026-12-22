@@ -7,8 +7,8 @@
   // interactive bits (copy, task toggles, zoom) are added by
   // lib/rendered-enhance.ts, never by note content.
   import { tick, untrack } from 'svelte';
-  import type { MdBlock } from '../lib/markdown.ts';
-  import { enhanceRendered, codeTextFor } from '../lib/rendered-enhance.ts';
+  import type { MdBlock, TaskPlace } from '../lib/markdown.ts';
+  import { enhanceRendered, codeTextFor, taskPlaceOf } from '../lib/rendered-enhance.ts';
   import { enhanceEmbeds } from '../lib/embed-tools.ts';
   import type { ParamPatch } from '../lib/embed-edit.ts';
   import { loadRemoteImage } from '../lib/remote-images.ts';
@@ -31,13 +31,13 @@
 
   interface Props {
     blocks: readonly MdBlock[];
-    /** Change task `index` (document order): a click advances its status
+    /** Change the task drawn at `at`: a click advances its status
      *  (no `change`), the status picker passes a status / modifier
      *  (SPEC-PROJECTS §2.3). Absent → read-only. */
-    ontoggletask?: (index: number, change?: StatusChange) => void;
+    ontoggletask?: (at: TaskPlace, change?: StatusChange) => void;
     /** `Space t r` on a focused marker (SPEC-QUADRO-VIVO §9.3): the
-     *  recurrence editor for task `index`. Absent → read-only. */
-    ontaskrecurrence?: (index: number, box: HTMLElement) => void;
+     *  recurrence editor for the task drawn at `at`. Absent → read-only. */
+    ontaskrecurrence?: (at: TaskPlace, box: HTMLElement) => void;
     /** Resize / align the `occurrence`-th embed whose source is `raw`
      *  (LFM 1.1 §3.14). Absent → no embed toolbar (read-only). */
     onembededit?: (raw: string, occurrence: number, patch: ParamPatch) => void;
@@ -220,7 +220,7 @@
     void tx?.version;
     void tick().then(() => {
       if (!element) return;
-      enhanceRendered(element, { canToggle });
+      enhanceRendered(element, { canToggle, blocks: bs });
       markAmbiguous(element);
       // Overdue chips: re-marked here (a cached render from yesterday) and
       // at the next midnight for the whole document (one timer).
@@ -277,16 +277,17 @@
     }
     const box = t.closest<HTMLInputElement>('input[data-task], span.md-task[data-task]');
     if (box) {
-      if (!ontoggletask) {
-        e.preventDefault();
-        return;
-      }
+      // The box shows what the source says: a change draws it again, and
+      // one that was refused leaves it as it is.
+      e.preventDefault();
+      const at = taskPlaceOf(box);
+      if (!ontoggletask || !at) return;
       if (box.tagName === 'SPAN') {
         // A NON_TASK bullet: a click opens the picker (it has no cycle).
         void pickStatus(box, e.clientX, e.clientY);
         return;
       }
-      ontoggletask(Number(box.dataset.task));
+      ontoggletask(at);
       return;
     }
     const cell = ontableedit ? t.closest<HTMLTableCellElement>('.md-b > .md-table > table th, .md-b > .md-table > table td') : null;
@@ -338,10 +339,11 @@
    *  a bullet's click, `s` on a focused marker). */
   async function pickStatus(box: HTMLElement, x: number, y: number): Promise<void> {
     const fn = ontoggletask;
-    if (!fn) return;
+    const at = taskPlaceOf(box); // now: it is the task the picker was opened on
+    if (!fn || !at) return;
     const [{ openStatusPicker }, { renderTaskStatuses }] = await Promise.all([import('../lib/status-picker.ts'), import('../lib/markdown.ts')]);
     const change = await openStatusPicker({ x, y, set: statusSet ?? renderTaskStatuses(), current: renderedMarkerState(box), returnFocus: box });
-    if (change) fn(Number(box.dataset.task), change);
+    if (change) fn(at, change);
   }
 
   function oncontextmenu(e: MouseEvent): void {
@@ -361,12 +363,13 @@
   /** `X` on a focused marker: cancel it, or reopen a cancelled one (§9.2). */
   async function cancelMarker(box: HTMLElement): Promise<void> {
     const fn = ontoggletask;
-    if (!fn) return;
+    const at = taskPlaceOf(box);
+    if (!fn || !at) return;
     const { renderTaskStatuses } = await import('../lib/markdown.ts');
     const set = statusSet ?? renderTaskStatuses();
     const cur = renderedMarkerState(box).symbol;
     const symbol = set.of(cur).type === 'CANCELLED' ? (set.list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (set.list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
-    fn(Number(box.dataset.task), { symbol });
+    fn(at, { symbol });
   }
 
   // `Space t r` from the shell's leader reaches the focused (or last
@@ -376,9 +379,10 @@
     if (!el) return;
     const on = (e: Event) => {
       const box = (e.target as HTMLElement | null)?.closest<HTMLElement>('input[data-task], span.md-task[data-task]');
-      if (!box || !ontaskrecurrence) return;
+      const at = box && taskPlaceOf(box);
+      if (!at || !ontaskrecurrence) return;
       e.stopPropagation();
-      ontaskrecurrence(Number(box.dataset.task), box);
+      ontaskrecurrence(at, box);
     };
     const fin = (e: FocusEvent) => {
       const t = e.target as HTMLElement | null;

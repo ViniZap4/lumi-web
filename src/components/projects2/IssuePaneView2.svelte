@@ -30,10 +30,10 @@
   import { validateIssueFlow } from '../../lib/ops/flow.ts';
   import { categoryClosed } from '../../lib/ops/projects2-parse.ts';
   import { panel } from '../../lib/panel.svelte.ts';
-  import { renderBlocks, createDocRenderCache, taskMarkerInfo } from '../../lib/markdown.ts';
+  import { renderBlocks, createDocRenderCache, taskAtPlace, type TaskPlace } from '../../lib/markdown.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { applyChanges, statusArgs, statusToast, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
-  import { mapTaskIndex, panelBodySource } from '../../lib/panel-body.ts';
+  import { panelBodySource } from '../../lib/panel-body.ts';
   import MarkdownView from '../MarkdownView.svelte';
   import PanelDoc, { type PanelRow, type PanelRowKind } from '../panel/PanelDoc.svelte';
   import PanelHead from '../panel/PanelHead.svelte';
@@ -46,6 +46,7 @@
   import tn from '../../lib/i18n/catalog/quiet.ts';
   import * as api from '../../lib/api.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
+  import te from '../../lib/i18n/catalog/editorShell.ts';
   import tpr from '../../lib/i18n/catalog/props.ts';
   import { ISSUE_FIELDS, asList, isoDateTime, noteRef, propResolve, type PropDesc } from '../../lib/props/types.ts';
   import { planPropRemove, planPropWrite, type PropWrite } from '../../lib/props/write.ts';
@@ -633,42 +634,41 @@
   // ---- the body's tasks, directly interactive (LUMI-271) ----------------------
   /** A rendered task's change: painted at once, written as one journaled
    *  `task.setStatus` (`u` undoes it; the follow rule rides along, §8.3). */
-  async function toggleBodyTask(i: number, change: StatusChange = { cycle: true }): Promise<void> {
+  async function toggleBodyTask(at: TaskPlace, change: StatusChange = { cycle: true }): Promise<void> {
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
     const full = body;
-    const fi = mapTaskIndex(shownSrc, full, i);
     const set = taskStatuses.set(p.vaultID);
-    const local = fi >= 0 ? taskStatusChanges(full, fi, change, set) : null;
-    if (!local || !local.changes.length) return;
+    const local = taskStatusChanges(full, at, change, set);
+    if (!local) return void toasts.push(te.headless.taskGone, 'warn');
+    if (!local.changes.length) return;
     body = applyChanges(full, local.changes);
     const { taskStatusCallAt } = await import('../../lib/ops/tasks.ts');
     // A click goes out as the explicit next symbol (a retry stays idempotent).
     const call = taskStatusCallAt(full, local.marker.box, change.cycle ? { symbol: set.of(local.marker.symbol).next } : statusArgs(change));
-    if (!call) return void (body = full);
+    if (!call) {
+      body = full;
+      return void toasts.push(tq.tasks.failed, 'warn');
+    }
     await taskWrite(call.args as unknown as Record<string, unknown>, statusToast(body[local.marker.box] ?? '', set));
   }
 
   /** `X`: cancel the task, or reopen a cancelled one (§9.2). */
-  function cancelBodyTask(i: number): void {
-    const fi = mapTaskIndex(shownSrc, body, i);
-    const mk = fi >= 0 ? taskMarkerInfo(body)[fi] : null;
-    if (!mk) return;
+  function cancelBodyTask(at: TaskPlace): void {
     const set = taskStatuses.set(p.vaultID);
     const list = taskStatuses.list(p.vaultID);
-    const symbol = set.of(mk.symbol).type === 'CANCELLED' ? (list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
-    void toggleBodyTask(i, { symbol });
+    const symbol = set.of(at.symbol).type === 'CANCELLED' ? (list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
+    void toggleBodyTask(at, { symbol });
   }
 
   /** `Space t r` (§9.3): the recurrence editor on a body task. */
-  async function recurBodyTask(i: number, anchor: HTMLElement | null): Promise<void> {
+  async function recurBodyTask(at: TaskPlace, anchor: HTMLElement | null): Promise<void> {
     if (readOnly) return void toasts.push(t.issue.readOnly, 'warn');
     const full = body;
-    const fi = mapTaskIndex(shownSrc, full, i);
-    const mk = taskMarkerInfo(full)[fi];
-    if (!mk) return;
+    const mk = taskAtPlace(full, at);
+    if (!mk) return void toasts.push(te.headless.taskGone, 'warn');
     const [{ openRecurrenceEditor }, { lineDates, planRecurrence }, { taskStatusCallAt }] = await Promise.all([import('../../lib/recurrence/open.ts'), import('../../lib/recurrence/task-write.ts'), import('../../lib/ops/tasks.ts')]);
     const addr = taskStatusCallAt(full, mk.box, {})?.args.task;
-    if (!addr) return;
+    if (!addr) return void toasts.push(tq.tasks.failed, 'warn');
     const line = full.slice(full.lastIndexOf('\n', mk.box) + 1).split('\n')[0] ?? '';
     const cur = lineDates(line);
     const r = await openRecurrenceEditor({ current: cur.current, due: cur.due, today: hdrToday, anchor });
@@ -703,16 +703,16 @@
     }
     switch (cmd) {
       case 'task.cycle':
-        if (kind !== 'task' || !r) return false;
-        void toggleBodyTask(r.index, { cycle: true });
+        if (!r?.task) return false;
+        void toggleBodyTask(r.task, { cycle: true });
         return true;
       case 'task.cancel':
-        if (kind !== 'task' || !r) return false;
-        cancelBodyTask(r.index);
+        if (!r?.task) return false;
+        cancelBodyTask(r.task);
         return true;
       case 'task.recurrence.edit':
-        if (kind !== 'task' || !r) return false;
-        void recurBodyTask(r.index, r.el);
+        if (!r?.task) return false;
+        void recurBodyTask(r.task, r.el);
         return true;
       case 'comment.new':
         return convLine?.open(true), true;
@@ -1096,7 +1096,7 @@
 {#snippet readingView()}
   {#if shownSrc.trim()}
     <div class="ip-pbody lumi-prose">
-      <MarkdownView {blocks} source={shownSrc} rise={false} compactEmbeds statusSet={taskStatuses.set(p.vaultID)} onlink={p.onlink} ontoggletask={readOnly ? undefined : (i, c) => void toggleBodyTask(i, c)} ontaskrecurrence={readOnly ? undefined : (i, box) => void recurBodyTask(i, box)} />
+      <MarkdownView {blocks} source={shownSrc} rise={false} compactEmbeds statusSet={taskStatuses.set(p.vaultID)} onlink={p.onlink} ontoggletask={readOnly ? undefined : (at, c) => void toggleBodyTask(at, c)} ontaskrecurrence={readOnly ? undefined : (at, box) => void recurBodyTask(at, box)} />
     </div>
   {:else}
     <p class="ip-empty">{tq.panel.emptyBody}</p>

@@ -20,9 +20,9 @@
   import CommandLegend from '../components/CommandLegend.svelte';
   import { legendFor } from '../lib/legend.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
-  import { offline, bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
+  import { bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
   import type { Account } from '../lib/accounts.svelte.ts';
-  import type { RescuedText } from '../lib/offline-store.ts';
+  import { unsentNow, unsentOf, type Unsent } from '../lib/sign-out.ts';
   import { SERVER_LOCKED, accountAt } from '../lib/fixed-server.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/books.ts';
@@ -33,12 +33,12 @@
   // "Sair de @user neste navegador" wipes the account's offline replicas, list
   // caches and conflict copies (LGPD). Unsent text is offered for
   // export first; nothing leaves silently.
-  let signOutAsk = $state<{ account: Account; items: RescuedText[]; unchecked: boolean } | null>(null);
+  let signOutAsk = $state<(Unsent & { account: Account }) | null>(null);
   let signingOut = $state(false);
 
   async function requestSignOut(a: Account): Promise<void> {
-    const r = a.user_id ? await offline.unsentOf(a).catch(() => ({ items: [], unchecked: true })) : { items: [], unchecked: false };
-    if (r.items.length === 0 && !r.unchecked) {
+    const r = await unsentOf(a);
+    if (r.items.length === 0 && !r.unchecked && !r.withheld) {
       await accounts.signOut(a.key);
       return;
     }
@@ -50,7 +50,15 @@
     if (!ask || signingOut) return;
     signingOut = true;
     try {
-      if (download) downloadText(exportFilename(ask.items), bundleMarkdown(ask.items));
+      const { again, ...now } = await unsentNow(ask);
+      // Leaving without the download: also when there is more text than was said.
+      if (again || (!download && now.items.length > ask.items.length)) {
+        Object.assign(ask, now);
+        await tick();
+        signOutPanel?.querySelector<HTMLElement>('.modal-actions button')?.focus();
+        return;
+      }
+      if (download && now.items.length) downloadText(exportFilename(now.items), bundleMarkdown(now.items));
       await accounts.signOut(ask.account.key);
       signOutAsk = null;
     } finally {
@@ -324,8 +332,8 @@
 {#if signOutAsk}
   <div class="modal-overlay" role="presentation" onclick={() => (signOutAsk = null)} onkeydown={(e) => { if (e.key === 'Escape') signOutAsk = null; }}>
     <div class="modal-panel" role="dialog" aria-modal="true" tabindex="-1" aria-label={t.list.pendingLabel}
-      data-testid="signout-pending"
-      onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+      data-testid="signout-pending" bind:this={signOutPanel}
+      onclick={(e) => e.stopPropagation()} onkeydown={onSignOutKey}>
       <h2>{t.list.pendingTitle}</h2>
       {#if signOutAsk.items.length}
       <p class="modal-body">
@@ -333,6 +341,7 @@
       </p>
       {/if}
       {#if signOutAsk.unchecked}<p class="modal-body" data-testid="signout-unchecked">{ta.outUnchecked}</p>{/if}
+      {#if signOutAsk.withheld}<p class="modal-body" role="alert" data-testid="signout-withheld">{plural(ta.outWithheld, signOutAsk.withheld)}</p>{/if}
       <ul class="pending-list">
         {#each signOutAsk.items as it, i (i)}
           <li>{it.title || it.noteID}</li>

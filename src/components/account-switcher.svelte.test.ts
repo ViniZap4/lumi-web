@@ -181,7 +181,7 @@ describe('the switcher', () => {
 
   it('x asks first, on Cancelar; unsent text is downloaded before signing out', async () => {
     const down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
-    vi.spyOn(offline, 'unsentOf').mockResolvedValue({ items: [{ vaultID: 'v-lab', noteID: 'n1', text: 'typed' }], unchecked: false });
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue({ items: [{ vaultID: 'v-lab', noteID: 'n1', text: 'typed' }], unchecked: false, withheld: 0 });
     const out = vi.spyOn(accounts, 'signOut').mockImplementation(async (k) => { await accounts.forget(k); });
     await open();
     expect(sel()?.dataset.key).toBe(EVA);
@@ -202,6 +202,66 @@ describe('the switcher', () => {
     expect(down.mock.invocationCallOrder[0]).toBeLessThan(out.mock.invocationCallOrder[0]);
     expect(accounts.get(EVA)).toBeNull();
     expect(uiState.accountSwitcher).toBe(true);
+  });
+});
+
+describe('signing out with text the server withholds', () => {
+  const found = (withheld: number, items: Array<{ vaultID: string; noteID: string; text: string }> = [], unchecked = false) => ({ items, unchecked, withheld });
+  const typed = { vaultID: 'v-lab', noteID: 'n1', text: 'typed' };
+  const warning = () => target.querySelector('[data-testid="signout-withheld"]')?.textContent;
+  const out = () => vi.spyOn(accounts, 'signOut').mockImplementation(async (k) => { await accounts.forget(k); });
+
+  it('says how many notes, and that their text is erased', async () => {
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(2));
+    const down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
+    const left = out();
+    await open();
+    key('x');
+    await settle();
+    expect(warning()).toBe('2 notas que o servidor não mostra mais têm texto que não foi enviado. Ele não pode ser baixado e é apagado ao sair.');
+    expect(document.activeElement?.hasAttribute('data-cancel')).toBe(true);
+    key('l');
+    (document.activeElement as HTMLElement).click();
+    await settle();
+    expect(left).toHaveBeenCalledWith(EVA);
+    expect(down).not.toHaveBeenCalled();
+  });
+
+  it('asks again when more of it is withheld by the time of the click', async () => {
+    const read = vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0, [typed]));
+    const down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
+    const left = out();
+    await open();
+    key('x');
+    await settle();
+    expect(warning()).toBeUndefined();
+    read.mockResolvedValue(found(1));
+    for (const n of [0, 1]) {
+      key('l');
+      (document.activeElement as HTMLElement).click();
+      await settle();
+      expect(left).toHaveBeenCalledTimes(n);
+      if (n) break;
+      expect(warning()).toContain('1 nota que o servidor não mostra mais');
+      expect(document.activeElement?.hasAttribute('data-cancel')).toBe(true);
+    }
+    expect(down).not.toHaveBeenCalled();
+  });
+
+  it('storage that stopped answering: what the question listed is downloaded, less what is withheld since', async () => {
+    const other = { vaultID: 'v-lab', noteID: 'n2', text: 'segredo' };
+    const read = vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0, [typed, other]));
+    vi.spyOn(offline, 'may').mockImplementation((_s, i) => i.noteID !== 'n2');
+    const down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
+    out();
+    await open();
+    key('x');
+    await settle();
+    read.mockResolvedValue(found(0, [], true));
+    key('l');
+    (document.activeElement as HTMLElement).click();
+    await settle();
+    expect(down.mock.calls).toEqual([['n1.local.md', 'typed']]);
   });
 });
 

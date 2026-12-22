@@ -36,7 +36,7 @@ import t from './i18n/catalog/booksShell.ts';
 import { errorMessage } from './error-message.ts';
 import { vaults } from './vaults.svelte.ts';
 import type { Vault, VaultAccess } from './types.ts';
-import { dropTraces } from './account-traces.ts';
+import { dropTraces, setReaders } from './account-traces.ts';
 import { setClientResolver, type ApiClient } from './api.ts';
 
 export const ACTIVE_BOOK_KEY = 'lumi.activeBook';
@@ -772,6 +772,14 @@ export class BooksStore {
 }
 
 export const books = new BooksStore();
+
+setReaders({
+  accountOf: (vaultID) => {
+    const b = books.bookForVault(vaultID);
+    return b && !books.isGone(vaultID) ? books.accountKeyOf(b) : null;
+  },
+  remembers: (account) => !!defaultAccounts.get(account)?.remember,
+});
 
 // Legacy facade hooks: `vaults.load/select/create` route through books.
 vaults.hooks = {

@@ -182,6 +182,7 @@ export async function recurrenceAtCursor(ws: Workspace): Promise<void> {
   v?.focus();
   if (r === 'cancelled') return;
   if (r === 'not_task') return ws.flash(tt.notOnTask, 'warn');
+  if (r === 'gone') return ws.flash((await import('../../lib/i18n/catalog/editorShell.ts')).default.headless.taskGone, 'warn');
   if (r === 'failed') return ws.flash(tt.err.recurrence, 'warn');
   ws.flash(r.rule ? fmt(tt.recurrenceSet, { rule: r.rule }) : tt.recurrenceCleared);
 }

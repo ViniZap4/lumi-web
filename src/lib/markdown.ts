@@ -50,6 +50,31 @@ export function embedReferrerPolicy(host: string): ReferrerPolicy {
   return VIDEO_REFERRER_HOSTS.has(host) ? 'strict-origin-when-cross-origin' : 'no-referrer';
 }
 
+/** Marks the task boxes the renderer itself writes (`KEY:n`, n = its number
+ *  in the block): a box a note writes as HTML is no task. Random, and never
+ *  left in the output. */
+const TASK_KEY = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+const ownTask = (t: unknown): string => ` data-lumi-task="${TASK_KEY}:${(t as StatusTok).lumiN ?? ''}"`;
+const taskNumber = new WeakMap<Node, string>();
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  // Only the two tags the renderer writes boxes with. Never a form: a field
+  // named `classList` takes the place of the form's own property.
+  if (data.tagName !== 'input' && data.tagName !== 'span') return;
+  const el = node as Element;
+  if (!el.classList.contains('md-task')) return;
+  const [key, n] = (el.getAttribute('data-lumi-task') ?? '').split(':');
+  if (key !== TASK_KEY) el.classList.remove('md-task');
+  else if (n) taskNumber.set(el, n);
+});
+// An empty `data-task` is a date chip's (date-chips.ts): it numbers nothing.
+DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+  if (/^data-task-/i.test(data.attrName) || (/^data-task$/i.test(data.attrName) && data.attrValue)) data.keepAttr = false;
+});
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  const n = taskNumber.get(node);
+  if (n) (node as Element).setAttribute('data-task-at', n);
+});
+
 const INPUT_ATTRS = new Set(['type', 'checked', 'disabled', 'class']);
 
 // DOMPurify hook: iframes are checked against the allow-list and
@@ -95,9 +120,10 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
 const SRCSET_REMOTE = /(?:^|,)\s*(?:https?:)?\/\//i;
 /** Attributes the app itself writes on rendered content and trusts: which
  *  book, pane or note an element belongs to, a book file's state, a site's
- *  icon. Written in a note they would point its links and files at another
- *  account's book, or have hydrate.ts rebuild an element of its choice. */
-const APP_DATA = /^data-(?:lumi|fav|leaf$|note-path$)/i;
+ *  icon, a panel's row. Written in a note they would point its links and
+ *  files at another account's book, have hydrate.ts rebuild an element of its
+ *  choice, or act as a row of the panel. */
+const APP_DATA = /^data-(?:lumi|fav|prow|leaf$|note-path$)/i;
 DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
   if (APP_DATA.test(data.attrName)) data.keepAttr = false;
 });
@@ -199,7 +225,9 @@ export function slugify(text: string): string {
 
 // ── footnotes ──────────────────────────────────────────────────────────
 
-/** Footnote state of the current render pass (render is synchronous). */
+/** Footnote state of the current render pass (render is synchronous): the
+ *  ids defined, and the numbered ones in order. */
+let footnoteDefs: ReadonlyMap<string, unknown> = new Map();
 let footnoteOrder: string[] = [];
 
 const FOOTNOTE_DEF = /^\[\^([^\]\s]+)\]:[ \t]+(.*)$/;
@@ -222,36 +250,118 @@ function codeLines(lines: string[]): boolean[] {
 }
 
 interface FootnoteScan {
-  /** Source with definition lines blanked (line count unchanged). */
+  /** Source without the definition lines: their neighbours meet (§3.12). */
   src: string;
+  /** The source line of each line of `src`; null when none was removed. */
+  at: number[] | null;
   defs: Map<string, { text: string; line: number }>;
-  order: string[];
 }
 
 function scanFootnotes(src: string): FootnoteScan {
-  if (!src.includes('[^')) return { src, defs: new Map(), order: [] };
+  if (!src.includes('[^')) return { src, at: null, defs: new Map() };
   const lines = src.split('\n');
   const code = codeLines(lines);
   const defs = new Map<string, { text: string; line: number }>();
-  const order: string[] = [];
+  const at: number[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (code[i]) continue;
-    const m = FOOTNOTE_DEF.exec(lines[i]);
-    if (m) {
-      if (!defs.has(m[1])) defs.set(m[1], { text: m[2], line: i });
-      lines[i] = '';
-      continue;
-    }
-    for (const r of lines[i].matchAll(/\[\^([^\]\s]+)\](?!:)/g)) {
-      if (!order.includes(r[1])) order.push(r[1]);
+    const m = code[i] ? null : FOOTNOTE_DEF.exec(lines[i]);
+    if (!m) at.push(i);
+    else if (!defs.has(m[1])) defs.set(m[1], { text: m[2], line: i });
+  }
+  return defs.size ? { src: at.map((i) => lines[i]).join('\n'), at, defs } : { src, at: null, defs };
+}
+
+/** Adds the footnotes referenced in `tokens` to `order`, in document order:
+ *  what lexed as a reference, so not one in code or escaped. */
+function footnoteRefs(tokens: readonly Token[] | undefined, order: Set<string>): void {
+  for (const t of tokens ?? []) {
+    if (t.type === 'footnoteRef') order.add(String((t as unknown as { id: string }).id));
+    else if (t.type === 'table') {
+      for (const c of [(t as Tokens.Table).header, ...(t as Tokens.Table).rows].flat()) footnoteRefs(c.tokens, order);
+    } else if (t.type === 'list') footnoteRefs((t as Tokens.List).items, order);
+    // An image's alt is plain text.
+    else if (t.type !== 'image') footnoteRefs((t as { tokens?: Token[] }).tokens, order);
+  }
+}
+
+// ── tags that swallow what follows ─────────────────────────────────────
+
+/** Elements whose content the HTML parser or the sanitiser takes with them.
+ *  Inline and without a closing tag, one would take the rest of the block:
+ *  only the tag goes (SPEC-LFM §3.9), or, for media, it is closed there. */
+const SWALLOWS = new Set(['script', 'style', 'title', 'textarea', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext', 'template', 'svg', 'math', 'audio', 'video', 'select', 'object']);
+const SWALLOW_BIT = new Map([...SWALLOWS].map((name, i) => [name, 1 << i]));
+
+/** For every position of an inline text, the elements a closing tag after it
+ *  still closes (bits of SWALLOW_BIT). Read once, from the end: a tag in an
+ *  escape or a code span closes nothing, and a run of backticks nobody closes
+ *  is text. */
+interface Closers {
+  src: string;
+  after: Int32Array;
+}
+
+function closersOf(src: string): Closers {
+  const n = src.length;
+  const after = new Int32Array(n + 2);
+  /** Where the next run of exactly that many backticks starts. */
+  const runs = new Map<number, number>();
+  let run = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    const c = src.charCodeAt(i);
+    run = c === 96 ? run + 1 : 0;
+    if (run) {
+      const close = runs.get(run);
+      after[i] = after[close === undefined ? i + run : close + run];
+      if (src.charCodeAt(i - 1) !== 96) runs.set(run, i);
+    } else if (c === 92) after[i] = after[i + 2];
+    else {
+      after[i] = after[i + 1];
+      if (c === 60 && src.charCodeAt(i + 1) === 47) {
+        CLOSING.lastIndex = i;
+        after[i] |= SWALLOW_BIT.get(CLOSING.exec(src)?.[1].toLowerCase() ?? '') ?? 0;
+      }
     }
   }
-  return { src: defs.size ? lines.join('\n') : src, defs, order: order.filter((id) => defs.has(id)) };
+  return { src, after };
+}
+const CLOSING = /<\/([a-z]+)[\s/>]/iy;
+
+/** `endsWith`, which compares letter by letter; `===` does not. */
+const isTail = (all: string, tail: string): boolean => all.length >= tail.length && all.slice(all.length - tail.length) === tail;
+
+/** The texts being lexed, outermost first: emphasis and links are lexed on
+ *  their own in the middle of what holds them. */
+let closers: Closers[] = [];
+const MAX_CLOSERS = 32;
+
+/** Whether something in `src` closes `name` from `from` on. */
+function closedLater(name: string, src: string, from: number): boolean {
+  if (src.indexOf('</', from) < 0) return false;
+  let i = closers.length - 1;
+  while (i >= 0 && !isTail(closers[i].src, src)) i--;
+  if (i >= 0) closers.length = i + 1; // what was inside is done
+  else {
+    if (closers.length >= MAX_CLOSERS) closers.shift();
+    closers.push(closersOf(src));
+  }
+  const c = closers[closers.length - 1];
+  return (c.after[c.src.length - src.length + from] & (SWALLOW_BIT.get(name) ?? 0)) !== 0;
+}
+
+/** The opening tag at the start of `src` when nothing in `src` closes
+ *  it, and what stands for it (sanitised like any other HTML of the note). */
+function unclosedTag(src: string, tag: RegExp): { raw: string; text: string } | null {
+  const name = /^<([a-z]+)(?=[\s/>])/i.exec(src)?.[1].toLowerCase();
+  if (!name || !SWALLOWS.has(name)) return null;
+  const raw = tag.exec(src)?.[0];
+  if (!raw) return null;
+  // `<plaintext>` has no closing tag in HTML.
+  if (name !== 'plaintext' && closedLater(name, src, raw.length)) return null;
+  return { raw, text: /^(?:iframe|audio|video)$/.test(name) ? `${raw}</${name}>` : '' };
 }
 
 // ── task markers ───────────────────────────────────────────────────────
-
-const TASK_PREFIX = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[/;
 
 // The book's status registry (SPEC-PROJECTS §2.1) the renderer and the
 // task helpers read: set by the open book (lib/task-statuses.svelte.ts).
@@ -266,25 +376,253 @@ export interface TaskMarker {
   modifier: string;
 }
 
-/**
- * Every task marker (`[ ]`, `[x]`, `[/]`, `[x!]` … — SPEC-PROJECTS §2.2)
- * in document order: the same order the renderer emits task boxes.
- * Fenced code is skipped.
- */
-export function taskMarkerInfo(src: string): TaskMarker[] {
-  const out: TaskMarker[] = [];
-  const lines = src.split('\n');
-  const code = codeLines(lines);
-  let off = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (!code[i]) {
-      const m = TASK_PREFIX.exec(lines[i]);
-      const cb = m ? parseCheckbox(lines[i], m[1].length) : null;
-      if (cb) out.push({ box: off + cb.box, symbol: cb.symbol, modifier: cb.modifier });
+/** Where a drawn task is in the source it was drawn from, and the line as
+ *  it was then: a click writes only while that line is still there. */
+export interface TaskPlace {
+  /** 0-based source line, and the column of its `[`. */
+  line: number;
+  col: number;
+  symbol: string;
+  modifier: string;
+  text: string;
+}
+
+const TASKISH = /(?:[-*+]|\d[.)])[ \t]+\[/;
+const bare = (line: string): string => line.replace(/^[\s>*+-]+(?=.)/, '').trimEnd();
+const BULLET = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+
+/** The lines a callout is drawn from: its title line and its body, without
+ *  the block id that names it. */
+interface CalloutParts {
+  kind: string;
+  fold: string;
+  title: string;
+  id: string | null;
+  body: string;
+}
+
+function calloutOf(text: string): CalloutParts | null {
+  const lines = text.split('\n');
+  const m = CALLOUT.exec(lines[0].trim());
+  if (!m) return null;
+  // A trailing ` ^id` on the title line names the callout (LFM 1.4 §3.6);
+  // only the last token counts (`re ^c1 ^c2` → c2, `re ^c1` stays text).
+  let id: string | null = null;
+  let title = m[3];
+  const tm = MARKER_TEXT.exec(title);
+  if (tm) {
+    id = tm[2];
+    title = title.slice(0, tm.index).replace(/[ \t]+$/, '');
+  }
+  // Else a trailing ` ^id` on the callout's last line names it (§3.16).
+  const last = lines.length - 1;
+  if (!id && last > 0) {
+    const bm = MARKER_TEXT.exec(lines[last]);
+    if (bm && (bm[1] || lines[last].trim().startsWith('^'))) {
+      id = bm[2];
+      lines[last] = lines[last].slice(0, bm.index).replace(/[ \t]+$/, '');
     }
-    off += lines[i].length + 1;
+  }
+  return { kind: m[1].toLowerCase(), fold: m[2], title, id, body: lines.slice(1).join('\n') };
+}
+
+type TaskBlock = Token & { items?: Token[]; tokens?: Token[]; lumiBody?: Token[]; lumiTasks?: StatusItem[]; lumiFor?: string; lumiPlaces?: KnownPlaces };
+
+/** The places last worked out for a block. `lines` are the lines they came
+ *  from; null when those were the block's own `raw`, so that they hold
+ *  wherever the source reads like it again. */
+interface KnownPlaces {
+  start: number;
+  lines: readonly string[] | null;
+  places: (TaskPlace | null)[];
+}
+
+/** What a quote draws: a callout's body is lexed on its own, once. */
+const drawnTokens = (t: TaskBlock): Token[] => t.lumiBody ?? t.tokens ?? [];
+
+/**
+ * Gives each list item under `tokens` its line in the block, counted from
+ * the lexer's own tokens, and keeps the text from its marker on. Before
+ * markStatusItems, which cuts markers out of the tokens.
+ */
+function placeItems(tokens: readonly Token[], line: number): void {
+  for (const raw of tokens) {
+    const t = raw as TaskBlock;
+    if (t.type === 'list') {
+      let at = line;
+      for (const x of t.items ?? []) {
+        const it = x as StatusItem;
+        const first = it.raw.split('\n', 1)[0];
+        it.lumiAt = { line: at, tail: first.slice(BULLET.exec(first)?.[0].length ?? first.length).trimEnd() };
+        placeItems(it.tokens, at);
+        at += countNL(it.raw);
+      }
+    } else if (t.type === 'blockquote') {
+      const callout = calloutOf((t as Tokens.Blockquote).text);
+      if (callout) t.lumiBody = markedInstance.lexer(callout.body) as Token[];
+      placeItems(drawnTokens(t), callout ? line + 1 : line);
+    }
+    line += countNL(t.raw ?? '');
+  }
+}
+
+function tasksIn(tokens: readonly Token[], out: StatusItem[]): void {
+  for (const raw of tokens) {
+    const t = raw as TaskBlock;
+    if (t.type === 'blockquote') tasksIn(drawnTokens(t), out);
+    else if (t.type === 'list') {
+      for (const x of t.items ?? []) {
+        const it = x as StatusItem;
+        if (it.lumiStatus !== undefined && it.lumiBox) {
+          it.lumiBox.lumiN = out.length;
+          out.push(it);
+        }
+        tasksIn(it.tokens, out);
+      }
+    }
+  }
+}
+
+/** Marks the task items of a token stream and numbers, in each top-level
+ *  block, the ones it draws. Cached streams come again at every keystroke:
+ *  a block is looked at once for each status registry. */
+function prepareTasks(tokens: readonly Token[]): void {
+  const registry = renderTaskStatusesKey();
+  for (const raw of tokens) {
+    const type = raw.type;
+    if (type !== 'list' && type !== 'blockquote') continue;
+    const t = raw as TaskBlock;
+    if (t.lumiFor === registry) continue;
+    t.lumiFor = registry;
+    const own = [t];
+    if (t.lumiTasks) {
+      markStatusItems(own); // done or not, by the new registry
+      continue;
+    }
+    const taskish = TASKISH.test(t.raw);
+    if (taskish) placeItems(own, 0);
+    markStatusItems(own);
+    t.lumiTasks = [];
+    if (taskish) tasksIn(own, t.lumiTasks);
+  }
+}
+
+/** The places of a top-level block's tasks, in the order it draws them.
+ *  `split`: the lines given to the lexer; `at`: the source line of each when
+ *  footnotes were taken out; `exact`: the block's `raw` is, letter by letter,
+ *  whole lines of them.
+ *  Null where the source line does not end in the marker the lexer read:
+ *  that task is shown, and no click writes. */
+function placesOf(t: Token, start: number, split: SourceLines, at: readonly number[] | null, exact = false): (TaskPlace | null)[] {
+  const block = t as TaskBlock;
+  const tasks = block.lumiTasks ?? [];
+  if (!tasks.length) return [];
+  const places = lexedPlaces(block, tasks, start, split, exact);
+  // Never kept: a definition written inside a block moves the lines below it
+  // in the source, and nothing in what the lexer reads.
+  // A line the source does not have (atLine) names no marker.
+  return at ? places.map((p) => (p && p.line < at.length ? { ...p, line: at[p.line] } : null)) : places;
+}
+
+/** The source line of the lexer's `line`. It can count more lines than it was
+ *  given (a quote with odd markers): those are the last one. */
+const atLine = (at: readonly number[] | null, line: number): number => (at ? (at[line] ?? at[at.length - 1] ?? 0) : line);
+
+/** The same, by the lines given to the lexer: what a block keeps. */
+function lexedPlaces(block: TaskBlock, tasks: readonly StatusItem[], start: number, split: SourceLines, exact: boolean): (TaskPlace | null)[] {
+  // A cached block on the same lines keeps its places; it may only have moved.
+  const known = block.lumiPlaces;
+  if (known && (known.lines ? !exact && sameLines(known.lines, split(), start) : exact)) {
+    if (known.start !== start) {
+      const by = start - known.start;
+      known.places = known.places.map((p) => p && { ...p, line: p.line + by });
+      known.start = start;
+    }
+    return known.places;
+  }
+  const lines = split();
+  // A quote with loose lines can come out of the lexer with a line the
+  // source does not have: from there on, counting would name a neighbour.
+  // (Such a `raw` can also repeat a bullet or lose a `>`: not compared.)
+  const raw = block.raw.split('\n');
+  let same = 0;
+  while (same < raw.length && bare(raw[same]) === bare(lines[start + same] ?? '\n')) same++;
+  const places = tasks.map((it) => {
+    const n = it.lumiAt?.line ?? same;
+    if (n >= same) return null;
+    const line = start + n;
+    const text = lines[line];
+    const tail = it.lumiAt?.tail;
+    if (text === undefined || !tail) return null;
+    // The id that names a callout is cut from its last line.
+    for (const end of [text.trimEnd(), text.replace(MARKER_TEXT, '').trimEnd()]) {
+      if (!end.endsWith(tail)) continue;
+      const col = end.length - tail.length;
+      const cb = parseCheckbox(text, col);
+      if (cb && cb.symbol === it.lumiStatus) return { line, col, symbol: cb.symbol, modifier: cb.modifier, text };
+    }
+    return null;
+  });
+  block.lumiPlaces = { start, lines: exact ? null : raw.map((_, i) => lines[start + i]), places };
+  return places;
+}
+
+function sameLines(known: readonly string[], now: readonly string[], start: number): boolean {
+  for (let i = 0; i < known.length; i++) if (known[i] !== now[start + i]) return false;
+  return true;
+}
+
+/** The text given to the lexer, in lines: split only when a block needs
+ *  them, not at every keystroke. Every one is a line of the source, letter
+ *  by letter (scanFootnotes). */
+type SourceLines = () => readonly string[];
+function sourceLines(text: string): SourceLines {
+  let done: readonly string[] | undefined;
+  return () => (done ??= text.split('\n'));
+}
+
+/** Whether the `length` characters at `off` are whole lines of `src`. */
+const wholeLines = (src: string, off: number, length: number): boolean =>
+  (off === 0 || src.charCodeAt(off - 1) === 10) &&
+  (src.charCodeAt(off + length - 1) === 10 || off + length === src.length || src.charCodeAt(off + length) === 10);
+
+/** Whether the tokens' own text, put together, is `src` to the letter. */
+const readsLike = (tokens: readonly Token[], src: string): boolean => tokens.map((t) => t.raw ?? '').join('') === src;
+
+/** The tasks the reader draws from `src`, in its order. */
+export function drawnTasks(src: string): TaskPlace[] {
+  if (!TASKISH.test(src)) return [];
+  const text = src.replace(/\r\n?/g, '\n');
+  const fn = scanFootnotes(text);
+  const split = sourceLines(fn.src);
+  const tokens = fullLex(undefined, fn.src);
+  prepareTasks(tokens);
+  const out: TaskPlace[] = [];
+  let line = 0;
+  for (const t of tokens) {
+    for (const p of placesOf(t, line, split, fn.at)) if (p) out.push(p);
+    line += countNL(t.raw ?? '');
   }
   return out;
+}
+
+/** The marker of the task drawn at `at`, when its line in `src` is still
+ *  the one it was drawn from; null when anything in it changed. */
+export function taskAtPlace(src: string, at: TaskPlace): TaskMarker | null {
+  const eol = /\r\n?|\n/g;
+  let from = 0;
+  for (let n = 0; n < at.line; n++) {
+    if (!eol.exec(src)) return null;
+    from = eol.lastIndex;
+  }
+  const text = src.slice(from, eol.exec(src)?.index ?? src.length);
+  return text === at.text ? { box: from + at.col + 1, symbol: at.symbol, modifier: at.modifier } : null;
+}
+
+/** Every task the reader draws (`[ ]`, `[x]`, `[/]`, `[x!]` … —
+ *  SPEC-PROJECTS §2.2), in its order: not what is in code or in HTML. */
+export function taskMarkerInfo(src: string): TaskMarker[] {
+  return drawnTasks(src).flatMap((p) => taskAtPlace(src, p) ?? []);
 }
 
 /** Offsets (UTF-16) of the status character of each task marker. */
@@ -348,6 +686,14 @@ function cleanLang(lang: string | undefined): string {
 const markedInstance = new Marked({ gfm: true, breaks: true, pedantic: false });
 
 markedInstance.use({
+  tokenizer: {
+    // `[^id]: x` never defines a link, which would hide it (§3.12).
+    def: (src: string) => (/^ {0,3}\[\^/.test(src) ? undefined : false),
+    tag(src: string) {
+      const open = unclosedTag(src, this.rules.inline.tag);
+      return open ? { type: 'html', ...open, inLink: this.lexer.state.inLink, inRawBlock: this.lexer.state.inRawBlock, block: false } : false;
+    },
+  },
   extensions: [
     {
       // ![[target#heading|alias|size|align]] (SPEC-LFM §3.7, §3.14).
@@ -398,7 +744,7 @@ markedInstance.use({
       start: (src: string) => src.indexOf('[^'),
       tokenizer(src: string) {
         const m = /^\[\^([^\]\s]+)\]/.exec(src);
-        if (!m || !footnoteOrder.includes(m[1])) return undefined;
+        if (!m || !footnoteDefs.has(m[1])) return undefined;
         return { type: 'footnoteRef', raw: m[0], id: m[1] };
       },
       renderer(tok) {
@@ -475,57 +821,38 @@ markedInstance.use({
       if ((token as BlockTok).dropMarker) return '';
       const only = tokens.filter((t) => !(t.type === 'text' && !(t as Tokens.Text).text.trim()));
       if (only.length === 1 && (only[0].type === 'image' || only[0].type === 'wikiEmbed')) {
-        return embedBlockHTML(only[0]) + '\n';
+        return withBlockId(embedBlockHTML(only[0]), blockIdOf(token)) + '\n';
       }
       const id = blockIdOf(token);
       return `<p${id ? ` data-block="${escapeHTML(id)}"` : ''}>${chipDatesHTML(this.parser.parseInline(tokens), true)}</p>\n`;
     },
     blockquote(this: Renderer, token: Tokens.Blockquote) {
-      const lines = token.text.split('\n');
-      const m = CALLOUT.exec(lines[0].trim());
-      if (!m) {
+      const c = calloutOf(token.text);
+      if (!c) {
         base.parser = this.parser;
         return withBlockId(base.blockquote(token), blockIdOf(token));
       }
-      // A trailing ` ^id` on the title line names the callout (LFM 1.4 §3.6);
-      // only the last token counts (`re ^c1 ^c2` → c2, `re ^c1` stays text).
-      let calloutId: string | null = null;
-      let title = m[3];
-      const tm = MARKER_TEXT.exec(title);
-      if (tm) {
-        calloutId = tm[2];
-        title = title.slice(0, tm.index).replace(/[ \t]+$/, '');
-      }
-      // Else a trailing ` ^id` on the callout's last line names it (§3.16).
-      const lastIdx = lines.length - 1;
-      if (!calloutId && lastIdx > 0) {
-        const bm = MARKER_TEXT.exec(lines[lastIdx]);
-        if (bm && (bm[1] || lines[lastIdx].trim().startsWith('^'))) {
-          calloutId = bm[2];
-          lines[lastIdx] = lines[lastIdx].slice(0, bm.index).replace(/[ \t]+$/, '');
-        }
-      }
-      const raw = m[1].toLowerCase();
+      const { title, id: calloutId, fold } = c;
+      const raw = c.kind;
       const kind = CALLOUT_ALIASES[raw] ?? (CALLOUT_KINDS.has(raw) ? raw : 'note');
       const titleHtml = title ? markedInstance.parseInline(title, { async: false }) as string : escapeHTML(raw[0].toUpperCase() + raw.slice(1));
-      const body = lines.slice(1).join('\n');
-      const bodyHtml = body.trim() ? parseBlocks(body) : '';
+      const bodyHtml = c.body.trim() ? parseBlocks((token as TaskBlock).lumiBody ?? (markedInstance.lexer(c.body) as Token[])) : '';
       const data = calloutId ? ` data-block="${escapeHTML(calloutId)}"` : '';
-      if (m[2]) {
-        return `<details class="md-callout" data-callout="${kind}"${data}${m[2] === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
+      if (fold) {
+        return `<details class="md-callout" data-callout="${kind}"${data}${fold === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
       }
       return `<div class="md-callout" data-callout="${kind}"${data}><p class="md-callout-title">${titleHtml}</p>${bodyHtml ? `<div class="md-callout-body">${bodyHtml}</div>` : ''}</div>\n`;
     },
     checkbox(tok: Tokens.Checkbox) {
       const st = (tok as StatusTok).lumiStatus;
-      if (st === undefined || st === ' ' || st === 'x' || st === 'X') return `<input type="checkbox" class="md-task"${tok.checked ? ' checked' : ''} disabled> `;
+      if (st === undefined || st === ' ' || st === 'x' || st === 'X') return `<input type="checkbox" class="md-task"${ownTask(tok)}${tok.checked ? ' checked' : ''} disabled> `;
       // A non-GFM status (SPEC-PROJECTS §2): its icon in its tone. NON_TASK
       // markers are a bullet, not a checkbox.
       const s = renderTaskStatuses().of(st);
       const cls = `md-task md-st md-st-i-${iconClass(s.icon)} md-st-t-${toneClass(s.tone)}`;
       wantStatusStyles();
-      if (s.type === 'NON_TASK') return `<span class="${cls} md-st-bullet" role="img" aria-label="${escapeHTML(s.name)}"></span> `;
-      return `<input type="checkbox" class="${cls}"${tok.checked ? ' checked' : ''} disabled> `;
+      if (s.type === 'NON_TASK') return `<span class="${cls} md-st-bullet"${ownTask(tok)} role="img" aria-label="${escapeHTML(s.name)}"></span> `;
+      return `<input type="checkbox" class="${cls}"${ownTask(tok)}${tok.checked ? ' checked' : ''} disabled> `;
     },
     listitem(this: Renderer, item: Tokens.ListItem) {
       base.parser = this.parser;
@@ -578,9 +905,8 @@ function codeHTML({ text, lang }: Tokens.Code): string {
   return `<div class="md-code" data-lang="${l}"><pre><code${cls}>${escapeHTML(text)}</code></pre></div>\n`;
 }
 
-/** Full block parse of a nested document (callout bodies), block ids marked. */
-function parseBlocks(src: string): string {
-  const tokens = markedInstance.lexer(src) as Token[];
+/** A nested document (callout bodies) as HTML, block ids marked. */
+function parseBlocks(tokens: Token[]): string {
   markStatusItems(tokens);
   markBlockIds(tokens);
   return markedInstance.parser(tokens);
@@ -588,8 +914,8 @@ function parseBlocks(src: string): string {
 
 // ── task statuses (LFM 1.3 §3.4, SPEC-PROJECTS §2.2) ───────────────────
 
-type StatusTok = Tokens.Checkbox & { lumiStatus?: string; lumiMod?: string };
-type StatusItem = Tokens.ListItem & { lumiStatus?: string; lumiMod?: string; lumiBox?: StatusTok | null };
+type StatusTok = Tokens.Checkbox & { lumiStatus?: string; lumiMod?: string; lumiN?: number };
+type StatusItem = Tokens.ListItem & { lumiStatus?: string; lumiMod?: string; lumiBox?: StatusTok | null; lumiAt?: { line: number; tail: string } };
 
 const iconClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'circle');
 const toneClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'muted');
@@ -631,8 +957,8 @@ function markStatusItems(tokens: Token[]): void {
         }
         markStatusItems(it.tokens);
       }
-    } else if (t.type === 'blockquote' && (t as Tokens.Blockquote).tokens) {
-      markStatusItems((t as Tokens.Blockquote).tokens);
+    } else if (t.type === 'blockquote') {
+      markStatusItems(drawnTokens(t));
     }
   }
 }
@@ -686,6 +1012,14 @@ const MARKER_TEXT = /(^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
 const MARKER_PARA = /^\^([A-Za-z0-9-]+)$/;
 const NEXT_ELIGIBLE = new Set(['paragraph', 'list', 'blockquote', 'table', 'code']);
 
+/** A block a marker alone below it may name; an embed is not one. */
+function nextEligible(t: BlockTok): boolean {
+  if (!NEXT_ELIGIBLE.has(t.type)) return false;
+  if (t.type !== 'paragraph') return true;
+  const only = (t.tokens ?? []).filter((c) => !(c.type === 'text' && !(c as Tokens.Text).text.trim()));
+  return only.length !== 1 || (only[0].type !== 'image' && only[0].type !== 'wikiEmbed');
+}
+
 function blockIdOf(t: unknown): string | null {
   const b = t as BlockTok;
   return b.blockId ?? b.nextId ?? null;
@@ -727,7 +1061,7 @@ function markBlockIds(tokens: Token[]): void {
     if (t.type === 'paragraph') {
       const text = (t as Tokens.Paragraph).text.trim();
       const solo = MARKER_PARA.exec(text);
-      if (solo && prev && NEXT_ELIGIBLE.has(prev.type) && !prev.dropMarker) {
+      if (solo && prev && nextEligible(prev) && !prev.dropMarker) {
         prev.nextId = solo[1];
         t.dropMarker = true;
         prev = t;
@@ -779,6 +1113,8 @@ export interface MdBlock {
   /** 0-based line after the block's last line. */
   endLine: number;
   html: string;
+  /** Its tasks: the box drawn with `data-task-at="n"` is `tasks[n]`. */
+  tasks?: readonly (TaskPlace | null)[];
 }
 
 // Shared HTML per block source (+ render context) for callers without a
@@ -818,10 +1154,12 @@ export class DocRenderCache {
   tokens: Token[] = [];
   /** Start offset of each token in `text`. */
   starts: number[] = [];
-  /** Footnote order the tokens were lexed with (inline lexing reads it). */
-  order = '';
+  /** Footnote ids the tokens were lexed with (inline lexing reads them). */
+  notes = '';
   /** The previous text may have had reference definitions. */
   defs = false;
+  /** The tokens' own text is `text` to the letter (an odd quote's is not). */
+  exact = false;
   html = new Map<string, string>();
   /** Full lexes vs incremental ones (tests and benchmarks). */
   stats = { full: 0, incremental: 0 };
@@ -834,7 +1172,7 @@ export function createDocRenderCache(): DocRenderCache {
 /** Reference definitions (`[x]: url`, also inside quotes and lists)
  *  register document-wide links that inline lexing reads, so their
  *  lexing is not local. Any `]:` at all (footnote definitions are
- *  already blanked) means a full lex: cheap to test, never wrong. */
+ *  already out) means a full lex: cheap to test, never wrong. */
 const mayHaveRefDefs = (text: string) => text.includes(']:');
 
 /** Blocks that always end at a blank line, so the blank line after one
@@ -848,6 +1186,7 @@ function fullLex(cache: DocRenderCache | undefined, text: string): Token[] {
     cache.stats.full++;
     cache.tokens = tokens;
     cache.starts = offsetsOf(tokens);
+    cache.exact = readsLike(tokens, text);
   }
   return tokens;
 }
@@ -864,14 +1203,14 @@ function offsetsOf(tokens: readonly Token[], base = 0): number[] {
 
 /** Lex `text`, reusing the previous token stream of `cache` around the
  *  edit when that is provably equal to a full lex. */
-function lexWithCache(cache: DocRenderCache, text: string, order: string): Token[] {
+function lexWithCache(cache: DocRenderCache, text: string, notes: string): Token[] {
   const prev = cache.text;
   const old = cache.tokens;
   const starts = cache.starts;
   const defs = mayHaveRefDefs(text);
-  const canReuse = old.length > 0 && order === cache.order && !defs && !cache.defs && joinedLength(old) === prev.length;
+  const canReuse = old.length > 0 && notes === cache.notes && !defs && !cache.defs && joinedLength(old) === prev.length;
   cache.text = text;
-  cache.order = order;
+  cache.notes = notes;
   cache.defs = defs;
   if (!canReuse) return fullLex(cache, text);
   if (prev === text) return old;
@@ -924,6 +1263,7 @@ function lexWithCache(cache: DocRenderCache, text: string, order: string): Token
     offsetsOf(verify ? fresh.slice(0, -1) : fresh, from),
     starts.slice(j + 1 + (verify ? 0 : 1)).map((x) => x + delta),
   );
+  cache.exact &&= readsLike(fresh, text.slice(from, to));
   cache.stats.incremental++;
   return tokens;
 }
@@ -964,15 +1304,26 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   }
   const text = src.replace(/\r\n?/g, '\n');
   const fn = scanFootnotes(text);
-  footnoteOrder = fn.order;
+  footnoteDefs = fn.defs;
   const doc = opts.cache;
-  const orderKey = fn.order.join('\u0001');
-  const tokens = doc ? lexWithCache(doc, fn.src, orderKey) : fullLex(undefined, fn.src);
+  const tokens = doc ? lexWithCache(doc, fn.src, [...fn.defs.keys()].join('\u0001')) : fullLex(undefined, fn.src);
+  // Numbers: the body's references, then those of each used definition.
+  const order = new Set<string>();
+  const notes = new Map<string, Token[]>();
+  if (fn.defs.size) footnoteRefs(tokens, order);
+  for (const id of order) {
+    const inner = markedInstance.Lexer.lexInline(fn.defs.get(id)!.text, markedInstance.defaults) as Token[];
+    notes.set(id, inner);
+    footnoteRefs(inner, order); // a Set is walked with what is added meanwhile
+  }
+  footnoteOrder = [...order];
+  const orderKey = footnoteOrder.join('\u0001');
   // Incremental lexing only runs without reference definitions, so an
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
   const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey() + '\u0002' + locale();
-  markStatusItems(tokens as Token[]);
+  const split = sourceLines(fn.src);
+  prepareTasks(tokens as Token[]);
   markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
   const nextHTML = doc ? new Map<string, string>() : null;
@@ -980,10 +1331,15 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   const out: MdBlock[] = [];
   const seen = new Map<string, number>();
   let line = 0;
+  let off = 0;
+  // Without a document cache no block is cached either: nothing to gain.
+  const exact = doc?.exact ?? false;
   for (const tok of tokens as Token[]) {
     const raw = tok.raw ?? '';
     const start = line;
     line += countNL(raw);
+    const from = off;
+    off += raw.length;
     if (tok.type === 'space' || tok.type === 'def') continue;
     const bid = blockIdOf(tok);
     const ck = raw + (bid ? '\u0003' + bid : '') + ((tok as BlockTok).dropMarker ? '\u0004' : '') + '\u0000' + ctx;
@@ -1003,23 +1359,27 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
     // A block's end is its last non-blank line + 1.
     const trailing = raw.length - raw.trimEnd().length;
     const end = Math.max(start + 1, line - countNL(raw.slice(raw.length - trailing)) + 1);
-    out.push({ key: `${n}:${raw}`, line: start, endLine: end, html });
+    const block: MdBlock = { key: `${n}:${raw}`, line: atLine(fn.at, start), endLine: atLine(fn.at, end - 1) + 1, html };
+    const tasks = placesOf(tok, start, split, fn.at, exact && wholeLines(fn.src, from, raw.length));
+    if (tasks.length) block.tasks = tasks;
+    out.push(block);
   }
 
-  if (fn.order.length) {
-    const items = fn.order
-      .map((id) => {
-        const d = fn.defs.get(id)!;
+  if (notes.size) {
+    const items = [...notes]
+      .map(([id, inner]) => {
         const safe = escapeHTML(id);
-        const body = markedInstance.parseInline(d.text, { async: false }) as string;
+        const body = markedInstance.Parser.parseInline(inner, markedInstance.defaults);
         return `<li id="fn-${safe}">${body} <a href="#fnref-${safe}" class="md-fn-back" aria-label="${escapeHTML(te.md.backToRef)}">↩</a></li>`;
       })
       .join('');
     const html = sanitize(`<section class="md-footnotes" aria-label="${escapeHTML(te.md.footnotes)}"><ol>${items}</ol></section>`);
-    const firstLine = Math.min(...fn.order.map((id) => fn.defs.get(id)!.line));
-    out.push({ key: 'footnotes', line: Math.max(firstLine, out.length ? out[out.length - 1].line : 0), endLine: line + 1, html });
+    const firstLine = Math.min(...footnoteOrder.map((id) => fn.defs.get(id)!.line));
+    out.push({ key: 'footnotes', line: Math.max(firstLine, out.length ? out[out.length - 1].line : 0), endLine: (fn.at ? countNL(text) : line) + 1, html });
   }
+  footnoteDefs = new Map();
   footnoteOrder = [];
+  closers = [];
   if (doc && nextHTML) doc.html = nextHTML;
   return out;
 }
@@ -1049,7 +1409,10 @@ interface WikiEmbedToken {
 /** Plain text of an alt written in markdown (`*a* b` → `a b`, `\|` → `|`). */
 function plainAlt(md: string): string {
   if (!/[\\*_`~=<&[#$!]/.test(md)) return md;
+  const defs = footnoteDefs;
+  footnoteDefs = new Map(); // a reference in an alt is text
   const html = markedInstance.parseInline(md, { async: false }) as string;
+  footnoteDefs = defs;
   return decodeEntities(html.replace(/<[^>]*>/g, ''));
 }
 

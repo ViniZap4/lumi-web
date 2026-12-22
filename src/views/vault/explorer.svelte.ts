@@ -175,7 +175,7 @@ export class ExplorerController {
       let body = c.body ?? '';
       let unread = false;
       const from = normalizePath(src.note.path || src.note.id + '.md');
-      if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) ({ body, unread } = await (await import('./links-ui.ts')).relinkCopy(vid, body, from, n.dir));
+      if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) ({ body, unread } = await (await import('./relink-copy.ts')).relinkCopy(vid, body, from, n.dir));
       this.stillIn(vid, t.flash.pasteBookChanged);
       await this.createNoteIn(n, vid, copyTitle(src.note.title ?? src.name, taken), n.dir, body, kind, kanbanFormatOf(c.frontmatter) ?? 'board');
       if (unread) this.ws.flash(t.flash.pasteNoFiles, 'warn');

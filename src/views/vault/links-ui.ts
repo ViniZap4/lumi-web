@@ -17,7 +17,7 @@ import type { NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import { skipReason } from './links-copy.ts';
 import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
-import tl from '../../lib/i18n/catalog/links.ts';
+import tl from '../../lib/i18n/catalog/linksUi.ts';
 import tc from '../../lib/i18n/catalog/common.ts';
 
 type Plan = Awaited<ReturnType<typeof m.planConvert>>;
@@ -123,19 +123,6 @@ export async function pickTarget(ws: Workspace, raw: string, fromPath: string, t
   });
   if ('error' in r) ws.flash(r.error, 'warn');
   else ws.flash(fmt(tl.convert.pointsTo, { path: toPath }));
-}
-
-/** The text of the note at `from` for a copy of it in `dir`: its relative
- *  links and images keep pointing at the same files. `unread`: the book's
- *  files could not be listed and some of them are named here. */
-export async function relinkCopy(vid: string, body: string, from: string, dir: string): Promise<{ body: string; unread: boolean }> {
-  const [{ LinkIndex, isInternalDest, relinkBody, scanLinks }, { fileStore }, { hrefPath }, { pathKind }] = await Promise.all([import('../../lib/ops/links.ts'), import('../../lib/attachments/store.ts'), import('../../lib/link-resolve.ts'), import('../../lib/suggest/scan.ts')]);
-  const files = await fileStore().files(vid).catch(() => null);
-  const isFile = (dest: string) => isInternalDest(dest) && !!pathKind(hrefPath(dest)) && !hrefPath(dest).startsWith('/');
-  return {
-    body: relinkBody(new LinkIndex([...notes.list.map(m.notePath), ...(files ?? []).map((f) => f.path)]), body, from, dir ? `${dir}/n.md` : 'n.md'),
-    unread: !files && scanLinks(body, 0).some((l) => !l.wiki && isFile(l.dest)),
-  };
 }
 
 /** The pause the write of a move waits for (seconds): its dry run and the

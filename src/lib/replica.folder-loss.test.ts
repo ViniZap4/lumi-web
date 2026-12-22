@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { EditorSession, FATAL_CLOSE_CODES, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
-import { findTombstones, verdictOf, verdictsFrom, readAccess, type ReadAccess, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
+import { findTombstones, verdictOf, readAccess, type ReadAccess, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
 import { fakeServer, fakeProviderFactory, flushMicrotasks } from '../test/fake-provider.ts';
 import { ApiError } from './types.ts';
 
@@ -112,13 +112,10 @@ describe('note-loss verdicts', () => {
     const m = res as Map<string, Tombstone>;
     expect(m.get('x')?.reason).toBe('hidden');
     expect(m.has('y')).toBe(false);
-    expect(verdictsFrom(res, ['x', 'y'])).toEqual(new Map([['x', { kind: 'drop' }], ['y', { kind: 'drop' }]]));
-
     const r410 = await findTombstones(async () => { throw new ApiError(410, { error: 'resync_required' }); }, 'v1', ['x']);
     expect(r410).toBe('resync');
-    expect(verdictsFrom(r410, ['x']).get('x')).toEqual({ kind: 'copy' }); // R9: MAY copy
     const rErr = await findTombstones(async () => { throw new ApiError(0, { error: 'network_error' }); }, 'v1', ['x']);
-    expect(verdictsFrom(rErr, ['x']).get('x')).toEqual({ kind: 'keep' });
+    expect(rErr).toBe('error');
   });
 });
 
@@ -303,7 +300,8 @@ describe('typed while the session asks why the note is gone', () => {
     await coordinator(async () => ({ notes: [], deleted: [], files: [], head: 1, more: false }), 'unknown').onFullList('v1', [], { rules: true });
     expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['emptied']);
     // Deleted for good: nothing to copy.
-    await coordinator(async () => ({ notes: [], deleted: [{ id: 'emptied', seq: 1, reason: 'deleted' }], files: [], head: 1, more: false })).onFullList('v1', []);
+    await seen('emptied');
+    await coordinator(async () => ({ notes: [], deleted: [{ id: 'emptied', seq: 2, reason: 'deleted' }], files: [], head: 2, more: false })).onFullList('v1', []);
     expect(await store.listReplicas(SCOPE, 'v1')).toEqual([]);
     expect(await store.listConflicts(SCOPE)).toEqual([]);
   });
@@ -314,6 +312,9 @@ function coordinator(changes: ChangesFetcher, read: ReadAccess = 'gone'): Offlin
   const books = { bookForVault: () => ({ id: 'b1' }), accountKeyOf: () => 'k' } as any;
   return new OfflineCoordinator({ store, accounts, books, changes, canRead: async () => read });
 }
+
+/** The note was alive at change `seq`, as far as this device saw. */
+const seen = (noteID: string, seq = 1) => store.markSeen(SCOPE, 'v1', [noteID], seq);
 
 async function putReplica(noteID: string, text: string, dirty = true) {
   await store.saveReplica({ ...KEY, noteID }, { localClients: [1], merge: () => ({ state: new Uint8Array(4), text, dirty }) });
@@ -328,18 +329,18 @@ describe('coordinator: tombstones and full lists', () => {
     await putReplica('rek', 'rekeyed text');
     await store.addConflict({ scope: SCOPE, vaultID: 'v1', noteID: 'hid', text: 'earlier copy', reason: 'lineage' });
     await off.onNotesDeleted('v1', [
-      { id: 'del', seq: 1, reason: 'deleted' },
-      { id: 'old', seq: 2 },
-      { id: 'hid', seq: 3, reason: 'hidden' },
-      { id: 'rek', seq: 4, reason: 'rekeyed', new_id: 'nopaque' },
-    ]);
+      { id: 'del', seq: 2, reason: 'deleted' },
+      { id: 'old', seq: 3 },
+      { id: 'hid', seq: 4, reason: 'hidden' },
+      { id: 'rek', seq: 5, reason: 'rekeyed', new_id: 'nopaque' },
+    ], 1);
     const conflicts = (await store.listConflicts(SCOPE)).map((c) => c.text).sort();
     expect(conflicts).toEqual(['deleted text', 'old-server text']);
     const left = (await store.listReplicas(SCOPE, 'v1')).map((r) => [r.noteID, r.text]);
     expect(left).toEqual([['nopaque', 'rekeyed text']]);
   });
 
-  it('a note missing from a full list asks /changes; hidden or unlisted never copies', async () => {
+  it('a note missing from a full list asks /changes; hidden never copies, unlisted stays', async () => {
     const calls: number[] = [];
     const off = coordinator(async (_v, after) => {
       calls.push(after);
@@ -347,16 +348,17 @@ describe('coordinator: tombstones and full lists', () => {
     });
     await putReplica('gone', 'gone text');
     await putReplica('hid', 'hidden text');
-    await putReplica('quiet', 'no tombstone for me'); // old path invisible to us
+    await putReplica('quiet', 'no tombstone for me');
     await putReplica('clean', 'clean', false);
     await putReplica('stay', 'still here');
+    for (const id of ['gone', 'hid', 'quiet', 'clean', 'stay']) await seen(id);
     await off.onFullList('v1', [{ id: 'stay' } as any]);
-    expect(calls).toEqual([0]); // one lookup for every dirty absent replica
+    expect(calls).toEqual([1]); // one lookup for every dirty absent replica
     expect((await store.listConflicts(SCOPE)).map((c) => c.text)).toEqual(['gone text']);
-    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['stay']);
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID).sort()).toEqual(['clean', 'quiet', 'stay']);
   });
 
-  it('a failed lookup keeps dirty replicas; a 410 may copy (R9)', async () => {
+  it('a failed lookup keeps the text, and so does a 410: neither says why', async () => {
     let mode: 'error' | '410' = 'error';
     const off = coordinator(async () => {
       throw mode === 'error' ? new ApiError(0, { error: 'network_error' }) : new ApiError(410, { error: 'resync_required' });
@@ -367,19 +369,19 @@ describe('coordinator: tombstones and full lists', () => {
     expect(await store.listConflicts(SCOPE)).toEqual([]);
     mode = '410';
     await off.onFullList('v1', []);
-    expect(await store.listReplicas(SCOPE, 'v1')).toEqual([]);
-    expect((await store.listConflicts(SCOPE)).map((c) => c.text)).toEqual(['unsent']);
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['x']);
+    expect(await store.listConflicts(SCOPE)).toEqual([]);
   });
 
   it('a tombstone seen by a catch-up answers the editor without another /changes read', async () => {
     let calls = 0;
     const off = coordinator(async () => (calls++, { notes: [], deleted: [], files: [], head: 0, more: false }));
-    await off.onNotesDeleted('v1', [{ id: 'n9', seq: 4, reason: 'hidden' }]);
+    await off.onNotesDeleted('v1', [{ id: 'n9', seq: 4, reason: 'hidden' }], 3);
     expect(await off.goneVerdict('v1', 'n9')).toEqual({ kind: 'drop' });
     expect(calls).toBe(0);
     // Folder rules changed: cached tombstones are forgotten.
     await off.onFoldersChanged('v1');
-    expect(await off.goneVerdict('v1', 'n9')).toEqual({ kind: 'drop' }); // no tombstone now → hidden
+    expect(await off.goneVerdict('v1', 'n9')).toEqual({ kind: 'withhold' }); // no entry now: in doubt
     expect(calls).toBe(1);
   });
 });
@@ -429,7 +431,7 @@ describe('N1: unsent text is erased only when lumi itself refused the read', () 
   it('a re-keyed note already here: unsent text it does not have becomes a copy', async () => {
     await putReplica('old', 'mine');
     await putReplica('new', 'newer', false);
-    await coordinator(quiet).onNotesDeleted('v1', [{ id: 'old', seq: 1, reason: 'rekeyed', new_id: 'new' }]);
+    await coordinator(quiet).onNotesDeleted('v1', [{ id: 'old', seq: 1, reason: 'rekeyed', new_id: 'new' }], 0);
     expect((await store.listReplicas(SCOPE, 'v1')).map((r) => [r.noteID, r.text])).toEqual([['new', 'newer']]);
     expect((await store.listConflicts(SCOPE)).map((c) => [c.noteID, c.text])).toEqual([['new', 'mine']]);
   });

@@ -5,8 +5,21 @@
 
 /** The last notes opened (home/recents.ts). */
 export const RECENTS_KEY = 'lumi.recents.v1:';
-/** The sites followed (favicons-followed.ts). */
+/** The sites followed, with their icons (favicons-followed.ts). */
 export const FOLLOWED_KEY = 'lumi.followed.v1:';
+
+/** The account a book is read with here (null: none, or the book is gone),
+ *  and whether it is remembered. books.svelte.ts tells: the icons' lazy
+ *  chunk is also the public reader's, and importing the books there would
+ *  cut them, and what they use, out of the app's own chunk. */
+export interface Readers {
+  accountOf(vaultID: string): string | null;
+  remembers(account: string): boolean;
+}
+export let readers: Readers = { accountOf: () => null, remembers: () => false };
+export function setReaders(r: Readers): void {
+  readers = r;
+}
 
 function drop(name: 'localStorage' | 'sessionStorage', which: (key: string) => boolean): void {
   try {

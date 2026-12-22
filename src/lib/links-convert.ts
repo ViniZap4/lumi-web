@@ -22,7 +22,7 @@ import { markdownNoteLink } from './link-format.ts';
 import type { OpErrorWire, OpResultWire, OpsResponse } from './ops-wire.ts';
 import type { MultiOutput } from './ops/plan.ts';
 import { locale } from './i18n/core.svelte.ts';
-import tl from './i18n/catalog/links.ts';
+import tl from './i18n/catalog/linksUi.ts';
 
 export interface SkippedLink {
   note: string;

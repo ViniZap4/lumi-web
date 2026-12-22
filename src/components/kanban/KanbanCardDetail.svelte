@@ -13,7 +13,7 @@
   import { tick, type Component, type Snippet } from 'svelte';
   import type { CardView, MetaArgs } from '../../lib/kanban/card-view.ts';
   import { addSubtask, withTitle, withRest, dueLabel, dueTone, recurLabel } from '../../lib/kanban/card-view.ts';
-  import { renderBlocks, renderTaskStatuses, createDocRenderCache } from '../../lib/markdown.ts';
+  import { renderBlocks, renderTaskStatuses, createDocRenderCache, type TaskPlace } from '../../lib/markdown.ts';
   import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
   import { applyChanges, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { textTaskCounts, entryCaret, hideTitleH1, spotOffset } from '../../lib/panel-body.ts';
@@ -30,6 +30,7 @@
   import PanelHead from '../panel/PanelHead.svelte';
   import tk from '../../lib/i18n/catalog/kanban.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
+  import te from '../../lib/i18n/catalog/editorShell.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
@@ -155,18 +156,17 @@
   }
   const counts = $derived(textTaskCounts(view.rest, (s) => set.of(s).type, today));
   /** A task in the card's text: one card.edit (one undo step). */
-  function changeTask(i: number, change: StatusChange = { cycle: true }): void {
+  function changeTask(at: TaskPlace, change: StatusChange = { cycle: true }): void {
     if (!editable) return;
-    const r = taskStatusChanges(view.rest, i, change, set);
-    if (!r || !r.changes.length) return;
+    const r = taskStatusChanges(view.rest, at, change, set);
+    if (!r) return void toasts.push(te.headless.taskGone, 'warn');
+    if (!r.changes.length) return;
     onedit(withRest(text, applyChanges(view.rest, r.changes)));
   }
-  function cancelTask(i: number): void {
-    const r = taskStatusChanges(view.rest, i, { cycle: true }, set);
-    if (!r) return;
+  function cancelTask(at: TaskPlace): void {
     const list = set.list;
-    const symbol = set.of(r.marker.symbol).type === 'CANCELLED' ? (list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
-    changeTask(i, { symbol });
+    const symbol = set.of(at.symbol).type === 'CANCELLED' ? (list.find((x) => x.type === 'TODO')?.symbol ?? ' ') : (list.find((x) => x.type === 'CANCELLED')?.symbol ?? '-');
+    changeTask(at, { symbol });
   }
   let subDraft = $state('');
   function addSub(): void {
@@ -228,12 +228,12 @@
     const kind = r?.kind ?? 'field';
     switch (cmd) {
       case 'task.cycle':
-        if (kind !== 'task' || !r) return false;
-        changeTask(r.index, { cycle: true });
+        if (!r?.task) return false;
+        changeTask(r.task, { cycle: true });
         return true;
       case 'task.cancel':
-        if (kind !== 'task' || !r) return false;
-        cancelTask(r.index);
+        if (!r?.task) return false;
+        cancelTask(r.task);
         return true;
       case 'project.item.toggle':
         if (kind !== 'field' && r) return true;
@@ -335,7 +335,7 @@
       {:else if view.rest.trim()}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="kbd-body lumi-prose compact" ondblclick={dblEdit} data-testid="kanban-detail-body" data-reading="true">
-          <MarkdownView {blocks} source={shown} rise={false} statusSet={set} {onlink} ontoggletask={editable ? (i, c) => changeTask(i, c) : undefined} />
+          <MarkdownView {blocks} source={shown} rise={false} statusSet={set} {onlink} ontoggletask={editable ? changeTask : undefined} />
         </div>
       {:else}
         <p class="kbd-muted">{editable ? tk.detail.noDescriptionEditable : tk.detail.noDescription}</p>

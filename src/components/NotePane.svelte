@@ -12,6 +12,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import type { PaneLeaf, SplitDir } from '../lib/pane-tree.ts';
   import { notes } from '../lib/notes.svelte.ts';
+  import { offline } from '../lib/offline.svelte.ts';
   import { noteAccess } from '../lib/note-access.svelte.ts';
   import tS from '../lib/i18n/catalog/shell.ts';
   import { foreignNotes } from '../lib/foreign-notes.svelte.ts';
@@ -35,7 +36,10 @@
   import { keyLabel } from '../lib/platform.ts';
   import { fmt } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/notes.ts';
+  import te from '../lib/i18n/catalog/editorShell.ts';
+  import { toasts } from '../lib/toasts.svelte.ts';
   import { resolveView, viewsFor, MARKDOWN_VIEW } from '../lib/note-views.ts';
+  import type { TaskPlace } from '../lib/markdown.ts';
   import type { EditorSession } from '../lib/editor-session.svelte.ts';
   import type { ReaderLive } from '../lib/reader-live.svelte.ts';
   import { bookReaderLive } from '../lib/reader-live-book.ts';
@@ -46,7 +50,6 @@
   import ConversationLine from './note/ConversationLine.svelte';
   import NoteMetaProps from './note/NoteMetaPropsLazy.svelte';
   import { hideCommentSection } from '../lib/comment-section.ts';
-  import { mapTaskIndex } from '../lib/panel-body.ts';
   import NoteViewHost from './NoteViewHost.svelte';
   import NoteIcon from './NoteIcon.svelte';
   import { noteIconKind } from '../lib/note-icons.ts';
@@ -138,7 +141,9 @@
   }
   const meta = $derived(bookNotes().find((n) => n.id === p.leaf.note) ?? null);
   // Hidden by a folder rule: no path and no title (the id may be title-derived).
-  const lost = $derived(!meta && noteAccess.isLost(p.vaultID, p.leaf.note));
+  /** The server refuses it and nothing says why: not shown from here either. */
+  const withheld = $derived(!meta && offline.withheldNotes(p.vaultID).includes(p.leaf.note));
+  const lost = $derived(withheld || (!meta && noteAccess.isLost(p.vaultID, p.leaf.note)));
   const path = $derived(lost ? '' : (meta?.path ?? content?.path ?? ''));
   const title = $derived(lost ? t.pane.noAccess : (meta?.title ?? content?.id ?? p.leaf.note));
   const folder = $derived(path ? dirOf(path) : '');
@@ -164,7 +169,6 @@
   const docCache = createDocRenderCache();
   // The comments section shows as the conversation line (SPEC-QUADRO-VIVO §10.5).
   const shown = $derived(hideCommentSection(body, taskStatuses.heading(p.vaultID)));
-  const fileTask = (i: number): number => (shown === body ? i : mapTaskIndex(shown, body, i));
   const me = $derived(books.usernameFor(p.vaultID));
   const blocks = $derived(content && taskStatuses.rev >= 0 ? renderBlocks(shown, paneStatuses ? { cache: docCache, taskStatuses: paneStatuses() } : { cache: docCache }) : []);
   const titleInBody = $derived(!!content && startsWithTitle(body, title));
@@ -375,12 +379,12 @@
    *  or a live session another pane holds; executor writes offer
    *  "Desfazer". */
   /** `Space t r` on a focused marker (SPEC-QUADRO-VIVO §9.3). */
-  function recurTask(i: number, box: HTMLElement): void {
+  function recurTask(at: TaskPlace, box: HTMLElement): void {
     if (!content || books.isReadOnly(p.vaultID)) return;
     const before = body;
     const note = p.leaf.note;
     void import('../lib/task-actions.ts').then((A) =>
-      A.readerRecurrence(p.vaultID, note, i, before, box, (text) => {
+      A.readerRecurrence(p.vaultID, note, at, before, box, (text) => {
         if (content && content.id === note) content = { ...content, body: text };
       }, () => {
         if (content && content.id === note) content = { ...content, body: before };
@@ -388,20 +392,21 @@
     );
   }
 
-  async function toggleTask(i: number, change: StatusChange = { cycle: true }): Promise<void> {
+  async function toggleTask(at: TaskPlace, change: StatusChange = { cycle: true }): Promise<void> {
     if (!content || books.isReadOnly(p.vaultID)) return;
     const before = body;
-    const local = taskStatusChanges(before, i, change, taskStatuses.set(p.vaultID));
-    if (!local || !local.changes.length) return;
+    const local = taskStatusChanges(before, at, change, taskStatuses.set(p.vaultID));
+    if (!local) return void toasts.push(te.headless.taskGone, 'warn');
+    if (!local.changes.length) return;
     const note = p.leaf.note;
     const vault = p.vaultID;
     const flipped = applyChanges(before, local.changes);
     const after = flipped[local.marker.box];
     content = { ...content, body: flipped };
-    const r = await toggleTaskHeadless(vault, note, i, before, change);
+    const r = await toggleTaskHeadless(vault, note, at, before, change);
     if (!content || content.id !== note) return;
     content = { ...content, body: 'error' in r ? before : r.text };
-    if ('error' in r) return;
+    if ('error' in r) return void toasts.push(r.error, 'warn');
     offerUndo(vault, r.changesetID, statusToast(after, taskStatuses.set(vault)), () => {
       if (content && content.id === note && content.body === r.text) content = { ...content, body: before };
     });
@@ -585,12 +590,12 @@
         <div class="pane-error" role="alert">{session.lastError}</div>
       {:else if lost}
         <!-- A folder rule hid the note (SPEC-ENTERPRISE §8.8): no text, no title. -->
-        <div class="pane-error" role="alert" data-testid="pane-access-lost">{tS.toast.noteHidden}</div>
+        <div class="pane-error" role="alert" data-testid="pane-access-lost">{withheld ? te.headless.withheld : tS.toast.noteHidden}</div>
       {:else if content}
         <article class="rendered lumi-prose" data-prose={editorSettings.value.proseFont}>
           {#if !titleInBody}<h1 class="rendered-title">{title}</h1>{/if}
           {@render noteMeta()}
-          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (i, c) => void toggleTask(fileTask(i), c)} ontaskrecurrence={editing || books.isReadOnly(p.vaultID) ? undefined : (i, box) => recurTask(fileTask(i), box)} source={shown} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
+          <MarkdownView {blocks} statusSet={crossBook ? taskStatuses.set(p.vaultID) : null} onlink={(href, e) => p.onlink(href, e, path)} ontoggletask={editing || books.isReadOnly(p.vaultID) ? undefined : (at, c) => void toggleTask(at, c)} ontaskrecurrence={editing || books.isReadOnly(p.vaultID) ? undefined : recurTask} source={shown} ontableedit={editing || books.isReadOnly(p.vaultID) ? undefined : editTable} onembededit={editing || books.isReadOnly(p.vaultID) ? undefined : (raw, occ, patch) => void editEmbed(raw, occ, patch)} />
         </article>
       {/if}
     </div>

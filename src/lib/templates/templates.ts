@@ -125,19 +125,24 @@ export interface NoteCreateArgs {
 
 /** `note.create` on the executor (folder rules apply server-side). */
 export async function createNote(vaultID: string, args: NoteCreateArgs): Promise<Created> {
-  const r = await opsCall(vaultID, [{ op: 'note.create', args }]);
+  const r = await opsCall(vaultID, [{ op: 'note.create', args }]).catch((e) => {
+    throw e instanceof ApiError && answerLost(e) ? new Error(tt.err.maybeThere) : e;
+  });
   const { result, steps } = firstResult(r, tt.err.create);
   const res = result as Omit<Created, 'id'>;
   const st = steps.find((s) => s.create) ?? steps[0];
   return { ...res, id: st?.id ?? null };
 }
 
+/** A title as a file name, as POST /notes names it. */
+export const stemOf = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/, '') || 'untitled';
+
 /** A new note at its final path from the first request, at a free name
  *  (the slug of the title, as POST /notes names it). No folder rule: the
  *  caller gives the text. `taken`: the paths known to be in use. */
 export async function createInFolder(vaultID: string, folder: string, input: CreateNoteInput, taken: ReadonlySet<string>): Promise<Created> {
   const { title, body = '', kind, frontmatter } = input;
-  const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/, '') || 'untitled';
+  const stem = stemOf(title);
   for (let i = 1, tries = 1; ; i++) {
     const path = `${folder}/${stem}${i > 1 ? `-${i}` : ''}${kind === 'canvas' ? '.canvas' : '.md'}`;
     if (taken.has(path)) continue;
@@ -147,7 +152,6 @@ export async function createInFolder(vaultID: string, folder: string, input: Cre
     try {
       made = await createNote(vaultID, args);
     } catch (e) {
-      if (e instanceof ApiError && answerLost(e)) throw new Error(tt.err.maybeThere);
       if ((e as { code?: unknown }).code !== 'conflict' || ++tries > 20) throw e;
       continue;
     }
@@ -157,7 +161,7 @@ export async function createInFolder(vaultID: string, folder: string, input: Cre
 }
 
 /** The executor takes 1 MiB a request; the rest is for its envelope. */
-const MAX_OPS_BYTES = (1 << 20) - 1024;
+export const MAX_OPS_BYTES = (1 << 20) - 1024;
 
 /** No word on what the request did: another name could make a second note.
  *  A conflict without the op's own result is not about the path: an earlier

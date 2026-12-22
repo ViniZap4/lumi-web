@@ -8,9 +8,9 @@
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { keyLabel } from '../../lib/platform.ts';
-  import { renderBlocks, createDocRenderCache } from '../../lib/markdown.ts';
+  import { renderBlocks, createDocRenderCache, type TaskPlace } from '../../lib/markdown.ts';
   import { vaults } from '../../lib/vaults.svelte.ts';
-  import { taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
+  import { followTask, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { planEmbedPatch, type ParamPatch } from '../../lib/embed-edit.ts';
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
@@ -25,6 +25,7 @@
   import { portal } from '../../lib/portal.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import t from '../../lib/i18n/catalog/shell.ts';
+  import te from '../../lib/i18n/catalog/editorShell.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   const { session, NoteEditor }: { session: EditorSession; NoteEditor: NoteEditorComp } = $props();
@@ -43,14 +44,15 @@
    *  lazy) and dispatch its edits through CodeMirror (y-codemirror turns
    *  them into ranged Y.Text ops; one undo unit). A task the planners do
    *  not see (inside a quote) keeps the 1-char change. */
-  async function toggleTaskInEditor(index: number, change: StatusChange = { cycle: true }): Promise<void> {
+  async function toggleTaskInEditor(at: TaskPlace, change: StatusChange = { cycle: true }, drawn: string): Promise<void> {
     const { taskStatusEditsAt } = await import('../../lib/ops/tasks.ts');
     const v = ed.editorRef?.editorView();
     if (!v) return;
     const text = v.state.doc.toString();
     const vid = vaults.selectedID;
-    const local = taskStatusChanges(text, index, change, taskStatuses.set(vid));
-    if (!local) return;
+    const place = followTask(drawn, text, at);
+    const local = place && taskStatusChanges(text, place, change, taskStatuses.set(vid));
+    if (!local) return ws.flash(te.headless.taskGone, 'warn');
     const changes = taskStatusEditsAt(text, local.marker.box, change, { task_statuses: taskStatuses.ctx(vid) }) ?? local.changes;
     if (changes.length) v.dispatch({ changes, userEvent: 'input.toggle-task' });
   }

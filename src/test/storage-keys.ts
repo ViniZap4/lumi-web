@@ -33,11 +33,12 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'account' | 'list' | 'pre
   'lumi.conv.unowned': 'unsent', // since when that text has no account here
   'lumi.p2.captures:': 'unsent',
   'lumi.p2.pending:': 'unsent',
-  'lumi.followed.v1:': 'account', // the sites whose links were followed
+  'lumi.followed.v1:': 'account', // the sites whose links were followed, and their icons
   'lumi.account.unkept': 'list', // a hash of one not remembered any more; a day at most
   'lumi.account.left': 'list', // written and removed at once, for the other tabs
   'lumi.ai.accounts.v1': 'list',
   'lumi.sso.pending': 'list',
+  'lumi.sso.used:': 'preference', // the sign-in the person used, offered again after signing out
   'lumi.tab.accounts.v1': 'list',
   'lumi.tab.books.v1': 'list',
   'lumi.v2.session': 'list',

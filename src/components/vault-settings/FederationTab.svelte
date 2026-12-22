@@ -2,11 +2,13 @@
   // Federation: links with other servers, federation invites (replica / mirror / publish) and federated members.
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { federation } from '../../lib/federation.svelte.ts';
-  import { federationRowView } from '../../lib/federation-view.ts';
+  import { federationRowView, waitsForResume } from '../../lib/federation-view.ts';
   import { fmtDate, isFedInviteActive, fedInviteStateLabel, inviteStateText } from './format.ts';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { publishConsentText, publishScope } from '../../lib/publish.ts';
+  import t from '../../lib/i18n/catalog/syncPanel.ts';
+  import FederationResume from './FederationResume.svelte';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s, ready = true }: { s: VaultSettingsController; ready?: boolean } = $props();
@@ -19,7 +21,7 @@
     <div class="error">{federation.lastError}</div>
   {:else}
     {#if federation.lastError}<div class="error">{federation.lastError}</div>{/if}
-    {#if s.fedRowError}<div class="error">{s.fedRowError}</div>{/if}
+    {#if s.fedRowError}<div class="error" role="alert">{s.fedRowError}</div>{/if}
 
     <h3>{tb.federation.servers}</h3>
     <p class="hint">{tb.federation.serversHint}</p>
@@ -29,7 +31,7 @@
       <ul class="rows">
         {#each federation.federations as f (f.id)}
           {@const fv = federationRowView(f)}
-          <li tabindex="-1" class="row" class:inactive={f.status !== 'active'} data-testid="federation-row">
+          <li tabindex="-1" class="row" class:inactive={f.status !== 'active'} data-testid="federation-row" id="fed-row-{f.id}">
             <div class="row-main">
               <div class="name">
                 <span class="badge fed-{f.role}">{fv.role}</span>
@@ -42,8 +44,12 @@
                 {fmt(tb.federation.linked, { date: fmtDate(f.created_at) })}{#if f.revoked_at}{fmt(tb.federation.revokedOn, { date: fmtDate(f.revoked_at) })}{/if}
               </div>
               {#if fv.warning}<div class="error" role="alert" data-testid="erasure-lagging">{fv.warning}</div>{/if}
+              {#if s.resumingFederation === f.id && waitsForResume(f)}<FederationResume link={f} onclose={s.closeResume} />{/if}
             </div>
             <div class="row-actions">
+              {#if s.canFederate && waitsForResume(f) && s.resumingFederation !== f.id}
+                <button class="link" type="button" onclick={() => { s.fedRowError = null; s.resumingFederation = f.id; }}>{t.federation.resumeEllipsis}</button>
+              {/if}
               {#if s.canFederate && f.status === 'active'}
                 <button
                   class="link danger"

@@ -33,6 +33,12 @@ export function normalizeServerUrl(input: string): string {
   return r.url;
 }
 
+/** Do both name one server? Never for what is not an address. */
+export function sameServer(a: string | null, b: string | null): boolean {
+  const [x, y] = [a, b].map((s) => canonicalServerUrl(s ?? ''));
+  return 'url' in x && 'url' in y && x.url === y.url;
+}
+
 /** True when the server is reached over plain http (UI warning). */
 export function isInsecure(serverUrl: string): boolean {
   return serverUrl.startsWith('http://');

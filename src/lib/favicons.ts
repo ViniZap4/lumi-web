@@ -1,11 +1,11 @@
 // Site icons before external links (SPEC-LFM §3.13 rendering note):
 // the small, eager half. The renderer marks every external http(s)
 // link with `data-fav="<host>"`; CSS draws a 14 px globe before it
-// (app.css `[data-fav]`). Drawing a note asks for nothing: only once the
-// person followed a link to that host on this device (`linkFollowed`,
-// favicons-followed.ts) does the lazy pass (favicons-load.ts) ask the
-// account's own server for the site's icon — `GET /api/favicons/:host`
-// with the session — and swap it in as a blob: URL. The client never
+// (app.css `[data-fav]`). Drawing a note asks for nothing: only following a
+// link (`linkFollowed`) asks the account's own server for the site's icon,
+// with `GET /api/favicons/:host?followed=1`. It is kept on this device
+// (favicons-followed.ts), and the lazy pass (favicons-load.ts) draws it from
+// there as a blob: URL. The client never
 // contacts the third-party site itself (privacy, CSP img-src 'self'
 // data: blob:). With no open book (the anonymous public reader), or
 // with "Mostrar ícones de sites nos links" off, the globe stays.
@@ -43,7 +43,7 @@ let loadMod: Promise<typeof import('./favicons-load.ts')> | null = null;
 
 /** "Mostrar ícones de sites nos links" (default on). Off: every link
  *  shows the globe (loaded icons hide via `:root[data-no-favicons]`), and
- *  the lists of followed sites are erased. */
+ *  the lists of followed sites are erased, icons and all. */
 export function setLinkFavicons(on: boolean): void {
   enabled = on;
   if (!on) {
@@ -57,11 +57,11 @@ export function linkFaviconsEnabled(): boolean {
   return enabled;
 }
 
-/** Elements waiting for an icon. */
+/** Elements without an icon. */
 export const FAV_PENDING = '[data-fav]:not([data-fav-state])';
 
-/** Fill the site icons under `root` (and `root` itself) from the open
- *  book's server, for the sites followed before. No-op without a book or with the setting off. */
+/** Draw the site icons kept on this device under `root` (and on `root`
+ *  itself). No-op without a book or with the setting off. */
 export function hydrateFavicons(root: ParentNode): void {
   if (!enabled) return;
   // The server of the book the links sit in (a cross-book pane's own).
@@ -74,7 +74,7 @@ export function hydrateFavicons(root: ParentNode): void {
 }
 
 /** The person followed `href` from `from` (an element, or a book's id):
- *  from now on that site's icon is asked for in this account. */
+ *  that site's icon is asked for now, and drawn from then on in this account. */
 export function linkFollowed(href: string | null | undefined, from: Element | string | null | undefined): void {
   const host = enabled ? faviconHost(href) : null;
   const vaultID = typeof from === 'string' ? from : vaultForElement(from);

@@ -17,7 +17,7 @@ let rule = false;
 vi.mock('../../lib/templates/templates.ts', () => ({
   templateConfig: async () => (during.rules?.(), {}),
   folderHasRule: () => rule,
-  createNote: async (v: string) => (at.push(`rule ${v}`), { id: 'r', path: 'P/r.md' }),
+  createNote: async (v: string) => (at.push(`rule ${v}`), during.create?.(), { id: 'r', path: 'P/r.md' }),
   createInFolder: async (v: string, folder: string, i: { body?: string }) => (made.push(i.body ?? ''), at.push(`${v}:${folder}/c.md`), during.create?.(), { id: 'c', path: `${folder}/c.md` }),
   opMessage: () => 'x',
 }));
@@ -113,10 +113,17 @@ describe('another book is opened while a move or a new note waits', () => {
     expect(made).toEqual([]);
     expect(said).toEqual(['O livro mudou: a nota não foi criada.']);
   });
-  it('a new note by a folder rule, made in its book: not opened in the other', async () => {
+  it('the same with a folder rule: nothing was asked of the server yet', async () => {
     rule = true;
     during.rules = () => void (book.selectedID = 'w');
+    await expect(make().runPlan({ kind: 'new' } as never, { kind: 'note', title: 'X', folder: 'P' } as never, nav)).rejects.toThrow('O livro mudou: a nota não foi criada.');
+    expect(at).toEqual([]);
+  });
+  it.each([true, false])('another book opened as the note is made (by a folder rule: %s): it is in its own book, not opened in the other, and nothing says it was not made', async (by) => {
+    rule = by;
+    during.create = () => void (book.selectedID = 'w');
     await make().runPlan({ kind: 'new' } as never, { kind: 'note', title: 'X', folder: 'P' } as never, nav);
-    expect(at).toEqual(['rule v']);
+    expect(at).toEqual([by ? 'rule v' : 'v:P/c.md']);
+    expect(said).toEqual([]);
   });
 });

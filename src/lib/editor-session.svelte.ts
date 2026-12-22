@@ -184,8 +184,8 @@ export interface OfflineOptions {
   probe: (full: boolean) => Promise<ServerProbe>;
   /** A conflict copy was saved (lineage mismatch / note deleted). */
   onConflict?: (c: ConflictCopy) => void;
-  /** After a 404 / 4404 with unsent edits: deleted (copy), hidden (drop),
-   *  re-keyed (move) or unknown (keep), read from /changes
+  /** After a 404 / 4404: deleted (copy), hidden (drop), re-keyed (move),
+   *  not known (keep) or refused without a reason (withhold), read from /changes
    *  (SPEC-ENTERPRISE §8.8). Omitted = every 404 is a deletion. */
   goneVerdict?: () => Promise<LossVerdict>;
   /** Unsent text that can neither be sent nor stored: offered for download. */
@@ -199,6 +199,9 @@ export interface OfflineOptions {
   replaced?: () => boolean;
   /** Close 4410: the coordinator drops this note's conflict copies too. */
   onAccessLost?: () => Promise<void> | void;
+  /** The server refuses the note and nothing says why: the stored text
+   *  stays, out of reach. `unsure`: why could not be asked. */
+  onWithheld?: (unsure?: { behind?: boolean; asked?: boolean }) => Promise<void> | void;
   title?: () => string | null;
   /** pagehide/visibilitychange target (tests pass null). */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
@@ -368,7 +371,8 @@ export class EditorSession {
    *  that is any `pending` edit; with it, one the store has not taken
    *  (no IndexedDB, a write that failed or has not run yet). */
   get atRisk(): boolean {
-    if (this.destroyed || this.readOnly || this.accessLost) return false;
+    // Withheld (`goneUnknown`): off the screen, and still only here.
+    if (this.destroyed || this.readOnly || (this.accessLost && !this.goneUnknown)) return false;
     const p = this.persistence;
     return p ? !p.isKilled && p.unsent && !p.stored : this.pending;
   }
@@ -870,16 +874,16 @@ export class EditorSession {
   }
 
   /** The view shows the notice instead of the text. */
-  private hide(): void {
+  private hide(notice = FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE]): void {
     this.accessLost = true;
-    this.lastError = FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE];
+    this.lastError = notice;
   }
 
   /** The note is gone on the server (4404 / probe 404 / tombstone).
    *  Unsent text becomes a conflict copy only when the server says the
    *  note was deleted (SPEC-ENTERPRISE §8.8): a hidden note's replica is
-   *  dropped without a copy, a re-keyed one moves to its new id, and an
-   *  unanswered lookup keeps the replica for a later decision. */
+   *  dropped without a copy, a re-keyed one moves to its new id, and one
+   *  nobody explains stays stored, off the screen, for a later decision. */
   private async handleNoteGone(): Promise<void> {
     const off = this.offline;
     const p = this.persistence;
@@ -887,21 +891,31 @@ export class EditorSession {
     this.goneHandled = true;
     const unsent = p.unsent;
     let verdict: LossVerdict = { kind: 'copy' };
-    if (unsent && off.goneVerdict) {
+    if (off.goneVerdict) {
       try {
         verdict = await off.goneVerdict();
       } catch {
-        verdict = { kind: 'keep' };
+        // The server refused the note already: off the screen, asked again.
+        verdict = { kind: 'withhold', unsure: {} };
       }
     }
-    if (unsent && (verdict.kind === 'keep' || verdict.kind === 'move')) {
+    const stays = verdict.kind === 'keep' || verdict.kind === 'withhold';
+    if (unsent && (stays || verdict.kind === 'move')) {
       await p.flush();
       if (!p.stored && verdict.kind === 'move') this.handOver();
     }
-    if (verdict.kind === 'keep') {
+    if (stays) {
       // Maybe hidden from this account: not offered, not dropped. What is
       // typed from here on is still stored (or held, asked again by `settle`).
       this.goneUnknown = true;
+      if (verdict.kind === 'withhold') {
+        this.hide(te.session.withheld);
+        try {
+          await off.onWithheld?.(verdict.unsure);
+        } catch (e) {
+          console.warn('editor: withheld note not marked', e);
+        }
+      }
       return;
     }
     if (verdict.kind === 'move') {

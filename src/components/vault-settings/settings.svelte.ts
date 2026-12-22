@@ -4,6 +4,7 @@
 //
 // Capability gating is UX only: the server enforces every capability.
 
+import { tick } from 'svelte';
 import { auth } from '../../lib/auth.svelte.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { vaultMembers, type CreateInviteInput, type CreateRoleInput, type UpdateRoleInput } from '../../lib/vaultmembers.svelte.ts';
@@ -86,6 +87,8 @@ export class VaultSettingsController {
   fedRowError = $state<string | null>(null);
   pendingRevokeFederation = $state<Federation | null>(null);
   fedRevokeSubmitting = $state(false);
+  /** The link (id) whose "Retomar" question is open, under its row. */
+  resumingFederation = $state<string | null>(null);
   pendingRemoveFedMember = $state<FederatedMember | null>(null);
 
   // Federation-invite create form. Both fields optional: hint pins the
@@ -162,6 +165,7 @@ export class VaultSettingsController {
     if (this.pendingDeleteRole) return void (this.pendingDeleteRole = null), true;
     if (this.pendingRevokeFederation) return void (this.pendingRevokeFederation = null), true;
     if (this.pendingRemoveFedMember) return void (this.pendingRemoveFedMember = null), true;
+    if (this.resumingFederation) return this.closeResume(null), true;
     if (this.roleEditorOpen) return this.closeRoleEditor(), true;
     if (this.createOpen) return void (this.createOpen = false), true;
     if (this.fedInviteOpen) return void (this.fedInviteOpen = false), true;
@@ -388,6 +392,14 @@ export class VaultSettingsController {
     } catch (e) {
       this.fedRowError = fedErrorText(e);
     }
+  };
+
+  /** The focus goes back to the row: its button may be gone. */
+  closeResume = (error: string | null): void => {
+    const id = this.resumingFederation;
+    this.resumingFederation = null;
+    this.fedRowError = error;
+    if (id) void tick().then(() => document.getElementById(`fed-row-${id}`)?.focus());
   };
 
   confirmRevokeFederation = async (): Promise<void> => {

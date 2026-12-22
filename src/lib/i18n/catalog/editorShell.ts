@@ -13,6 +13,7 @@ export const messages = {
     readOnly: 'Somente leitura: você não pode alterar esta nota.',
     noLive: 'Sem conexão com o editor ao vivo — tente de novo.',
     uninitialised: 'Abra a nota no editor para inicializar a edição ao vivo.',
+    withheld: 'O servidor não mostra mais esta nota. O que está guardado neste aparelho fica, sem abrir, até ele mostrar de novo.',
     taskGone: 'Tarefa não encontrada (a nota mudou?).',
     taskUnchanged: 'A tarefa não foi alterada.',
     tableChanged: 'A tabela mudou: tente de novo.',

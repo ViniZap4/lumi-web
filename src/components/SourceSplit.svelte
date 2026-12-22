@@ -34,7 +34,8 @@
     /** Prose typeface (matches the reader). */
     prose?: 'sans' | 'serif' | 'mono';
     onratio: (r: number) => void;
-    ontoggletask?: (index: number, change?: import('../lib/task-status-edit.ts').StatusChange) => void;
+    /** `drawn`: the text the preview shows, which may be behind the editor. */
+    ontoggletask?: (at: import('../lib/markdown.ts').TaskPlace, change: import('../lib/task-status-edit.ts').StatusChange | undefined, drawn: string) => void;
     /** Embed size / alignment edits from the preview (LFM 1.1 §3.14). */
     onembededit?: (raw: string, occurrence: number, patch: import('../lib/embed-edit.ts').ParamPatch) => void;
     onlink?: (href: string, e: MouseEvent) => void;
@@ -495,7 +496,7 @@
       <div class="find-bar idle" aria-live="polite"><span class="find-slash" aria-hidden="true">/</span>{findQuery}<span class="find-info">{findInfo} · n N</span></div>
     {/if}
     <article class="rendered lumi-prose split-rendered" data-prose={prose}>
-      <MarkdownView {blocks} bind:element={body} {ontoggletask} {onembededit} {onlink} animateUpdates onrendered={onRendered} />
+      <MarkdownView {blocks} bind:element={body} ontoggletask={ontoggletask && ((at, change) => ontoggletask(at, change, text))} {onembededit} {onlink} animateUpdates onrendered={onRendered} />
     </article>
   </section>
   {/if}

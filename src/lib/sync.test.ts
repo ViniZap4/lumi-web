@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AccountRegistry } from './accounts.svelte.ts';
 import { BooksStore } from './books.svelte.ts';
+import { offline } from './offline.svelte.ts';
 import { SyncCoordinator } from './sync.svelte.ts';
 import { FeedConnection } from './feed.ts';
 import { MemoryStore } from './storage.ts';
@@ -32,7 +33,7 @@ let timers: ManualTimers;
 let accounts: AccountRegistry;
 let books: BooksStore;
 let sync: SyncCoordinator;
-let notesState: { vaultID: string | null; list: NoteSummary[]; refreshes: number };
+let notesState: { vaultID: string | null; list: NoteSummary[]; refreshes: number; stale?: boolean; served?: () => string[] };
 
 function router(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input);
@@ -65,6 +66,9 @@ beforeEach(async () => {
   notesState = { vaultID: null, list: [], refreshes: 0 };
   const notes = {
     get vaultID() { return notesState.vaultID; },
+    get list() { return notesState.list; },
+    get stale() { return notesState.stale; },
+    get served() { return notesState.served; },
     async refresh() { notesState.refreshes++; },
     applyChanges(vaultID: string, changed: NoteSummary[], deleted: Array<{ id: string }>) {
       if (vaultID !== notesState.vaultID) return false;
@@ -218,6 +222,65 @@ describe('reconcile on hello + catch-up', () => {
     expect(notesState.refreshes).toBeGreaterThanOrEqual(1);
     // cursor 40 < head 42 → another round (now 410 again) → eventually cursor follows.
     expect(sync.catchUp[bookOf('va').id].cursor).toBeGreaterThanOrEqual(40);
+  });
+
+  it('a server restored from a backup (head < cursor): listed whole, no entry applied, and it counts from there', async () => {
+    notesState.vaultID = 'va';
+    notesState.list = [note('n1', 1)];
+    sa.last.send('hello', HELLO_A);
+    sa.changes.set('va', () => json(200, { notes: [], deleted: [], head: 3, more: false }));
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, state: 'idle' }));
+    const calls: number[] = [];
+    sa.changes.set('va', (after) => { calls.push(after); return json(200, { notes: [], deleted: [{ id: 'n1', seq: 2 }], head: 2, more: false }); });
+    const before = notesState.refreshes;
+    sa.last.send('vault.head', { vault_id: 'va', seq: 2 });
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 2, head: 2, state: 'idle' }));
+    expect(calls).toEqual([3]);
+    expect(notesState.refreshes).toBe(before + 1);
+    expect(notesState.list.map((n) => n.id)).toEqual(['n1']);
+  });
+
+  it('restored while the book is closed: it is listed once, so that `seen` counts from the lower head', async () => {
+    const full = vi.spyOn(offline, 'onFullList').mockResolvedValue([]);
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, head: 3 }));
+    sa.routes.set('GET /api/vaults/va/notes?limit=200&offset=0', () => json(200, { notes: [note('n1', 1)], limit: 200, offset: 0 }));
+    sa.last.send('vault.head', { vault_id: 'va', seq: 2 });
+    await vi.waitFor(() => expect(full).toHaveBeenCalledTimes(1));
+    expect(full.mock.calls[0]).toMatchObject(['va', [{ id: 'n1' }], { rules: false, at: 2 }]);
+    sa.last.send('vault.head', { vault_id: 'va', seq: 4 });
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 4 }));
+    expect(full).toHaveBeenCalledTimes(1);
+    full.mockRestore();
+  });
+
+  it('restored, and the list does not come: nothing is counted as seen', async () => {
+    const seen = vi.spyOn(offline, 'onSeen').mockResolvedValue();
+    notesState = { vaultID: 'va', list: [note('n1', 1)], refreshes: 0 };
+    sa.changes.set('va', () => json(200, { notes: [], deleted: [], head: 3, more: false }));
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 3, state: 'idle' }));
+    await flush();
+    seen.mockClear();
+    notesState.stale = true;
+    sa.changes.set('va', () => json(200, { notes: [], deleted: [], head: 2, more: false }));
+    sa.last.send('vault.head', { vault_id: 'va', seq: 2 });
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ cursor: 2, head: 2 }));
+    await flush();
+    expect(seen).not.toHaveBeenCalled();
+    seen.mockRestore();
+  });
+
+  it('N1: after a catch-up only what the server gave counts as seen, and only what came now stops being withheld', async () => {
+    const seen = vi.spyOn(offline, 'onSeen').mockResolvedValue();
+    // n1 is a row of the cache, or the open note kept: the server gave no such row.
+    notesState = { vaultID: 'va', list: [note('n1', 1), note('n2', 2)], refreshes: 0, stale: true, served: () => ['n2'] };
+    sa.changes.set('va', () => json(200, { notes: [note('n3', 3)], deleted: [], head: 3, more: false }));
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(seen).toHaveBeenCalled());
+    const [vault, ids, seq, clamp, served] = seen.mock.calls[0];
+    expect([vault, ids, seq, clamp, [...served!]]).toEqual(['va', ['n2'], 3, false, ['n3']]);
+    seen.mockRestore();
   });
 
   it('server without /changes (404) → falls back to a full list reload', async () => {

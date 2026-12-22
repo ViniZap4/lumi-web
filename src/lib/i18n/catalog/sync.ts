@@ -62,6 +62,10 @@ export const messages = {
       one: '{n} nota tinha alterações que não chegaram ao servidor; as cópias deste navegador foram apagadas e o texto está só nesta aba.',
       other: '{n} notas tinham alterações que não chegaram ao servidor; as cópias deste navegador foram apagadas e o texto está só nesta aba.',
     },
+    withheld: {
+      one: '{n} nota que o servidor não mostra mais tinha texto que não foi enviado: ele foi apagado.',
+      other: '{n} notas que o servidor não mostra mais tinham texto que não foi enviado: ele foi apagado.',
+    },
     download: 'Baixar',
     discard: 'Descartar',
     bundleHeader: 'lumi: livro {vault}, nota {note}',

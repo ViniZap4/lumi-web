@@ -9,7 +9,13 @@ import { serverAllowed } from './fixed-server.ts';
 import { confirmSsoPending, describe, redeemSso } from './auth-second.ts';
 import { accounts } from './accounts.svelte.ts';
 import { uiState } from './uistate.svelte.ts';
-import { clearFragment, parseSsoFragment, peekPending, takePending } from './sso.ts';
+import { clearFragment, parseSsoFragment, peekPending, takePending, type PendingSso } from './sso.ts';
+import { rememberProvider } from './sso-used.ts';
+
+function used(p: PendingSso): void {
+  // "Manter conectado" off: nothing of the sign-in stays on the device.
+  if (p.name && p.remember) rememberProvider(p.serverUrl, { id: p.provider, display_name: p.name });
+}
 
 /** Returns true when the fragment was an SSO result (handled). */
 export async function handleSsoReturn(hash: string, deps: { storage?: Storage } = {}): Promise<boolean> {
@@ -65,6 +71,7 @@ export async function handleSsoReturn(hash: string, deps: { storage?: Storage } 
       }
       try {
         await redeemSso(p, f.code);
+        used(p);
         uiState.closeAccountModal();
       } catch {
         if (accounts.list.length > 0) uiState.openAddServer();
@@ -96,6 +103,7 @@ export async function finishSsoPending(input: { username?: string; password?: st
     }
     throw e;
   }
+  used(p);
   takePending(storage);
   auth.ssoPending = null;
   return key;

@@ -19,8 +19,12 @@ import { uiState } from './lib/uistate.svelte.ts';
 
 const SAYS = 'Este lumi funciona só com o servidor dele. O link aponta para outro servidor.';
 let app: Record<string, any> | null = null;
-afterEach(() => {
-  if (app) void unmount(app);
+afterEach(async () => {
+  if (app) await unmount(app);
+  // The account asked for this module (offline.svelte.ts `claim`): it ends here,
+  // not in the next test file.
+  await import('./lib/conv-local.ts');
+  await new Promise((r) => setTimeout(r));
   vi.unstubAllGlobals();
 });
 

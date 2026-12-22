@@ -224,6 +224,21 @@ class FederationStore {
     }
   }
 
+  /** Resume a link that waits since the book changed organization. A 409
+   *  (resumed already, or paused by the administrator) reads the list again. */
+  async resumeFederation(id: string): Promise<void> {
+    if (!this.vaultID) return;
+    const vaultID = this.vaultID;
+    const here = this.here();
+    try {
+      const now = await (await import('./multi-org-api.ts')).resumeFederation(vaultID, id);
+      if (here()) this.federations = this.federations.map((f) => (f.id === id ? { ...f, ...now, paused: now?.paused === true, pause_reason: now?.pause_reason } : f));
+    } catch (e) {
+      if (here() && e instanceof ApiError && e.code === 'conflict') await this.refresh();
+      throw e;
+    }
+  }
+
   // ---- join (this server becomes a follower) ---------------------------------
 
   /** Join a remote vault's federation: this server becomes a follower

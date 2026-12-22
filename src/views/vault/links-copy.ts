@@ -1,6 +1,6 @@
 // Copy shared by the links dialog and the converter (tiny, eager-safe).
 
-import tl from '../../lib/i18n/catalog/links.ts';
+import tl from '../../lib/i18n/catalog/linksUi.ts';
 
 export type SkipReason = 'missing' | 'ambiguous' | 'unsupported';
 

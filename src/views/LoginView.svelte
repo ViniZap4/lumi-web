@@ -16,7 +16,7 @@
   import { FIXED_SERVER, SERVER_LOCKED } from '../lib/fixed-server.ts';
   import tf from '../lib/i18n/catalog/fixedServer.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
-  import { isInsecure, normalizeServerUrl, serverLabel } from '../lib/serverurl.ts';
+  import { isInsecure, normalizeServerUrl, sameServer, serverLabel } from '../lib/serverurl.ts';
   import t from '../lib/i18n/catalog/auth.ts';
 
   interface Props {
@@ -76,6 +76,8 @@
   // server; no answer means unknown, and the view stays as it always was.
   let policy = $state<{ url: string; closed: boolean } | null>(null);
   const serverKey = $derived(keyOf(serverInput));
+  // The server that says it finds an organization's sign-in (`sso_find`).
+  let findsOrg = $state<string | null>(null);
   const closed = $derived(!inviteToken && !!policy?.closed && policy.url === serverKey);
   let card = $state<HTMLElement | null>(null);
 
@@ -174,6 +176,11 @@
     void mine.answer.then((r) => {
       if (flight !== mine) return; // another server, or a newer read
       if (!r.ok) flight = null;
+      else if (url) {
+        findsOrg = r.info?.sso_find === true ? url : null;
+        // The server of a followed organization link finds none: the code goes.
+        if (findsOrg === null && sameServer(uiState.orgServer, url)) uiState.orgCode = null;
+      }
       const shut = closedIn(r);
       if (url && shut != null) policy = { url, closed: shut };
     });
@@ -232,9 +239,14 @@
     if (probing) return;
     if ((await runProbe()).ok) void tick().then(focusField);
   }
+  // A followed organization link is for signing in, not for a new account.
+  $effect(() => {
+    if (uiState.orgCode !== null && !inviteToken) mode = 'signin';
+  });
   let alive = true;
   onDestroy(() => {
     alive = false;
+    uiState.orgCode = null;
     uiState.otherServer = false;
   });
 
@@ -538,7 +550,7 @@
       {/if}
     </form>
     {#if mode === 'signin' && !inviteToken && SsoButtons.current && (!SERVER_LOCKED || probe?.ok)}
-      <SsoButtons.current server={serverInput.trim() === named ? named : ''} {remember} disabled={submitting} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
+      <SsoButtons.current server={serverInput.trim() === named ? named : ''} {remember} disabled={submitting} find={findsOrg !== null && findsOrg === serverKey} probe={runProbe} onbusy={(b: boolean) => (submitting = b)} />
     {/if}
     {/if}
   </div>

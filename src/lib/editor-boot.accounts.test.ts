@@ -24,6 +24,7 @@ import { books } from './books.svelte.ts';
 import type { Book } from './books-model.ts';
 import { acquireEditorSession, bindingOf, editHeadless, editorPool, flushPending, planSession, sessionOver } from './editor-boot.ts';
 import { draftOf, markSeen, saveDraft } from './conv-local.ts';
+import { notes } from './notes.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { ApiError } from './types.ts';
 import { fakeServer, type FakeProvider } from '../test/fake-provider.ts';
@@ -232,6 +233,45 @@ describe('N1: a refusal that is not lumi refusing the read keeps the stored text
   });
 });
 
+describe('a note the server refuses without a reason (CRDT-CLIENT-PROTOCOL §12.6.1)', () => {
+  const scope = () => offline.scopeForVault('v-casa')!;
+  const refuse = () => {
+    const c = accounts.client(ANA);
+    for (const m of ['createNoteWsTicket', 'getNoteSnapshot', 'getNoteStateVector', 'getNote'] as const) vi.spyOn(c, m).mockRejectedValue(new ApiError(404, { error: 'not_found' }));
+    vi.spyOn(c, 'getChanges').mockResolvedValue({ notes: [], deleted: [], files: [], head: 1, more: false } as never);
+  };
+
+  it('stored edits: no editor opens on them and nothing is sent, until the server serves the note', async () => {
+    await storedEdit('v-casa', 'n1', ' typed');
+    refuse();
+    await offline.withhold(scope(), 'v-casa', ['n1']);
+    await offline.refreshAllDirty();
+    tickets.length = 0;
+    expect(await planSession('v-casa', 'n1')).toMatch(/^O servidor não mostra mais esta nota/);
+    await flushPending('v-casa');
+    expect(tickets).toEqual([]);
+    serve(ANA);
+    const s = await openNote('v-casa', 'n1');
+    expect(s.ytext.toString()).toBe('base typed');
+    editorPool.release(s);
+  });
+
+  it('the open editor: the text leaves the screen and the list, and stays stored', async () => {
+    await storedEdit('v-casa', 'n1', ' typed');
+    refuse();
+    const gone = vi.spyOn(notes, 'withhold').mockImplementation(() => {});
+    const s = await acquireEditorSession('v-casa', 'n1');
+    if (typeof s === 'string') throw new Error(s);
+    await soon(() => expect(s.accessLost).toBe(true));
+    expect([s.editable, s.frozen]).toEqual([false, false]);
+    expect(s.lastError).toMatch(/^O servidor não mostra mais esta nota/);
+    await soon(() => expect(gone).toHaveBeenCalledWith('v-casa', 'n1', expect.any(String)));
+    expect(await stored()).toMatchObject({ text: 'base typed', dirty: true });
+    expect(await offline.replicaText('v-casa', 'n1')).toBeNull();
+    editorPool.release(s);
+  });
+});
+
 describe('N3: "Trocar servidor" with working storage', () => {
   it('the previous account\'s stored edits go out as that account', async () => {
     await storedEdit('v-casa', 'n1', ' ana');
@@ -264,6 +304,7 @@ it('L2: an ended access is applied to the session\'s own account, not to the cur
   const del = vi.spyOn(offline.store, 'deleteReplica');
   await p.options.offline!.onAccessLost!();
   expect(del).toHaveBeenCalledWith(expect.objectContaining({ origin: A, userID: 'u-ana' }));
+  await offline.noteSeen(p.options.offline!.key, 2);
   const mine = vi.spyOn(accounts.client(ANA), 'getChanges').mockResolvedValue({ deleted: [{ id: 'n1', seq: 3, reason: 'deleted' }], notes: [], more: false, head: 3 } as never);
   const theirs = vi.spyOn(accounts.client(EVA), 'getChanges');
   expect(await p.options.offline!.goneVerdict!()).toEqual({ kind: 'copy' });

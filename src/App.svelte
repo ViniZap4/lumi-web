@@ -41,8 +41,9 @@
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { installReloadOffer } from './lib/reload-offer.ts';
-  import { parseDeepLink, resolveBook } from './lib/deeplink.ts';
-  import { otherServerLink, SERVER_LOCKED } from './lib/fixed-server.ts';
+  import { orgLinkCode, parseDeepLink, resolveBook } from './lib/deeplink.ts';
+  import { FIXED_SERVER, otherServerLink, SERVER_LOCKED } from './lib/fixed-server.ts';
+  import { DEFAULT_SERVER_URL } from './lib/api.ts';
   import tFixed from './lib/i18n/catalog/fixedServer.ts';
   import { navGuarded } from './lib/nav/guard.ts';
   import { initWindowRole, windowParam } from './lib/nav/window.ts';
@@ -96,6 +97,24 @@
     setTimeout(() => (uiState.notice = null), 6000);
   }
 
+  /** An organization's sign-in link: the code leaves the address at once
+   *  and waits for the sign-in view (SPEC-ENTERPRISE §22). */
+  function takeOrgLink(): boolean {
+    const code = orgLinkCode(window.location.hash);
+    if (code === null) return false;
+    try {
+      history.replaceState(history.state, '', location.pathname + location.search);
+    } catch {
+      /* sandboxed */
+    }
+    uiState.orgServer = FIXED_SERVER || DEFAULT_SERVER_URL || location.origin;
+    uiState.orgCode = code;
+    return true;
+  }
+  function offerOrgLink(): void {
+    if (auth.authenticated) void import('./lib/org-link.ts').then((m) => m.offerOrgLink());
+  }
+
   onMount(() => installReloadOffer());
 
   let offAmbient: (() => void) | null = null;
@@ -115,12 +134,14 @@
       }
     }
     const refused = refuseOtherServer();
+    const orgLink = takeOrgLink();
     const launchLink = parseDeepLink(window.location.hash);
     initWindowRole();
     // A new window (tab) opened on #/home?window=new starts at Início.
     if (launchesHome(editorSettings.value.onLaunch, window.location.hash) || (!launchLink && windowParam(window.location.hash))) books.homeOpen = true;
     await boot();
     if (refused) sayOtherServer();
+    if (orgLink) offerOrgLink();
     if (ssoHash) void import('./lib/sso-return.ts').then((m) => m.handleSsoReturn(ssoHash));
     // "Última nota aberta": the active book restores fully (saved layout,
     // last note, scroll), whatever "Ao abrir um livro" says.
@@ -140,6 +161,7 @@
   let lastHash = '';
   function followDeepLink(): void {
     if (refuseOtherServer()) return sayOtherServer();
+    if (takeOrgLink()) return offerOrgLink();
     const hash = window.location.hash;
     if (hash === lastHash || navGuarded()) return;
     lastHash = hash;

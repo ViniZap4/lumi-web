@@ -28,6 +28,7 @@ export const messages = {
   outOthers: 'As outras contas não mudam.',
   outUnsent: { one: '{n} nota tem texto que não chegou ao servidor. Ele é baixado antes de sair.', other: '{n} notas têm texto que não chegou ao servidor. Ele é baixado antes de sair.' },
   outUnchecked: 'Não deu para ler as cópias guardadas neste aparelho: pode haver mais texto que não chegou ao servidor.',
+  outWithheld: { one: '{n} nota que o servidor não mostra mais tem texto que não foi enviado. Ele não pode ser baixado e é apagado ao sair.', other: '{n} notas que o servidor não mostra mais têm texto que não foi enviado. Ele não pode ser baixado e é apagado ao sair.' },
   out: 'Sair',
   outDownload: 'Baixar e sair',
 };

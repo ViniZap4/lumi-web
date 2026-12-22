@@ -60,6 +60,10 @@ export default {
       one: '{n} note had changes that never reached the server; this browser’s copies were erased and the text lives only in this tab.',
       other: '{n} notes had changes that never reached the server; this browser’s copies were erased and the text lives only in this tab.',
     },
+    withheld: {
+      one: '{n} note the server no longer shows had text that was not sent: it was erased.',
+      other: '{n} notes the server no longer shows had text that was not sent: it was erased.',
+    },
     download: 'Download',
     discard: 'Discard',
     bundleHeader: 'lumi: book {vault}, note {note}',

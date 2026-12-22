@@ -78,6 +78,12 @@ class UIState {
   /** A link named another server, in a fixed-server build (LUMI-365): the
    *  login says so. */
   otherServer = $state(false);
+  /** The code of an organization's sign-in link (`#/entrar/<code>`), until
+   *  the sign-in view sends it. Never stored. */
+  orgCode = $state<string | null>(null);
+  /** The server this app started with when the link was followed: the code
+   *  is for that one, and no other is given it. */
+  orgServer = $state<string | null>(null);
 
   openThemePicker(): void {
     this.themePickerOpen = true;

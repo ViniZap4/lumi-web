@@ -13,6 +13,7 @@ export default {
     readOnly: 'Read-only: you can\'t change this note.',
     noLive: 'No connection to the live editor — try again.',
     uninitialised: 'Open the note in the editor to start live editing.',
+    withheld: 'The server no longer shows this note. What is stored on this device stays, unopened, until it shows it again.',
     taskGone: 'Task not found (did the note change?).',
     taskUnchanged: 'The task wasn\'t changed.',
     tableChanged: 'The table changed: try again.',

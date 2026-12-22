@@ -175,6 +175,13 @@ export function forgetRecents(account: string, vault: string, keep: Iterable<str
   return n;
 }
 
+/** These notes are no longer shown to the account (CRDT-CLIENT-PROTOCOL
+ *  §12.6.1): their titles leave Início. */
+export function dropRecents(account: string, vault: string, notes: readonly string[]): void {
+  const keep = [recentsStore(true), recentsStore(false)].flatMap((s) => readRecents(account, s)).filter((e) => e.vault === vault && !notes.includes(e.note));
+  forgetRecents(account, vault, keep.map((e) => e.note));
+}
+
 /** Drop lists of accounts that are no longer on this device (a sign-out
  *  that happened in another tab, an account removed while offline). */
 export function sweepRecents(keep: ReadonlySet<string>, stores: ReadonlyArray<Storage | null> = [storage('localStorage'), storage('sessionStorage')]): void {

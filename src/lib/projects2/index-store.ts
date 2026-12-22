@@ -124,6 +124,11 @@ export class IssueIndexStore {
     await this.deleteWhere((r) => r.scope === scope && r.vaultID === vaultID);
   }
 
+  /** The account may not read these notes (now). */
+  async dropNotes(scope: string, vaultID: string, noteIDs: readonly string[]): Promise<void> {
+    await this.deleteWhere((r) => r.scope === scope && r.vaultID === vaultID && !!r.row?.id && noteIDs.includes(r.row.id));
+  }
+
   /** Boot sweep: records of accounts that left the device. */
   async sweepOrphans(known: ReadonlySet<string>): Promise<void> {
     const local = scopeKey('local', 'local');

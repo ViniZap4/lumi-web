@@ -11,7 +11,7 @@ import { filesIn } from './attachments/action.ts';
 import { books } from './books.svelte.ts';
 import { faviconHost, setLinkFavicons, hydrateFavicons, linkFollowed, watchFollowed } from './favicons.ts';
 import { FOLLOWED_KEY, RECENTS_KEY } from './account-traces.ts';
-import { FOLLOWED_CAP, followedHosts, rememberFollowed } from './favicons-followed.ts';
+import { FOLLOWED_CAP, ICONS_CAP, accountOf, followedSites, keepIcon, rememberFollowed as rememberSite } from './favicons-followed.ts';
 import { forgetAccount, sweepBoot } from './forget-book.ts';
 import { memoryLiveText } from './live-text.ts';
 import { livePreview } from './live-preview.ts';
@@ -19,7 +19,7 @@ import { enhanceRendered } from './rendered-enhance.ts';
 import { SyncCoordinator } from './sync.svelte.ts';
 import { transcludeIn } from './transclusion/action.ts';
 import { Workspace } from '../views/vault/workspace.svelte.ts';
-import { fillFavicons, faviconURL, clearFaviconCache } from './favicons-load.ts';
+import { clearFaviconCache, fillFavicons, siteFollowed } from './favicons-load.ts';
 import { renderMarkdown } from './markdown.ts';
 import { setFileHost } from './attachments/host.ts';
 import { DATE_ICON_PATH, DATE_ICON_SF, dateIconSVG } from './date-icons.ts';
@@ -33,6 +33,12 @@ const dom = (s: string) => {
   d.innerHTML = s;
   return d;
 };
+
+it('the icons\' chunk does not import the books or the accounts: they would leave the app\'s own chunk, and the shell would grow', () => {
+  const src = import.meta.glob<string>(['./favicons*.ts', './account-traces.ts', '!./*.test.ts'], { query: '?raw', import: 'default', eager: true });
+  expect(Object.keys(src)).toHaveLength(4);
+  for (const text of Object.values(src)) expect(text).not.toMatch(/from '.*\/(books|accounts|offline|sync|vaults)\.svelte\.ts'/);
+});
 
 describe('faviconHost', () => {
   it('keeps public http(s) hostnames, lowercased, without port or trailing dot', () => {
@@ -68,6 +74,9 @@ describe('renderer marks external links', () => {
 });
 
 const ANA = 'https://a.example#ana';
+const ICON = 'data:image/png;base64,iVBORw==';
+const rememberFollowed = (vault: string, host: string) => rememberSite(accountOf(vault)!, host);
+const followedHosts = (vault: string) => new Set(accountOf(vault) ? followedSites(accountOf(vault)!).keys() : []);
 const signIn = async (who: string, remember: boolean, ...vs: string[]) => {
   await accounts.add({ server_url: 'https://a.example', username: who, user_id: 'u-' + who, display_name: who, added_at: '2026-01-01T00:00:00Z', expires_at: null, remember }, 'tk');
   for (const id of vs) books.addCreated({ id, name: id, slug: id, created_by: who, created_at: '', owner_user_id: who }, 'https://a.example#' + who);
@@ -93,30 +102,22 @@ describe('favicon loader', () => {
   });
   afterEach(signOut);
 
-  it('fills icons through the injected fetch, once per host', async () => {
-    const fetchIcon = vi.fn(async (_v: string, host: string) =>
-      host === 'none.example.com' ? new Response('{}', { status: 404 }) : new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } }));
+  it('draws what is kept on this device, once per site', () => {
+    keepIcon(ANA, 'a.example.com', ICON);
     const root = dom('<a data-fav="a.example.com">a</a><a data-fav="a.example.com">a2</a><a data-fav="none.example.com">n</a>');
-    await fillFavicons(root, 'v1', fetchIcon);
+    fillFavicons(root, 'v1');
     const [a, a2, n] = Array.from(root.querySelectorAll<HTMLElement>('a'));
-    expect(a.dataset.favState).toBe('ok');
-    expect(a.style.getPropertyValue('--fav')).toContain('blob:fav-');
-    expect(a2.dataset.favState).toBe('ok');
-    expect(n.dataset.favState).toBe('none');
-    expect(fetchIcon).toHaveBeenCalledTimes(2);
-    expect(fetchIcon.mock.calls.map((c) => c[1]).sort()).toEqual(['a.example.com', 'none.example.com']);
+    expect([a.dataset.favState, a2.dataset.favState, n.dataset.favState]).toEqual(['ok', 'ok', undefined]);
+    expect(a.style.getPropertyValue('--fav')).toBe('url("blob:fav-1")');
+    expect(a2.style.getPropertyValue('--fav')).toBe('url("blob:fav-1")');
   });
 
-  it('refuses non-image responses (an SVG never becomes a blob)', async () => {
-    const fetchIcon = vi.fn(async () => new Response('<svg/>', { status: 200, headers: { 'Content-Type': 'image/svg+xml' } }));
-    expect(await faviconURL('v1', 's.example.com', fetchIcon)).toBeNull();
-  });
-
-  it('pauses after a 429 instead of retrying in a storm', async () => {
-    const fetchIcon = vi.fn(async () => new Response('{}', { status: 429, headers: { 'Retry-After': '30' } }));
-    expect(await faviconURL('v1', 'r1.example.com', fetchIcon)).toBeNull();
-    expect(await faviconURL('v1', 'r2.example.com', fetchIcon)).toBeNull();
-    expect(fetchIcon).toHaveBeenCalledTimes(1);
+  it('what is not a raster image in storage is never drawn', () => {
+    const bad = ['data:image/svg+xml;base64,PHN2Zz4=', 'https://evil.example/x.png', 'data:image/png;base64,x"),url("https://evil.example', 7];
+    localStorage.setItem(FOLLOWED_KEY + ANA, JSON.stringify(bad.map((i, n) => [`h${n}.example.com`, i])));
+    expect([...followedSites(ANA).values()]).toEqual([null, null, null, null]);
+    expect(keepIcon(ANA, 'h0.example.com', bad[0] as string)).toBe(false);
+    expect(followedSites(ANA).get('h0.example.com')).toBeNull();
   });
 
   it('with the setting off, or without an open book, nothing is fetched', async () => {
@@ -324,24 +325,83 @@ describe('a note never makes the server contact a site', () => {
     sync.stop();
   });
 
-  it('only the click may make the server fetch: drawing never sends followed=1', async () => {
-    let cached = false;
-    asked = (u) => {
-      if (u.includes('followed=1')) cached = true;
-      return cached ? null : new Response('{}', { status: 404 });
-    };
-    rememberFollowed('v1', 'b.example.com'); // followed long ago: the server's copy is gone
+  it('clearing the icons forgets the list that was read, too', () => {
+    rememberFollowed('v1', 'b.example.com');
+    const read = followedSites(ANA);
+    expect(followedSites(ANA)).toBe(read);
+    clearFaviconCache();
+    expect(followedSites(ANA)).not.toBe(read);
+  });
+
+  it('drawing never asks, also for a site followed before whose icon is not here', async () => {
+    rememberFollowed('v1', 'b.example.com'); // an older version kept the name only
     const d = reader(LINK);
-    await vi.waitFor(() => expect(shown(d)[1]).toEqual(['b.example.com', 'none']));
-    expect(urls).toEqual(['b.example.com']);
+    await wait();
+    expect(urls).toEqual([]);
+    expect(shown(d)[1]).toEqual(['b.example.com', 'globe']);
     linkFollowed('https://b.example.com/', d);
     await vi.waitFor(() => expect(shown(d)[1]).toEqual(['b.example.com', 'ok']));
-    expect(urls).toEqual(['b.example.com', 'b.example.com?followed=1']);
-    // Drawn again, and clicked again while its icon is here: nothing more.
-    reader(LINK, 'v2');
+    // Drawn again, also after a reload, and clicked again: nothing more.
+    clearFaviconCache();
+    const again = reader(LINK, 'v2');
+    await vi.waitFor(() => expect(shown(again)[1]).toEqual(['b.example.com', 'ok']));
     linkFollowed('https://b.example.com/', 'v2');
     await wait();
-    expect(urls).toHaveLength(2);
+    expect(urls).toEqual(['b.example.com?followed=1']);
+  });
+
+  it('no icon, a refusal, or a file that is not a small raster image: the globe, and the next click asks again', async () => {
+    const image = (type: string, size: number) => new Response(new Uint8Array(size), { status: 200, headers: { 'Content-Type': type } });
+    const answers = [
+      () => new Response('{}', { status: 404 }),
+      () => new Response('{}', { status: 429 }),
+      () => image('image/svg+xml', 9),
+      () => image('text/html', 9),
+      () => image('image/png', 0),
+      () => image('image/png', (64 << 10) + 1),
+    ];
+    for (const a of answers) {
+      asked = a;
+      await siteFollowed('v1', 'b.example.com');
+      expect(followedSites(ANA).get('b.example.com')).toBeNull();
+    }
+    expect(urls).toHaveLength(answers.length);
+  });
+
+  it('icons are bounded in bytes: the oldest go first, the sites stay', () => {
+    const big = 'data:image/png;base64,' + 'A'.repeat(80_000);
+    const hosts = Array.from({ length: 6 }, (_, i) => `h${i}.example.com`);
+    for (const h of hosts) {
+      rememberFollowed('v1', h);
+      expect(keepIcon(ANA, h, big)).toBe(true);
+    }
+    expect(localStorage.getItem(FOLLOWED_KEY + ANA)!.length).toBeLessThan(ICONS_CAP + 1000);
+    expect([...followedSites(ANA)].map(([h, i]) => [h, !!i])).toEqual([...hosts].reverse().map((h, n) => [h, n < 4]));
+  });
+
+  it('storage full: the site is kept without its icon', () => {
+    rememberFollowed('v1', 'b.example.com');
+    const real = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+      if (v.includes('data:')) throw new Error('quota');
+      real(k, v);
+    });
+    keepIcon(ANA, 'b.example.com', ICON);
+    expect([...followedSites(ANA)]).toEqual([['b.example.com', null]]);
+  });
+
+  it('an icon that comes back after the sign-out, or after the setting went off, is not kept', async () => {
+    for (const leave of [() => books.removeAccount(ANA), () => (setLinkFavicons(false), setLinkFavicons(true))]) {
+      await signIn('ana', true, 'v1');
+      let answer!: (r: Response) => void;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => (answer = r))));
+      const p = siteFollowed('v1', 'b.example.com');
+      await vi.waitFor(() => expect(answer).toBeTruthy());
+      leave();
+      answer(new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } }));
+      await p;
+      expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    }
   });
 
   it('turning the setting off erases every list; on again starts from the globe', async () => {

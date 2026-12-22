@@ -12,6 +12,7 @@ import { foreignNotes } from './foreign-notes.svelte.ts';
 import { isAuthFailure, isNetworkError, ops as opsCall } from './api.ts';
 import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
+import type { TaskPlace } from './markdown.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { makeServerProbe } from './lineage.ts';
 import { SERVER_LOCKED } from './fixed-server.ts';
@@ -88,10 +89,13 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   const readOnly = !!o.read || (!other && books.isReadOnly(vaultID));
 
   const rkey = readOnly ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
+  const canRead = async () => (await import('./note-loss.ts')).readAccess(() => own(() => client.getNote(vaultID, noteID)));
   let initial: ReplicaRecord | null = null;
   if (rkey && offline.store.available) {
+    const usable = await offline.usable(rkey, canRead).catch(() => null);
+    if (usable === false) return te.headless.withheld;
     try {
-      initial = await offline.store.loadReplica(rkey);
+      initial = usable ? await offline.store.loadReplica(rkey) : null;
     } catch {
       initial = null;
     }
@@ -101,12 +105,13 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   // Another server's list says nothing about this account's replica.
   const meta = other ? undefined : foreignNotes.list(vaultID).find((n) => n.id === noteID);
   // The list follows the book's binding: once that is another account, the
-  // last title this one saw stays.
-  let lastTitle = meta?.title ?? null;
-  const title = (): string | null => {
-    if (offline.scopeForVault(vaultID) === scope) lastTitle = foreignNotes.list(vaultID).find((n) => n.id === noteID)?.title ?? lastTitle;
-    return lastTitle;
+  // last row this one saw stays.
+  let last = meta;
+  const row = () => {
+    if (offline.scopeForVault(vaultID) === scope) last = foreignNotes.list(vaultID).find((n) => n.id === noteID) ?? last;
+    return last;
   };
+  const title = (): string | null => row()?.title ?? null;
 
   // Full probe (lineage gate): /snapshot + metadata. Ack confirmation:
   // GET /state-vector only (falls back to /snapshot on older servers).
@@ -116,7 +121,13 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
     note: () => own(() => client.getNote(vaultID, noteID)),
   });
 
-  const canRead = async () => (await import('./note-loss.ts')).readAccess(() => own(() => client.getNote(vaultID, noteID)));
+  /** `ask`, and that the note was alive on the change read before it. */
+  const seenBy = async <T>(ask: () => Promise<T>): Promise<T> => {
+    const at = offline.scopeForVault(vaultID) === scope ? offline.cursorOf(vaultID) : 0;
+    const r = await ask();
+    if (rkey && at > 0) void offline.noteSeen(rkey, at).catch(() => {});
+    return r;
+  };
   const options: EditorSessionOptions = {
     serverUrl: acct.server_url,
     scope,
@@ -134,7 +145,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
       o.onAuthFailure?.();
     },
     // Fresh single-use ticket per (re)connect; 404 → ?token= fallback.
-    fetchTicket: () => own(() => client.createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined)),
+    fetchTicket: () => seenBy(() => own(() => client.createNoteWsTicket(vaultID, noteID, readOnly ? 'read' : undefined))),
     readOnly,
     getToken: ownToken,
     // Also without storage: it tracks what the server confirmed, so unsent
@@ -145,7 +156,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
           key: rkey,
           initial,
           lineage: { epoch: meta?.crdt_epoch ?? null, createdAt: meta?.created_at ?? null },
-          probe,
+          probe: (full) => seenBy(() => probe(full)),
           onConflict: (c) => {
             void offline.reloadConflicts();
             o.onConflict?.(c);
@@ -157,6 +168,14 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
           // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
           goneVerdict: () => offline.goneVerdict(vaultID, noteID, { scope, canRead, changes: (v, after) => own(() => client.getChanges(v, after)) }),
           onAccessLost: () => offline.onAccessLost(vaultID, noteID, rkey),
+          onWithheld: async (unsure) => {
+            // Taken off the page also when it cannot be written down here.
+            const was = row();
+            const named = { noteID, title: was?.title ?? '', ...(was?.kind === 'canvas' && { canvas: true }), ...(was?.path && { path: was.path }) };
+            const marked = unsure ? offline.withhold(scope, vaultID, [], [{ ...named, ...unsure }]) : offline.withhold(scope, vaultID, [noteID]);
+            await marked.catch((e) => console.warn('offline: withheld note not marked', e));
+            if (offline.scopeForVault(vaultID) === scope) notes.withhold(vaultID, noteID, te.headless.withheld);
+          },
         }
       : undefined,
   };
@@ -324,7 +343,7 @@ function opsUnsupported(e: unknown): boolean {
 }
 
 /**
- * Change the status of task `index` of a note from the reader
+ * Change the status of the task drawn at `at` of a note from the reader
  * (SPEC-PROJECTS §2.3): a click advances it (`{cycle: true}`, the
  * default), the picker sets a status and/or a modifier — `task.setStatus`
  * (SPEC-OPS §7.2, §11). `body` is the text the reader rendered.
@@ -338,31 +357,33 @@ function opsUnsupported(e: unknown): boolean {
  *    the executor, or no network (the offline replica keeps the edit
  *    pending): the minimal character change through a headless session.
  */
-export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
+export async function toggleTaskHeadless(vaultID: string, noteID: string, at: TaskPlace, body: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
   if (books.isReadOnly(vaultID)) return { error: te.headless.readOnly };
-  const [{ taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
+  const [{ followTask, taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
   const set = taskStatuses.set(vaultID);
   const ctx = { task_statuses: taskStatuses.ctx(vaultID) };
   const local = (text: string) => {
-    const r = taskStatusChanges(text, index, change, set);
-    return r ? r.changes : null;
+    const p = followTask(body, text, at);
+    return p && (taskStatusChanges(text, p, change, set)?.changes ?? null);
   };
   const live = editorPool.peek(vaultID, noteID);
   if (live && live.editable && !live.isDestroyed) {
     const text = live.ytext.toString();
-    const r = taskStatusChanges(text, index, change, set);
+    const p = followTask(body, text, at);
+    const r = p && taskStatusChanges(text, p, change, set);
     if (!r) return { error: taskGone() };
     const planned = tasks.taskStatusEditsAt(text, r.marker.box, change, ctx) ?? r.changes;
     if (planned.length) applyAsOp(live, planned);
     return { text: live.ytext.toString() };
   }
-  const r = body != null ? taskStatusChanges(body, index, change, set) : null;
-  if (r && !r.changes.length) return { text: body! }; // a NON_TASK click: nothing to write
+  const r = taskStatusChanges(body, at, change, set);
+  if (!r) return { error: taskGone() };
+  if (!r.changes.length) return { text: body }; // a NON_TASK click: nothing to write
   // A click goes out as the explicit next symbol, so a retried request
   // stays idempotent (like task.toggle's `checked`).
-  const wire = r && change.cycle ? { symbol: set.of(r.marker.symbol).next } : change;
-  const call = body != null && r ? tasks.taskStatusCallAt(body, r.marker.box, wire) : null;
-  if (body != null && call) {
+  const wire = change.cycle ? { symbol: set.of(r.marker.symbol).next } : change;
+  const call = tasks.taskStatusCallAt(body, r.marker.box, wire);
+  if (call) {
     try {
       const res0 = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
       const res = res0.results[0];

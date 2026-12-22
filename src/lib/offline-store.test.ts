@@ -1,7 +1,7 @@
 // Offline store: scoping, LRU eviction that never drops unsent work,
 // LGPD wipes, boot sweep, and the lineage decision table.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
   OfflineStore,
@@ -115,6 +115,22 @@ describe('wipes (LGPD)', () => {
     store.allowScope(scopeKey(A, 'ua')); // signed in again
     await put(key('n1'));
     expect(await store.listReplicas()).toHaveLength(1);
+  });
+
+  it.each(['withheld', 'listReplicas', 'listConflicts'] as const)('R2: a wipe that cannot read (%s) offers nothing, and erases', async (what) => {
+    const scope = scopeKey(A, 'ua');
+    const fill = async () => {
+      await store.saveReplica({ origin: A, userID: 'ua', vaultID: 'v1', noteID: 'n1' }, { localClients: [1], merge: () => ({ state: new Uint8Array(4), text: 'segredo', dirty: true }) });
+      await store.addConflict({ scope, vaultID: 'v1', noteID: 'n1', text: 'segredo', reason: 'lineage' });
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const wipe of [() => store.wipeVault(scope, 'v1'), () => store.wipeScope(scope)]) {
+      await fill();
+      const broken = vi.spyOn(store, what).mockRejectedValue(new Error('disk'));
+      expect(await wipe()).toEqual([]);
+      broken.mockRestore();
+      expect([await store.listReplicas(scope), await store.listConflicts(scope)]).toEqual([[], []]);
+    }
   });
 
   it('wipeVault removes one book only', async () => {

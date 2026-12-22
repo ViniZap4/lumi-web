@@ -23,10 +23,15 @@ vi.mock('../lib/api.ts', async (orig) => {
     createFederationInvite: vi.fn(async () => ({ token: 'fed-tok', vault_id: 'v1', created_at: '', used: false, revoked: false })),
   };
 });
+const resume = vi.hoisted(() => vi.fn());
+const stepUp = vi.hoisted(() => vi.fn(async (_v: string, _b: unknown) => ({ expires_at: '' })));
+vi.mock('../lib/enterprise-api.ts', async (orig) => ({ ...(await orig<typeof import('../lib/enterprise-api.ts')>()), stepUp }));
+vi.mock('../lib/multi-org-api.ts', () => ({ resumeFederation: resume }));
 vi.mock('../lib/auth.svelte.ts', () => ({ auth: { user: { id: 'u1', username: 'ana' } } }));
 
 import BookSettingsPage from './vault-settings/BookSettingsPage.svelte';
 import * as api from '../lib/api.ts';
+import { ApiError } from '../lib/types.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { federation } from '../lib/federation.svelte.ts';
 import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
@@ -91,5 +96,82 @@ describe('federations panel', () => {
     target.querySelector<HTMLFormElement>('form.create-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await settle();
     expect(api.createFederationInvite).toHaveBeenCalledWith('v1', expect.objectContaining({ mode: 'mirror', publish: { allowed: true, scope: 'flagged', index: false } }));
+  });
+
+  describe('a link paused because the book changed organization', () => {
+    const link = (over: object) => ({ id: 'f2', vault_id: 'v1', role: 'home' as const, peer_url: 'https://peer.example', status: 'active' as const, last_acked_seq: 3, created_at: '2026-11-01T00:00:00Z', paused: true, ...over });
+    const show = async (...rows: object[]) => {
+      vi.mocked(api.listFederations).mockResolvedValue(rows as never);
+      vi.mocked(api.listFederatedMembers).mockResolvedValue(['bia@https://peer.example', 'caio@https://other.example'].map((member_key) => ({ member_key, role_id: 'r1', role_name: 'Leitor', joined_at: '' })));
+      await federation.refresh();
+      await settle();
+    };
+    const resumeBtn = () => btn('Retomar…');
+
+    it('says so, lists the people of the other server and that the old limits are gone, and resumes on the answer', async () => {
+      await show(link({ pause_reason: 'org_changed' }));
+      expect(q<HTMLElement>('federation-row').textContent).toContain('este livro mudou de organização');
+      resumeBtn().click();
+      await settle();
+      const ask = q<HTMLElement>('fed-resume');
+      expect(ask.contains(document.activeElement)).toBe(true);
+      expect(ask.textContent).toContain('não valem mais');
+      expect([...ask.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['bia@https://peer.example Leitor']);
+      expect(resume).not.toHaveBeenCalled();
+      resume.mockResolvedValueOnce({ ...link({}), paused: false });
+      btn('Retomar').click();
+      await settle();
+      expect(resume).toHaveBeenCalledWith('v1', 'f2');
+      expect(q('fed-resume')).toBeNull();
+      expect(resumeBtn()).toBeUndefined();
+      expect(q<HTMLElement>('federation-row').textContent).not.toContain('Pausado');
+      expect(document.activeElement).toBe(q('federation-row'));
+    });
+
+    it('any other pause has no button', async () => {
+      await show(link({}), link({ id: 'f3', pause_reason: 'admin' }));
+      expect(resumeBtn()).toBeUndefined();
+      expect(target.textContent).toContain('Pausado');
+    });
+
+    it('428: the password again, then the same request once more; a second 428 is an error', async () => {
+      const again = new ApiError(428, { error: 'step_up_required' });
+      for (const ends of ['done', 'refused'] as const) {
+        resume.mockReset();
+        stepUp.mockClear();
+        await show(link({ pause_reason: 'org_changed' }));
+        resumeBtn().click();
+        await settle();
+        resume.mockRejectedValueOnce(again);
+        btn('Retomar').click();
+        await settle();
+        const pw = q<HTMLElement>('step-up').querySelector<HTMLInputElement>('input[type=password]')!;
+        expect(document.activeElement).toBe(pw);
+        expect(resume).toHaveBeenCalledTimes(1);
+        pw.value = 'segredo';
+        pw.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        if (ends === 'done') resume.mockResolvedValueOnce({ ...link({}), paused: false });
+        else resume.mockRejectedValueOnce(again);
+        pw.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await settle();
+        expect(stepUp).toHaveBeenCalledWith('v1', { password: 'segredo' });
+        expect(resume).toHaveBeenCalledTimes(2);
+        expect([q('step-up'), q('fed-resume')]).toEqual([null, null]);
+        expect(target.querySelector('[role=alert]')?.textContent ?? '').toBe(ends === 'refused' ? 'Confirme sua senha para continuar.' : '');
+      }
+    });
+
+    it('409: says it no longer waits, and reads the list again', async () => {
+      await show(link({ pause_reason: 'org_changed' }));
+      resumeBtn().click();
+      await settle();
+      resume.mockRejectedValueOnce(new ApiError(409, { error: 'conflict' }));
+      vi.mocked(api.listFederations).mockResolvedValue([link({})] as never);
+      btn('Retomar').click();
+      await settle();
+      expect(target.textContent).toContain('não espera mais por você');
+      expect(resumeBtn()).toBeUndefined();
+    });
   });
 });

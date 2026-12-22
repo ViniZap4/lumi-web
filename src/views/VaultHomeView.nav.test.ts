@@ -456,17 +456,16 @@ describe('the floating explorer is the only navigation', () => {
     expect(toasts.list.map((t) => t.text).join(' ')).toContain('“Inner” saiu do livro');
   });
 
-  it('…unless it holds unsent edits: it stays open', async () => {
+  it('…and unsent edits stored of it do not keep its text on screen', async () => {
     await mountView();
     await openThroughExplorer('Two');
     const spy = vi.spyOn(offline, 'pendingNotes').mockReturnValue(['two']);
     try {
       notes.applyChanges('v1', [], [{ id: 'two' }]);
       await settle();
-      expect(notes.selectedID).toBe('two');
-      expect(home()).toBeNull();
-      expect(fx()).toBeNull();
-      expect(toasts.list.map((t) => t.text).join(' ')).toContain('edições pendentes');
+      expect(notes.selectedID).toBeNull();
+      expect(notes.content).toBeNull();
+      expect(toasts.list.map((t) => t.text).join(' ')).toContain('“Two” saiu do livro');
     } finally {
       spy.mockRestore();
     }

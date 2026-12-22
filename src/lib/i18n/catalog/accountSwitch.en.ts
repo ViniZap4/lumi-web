@@ -27,6 +27,7 @@ export default {
   outOthers: 'The other accounts do not change.',
   outUnsent: { one: '{n} note has text that has not reached the server. It is downloaded before you sign out.', other: '{n} notes have text that has not reached the server. It is downloaded before you sign out.' },
   outUnchecked: 'The copies kept on this device could not be read: there may be more text that has not reached the server.',
+  outWithheld: { one: '{n} note the server no longer shows has text that was not sent. It cannot be downloaded and is erased when you sign out.', other: '{n} notes the server no longer shows have text that was not sent. It cannot be downloaded and is erased when you sign out.' },
   out: 'Sign out',
   outDownload: 'Download and sign out',
 } satisfies Catalog<typeof messages>;

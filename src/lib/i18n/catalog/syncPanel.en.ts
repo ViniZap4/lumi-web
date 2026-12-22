@@ -3,10 +3,33 @@ import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './syncPanel.ts';
 
 export default {
+  lacking: {
+    lead: {
+      one: 'The server does not have {n} note that is on this device. It may have been restored from a backup. Nothing was deleted here.',
+      other: 'The server does not have {n} notes that are on this device. It may have been restored from a backup. Nothing was deleted here.',
+    },
+    send: 'Send as a new note',
+    download: 'Download',
+    later: 'Not now',
+    failed: 'The note was not sent: {why}',
+    askRoot: 'The note cannot be sent to the folder it was in. Send it to the root of the book? There, everyone who reads the book reads the note.',
+    askSame: 'Send the note to the folder {folder}? Everyone who reads the book may read the note there.',
+    askFolder: 'The server no longer has the folder {folder}. Create the folder again and send the note to it? Everyone who reads the book may read the note there.',
+    toRoot: 'Send to the root of the book',
+    toFolder: 'Send to {folder}',
+    cancel: 'Cancel',
+    close: 'Close',
+    hidden: 'The server refuses the folder {folder} and does not show it. It may be restricted, so the note was not sent. It stays stored on this device, out of reach.',
+    large: 'The note is too large to go straight to a folder and was not sent. Download the note to create it in the book.',
+    noFolders: 'This server does not take a new note straight into a folder, and the folder of this one does not show in the book. The note was not sent. Download the note to create it in the book.',
+    newer: 'The note was sent. The copy on this device is open or changed since, so it stays here.',
+  },
   popover: {
     state: 'status',
     pending: 'pending',
     pendingDetail: 'local changes not yet confirmed by the server',
+    withheld: 'out of reach',
+    withheldDetail: { one: '{n} note stored on this device that the server no longer shows. It does not open until the server shows it again.', other: '{n} notes stored on this device that the server no longer shows. They do not open until the server shows them again.' },
     server: 'server',
     unencrypted: '(unencrypted)',
     account: 'account',
@@ -68,6 +91,14 @@ export default {
     integrityNever: 'Integrity not checked yet',
     replication: 'Replication: confirmed change {n}',
     paused: 'Paused',
+    pausedOrg: 'Paused: this book changed organization. The link waits for somebody who may federate the book.',
+    resume: 'Resume',
+    resumeEllipsis: 'Resume…',
+    resumeTitle: 'Resume this link?',
+    resumeLimits: 'The book’s content moves between the two servers again. The limits set by its previous organization no longer apply.',
+    resumePeople: 'People of {url} with access to this book:',
+    resumeNobody: 'Nobody from {url} is registered in this book.',
+    resumeGone: 'This link is no longer waiting for you: it was already resumed, or the server’s administrator paused it.',
     lastContact: 'Last contact: {at}',
     jurisdiction: 'Jurisdiction: {j}',
     memberKey: {

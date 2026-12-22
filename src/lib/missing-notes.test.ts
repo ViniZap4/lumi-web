@@ -20,6 +20,7 @@ import { mergeByID } from './note-merge.ts';
 import { ForeignNotes } from './foreign-notes.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
+import { SyncCoordinator } from './sync.svelte.ts';
 import { ApiError, type NoteSummary } from './types.ts';
 
 const n = (id: string, updated_at = '', title = id): NoteSummary => ({ id, vault_id: 'v1', path: `${id}.md`, title, created_at: '', updated_at });
@@ -230,26 +231,55 @@ describe('the requests are bounded', () => {
   });
 });
 
+it('a withheld note: no row, no text, and offline no local copy', async () => {
+  await openWith(n('x', '', 'Segredo'), n('y'));
+  await notes.select('x');
+  expect(notes.content?.body).toBe('body x');
+  const saved = vi.fn(async () => {});
+  notes.offlineHooks = { ...quiet, saveNotesCache: saved };
+  vi.mocked(api.listNotes).mockResolvedValue(page([n('y')]));
+  vi.mocked(api.getNote).mockRejectedValue(notFound());
+  notes.withhold('v1', 'x', 'aviso');
+  expect([ids(), notes.content, notes.contentError]).toEqual([['y'], null, 'aviso']);
+  expect(saved).toHaveBeenCalledWith('v1', [expect.objectContaining({ id: 'y' })]);
+  await notes.idle();
+  await put('x', true);
+  const off = coordinator();
+  await off.withhold(SCOPE, 'v1', ['x']);
+  notes.offlineHooks = off;
+  vi.mocked(api.getNoteContent).mockRejectedValue(network());
+  await notes.select(null);
+  await notes.select('x');
+  expect(notes.content).toBeNull();
+  expect(notes.contentError).toBeTruthy();
+});
+
 describe('offline replicas and a full list', () => {
-  it('a replica without unsent edits goes only when the note is refused', async () => {
+  it('a replica without unsent edits goes only when the note is refused and /changes says so', async () => {
     await put('live', false);
     await put('odd', false);
     await put('gone', false);
-    await coordinator((id) => (id === 'live' ? 'yes' : id === 'odd' ? 'unknown' : 'gone')).onFullList('v1', []);
+    const read = (id: string) => (id === 'live' ? 'yes' : id === 'odd' ? 'unknown' : 'gone');
+    await coordinator(read).onFullList('v1', []);
+    expect(await replicas()).toEqual(['gone', 'live', 'odd']);
+    const off = coordinator(read);
+    (off as unknown as { deps: { changes: unknown } }).deps.changes = async () => ({ notes: [], deleted: ['gone', 'live', 'odd'].map((id) => ({ id, seq: 1 })), files: [], head: 1, more: false });
+    await off.onFullList('v1', []);
     expect(await replicas()).toEqual(['live', 'odd']);
   });
 
-  it('after a folder rule: refused goes, live stays, unanswered goes unless it holds unsent edits', async () => {
+  it('after a folder rule: refused goes, live stays, unanswered goes; what holds unsent edits stays, withheld', async () => {
     for (const id of ['live', 'odd', 'gone']) {
       await put(id, false);
       await put(`${id}-unsent`, true);
     }
     await coordinator((id) => (id.startsWith('live') ? 'yes' : id.startsWith('odd') ? 'unknown' : 'gone')).onFullList('v1', [], { rules: true });
-    expect(await replicas()).toEqual(['live', 'live-unsent', 'odd-unsent']);
+    expect(await replicas()).toEqual(['gone-unsent', 'live', 'live-unsent', 'odd-unsent']);
+    expect((await store.withheld(SCOPE)).size).toBe(2);
     expect(await store.listConflicts(SCOPE)).toEqual([]);
   });
 
-  it('typed while the server was asked: hidden text is dropped, a live tab keeps it, never a "deleted" copy', async () => {
+  it('typed while the server was asked: the text stays, withheld, never a "deleted" copy', async () => {
     await put('hid', false);
     await put('quiet', false);
     const ask = async (id: string) => {
@@ -257,7 +287,8 @@ describe('offline replicas and a full list', () => {
       return { access: id === 'hid' ? ('gone' as const) : ('unknown' as const) };
     };
     await coordinator().onFullList('v1', [], { ask, rules: true });
-    expect(await replicas()).toEqual(['quiet']);
+    expect(await replicas()).toEqual(['hid', 'quiet']);
+    expect((await store.withheld(SCOPE)).size).toBe(2);
     expect(await store.listConflicts(SCOPE)).toEqual([]);
   });
 
@@ -271,16 +302,16 @@ describe('offline replicas and a full list', () => {
     expect(await replicas()).toEqual(['a']);
   });
 
-  it('after a folder rule an open session of a refused note is told; else it waits for its own close', async () => {
+  it('after a folder rule an open session of a refused note is told, and any session of one nobody explains', async () => {
     await put('open', false);
     const refused = vi.fn();
     const detach = store.attach({ ...KEY, noteID: 'open' }, { kill: () => null, refused });
-    await coordinator().onFullList('v1', []);
-    expect(refused).not.toHaveBeenCalled();
     await coordinator('unknown').onFullList('v1', [], { rules: true });
     expect(refused).not.toHaveBeenCalled();
-    await coordinator().onFullList('v1', [], { rules: true });
+    await coordinator().onFullList('v1', []);
     expect(refused).toHaveBeenCalledTimes(1);
+    await coordinator().onFullList('v1', [], { rules: true });
+    expect(refused).toHaveBeenCalledTimes(2);
     expect(await replicas()).toEqual(['open']); // the session's to drop
     detach();
   });
@@ -296,7 +327,7 @@ describe('offline replicas and a full list', () => {
   it('unsent edits of a live note are not turned into a copy after a 410', async () => {
     await put('live', true);
     const off = coordinator('yes');
-    (off as unknown as { changes: unknown }).changes = async () => { throw new ApiError(410, { error: 'resync_required' }); };
+    (off as unknown as { deps: { changes: unknown } }).deps.changes = async () => { throw new ApiError(410, { error: 'resync_required' }); };
     await off.onFullList('v1', []);
     expect(await replicas()).toEqual(['live']);
     expect(await store.listConflicts(SCOPE)).toEqual([]);
@@ -326,5 +357,71 @@ describe('repeated rows are one note', () => {
     await f.refresh('v9');
     expect(f.list('v9').map((x) => x.title)).toEqual(['newer']);
     expect((await listAll(async () => page([old, newer]))).map((x) => x.title)).toEqual(['newer']);
+  });
+});
+
+describe('N1: what a catch-up may call served', () => {
+  it('nothing of the cached list while the network one does not come, until /changes brings it', async () => {
+    notes.offlineHooks = { ...quiet, loadNotesCache: async () => ({ at: 1, list: [n('x'), n('ok')] }) };
+    vi.mocked(api.listNotes).mockRejectedValue(network());
+    await notes.openVault('v1');
+    await vi.waitFor(() => expect(ids()).toEqual(['ok', 'x']));
+    expect(notes.served()).toEqual([]);
+    notes.applyChanges('v1', [n('ok')], []);
+    expect(notes.served()).toEqual(['ok']);
+  });
+
+  it('not the open note kept though the list lacks it, until the server serves it', async () => {
+    await openWith(n('x'), n('ok'));
+    expect(notes.served().sort()).toEqual(['ok', 'x']);
+    vi.mocked(api.getNote).mockRejectedValue(network());
+    await notes.select('x');
+    vi.mocked(api.listNotes).mockResolvedValue(page([n('ok')]));
+    await notes.refresh();
+    await notes.idle();
+    expect(ids()).toEqual(['ok', 'x']);
+    expect(notes.served()).toEqual(['ok']);
+    vi.mocked(api.getNote).mockResolvedValue(n('x') as never);
+    await notes.refresh();
+    await notes.idle();
+    expect(notes.served().sort()).toEqual(['ok', 'x']);
+  });
+
+  it.each(['from the cached list', 'as the open note'])('a withheld note, there %s, stays withheld through a catch-up', async (how) => {
+    const off = coordinator('unknown');
+    const full = vi.spyOn(off, 'onFullList');
+    notes.offlineHooks = off;
+    await put('x', true);
+    await put('ok', false);
+    await store.markSeen(SCOPE, 'v1', ['x', 'ok'], 5);
+    if (how === 'as the open note') {
+      await openWith(n('x'), n('ok'));
+      await notes.select('x');
+      vi.mocked(api.getNote).mockRejectedValue(network());
+      vi.mocked(api.listNotes).mockResolvedValue(page([n('ok')]));
+      await notes.refresh();
+      await notes.idle();
+      await Promise.all(full.mock.results.map((r) => r.value));
+      await store.markWithheld(SCOPE, 'v1', ['x']); // another tab was refused it
+    } else {
+      await store.markWithheld(SCOPE, 'v1', ['x']);
+      vi.mocked(api.listNotes).mockRejectedValue(network());
+      notes.offlineHooks = Object.assign(Object.create(off), { loadNotesCache: async () => ({ at: 1, list: [n('x'), n('ok')] }) });
+      await notes.openVault('v1');
+    }
+    await vi.waitFor(() => expect(ids()).toEqual(['ok', 'x']));
+    const book = { id: 'b1', vault_id: 'v1' };
+    const sync = new SyncCoordinator({
+      accounts: { client: () => ({ getChanges: async () => ({ notes: [], deleted: [], files: [], head: 6, more: false }) }), list: [] } as never,
+      books: { accountKeyOf: () => 'k', bookForVault: () => book, list: [book] } as never,
+      notes, offline: off, headless: true,
+    });
+    const seen = vi.spyOn(off, 'onSeen');
+    sync.catchUp = { b1: { head: 6, cursor: 5, state: 'idle', failures: 0, reason: null } };
+    await sync.maybeCatchUp(book as never);
+    await Promise.all(seen.mock.results.map((r) => r.value));
+    expect(seen).toHaveBeenCalled();
+    expect(await off.replicaText('v1', 'x')).toBeNull();
+    expect((await store.seen(SCOPE, 'v1')).x).toBe(5);
   });
 });

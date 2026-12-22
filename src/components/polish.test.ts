@@ -9,7 +9,8 @@ import MarkdownView from './MarkdownView.svelte';
 import SourceSplit from './SourceSplit.svelte';
 import CommandLegend from './CommandLegend.svelte';
 import ContextMenu from './ContextMenu.svelte';
-import { renderBlocks, taskToggle } from '../lib/markdown.ts';
+import { renderBlocks, drawnTasks } from '../lib/markdown.ts';
+import { taskStatusChanges } from '../lib/task-status-edit.ts';
 import { PREVIEW_DEBOUNCE_MS } from '../lib/scroll-sync.ts';
 import { menuFor } from '../lib/context-actions.ts';
 import type { Entry } from '../lib/notetree.ts';
@@ -40,7 +41,7 @@ const editorSnippet = createRawSnippet(() => ({ render: () => '<div class="fake-
 describe('MarkdownView', () => {
   const src = '# T\n\n- [ ] one\n- [x] two\n\n```js\nlet a = 1\n```';
 
-  it('task checkboxes toggle through the callback (document order index)', async () => {
+  it('task checkboxes toggle through the callback with the place of the task', async () => {
     const onT = vi.fn();
     cmp = mount(MarkdownView, { target: setup(), props: { blocks: renderBlocks(src), ontoggletask: onT } });
     await settle();
@@ -48,9 +49,10 @@ describe('MarkdownView', () => {
     expect(boxes.length).toBe(2);
     expect(boxes[1].disabled).toBe(false);
     boxes[1].click();
-    expect(onT).toHaveBeenCalledWith(1);
-    // The index maps to a single-character change in the source.
-    const ch = taskToggle(src, 1)!;
+    const at = onT.mock.calls[0][0];
+    expect(at).toEqual(drawnTasks(src)[1]);
+    // A single-character change in the source.
+    const ch = taskStatusChanges(src, at, { symbol: ' ' })!.changes[0];
     expect(ch.to - ch.from).toBe(1);
     expect(ch.insert).toBe(' ');
   });
@@ -119,6 +121,18 @@ describe('SourceSplit', () => {
     vi.advanceTimersByTime(40);
     flushSync();
     expect(pane().querySelector('h2')?.textContent).toContain('Second');
+  });
+
+  it('a task clicked before the preview catches up comes with the text the preview shows', async () => {
+    const calls: unknown[][] = [];
+    const { ytext } = make(true, { ontoggletask: (...a: unknown[]) => calls.push(a) });
+    ytext.insert(ytext.length, '\n\n- [ ] a\n- [ ] a');
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="split-preview"] .md-task')).toHaveLength(2), { timeout: 2000 });
+    const shown = ytext.toString();
+    ytext.insert(ytext.toString().indexOf('- [ ]'), '- [ ] a\n');
+    target.querySelectorAll<HTMLElement>('[data-testid="split-preview"] .md-task')[1].click();
+    expect(calls).toHaveLength(1);
+    expect([(calls[0][0] as { line: number }).line, calls[0][2]]).toEqual([5, shown]);
   });
 
   it('the divider resizes from the keyboard', async () => {

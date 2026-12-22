@@ -27,6 +27,9 @@ export interface PendingSso {
   verifier: string;
   remember: boolean;
   publicKey: string | null;
+  /** The provider's name when the server does not list it in public:
+   *  remembered on this device once the sign-in is done (sso-used.ts). */
+  name?: string;
   at: number;
 }
 

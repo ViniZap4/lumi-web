@@ -8,7 +8,7 @@ import { books } from './books.svelte.ts';
 import type { BookGrant, OrgGroup } from './types.ts';
 
 /** The client of the account the book is bound to. */
-function clientFor(vaultID: string): ApiClient {
+export function clientFor(vaultID: string): ApiClient {
   const b = books.bookForVault(vaultID);
   if (!b) throw new Error('no_account');
   return accounts.client(books.accountKeyOf(b));

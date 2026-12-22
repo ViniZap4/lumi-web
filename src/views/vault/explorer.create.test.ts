@@ -166,6 +166,21 @@ describe('creating in a folder', () => {
     expect(new Set(sent.map((s) => op(s).args.path)).size).toBe(1);
   });
 
+  it('by a folder rule, no answer at all: it never says the note was not made', async () => {
+    setTemplateConfig('v1', { folder: 'Modelos', rules: [{ folder: 'Secreto', template: 'm.md' }] } as never);
+    vi.useFakeTimers();
+    try {
+      answer = () => [504, null];
+      const p = expect(create()).rejects.toThrow(LOST);
+      await vi.runAllTimersAsync();
+      await p;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(op(sent[0]).args.rules).toBeUndefined();
+    expect(new Set(sent.map((s) => op(s).args.path)).size).toBe(1);
+  });
+
   it('a note over the executor\'s 1 MiB is refused with a sentence, before it is sent', async () => {
     content = { id: 'src', path: 'src.md', frontmatter: {}, body: 'é'.repeat(1 << 19) };
     await expect(paste()).rejects.toThrow('grande demais');

@@ -206,3 +206,19 @@ describe('SSO with a lumi factor (#sso_mfa)', () => {
     });
   }
 });
+
+describe('the provider of an organization (several on one server)', () => {
+  it.each([['Acme', true, { id: 'p1', display_name: 'Acme' }], ['Acme', false, null], [undefined, true, null]])('remembered on this device only once the sign-in is done, off the public list and with "manter conectado" (%s, %s)', async (name, remember, kept) => {
+    localStorage.clear();
+    const { usedProvider } = await import('./sso-used.ts');
+    const start = () => startSso({ serverUrl: S, provider: 'p1', remember, publicKey: null, ...(name ? { name } : {}) }, { navigate: () => {} });
+    await start();
+    routes[`POST ${S}/api/auth/device-links/redeem`] = () => json(401, { error: 'invalid_code' });
+    await handleSsoReturn('#sso=code-1');
+    expect(usedProvider(S)).toBeNull();
+    await start();
+    routes[`POST ${S}/api/auth/device-links/redeem`] = () => session('tk-1');
+    await handleSsoReturn('#sso=code-2');
+    expect(usedProvider(S)).toEqual(kept);
+  });
+});

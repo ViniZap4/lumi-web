@@ -4,10 +4,33 @@ import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
+  lacking: {
+    lead: {
+      one: 'O servidor não tem {n} nota que está neste aparelho. Ele pode ter voltado de uma cópia de segurança. Nada foi apagado aqui.',
+      other: 'O servidor não tem {n} notas que estão neste aparelho. Ele pode ter voltado de uma cópia de segurança. Nada foi apagado aqui.',
+    },
+    send: 'Enviar como nota nova',
+    download: 'Baixar',
+    later: 'Agora não',
+    failed: 'A nota não foi enviada: {why}',
+    askRoot: 'Não dá para enviar à pasta onde a nota estava. Enviar para a raiz do livro? Ali, quem lê o livro lê a nota.',
+    askSame: 'Enviar a nota para a pasta {folder}? Quem lê o livro pode ler a nota ali.',
+    askFolder: 'O servidor não tem mais a pasta {folder}. Criar a pasta de novo e enviar a nota para ela? Quem lê o livro pode ler a nota ali.',
+    toRoot: 'Enviar para a raiz do livro',
+    toFolder: 'Enviar para {folder}',
+    cancel: 'Cancelar',
+    close: 'Fechar',
+    hidden: 'O servidor recusa a pasta {folder} e não a mostra. Ela pode ser restrita, então a nota não foi enviada. Ela continua guardada neste aparelho, fora de alcance.',
+    large: 'A nota é grande demais para ir direto a uma pasta e não foi enviada. Baixe a nota para criá-la no livro.',
+    noFolders: 'Este servidor não recebe uma nota nova direto em uma pasta, e a pasta dela não aparece no livro. A nota não foi enviada. Baixe a nota para criá-la no livro.',
+    newer: 'A nota foi enviada. A cópia deste aparelho está aberta ou mudou depois, então ela continua aqui.',
+  },
   popover: {
     state: 'estado',
     pending: 'pendente',
     pendingDetail: 'alterações locais ainda não confirmadas pelo servidor',
+    withheld: 'fora de alcance',
+    withheldDetail: { one: '{n} nota guardada neste aparelho que o servidor não mostra mais. Ela não abre até ele mostrar de novo.', other: '{n} notas guardadas neste aparelho que o servidor não mostra mais. Elas não abrem até ele mostrar de novo.' },
     server: 'servidor',
     unencrypted: '(sem criptografia)',
     account: 'conta',
@@ -69,6 +92,14 @@ export const messages = {
     integrityNever: 'Integridade ainda não verificada',
     replication: 'Replicação: confirmou a alteração {n}',
     paused: 'Pausado',
+    pausedOrg: 'Pausado: este livro mudou de organização. A ligação espera alguém que possa federar o livro.',
+    resume: 'Retomar',
+    resumeEllipsis: 'Retomar…',
+    resumeTitle: 'Retomar esta ligação?',
+    resumeLimits: 'O conteúdo do livro volta a circular entre os dois servidores. Os limites que a organização anterior tinha posto não valem mais.',
+    resumePeople: 'Pessoas de {url} com acesso a este livro:',
+    resumeNobody: 'Nenhuma pessoa de {url} está cadastrada neste livro.',
+    resumeGone: 'Esta ligação não espera mais por você: ela já foi retomada, ou quem administra o servidor a pausou.',
     lastContact: 'Último contato: {at}',
     jurisdiction: 'Jurisdição: {j}',
     memberKey: {

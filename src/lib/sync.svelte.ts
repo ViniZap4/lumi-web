@@ -37,6 +37,7 @@ import {
 import { ACCOUNT_LEFT_KEY, accounts as defaultAccounts, type AccountRegistry } from './accounts.svelte.ts';
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import { notes as defaultNotes } from './notes.svelte.ts';
+import { reallyGone } from './note-merge.ts';
 import type { Book } from './books-model.ts';
 import type { RestOutcome } from './api.ts';
 import { ApiError } from './types.ts';
@@ -60,9 +61,15 @@ export interface BookError {
 }
 
 interface NotesLike {
+  /** The list is the last known one, or none came. */
+  stale?: boolean;
+  listError?: string | null;
   vaultID: string | null;
   /** The open book's notes (a folder resync compares before / after). */
   list?: readonly { id: string }[];
+  /** Those of them the server gave (not from this device's cache, nor kept
+   *  because one is open). */
+  served?(): string[];
   /** Ends when no list is loading and the notes the last one left out were
    *  asked for. */
   idle?(): Promise<void>;
@@ -139,6 +146,10 @@ export class SyncCoordinator {
   start(): void {
     this.books.onReconciled = () => this.sendWaiting();
     this.notes.onOwedRules = this.onOwedRules;
+    this.offline.cursorOf = (v) => untrack(() => {
+      const b = this.books.bookForVault(v);
+      return b ? this.cu(b.id).cursor : 0;
+    });
     this.accounts.setHooks({
       onAdded: (k) => {
         const a = this.accounts.get(k);
@@ -436,7 +447,8 @@ export class SyncCoordinator {
         // Folder rules changed (SPEC-ENTERPRISE §8.8): resync the list as
         // for a 410; the full list drops every replica no longer visible.
         if (ev.fields.includes('folders')) {
-          await this.offline.onFoldersChanged(ev.vault_id);
+          // Storage that fails must not stop the list from being read again.
+          await this.offline.onFoldersChanged(ev.vault_id).catch((e) => console.warn('offline: folder rules', e));
           // The lock on folder rows follows the new rules (lazy chunk).
           const client = this.accounts.client(key);
           const fr = import('./folder-rules.ts');
@@ -528,12 +540,15 @@ export class SyncCoordinator {
    */
   async maybeCatchUp(b: Book): Promise<void> {
     const cur = this.cu(b.id);
-    if (cur.head <= cur.cursor || this.running.has(b.id)) return;
+    if (cur.head === cur.cursor || this.running.has(b.id)) return;
     const key = this.books.accountKeyOf(b);
     if (this.notes.vaultID !== b.vault_id) {
       // Not the open book: its cached file list (if any) may be stale.
       filesChanged(b.vault_id);
       this.catchUp = { ...this.catchUp, [b.id]: { ...cur, cursor: cur.head, state: 'idle', failures: 0, reason: null } };
+      // A lower head: the server was restored. Its numbers mean less from
+      // here on, for the notes of a closed book too (note-loss.ts `onSeen`).
+      if (cur.head < cur.cursor) await this.listClosed(key, b.vault_id, false);
       return;
     }
     this.running.add(b.id);
@@ -541,23 +556,36 @@ export class SyncCoordinator {
     let cursor = cur.cursor;
     try {
       const client = this.accounts.client(key);
+      /** Served in this round: only these stop being withheld. */
+      const served = new Set<string>();
       for (let page = 0; page < 100; page++) {
         const r = await client.getChanges(b.vault_id, cursor);
         if (!this.boundBook(key, b.vault_id)) return; // rebound meanwhile
+        // Restored from a backup: its history ends before what we read.
+        if (typeof r.head === 'number' && r.head < cursor) return await this.restored(b, r.head);
         this.notes.applyChanges(b.vault_id, r.notes ?? [], r.deleted ?? []);
-        if (r.deleted?.length) await this.offline.onNotesDeleted(b.vault_id, r.deleted);
+        const gone = reallyGone(r.notes ?? [], r.deleted ?? []);
+        for (const n of r.notes ?? []) served.add(n.id);
+        for (const d of gone) served.delete(d.id);
+        if (gone.length) {
+          await this.offline.onNotesDeleted(b.vault_id, gone, cursor);
+          if (!this.boundBook(key, b.vault_id)) return;
+        }
         // Book files changed (attachments): refetch the list, reload those paths.
         const paths = changedFilePaths(r);
         if (paths.length) filesChanged(b.vault_id, paths);
         cursor = changesCursor(cursor, r);
         if (!r.more) break;
       }
+      if (!this.boundBook(key, b.vault_id)) return;
       this.finishCatchUp(b.id, cursor);
+      if (this.notes.vaultID === b.vault_id) void this.offline.onSeen(b.vault_id, this.servedIDs(), cursor, false, served).catch(() => {});
     } catch (e) {
       if (e instanceof ApiError && e.status === 410) {
         // resync_required: head first, then the full list (§3.5).
         const head = typeof e.body.head === 'number' ? e.body.head : this.cu(b.id).head;
-        await this.fullReload(b, head);
+        if (head < cursor) await this.restored(b, head);
+        else await this.fullReload(b, head);
       } else if (e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501)) {
         // Server without /changes yet: full list is the fallback.
         await this.fullReload(b, this.cu(b.id).head);
@@ -583,11 +611,20 @@ export class SyncCoordinator {
 
   /** A book that is not open: list it once so replicas of notes that
    *  are no longer visible go now, not when it is next opened (§8.8). */
-  private async dropHiddenReplicas(key: string, vaultID: string): Promise<string[] | null> {
+  private dropHiddenReplicas(key: string, vaultID: string): Promise<string[] | null> {
+    return this.listClosed(key, vaultID, true);
+  }
+
+  /** `rules`: because the folder rules changed; else a restored server. */
+  private async listClosed(key: string, vaultID: string, rules: boolean): Promise<string[] | null> {
     // Paid by this list. A rule change that comes meanwhile owes its own.
     const owed = noteAccess.takeOwed(vaultID);
+    rules ||= owed;
     try {
       const client = this.accounts.client(key);
+      const bound = this.boundBook(key, vaultID);
+      const at = bound ? this.cu(bound.id).cursor : 0;
+      const since = Date.now();
       const { listAll, askOnce, readNote } = await import('./note-loss.ts');
       const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
       // Bound to another account meanwhile: this list says nothing of its replicas.
@@ -596,30 +633,58 @@ export class SyncCoordinator {
         return null;
       }
       const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
-      const live = await this.offline.onFullList(vaultID, all, { ask, rules: true });
+      const was = rules ? [] : ((await this.offline.loadNotesCache(vaultID).catch(() => null))?.list ?? []);
+      if (!this.boundBook(key, vaultID)) {
+        if (owed) noteAccess.owe(vaultID);
+        return null;
+      }
+      const live = await this.offline.onFullList(vaultID, all, { ask, rules, at, since, was: (id) => was.find((n) => n.id === id) });
       const ids = [...all, ...live].map((n) => n.id);
+      if (!rules) return ids;
       await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, ids);
       return ids;
     } catch {
       // Offline or refused: the next full list (book open) does it.
-      noteAccess.owe(vaultID);
+      if (rules) noteAccess.owe(vaultID);
       return null;
     }
   }
 
-  /** The list of a resync had failed; a later one landed under the rule. */
+  /** The list of a resync had failed; a later one landed under the rule.
+   *  When each note was last seen is not known: only what `/changes` says
+   *  from here on makes one "deleted", never an older entry. */
   readonly onOwedRules = async (vaultID: string, before: string[], now: string[]): Promise<void> => {
     const b = this.books.bookForVault(vaultID);
     if (!b) return;
     const key = this.books.accountKeyOf(b);
     await import('./folder-rules.ts')
-      .then((m) => m.afterResync(this.accounts.client(key), key, vaultID, before, now, 0))
+      .then((m) => m.afterResync(this.accounts.client(key), key, vaultID, before, now, this.cu(b.id).cursor))
       .catch(() => noteAccess.settle(vaultID, before, now));
   };
 
   private async fullReload(b: Book, head: number): Promise<void> {
+    const key = this.books.accountKeyOf(b);
     await this.notes.refresh();
-    this.finishCatchUp(b.id, head);
+    if (this.boundBook(key, b.vault_id)) this.finishCatchUp(b.id, head);
+  }
+
+  /** The server went back in time: its change numbers count from `head`
+   *  again. The book is listed whole; what is only on this device stays
+   *  (note-loss.ts `onFullList`). */
+  private async restored(b: Book, head: number): Promise<void> {
+    this.catchUp = { ...this.catchUp, [b.id]: { ...this.cu(b.id), cursor: head, head, state: 'idle', failures: 0, reason: null } };
+    filesChanged(b.vault_id);
+    const key = this.books.accountKeyOf(b);
+    await this.notes.refresh();
+    // Only a list that came: `seen` at a higher change is what tells, at the
+    // next one, that the server went back.
+    if (this.notes.vaultID !== b.vault_id || !this.boundBook(key, b.vault_id) || this.notes.stale || this.notes.listError) return;
+    // What it serves again is no longer withheld: `onFullList` said so.
+    await this.offline.onSeen(b.vault_id, this.servedIDs(), head, true, []).catch(() => {});
+  }
+
+  private servedIDs(): string[] {
+    return this.notes.served?.() ?? (this.notes.list ?? []).map((n) => n.id);
   }
 
   private finishCatchUp(bookID: string, cursor: number): void {

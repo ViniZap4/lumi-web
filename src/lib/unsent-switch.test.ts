@@ -348,6 +348,26 @@ describe('M3: a 4403 may mean the note is hidden now (SPEC-ENTERPRISE T24)', () 
     await soon(() => expect(s.isDestroyed).toBe(true));
     expect(rescued.map((r) => r.text)).toEqual(['base typed']);
   });
+  it('N4: refused, and the reason could not be asked: off the screen, held here, asked again', async () => {
+    const s = await open(noStorage());
+    const marked: unknown[] = [];
+    let verdict: (() => LossVerdict) = () => { throw new Error('db'); };
+    Object.assign((s as unknown as { offline: object }).offline, {
+      goneVerdict: async () => verdict(),
+      onWithheld: async (u: unknown) => { marked.push(u); throw new Error('disk'); }, // nor written down
+    });
+    goOffline();
+    s.ytext.insert(4, ' typed');
+    provider().serverClose(4404);
+    await soon(() => expect(marked).toEqual([{}]));
+    expect(s.accessLost).toBe(true);
+    pool.release(s);
+    await wait(1200);
+    expect([s.isDestroyed, s.ytext.toString(), rescued]).toEqual([false, 'base typed', []]);
+    verdict = () => ({ kind: 'drop' });
+    await soon(() => expect(s.isDestroyed).toBe(true));
+    expect(rescued).toEqual([]);
+  });
   it('a 404 nobody could explain is not offered either', async () => {
     const s = await open(noStorage());
     let verdict: LossVerdict = { kind: 'keep' };

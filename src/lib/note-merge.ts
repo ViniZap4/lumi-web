@@ -14,3 +14,11 @@ export function mergeByID(list: readonly NoteSummary[]): NoteSummary[] {
   }
   return [...byID.values()];
 }
+
+/** The `deleted` entries of a `/changes` page for notes really gone: one the
+ *  page lists too was made again (same id), and is alive. */
+export function reallyGone<D extends { id: string }>(notes: readonly { id: string }[], deleted: readonly D[]): D[] {
+  if (!deleted.length || !notes.length) return [...deleted];
+  const alive = new Set(notes.map((n) => n.id));
+  return deleted.filter((d) => !alive.has(d.id));
+}

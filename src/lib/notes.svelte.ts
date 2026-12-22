@@ -10,7 +10,7 @@ import { isNetworkError } from './api.ts';
 import t from './i18n/catalog/sync.ts';
 import { errorMessage } from './error-message.ts';
 import { kinds } from './kind-index.svelte.ts';
-import { mergeByID } from './note-merge.ts';
+import { mergeByID, reallyGone } from './note-merge.ts';
 import { noteAccess } from './note-access.svelte.ts';
 import type { Ask, FullListOpts, NoteAnswer } from './note-loss.ts';
 
@@ -21,6 +21,8 @@ export interface NotesOfflineHooks {
   saveNotesCache(vaultID: string, list: NoteSummary[]): Promise<void>;
   onFullList(vaultID: string, list: NoteSummary[], o: FullListOpts): Promise<NoteSummary[] | void>;
   replicaText(vaultID: string, noteID: string): Promise<string | null>;
+  /** Up to which change the feed read the book. */
+  cursorOf?(vaultID: string): number;
 }
 
 // Request sequencing
@@ -94,6 +96,13 @@ class NotesStore {
   private refreshing: Promise<void> = Promise.resolve();
   /** A network list arrived for the current vault. */
   private fresh = false;
+  /** Rows shown from this device's cache, or kept open though the server's
+   *  list lacks them. */
+  private unserved = new Set<string>();
+  /** The ids of the list the server gave. */
+  served(): string[] {
+    return this.list.filter((n) => !this.unserved.has(n.id)).map((n) => n.id);
+  }
 
   selectedID = $state<string | null>(null);
   selected = $derived<NoteSummary | null>(
@@ -138,6 +147,7 @@ class NotesStore {
     this.staleAt = null;
     this.contentStale = false;
     this.fresh = false;
+    this.unserved.clear();
     if (vaultID == null) return;
     const epoch = this.vaultEpoch;
     const r = this.refresh();
@@ -159,6 +169,7 @@ class NotesStore {
     if (this.fresh || (this.list.length > 0 && !this.stale)) return;
     if (this.listError && !this.stale && this.listErrorStatus !== 0) return;
     this.list = c.list;
+    this.unserved = new Set(c.list.map((n) => n.id));
     kinds.learnList(vaultID, c.list);
     this.stale = true;
     this.staleAt = c.at;
@@ -195,6 +206,8 @@ class NotesStore {
     this.loadingList = true;
     this.listError = null;
     this.listErrorStatus = null;
+    const at = this.offlineHooks?.cursorOf?.(vaultID) ?? 0;
+    const since = Date.now();
     try {
       const all = await this.fetchAll(vaultID, ctrl.signal, () => seq === this.listSeq && vaultID === this.vaultID);
       if (seq !== this.listSeq || vaultID !== this.vaultID) return;
@@ -204,6 +217,7 @@ class NotesStore {
       const open = id && !all.some((n) => n.id === id) ? id : null;
       const row = open && prevList.find((n) => n.id === open);
       this.list = row ? [...all, row] : all;
+      this.unserved = new Set(row ? [row.id] : []);
       // The CT3 `meta` (SPEC-CORES-TIPOS §3.1) feeds the kind index.
       kinds.learnList(vaultID, all);
       if (this.selectedID && all.some((n) => n.id === this.selectedID)) void this.refreshContent(this.selectedID);
@@ -212,7 +226,7 @@ class NotesStore {
       this.stale = false;
       this.staleAt = null;
       void this.offlineHooks?.saveNotesCache(vaultID, all).catch(() => {});
-      this.settled = this.settleMissing(vaultID, all, prevList, open);
+      this.settled = this.settleMissing(vaultID, all, prevList, open, at, since);
     } catch (e) {
       if (seq !== this.listSeq || vaultID !== this.vaultID || isAbort(e)) return;
       if (isNetworkError(e) && this.list.length > 0) {
@@ -239,7 +253,7 @@ class NotesStore {
    * replicas stay, except after a folder rule, where what the server does
    * not show again closes (SPEC-ENTERPRISE §8.8).
    */
-  private async settleMissing(vaultID: string, all: NoteSummary[], prev: readonly NoteSummary[], open: string | null): Promise<void> {
+  private async settleMissing(vaultID: string, all: NoteSummary[], prev: readonly NoteSummary[], open: string | null, at: number, since: number): Promise<void> {
     // A round this one replaces hands over what it had not settled.
     const was = this.missing;
     const carried = !!was && was.rules && !was.done;
@@ -259,6 +273,7 @@ class NotesStore {
       const back = found.filter((n): n is NoteSummary => !!n && typeof n.path === 'string' && !have.has(n.id) && !round.left.has(n.id));
       if (!back.length) return;
       this.list = mergeByID([...back, ...this.list]);
+      for (const n of back) this.unserved.delete(n.id);
       kinds.learnList(vaultID, back);
       rememberNoteCount(vaultID, this.list.length);
       void this.offlineHooks?.saveNotesCache(vaultID, this.list).catch(() => {});
@@ -267,7 +282,7 @@ class NotesStore {
     const rows = prev.filter((n) => !have.has(n.id) && n.id !== open).slice(0, MAX_MISSING);
     const first = open ? ask(open).then((a) => this.settleOpen(vaultID, open, a, prev, round)) : null;
     void this.offlineHooks
-      ?.onFullList(vaultID, all, { ask, rules })
+      ?.onFullList(vaultID, all, { ask, rules, at, since, was: (id) => prev.find((n) => n.id === id) })
       .then((live) => join(live ?? []))
       .catch(() => {});
     const found = await Promise.all(rows.map(async (n) => (await ask(n.id)).note));
@@ -284,6 +299,7 @@ class NotesStore {
     if (this.missing !== round) return;
     if (a.note && typeof a.note.path === 'string') {
       const note = a.note;
+      this.unserved.delete(id);
       // The feed may have brought a newer row while we asked.
       if (this.list.some((n) => n.id === id)) this.list = this.list.map((n) => (n.id === id ? mergeByID([n, note])[0] : n));
       else if (!round.left.has(id)) this.list = [note, ...this.list];
@@ -295,6 +311,24 @@ class NotesStore {
     this.list = this.list.filter((n) => n.id !== id);
     // Closed, unless it still holds unsent edits.
     if (this.selectedID === id && !this.selectedGone(vaultID, id, prev, round.rules)) this.closeSelected();
+  }
+
+  /** The server refuses the note and nothing says why: it is not shown, from
+   *  any copy of this device. A new list says whether it is there. */
+  withhold(vaultID: string, id: string, notice: string): void {
+    if (vaultID !== this.vaultID) return;
+    if (this.selectedID === id) {
+      this.contentSeq++;
+      this.abortContent();
+      this.content = null;
+      this.contentStale = false;
+      this.loadingContent = false;
+      this.contentError = notice;
+    }
+    if (!this.list.some((n) => n.id === id)) return;
+    this.list = this.list.filter((n) => n.id !== id);
+    void this.offlineHooks?.saveNotesCache(vaultID, this.list).catch(() => {});
+    void this.refresh();
   }
 
   private closeSelected(): void {
@@ -505,8 +539,9 @@ class NotesStore {
     deleted: Array<{ id: string }>,
   ): boolean {
     if (vaultID !== this.vaultID) return false;
-    const gone = new Set(deleted.map((d) => d.id));
+    const gone = new Set(reallyGone(changed, deleted).map((d) => d.id));
     for (const id of gone) this.missing?.left.add(id);
+    for (const n of changed) this.unserved.delete(n.id);
     const prevList = this.list;
     const upd = new Map(changed.map((n) => [n.id, n]));
     const sel = this.selectedID ? upd.get(this.selectedID) : undefined;

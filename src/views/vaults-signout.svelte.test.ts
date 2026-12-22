@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+//
+// "Sair de @user neste navegador" in the books selector: what it says before
+// it erases, and what it downloads at the click. And the line shown when the
+// server ends the session (OfflineRescueBanner).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, tick, unmount, type Component } from 'svelte';
+import OfflineRescueBanner from '../components/OfflineRescueBanner.svelte';
+import VaultsView from './VaultsView.svelte';
+import { accounts, type Account } from '../lib/accounts.svelte.ts';
+import { books } from '../lib/books.svelte.ts';
+import { setLocale } from '../lib/i18n/core.svelte.ts';
+import * as offlineModule from '../lib/offline.svelte.ts';
+import { offline } from '../lib/offline.svelte.ts';
+import { withheldKey } from '../lib/offline-store.ts';
+
+const S = 'https://a.example';
+const at = '2026-01-01T00:00:00Z';
+const ANA: Account = { key: `${S}#ana`, server_url: S, username: 'ana', user_id: 'u-ana', display_name: 'ana', added_at: at, expires_at: null, remember: true, status: 'ok', statusReason: null };
+
+let cmp: Record<string, unknown> | null = null;
+let target: HTMLElement;
+const settle = async () => {
+  for (let i = 0; i < 8; i++) {
+    await tick();
+    await new Promise((r) => setTimeout(r, 2));
+  }
+  flushSync();
+};
+async function show(C: unknown): Promise<void> {
+  cmp = mount(C as Component, { target });
+  await settle();
+}
+const note = (noteID: string, text = 'text of ' + noteID) => ({ vaultID: 'v1', noteID, text });
+const found = (withheld: number, items: ReturnType<typeof note>[] = []) => ({ items, unchecked: false, withheld });
+const panel = () => target.querySelector<HTMLElement>('[data-testid="signout-pending"]');
+const buttons = () => [...panel()!.querySelectorAll<HTMLButtonElement>('.modal-actions button')];
+async function press(b: HTMLElement): Promise<void> {
+  b.click();
+  await settle();
+}
+const ask = () => press([...target.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes('Sair de'))!);
+
+let out: ReturnType<typeof vi.spyOn>;
+let down: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no network'); }));
+  target = document.body.appendChild(document.createElement('div'));
+  accounts.list = [ANA];
+  accounts.ready = true;
+  out = vi.spyOn(accounts, 'signOut').mockResolvedValue(undefined as never);
+  down = vi.spyOn(offlineModule, 'downloadText').mockImplementation(() => {});
+});
+afterEach(async () => {
+  if (cmp) void unmount(cmp);
+  cmp = null;
+  target.remove();
+  accounts.list = [];
+  books.clear();
+  offline.rescues = [];
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  await setLocale('pt-BR');
+});
+
+describe('signing out in the books selector', () => {
+  it('with text the server withholds: says how many, with the focus on Cancelar; Esc gives up', async () => {
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(1));
+    await show(VaultsView);
+    await ask();
+    expect(panel()!.querySelector('[data-testid="signout-withheld"]')?.textContent).toBe('1 nota que o servidor não mostra mais tem texto que não foi enviado. Ele não pode ser baixado e é apagado ao sair.');
+    expect(buttons()).toHaveLength(2); // nothing to download
+    expect(document.activeElement).toBe(buttons()[0]);
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect([panel(), out.mock.calls]).toEqual([null, []]);
+  });
+
+  it('R3: a note withheld while the question is open is not downloaded, and it is asked again', async () => {
+    const read = vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0, [note('a'), note('b')]));
+    await show(VaultsView);
+    await ask();
+    read.mockResolvedValue(found(1, [note('a')]));
+    await press(buttons()[2]);
+    expect([down.mock.calls, out.mock.calls]).toEqual([[], []]);
+    expect(panel()!.querySelector('[data-testid="signout-withheld"]')).toBeTruthy();
+    expect(document.activeElement).toBe(buttons()[0]);
+    await press(buttons()[2]);
+    expect(down.mock.calls).toEqual([['a.local.md', 'text of a']]);
+    expect(out).toHaveBeenCalledWith(ANA.key);
+  });
+
+  it('text typed while the question is open is not erased by "sem baixar" without asking', async () => {
+    const read = vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0, [note('a')]));
+    await show(VaultsView);
+    await ask();
+    read.mockResolvedValue(found(0, [note('a'), note('b')]));
+    await press(buttons()[1]);
+    expect(out).not.toHaveBeenCalled();
+    await press(buttons()[1]);
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the server ended the session', () => {
+  const scope = offline.scopeOfAccount(ANA);
+  const wipe = async (...notes: string[]) => {
+    vi.spyOn(offline.store, 'wipeScope').mockImplementation(async (_s, kept) => (kept?.(2), notes.map((n) => note(n))));
+    await offline.wipeAccount(ANA, 'session_ended');
+  };
+  const banner = () => target.querySelector('[data-testid="offline-rescue"]');
+
+  it.each([
+    ['pt-BR', '2 notas que o servidor não mostra mais tinham texto que não foi enviado: ele foi apagado.'],
+    ['en', '2 notes the server no longer shows had text that was not sent: it was erased.'],
+  ] as const)('withheld text is gone: one line says how many notes, and nothing else (%s)', async (lang, line) => {
+    await setLocale(lang);
+    await wipe();
+    await show(OfflineRescueBanner);
+    expect(banner()?.querySelector('[data-testid="rescue-withheld"]')?.textContent).toBe(line);
+    expect(banner()!.querySelectorAll('button')).toHaveLength(1); // no download
+    await press(banner()!.querySelector('button')!);
+    expect(banner()).toBeNull();
+  });
+
+  it('beside text that may be downloaded; it goes with the account', async () => {
+    await wipe('a');
+    await show(OfflineRescueBanner);
+    expect(banner()!.textContent).toContain('1 nota tinha alterações');
+    expect(banner()!.textContent).toContain('2 notas que o servidor não mostra mais');
+    offline.dropRescues(scope);
+    await settle();
+    expect(banner()).toBeNull();
+  });
+
+  it('the store counts them', async () => {
+    const { IDBFactory } = await import('fake-indexeddb');
+    const { OfflineStore } = await import('../lib/offline-store.ts');
+    const store = new OfflineStore(new IDBFactory());
+    for (const noteID of ['a', 'b']) await store.saveReplica({ origin: S, userID: 'u-ana', vaultID: 'v1', noteID }, { localClients: [1], merge: () => ({ state: new Uint8Array(4), text: noteID, dirty: true }) });
+    await store.markWithheld(scope, 'v1', ['b']);
+    expect((await store.withheld(scope)).has(withheldKey(note('b')))).toBe(true);
+    const kept = vi.fn();
+    expect((await store.wipeScope(scope, kept)).map((i) => i.noteID)).toEqual(['a']);
+    expect(kept).toHaveBeenCalledWith(1);
+  });
+});

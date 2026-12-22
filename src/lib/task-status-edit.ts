@@ -6,7 +6,7 @@
 // recurrence; this never does.
 
 import { isModifier, type StatusSet } from '@lumi/lfm/status';
-import { renderTaskStatuses, taskMarkerInfo, type TaskMarker } from './markdown.ts';
+import { drawnTasks, renderTaskStatuses, taskAtPlace, type TaskMarker, type TaskPlace } from './markdown.ts';
 
 /** A click (`cycle`), a picked status and/or modifier (`""` clears). */
 export type StatusChange = { cycle: true; modifier?: undefined; symbol?: undefined } | { symbol?: string; modifier?: string; cycle?: undefined };
@@ -37,9 +37,10 @@ export function markerChanges(m: TaskMarker, ch: StatusChange, set: StatusSet = 
   return out;
 }
 
-/** The changes for task `index` of `src`; null when there is no task. */
-export function taskStatusChanges(src: string, index: number, ch: StatusChange, set: StatusSet = renderTaskStatuses()): { marker: TaskMarker; changes: TextChange[] } | null {
-  const m = taskMarkerInfo(src)[index];
+/** The changes for the task drawn at `at`; null when its line is not in
+ *  `src` as it was drawn. */
+export function taskStatusChanges(src: string, at: TaskPlace, ch: StatusChange, set: StatusSet = renderTaskStatuses()): { marker: TaskMarker; changes: TextChange[] } | null {
+  const m = taskAtPlace(src, at);
   if (!m) return null;
   return { marker: m, changes: markerChanges(m, ch, set) };
 }
@@ -49,11 +50,16 @@ export function applyChanges(src: string, changes: readonly TextChange[]): strin
   return [...changes].sort((a, b) => b.from - a.from).reduce((t, c) => t.slice(0, c.from) + c.insert + t.slice(c.to), src);
 }
 
-/** The task marker whose status character is at `box`, if any. */
-export function markerAt(src: string, box: number): { index: number; marker: TaskMarker } | null {
-  const all = taskMarkerInfo(src);
-  const i = all.findIndex((m) => m.box === box);
-  return i < 0 ? null : { index: i, marker: all[i] };
+/** The place in `now` of the task drawn at `at` from `drawn`, a text that
+ *  may be behind: the same line while nothing above it changed, or the one
+ *  line that reads the same. Null when its line changed, or two tasks read
+ *  the same: one may stand where the other was. */
+export function followTask(drawn: string, now: string, at: TaskPlace): TaskPlace | null {
+  const was = taskAtPlace(drawn, at);
+  if (was && taskAtPlace(now, at) && drawn.slice(0, was.box) === now.slice(0, was.box)) return at;
+  const same = (src: string) => drawnTasks(src).filter((p) => p.text === at.text);
+  const here = same(now);
+  return here.length === 1 && was && same(drawn).length === 1 ? here[0] : null;
 }
 
 /** The pt-BR toast after a change (reader "Desfazer"). */

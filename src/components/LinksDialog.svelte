@@ -13,7 +13,7 @@
   import type { LinksDialog } from '../views/vault/links.svelte.ts';
   import { skipReason } from '../views/vault/links-copy.ts';
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
-  import tl from '../lib/i18n/catalog/links.ts';
+  import tl from '../lib/i18n/catalog/linksUi.ts';
   import tc from '../lib/i18n/catalog/common.ts';
 
   interface Props {

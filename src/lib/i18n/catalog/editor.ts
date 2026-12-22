@@ -20,6 +20,7 @@ export const messages = {
     expired: 'Sua sessão expirou. Entre de novo.',
     forbidden: 'Você não tem mais permissão para editar esta nota.',
     accessLost: 'Você não tem mais acesso a esta nota.',
+    withheld: 'O servidor não mostra mais esta nota. O que está guardado neste aparelho fica, sem abrir, até ele mostrar de novo.',
     gone: 'Esta nota não existe mais.',
     lineage: 'Esta cópia local pertence a outra versão da nota; ela foi guardada como cópia em conflito.',
     tooMany: 'Muitas conexões abertas neste servidor; tentando de novo em instantes.',

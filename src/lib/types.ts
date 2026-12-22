@@ -112,6 +112,8 @@ export interface ServerInfo {
   public_key?: string;
   /** Effective signup policy: `open` | `invite-only` (absent on old servers). */
   registration?: string | boolean;
+  /** Providers may be off the public list: POST /api/auth/sso/find finds them. */
+  sso_find?: boolean;
 }
 
 /** A book file put / deleted (GET /changes `files`). */
@@ -233,6 +235,9 @@ export interface Federation {
   sever_policy?: 'keep' | 'purge' | string;
   publish?: PublishPolicy | null;
   paused?: boolean;
+  /** `org_changed`: waits since the book changed organization, for somebody
+   *  who may federate it. Any other pause is the server administrator's. */
+  pause_reason?: string;
   last_contact_at?: string | null;
   // Home side of a mirror.
   mirror_acked_seq?: number;

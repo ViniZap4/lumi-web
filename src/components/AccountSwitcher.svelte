@@ -14,7 +14,7 @@
   import { matches } from '../lib/list-motion.ts';
   import { motionAllowed } from '../lib/motion.ts';
   import { bundleMarkdown, downloadText, exportFilename, offline } from '../lib/offline.svelte.ts';
-  import type { RescuedText } from '../lib/offline-store.ts';
+  import { unsentNow, unsentOf, type Unsent } from '../lib/sign-out.ts';
   import { pickerKey } from '../lib/projects2/nav/picker-keys.ts';
   import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel } from '../lib/serverurl.ts';
@@ -30,7 +30,7 @@
   let at = $state(0);
   let input = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
-  let ask = $state<{ account: Account; items: RescuedText[]; unchecked: boolean } | null>(null);
+  let ask = $state<(Unsent & { account: Account }) | null>(null);
   let leaving = $state(false);
 
   /** Accounts by server, servers in the order they were added. */
@@ -85,11 +85,8 @@
     else if (r.id !== now) goToAccount(r.id);
   }
 
-  const unsentOf = async (a: Account): Promise<{ items: RescuedText[]; unchecked: boolean }> =>
-    a.user_id ? offline.unsentOf(a).catch(() => ({ items: [], unchecked: true })) : { items: [], unchecked: false };
-
-  async function askSignOut(a: Account): Promise<void> {
-    ask = { account: a, ...(await unsentOf(a)) };
+  async function askSignOut(a: Account, found?: Unsent): Promise<void> {
+    ask = { account: a, ...(found ?? (await unsentOf(a))) };
     await tick();
     sheet?.querySelector<HTMLElement>('[data-cancel]')?.focus();
   }
@@ -103,9 +100,9 @@
     const { account } = ask;
     try {
       // Read again: the text may have changed since the question came up.
-      const now = await unsentOf(account);
-      // Storage that stopped answering: what the question listed counts too.
-      const items = now.unchecked ? [...now.items, ...ask.items.filter((x) => !now.items.some((i) => i.vaultID === x.vaultID && i.noteID === x.noteID && i.text === x.text))] : now.items;
+      const { again, ...now } = await unsentNow(ask);
+      if (again) return void (await askSignOut(account, now));
+      const { items } = now;
       if (items.length) downloadText(exportFilename(items), bundleMarkdown(items));
       await accounts.signOut(account.key);
     } finally {
@@ -170,6 +167,7 @@
         <h2>{fmt(t.askOut, { account: who })}</h2>
         {#if ask.items.length}<p class="warn">{plural(t.outUnsent, new Set(ask.items.map((i) => `${i.vaultID}|${i.noteID}`)).size)}</p>{/if}
         {#if ask.unchecked}<p class="warn" data-testid="signout-unchecked">{t.outUnchecked}</p>{/if}
+        {#if ask.withheld}<p class="warn" role="alert" data-testid="signout-withheld">{plural(t.outWithheld, ask.withheld)}</p>{/if}
         <p>{t.outWipes}</p>
         {#if accounts.list.length > 1}<p>{t.outOthers}</p>{/if}
         <div class="acts">

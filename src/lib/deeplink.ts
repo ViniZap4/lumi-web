@@ -78,6 +78,12 @@ function parseLink(h: string): DeepLink | null {
   return null;
 }
 
+/** The code of an organization's sign-in link, `#/entrar/<code>`; null when
+ *  the hash is not one. The code is not judged here. */
+export function orgLinkCode(hash: string): string | null {
+  return /^#\/entrar\/([^/?#]*)/.exec(hash)?.[1] ?? null;
+}
+
 export function formatDeepLink(l: DeepLink): string {
   const v = encodeURIComponent(l.vault);
   const q = l.view && VIEW_RE.test(l.view) ? `?view=${l.view}` : '';

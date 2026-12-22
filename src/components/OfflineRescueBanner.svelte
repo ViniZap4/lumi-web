@@ -4,6 +4,8 @@
   // discard it. Closing the tab discards it too.
   import { offline, bundleMarkdown, downloadText, exportFilename } from '../lib/offline.svelte.ts';
 
+  import { lazyComponent } from '../views/vault/lazy.svelte.ts';
+  const LackingNotes = lazyComponent(() => import('./LackingNotes.svelte'));
   import { plural } from '../lib/i18n/core.svelte.ts';
   import t from '../lib/i18n/catalog/sync.ts';
 
@@ -12,14 +14,15 @@
   }
 </script>
 
+{#if offline.lacks.length > 0 && LackingNotes.current}<LackingNotes.current />{/if}
 {#each offline.offers as r (r.id)}
   <div class="rescue" role="alert" data-testid="offline-rescue">
     <span>
-      {reason(r.reason)}. {plural(t.rescue.lost, r.items.length)}
+      {reason(r.reason)}.{#if r.items.length}{' '}{plural(t.rescue.lost, r.items.length)}{/if}{#if r.withheld}{' '}<span data-testid="rescue-withheld">{plural(t.rescue.withheld, r.withheld)}</span>{/if}
     </span>
     <span class="actions">
-      <button type="button" class="link-button" onclick={() => downloadText(exportFilename(r.items), bundleMarkdown(r.items))}>{t.rescue.download}</button>
-      <button type="button" class="link-button" onclick={() => offline.dismissRescue(r.id)}>{t.rescue.discard}</button>
+      {#if r.items.length}<button type="button" class="link-button" onclick={() => downloadText(exportFilename(r.items), bundleMarkdown(r.items))}>{t.rescue.download}</button>{/if}
+      <button type="button" class="link-button" onclick={() => offline.dismissRescue(r.id)}>{r.items.length ? t.rescue.discard : t.banner.ok}</button>
     </span>
   </div>
 {/each}

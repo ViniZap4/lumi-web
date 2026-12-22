@@ -777,7 +777,11 @@ export class Workspace {
       return false;
     }
     const s = this.edit.session;
-    const unsent = (!!s && s.noteID === id && (s.pending || s.unsent)) || offline.pendingNotes(vaultID).includes(id);
+    // Withheld or lost: the editor shows why instead of the text.
+    if (s?.noteID === id && s.accessLost) return true;
+    // Only an open editor keeps it: what is stored of a note the server
+    // refuses is not shown (CRDT-CLIENT-PROTOCOL §12.6.1).
+    const unsent = !!s && s.noteID === id && (s.pending || s.unsent);
     const name = was?.title || (was ? (normalizePath(was.path).split('/').pop() ?? '').replace(/\.md$/i, '') : '') || id;
     if (unsent) {
       this.flash(fmt(tS.toast.noteLeftPending, { name }), 'warn');

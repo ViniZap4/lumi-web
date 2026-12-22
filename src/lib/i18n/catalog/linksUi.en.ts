@@ -1,0 +1,93 @@
+import type { Catalog } from '../core.svelte.ts';
+import type { messages } from './linksUi.ts';
+
+export default {
+  skip: {
+    missing: 'note not found',
+    ambiguous: 'ambiguous (several notes with this name)',
+    unsupported: 'can\'t be written as a link',
+  },
+  dialog: {
+    convertTitle: 'Convert wikilinks to markdown links',
+    scopeBook: 'Whole book · {title}',
+    scopeNote: 'Note · {title}',
+    links: {
+      one: '{n} link',
+      other: '{n} links',
+    },
+    becomes: {
+      one: 'becomes',
+      other: 'become',
+    },
+    sample: '[Title](<path.md>)',
+    inNotes: 'in',
+    hintBook: 'Explicit path: always opens the same note, in any markdown reader. One single change (Undo in the notice).',
+    hintNote: 'Explicit path: always opens the same note, in any markdown reader. One single change (u undoes it).',
+    none: 'No wikilinks to convert.',
+    noneSafe: 'No wikilinks to convert safely.',
+    skipped: {
+      one: '{n} link stays as is',
+      other: '{n} links stay as they are',
+    },
+    line: 'line {n}',
+    moveTitle: 'Update {links} in {notes}',
+    moveHint: 'Links pointing to this note (and its own, if it changed folders) are rewritten along with the change, in one single change you can undo.',
+    rewrite: 'Update the links',
+    convert: 'Convert',
+    moveAndUpdate: 'Move and update',
+    moveOnly: 'Move only',
+    moveAllTitle: 'Move only isn\'t possible here',
+    moveAllOld: 'This server can\'t keep the note\'s own images and links without updating the ones in other notes too.',
+    moveAllAsk: 'You can move and update {links} in {notes}, or cancel.',
+  },
+  convert: {
+    unsupported: 'This server doesn\'t have the link converter yet (update lumi-server).',
+    emptyResponse: 'empty response from the server',
+    opFailed: 'The operation failed.',
+    moveFailed: 'Couldn\'t move.',
+    readOnly: 'Read-only book: nothing to convert.',
+    openNote: 'Open a note to convert its links.',
+    markdownOnly: 'Only markdown notes have wikilinks to convert.',
+    bookOffline: 'Offline: the whole book converts only online.',
+    readFailed: 'Couldn\'t read the links.',
+    alreadyExplicit: 'already an explicit link',
+    notConverted: 'Link not converted: {why}.',
+    book: 'book',
+    none: 'No links to convert.',
+    converted: {
+      one: '{n} link converted',
+      other: '{n} links converted',
+    },
+    doneInNotes: '{links} in {notes}',
+    withUndo: '{text} (u undoes)',
+    failed: 'Couldn\'t convert the links.',
+    readNoteFailed: 'Couldn\'t read the note.',
+    notFound: 'Link not found in the note\'s text.',
+    pointsTo: 'Link now points to {path}',
+    moveNoteFailed: 'Couldn\'t move the note.',
+  },
+  move: {
+    moved: {
+      one: 'Note moved',
+      other: '{n} notes moved',
+    },
+    updated: {
+      one: '{n} link updated',
+      other: '{n} links updated',
+    },
+    left: {
+      one: '{n} link in {notes} still points to the old path',
+      other: '{n} links in {notes} still point to the old path',
+    },
+    partly: '{done} of {total} notes moved. {why}',
+    broken: 'The move stopped halfway. {why}',
+    leftFailed: 'Links in the notes that did not move may point to the old place.',
+    unknown: 'The server did not confirm the move: it may have been made. Check before you repeat it.',
+    stale: 'One of the notes is no longer where the list showed it. The list was updated: check it and try again.',
+    tooMany: 'That is {n} notes, and the limit is {max} at once. Move them in smaller parts.',
+    waiting: {
+      one: 'The server asked for a pause: the move goes on in {n} second.',
+      other: 'The server asked for a pause: the move goes on in {n} seconds.',
+    },
+  },
+} satisfies Catalog<typeof messages>;

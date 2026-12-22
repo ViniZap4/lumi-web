@@ -12,6 +12,7 @@ import { STATUS_ICON_PATH, STATUS_TONE_VAR, iconToken, toneToken, statusCSS, ico
 import { DEFAULT_TASK_STATUSES, DEFAULT_STATUS_SET, StatusSet } from '@lumi/lfm/status';
 import { renderMarkdown, renderBlocks, taskMarkerInfo, taskToggle, taskCycle, setRenderTaskStatuses, renderTaskStatuses } from './markdown.ts';
 import { applyChanges, markerChanges, taskStatusChanges, statusToast } from './task-status-edit.ts';
+import { drawnTasks } from './markdown.ts';
 import { openStatusPicker, isStatusPickerOpen } from './status-picker.ts';
 import { livePreview, liveTaskStatuses, loadTasks, taskMarkerOnLine } from './live-preview.ts';
 
@@ -63,7 +64,7 @@ describe('markers in the source', () => {
     expect(taskCycle(src, 3)).toBeNull();
   });
   it('a picked status and modifier are minimal changes', () => {
-    const r = taskStatusChanges(src, 2, { symbol: '/', modifier: '' })!;
+    const r = taskStatusChanges(src, drawnTasks(src)[2], { symbol: '/', modifier: '' })!;
     expect(r.changes).toHaveLength(2);
     expect(applyChanges(src, r.changes).split('\n')[2]).toBe('- [/] c');
     const m = taskMarkerInfo(src)[0];

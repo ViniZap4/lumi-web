@@ -13,7 +13,7 @@ import { runOp } from './ops/run.ts';
 import { scanMarkdown, isTask, lineAddrOf } from './ops/markdown-ops.ts';
 import { statusSetOf, type TaskStatus } from '@lumi/lfm/status';
 import { diffEdits } from './text-diff.ts';
-import { taskMarkerInfo } from './markdown.ts';
+import { taskAtPlace, type TaskPlace } from './markdown.ts';
 import { lineDates, planRecurrence } from './recurrence/task-write.ts';
 import { openRecurrenceEditor } from './recurrence/open.ts';
 import { localDay } from './overdue.ts';
@@ -62,8 +62,21 @@ export function planCancel(text: string, at: number, ctx: Ctx): { edits: TaskEdi
   return { edits: r.out.edits as TaskEdit[], cancelled: statusSetOf(ctx.task_statuses).of(symbol).type === 'CANCELLED' };
 }
 
-/** Opens the editor for the task at `at` and plans its write. */
-export async function askRecurrence(text: string, at: number, ctx: Ctx, anchor: HTMLElement | DOMRect | null): Promise<{ edits: TaskEdit[]; calls: { op: string; args: unknown }[]; rule: string | null } | 'not_task' | 'cancelled' | 'failed'> {
+/** Where the task at `at` of `was` is in `now`: there while nothing up to its
+ *  end changed, or at the one task that reads the same. Null: it is gone, or
+ *  two read the same and one may stand where the other was. */
+export function followAt(was: string, now: string, at: number): number | null {
+  const t = taskAt(was, at);
+  if (!t) return null;
+  if (now.slice(0, t.end) === was.slice(0, t.end) && taskAt(now, at)?.line === t.line) return at;
+  const same = (s: string) => scanMarkdown(s).filter((l) => isTask(l) && s.slice(l.start, l.cEnd) === t.line);
+  const here = same(now);
+  return here.length === 1 && same(was).length === 1 ? here[0].start : null;
+}
+
+/** Opens the editor for the task at `at` and plans its write; `again` plans
+ *  it on the text as it is by then. */
+export async function askRecurrence(text: string, at: number, ctx: Ctx, anchor: HTMLElement | DOMRect | null): Promise<{ edits: TaskEdit[]; calls: { op: string; args: unknown }[]; rule: string | null; again: (now: string) => TaskEdit[] | 'gone' | 'failed' } | 'not_task' | 'cancelled' | 'failed'> {
   const t = taskAt(text, at);
   if (!t) return 'not_task';
   const d = lineDates(t.line);
@@ -71,7 +84,14 @@ export async function askRecurrence(text: string, at: number, ctx: Ctx, anchor: 
   if (!r) return 'cancelled';
   const plan = planRecurrence(text, t.addr, r, ctx);
   if (!plan) return 'failed';
-  return { edits: diffEdits(text, plan.text), calls: plan.calls, rule: r.recurrence };
+  const again = (now: string) => {
+    const to = followAt(text, now, at);
+    const task = to == null ? null : taskAt(now, to);
+    if (!task) return 'gone';
+    const p = planRecurrence(now, task.addr, r, ctx);
+    return p ? diffEdits(now, p.text) : 'failed';
+  };
+  return { edits: diffEdits(text, plan.text), calls: plan.calls, rule: r.recurrence, again };
 }
 
 // ---- the editor: the live session at the caret -------------------------------------
@@ -82,13 +102,13 @@ export function cancelInSession(s: EditorSession, at: number, ctx: Ctx): ReturnT
   return r;
 }
 
-export async function recurrenceInSession(s: EditorSession, at: number, ctx: Ctx, anchor: HTMLElement | DOMRect | null): Promise<Awaited<ReturnType<typeof askRecurrence>>> {
+export async function recurrenceInSession(s: EditorSession, at: number, ctx: Ctx, anchor: HTMLElement | DOMRect | null): Promise<Awaited<ReturnType<typeof askRecurrence>> | 'gone'> {
   const r = await askRecurrence(s.ytext.toString(), at, ctx, anchor);
   if (typeof r === 'string') return r;
-  // The text may have moved while the dialog was open: re-plan on the
-  // session's text at the same line (the address is content-based).
-  const now = s.ytext.toString();
-  const edits = diffEdits(now, applyPlanned(now, r.calls, ctx) ?? now);
+  // The text may have moved while the dialog was open: planned again on the
+  // session's, for that same task (its address alone may name a twin).
+  const edits = r.again(s.ytext.toString());
+  if (typeof edits === 'string') return edits;
   if (edits.length && s.editable && !s.isDestroyed) applyAsOp(s, edits);
   return r;
 }
@@ -103,24 +123,23 @@ function applyPlanned(text: string, calls: { op: string; args: unknown }[], ctx:
   return cur;
 }
 
-// ---- the reader: task `index` of the rendered body ---------------------------------
+// ---- the reader: a task of the rendered body ---------------------------------
 
-export type ReaderWrite = { text: string; changesetID?: string; rule?: string | null; cancelled?: boolean } | { error: 'not_task' | 'failed' | 'offline' } | null;
+export type ReaderWrite = { text: string; changesetID?: string; rule?: string | null; cancelled?: boolean } | { error: 'not_task' | 'gone' | 'failed' | 'offline' } | null;
 
-/** `Space t r` on the reader's task `index`: a live session when one holds
+/** `Space t r` on the reader's task drawn at `at`: a live session when one holds
  *  the note, else one executor request. null when the dialog is cancelled. */
-export async function recurrenceInReader(vaultID: string, noteID: string, index: number, body: string, ctx: Ctx, anchor: HTMLElement | null): Promise<ReaderWrite> {
-  const m = taskMarkerInfo(body)[index];
-  if (!m) return { error: 'not_task' };
+export async function recurrenceInReader(vaultID: string, noteID: string, at: TaskPlace, body: string, ctx: Ctx, anchor: HTMLElement | null): Promise<ReaderWrite> {
+  const m = taskAtPlace(body, at);
+  if (!m) return { error: 'gone' };
   const r = await askRecurrence(body, m.box, ctx, anchor);
   if (r === 'cancelled') return null;
   if (typeof r === 'string') return { error: r };
   const live = editorPool.peek(vaultID, noteID);
   if (live && live.editable && !live.isDestroyed) {
-    const now = live.ytext.toString();
-    const after = applyPlanned(now, r.calls, ctx);
-    if (after == null) return { error: 'failed' };
-    applyAsOp(live, diffEdits(now, after));
+    const edits = r.again(live.ytext.toString());
+    if (typeof edits === 'string') return { error: edits };
+    if (edits.length) applyAsOp(live, edits);
     return { text: live.ytext.toString(), rule: r.rule };
   }
   try {
@@ -137,18 +156,19 @@ export const today = (): string => localDay();
 
 /** The reader hosts' `Space t r`: write, show the result, offer undo.
  *  `apply(text)` shows the new body; `revert()` puts the old one back. */
-export async function readerRecurrence(vaultID: string, noteID: string, index: number, body: string, box: HTMLElement, apply: (text: string) => void, revert: () => void): Promise<void> {
-  const [{ taskStatuses }, { toasts }, { offerUndo }, { fmt }, { default: tt }] = await Promise.all([
+export async function readerRecurrence(vaultID: string, noteID: string, at: TaskPlace, body: string, box: HTMLElement, apply: (text: string) => void, revert: () => void): Promise<void> {
+  const [{ taskStatuses }, { toasts }, { offerUndo }, { fmt }, { default: tt }, { default: te }] = await Promise.all([
     import('./task-statuses.svelte.ts'),
     import('./toasts.svelte.ts'),
     import('./headless-undo.ts'),
     import('./i18n/core.svelte.ts'),
     import('./i18n/catalog/templates.ts'),
+    import('./i18n/catalog/editorShell.ts'),
   ]);
-  const r = await recurrenceInReader(vaultID, noteID, index, body, { kind: 'markdown', today: localDay(), task_statuses: taskStatuses.ctx(vaultID) }, box);
+  const r = await recurrenceInReader(vaultID, noteID, at, body, { kind: 'markdown', today: localDay(), task_statuses: taskStatuses.ctx(vaultID) }, box);
   if (!r) return;
   if ('error' in r) {
-    toasts.push(r.error === 'not_task' ? tt.notOnTask : tt.err.recurrence, 'warn');
+    toasts.push(r.error === 'gone' ? te.headless.taskGone : r.error === 'not_task' ? tt.notOnTask : tt.err.recurrence, 'warn');
     return;
   }
   apply(r.text);

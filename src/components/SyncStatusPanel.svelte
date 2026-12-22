@@ -8,6 +8,7 @@
   import { sync } from '../lib/sync.svelte.ts';
   import { accounts } from '../lib/accounts.svelte.ts';
   import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
+  import { offline } from '../lib/offline.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { serverLabel, isInsecure } from '../lib/serverurl.ts';
@@ -134,6 +135,10 @@
     {#if status.pending}
       <dt>{t.popover.pending}</dt>
       <dd data-testid="sync-pending">{t.popover.pendingDetail}{#if sync.pendingCount(book) > 0} ({plural(tc.count.notes, sync.pendingCount(book))}){/if}</dd>
+    {/if}
+    {#if offline.withheldCount(book.vault_id) > 0}
+      <dt>{t.popover.withheld}</dt>
+      <dd data-testid="sync-withheld">{plural(t.popover.withheldDetail, offline.withheldCount(book.vault_id))}</dd>
     {/if}
     {#if !SERVER_LOCKED}
       <dt>{t.popover.server}</dt>

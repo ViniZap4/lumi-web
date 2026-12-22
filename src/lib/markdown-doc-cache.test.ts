@@ -64,6 +64,22 @@ describe('DocRenderCache on a large note', () => {
     expect(cache.stats.full).toBe(fullBefore);
     expect(strip(blocks)).toEqual(strip(renderBlocks(next)));
   }, 60_000); // two cold renders of 100 KB under jsdom
+  // The lexer counts one line more than it was given in a quote continued
+  // without `>`, and the footnote's own line is taken out before it reads.
+  it.each([
+    ['> ```\nlazy\n- [ ] c\n>- [ ] e\n```'],
+    ['>- [ ] e\nlazy\n> - [ ] b'],
+    ['- [ ] c\n  - [ ] d\n>\t- x\nlazy\n>\t- x'],
+  ])('R4: with a footnote, every block ends at a line the note has: %j', (quote) => {
+    const src = 'a[^1]\n\n[^1]: n\n\n' + quote;
+    const lines = src.split('\n').length;
+    for (const b of renderBlocks(src)) {
+      expect(b.line).toBeGreaterThanOrEqual(0);
+      expect(b.endLine).toBeGreaterThan(b.line);
+      expect(b.endLine).toBeLessThanOrEqual(lines);
+      for (const t of b.tasks ?? []) if (t) expect(t.line).toBeLessThan(lines);
+    }
+  });
   it('the cache holds only the current note\'s blocks', () => {
     const cache = createDocRenderCache();
     renderBlocks(blockDenseNote(20 * 1024), { cache });

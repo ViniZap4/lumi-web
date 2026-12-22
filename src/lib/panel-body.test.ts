@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { mapTaskIndex, noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, titleH1Lines, hideTitleH1, entryCaret, sameTitle, spotOffset } from './panel-body.ts';
-import { taskMarkerInfo } from './markdown.ts';
+import { noteLinksIn, panelBodySource, textTaskCounts, linkOnlyTarget, resolveLinkOnly, titleH1Lines, hideTitleH1, entryCaret, sameTitle, spotOffset } from './panel-body.ts';
+import { drawnTasks, taskAtPlace } from './markdown.ts';
 
 const BODY = [
   '# LUMI-251 hjkl',
@@ -41,13 +41,11 @@ describe('panel body (LUMI-271)', () => {
     expect(panelBodySource('## Discussão\n> [!comment] @a · 2026-12-07 22:24 ^c1\n> hi\n', 'Discussão')).not.toContain('[!comment]');
   });
 
-  it('maps a rendered task back to the full text by line (tasks inside comments skipped)', () => {
-    const full = taskMarkerInfo(BODY);
-    expect(mapTaskIndex(shown, BODY, 0)).toBe(0);
-    expect(mapTaskIndex(shown, BODY, 1)).toBe(1);
-    const last = mapTaskIndex(shown, BODY, 2);
-    expect(BODY.slice(full[last].box - 1, full[last].box + 2)).toBe('[/]');
-    expect(mapTaskIndex(shown, BODY, 9)).toBe(-1);
+  it('a rendered task is found in the full text (tasks inside comments skipped)', () => {
+    const at = drawnTasks(shown);
+    expect(at).toHaveLength(3);
+    for (const p of at) expect(BODY.slice(taskAtPlace(BODY, p)!.box - 1)).toMatch(/^\[.\]/);
+    expect(at[2].symbol).toBe('/');
   });
 
   it('lists a card’s supporting notes: wikilinks and relative .md links, no embeds, no URLs, no code', () => {

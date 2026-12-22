@@ -2,7 +2,7 @@
 // pure so it is testable and portable. Mirrors (M2): lag, pending
 // deletes, the erasure SLA warning, integrity checks; M3 publish policy.
 
-import type { Federation, PublishPolicy } from './types.ts';
+import type { FederatedMember, Federation, PublishPolicy } from './types.ts';
 import { fmt, plural, formatDate } from './i18n/core.svelte.ts';
 import t from './i18n/catalog/syncPanel.ts';
 
@@ -28,6 +28,26 @@ export function publishLabel(p: PublishPolicy | null | undefined): string | null
   const f = t.federation;
   const scope = p.scope === 'all' ? f.scopeAll : p.scope.startsWith('folder:') ? fmt(f.scopeFolder, { folder: p.scope.slice(7) }) : f.scopeMarked;
   return fmt(f.publish, { scope }) + (p.index ? f.indexed : f.notIndexed);
+}
+
+/** Paused since the book changed organization: somebody who may federate it
+ *  resumes it. Other pauses are the server administrator's to end. */
+export function waitsForResume(f: Federation): boolean {
+  return f.status === 'active' && f.paused === true && f.pause_reason === 'org_changed';
+}
+
+const origin = (url: string): string => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+};
+
+/** The book's people who come from the link's server (`user@https://server`). */
+export function peopleOfPeer(f: Federation, members: readonly FederatedMember[]): FederatedMember[] {
+  const peer = origin(f.peer_url);
+  return members.filter((m) => origin(m.member_key.slice(m.member_key.indexOf('@') + 1)) === peer);
 }
 
 export function federationRowView(f: Federation): FederationRowView {
@@ -60,7 +80,7 @@ export function federationRowView(f: Federation): FederationRowView {
   }
   const pub = publishLabel(f.publish);
   if (pub) lines.push(pub);
-  if (f.paused) lines.push(tf.paused);
+  if (f.paused) lines.push(waitsForResume(f) ? tf.pausedOrg : tf.paused);
   const contact = when(f.last_contact_at);
   if (contact) lines.push(fmt(tf.lastContact, { at: contact }));
   if (f.jurisdiction) lines.push(fmt(tf.jurisdiction, { j: f.jurisdiction }));

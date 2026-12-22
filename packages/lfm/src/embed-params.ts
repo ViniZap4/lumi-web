@@ -75,17 +75,14 @@ export interface Field {
   from: number;
 }
 
-/** Split at every `|` not preceded by a backslash. */
+/** Split at every `|` whose preceding character is not a backslash;
+ *  backslashes are not counted, so `\\|` does not split (SPEC-LFM §3.14). */
 export function splitFields(s: string): Field[] {
   const out: Field[] = [];
   let start = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c === 92 /* \ */) {
-      i++;
-      continue;
-    }
-    if (c === 124 /* | */) {
+    if (c === 124 /* | */ && s.charCodeAt(i - 1) !== 92 /* \ */) {
       out.push({ text: s.slice(start, i), from: start });
       start = i + 1;
     }

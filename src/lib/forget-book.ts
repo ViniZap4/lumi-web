@@ -166,6 +166,7 @@ export async function forgetAccount(account: string, gone: readonly BookRef[]): 
 
 /** Boot: recents of accounts that left, then the books that did. */
 export async function sweepBoot(): Promise<void> {
+  if (accounts.unread) return;
   sweepRecents(new Set(accounts.known.map((a) => accountKey(a.server_url, a.username))));
   await pruneUnlisted();
 }

@@ -16,6 +16,7 @@ vi.mock('../../lib/projects2/comments-client.ts', () => ({
   }),
   pendingFor: () => [],
   flushPendingComments: async () => 0,
+  retryPendingComment: async () => 0,
 }));
 vi.mock('../../lib/offline.svelte.ts', () => ({ offline: { scopeForVault: () => 'srv|u1' } }));
 vi.mock('../../lib/props/sources.ts', () => ({ bookMembers: async () => [{ username: 'ana', name: 'Ana' }] }));

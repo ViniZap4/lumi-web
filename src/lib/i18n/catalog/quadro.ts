@@ -90,6 +90,9 @@ export const messages = {
     reopened: 'Conversa reaberta',
     pending: 'Comentário pendente: será enviado ao reconectar.',
     failed: 'Não foi possível comentar.',
+    refused: { one: 'Um comentário escrito offline não foi aceito. Ele está em Conversas.', other: '{n} comentários escritos offline não foram aceitos. Eles estão em Conversas.' },
+    copied: 'Comentário copiado.',
+    notCopied: 'Não foi possível copiar.',
     readOnly: 'Este livro é somente leitura.',
   },
   conversas: {

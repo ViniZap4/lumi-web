@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
-import { addPending, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConvScope, wipeConvVault } from './conv-local.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
+import { addPending, claim, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConvScope, wipeConvVault } from './conv-local.ts';
 
 const A = 'https%3A%2F%2Fa|u1';
 const B = 'https%3A%2F%2Fb|u2';
@@ -51,7 +52,49 @@ describe('conversation drafts, read markers and Pendente (per device and account
     expect(draftOf(A, 'v2', 'n1').text).toBe('');
     expect(pendingIn(A)).toEqual([]);
     expect(localStorage.getItem('lumi.comments.pending')).toBeNull();
-    sweepConvLocal(new Set());
-    expect(draftOf(B, 'v1', 'n1').text).toBe('');
+  });
+
+  const T0 = 1e12;
+  const DAYS = ORPHAN_DIRTY_RETENTION_MS;
+  const write = () => {
+    saveDraft(A, 'v1', 'n1', { text: 'rascunho', re: null });
+    addPending(A, 'v1', 'n1', P('k1', 'pendente'));
+    markSeen(A, 'v1', 'n1', '2026-12-11 14:05');
+  };
+  const kept = () => [draftOf(A, 'v1', 'n1').text, ...pendingOf(A, 'v1', 'n1').map((p) => p.args.body)].filter(Boolean);
+  it('H2: a tab that does not know the account keeps its text, 14 days from the first time it met it', () => {
+    write();
+    sweepConvLocal(new Set([B]), T0);
+    expect(kept()).toEqual(['rascunho', 'pendente']);
+    expect(seenOf(A, 'v1', 'n1')).not.toBeNull();
+    sweepConvLocal(new Set([B]), T0 + DAYS - 1);
+    expect(kept()).toHaveLength(2);
+    sweepConvLocal(new Set([B]), T0 + DAYS);
+    expect(kept()).toEqual([]);
+    expect(localStorage.length).toBe(0); // the mark too
+  });
+  it('H2: the account back, by a start, a write or a sign-in, ends the count', () => {
+    for (const back of [() => sweepConvLocal(new Set([A]), T0 + 5), () => saveDraft(A, 'v1', 'n1', { text: 'rascunho', re: null }), () => claim(A)]) {
+      localStorage.clear();
+      write();
+      sweepConvLocal(new Set(), T0);
+      back();
+      sweepConvLocal(new Set(), T0 + DAYS);
+      expect(kept()).toHaveLength(2);
+      sweepConvLocal(new Set(), T0 + DAYS - 1000); // the clock was set back
+      sweepConvLocal(new Set(), T0 + 2 * DAYS - 1000);
+      expect(kept()).toEqual([]);
+    }
+  });
+  it('a storage that refuses keeps the comment in the tab, for its account only', () => {
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    addPending(A, 'v1', 'n1', P('k1', 'x'));
+    set.mockRestore();
+    expect(pendingIn(A).map((p) => p.key)).toEqual(['k1']);
+    expect(pendingIn(B)).toEqual([]);
+    wipeConvScope(B);
+    expect(pendingIn(A)).toHaveLength(1);
+    wipeConvScope(A);
+    expect(pendingIn(A)).toEqual([]);
   });
 });

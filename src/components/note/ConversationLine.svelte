@@ -13,6 +13,8 @@
   import { convThreads } from '../../lib/comment-heads.ts';
   import { draftOf, markSeen, pendingOf, seenOf } from '../../lib/conv-local.ts';
   import { offline } from '../../lib/offline.svelte.ts';
+  import { accounts } from '../../lib/accounts.svelte.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import { taskStatuses } from '../../lib/task-statuses.svelte.ts';
   import { wallNow, when } from '../../lib/book-time.ts';
   import { animate, DURATION, motionAllowed } from '../../lib/motion.ts';
@@ -175,7 +177,9 @@
     if (c.open) out.push({ text: plural(tn.conv.open, c.open) });
     if (c.last && drop < 2) out.push({ text: fmt(c.last.agent ? tn.conv.lastAgent : tn.conv.last, { author: c.last.author, when: when(c.last.at, tz) }) });
     if (c.resolved && (!c.open || drop < 1)) out.push({ text: plural(tn.conv.resolved, c.resolved) });
-    if (c.pending) out.push({ text: plural(tn.conv.pending, c.pending) });
+    const refused = pending.filter((p) => p.error).length;
+    if (c.pending > refused) out.push({ text: plural(tn.conv.pending, c.pending - refused) });
+    if (refused) out.push({ text: plural(tn.conv.refused, refused), cls: 'refused' });
     if (c.draft) out.push({ text: tn.conv.draft, cls: 'draft' });
     return out;
   });
@@ -191,6 +195,30 @@
     return () => sc.removeEventListener('scroll', check);
   });
 
+  // Pendente comments go out through this book's account only: when the
+  // note opens, the connection is back, the account signed in again, and
+  // every 30 s while the server says "not now".
+  const signedIn = $derived.by(() => {
+    const b = books.bookForVault(vaultID);
+    return !b || accounts.get(books.accountKeyOf(b))?.status === 'ok';
+  });
+  const waiting = $derived(pending.some((p) => !p.error));
+  let again: ReturnType<typeof setTimeout> | undefined;
+  function flush(): void {
+    clearTimeout(again);
+    if (!waiting || !signedIn || navigator.onLine === false) return;
+    void import('../../lib/projects2/comments-client.ts').then(async (m) => {
+      const n = await m.flushPendingComments(vaultID);
+      rev++;
+      if (n) onchanged?.();
+      clearTimeout(again);
+      if (root) again = setTimeout(flush, 30_000);
+    });
+  }
+  $effect(() => {
+    if (signedIn && waiting) untrack(flush);
+  });
+
   onMount(() => {
     const onConv = (e: Event) => {
       const d = (e as CustomEvent<{ compose?: boolean; toggle?: boolean }>).detail ?? {};
@@ -198,20 +226,12 @@
       else void open(!!d.compose);
     };
     root?.addEventListener('lumi:conv', onConv);
-    // Pendente comments go out through this book's account only.
-    const online = () =>
-      void import('../../lib/projects2/comments-client.ts').then((m) =>
-        m.flushPendingComments(vaultID).then((n) => {
-          rev++;
-          if (n) onchanged?.();
-        }),
-      );
-    window.addEventListener('online', online);
+    window.addEventListener('online', flush);
     if (!(vaultID in taskStatuses.prefs)) void taskStatuses.load(vaultID);
-    if (navigator.onLine !== false && untrack(() => pending.length)) online();
     return () => {
       root?.removeEventListener('lumi:conv', onConv);
-      window.removeEventListener('online', online);
+      window.removeEventListener('online', flush);
+      clearTimeout(again);
     };
   });
 </script>
@@ -246,6 +266,7 @@
   .qc.hint:hover .qc-line, .qc.hint .qc-line:focus-visible, .qc.hint .qc-line:global(.pd-cur) { opacity: 1; }
   .sep { margin: 0 6px; color: color-mix(in oklch, var(--ink-3) 55%, transparent); }
   .new { flex: none; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--accent); }
+  .refused { color: var(--color-warning); }
   .draft { color: var(--ink-2); font-style: italic; }
   .qc-sheet { will-change: transform; }
 </style>

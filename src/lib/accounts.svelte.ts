@@ -152,6 +152,7 @@ export class AccountRegistry {
     try {
       for (const s of await this.deps.durable.getAll<StoredAccount>('accounts')) await add(s);
     } catch (e) {
+      this.unread = true;
       console.warn('accounts: durable load failed', e);
     }
     for (const s of this.readTab()) {
@@ -175,6 +176,10 @@ export class AccountRegistry {
       // ignore
     }
   }
+
+  /** The stored accounts could not be read whole: whose data this browser
+   *  keeps is not known, so no boot sweep may delete any. */
+  unread = false;
 
   /** Every account on this device, the `held` ones included: what the boot
    *  sweeps must keep the data of. */
@@ -296,6 +301,7 @@ export class AccountRegistry {
       const arr = raw ? (JSON.parse(raw) as StoredAccount[]) : [];
       return Array.isArray(arr) ? arr : [];
     } catch {
+      this.unread = true;
       return [];
     }
   }

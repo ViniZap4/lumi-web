@@ -10,7 +10,6 @@
 // unknown. The project view and the next sign-out offer them for export.
 
 import { offline } from '../offline.svelte.ts';
-import { ORPHAN_DIRTY_RETENTION_MS } from '../offline-store.ts';
 import { ulid } from '../ops-wire.ts';
 
 export interface PendingCapture {
@@ -70,9 +69,11 @@ function whose(k: string): [string, string] {
   return [`${origin}|${user}`, decodeURIComponent(vault ?? '')];
 }
 
-/** The accounts with captures to send, for "edições a enviar". */
+/** The accounts with captures here. */
+export const captureScopes = (): string[] => keys(KEY).map((k) => whose(k)[0]);
+/** The same, for "edições a enviar". */
 export function noteQueued(): void {
-  offline.queued = keys(KEY).map((k) => whose(k)[0]);
+  offline.queued = captureScopes();
 }
 
 export const loadPending = (scope: string, vault: string): PendingCapture[] => read(keyOf(scope, vault));
@@ -119,16 +120,4 @@ export function captureItems(scope: string, vault?: string): CaptureItem[] {
 export function wipeCaptures(match: (scope: string, vault: string) => boolean, legacy: boolean): void {
   for (const k of keys(KEY)) if (match(...whose(k))) write(k, []);
   if (legacy) for (const k of keys(LEGACY)) write(k, []);
-}
-
-/** Boot: captures of an account that left without a sign-out (a tab closed)
- *  wait for it as long as its unsent notes do, then go. */
-export function sweepCaptures(known: ReadonlySet<string>, now = Date.now()): void {
-  for (const k of keys(KEY)) {
-    if (known.has(whose(k)[0])) continue;
-    const list = read(k);
-    const rest = list.filter((p) => p.at > now - ORPHAN_DIRTY_RETENTION_MS);
-    if (rest.length < list.length || !list.length) write(k, rest);
-  }
-  noteQueued();
 }

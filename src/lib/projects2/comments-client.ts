@@ -8,7 +8,13 @@
 import { isNetworkError, ops } from '../api.ts';
 import { ulid } from '../ops-wire.ts';
 import { offline } from '../offline.svelte.ts';
-import { addPending, dropPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
+import { addPending, dropPending, failPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
+import { refused, refusedCode } from '../refusal.ts';
+import { serverText } from '../dates/server-text.ts';
+import { toasts } from '../toasts.svelte.ts';
+import { plural } from '../i18n/core.svelte.ts';
+import tq from '../i18n/catalog/quadro.ts';
+import type { ApiError } from '../types.ts';
 
 export type { PendingComment };
 
@@ -41,29 +47,51 @@ export async function commentOp(vault: string, note: string, op: string, args: R
   }
 }
 
-let flushing = false;
+const flushing = new Set<string>();
 /** Sends the Pendente comments of one book's account, oldest first, each
  *  with its own key. Only entries kept under the scope that holds the book
- *  now: another account's (or a signed-out one's) are never sent. */
+ *  now: another account's (or a signed-out one's) are never sent. One goes
+ *  away only when the server took it; one it refused stays with the reason
+ *  (the sheet offers to try again, copy or discard); any other answer stops
+ *  here and the rest waits for the next flush. */
 export async function flushPendingComments(vault: string): Promise<number> {
   const scope = scopeOf(vault);
-  if (flushing || scope == null) return 0;
-  flushing = true;
+  const run = `${scope}|${vault}`;
+  if (scope == null || flushing.has(run)) return 0;
+  flushing.add(run);
   let sent = 0;
+  let turned = 0;
   try {
     for (const p of pendingIn(scope, vault).sort((a, b) => a.at - b.at)) {
-      if (scopeOf(p.vault) !== scope) continue;
+      if (scopeOf(vault) !== scope) break;
+      // Asked again: another tab may have sent it, or someone discarded it.
+      if (!pendingOf(scope, vault, p.note).some((x) => x.key === p.key && !x.error)) continue;
+      let error: string;
       try {
-        const r = await ops(p.vault, [{ op: p.op, note: p.note, args: p.args }], { key: p.key });
-        if (r.results[0]?.ok || r.results[0]?.error) dropPending(scope, p.vault, p.note, p.key);
-        if (r.results[0]?.ok) sent++;
+        const r = (await ops(vault, [{ op: p.op, note: p.note, args: p.args }], { key: p.key })).results[0];
+        if (r?.ok) {
+          dropPending(scope, vault, p.note, p.key);
+          sent++;
+          continue;
+        }
+        if (!refusedCode(r?.error?.code)) break;
+        error = serverText(r?.error?.message_pt, tq.comments.failed);
       } catch (e) {
-        if (isNetworkError(e)) break;
-        dropPending(scope, p.vault, p.note, p.key);
+        if (!refused(e)) break;
+        error = serverText((e as ApiError).body.message_pt, tq.comments.failed);
       }
+      failPending(scope, vault, p.note, p.key, error);
+      turned++;
     }
   } finally {
-    flushing = false;
+    flushing.delete(run);
   }
+  if (turned) toasts.push(plural(tq.comments.refused, turned), 'warn');
   return sent;
+}
+
+/** "Tentar de novo" on a refused comment: the same request, same key. */
+export async function retryPendingComment(vault: string, note: string, key: string): Promise<number> {
+  failPending(scopeOf(vault), vault, note, key, undefined);
+  return flushPendingComments(vault);
 }

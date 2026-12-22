@@ -352,10 +352,12 @@ export class OfflineCoordinator {
   /** The account is (back) on this device: its scope may persist again. */
   allowAccount(a: AccountLike): void {
     this.store.allowScope(this.scopeOfAccount(a));
+    void convLocal().then((m) => m.claim(this.scopeOfAccount(a)), () => {});
   }
 
   /** Boot: rows of accounts that left the device are swept. */
   async sweep(): Promise<void> {
+    if (this.accounts.unread) return this.refreshAllDirty().catch((e) => console.warn('offline: sweep failed', e));
     const known = new Set(this.accounts.known.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
     try {
       await this.store.sweepOrphans(known);

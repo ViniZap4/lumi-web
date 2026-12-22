@@ -57,6 +57,7 @@ const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a s
   'lumi.comments.pending': 'unsent',
   'lumi.conv.draft:': 'unsent',
   'lumi.conv.pending:': 'unsent',
+  'lumi.conv.unowned': 'unsent', // since when that text has no account here
   'lumi.p2.captures:': 'unsent',
   'lumi.p2.pending:': 'unsent',
   'lumi.ai.accounts.v1': 'list',
@@ -82,6 +83,7 @@ const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a s
   'lumi.v2.editor': 'preference',
   'lumi.v2.settings': 'preference',
   'lumi.v2.theme': 'preference',
+  'lumi.v2.theme-cache': 'preference', // colours of the chosen themes
   'lumi.v2.toc-collapsed': 'preference',
   'lumi.v2.zen': 'preference',
   'lumi.window': 'preference',
@@ -99,7 +101,7 @@ const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a s
 /** Databases: `lumi` is the list itself; the others are checked below. */
 const DATABASES = ['./offline-store.ts', './projects2/index-store.ts', './reading/positions.ts', './storage.ts'];
 
-const sources = import.meta.glob(['../**/*.ts', '../**/*.svelte', '!../**/*.test.ts', '!../test/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob(['../**/*.ts', '../**/*.svelte', '../../public/*.js', '../../index.html', '!../**/*.test.ts', '!../test/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 /** A split of the book's own note and one of the book `other`. */
 const panes = (note: string, other: string) => {

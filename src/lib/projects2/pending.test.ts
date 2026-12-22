@@ -13,10 +13,11 @@ import { books } from '../books.svelte.ts';
 import { ORPHAN_DIRTY_RETENTION_MS, scopeKey } from '../offline-store.ts';
 import { P2Error } from './p2api.ts';
 import { modelOf } from './p2book.ts';
-import { addPending, dropPending, failPending, legacyCaptures, loadPending, newPending, sweepCaptures } from './pending.ts';
+import { addPending, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 // Loaded when a book goes: here before the test ends.
 import '../forget-book.ts';
+import { sweepConvLocal } from '../conv-local.ts';
 
 const T = '2026-01-01T00:00:00Z';
 const A = scopeKey('https://a.example', 'u-ana');
@@ -64,7 +65,7 @@ describe('pending captures', () => {
     expect(newPending('a', {}).key).not.toBe(newPending('a', {}).key);
   });
   it('a storage that refuses keeps them in the tab', () => {
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     const p = newPending('x', {});
     addPending(A, 'v1', p);
     set.mockRestore();
@@ -73,12 +74,15 @@ describe('pending captures', () => {
     expect(loadPending(A, 'v1')).toEqual([]);
   });
   it('an account that left without signing out: they wait for it, not for ever', () => {
-    addPending(A, 'v1', { ...newPending('novo', {}), at: 1000 });
-    addPending(A, 'v1', { ...newPending('velho', {}), at: 1 });
-    sweepCaptures(new Set([B]), 500 + ORPHAN_DIRTY_RETENTION_MS);
-    expect(loadPending(A, 'v1').map((p) => p.line)).toEqual(['novo']);
-    sweepCaptures(new Set([A]), 1e15);
+    addPending(A, 'v1', { ...newPending('escrita há muito tempo', {}), at: 1 });
+    addPending(B, 'v1', newPending('de Bia', {}));
+    const t0 = 1e12;
+    sweepConvLocal(new Set([B]), t0); // the count starts now, not when it was typed
+    sweepConvLocal(new Set([B]), t0 + ORPHAN_DIRTY_RETENTION_MS - 1);
     expect(loadPending(A, 'v1')).toHaveLength(1);
+    sweepConvLocal(new Set([B]), t0 + ORPHAN_DIRTY_RETENTION_MS);
+    expect(loadPending(A, 'v1')).toEqual([]);
+    expect(loadPending(B, 'v1')).toHaveLength(1);
   });
 });
 

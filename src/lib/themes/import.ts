@@ -213,9 +213,7 @@ function sourceColour(raw: string, over = '', bare = false): string {
 /** The colour dictionaries of a property list: `name → component → value`.
  *  Only plist, dict, key, real, integer and string are read. */
 function readPlist(text: string): Map<string, Map<string, string>> {
-  const doctype = /<!doctype/i.exec(text);
-  const end = doctype ? text.indexOf('>', doctype.index) : -1;
-  if ((doctype && (end < 0 || text.slice(doctype.index, end).includes('['))) || /<!entity/i.test(text)) throw damaged();
+  if (/<!entity/i.test(text)) throw damaged();
   const out = new Map<string, Map<string, string>>();
   const stack: string[] = [];
   const key = ['', ''];
@@ -236,8 +234,7 @@ function readPlist(text: string): Map<string, Map<string, string>> {
     } else if (text.startsWith('<!--', i)) i = upTo('-->', i + 4) + 3;
     else if (text.startsWith('<?', i)) i = upTo('?>', i) + 2;
     else if (text.startsWith('<!', i)) {
-      if (i !== doctype?.index) throw damaged(); // CDATA has no place in a colour file
-      i = end + 1;
+      i = afterDoctype(text, i);
     } else {
       const close = upTo('>', i);
       // A colour file has no attribute with ">" in it, and no long tag.
@@ -263,6 +260,22 @@ function readPlist(text: string): Map<string, Map<string, string>> {
   }
   if (stack.length) throw damaged();
   return out;
+}
+
+/** The place after the DOCTYPE at `i`. A quoted address may hold any
+ *  character; outside quotes a "[" would open an internal subset. */
+function afterDoctype(text: string, i: number): number {
+  if (!/^<!doctype/i.test(text.slice(i, i + 9))) throw damaged(); // CDATA has no place in a colour file
+  let quote = '';
+  for (i += 9; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '>') return i + 1;
+    else if (c === '[' || c === '<') break;
+  }
+  throw damaged();
 }
 const XML = new Map([['lt', '<'], ['gt', '>'], ['amp', '&'], ['quot', '"'], ['apos', "'"]]);
 function decode(s: string): string {
@@ -395,14 +408,27 @@ function stripJSONC(s: string): string {
 
 // ---- key and value readers ----
 
-/** No key read here is longer. A longer one is dropped, not joined: paths
- *  made of long keys would take a great deal of memory. */
-const MAX_PATH = 200;
-const join = (a: string | null, b: string): string | null => (a === null || a.length + b.length >= MAX_PATH ? null : a ? `${a}.${b}` : b);
+/** The longest key, and the longest full path of a key, in UTF-8 bytes
+ *  (§9.1). Every child repeats its parent's path: without a limit one long
+ *  key with many children would take a great deal of memory. */
+const MAX_PATH = 256;
+/** Marks the path of a TOML [[table]], which is never one of ours. */
+const IN_ARRAY = '[]';
+const utf8 = new TextEncoder();
+
+function join(path: string, key: string): string {
+  const whole = path ? `${path.startsWith(IN_ARRAY) ? path.slice(IN_ARRAY.length) : path}.${key}` : key;
+  // Never fewer bytes than UTF-16 units: a huge key is not encoded.
+  if (whole.length > MAX_PATH || utf8.encode(whole).length > MAX_PATH) throw damaged();
+  return path ? `${path}.${key}` : key;
+}
+
+/** The paths an importer reads; the readers keep no other. */
+const WANTED = /^(?:(?:name|scheme|author|variant)$|colors\.|palette\.base|base)/;
 
 class Values extends Map<string, string> {
-  add(path: string | null, v: string): void {
-    if (path === null) return;
+  add(path: string, v: string): void {
+    if (!WANTED.test(path)) return;
     if (this.has(path)) throw damaged();
     this.set(path, v);
   }
@@ -414,7 +440,7 @@ const NESTED_KEY = /^["']?([A-Za-z0-9_.-]+)["']?[\t\f ]*:(?:[\t\f ]+([^\n]*))?$/
  *  §3.1. Lists are skipped; anchors, aliases, tags and merges are refused. */
 function readNested(text: string): Values {
   const out = new Values();
-  const stack: { indent: number; path: string | null }[] = [];
+  const stack: { indent: number; path: string }[] = [];
   text.replaceAll('\r\n', '\n').split('\n').forEach((raw, n) => {
     const line = trimLine(raw);
     let indent = 0;
@@ -484,8 +510,8 @@ function readTOML(s: string): Values {
     throw damaged();
   };
   const word = /[A-Za-z0-9_-]*/y;
-  const key = (): string | null => {
-    let path: string | null = '';
+  const key = (): string => {
+    let path = '';
     for (let n = 1; ; n++) {
       space(false);
       let part: string;
@@ -515,9 +541,8 @@ function readTOML(s: string): Values {
     }
     throw damaged();
   };
-  const pair = (table: string | null, depth: number): void => {
-    const own = key();
-    const path = own === null ? null : join(table, own);
+  const pair = (table: string, depth: number): void => {
+    const path = join(table, key());
     need('=');
     if (depth > MAX_DEPTH) throw damaged();
     space(false);
@@ -538,7 +563,7 @@ function readTOML(s: string): Values {
     while (i < s.length && !',}\n#'.includes(s[i])) i++;
     if (!trim(s.slice(start, i))) throw damaged();
   };
-  let table: string | null = '';
+  let table = '';
   for (;;) {
     space(true);
     if (i >= s.length) return out;
@@ -552,7 +577,7 @@ function readTOML(s: string): Values {
     need(']');
     if (list) {
       need(']');
-      table = null; // never one of ours
+      table = IN_ARRAY + table;
     }
   }
 }

@@ -76,6 +76,8 @@ export interface NoteAnswer {
   note?: NoteSummary;
   /** The failure is not about this note: asking for others is no use. */
   stop?: boolean;
+  /** The round was cut (replaced, or the book left): not even "no answer". */
+  cut?: boolean;
 }
 
 /** `readAccess` with the note it read. */
@@ -113,6 +115,7 @@ export function askOnce(read: (noteID: string, signal: AbortSignal) => Promise<N
   let active = 0;
   let deadline = 0;
   let over = false;
+  const none = (): NoteAnswer => (stop?.aborted ? { access: 'unknown', cut: true } : { access: 'unknown' });
 
   async function one(noteID: string): Promise<NoteAnswer> {
     if (active >= ASK_WIDTH) await new Promise<void>((go) => waiting.push(go));
@@ -123,11 +126,11 @@ export function askOnce(read: (noteID: string, signal: AbortSignal) => Promise<N
     try {
       deadline ||= Date.now() + ASK_MS;
       const left = deadline - Date.now();
-      if (over || left <= 0 || stop?.aborted) return { access: 'unknown' };
-      const ended = new Promise<NoteAnswer>((done) => ctrl.signal.addEventListener('abort', () => done({ access: 'unknown', stop: true })));
+      if (over || left <= 0 || stop?.aborted) return none();
+      const ended = new Promise<NoteAnswer>((done) => ctrl.signal.addEventListener('abort', () => done({ ...none(), stop: true })));
       timer = setTimeout(cut, left);
       stop?.addEventListener('abort', cut);
-      const a = await Promise.race([read(noteID, ctrl.signal).catch((): NoteAnswer => ({ access: 'unknown' })), ended]);
+      const a = await Promise.race([read(noteID, ctrl.signal).catch(none), ended]);
       if (a.stop) over = true;
       return a;
     } finally {
@@ -142,7 +145,7 @@ export function askOnce(read: (noteID: string, signal: AbortSignal) => Promise<N
   return (noteID) => {
     let a = asked.get(noteID);
     if (!a) {
-      if (over || asked.size >= ASK_MAX) return Promise.resolve({ access: 'unknown' });
+      if (over || asked.size >= ASK_MAX) return Promise.resolve(none());
       asked.set(noteID, (a = one(noteID)));
     }
     return a;
@@ -301,10 +304,16 @@ export async function lossVerdicts(h: LossHost, vaultID: string, ids: string[], 
   return out;
 }
 
-async function applyLoss(h: LossHost, vaultID: string, noteID: string, v: LossVerdict): Promise<void> {
+async function applyLoss(h: LossHost, vaultID: string, noteID: string, v: LossVerdict, refused = false): Promise<void> {
   const k = h.keyFor(vaultID, noteID);
-  if (!k || h.store.isAttached(k)) return; // the open editor handles its own 4404 / 4410
-  if (v.kind === 'keep') return;
+  if (!k || v.kind === 'keep') return;
+  if (h.store.isAttached(k)) {
+    // The open editor handles its own 4404 / 4410. After a folder rule it is
+    // told, in case that close never comes.
+    if (refused) h.store.refused(k);
+    return;
+  }
+  await h.store.closed(k); // a session that just ended is still writing
   if (v.kind === 'move') {
     await moveReplica(h.store, k, v.newID);
     return;
@@ -344,10 +353,12 @@ export interface FullListOpts {
 
 /** A FULL list arrived. Replicas of notes missing from it were deleted,
  *  hidden or re-keyed, or the pages skipped the note: each is asked for,
- *  those with unsent edits first. Refused: the dirty ones ask /changes (one
+ *  those with unsent edits first, and read again after the answer (another
+ *  tab may have typed or sent meanwhile). Refused: the dirty ones ask /changes (one
  *  lookup for all), clean ones just go. Served, or no answer: they stay,
  *  except that after a folder rule (§8.8) a clean one leaves without an
- *  answer too: at most ASK_MS later, and it holds nothing unsent.
+ *  answer too: at most ASK_MS later, and it holds nothing unsent. A round
+ *  that was cut decides nothing.
  *  Returns the notes the server served. */
 export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary[], o: FullListOpts = {}): Promise<NoteSummary[]> {
   const scope = h.scopeForVault(vaultID);
@@ -365,15 +376,20 @@ export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary
     const a = await ask(r.noteID);
     if (a.note) live.push(a.note);
     const no = a.access === 'no' || a.access === 'gone';
-    if (unsent(r)) {
-      if (no) refused.push(r.noteID);
-    } else if (same() && (no || (o.rules && a.access === 'unknown'))) await applyLoss(h, vaultID, r.noteID, COPY);
+    if (a.cut || !same() || !(no || (o.rules && a.access === 'unknown'))) return;
+    const k = h.keyFor(vaultID, r.noteID);
+    if (!k) return;
+    if (!h.store.isAttached(k)) {
+      await h.store.closed(k);
+      if (await h.store.deleteClean(k)) return;
+    }
+    if (no) refused.push(r.noteID);
   };
   await Promise.all([...absent.filter(unsent), ...absent.filter((r) => !unsent(r))].map(settle));
   if (refused.length) {
     const own = { scope, changes: h.changes, canRead: async (_v: string, id: string) => (await ask(id)).access };
     const verdicts = await lossVerdicts(h, vaultID, refused, own);
-    for (const id of refused) if (same()) await applyLoss(h, vaultID, id, verdicts.get(id) ?? KEEP);
+    for (const id of refused) if (same()) await applyLoss(h, vaultID, id, verdicts.get(id) ?? KEEP, o.rules);
   }
   return live;
 }

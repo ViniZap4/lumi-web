@@ -32,6 +32,7 @@ const SERVER = 'https://lumi.example';
 const SCOPE = scopeKey(SERVER, 'u1');
 const KEY: ReplicaKey = { origin: SERVER, userID: 'u1', vaultID: 'v1', noteID: 'x' };
 let store: OfflineStore;
+let endResync = (): void => {};
 
 function coordinator(read: ReadAccess | ((id: string) => ReadAccess) = 'gone') {
   const accounts = { get: () => ({ server_url: SERVER, user_id: 'u1' }), list: [] } as never;
@@ -63,14 +64,14 @@ beforeEach(async () => {
   for (const f of [api.listNotes, api.getNote, api.getNoteContent]) vi.mocked(f).mockReset();
   vi.mocked(api.getNoteContent).mockImplementation(async (_v, id) => ({ id, vault_id: 'v1', path: `${id}.md`, frontmatter: {}, body: `body ${id}` }));
   noteAccess.forget();
-  noteAccess.resyncing = null;
+  endResync();
   notes.offlineHooks = quiet;
   notes.onSelectedGone = null;
   await notes.openVault(null);
 });
 afterEach(() => {
   vi.useRealTimers();
-  noteAccess.resyncing = null;
+  endResync();
   notes.offlineHooks = null;
 });
 
@@ -119,11 +120,11 @@ describe('a known note missing from a full list', () => {
 
   it('after a folder rule the open note closes unless the server still serves it (SPEC-ENTERPRISE §8.8)', async () => {
     for (const [answer, open] of [[async () => n('b'), true], [async () => { throw notFound(); }, false], [async () => { throw network(); }, false]] as const) {
-      noteAccess.resyncing = null;
+      endResync();
       await notes.openVault(null);
       await openWith(n('a'), n('b'));
       await notes.select('b');
-      noteAccess.resyncing = 'v1';
+      endResync = noteAccess.beginResync('v1');
       vi.mocked(api.getNote).mockImplementation(answer);
       vi.mocked(api.listNotes).mockResolvedValue(page([n('a')]));
       await notes.refresh();
@@ -131,6 +132,20 @@ describe('a known note missing from a full list', () => {
       expect(notes.selectedID).toBe(open ? 'b' : null);
       expect(ids()).toEqual(open ? ['a', 'b'] : ['a']);
     }
+  });
+
+  it('an older answer does not replace a row the feed updated meanwhile', async () => {
+    await openWith(n('a'), n('b', '2026-01-01T00:00:00Z', 'first'));
+    await notes.select('b');
+    let answer!: (x: NoteSummary) => void;
+    vi.mocked(api.getNote).mockReturnValue(new Promise((r) => (answer = r)));
+    vi.mocked(api.listNotes).mockResolvedValue(page([n('a')]));
+    await notes.refresh();
+    await vi.waitFor(() => expect(api.getNote).toHaveBeenCalled());
+    notes.applyChanges('v1', [n('b', '2026-01-03T00:00:00Z', 'newest')], []);
+    answer(n('b', '2026-01-02T00:00:00Z', 'older'));
+    await notes.settled;
+    expect(notes.selected?.title).toBe('newest');
   });
 
   it('a note deleted while it was asked for does not come back', async () => {
@@ -232,6 +247,50 @@ describe('offline replicas and a full list', () => {
     await coordinator((id) => (id.startsWith('live') ? 'yes' : id.startsWith('odd') ? 'unknown' : 'gone')).onFullList('v1', [], { rules: true });
     expect(await replicas()).toEqual(['live', 'live-unsent', 'odd-unsent']);
     expect(await store.listConflicts(SCOPE)).toEqual([]);
+  });
+
+  it('typed while the server was asked: hidden text is dropped, a live tab keeps it, never a "deleted" copy', async () => {
+    await put('hid', false);
+    await put('quiet', false);
+    const ask = async (id: string) => {
+      await put(id, true); // another tab stores an edit before the answer
+      return { access: id === 'hid' ? ('gone' as const) : ('unknown' as const) };
+    };
+    await coordinator().onFullList('v1', [], { ask, rules: true });
+    expect(await replicas()).toEqual(['quiet']);
+    expect(await store.listConflicts(SCOPE)).toEqual([]);
+  });
+
+  it('a round that was cut drops nothing, even after a folder rule', async () => {
+    await put('a', false);
+    const stop = new AbortController();
+    const ask = askOnce(() => new Promise(() => {}), stop.signal);
+    const p = coordinator().onFullList('v1', [], { ask, rules: true });
+    setTimeout(() => stop.abort(), 5);
+    await p;
+    expect(await replicas()).toEqual(['a']);
+  });
+
+  it('after a folder rule an open session of a refused note is told; else it waits for its own close', async () => {
+    await put('open', false);
+    const refused = vi.fn();
+    const detach = store.attach({ ...KEY, noteID: 'open' }, { kill: () => null, refused });
+    await coordinator().onFullList('v1', []);
+    expect(refused).not.toHaveBeenCalled();
+    await coordinator('unknown').onFullList('v1', [], { rules: true });
+    expect(refused).not.toHaveBeenCalled();
+    await coordinator().onFullList('v1', [], { rules: true });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(await replicas()).toEqual(['open']); // the session's to drop
+    detach();
+  });
+
+  it('a session that just ended writes first, then its replica goes', async () => {
+    await put('closing', false);
+    const detach = store.attach({ ...KEY, noteID: 'closing' }, { kill: () => null });
+    detach(new Promise((r) => setTimeout(r, 20)).then(() => put('closing', false)));
+    await coordinator().onFullList('v1', [], { rules: true });
+    expect(await replicas()).toEqual([]);
   });
 
   it('unsent edits of a live note are not turned into a copy after a 410', async () => {

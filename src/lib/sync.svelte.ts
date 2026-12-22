@@ -62,8 +62,9 @@ interface NotesLike {
   vaultID: string | null;
   /** The open book's notes (a folder resync compares before / after). */
   list?: readonly { id: string }[];
-  /** Ends when the notes the last full list left out were asked for. */
-  settled?: Promise<void>;
+  /** Ends when no list is loading and the notes the last one left out were
+   *  asked for. */
+  idle?(): Promise<void>;
   refresh(): Promise<void>;
   applyChanges(vaultID: string, changed: any[], deleted: Array<{ id: string }>): boolean;
 }
@@ -441,15 +442,20 @@ export class SyncCoordinator {
             // showing it say "sem acesso" (never a title, never a copy).
             const before = (this.notes.list ?? []).map((n) => n.id);
             const cursor = this.cu(b.id).cursor;
-            noteAccess.resyncing = ev.vault_id;
+            const end = noteAccess.beginResync(ev.vault_id);
             try {
               await this.fullReload(b, this.cu(b.id).head);
-              await this.notes.settled;
+              // Another refresh may have replaced ours: wait for the last.
+              await this.notes.idle?.();
             } finally {
-              noteAccess.resyncing = null;
+              end();
             }
-            if (this.notes.vaultID === ev.vault_id) {
-              const now = (this.notes.list ?? []).map((n) => n.id);
+            // Left meanwhile: the round was cut, so the book is listed as
+            // one that is not open.
+            const now = this.notes.vaultID === ev.vault_id
+              ? (this.notes.list ?? []).map((n) => n.id)
+              : await this.dropHiddenReplicas(key, ev.vault_id);
+            if (now && this.boundBook(key, ev.vault_id)) {
               await fr.then((m) => m.afterResync(client, key, ev.vault_id, before, now, cursor)).catch(() => noteAccess.settle(ev.vault_id, before, now));
             }
           } else {
@@ -573,16 +579,21 @@ export class SyncCoordinator {
 
   /** A book that is not open: list it once so replicas of notes that
    *  are no longer visible go now, not when it is next opened (§8.8). */
-  private async dropHiddenReplicas(key: string, vaultID: string): Promise<void> {
+  private async dropHiddenReplicas(key: string, vaultID: string): Promise<string[] | null> {
     try {
       const client = this.accounts.client(key);
       const { listAll, askOnce, readNote } = await import('./note-loss.ts');
       const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
+      // Bound to another account meanwhile: this list says nothing of its replicas.
+      if (!this.boundBook(key, vaultID)) return null;
       const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
       const live = await this.offline.onFullList(vaultID, all, { ask, rules: true });
-      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, [...all, ...live].map((n) => n.id));
+      const ids = [...all, ...live].map((n) => n.id);
+      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, ids);
+      return ids;
     } catch {
       // Offline or refused: the next full list (book open) does it.
+      return null;
     }
   }
 

@@ -633,6 +633,7 @@ export class EditorSession {
           },
           onStored: () => (this.canStore = !!this.persistence?.canStore),
           onWiped: () => this.onWiped(),
+          onRefused: () => this.onRefused(),
           title: this.offline.title,
           win: this.offline.win,
         })
@@ -844,6 +845,13 @@ export class EditorSession {
     this.stop(FATAL_CLOSE_CODES[LINEAGE_CLOSE_CODE]);
   }
 
+  /** The same as a 4404 close, which may never come. */
+  private onRefused(): void {
+    if (this.destroyed || this.goneHandled) return;
+    void this.handleNoteGone();
+    if (!this.stopped) this.stop(FATAL_CLOSE_CODES[NOTE_GONE_CLOSE_CODE]);
+  }
+
   /** The note is gone on the server (4404 / probe 404 / tombstone).
    *  Unsent text becomes a conflict copy only when the server says the
    *  note was deleted (SPEC-ENTERPRISE §8.8): a hidden note's replica is
@@ -897,8 +905,9 @@ export class EditorSession {
       if (copy) off.onConflict?.(copy);
       else off.onRescue?.({ vaultID: off.key.vaultID, noteID: off.key.noteID, title: off.title?.() ?? null, text });
     }
-    // After the copy: a tab that closes in between loses nothing.
-    if (!p.isKilled) await p.discardStored();
+    // After the copy: a tab that closes in between loses nothing. Also when
+    // the session ended while we asked: its last write is what is stored.
+    await p.discardStored();
     this.unsent = false;
     this.updatePending();
   }

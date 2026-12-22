@@ -762,11 +762,11 @@ export class Workspace {
   /** The open note left the book from elsewhere (notes store hook): it
    *  closes with a toast — the guard then opens the explorer on its
    *  folder — unless it holds edits not yet sent, which keep it open. */
-  readonly onSelectedGone = (vaultID: string, id: string, was: NoteSummary | null): boolean => {
+  readonly onSelectedGone = (vaultID: string, id: string, was: NoteSummary | null, rules: boolean): boolean => {
     if (vaultID !== vaults.selectedID) return false;
     // A folder rule hid it (SPEC-ENTERPRISE §8.8): "sem acesso", no name,
     // never kept open (its replica is dropped, no conflict copy).
-    if (noteAccess.resyncing === vaultID) {
+    if (rules) {
       // Hidden or really deleted: the resync's tombstone lookup says which.
       const name = was?.title || id;
       const shown = this.pane === 'note';

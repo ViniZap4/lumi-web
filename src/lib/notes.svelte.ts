@@ -46,6 +46,14 @@ const MAX_PAGES = 500;
  *  the round's ASK_MAX is for offline replicas). */
 const MAX_MISSING = 100;
 
+interface MissingRound {
+  stop: AbortController;
+  left: Set<string>;
+  /** The list was read after a folder rule changed. */
+  rules: boolean;
+  done: boolean;
+}
+
 class NotesStore {
   vaultID = $state<string | null>(null);
 
@@ -70,12 +78,15 @@ class NotesStore {
   offlineHooks: NotesOfflineHooks | null = null;
   /** The open note left the book from elsewhere (feed / a fresh list,
    *  not a delete made here). Return true to keep it open (it holds
-   *  edits not yet sent); false lets it close. */
-  onSelectedGone: ((vaultID: string, id: string, was: NoteSummary | null) => boolean) | null = null;
+   *  edits not yet sent); false lets it close. `rules`: a folder rule may
+   *  have hidden it (SPEC-ENTERPRISE §8.8). */
+  onSelectedGone: ((vaultID: string, id: string, was: NoteSummary | null, rules: boolean) => boolean) | null = null;
   /** Ends when the rows the last full list left out are settled. */
   settled: Promise<void> = Promise.resolve();
   /** The round asking for them, and the ids that left meanwhile. */
-  private missing: { stop: AbortController; left: Set<string> } | null = null;
+  private missing: MissingRound | null = null;
+  /** The newest `refresh`. */
+  private refreshing: Promise<void> = Promise.resolve();
   /** A network list arrived for the current vault. */
   private fresh = false;
 
@@ -151,7 +162,24 @@ class NotesStore {
     }
   }
 
-  async refresh(): Promise<void> {
+  /** Resolves once no list is loading and the last one is settled, however
+   *  many refreshes replaced each other meanwhile (or the book was left). */
+  async idle(): Promise<void> {
+    const vaultID = this.vaultID;
+    while (this.vaultID === vaultID) {
+      const r = this.refreshing;
+      await r;
+      const s = this.settled;
+      await s;
+      if (r === this.refreshing && s === this.settled) return;
+    }
+  }
+
+  refresh(): Promise<void> {
+    return (this.refreshing = this.load());
+  }
+
+  private async load(): Promise<void> {
     const vaultID = this.vaultID;
     if (vaultID == null) return;
     const seq = ++this.listSeq;
@@ -206,9 +234,11 @@ class NotesStore {
    * not show again closes (SPEC-ENTERPRISE §8.8).
    */
   private async settleMissing(vaultID: string, all: NoteSummary[], prev: readonly NoteSummary[], open: string | null): Promise<void> {
-    this.missing?.stop.abort();
-    const round = (this.missing = { stop: new AbortController(), left: new Set<string>() });
-    const rules = noteAccess.resyncing === vaultID;
+    // A round this one replaces hands over what it had not settled.
+    const was = this.missing;
+    const rules = noteAccess.resyncing(vaultID) || (!!was && was.rules && !was.done);
+    was?.stop.abort();
+    const round: MissingRound = (this.missing = { stop: new AbortController(), left: new Set(), rules, done: false });
     let asker: Promise<Ask> | null = null;
     const ask = async (id: string): Promise<NoteAnswer> => {
       asker ??= import('./note-loss.ts').then((m) => m.askOnce((n, signal) => m.readNote(() => api.getNote(vaultID, n, signal)), round.stop.signal));
@@ -226,7 +256,7 @@ class NotesStore {
     };
     const have = new Set(all.map((n) => n.id));
     const rows = prev.filter((n) => !have.has(n.id) && n.id !== open).slice(0, MAX_MISSING);
-    const first = open ? ask(open).then((a) => this.settleOpen(vaultID, open, a, prev, rules, round)) : null;
+    const first = open ? ask(open).then((a) => this.settleOpen(vaultID, open, a, prev, round)) : null;
     void this.offlineHooks
       ?.onFullList(vaultID, all, { ask, rules })
       .then((live) => join(live ?? []))
@@ -234,21 +264,24 @@ class NotesStore {
     const found = await Promise.all(rows.map(async (n) => (await ask(n.id)).note));
     await first;
     join(found);
+    round.done = true;
   }
 
-  private settleOpen(vaultID: string, id: string, a: NoteAnswer, prev: readonly NoteSummary[], rules: boolean, round: { left: Set<string> }): void {
+  private settleOpen(vaultID: string, id: string, a: NoteAnswer, prev: readonly NoteSummary[], round: MissingRound): void {
     if (this.missing !== round) return;
     if (a.note && typeof a.note.path === 'string') {
       const note = a.note;
-      this.list = this.list.some((n) => n.id === id) ? this.list.map((n) => (n.id === id ? note : n)) : round.left.has(id) ? this.list : [note, ...this.list];
+      // The feed may have brought a newer row while we asked.
+      if (this.list.some((n) => n.id === id)) this.list = this.list.map((n) => (n.id === id ? mergeByID([n, note])[0] : n));
+      else if (!round.left.has(id)) this.list = [note, ...this.list];
       void this.offlineHooks?.saveNotesCache(vaultID, this.list).catch(() => {});
       void this.refreshContent(id);
       return;
     }
-    if (a.access === 'unknown' && !rules) return;
+    if (a.access === 'unknown' && !round.rules) return;
     this.list = this.list.filter((n) => n.id !== id);
     // Closed, unless it still holds unsent edits.
-    if (this.selectedID === id && !this.selectedGone(vaultID, id, prev)) this.closeSelected();
+    if (this.selectedID === id && !this.selectedGone(vaultID, id, prev, round.rules)) this.closeSelected();
   }
 
   private closeSelected(): void {
@@ -471,7 +504,7 @@ class NotesStore {
     this.list = list;
     kinds.learnList(vaultID, changed);
     void this.offlineHooks?.saveNotesCache(vaultID, list).catch(() => {});
-    if (this.selectedID && gone.has(this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList)) {
+    if (this.selectedID && gone.has(this.selectedID) && !this.selectedGone(vaultID, this.selectedID, prevList, noteAccess.resyncing(vaultID))) {
       this.closeSelected();
     } else if (sel && !gone.has(sel.id)) {
       void this.refreshContent(sel.id);
@@ -481,9 +514,9 @@ class NotesStore {
 
   /** The open note `id` is gone from the list: ask the shell whether it
    *  stays open (true) or closes (false). */
-  private selectedGone(vaultID: string, id: string, prev: readonly NoteSummary[]): boolean {
+  private selectedGone(vaultID: string, id: string, prev: readonly NoteSummary[], rules: boolean): boolean {
     try {
-      return this.onSelectedGone?.(vaultID, id, prev.find((n) => n.id === id) ?? null) ?? false;
+      return this.onSelectedGone?.(vaultID, id, prev.find((n) => n.id === id) ?? null, rules) ?? false;
     } catch {
       return false;
     }

@@ -297,12 +297,12 @@ describe('offline data follows the account (LGPD wipes)', () => {
     await vi.waitFor(() => {
       expect(noteAccess.isLost('va', 'n2')).toBe(true);
       expect(forgetRecents).toHaveBeenCalledWith(`${A}#ana`, 'va', ['n1']);
-      expect(noteAccess.resyncing).toBeNull();
+      expect(noteAccess.resyncing('va')).toBe(false);
     });
     expect(off.onFoldersChanged).toHaveBeenCalledWith('va');
     expect(noteAccess.isLost('va', 'n2')).toBe(true);
     expect(noteAccess.isLost('va', 'n1')).toBe(false);
-    expect(noteAccess.resyncing).toBeNull();
+    expect(noteAccess.resyncing('va')).toBe(false);
     // Início's recents of that book keep only the listed notes.
     expect(forgetRecents).toHaveBeenCalledWith(`${A}#ana`, 'va', ['n1']);
     // vault.revoked forgets the marks of that book.
@@ -326,7 +326,7 @@ describe('offline data follows the account (LGPD wipes)', () => {
         vaultID: 'va',
         get list() { return list; },
         async refresh() { list = [note('n1')]; },
-        settled: asked.then(() => void (list = [note('n1'), note('n2')])),
+        idle: () => asked.then(() => void (list = [note('n1'), note('n2')])),
         applyChanges: () => true,
       },
       feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
@@ -339,12 +339,12 @@ describe('offline data follows the account (LGPD wipes)', () => {
     sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
     await vi.waitFor(() => expect(list).toHaveLength(1));
     // Still asking: the round runs under the folder rule.
-    expect(noteAccess.resyncing).toBe('va');
+    expect(noteAccess.resyncing('va')).toBe(true);
     expect(noteAccess.isLost('va', 'n2')).toBe(false);
     answer();
     await vi.waitFor(() => expect(noteAccess.isLost('va', 'n3')).toBe(true));
     expect(noteAccess.isLost('va', 'n2')).toBe(false);
-    expect(noteAccess.resyncing).toBeNull();
+    expect(noteAccess.resyncing('va')).toBe(false);
     noteAccess.forget();
   });
 

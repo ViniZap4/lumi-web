@@ -110,6 +110,8 @@ export interface ReplicaPersistenceOptions {
   /** The account's data left this device (sign-out, session.ended,
    *  vault.revoked): nothing typed from here on would be kept. */
   onWiped?: () => void;
+  /** The server refused the note (a full list after a folder rule). */
+  onRefused?: () => void;
   title?: () => string | null;
   /** Window-like target for pagehide/visibilitychange (tests: null). */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
@@ -134,7 +136,7 @@ export class ReplicaPersistence {
   private killed = false;
   /** The last write did not land. */
   private failed = false;
-  private detach: (() => void) | null = null;
+  private detach: ((last?: Promise<unknown>) => void) | null = null;
   private writing: Promise<unknown> = Promise.resolve();
 
   private readonly onUpdate = (_u: Uint8Array, origin: unknown) => {
@@ -166,7 +168,7 @@ export class ReplicaPersistence {
       this.recomputeUnsent();
     }
     o.doc.on('update', this.onUpdate);
-    this.detach = o.store.attach(o.key, { kill: () => this.wiped(), peek: () => this.unsentText() });
+    this.detach = o.store.attach(o.key, { kill: () => this.wiped(), peek: () => this.unsentText(), refused: () => this.o.onRefused?.() });
     const win = o.win === undefined ? (typeof window !== 'undefined' ? window : null) : o.win;
     if (win) {
       win.addEventListener('pagehide', this.onHide);
@@ -333,7 +335,7 @@ export class ReplicaPersistence {
       this.killed = true;
       if (this.timer) clearTimeout(this.timer);
       this.o.doc.off('update', this.onUpdate);
-      this.detach?.();
+      this.detach?.(p);
       this.detach = null;
       const win = this.o.win === undefined ? (typeof window !== 'undefined' ? window : null) : this.o.win;
       if (win) {

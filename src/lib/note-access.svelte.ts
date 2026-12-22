@@ -13,9 +13,22 @@ class NoteAccess {
   /** Bumped on every change: readers re-render. */
   rev = $state(0);
   private lost = new Set<string>();
-  /** The book whose folder rules are being resynced right now (the
-   *  notes store's "open note gone" hook reads it). */
-  resyncing: string | null = null;
+  /** Folder resyncs in progress, one token each: a second rule change may
+   *  start before the first resync ends. */
+  private resyncs = new Map<symbol, string>();
+
+  /** A folder resync of `vault` starts. Only the function returned ends it. */
+  beginResync(vault: string): () => void {
+    const token = Symbol(vault);
+    this.resyncs.set(token, vault);
+    return () => void this.resyncs.delete(token);
+  }
+
+  /** The book's folder rules are being resynced right now. */
+  resyncing(vault: string): boolean {
+    return [...this.resyncs.values()].includes(vault);
+  }
+
   /** The open note left the list during the resync: the shell says why
    *  once the reason is known (`lost` = hidden, else deleted). */
   openGone: { vault: string; id: string; announce: (lost: boolean) => void } | null = null;

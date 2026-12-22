@@ -211,6 +211,25 @@ describe('404 / 4404 before a conflict copy', () => {
   });
 });
 
+describe('a folder rule hid the open note and no 4410 came', () => {
+  for (const [name, verdict, copies] of [['hidden: no copy', { kind: 'drop' }, []], ['deleted: a copy', { kind: 'copy' }, ['abcd']]] as const) {
+    for (const closes of [false, true]) {
+      it(`${name}; the session stops and its replica goes${closes ? ', also when it closes meanwhile' : ''}`, async () => {
+        await replicaWithUnsentEdit();
+        const s = open({ verdict, initial: await store.loadReplica(KEY) });
+        expect(s.unsent).toBe(true);
+        store.refused(KEY);
+        expect(s.stopped).toBe(true);
+        if (closes) s.destroy();
+        await settle();
+        expect(await store.loadReplica(KEY, false)).toBeNull();
+        expect((await store.listConflicts(SCOPE)).map((c) => c.text)).toEqual(copies);
+        if (!closes) s.destroy();
+      });
+    }
+  }
+});
+
 function coordinator(changes: ChangesFetcher, read: ReadAccess = 'gone'): OfflineCoordinator {
   const accounts = { get: () => ({ server_url: SERVER, user_id: 'u1' }), list: [] } as any;
   const books = { bookForVault: () => ({ id: 'b1' }), accountKeyOf: () => 'k' } as any;

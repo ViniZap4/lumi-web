@@ -143,6 +143,8 @@ export interface AttachedReplica {
   kill(): RescuedText | null;
   /** The same text, without stopping anything. */
   peek?(): RescuedText | null;
+  /** The server refused the note itself (as a 4404 close would say). */
+  refused?(): void;
 }
 
 // ---- keys --------------------------------------------------------------------
@@ -259,6 +261,19 @@ export class OfflineStore {
     return this.attached.has(replicaID(k));
   }
 
+  /** Last writes of sessions that ended (`attach`'s detach gives them). */
+  private readonly closing = new Map<string, Promise<unknown>>();
+
+  /** Resolves once a session of the note that just ended has written. */
+  async closed(k: ReplicaKey): Promise<void> {
+    await this.closing.get(replicaID(k));
+  }
+
+  /** The server refused the note: its open sessions decide about their text. */
+  refused(k: ReplicaKey): void {
+    for (const a of [...(this.attached.get(replicaID(k)) ?? [])]) a.refused?.();
+  }
+
   // ---- replicas ----------------------------------------------------------------
 
   async loadReplica(k: ReplicaKey, touch = true): Promise<ReplicaRecord | null> {
@@ -324,6 +339,21 @@ export class OfflineStore {
     this.emit(scopeKey(k.origin, k.userID), k.vaultID);
   }
 
+  /** Deletes the row unless it holds unsent text, in one transaction (an
+   *  edit stored a moment ago is seen). True: nothing is stored any more. */
+  async deleteClean(k: ReplicaKey): Promise<boolean> {
+    const db = await this.db();
+    if (!db) return true;
+    const tx = db.transaction('replicas', 'readwrite');
+    const os = tx.objectStore('replicas');
+    const rec = (await req(os.get(replicaID(k)))) as ReplicaRecord | undefined;
+    const unsent = !!rec?.dirty && rec.text !== '';
+    if (rec && !unsent) os.delete(replicaID(k));
+    await done(tx);
+    if (rec && !unsent) this.emit(scopeKey(k.origin, k.userID), k.vaultID);
+    return !unsent;
+  }
+
   async listReplicas(scope?: string, vaultID?: string): Promise<ReplicaRecord[]> {
     const db = await this.db();
     if (!db) return [];
@@ -376,12 +406,18 @@ export class OfflineStore {
 
   // ---- live writers --------------------------------------------------------------
 
-  attach(k: ReplicaKey, a: AttachedReplica): () => void {
+  attach(k: ReplicaKey, a: AttachedReplica): (last?: Promise<unknown>) => void {
     const id = replicaID(k);
     let set = this.attached.get(id);
     if (!set) this.attached.set(id, (set = new Set()));
     set.add(a);
-    return () => {
+    return (last) => {
+      if (last) {
+        const p: Promise<unknown> = Promise.all([this.closing.get(id), last]).catch(() => {}).finally(() => {
+          if (this.closing.get(id) === p) this.closing.delete(id);
+        });
+        this.closing.set(id, p);
+      }
       const s = this.attached.get(id);
       s?.delete(a);
       if (s && s.size === 0) this.attached.delete(id);

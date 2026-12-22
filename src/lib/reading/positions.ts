@@ -116,7 +116,7 @@ export class PositionStore {
     await this.run('readwrite', (os) => os.clear());
   }
 
-  private async deleteWhere(match: (r: Row) => boolean): Promise<void> {
+  async deleteWhere(match: (r: Row) => boolean): Promise<void> {
     const db = await this.open();
     if (!db) return;
     await new Promise<void>((resolve) => {

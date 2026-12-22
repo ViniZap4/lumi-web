@@ -38,6 +38,8 @@ export default {
     failed: 'Failed',
     pendingTitle: 'Pending captures',
     drop: 'Discard',
+    orphans: 'Captures kept without the account that wrote them: they are not sent. Export or discard them.',
+    exportOrphans: 'Export',
   },
   views: {
     board: 'Board',

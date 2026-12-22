@@ -14,8 +14,8 @@ import type { NoteSummary } from './types.ts';
 // removeAccount lazy-imports these (LGPD wipes); mocked so the import cannot
 // resolve after the test environment is torn down.
 const forgetRecents = vi.fn();
-vi.mock('./home/recents.ts', () => ({ clearRecents: () => {}, forgetRecents: (...a: unknown[]) => forgetRecents(...a) }));
-vi.mock('../views/vault/nav.svelte.ts', () => ({ clearNavStorage: () => {} }));
+vi.mock('./home/recents.ts', () => ({ forgetRecents: (...a: unknown[]) => forgetRecents(...a) }));
+vi.mock('./forget-book.ts', () => ({ forgetBooks: async () => {}, forgetAccount: async () => {} }));
 
 const A = 'https://a.example';
 const B = 'https://b.example';

@@ -10,6 +10,9 @@ import { BooksStore } from './books.svelte.ts';
 import { MemoryStore } from './storage.ts';
 import type { Book } from './books-model.ts';
 
+// The rest of what is kept has its own test (forget-book.test.ts).
+vi.mock('./forget-book.ts', () => ({ forgetAccount: async () => {}, forgetBooks: async () => {} }));
+
 const S = 'https://a.example';
 const T = 'https://b.example';
 const at = '2026-01-01T00:00:00Z';

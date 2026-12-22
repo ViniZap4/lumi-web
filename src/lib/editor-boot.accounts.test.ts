@@ -26,6 +26,8 @@ import { acquireEditorSession, bindingOf, editHeadless, editorPool, flushPending
 import { offline } from './offline.svelte.ts';
 import { ApiError } from './types.ts';
 import { fakeServer, type FakeProvider } from '../test/fake-provider.ts';
+// Loaded when a book goes: here before the test ends.
+import './forget-book.ts';
 
 const A = 'https://a.example';
 const B = 'https://b.example';

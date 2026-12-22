@@ -38,6 +38,8 @@ export const messages = {
     failed: 'Falhou',
     pendingTitle: 'Capturas pendentes',
     drop: 'Descartar',
+    orphans: 'Capturas guardadas sem a conta de quem escreveu: não são enviadas. Exporte ou descarte.',
+    exportOrphans: 'Exportar',
   },
   views: {
     board: 'Quadro',

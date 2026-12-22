@@ -27,6 +27,8 @@ import { handleSsoReturn } from './sso-return.ts';
 import { MemoryStore } from './storage.ts';
 import { ApiError } from './types.ts';
 import type { Book } from './books-model.ts';
+// Loaded when a book goes: here before the test ends.
+import './forget-book.ts';
 
 const MINE = 'https://lumi.example.com';
 const OTHER = 'https://other.example';

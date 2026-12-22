@@ -14,6 +14,8 @@ import { scopeKey } from '../../lib/offline-store.ts';
 import type { EditorSession } from '../../lib/editor-session.svelte.ts';
 import { EditingController } from './edit.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
+// Loaded when a book goes: here before the test ends.
+import '../../lib/forget-book.ts';
 
 const A = 'https://a.example';
 const meta = (username: string) => ({ server_url: A, username, user_id: 'u-' + username, display_name: username, added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false });

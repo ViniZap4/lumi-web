@@ -198,7 +198,7 @@ export interface OfflineStoreOptions {
 
 export class OfflineStore {
   private dbp: Promise<IDBDatabase> | null;
-  private attached = new Map<string, Set<AttachedReplica>>();
+  readonly attached = new Map<string, Set<AttachedReplica>>();
   readonly maxBytes: number;
   readonly maxReplicas: number;
   private now: () => number;
@@ -225,7 +225,7 @@ export class OfflineStore {
     return this.dbp != null;
   }
 
-  private async db(): Promise<IDBDatabase | null> {
+  async db(): Promise<IDBDatabase | null> {
     if (!this.dbp) return null;
     try {
       return await this.dbp;
@@ -489,7 +489,7 @@ export class OfflineStore {
     await this.deleteWhere(db, () => true);
   }
 
-  private async deleteWhere(db: IDBDatabase, pred: (row: any) => boolean): Promise<number> {
+  async deleteWhere(db: IDBDatabase, pred: (row: any) => boolean): Promise<number> {
     const stores: StoreName[] = ['replicas', 'cache', 'conflicts'];
     const tx = db.transaction(stores, 'readwrite');
     let n = 0;

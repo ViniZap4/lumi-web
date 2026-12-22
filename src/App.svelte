@@ -170,9 +170,14 @@
   );
 
   // Início has no URL of its own: drop the book/note hash so a reload
-  // stays on Início (a deep link typed later still fires hashchange).
+  // stays on Início (a deep link typed later still fires hashchange). The
+  // last sign-out drops it too: it names a book and a note. A link opened
+  // while signed out waits for the sign-in.
+  let signedIn = false;
   $effect(() => {
-    if (route !== 'home' || !books.homeOpen) return;
+    const left = signedIn && !auth.authenticated;
+    signedIn = auth.authenticated;
+    if (!left && (route !== 'home' || !books.homeOpen)) return;
     lastHash = '';
     try {
       if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);

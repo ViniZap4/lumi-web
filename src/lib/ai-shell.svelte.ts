@@ -75,7 +75,7 @@ export class AIShell {
   awake = $state(false);
   /** Book policy views fetched this session (null = none / unknown). */
   policies = $state<Record<string, AIPolicyView | null>>({});
-  private dismissed = $state<Record<string, string>>(readJSON(store('sessionStorage'), AI_BANNER_DISMISS_KEY, {}));
+  dismissed = $state<Record<string, string>>(readJSON(store('sessionStorage'), AI_BANNER_DISMISS_KEY, {}));
   private inbox: Promise<InboxModule> | null = null;
   private inflight = new Map<string, Promise<void>>();
   private readonly loader: () => Promise<InboxModule>;

@@ -53,6 +53,7 @@
   import { cycleColumns, nextOpenCycle, parseNewCycle, planRefusal, planTargets, suggestNext } from '../../lib/projects2/cycle-view.ts';
   import { activeIndex, defaultIndex, nameOf, parseCommand, resolveName, resolveNumber, stateOf, stepCycle } from '../../lib/projects2/nav/ruler.ts';
   import type { SummaryRow } from '../../lib/ops/projects2-cycles.ts';
+  import { bundleMarkdown, downloadText, exportFilename } from '../../lib/offline.svelte.ts';
   import tc from '../../lib/i18n/catalog/cycles.ts';
 
   // A cross-book pane's views resolve in that pane's book (SPEC-PARTE2 §3.1).
@@ -1835,6 +1836,16 @@
           <button type="button" class="p2-x" aria-label={t.cap.drop} title={t.cap.drop} onclick={() => store.dropPending(pc.key)}>×</button>
         </li>
       {/each}
+    </ul>
+  {/if}
+  {#if store.orphans.length}
+    <ul class="p2-pend" aria-label={t.cap.orphans}>
+      <li class="err">
+        <span class="p2-pl">{t.cap.orphans}</span>
+        <button type="button" class="ui-btn ghost sm" onclick={() => downloadText(exportFilename(store.orphans), bundleMarkdown(store.orphans))}>{t.cap.exportOrphans}</button>
+        <button type="button" class="ui-btn ghost sm" onclick={() => { store.dropOrphans(); root?.focus({ preventScroll: true }); }}>{t.cap.drop}</button>
+      </li>
+      {#each store.orphans as o (o.noteID)}<li><span class="p2-pl">{o.text}</span></li>{/each}
     </ul>
   {/if}
 

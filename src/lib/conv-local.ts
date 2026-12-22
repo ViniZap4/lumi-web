@@ -7,6 +7,8 @@
 // lib/offline.svelte.ts. A book whose account scope is unknown keeps them
 // in memory only (`scope` null): nothing lands under a shared key.
 
+import { captureItems, legacyCaptures, sweepCaptures, wipeCaptures } from './projects2/pending.ts';
+
 export interface Draft {
   text: string;
   /** The thread a reply goes to (null: a new thread). */
@@ -26,6 +28,7 @@ export interface PendingComment {
 export interface ConvItem {
   vaultID: string;
   noteID: string;
+  title?: string;
   text: string;
 }
 
@@ -142,8 +145,9 @@ function legacyItems(): ConvItem[] {
   return out;
 }
 
-/** The unsent comment text of an account (drafts and Pendente; the
- *  first-wave leftovers too), offered in the sign-out export. */
+/** What an account typed and the server does not have, apart from notes:
+ *  comment drafts, Pendente comments and offline captures (the first-wave
+ *  leftovers too), offered in the sign-out export. */
 export function convDrafts(scope: string, vault?: string): ConvItem[] {
   const out: ConvItem[] = [];
   for (const [v, n] of notesIn(DRAFT, scope)) {
@@ -151,13 +155,14 @@ export function convDrafts(scope: string, vault?: string): ConvItem[] {
     if (d.text && (vault == null || v === vault)) out.push({ vaultID: v, noteID: n, text: d.text });
   }
   for (const p of pendingIn(scope, vault)) out.push({ vaultID: p.vault, noteID: p.note, text: p.args.body });
-  if (vault == null) out.push(...legacyItems());
+  out.push(...captureItems(scope, vault));
+  if (vault == null) out.push(...legacyItems(), ...legacyCaptures());
   return out;
 }
 
 /** Removes every draft, marker and Pendente comment whose scope (and
  *  book) match; the first-wave keys go with any account wipe. */
-function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean): void {
+function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i) ?? '';
@@ -165,7 +170,7 @@ function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boo
         localStorage.removeItem(k);
         continue;
       }
-      const prefix = PREFIXES.find((p) => k.startsWith(p));
+      const prefix = prefixes.find((p) => k.startsWith(p));
       if (!prefix) continue;
       const parts = k.slice(prefix.length).split('|');
       // scope is `origin|user` (both URI-encoded), then the book and the note.
@@ -174,10 +179,21 @@ function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boo
   } catch {
     /* storage unavailable */
   }
-  for (const k of [...memory.keys()]) if (PREFIXES.some((p) => k.startsWith(p))) memory.delete(k);
+  for (const k of [...memory.keys()]) if (prefixes.some((p) => k.startsWith(p))) memory.delete(k);
 }
 
-export const wipeConvScope = (scope: string): void => wipeWhere((s) => s === scope, true);
-export const wipeConvVault = (scope: string, vault: string): void => wipeWhere((s, v) => s === scope && v === vault, false);
+export function wipeConvScope(scope: string): void {
+  wipeWhere((s) => s === scope, true);
+  wipeCaptures((s) => s === scope, true);
+}
+export function wipeConvVault(scope: string, vault: string): void {
+  wipeWhere((s, v) => s === scope && v === vault, false);
+  wipeCaptures((s, v) => s === scope && v === vault, false);
+}
+/** Read markers of gone books: they name notes and hold no text. */
+export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN]);
 /** Boot: what belongs to accounts that left the device. */
-export const sweepConvLocal = (known: ReadonlySet<string>): void => wipeWhere((s) => !known.has(s), false);
+export function sweepConvLocal(known: ReadonlySet<string>): void {
+  wipeWhere((s) => !known.has(s), false);
+  sweepCaptures(known);
+}

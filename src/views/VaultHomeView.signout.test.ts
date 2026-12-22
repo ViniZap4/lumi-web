@@ -74,6 +74,11 @@ afterEach(async () => {
   foreignNotes.clear();
 });
 
+/** Everything this browser keeps, the list of books itself apart. */
+const kept = () => [localStorage, sessionStorage]
+  .flatMap((s) => Array.from({ length: s.length }, (_, i) => s.key(i)! + s.getItem(s.key(i)!)))
+  .filter((x) => !x.startsWith('lumi.tab.') && !x.startsWith('lumi.activeBook')).join('\n');
+
 it('signing out of one account drops its notes from the pane and from the storage, for good', async () => {
   await show('vb', 'b-one');
   await show('va', 'a-one');
@@ -86,6 +91,8 @@ it('signing out of one account drops its notes from the pane and from the storag
   await quiet();
   expect(JSON.stringify(ws().nav!.entriesOf())).not.toMatch(ofA);
   expect(stored()).not.toMatch(ofA);
+  // Nor under any other key: recents, last note, counts, layouts.
+  expect(kept()).not.toMatch(ofA);
 
   await show('vb', 'b-two');
   expect(trail()).toEqual(['b-one', '>b-two']);
@@ -144,16 +151,77 @@ it('a first note still on its way in when its account signs out is never an entr
   expect(stored()).not.toMatch(ofA);
 });
 
-it('a revoked book is not recorded; readable again, it is', async () => {
+it('a revoked book is not recorded, its note still on screen; readable again, it is', async () => {
   await show('vb', 'b-one');
+  await show('va', 'a-one');
+  await until(() => expect(localStorage.getItem('lumi.lastNote.v1:va')).toBe('a-one'));
   books.markRevoked('va', A, 'removed');
   await quiet();
-  books.setActive(book('va'));
+  expect(kept()).not.toMatch(/a-(one|two)/i);
+  // Its note is open, and so is the way to another one: nothing is kept.
+  expect(notes.selectedID).toBe('a-one');
+  ws().nav!.settle();
+  expect(kept()).not.toMatch(/a-(one|two)/i);
+  ws().openIn('a-two', 'current', undefined, { closeFx: true });
+  await until(() => expect(notes.selectedID).toBe('a-two'));
+  ws().openIn('a-one', 'vsplit', undefined, { closeFx: true });
+  await until(() => expect(ws().panes.leafList).toHaveLength(2));
   await quiet();
-  expect(stored()).not.toMatch(/a-(one|two)/i);
+  ws().nav!.settle();
+  expect(JSON.stringify(ws().nav!.entriesOf())).not.toMatch(/a-(one|two)/i);
+  expect(kept()).not.toMatch(/a-(one|two)/i);
+
   books.clearRevoked('va');
+  await quiet();
+  await show('vb', 'b-one');
   await show('va', 'a-one');
-  expect(trail()).toEqual(['b-one', '>a-one']);
+  expect(trail().slice(-2)).toEqual(['b-one', '>a-one']);
+  expect(localStorage.getItem('lumi.lastNote.v1:va')).toBe('a-one');
+});
+
+it('the session of the open book ended by the server: nothing more of it is kept', async () => {
+  await show('vb', 'b-one');
+  await show('va', 'a-one');
+  books.endAccount(A);
+  await quiet();
+  ws().openIn('a-two', 'current', undefined, { closeFx: true });
+  await until(() => expect(notes.selectedID).toBe('a-two'));
+  await quiet();
+  ws().nav!.settle();
+  expect(kept()).not.toMatch(/a-(one|two)/i);
+  expect(localStorage.getItem('lumi.lastNote.v1:vb')).toBe('b-one');
+});
+
+it('a book that comes back through a second account keeps nothing of the first', async () => {
+  await show('vb', 'b-one');
+  await show('va', 'a-one');
+  books.switchServer(book('va'), { server_url: 'https://b.example', account: 'bia', federation_role: null });
+  await show('vb', 'b-two');
+  expect(JSON.stringify(ws().nav!.entriesOf())).not.toMatch(/a-(one|two)/i);
+  expect(kept()).not.toMatch(/a-(one|two)/i);
+});
+
+it('a note asked for just before its book leaves is not opened in the next book', async () => {
+  await show('vb', 'b-one');
+  await show('va', 'a-one');
+  const select = vi.spyOn(notes, 'select');
+  // The transition calls back only after the sign-out.
+  let swap: (() => unknown) | null = null;
+  const doc = document as unknown as Record<string, unknown>;
+  doc.startViewTransition = (cb: () => unknown) => {
+    const done = new Promise<void>((r) => (swap = async () => { await cb(); r(); }));
+    return { ready: done, finished: done, updateCallbackDone: done, skipTransition() {} };
+  };
+  try {
+    ws().openIn('a-two', 'current', undefined, { closeFx: true });
+    expect(swap).not.toBeNull();
+    books.removeAccount(A);
+    await swap!();
+    expect(select.mock.calls.map((c) => c[0])).not.toContain('a-two');
+  } finally {
+    delete doc.startViewTransition;
+    select.mockRestore();
+  }
 });
 
 it('a revoked book opened from the list, then taken off it, leaves no name', async () => {

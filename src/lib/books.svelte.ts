@@ -98,6 +98,11 @@ export class BooksStore {
   /** The account used before this one (memory only): `Space u Enter`
    *  goes back and forth. */
   previousAccount = $state<string | null>(null);
+  /** Accounts whose session the server ended: nothing of their books is
+   *  recorded until they sign in again. */
+  private ended = $state<Record<string, boolean>>({});
+  /** init() read every stored row: only then may the boot prune run. */
+  complete = false;
   loading = $state(false);
   lastError = $state<string | null>(null);
   ready = $state(false);
@@ -169,6 +174,22 @@ export class BooksStore {
 
   bookForVault(vaultID: string): Book | null {
     return this.list.find((b) => b.vault_id === vaultID) ?? null;
+  }
+
+  /** Listed but no longer readable: nothing of it is recorded. */
+  isGone(vaultID: string): boolean {
+    const b = this.bookForVault(vaultID);
+    return !!b && (b.id in this.revoked || !!this.ended[this.accountKeyOf(b)]);
+  }
+
+  /** Every book this browser has a row for, another server's included. */
+  get stored(): Book[] {
+    return [...this.list, ...this.held.values(), ...this.tabHeld];
+  }
+
+  /** What this browser keeps about these books goes (LGPD). */
+  private forget(gone: readonly Book[]): void {
+    if (gone.length) void import('./forget-book.ts').then((m) => m.forgetBooks(gone));
   }
 
   /** The username of the account a book is bound to ('' when none). */
@@ -247,9 +268,11 @@ export class BooksStore {
 
   async init(): Promise<void> {
     const rows: Book[] = [];
+    let read = true;
     try {
       rows.push(...(await this.durable.getAll<Book>('books')));
     } catch (e) {
+      read = false;
       console.warn('books: durable load failed', e);
     }
     try {
@@ -260,8 +283,10 @@ export class BooksStore {
         if (SERVER_LOCKED) this.tabHeld = arr.filter((b) => b && !serverAllowed(b.server_url));
       }
     } catch {
-      // ignore
+      read = false;
     }
+    // Accounts without a single row: the rows were never written.
+    this.complete = read && (rows.length > 0 || !this.accounts.known.length);
     if (SERVER_LOCKED) for (const b of rows) if (b && !serverAllowed(b.server_url)) this.held.set(b.id, b);
     const seen = new Set<string>();
     this.list = sortBooks(
@@ -360,6 +385,7 @@ export class BooksStore {
       // The account may have been removed meanwhile.
       if (!this.accounts.get(key)) return false;
       this.sources.set(key, { server_url: a.server_url, username: a.username, added_at: a.added_at, vaults: vs });
+      if (this.ended[key]) this.ended = { ...this.ended, [key]: false };
       if (this.offline && a.user_id) {
         void this.offline.putCache(scopeKey(a.server_url, a.user_id), 'vaults', $state.snapshot(vs)).catch(() => {});
       }
@@ -388,6 +414,7 @@ export class BooksStore {
       }
     }
     const revoked = { ...this.revoked };
+    this.forget(r.books.filter((b) => r.missing.includes(b.id) && !(b.id in revoked)));
     for (const id of r.missing) revoked[id] ??= 'removed';
     // Books that reappeared are no longer revoked.
     for (const b of r.books) if (!r.missing.includes(b.id) && revoked[b.id] === 'removed') {
@@ -526,6 +553,7 @@ export class BooksStore {
       account: b.account,
       federation_role: this.info[b.vault_id]?.federation?.role ?? null,
     };
+    this.forget([b]);
     const nb = switchBinding(b, alt);
     this.list = this.list.map((x) => (x.id === bookID ? nb : x));
     const others = (this.alternates[b.vault_id] ?? []).filter(
@@ -555,6 +583,7 @@ export class BooksStore {
     delete revoked[bookID];
     this.revoked = revoked;
     this.dropRow(b);
+    this.forget([b]);
     if (this.activeID === bookID) this.activeID = resolveActive(this.list, null)?.id ?? null;
     if (!this.active) this.pickerOpen = true;
     void this.persist();
@@ -566,11 +595,8 @@ export class BooksStore {
     this.sources.delete(key);
     if (this.bookless === key) this.bookless = null;
     if (this.previousAccount === key) this.previousAccount = null;
-    // LGPD: the account's recents (Início) leave the device with it.
-    void import('./home/recents.ts').then((m) => m.clearRecents(key));
-    // ... and its pane histories (SPEC-NAVEGACAO §1.3).
-    void import('../views/vault/nav.svelte.ts').then((m) => m.clearNavStorage());
     const gone = this.list.filter((b) => this.accountKeyOf(b) === key);
+    void import('./forget-book.ts').then((m) => m.forgetAccount(key, gone));
     for (const b of gone) this.dropRow(b);
     // Its `@fixed` rows whose id the list shows through another account.
     void this.durable.getAll<Book>('books').then((rows) => {
@@ -604,7 +630,15 @@ export class BooksStore {
     // Events for a vault bound to ANOTHER account (an alternate) are
     // ignored (§2.4.4).
     if (!b || this.accountKeyOf(b) !== accountKeyOf) return;
+    if (!(b.id in this.revoked)) this.forget([b]);
     this.revoked = { ...this.revoked, [b.id]: reason };
+  }
+
+  /** `session.ended`: its books stay listed, to sign in again; what was
+   *  read of them here goes. An expired session (401) never comes here. */
+  endAccount(key: string): void {
+    this.ended = { ...this.ended, [key]: true };
+    this.forget(this.list.filter((b) => this.accountKeyOf(b) === key));
   }
 
   clearRevoked(vaultID: string): void {
@@ -658,6 +692,7 @@ export class BooksStore {
     this.info = {};
     this.canEdit = {};
     this.revoked = {};
+    this.ended = {};
     this.banners = [];
     this.activeID = null;
     this.bookless = null;

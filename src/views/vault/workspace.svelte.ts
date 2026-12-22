@@ -483,7 +483,7 @@ export class Workspace {
         const el = e.target as HTMLElement;
         if (t) clearTimeout(t);
         t = setTimeout(() => {
-          if (vid && id && vaults.selectedID === vid && notes.selectedID === id) rememberScroll(vid, id, el.scrollTop);
+          if (vid && id && vaults.selectedID === vid && notes.selectedID === id && !books.isGone(vid)) rememberScroll(vid, id, el.scrollTop);
         }, 300);
       };
       document.addEventListener('scroll', onScroll, { capture: true, passive: true });
@@ -497,7 +497,7 @@ export class Workspace {
     $effect(() => {
       const vid = vaults.selectedID;
       const id = this.pane === 'note' ? notes.selectedID : null;
-      if (!vid || !id || this.plannedFor !== vid) return;
+      if (!vid || !id || this.plannedFor !== vid || books.isGone(vid)) return;
       untrack(() => rememberLastNote(vid, id));
     });
 
@@ -508,7 +508,7 @@ export class Workspace {
     $effect(() => {
       const vid = vaults.selectedID;
       const n = this.pane === 'note' ? notes.selected : null;
-      if (!vid || !n || this.plannedFor !== vid) return;
+      if (!vid || !n || this.plannedFor !== vid || books.isGone(vid)) return;
       const c = notes.content?.id === n.id ? notes.content : null;
       const kind = noteViewKind({ path: n.path, kind: c?.kind ?? n.kind ?? null, frontmatter: c?.frontmatter ?? null });
       const sig = `${vid}\u0000${n.id}\u0000${n.title}\u0000${kind}`;
@@ -948,6 +948,8 @@ export class Workspace {
     const hit = vid ? peekNote(vid, id) : null;
     const seed = hit && !hit.stale ? hit.content : null;
     const update = async () => {
+      // The book left while the transition waited (a sign-out).
+      if (vaults.selectedID !== vid) return;
       if (o.closeFx) this.explorer.fx = null;
       void notes.select(id, seed);
       this.pane = 'note';

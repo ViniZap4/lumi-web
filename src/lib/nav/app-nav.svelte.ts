@@ -15,7 +15,7 @@ import { isEditableTarget } from '../shortcuts.ts';
 import { appRoute } from '../home/route.ts';
 import { NavHistory, type NavEntry } from './history.ts';
 import { NavKeymap, type NavContext } from './nav-keys.ts';
-import { ListedBooks, pruneStored, type GoneBooks } from './listed.ts';
+import { APP_NAV_KEY, ListedBooks, pruneStored, type GoneBooks } from './listed.ts';
 import { navGuard } from './guard.ts';
 import { bookShell } from '../settings/shell.ts';
 import { pressesWithSpace } from '../settings/settings-keymap.ts';
@@ -31,7 +31,7 @@ export interface AppNavData {
 }
 export type AppEntry = NavEntry<AppNavData>;
 
-export const APP_NAV_KEY = 'lumi.nav.app.v1';
+export { APP_NAV_KEY };
 const NOTICE_MS = 1200;
 
 /** The entry for what the window shows, or null while signed out. */
@@ -67,6 +67,8 @@ export class AppNav {
 
   install(): void {
     if (this.dispose) return;
+    // A history kept from before: only of books still listed.
+    if (books.complete) this.hist.prune((e) => !this.stale(e));
     const listed = new ListedBooks();
     this.dispose = $effect.root(() => {
       $effect(() => {
@@ -132,7 +134,7 @@ export class AppNav {
     if (this.restoring !== this.hist.current?.key) this.restoring = null;
     if (this.hist.length) save(this.hist);
     else forgetStored();
-    pruneStored(gone);
+    pruneStored((v) => gone.vaults.has(v));
     this.version++;
   }
 

@@ -99,6 +99,13 @@ export class Reminders {
     this.planned = 0;
   }
 
+  /** Those books are gone: the reminders shown name their notes. */
+  forget(gone: (vault: string) => boolean): void {
+    this.fired = new Set([...this.fired, ...loadFired()].filter((k) => !gone(k.split('|')[0])));
+    saveFired(this.fired);
+    if (this.vaultID && gone(this.vaultID)) this.stop();
+  }
+
   async plan(): Promise<void> {
     const vid = this.vaultID;
     if (!vid) return;

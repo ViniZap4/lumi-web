@@ -3,7 +3,6 @@
 // and refresh every account's vault list in the background.
 
 import { accounts } from './accounts.svelte.ts';
-import { accountKey } from './books-model.ts';
 import { books } from './books.svelte.ts';
 import { sync } from './sync.svelte.ts';
 import { auth } from './auth.svelte.ts';
@@ -23,9 +22,8 @@ export function boot(): Promise<void> {
         // drops data of accounts that are no longer on this device.
         notes.offlineHooks = offline;
         void offline.sweep();
-        // Início recents of accounts no longer on this device (LGPD).
-        const keep = new Set(accounts.known.map((a) => accountKey(a.server_url, a.username)));
-        void import('./home/recents.ts').then((m) => m.sweepRecents(keep));
+        // What is kept of accounts and books no longer here (LGPD).
+        void import('./forget-book.ts').then((m) => m.sweepBoot());
         sync.start();
         // Validate sessions + discover books without blocking first
         // paint: a 401 here marks only that account "Precisa entrar".

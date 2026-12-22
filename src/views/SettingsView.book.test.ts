@@ -38,6 +38,8 @@ import { NavController } from './vault/nav.svelte.ts';
 import { bookVisit } from '../lib/settings/visit.svelte.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
+// Loaded when a book goes: here before the test ends.
+import '../lib/forget-book.ts';
 
 let shell: HTMLElement;
 let target: HTMLElement;

@@ -16,6 +16,7 @@ const books: any = {
   applyVaultUpdate: vi.fn(),
   pushBanner: vi.fn(),
   markRevoked: vi.fn(),
+  endAccount: vi.fn(),
 };
 const client = { getVault: vi.fn(async (id: string) => ({ id })) };
 const accounts: any = { list: [], client: () => client, get: () => null, setHooks: () => {}, markNeedsLogin: vi.fn() };

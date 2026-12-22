@@ -1,7 +1,7 @@
 // Início in the books store (HOME.md): homeOpen routing, opening a book
 // leaves Início, the books manager returns to Início, and an account
 // leaving the device takes its recents with it (LGPD).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AccountRegistry } from '../accounts.svelte.ts';
 import { BooksStore } from '../books.svelte.ts';
 import { MemoryStore } from '../storage.ts';
@@ -53,9 +53,7 @@ describe('Início routing in the books store', () => {
     recordRecent('https://b.example#bia', { vault: 'v-x', note: 'n', title: 'Outra', kind: 'markdown' }, localStorage);
     books.removeAccount(key);
     await new Promise((r) => setTimeout(r, 0));
-    await import('./recents.ts');
-    await new Promise((r) => setTimeout(r, 0));
-    expect(readRecents(key, localStorage)).toEqual([]);
+    await vi.waitFor(() => expect(readRecents(key, localStorage)).toEqual([]), { timeout: 10_000 });
     expect(readRecents('https://b.example#bia', localStorage)).toHaveLength(1);
   });
 });

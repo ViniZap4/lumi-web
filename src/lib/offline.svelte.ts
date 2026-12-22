@@ -77,6 +77,8 @@ export class OfflineCoordinator {
   open = $state.raw<ReadonlyArray<{ scope: string | null; pending: boolean; canStore: boolean }>>([]);
   browserOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
+  /** Accounts with offline captures to send (lib/projects2/pending.ts). */
+  queued = $state.raw<string[]>([]);
   readonly store: OfflineStore;
   private accounts: AccountRegistry;
   private books: BooksStore;
@@ -156,7 +158,7 @@ export class OfflineCoordinator {
   hasUnsent(a: AccountLike): boolean {
     if (!a.user_id) return false;
     const scope = this.scopeOfAccount(a);
-    return this.held.includes(scope) || this.open.some((s) => s.scope === scope && s.pending && !s.canStore) || Object.keys(this.dirty).some((k) => k.startsWith(scope + '|'));
+    return this.held.includes(scope) || this.queued.includes(scope) || this.open.some((s) => s.scope === scope && s.pending && !s.canStore) || Object.keys(this.dirty).some((k) => k.startsWith(scope + '|'));
   }
 
   async refreshDirty(scope: string, vaultID: string): Promise<void> {

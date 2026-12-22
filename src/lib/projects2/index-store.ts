@@ -130,7 +130,7 @@ export class IssueIndexStore {
     await this.deleteWhere((r) => r.scope !== local && !known.has(r.scope));
   }
 
-  private async deleteWhere(match: (r: Rec) => boolean): Promise<void> {
+  async deleteWhere(match: (r: Rec) => boolean): Promise<void> {
     const db = await this.open();
     if (!db) return;
     await new Promise<void>((resolve) => {

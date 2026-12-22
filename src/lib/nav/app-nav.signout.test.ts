@@ -7,8 +7,7 @@ import { flushSync } from 'svelte';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 // What removing an account loads on its way: here before the test ends.
-import '../home/recents.ts';
-import '../../views/vault/nav.svelte.ts';
+import '../forget-book.ts';
 import { APP_NAV_KEY, AppNav } from './app-nav.svelte.ts';
 
 const kept = 'lumi.nav.v1:';

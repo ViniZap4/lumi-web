@@ -18,7 +18,9 @@ import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';
 import { cachedRows, syncIssueIndex } from './issue-index.ts';
 import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
-import { loadPending, newPending, savePending, type PendingCapture } from './pending.ts';
+import { addPending, dropLegacy, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
+import { accounts } from '../accounts.svelte.ts';
+import { offline } from '../offline.svelte.ts';
 import { placeRank, sortRows } from './rows.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
 
@@ -61,7 +63,12 @@ export class ProjectsStore2 {
   error = $state<string | null>(null);
   /** The rows on screen are the last ones saved on this device. */
   offline = $state(false);
-  pending = $state.raw<PendingCapture[]>([]);
+  /** The account that holds the book now: a capture is its author's. */
+  private scope = $derived.by(() => offline.scopeForVault(this.vaultID));
+  /** Its captures to send (every change to the queue sets `queued`). */
+  pending = $derived.by(() => (offline.queued, this.scope ? loadPending(this.scope, this.vaultID) : []));
+  /** Captures of nobody known: only to export or discard. */
+  orphans = $derived.by(() => (offline.queued, legacyCaptures(this.vaultID)));
   /** Bumped when rows change (views re-derive). */
   rev = $state(0);
   /** Paths of issues created or moved by this view (slide-in / flash). */
@@ -83,7 +90,6 @@ export class ProjectsStore2 {
     me: string,
   ) {
     this.me = me;
-    this.pending = loadPending(vaultID);
   }
 
   get reg(): IssueRegistry {
@@ -446,6 +452,7 @@ export class ProjectsStore2 {
     const b = this.buildCapture(line, o);
     if ('error' in b) return { ok: false, error: b.error };
     const p = newPending(line, b.args);
+    const scope = this.scope;
     try {
       const r = await write(this.vaultID, [{ op: 'issue.create', args: b.args }], p.key);
       const res = r.results[0]?.result as { path: string; key: string; rank?: string; rule_warnings?: string[] } | undefined;
@@ -463,9 +470,9 @@ export class ProjectsStore2 {
       void this.reload();
       return { ok: true, path: res?.path };
     } catch (e) {
-      if ((e as P2Error).offline) {
-        this.pending = [...this.pending, p];
-        savePending(this.vaultID, this.pending);
+      // Kept for its author only, who must still be here to send it.
+      if ((e as P2Error).offline && scope && accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) {
+        addPending(scope, this.vaultID, p);
         toasts.push(t.store.queued);
         return { ok: true };
       }
@@ -481,25 +488,28 @@ export class ProjectsStore2 {
     return r;
   }
 
-  /** Sends the Pendente captures, oldest first, each with its own key. */
+  /** Sends the Pendente captures, oldest first, each with its own key and
+   *  only as the account that wrote them. */
   async flush(): Promise<void> {
-    if (this.flushing || !this.pending.length) return;
+    const scope = this.scope;
+    if (this.flushing || !scope || !this.pending.length) return;
     this.flushing = true;
     let sent = 0;
     try {
       for (const p of [...this.pending]) {
         if (p.error) continue;
+        // Another account holds the book since the last answer.
+        if (this.scope !== scope) break;
         try {
           await write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key);
-          this.pending = this.pending.filter((x) => x.key !== p.key);
+          dropPending(scope, this.vaultID, p.key);
           sent++;
         } catch (e) {
           if ((e as P2Error).offline) break;
-          this.pending = this.pending.map((x) => (x.key === p.key ? { ...x, error: (e as Error).message } : x));
+          failPending(scope, this.vaultID, p.key, (e as Error).message);
         }
       }
     } finally {
-      savePending(this.vaultID, this.pending);
       this.flushing = false;
     }
     if (sent) {
@@ -509,8 +519,11 @@ export class ProjectsStore2 {
   }
 
   dropPending(key: string): void {
-    this.pending = this.pending.filter((p) => p.key !== key);
-    savePending(this.vaultID, this.pending);
+    if (this.scope) dropPending(this.scope, this.vaultID, key);
+  }
+
+  dropOrphans(): void {
+    dropLegacy(this.vaultID);
   }
 }
 

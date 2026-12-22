@@ -434,7 +434,6 @@ export class SyncCoordinator {
         const b = this.boundBook(key, ev.vault_id);
         if (!b) return;
         this.books.markRevoked(ev.vault_id, key, ev.reason);
-        conversations.forget((c) => c.vault === ev.vault_id);
         forgetPropSources(ev.vault_id);
         noteAccess.forget(ev.vault_id);
         this.logError(b.id, fmt(t.reason.revoked, { reason: ev.reason }));
@@ -445,7 +444,7 @@ export class SyncCoordinator {
       case 'session.ended': {
         const acct = this.accounts.get(key);
         this.accounts.markNeedsLogin(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
-        conversations.forget((c) => c.account === key);
+        this.books.endAccount(key);
         forgetPropSources();
         if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
         return;

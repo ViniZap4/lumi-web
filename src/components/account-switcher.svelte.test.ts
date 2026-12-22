@@ -18,6 +18,8 @@ import { offline } from '../lib/offline.svelte.ts';
 import * as offlineModule from '../lib/offline.svelte.ts';
 import { toasts } from '../lib/toasts.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
+// Loaded when a book goes: here before the test ends.
+import '../lib/forget-book.ts';
 
 const A = 'https://a.example';
 const B = 'https://b.example';

@@ -201,7 +201,7 @@ export class PanesController {
       const s = this.state;
       const prim = this.primaryLeaf;
       untrack(() => {
-        if (!vid || this.ws.plannedFor !== vid) return;
+        if (!vid || this.ws.plannedFor !== vid || books.isGone(vid)) return;
         try {
           if (s && paneCount(s) > 1) layoutStore().setItem(PANES_KEY + vid, JSON.stringify({ v: 1, state: s, primary: prim }));
           else layoutStore().removeItem(PANES_KEY + vid);

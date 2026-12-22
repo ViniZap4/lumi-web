@@ -5,6 +5,7 @@
 // (LGPD: a history is a reading log, never on disk or synced).
 
 import { untrack } from 'svelte';
+import { books } from '../../lib/books.svelte.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { foreignNotes } from '../../lib/foreign-notes.svelte.ts';
@@ -48,18 +49,6 @@ export type NavItem = NavEntry<NavData>;
 
 const SETTLE_MS = 90;
 const NOTICE_MS = 1200;
-
-/** Drop every stored history (sign-out, account removed: LGPD). */
-export function clearNavStorage(): void {
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const k = sessionStorage.key(i);
-      if (k?.startsWith(NAV_KEY)) sessionStorage.removeItem(k);
-    }
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 export class NavController {
   private hist = new Map<string, NavHistory<NavData>>();
@@ -418,6 +407,7 @@ export class NavController {
     if (!k || id !== this.ws.panes.primaryLeaf || this.ws.panes.state) return null;
     try {
       const h = NavHistory.from<NavData>(JSON.parse(sessionStorage.getItem(k) ?? 'null'));
+      if (books.complete) h?.prune((e) => !!books.bookForVault(e.data!.vault));
       return h && h.current?.key === snap.key ? h : null;
     } catch {
       return null;
@@ -453,7 +443,7 @@ export class NavController {
       this.save(id, h);
     }
     if (vaults.selectedID && gone.vaults.has(vaults.selectedID)) this.ws.noteHistory.reset();
-    pruneStored(gone);
+    pruneStored((v) => gone.vaults.has(v));
     this.version++;
   }
 

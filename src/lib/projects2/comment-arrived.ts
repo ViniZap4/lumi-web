@@ -5,7 +5,8 @@
 import { books } from '../books.svelte.ts';
 import { wallInstant } from '../book-time.ts';
 import { taskStatuses } from '../task-statuses.svelte.ts';
-import { idsOf, pendingOf, takeID, type PendingComment } from '../conv-local.ts';
+import { idsOf, takeID } from '../conv-ids.ts';
+import { pendingOf, type PendingComment } from '../conv-local.ts';
 import { since } from '../send-waiting.ts';
 import type { CommentList } from '../ops/comments.ts';
 

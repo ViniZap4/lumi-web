@@ -61,6 +61,8 @@ export interface OpResultWire {
  *  failure is thrown as an ApiError whose body is the flat envelope
  *  `{error, message_pt, details, results}`. `partial` is true on 207. */
 export interface OpsResponse {
+  /** An earlier try of this request may have run (api.ts `retrying`). */
+  replay?: boolean;
   changeset_id?: string;
   /** On a revert: the changeset it undid. */
   reverted?: string;

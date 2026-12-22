@@ -377,6 +377,29 @@ describe('offline data follows the account (LGPD wipes)', () => {
     expect(accounts.get(`${B}#bia`)!.status).toBe('ok');
   });
 
+  it.each(['pageshow', 'visibilitychange'])('S1: a tab that wakes up (%s) learns of a sign-out it slept through', async (ev) => {
+    const off = withOffline(false);
+    const target = ev === 'pageshow' ? window : document;
+    const gone = vi.spyOn(accounts, 'gone').mockResolvedValue([]);
+    vi.spyOn(accounts.client(`${A}#ana`), 'logout').mockResolvedValue(undefined as never);
+    target.dispatchEvent(new Event(ev));
+    await flush();
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(off.wipeAccount).not.toHaveBeenCalled();
+    gone.mockResolvedValue([`${A}#ana`]);
+    target.dispatchEvent(new Event(ev));
+    await vi.waitFor(() => expect(off.wipeAccount).toHaveBeenCalledTimes(1));
+    expect(accounts.get(`${A}#ana`)!.status).toBe('needs_login');
+    expect(accounts.get(`${B}#bia`)!.status).toBe('ok');
+    const left = vi.spyOn(accounts, 'left');
+    leftElsewhere('lumi.account.left', `${B}#bia`);
+    expect(left).toHaveBeenCalledWith(`${B}#bia`, expect.any(String)); // L5
+    sync.stop();
+    gone.mockClear();
+    target.dispatchEvent(new Event(ev));
+    expect(gone).not.toHaveBeenCalled();
+  });
+
   it('vault.revoked wipes that book of that account', async () => {
     const off = withOffline();
     await vi.waitFor(() => expect(sa.last?.closed).toBe(false)); // the new feed's stream

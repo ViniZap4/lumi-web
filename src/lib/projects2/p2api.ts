@@ -143,7 +143,7 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
     const bad = res.results.find((x) => !x?.ok);
     if (bad) {
       const no = refusedCode(bad.error?.code);
-      throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, no, new ApiError(no ? 422 : 503, { error: bad.error?.code ?? 'internal' }));
+      throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, no, Object.assign(new ApiError(no ? 422 : 503, { error: bad.error?.code ?? 'internal' }), { replay: res.replay }));
     }
     // One answer for each op, or it is not lumi's (a proxy's page is a 200 too).
     if (res.results.length !== calls.length) throw new P2Error('empty', t.err.failed);

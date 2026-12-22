@@ -212,3 +212,50 @@ describe('account isolation (REST)', () => {
   });
 });
 
+describe('a tab that slept through a sign-out elsewhere', () => {
+  const A = 'https://a.example#ana';
+  it('S1: the row is gone from this browser: the account left', async () => {
+    const reg = mk();
+    await reg.add(meta('https://a.example', 'ana', true), 'tk');
+    await reg.add(meta('https://b.example', 'bia', false), 'tk');
+    const again = mk();
+    await again.init();
+    expect(await reg.gone()).toEqual([]);
+    expect(await again.gone()).toEqual([]);
+    await durable.delete('accounts', A);
+    expect(await reg.gone()).toEqual([A]); // the tab-only one never had a row
+    expect(await again.gone()).toEqual([A]);
+  });
+  it('S1: a row that could not be read, or was never written, says nothing', async () => {
+    const reg = mk();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const put = vi.spyOn(durable, 'put').mockRejectedValue(new Error('full'));
+    await reg.add(meta('https://a.example', 'ana', true), 'tk');
+    expect(await reg.gone()).toEqual([]);
+    put.mockRestore();
+    await reg.add(meta('https://a.example', 'ana', true), 'tk');
+    vi.spyOn(durable, 'get').mockRejectedValue(new Error('blocked'));
+    expect(await reg.gone()).toEqual([]);
+  });
+  it('S1: not remembered any more, or signed out here, is not a sign-out elsewhere', async () => {
+    const reg = mk();
+    await reg.add(meta('https://a.example', 'ana', true), 'tk');
+    await reg.add(meta('https://a.example', 'ana', false), 'tk');
+    expect(await reg.gone()).toEqual([]);
+    await reg.add(meta('https://a.example', 'ana', true), 'tk');
+    await reg.forget(A);
+    expect(await reg.gone()).toEqual([]);
+  });
+  it('L5: the account of this tab alone leaves no row in it either; signing in again makes one', async () => {
+    const reg = mk();
+    await reg.add(meta('https://a.example', 'ana', false), 'tk');
+    expect(tab.getItem(TAB_ACCOUNTS_KEY)).toContain('ana');
+    reg.left(A, 'saiu');
+    expect(reg.get(A)).toMatchObject({ status: 'needs_login', statusReason: 'saiu' });
+    expect(tab.getItem(TAB_ACCOUNTS_KEY)).toBeNull();
+    reg.markNeedsLogin(A); // a late 401
+    expect(tab.getItem(TAB_ACCOUNTS_KEY)).toBeNull();
+    await reg.add(meta('https://a.example', 'ana', false), 'tk');
+    expect(tab.getItem(TAB_ACCOUNTS_KEY)).toContain('ana');
+  });
+});

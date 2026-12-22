@@ -20,7 +20,7 @@ import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
 import { addPending, dropPending, dropUnowned, loadPending, markPending, newPending, shownPending, sweepUnowned, unownedCaptures, type PendingCapture } from './pending.ts';
 import { neverRan } from '../refusal.ts';
-import { again, going, inTime, sendEach } from '../send-waiting.ts';
+import { again, going, inTime, reach, sendEach } from '../send-waiting.ts';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
@@ -465,7 +465,8 @@ export class ProjectsStore2 {
     const b = this.buildCapture(line, o);
     if ('error' in b) return { ok: false, error: b.error };
     const p = newPending(line, b.args);
-    const scope = this.scope;
+    // A book that was wiped here (revoked, session over) keeps nothing.
+    const scope = books.isGone(this.vaultID) ? null : this.scope;
     going.add(p.key);
     const kept = !!scope && addPending(scope, this.vaultID, p);
     let r: Awaited<ReturnType<typeof write>>;
@@ -474,14 +475,19 @@ export class ProjectsStore2 {
     } catch (e) {
       going.delete(p.key);
       if (!scope) return { ok: false, error: (e as Error).message };
+      const out = neverRan(e) ? { out: 0 } : {};
       if ((e as P2Error).refused) {
-        // The capture line has the text back, unless its view is gone.
-        if (this.closed) markPending(scope, this.vaultID, p.key, { error: (e as Error).message });
-        else dropPending(scope, this.vaultID, p.key);
-        return { ok: false, error: (e as Error).message };
+        const error = (e as Error).message;
+        // The capture line has the text back, unless its view is gone or an
+        // earlier try may have arrived: then it stays, with its key.
+        if (!this.closed && neverRan(e)) dropPending(scope, this.vaultID, p.key);
+        else markPending(scope, this.vaultID, p.key, { ...out, error });
+        if (this.closed || neverRan(e)) return { ok: false, error };
+        toasts.push(error, 'warn');
+        return { ok: true };
       }
       // Kept for its author only, who must still be here to send it.
-      if (accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) markPending(scope, this.vaultID, p.key, neverRan(e) ? { out: 0 } : {});
+      if (accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) markPending(scope, this.vaultID, p.key, out);
       else dropPending(scope, this.vaultID, p.key);
       if (!loadPending(scope, this.vaultID).some((x) => x.key === p.key)) return { ok: false, error: (e as Error).message };
       if (kept) toasts.push(t.store.queued);
@@ -506,7 +512,8 @@ export class ProjectsStore2 {
     return { ok: true, path: res?.path };
   }
 
-  private create(p: PendingCapture) {
+  private async create(p: PendingCapture) {
+    await reach(this.vaultID);
     return inTime((signal) => write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key, false, { link: p.link, signal }));
   }
 

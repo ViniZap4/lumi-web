@@ -96,6 +96,7 @@ export const messages = {
     tabOnly: 'Sem espaço neste navegador: o comentário está só nesta aba. Deixe-a aberta até ele ser enviado.',
     maybe: 'Há um comentário seu igual a este na nota, e não dá para saber se é este. Tente de novo só se for outro.',
     gone: 'A resposta do servidor se perdeu há mais de um dia: ele pode ter sido enviado e depois editado ou apagado. Tente de novo para enviar mesmo assim.',
+    unread: 'A resposta do servidor se perdeu há mais de um dia, e não dá para ler a nota agora para saber se ele chegou. Tente de novo para enviar mesmo assim.',
     asked: { one: 'Um comentário pode já ter sido enviado. Veja em Conversas.', other: '{n} comentários podem já ter sido enviados. Veja em Conversas.' },
     stuck: 'O servidor falha com este comentário. Os outros vão antes, e ele continua tentando.',
     copied: 'Comentário copiado.',

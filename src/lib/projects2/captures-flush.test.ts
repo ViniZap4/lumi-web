@@ -19,6 +19,8 @@ import { write } from './p2api.ts';
 import { modelOf } from './p2book.ts';
 import { addPending, dropPending, loadPending, newPending } from './pending.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
+import { commentOp, flushPendingComments } from './comments-client.ts';
+import { pendingOf } from '../conv-local.ts';
 import '../forget-book.ts';
 
 const ANA = 'https://a.example#ana';
@@ -145,7 +147,7 @@ describe('captures on their way', () => {
     expect(lines()).toEqual([['novo', undefined]]);
     expect(s.pending).toEqual([]);
     await s.flush();
-    expect(creates()).toHaveLength(1);
+    await vi.waitFor(() => expect(creates()).toHaveLength(1));
     net.ops.mockResolvedValue({ results: [] });
     done(ok);
     expect(await op).toMatchObject({ ok: true, path: 'x.md' });
@@ -212,6 +214,80 @@ describe('captures on their way', () => {
     expect(toasts.list.map((x) => x.text).join()).toContain('falha com esta captura');
     await s.flush();
     expect(lines()).toEqual([['um', undefined]]);
+  });
+
+  it('L2: a refusal after a lost answer keeps the capture, its key and the reason', async () => {
+    none();
+    net.ops.mockRejectedValue(Object.assign(new ApiError(404, { error: 'not_found', message_pt: 'Não.' }), { replay: true }));
+    const s = store();
+    expect(await s.capture('novo')).toEqual({ ok: true });
+    expect(s.pending).toEqual([expect.objectContaining({ line: 'novo', error: expect.any(String), out: expect.any(Number) })]);
+    expect(s.pending[0].out).toBeGreaterThan(0);
+    expect(toasts.list).toHaveLength(1);
+    none();
+    // The same when the refusal is of the operation, in an accepted request.
+    net.ops.mockReset().mockResolvedValue({ replay: true, results: [{ ok: false, error: { code: 'not_found', message_pt: 'Não.' } }] });
+    expect(await s.capture('novo')).toEqual({ ok: true });
+    expect(s.pending[0].out).toBeGreaterThan(0);
+    none();
+    net.ops.mockReset().mockResolvedValue({ replay: true, results: [{ ok: false, error: { code: 'not_found', message_pt: 'Não.' } }] });
+    expect(await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1')).toMatchObject({ pending: true });
+    expect(pendingOf(A, 'v1', 'n1')[0].out).toBeGreaterThan(0);
+  });
+
+  it.each(['revoked', 'ended'])('L4: the book is gone (%s): a capture typed there is not stored', async (how) => {
+    none();
+    localStorage.clear();
+    if (how === 'revoked') books.markRevoked('v1', ANA, 'removed');
+    else books.endAccount(ANA);
+    net.ops.mockRejectedValue(new ApiError(0, { error: 'network_error' }));
+    expect(await store().capture('segredo')).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join()).not.toContain('segredo');
+    books.clearRevoked('v1');
+  });
+
+  describe('L7: the server was out of reach already', () => {
+    const server = (up: boolean) => vi.stubGlobal('fetch', vi.fn(async () => { if (!up) throw new TypeError('Failed to fetch'); return new Response('{}', { headers: { 'content-type': 'application/json' } }); }));
+    afterEach(() => void vi.unstubAllGlobals());
+    it('nothing is sent until it answers a read; days later all go, and nobody is asked', async () => {
+      none();
+      net.ops.mockResolvedValue(ok);
+      server(false);
+      await accounts.client(ANA).me().catch(() => {});
+      const s = store();
+      expect(await s.capture('novo')).toEqual({ ok: true });
+      expect(await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1')).toMatchObject({ pending: true });
+      await s.flush();
+      await flushPendingComments('v1');
+      expect(net.ops.mock.calls.filter((c) => /create|add/.test(c[1][0].op))).toEqual([]);
+      expect([loadPending(A, 'v1')[0].out, pendingOf(A, 'v1', 'n1')[0].out]).toEqual([0, 0]);
+      later(3 * DAY);
+      server(true);
+      await s.flush();
+      await flushPendingComments('v1');
+      expect(lines()).toEqual([]);
+      expect(pendingOf(A, 'v1', 'n1')).toEqual([]);
+    });
+    it('it went down with the request on its way: that one may have arrived', async () => {
+      none();
+      net.ops.mockRejectedValue(new ApiError(0, { error: 'network_error' }));
+      await store().capture('novo');
+      expect(loadPending(A, 'v1')[0].out).toBeGreaterThan(0);
+    });
+    it('no account for the book: nothing left', async () => {
+      none();
+      net.ops.mockRejectedValue(new ApiError(0, { error: 'no_account' }));
+      await store().capture('novo');
+      expect(loadPending(A, 'v1')[0].out).toBe(0);
+    });
+    it('kept by an older version, without a date of leaving: still asked', async () => {
+      none();
+      addPending(A, 'v1', { key: 'old', line: 'velha', args: {}, at: Date.now() - 2 * DAY } as never);
+      net.ops.mockResolvedValue(ok);
+      await store().flush();
+      expect(creates()).toEqual([]);
+      expect(loadPending(A, 'v1')[0].maybe).toBe(true);
+    });
   });
 
   it('B: a new capture answered by a page (200) is not reported as created', async () => {

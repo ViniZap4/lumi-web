@@ -77,7 +77,7 @@
     const [s, v, n, any] = [scope, vaultID, noteID, threads.length > 0];
     untrack(() => {
       seen = seenOf(s, v, n);
-      if (seen == null && any) markSeen(s, v, n, wallNow(tz));
+      if (seen == null && any && !books.isGone(v)) markSeen(s, v, n, wallNow(tz));
     });
   });
   let sheet = $state<{ compose: boolean } | null>(null);
@@ -125,8 +125,9 @@
     if (sheet) return;
     measure();
     sheet = { compose: withComposer && !readOnly };
-    markSeen(scope, vaultID, noteID, wallNow(tz));
-    seen = seenOf(scope, vaultID, noteID);
+    seen = wallNow(tz);
+    // A book that was wiped here gets no marker back.
+    if (!books.isGone(vaultID)) markSeen(scope, vaultID, noteID, seen);
     // The sheet rises from the line on snappy (translate only, so nothing
     // reflows); Reduce Motion: a 100 ms dissolve.
     void tick().then(() => {

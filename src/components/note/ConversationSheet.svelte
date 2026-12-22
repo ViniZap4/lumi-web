@@ -23,6 +23,7 @@
   import { keyLabel } from '../../lib/platform.ts';
   import { animate, DURATION, motionAllowed, refuseShake } from '../../lib/motion.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
+  import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
   import { maybeWorkspace } from '../../views/vault/context.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import { commandLabel } from '../../lib/i18n/catalog/commands.ts';
@@ -56,6 +57,7 @@
   const { vaultID, noteID, body, me, readOnly, scope, tz, rev = 0, onlink, compose = false, max, full = false, onclose, onchanged, oncomposing }: Props = $props();
 
   const ws = maybeWorkspace();
+  const WaitingComment = lazyComponent(() => import('./WaitingComment.svelte'));
   const parsed = $derived(parseComments(body));
   const byId = $derived(new Map(parsed.comments.filter((c) => c.id && !c.malformed).map((c) => [c.id!, c])));
   interface Thread {
@@ -92,14 +94,6 @@
     dropPending(scope, vaultID, note, p.key);
     bump++;
     refocus();
-  }
-  async function copy(p: PendingComment): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(p.args.body);
-      toasts.push(tq.comments.copied, 'info');
-    } catch {
-      toasts.push(tq.comments.notCopied, 'warn');
-    }
   }
   /** The button that had the focus may be gone: the sheet takes it back. */
   function refocus(): void {
@@ -266,7 +260,7 @@
       onchanged?.();
     } else {
       bump++;
-      toasts.push(r.tabOnly ? tq.comments.tabOnly : tq.comments.pending, r.tabOnly ? 'warn' : 'info');
+      toasts.push(r.tabOnly ? tq.comments.tabOnly : (r.message ?? tq.comments.pending), r.tabOnly || r.message ? 'warn' : 'info');
     }
   }
   // A sent comment gets the remote-edit flash once it is in the text.
@@ -454,22 +448,13 @@
   ] as const;
 </script>
 
-{#snippet refusedRow(p: PendingComment, note: string)}
-  <div class="msg" data-testid="conv-refused">
-    <span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>
-    <div>
-      <div class="mh"><b>@{me}</b><span class="unver">{p.maybe ? tn.sheet.maybe : p.error ? tn.sheet.refused : tn.sheet.pending}</span>{#if note !== noteID} · {tn.sheet.elsewhere}{/if}</div>
-      <div class="mb txt">{p.args.body}</div>
-      <div class="mh">{p.error ?? tq.comments.stuck}</div>
-      <!-- Enter and Space belong to the button here, not to the sheet's list. -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="acts" onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.stopPropagation()}>
-        {#if !readOnly}<button type="button" class="lk" onclick={() => void retry(p, note)} data-testid="conv-retry">{tn.sheet.retry}</button>{/if}
-        <button type="button" class="lk" onclick={() => void copy(p)} data-testid="conv-copy">{tn.sheet.copy}</button>
-        <button type="button" class="lk" onclick={() => discard(p, note)} data-testid="conv-discard">{tn.sheet.discard}</button>
-      </div>
-    </div>
-  </div>
+{#snippet waitingRow(p: PendingComment, note: string)}
+  <!-- One that needs its author; until that part is here (or if it cannot be loaded), as any other. -->
+  {#if (p.error || stuck(p)) && WaitingComment.current}
+    <WaitingComment.current {p} {me} {readOnly} elsewhere={note !== noteID} onretry={() => void retry(p, note)} ondiscard={() => discard(p, note)} />
+  {:else}
+    <div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex">{p.args.body}</span><span class="n">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div>
+  {/if}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -504,7 +489,7 @@
       {/each}
       {#if thread.missing}<p class="cs-empty">{tn.sheet.removedRoot}</p>{/if}
       {#each pend.filter((p) => p.args.re === thread.root) as p (p.key)}
-        {#if p.error || stuck(p)}{@render refusedRow(p, noteID)}{:else}<div class="msg pending"><span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><div><div class="mh"><b>@{me}</b><span class="badge">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div><div class="mb">{p.args.body}</div></div></div>{/if}
+        {#if p.error || stuck(p)}{@render waitingRow(p, noteID)}{:else}<div class="msg pending"><span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><div><div class="mh"><b>@{me}</b><span class="badge">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div><div class="mb">{p.args.body}</div></div></div>{/if}
       {/each}
       {#if !readOnly}
         <div class="acts">
@@ -529,9 +514,9 @@
         {/if}
       {/each}
       {#each pend.filter(alone) as p (p.key)}
-        {#if p.error || stuck(p)}{@render refusedRow(p, noteID)}{:else}<div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex">{p.args.body}</span><span class="n">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div>{/if}
+        {@render waitingRow(p, noteID)}
       {/each}
-      {#each elsewhere as p (p.key)}{@render refusedRow(p, p.note)}{/each}
+      {#each elsewhere as p (p.key)}{@render waitingRow(p, p.note)}{/each}
     {/if}
   </div>
   {#if composing}
@@ -588,7 +573,6 @@
   .mb :global(:is(p, ul, ol, pre, blockquote)) { margin: 0.25em 0 0.45em; }
   .mb :global(:is(h1, h2, h3, h4, h5, h6)) { font-size: 1.06em; margin: 0.35em 0 0.3em; border: 0; padding: 0; }
   .mb :global(.mention) { color: var(--accent); }
-  .mb.txt { white-space: pre-wrap; }
   .badge { font-size: 10.5px; color: var(--color-secondary, var(--accent)); margin-left: 6px; }
   .unver { font-size: 10.5px; color: var(--color-warning); margin-left: 6px; }
   .acts { display: flex; justify-content: flex-end; gap: 16px; padding: 2px 6px 6px; font-size: 12px; }

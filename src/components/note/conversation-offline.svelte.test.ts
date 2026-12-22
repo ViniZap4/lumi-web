@@ -11,6 +11,7 @@ vi.mock('../../lib/api.ts', async (orig) => ({ ...(await orig<object>()), ops: n
 
 import ConversationLine from './ConversationLine.svelte';
 import './ConversationSheet.svelte';
+import './WaitingComment.svelte';
 import '../../lib/projects2/comments-client.ts';
 import '../../lib/forget-book.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
@@ -42,6 +43,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
+const THREAD = '# Nota\n\n## Comentários\n\n> [!comment] @bia · 2026-12-01 10:00 ^c1\n> oi\n';
 let cmp: Record<string, any> | null = null;
 let root: HTMLElement;
 const q = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -54,6 +56,8 @@ async function open(noteID = 'n1'): Promise<void> {
 beforeEach(async () => {
   localStorage.clear();
   net.ops.mockReset();
+  // Its server answers, unless a test says otherwise.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { headers: { 'content-type': 'application/json' } })));
   await signIn();
   books.addCreated({ id: 'v1', name: 'L', slug: 'l', created_by: 'ana', created_at: '', owner_user_id: 'u-ana' }, ANA);
   ['um', 'dois', 'três'].forEach((body, at) => addPending(SA, 'v1', 'n1', { key: 'k' + at, op: 'comment.add', args: { body }, at: Date.now() + at }));
@@ -316,10 +320,12 @@ describe('comments written offline', () => {
     await open2();
     expect(q('conv-sheet')!.textContent).toMatch(/indo.*enviando/s);
     await compose('outro');
+    window.dispatchEvent(new Event('pagehide')); // stored: the closed sheet must not clear it
     answer().ok({ results: [{ ok: true, result: { id: 'c1' } }] });
     await settle();
     expect(q('conv-sheet')!.textContent).not.toContain('enviando');
     expect((q('conv-composer') as HTMLTextAreaElement).value).toBe('outro');
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('outro');
     expect(bodies()).toEqual(['indo']);
   });
   const open2 = async () => {
@@ -342,8 +348,10 @@ describe('comments written offline', () => {
     q('conv-send')!.click();
     await settle();
     await shut();
+    toasts.list = [];
     answer().no(new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' }));
     await settle();
+    expect(toasts.list.map((x) => x.text)).toEqual(['Sem permissão.']);
     await open2();
     expect(q('conv-refused')!.textContent).toMatch(/não vai.*Sem permissão\./s);
     expect(draftOf(SA, 'v1', 'n1').text).toBe('');
@@ -377,6 +385,38 @@ describe('comments written offline', () => {
     await compose('de novo');
     window.dispatchEvent(new Event('pagehide'));
     expect(draftOf(SA, 'v1', 'n1').text).toBe('de novo');
+  });
+
+  it('L4: on a revoked book, opening the note or its conversations stores no read marker', async () => {
+    localStorage.clear();
+    net.ops.mockResolvedValue({ results: [{ ok: true, result: { threads: [] } }] });
+    books.markRevoked('v1', ANA, 'removed');
+    const seen = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => k.startsWith('lumi.conv.seen:'));
+    root = document.body.appendChild(document.createElement('div'));
+    const body = '# Nota\n\n<!-- lumi:comments -->\n';
+    cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID: 'n1', body, me: 'ana', readOnly: false } });
+    await settle();
+    await (cmp as any).open();
+    await settle();
+    expect(q('conv-sheet')).not.toBeNull();
+    expect(seen()).toEqual([]);
+    books.clearRevoked('v1');
+    await (cmp as any).close();
+    await settle();
+    await (cmp as any).open();
+    expect(seen()).toHaveLength(1);
+  });
+
+  it('L4: nor the first sight of its threads', async () => {
+    localStorage.clear();
+    books.markRevoked('v1', ANA, 'removed');
+    await new Promise((r) => setTimeout(r, 100)); // its own clean-up is over
+    root = document.body.appendChild(document.createElement('div'));
+    cmp = mount(ConversationLine, { target: root, props: { vaultID: 'v1', noteID: 'n1', body: THREAD, me: 'ana', readOnly: false } });
+    await settle();
+    expect(q('conv-line')!.textContent).toMatch(/1/); // it does see the thread
+    expect(Object.keys(localStorage).concat(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)).filter((k) => k.startsWith('lumi.conv.seen:'))).toEqual([]);
+    books.clearRevoked('v1');
   });
 
   it('one the server fails on says so in the sheet, with something to do about it', async () => {

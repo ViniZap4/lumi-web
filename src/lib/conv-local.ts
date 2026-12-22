@@ -11,7 +11,7 @@ import { captureItems, captureScopes, noteQueued, wipeCaptures } from './project
 import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
 import { listKeys, readList, writeList } from './pending-list.ts';
-import { since, type Mark, type Waiting } from './send-waiting.ts';
+import type { Mark, Waiting } from './send-waiting.ts';
 import { claim, setUnowned, unowned } from './unowned.ts';
 
 export { claim };
@@ -40,8 +40,8 @@ export interface ConvItem {
 const DRAFT = 'lumi.conv.draft:';
 const SEEN = 'lumi.conv.seen:';
 const PENDING = 'lumi.conv.pending:';
-/** Which entry each comment just posted from here is (`takeID`). */
-const IDS = 'lumi.conv.ids:';
+/** Which entry each comment just posted from here is (lib/conv-ids.ts). */
+export const IDS = 'lumi.conv.ids:';
 const PREFIXES = [DRAFT, SEEN, PENDING, IDS];
 /** First-wave keys, without an account: never sent, offered in the next
  *  sign-out export, then removed. */
@@ -52,9 +52,9 @@ const LEGACY_PENDING = 'lumi.comments.pending';
  *  wrote is in `tabText`, so closing the tab asks first; read markers and ids not. */
 const memory = new Map<string, string>();
 const held = (k: string): Map<string, string> => (k.startsWith(SEEN) || k.startsWith(IDS) ? memory : tabText);
-const key = (prefix: string, scope: string | null, vault: string, note: string): string => `${prefix}${scope ?? '\u0000'}|${encodeURIComponent(vault)}|${encodeURIComponent(note)}`;
+export const key = (prefix: string, scope: string | null, vault: string, note: string): string => `${prefix}${scope ?? '\u0000'}|${encodeURIComponent(vault)}|${encodeURIComponent(note)}`;
 
-function get(scope: string | null, k: string): string | null {
+export function get(scope: string | null, k: string): string | null {
   if (scope == null || held(k).has(k)) return held(k).get(k) ?? null;
   try {
     return localStorage.getItem(k);
@@ -62,7 +62,7 @@ function get(scope: string | null, k: string): string | null {
     return null;
   }
 }
-function put(scope: string | null, k: string, v: string | null): void {
+export function put(scope: string | null, k: string, v: string | null): void {
   if (scope == null) {
     if (v == null) held(k).delete(k);
     else held(k).set(k, v);
@@ -132,35 +132,6 @@ export function markPending(scope: string | null, vault: string, note: string, k
   if (list.some((p) => p.key === k)) setPending(scope, vault, note, list.map((p) => (p.key === k ? { ...p, ...mark } : p)));
 }
 
-interface OwnID {
-  note: string;
-  id: string;
-  /** The entry it is. */
-  key: string;
-  at: number;
-}
-const IDS_KEEP_MS = 10 * 60_000;
-/** The comments of a book known to be some entry's own. */
-export function idsOf(scope: string, vault: string): OwnID[] {
-  try {
-    const v = JSON.parse(get(scope, key(IDS, scope, vault, '')) ?? '[]') as OwnID[];
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-/** Comment `id` is the waiting entry `k`: no other entry may take it for
- *  itself, after a reload either. `at`: when it was written; kept while an
- *  entry from around then could ask (comment-arrived.ts). */
-export function takeID(scope: string, vault: string, note: string, id: string, k: string, at = Date.now()): void {
-  const waiting = pendingIn(scope, vault);
-  // Wiped meanwhile (a sign-out): nothing to write back.
-  if (!waiting.some((p) => p.key === k)) return;
-  const now = Date.now();
-  const near = (x: OwnID) => now - x.at < IDS_KEEP_MS || waiting.some((p) => p.note === x.note && Math.abs(since(p) - x.at) < IDS_KEEP_MS);
-  put(scope, key(IDS, scope, vault, ''), JSON.stringify([...idsOf(scope, vault).filter(near), { note, id, key: k, at }]));
-}
-
 /** Every stored key of a prefix in a scope: [vault, note]. */
 function notesIn(prefix: string, scope: string | null): [string, string][] {
   const head = prefix + (scope ?? '\u0000') + '|';
@@ -184,12 +155,9 @@ export async function sendWaiting(scope: string): Promise<void> {
 function legacyItems(): ConvItem[] {
   const out: ConvItem[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i) ?? '';
-      if (k.startsWith(LEGACY_DRAFT)) {
-        const text = localStorage.getItem(k) ?? '';
-        if (text.trim()) out.push({ vaultID: '', noteID: k.slice(LEGACY_DRAFT.length), text });
-      }
+    for (const k of listKeys(LEGACY_DRAFT)) {
+      const text = localStorage.getItem(k) ?? '';
+      if (text.trim()) out.push({ vaultID: '', noteID: k.slice(LEGACY_DRAFT.length), text });
     }
     const q = JSON.parse(localStorage.getItem(LEGACY_PENDING) ?? '[]') as { vault?: string; note?: string; args?: { body?: string } }[];
     if (Array.isArray(q)) for (const p of q) if (p?.args?.body) out.push({ vaultID: p.vault ?? '', noteID: p.note ?? '', text: p.args.body });
@@ -226,24 +194,18 @@ function whose(k: string, prefixes = PREFIXES): [string, string] | null {
 /** Removes every draft, marker and Pendente comment whose scope (and
  *  book) match; the first-wave keys go with any account wipe. */
 function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES): void {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i) ?? '';
-      if (legacy && (k.startsWith(LEGACY_DRAFT) || k === LEGACY_PENDING)) {
-        localStorage.removeItem(k);
-        continue;
-      }
-      const own = whose(k, prefixes);
-      if (own && match(...own)) localStorage.removeItem(k);
+  for (const k of [...listKeys('lumi.'), ...memory.keys()]) {
+    const own = whose(k, prefixes);
+    // An unknown account's (in memory) goes with any.
+    if (!(own ? own[0].startsWith('\u0000') || match(...own) : legacy && (k.startsWith(LEGACY_DRAFT) || k === LEGACY_PENDING))) continue;
+    memory.delete(k);
+    tabText.delete(k);
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      /* storage unavailable */
     }
-  } catch {
-    /* storage unavailable */
   }
-  for (const m of [memory, tabText])
-    for (const k of [...m.keys()]) {
-      const own = whose(k, prefixes);
-      if (own && (own[0].startsWith('\u0000') || match(...own))) m.delete(k);
-    }
 }
 
 /** How often this book's text was wiped here: whoever still shows some of

@@ -5,6 +5,11 @@
 // says when. One that never left goes at any age; one that may have arrived
 // a day ago is never sent again unasked: its author decides.
 
+import { accounts } from './accounts.svelte.ts';
+import { books } from './books.svelte.ts';
+import te from './i18n/catalog/errors.ts';
+import { ulid } from './ops-wire.ts';
+import { ApiError } from './types.ts';
 import { keyUsed, neverRan, refused, serverFails } from './refusal.ts';
 
 export interface Waiting {
@@ -21,7 +26,7 @@ export interface Waiting {
   /** Not refused: the server may have it already. */
   maybe?: true;
 }
-export type Mark = Partial<Pick<Waiting, 'out' | 'tries' | 'error' | 'maybe'>>;
+export type Mark = Partial<Pick<Waiting, 'key' | 'out' | 'tries' | 'error' | 'maybe'>>;
 
 /** A request that hangs must not hold the others: no answer in time is "not
  *  now", like no connection. */
@@ -34,6 +39,15 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Before a waiting text goes: a server that was out of reach the last time
+ *  is asked something harmless first. Without an answer the text does not
+ *  leave, so nobody has to ask later whether it arrived. */
+export async function reach(vault: string): Promise<void> {
+  const b = books.bookForVault(vault);
+  const k = b && books.accountKeyOf(b);
+  if (k && accounts.silent.has(k) && !(await inTime((signal) => accounts.answers(k, signal)))) throw new ApiError(0, { error: 'not_sent', detail: te.code.network_error });
 }
 
 /** Keys on their way for the first time, from the view that wrote them. */
@@ -52,9 +66,10 @@ const forgotten = (p: Waiting): boolean => since(p) > 0 && Math.abs(Date.now() -
 const STUCK = 3;
 export const stuck = (p: Waiting): boolean => (p.tries ?? 0) >= STUCK;
 
-/** "Tentar de novo": its author wants it sent. A refused one never arrived,
- *  a `maybe` one they have looked for: both start over. */
-export const again = (p: Waiting): Mark => ({ error: undefined, maybe: undefined, tries: undefined, out: p.error ? 0 : p.out });
+/** "Tentar de novo": its author wants it sent. A `maybe` one they have
+ *  looked for, so it starts over. A refused one does not: an earlier try of
+ *  it may have arrived (`out` says). */
+export const again = (p: Waiting): Mark => ({ error: undefined, maybe: undefined, tries: undefined, out: p.maybe ? 0 : p.out });
 
 export interface Sending<T extends Waiting> {
   /** Read again for each: another tab may have sent one, its author
@@ -78,15 +93,15 @@ export interface Sending<T extends Waiting> {
 export async function sendEach<T extends Waiting>(o: Sending<T>): Promise<{ sent: number; refused: number; asked: number; stuck: number }> {
   const n = { sent: 0, refused: 0, asked: 0, stuck: 0 };
   const tried = new Set<string>();
-  const ask = (p: T, error: string) => {
-    o.mark(p, { error, maybe: true });
+  const ask = (p: T, error: string, m?: Mark) => {
+    o.mark(p, { error, maybe: true, ...m });
     n.asked++;
   };
   while (o.here()) {
     const [p] = o
       .list()
       .filter((x) => !x.error && !tried.has(x.key) && !going.has(x.key))
-      .sort((a, b) => Number(stuck(a)) - Number(stuck(b)) || a.at - b.at);
+      .sort((a, b) => Number(stuck(a)) - Number(stuck(b)) || (stuck(a) ? a.tries! - b.tries! : 0) || a.at - b.at);
     if (!p) break;
     tried.add(p.key);
     try {
@@ -111,7 +126,8 @@ export async function sendEach<T extends Waiting>(o: Sending<T>): Promise<{ sent
       o.drop(p);
       n.sent++;
     } catch (e) {
-      if (keyUsed(e)) ask(p, o.used);
+      // The key is another request's for good: if its author wants it sent, with a new one.
+      if (keyUsed(e)) ask(p, o.used, { key: ulid() });
       else if (refused(e)) {
         o.mark(p, { error: o.why(e) });
         n.refused++;

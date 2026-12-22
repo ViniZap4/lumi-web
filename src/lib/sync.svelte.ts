@@ -104,10 +104,17 @@ export class SyncCoordinator {
    *  `session.ended`, which needs the feed. A session of this tab's own
    *  ends on the server too. */
   private onLeft = (e: StorageEvent) => {
-    const k = e.key === ACCOUNT_LEFT_KEY ? e.newValue : null;
-    if (!k || !this.accounts.get(k)) return;
+    if (e.key === ACCOUNT_LEFT_KEY && e.newValue) this.leave(e.newValue);
+  };
+  private leave(k: string): void {
+    if (!this.accounts.get(k)) return;
     if (this.accounts.hasToken(k)) void this.accounts.client(k).logout().catch(() => {});
+    this.accounts.left(k, t.reason.signedOutElsewhere);
     void this.endSession(k, t.reason.signedOutElsewhere);
+  }
+  /** A frozen tab hears no `storage` event: awake, it looks for itself. */
+  private onAwake = () => {
+    if (document.visibilityState !== 'hidden') void this.accounts.gone().then((ks) => ks.forEach((k) => this.leave(k)));
   };
   private onOffline = () => {
     for (const a of this.accounts.list) this.setHealth(a.key, 'network', undefined, t.reason.browserOffline);
@@ -154,6 +161,8 @@ export class SyncCoordinator {
       window.addEventListener('online', this.onOnline);
       window.addEventListener('offline', this.onOffline);
       window.addEventListener('storage', this.onLeft);
+      window.addEventListener('pageshow', this.onAwake);
+      document.addEventListener('visibilitychange', this.onAwake);
     }
     this.pollTimer = setInterval(() => this.pollTick(), POLL_MS);
     // last_synced_at = last time a book reached "Atualizado" (§4.2).
@@ -181,6 +190,8 @@ export class SyncCoordinator {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
       window.removeEventListener('storage', this.onLeft);
+      window.removeEventListener('pageshow', this.onAwake);
+      document.removeEventListener('visibilitychange', this.onAwake);
     }
   }
 

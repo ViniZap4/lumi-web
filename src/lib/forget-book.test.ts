@@ -23,7 +23,7 @@ import { issueIndex } from './projects2/index-store.ts';
 import { positions } from './reading/positions.ts';
 import { MemoryStore } from './storage.ts';
 import { SyncCoordinator } from './sync.svelte.ts';
-import { NAMES, PLANNED, unclassified } from '../test/storage-keys.ts';
+import { NAMES, unclassified } from '../test/storage-keys.ts';
 
 const T = '2026-01-01T00:00:00Z';
 const ANA = 'https://a.example#ana';
@@ -105,7 +105,7 @@ describe('every key is known', () => {
       for (const m of text.matchAll(/(?:local|session)Storage\??\.setItem\(\s*(['"`])(?!lumi[.:])/g)) found.add(`${path}: ${m[0]}`);
     }
     expect([...found].filter((k) => !(k in NAMES))).toEqual([]);
-    expect(Object.keys(NAMES).filter((k) => !found.has(k) && !PLANNED.includes(k))).toEqual([]);
+    expect(Object.keys(NAMES).filter((k) => !found.has(k))).toEqual([]);
     expect(Object.keys(sources).filter((p) => /\bIDBFactory\b/.test(sources[p])).map((p) => p.replace('../lib/', './')).sort()).toEqual(DATABASES);
   });
 

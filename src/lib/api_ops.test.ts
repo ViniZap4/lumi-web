@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as api from './api.ts';
 import { ApiError } from './types.ts';
 import { ulid } from './ops-wire.ts';
+import { neverRan } from './refusal.ts';
 
 const BASE = 'https://lumi.test';
 const fetchMock = vi.fn();
@@ -116,5 +117,30 @@ describe('POST /api/changesets/:id/revert', () => {
     expect(url).toBe(`${BASE}/api/changesets/cs_1/revert`);
     expect(init.method).toBe('POST');
     expect(r.reverted).toBe('cs_1');
+  });
+});
+
+describe('L2: an answer that follows a lost one says so', () => {
+  const c = (...a: (Response | Error)[]) => new api.ApiClient({ serverUrl: 'https://s', getToken: () => 'tk', fetch: vi.fn(async () => { const x = a.shift()!; if (x instanceof Error) throw x; return x; }) as never });
+  const js = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const body = { ops: [] } as never;
+  it.each<[string, () => Response | Error]>([
+    ['no connection', () => new TypeError('Failed to fetch')],
+    ['502', () => js(502, { error: 'unknown' })],
+    ['503', () => js(503, { error: 'internal' })],
+    ['504', () => js(504, { error: 'unknown' })],
+  ])('%s, then a 401 or 404', async (_n, lost) => {
+    for (const status of [401, 404]) {
+      const e = await c(lost(), js(status, { error: 'not_found' })).ops('v1', body, { backoffMs: 0 }).catch((x) => x);
+      expect(e).toMatchObject({ status, replay: true });
+      expect(neverRan(e)).toBe(false);
+    }
+    expect(await c(lost(), js(200, { results: [] })).ops('v1', body, { backoffMs: 0 })).toMatchObject({ replay: true });
+  });
+  it('the first answer is about this request alone', async () => {
+    const e = await c(js(404, { error: 'not_found' })).ops('v1', body, { backoffMs: 0 }).catch((x) => x);
+    expect(e.replay).toBeUndefined();
+    expect(neverRan(e)).toBe(true);
+    expect(await c(js(200, { results: [] })).ops('v1', body)).not.toHaveProperty('replay');
   });
 });

@@ -94,6 +94,7 @@ export default {
     tabOnly: 'This browser is out of space: the comment is in this tab only. Keep it open until it is sent.',
     maybe: 'The note has a comment of yours just like this one, and there is no way to tell if it is this one. Try again only if it is another.',
     gone: 'The server’s answer was lost more than a day ago: it may have been sent, then edited or deleted. Try again to send it anyway.',
+    unread: 'The server\'s answer was lost more than a day ago, and the note cannot be read now to tell whether it arrived. Try again to send it anyway.',
     asked: { one: 'A comment may have been sent already. See Conversations.', other: '{n} comments may have been sent already. See Conversations.' },
     stuck: 'The server fails on this comment. The others go first, and it keeps trying.',
     copied: 'Comment copied.',

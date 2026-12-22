@@ -34,11 +34,15 @@ export const keyUsed = (err: unknown): boolean => {
   return e instanceof ApiError && e.code === 'idempotency_mismatch';
 };
 
-/** The server itself turned it away before running it. Anything else may
- *  have run, with only the answer lost. */
+/** It did not run: it never left here (no account, a server known to be
+ *  out of reach), or the server turned it away. Anything else may have run,
+ *  with only the answer lost; so may what was sent before a `replay`, whose
+ *  refusal is about now (the note may be out of sight since). */
 export function neverRan(err: unknown): boolean {
   const e = answer(err);
-  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.code !== 'unknown' && !running(e) && !keyUsed(e);
+  if (!(e instanceof ApiError) || e.replay) return false;
+  if (e.status === 0) return e.code !== 'network_error';
+  return e.status === 413 || (e.status >= 400 && e.status < 500 && e.status !== 408 && e.code !== 'unknown' && !running(e) && !keyUsed(e));
 }
 
 /** The server answers, and fails on this very request (or hangs on it). A

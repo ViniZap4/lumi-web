@@ -25,12 +25,13 @@ const settings = vi.hoisted(() => ({ prefs: {} as Record<string, { tz: string }>
 settings.load = async (v) => {
   if (zone != null) settings.prefs = { ...settings.prefs, [v]: { tz: zone } };
 };
-vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana', isGone: () => false } }));
+vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana', isGone: () => false, bookForVault: () => null } }));
 vi.mock('../task-statuses.svelte.ts', () => ({ taskStatuses: settings }));
 vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) => holder[v] ?? null } }));
 
 import { commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
-import { addPending, dropPending, idsOf, wipeConvScope } from '../conv-local.ts';
+import { addPending, dropPending, wipeConvScope } from '../conv-local.ts';
+import { idsOf } from '../conv-ids.ts';
 import { ANSWER_MS } from '../send-waiting.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
@@ -233,6 +234,20 @@ describe('Pendente comments and accounts', () => {
       expect(await flushPendingComments('v1')).toBe(1);
       expect(bodies()).toEqual(['ok']);
     });
+    it.each([401, 429])('turned away the first time (%s): it never arrived, so it goes days later without asking', async (status) => {
+      answer = () => new ApiError(status, { error: status === 401 ? 'token_expired' : 'rate_limited' });
+      expect(await commentOp('v1', 'n1', 'comment.add', { body: 'ok' }, 'k1')).toMatchObject({ pending: true });
+      answer = () => null;
+      later(3 * DAY);
+      expect(await flushPendingComments('v1')).toBe(1);
+      expect(bodies()).toEqual(['ok']);
+    });
+    it('the key of a new comment is known for another request: not a refusal, the text stays and its author is asked', async () => {
+      answer = () => new ApiError(422, { error: 'idempotency_mismatch' });
+      expect(await commentOp('v1', 'n1', 'comment.add', { body: 'ok' }, 'k1')).toMatchObject({ pending: true });
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ args: { body: 'ok' }, maybe: true })]);
+    });
     it('the day counts from when it may first have arrived, not from when it was written', async () => {
       addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'ok' }, at, out: 0 });
       answer = () => new ApiError(500, { error: 'internal' });
@@ -354,7 +369,7 @@ describe('Pendente comments and accounts', () => {
       expect(state('once')).toEqual([['k2', true]]);
     });
     it('A: a refused one tried again after 23 h goes: it never arrived, whatever the note has', async () => {
-      put('refused', 'k1', at, { error: 'Sem permissão.' });
+      put('refused', 'k1', at, { error: 'Sem permissão.', out: 0 });
       thread(['c1', at]);
       expect(await retryPendingComment('v1', 'refused', 'k1')).toBe(1);
       expect(bodies()).toEqual(['+1']);
@@ -469,6 +484,87 @@ describe('Pendente comments and accounts', () => {
     expect(left()).toEqual([['k1', undefined]]); // still tried
     answer = () => null;
     expect(await flushPendingComments('v1')).toBe(1);
+  });
+  it('L1: two the server always fails on take turns', async () => {
+    holder = { v1: A };
+    const tried: string[] = [];
+    addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'a' }, at: Date.now() - 2, tries: 3 });
+    addPending(A, 'v1', 'n1', { key: 'k2', op: 'comment.add', args: { body: 'b' }, at: Date.now() - 1, tries: 3 });
+    answer = (k) => (tried.push(k), new ApiError(500, { error: 'internal' }));
+    for (let i = 0; i < 4; i++) await flushPendingComments('v1');
+    expect(tried).toEqual(['k1', 'k2', 'k1', 'k2']);
+    tried.length = 0;
+    answer = (k) => (tried.push(k), k === 'k1' ? new ApiError(500, { error: 'internal' }) : null);
+    for (let i = 0; i < 2; i++) await flushPendingComments('v1');
+    expect(tried).toEqual(['k1', 'k2', 'k1']);
+  });
+  describe('L2: a refusal that came after a try whose answer was lost', () => {
+    const DAY = 24 * 3600_000;
+    const replay = (status: number, error: string) => Object.assign(new ApiError(status, { error, message_pt: 'Não.' }), { replay: true });
+    it.each([[401, 'token_expired'], [429, 'rate_limited']])('%s: it may have arrived, so its author is asked a day later', async (status, code) => {
+      holder = { v1: A };
+      answer = () => replay(status, code);
+      await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1');
+      expect(pendingFor('v1', 'n1')[0].out).toBeGreaterThan(0);
+      answer = () => null;
+      later(DAY);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(pendingFor('v1', 'n1')[0].maybe).toBe(true);
+    });
+    it('404 of a note no longer seen: kept with its key and the reason, not given back as if it had not gone', async () => {
+      holder = { v1: A };
+      answer = () => replay(404, 'not_found');
+      expect(await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1')).toMatchObject({ ok: false, pending: true, message: 'Não.' });
+      expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ key: 'k1', error: 'Não.', out: expect.any(Number) })]);
+      let went = '';
+      answer = (k) => ((went = k), null);
+      expect(await retryPendingComment('v1', 'n1', 'k1')).toBe(1);
+      expect(went).toBe('k1');
+    });
+    it('the same on a later run: "tentar de novo" does not make it one that never left', async () => {
+      holder = { v1: A };
+      answer = () => new ApiError(502, { error: 'unknown' });
+      await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1');
+      answer = () => new ApiError(404, { error: 'not_found', message_pt: 'Não.' });
+      await flushPendingComments('v1');
+      expect(left()).toEqual([['k1', 'Não.']]);
+      answer = () => null;
+      later(DAY);
+      expect(await retryPendingComment('v1', 'n1', 'k1')).toBe(0);
+      expect(pendingFor('v1', 'n1')[0].maybe).toBe(true);
+      expect(await retryPendingComment('v1', 'n1', 'k1')).toBe(1); // asked: now it goes
+    });
+  });
+  it('L3: the key was used for another request: "tentar de novo" goes with a new one', async () => {
+    holder = { v1: A };
+    addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'x' }, at: Date.now() });
+    const keys: string[] = [];
+    answer = (k) => (keys.push(k), k === 'k1' ? new ApiError(422, { error: 'idempotency_mismatch' }) : null);
+    await flushPendingComments('v1');
+    const [p] = pendingFor('v1', 'n1');
+    expect(p.maybe).toBe(true);
+    expect(await flushPendingComments('v1')).toBe(0); // only when asked
+    expect(await retryPendingComment('v1', 'n1', p.key)).toBe(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe('k1');
+    expect(left()).toEqual([]);
+  });
+  it('L6: an answer without any result is not a failure of the server on this comment', async () => {
+    holder = { v1: A };
+    addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'x' }, at: Date.now() });
+    const { ops } = await import('../api.ts');
+    vi.mocked(ops).mockResolvedValueOnce({ results: [] } as never).mockResolvedValueOnce({} as never);
+    for (let i = 0; i < 2; i++) expect(await flushPendingComments('v1')).toBe(0);
+    expect(pendingFor('v1', 'n1')[0]).toMatchObject({ key: 'k1' });
+    expect(pendingFor('v1', 'n1')[0].tries).toBeUndefined();
+    expect(left()).toEqual([['k1', undefined]]);
+  });
+  it('L8: the note cannot be read to look for it: its author is asked, it was not refused', async () => {
+    holder = { v1: A };
+    addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'x' }, at: Date.now() - 2 * 24 * 3600_000 });
+    listed = () => ({ ok: false, error: { code: 'not_found', message_pt: 'Nota não encontrada.' } });
+    expect(await flushPendingComments('v1')).toBe(0);
+    expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ maybe: true, error: expect.stringContaining('não dá para ler a nota') })]);
   });
   it('a proxy without its server is nobody\'s fault: the order stays', async () => {
     holder = { v1: A };

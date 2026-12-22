@@ -59,7 +59,6 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | '
   'lumi.v2.theme': 'preference',
   'lumi.v2.theme-cache': 'preference', // colours of the chosen themes
   'lumi.v2.theme-file.': 'preference', // one theme added from a file, per id
-  'lumi.v2.theme-file.': 'preference', // `<id>`: imported themes, name no book
   'lumi.v2.toc-collapsed': 'preference',
   'lumi.v2.zen': 'preference',
   'lumi.window': 'preference',
@@ -75,9 +74,6 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | '
   'lumi:sprint-done': 'not a storage key',
   'lumi:task-recurrence': 'not a storage key',
 };
-
-/** Names whose source is on its way: `<id>` files of imported themes. */
-export const PLANNED: readonly string[] = ['lumi.v2.theme-file.'];
 
 /** A name that ends in `:` or `.` stands for every key it starts. */
 const PREFIXES = Object.keys(NAMES).filter((n) => /[:.]$/.test(n));

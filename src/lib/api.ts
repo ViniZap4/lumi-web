@@ -363,8 +363,8 @@ export class ApiClient {
     });
   }
 
-  me(): Promise<SessionUser> {
-    return this.request<SessionUser>('/api/users/me');
+  me(signal?: AbortSignal): Promise<SessionUser> {
+    return this.request<SessionUser>('/api/users/me', { signal });
   }
 
   // ---- vaults ------------------------------------------------------------
@@ -622,12 +622,13 @@ export class ApiClient {
    * returned with `partial: true` and per-op `error`s.
    */
   async ops(vaultID: string, body: OpsRequestBody, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number } = {}): Promise<OpsResponse> {
+    let sent = 0;
     const res = await this.retrying(
-      () => this.request<Omit<OpsResponse, 'partial'>>(`/api/vaults/${vaultID}/ops`, { method: 'POST', body, signal: opts.signal }),
+      () => (sent++, this.request<Omit<OpsResponse, 'partial'>>(`/api/vaults/${vaultID}/ops`, { method: 'POST', body, signal: opts.signal })),
       opts,
     );
     const results = res?.results ?? [];
-    return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
+    return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok), ...(sent > 1 && { replay: true }) };
   }
 
   /** `POST /api/changesets/:id/revert` (§12): undo a headless write. A
@@ -677,7 +678,7 @@ export class ApiClient {
   }
 
   /** Retries a request on network errors and 502/503/504 (same body, so
-   *  the same idempotency key). */
+   *  the same idempotency key). What follows one of those is a `replay`. */
   private async retrying<T>(run: () => Promise<T>, opts: { signal?: AbortSignal; retries?: number; backoffMs?: number }): Promise<T> {
     const retries = opts.retries ?? 2;
     const backoff = opts.backoffMs ?? 400;
@@ -685,6 +686,7 @@ export class ApiClient {
       try {
         return await run();
       } catch (e) {
+        if (e instanceof ApiError && attempt) e.replay = true;
         const transient = e instanceof ApiError && (isNetworkError(e) || e.status === 502 || e.status === 503 || e.status === 504);
         if (!transient || attempt >= retries || opts.signal?.aborted) throw e;
         await new Promise((r) => setTimeout(r, backoff * 2 ** attempt));

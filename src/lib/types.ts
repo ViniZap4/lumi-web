@@ -366,6 +366,9 @@ export class ApiError extends Error {
   capability?: string;
   /** Seconds until a retry can succeed (423 account_locked). */
   retryAfter?: number;
+  /** It answers a request sent again: the first one may have run, with its
+   *  answer lost (api.ts `retrying`). */
+  replay?: boolean;
   body: ServerError;
 
   constructor(status: number, body: ServerError) {

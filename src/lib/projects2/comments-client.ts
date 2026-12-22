@@ -9,9 +9,10 @@ import { isNetworkError, ops } from '../api.ts';
 import { ulid, type OpCallWire, type OpResultWire } from '../ops-wire.ts';
 import { offline } from '../offline.svelte.ts';
 import { books } from '../books.svelte.ts';
-import { addPending, dropPending, markPending, pendingIn, pendingOf, takeID, type PendingComment } from '../conv-local.ts';
+import { addPending, dropPending, markPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
+import { takeID } from '../conv-ids.ts';
 import { neverRan, refused, refusedCode } from '../refusal.ts';
-import { again, going, inTime, leaves, sendEach } from '../send-waiting.ts';
+import { again, going, inTime, leaves, reach, sendEach } from '../send-waiting.ts';
 import { serverText } from '../dates/server-text.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { plural } from '../i18n/core.svelte.ts';
@@ -32,12 +33,15 @@ export function pendingFor(vault: string, note: string): PendingComment[] {
 /** One op, its result or a throw: ApiError when the server refused it. */
 async function run(vault: string, call: OpCallWire, key?: string): Promise<{ result: OpResultWire; changeset?: string }> {
   const r = await inTime((signal) => ops(vault, [call], { key, signal }));
-  const result = r.results[0];
-  if (!result?.ok) throw new ApiError(refusedCode(result?.error?.code) ? 422 : 503, { error: result?.error?.code ?? 'internal', message_pt: result?.error?.message_pt });
+  const result = r.results?.[0];
+  // No result at all: not lumi's answer (a proxy's page is a 200 too).
+  if (!result) throw new ApiError(200, { error: 'unknown' });
+  if (!result.ok) throw Object.assign(new ApiError(refusedCode(result.error?.code) ? 422 : 503, { error: result.error?.code ?? 'internal', message_pt: result.error?.message_pt }), { replay: r.replay });
   return { result, changeset: r.changeset_id };
 }
 /** A waiting comment, sent: its id is known to be its own before it goes. */
 async function post(scope: string, vault: string, note: string, p: Pick<PendingComment, 'key' | 'op' | 'args'>) {
+  await reach(vault);
   const r = await run(vault, { op: p.op, note, args: p.args }, p.key);
   const id = (r.result.result as { id?: string } | null | undefined)?.id;
   if (id) takeID(scope, vault, note, id, p.key);
@@ -45,7 +49,8 @@ async function post(scope: string, vault: string, note: string, p: Pick<PendingC
 }
 const why = (e: unknown): string => serverText(e instanceof ApiError ? e.body.message_pt : null, tq.comments.failed);
 
-/** `tabOnly`: kept, but this device could not store it. */
+/** `pending`: kept (refused, when there is a `message`). `tabOnly`: this
+ *  device could not store it. */
 export type CommentWrite = { ok: true; changeset?: string; result?: unknown } | { ok: false; pending?: boolean; tabOnly?: boolean; message?: string };
 
 /** One `comment.*` op on a note, through the executor. A new comment or a
@@ -75,24 +80,34 @@ export async function commentOp(vault: string, note: string, op: string, args: R
     return { ok: true, changeset: r.changeset, result: r.result.result };
   } catch (e) {
     going.delete(key);
-    if (refused(e)) {
-      if (there()) dropPending(scope, vault, note, key);
-      else markPending(scope, vault, note, key, { error: why(e) });
+    const out = neverRan(e) ? { out: 0 } : {};
+    const turned = refused(e);
+    if (turned && neverRan(e) && there()) {
+      dropPending(scope, vault, note, key);
       return no(e);
     }
-    markPending(scope, vault, note, key, neverRan(e) ? { out: 0 } : {});
+    // Refused with nobody to take the text back, or after a try that may
+    // have arrived: it stays, with its key and the reason.
+    markPending(scope, vault, note, key, turned ? { ...out, error: why(e) } : out);
+    if (turned && !there()) return no(e);
     if (!pendingOf(scope, vault, note).some((x) => x.key === key)) return { ok: false, message: tq.comments.left };
     const now = scopeOf(vault);
     if (now !== scope) return { ok: false, message: now ? tq.comments.moved : tq.comments.left };
-    return { ok: false, pending: true, tabOnly: !kept };
+    return { ok: false, pending: true, tabOnly: !kept, ...(turned && { message: why(e) }) };
   }
 }
 
 /** The key says nothing any more: is this comment in the note already? */
 async function lost(scope: string, vault: string, p: PendingComment & { note: string }): Promise<string | null> {
-  const [{ arrived }, r] = await Promise.all([import('./comment-arrived.ts'), run(vault, { op: 'comment.list', note: p.note, args: {} })]);
-  const is = await arrived(r.result.result as CommentList, scope, vault, p);
-  return is === 'yes' ? null : tq.comments[is];
+  try {
+    const [{ arrived }, r] = await Promise.all([import('./comment-arrived.ts'), run(vault, { op: 'comment.list', note: p.note, args: {} })]);
+    const is = await arrived(r.result.result as CommentList, scope, vault, p);
+    return is === 'yes' ? null : tq.comments[is];
+  } catch (e) {
+    // It is the look at the note that was refused, not the comment.
+    if (refused(e)) return tq.comments.unread;
+    throw e;
+  }
 }
 
 const flushing = new Map<string, Promise<number>>();

@@ -96,6 +96,10 @@ export class AccountRegistry {
    *  (LUMI-365): never contacted nor listed, and never deleted. */
   held = $state<AccountMeta[]>([]);
 
+  /** Accounts whose server could not be reached the last time. */
+  readonly silent = new Set<string>();
+  /** Accounts this tab knows to have a stored row (`gone`). */
+  private kept = new Set<string>();
   private tokens = new Map<string, string>();
   private clients = new Map<string, ApiClient>();
   private hooks: AccountHooks = {};
@@ -152,7 +156,10 @@ export class AccountRegistry {
     };
 
     try {
-      for (const s of await this.deps.durable.getAll<StoredAccount>('accounts')) await add(s);
+      for (const s of await this.deps.durable.getAll<StoredAccount>('accounts')) {
+        this.kept.add(accountKey(s.meta.server_url, s.meta.username));
+        await add(s);
+      }
     } catch (e) {
       this.unread = true;
       console.warn('accounts: durable load failed', e);
@@ -221,10 +228,18 @@ export class AccountRegistry {
     c = createClient(serverUrl, () => this.tokens.get(key) ?? null, {
       fetch: this.deps.fetch,
       onUnauthorized: () => this.markNeedsLogin(key, t.reason.sessionExpired),
-      onOutcome: (o, e) => this.hooks.onOutcome?.(key, o, e),
+      onOutcome: (o, e) => {
+        this.silent[o === 'network' ? 'add' : 'delete'](key);
+        this.hooks.onOutcome?.(key, o, e);
+      },
     });
     this.clients.set(key, c);
     return c;
+  }
+
+  /** Whether the account's server answers now, whatever it says. */
+  async answers(key: string, signal?: AbortSignal): Promise<boolean> {
+    return this.client(key).me(signal).then(() => true, (e) => e instanceof ApiError && e.status > 0);
   }
 
   /** Anonymous client for a server (login, register, /api/info). */
@@ -281,7 +296,33 @@ export class AccountRegistry {
     await this.forget(key);
   }
 
+  /** Remembered accounts whose stored row is gone: another tab signed them
+   *  out while this one slept (its `storage` event never came). A row that
+   *  cannot be read says nothing. */
+  async gone(): Promise<string[]> {
+    const out: string[] = [];
+    // Read again when missing: it may have been written in between.
+    const missing = async (k: string) => this.kept.has(k) && (await this.deps.durable.get('accounts', k)) === undefined;
+    try {
+      for (const k of [...this.kept]) if ((await missing(k)) && (await missing(k))) out.push(k);
+    } catch {
+      return [];
+    }
+    return out;
+  }
+
+  /** Another tab signed it out: over here too, and no row of it stays, not
+   *  in this tab either. */
+  left(key: string, reason: string): void {
+    this.markNeedsLogin(key, reason);
+    this.kept.delete(key);
+    this.tabCache.delete(key);
+    this.writeTab();
+  }
+
   async forget(key: string): Promise<void> {
+    this.kept.delete(key);
+    this.silent.delete(key);
     const removed = this.get(key) ?? undefined;
     this.tokens.delete(key);
     this.clients.delete(key);
@@ -361,11 +402,13 @@ export class AccountRegistry {
       try {
         // Only a sign-in makes a row: another tab may have signed out.
         await this.deps.durable[signIn ? 'put' : 'update']('accounts', key, rec);
+        if (signIn) this.kept.add(key);
       } catch (e) {
         console.warn('accounts: durable write failed', e);
       }
     } else {
       if (previouslyRemembered) {
+        this.kept.delete(key);
         try {
           await this.deps.durable.delete('accounts', key);
         } catch {

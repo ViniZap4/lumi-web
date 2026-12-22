@@ -18,6 +18,7 @@ import { ACTIVE_BOOK_KEY, books } from './books.svelte.ts';
 import { accountKey, type Book } from './books-model.ts';
 import { forgetSeen } from './conv-local.ts';
 import { conversations } from './home/conversations.svelte.ts';
+import { FOLLOWED_KEY } from './favicons-followed.ts';
 import { clearRecents, forgetRecents, readRecents, RECENTS_KEY, sweepRecents } from './home/recents.ts';
 import { APP_NAV_KEY, pruneStored, pruneStoredApp } from './nav/listed.ts';
 import { offlineStore, scopeKey } from './offline-store.ts';
@@ -86,6 +87,10 @@ function forgetStored(gone: Gone): void {
         else if (k.startsWith(RECENTS_KEY)) {
           const account = k.slice(RECENTS_KEY.length);
           for (const v of new Set(readRecents(account, s).map((e) => e.vault))) if (gone(v, account)) forgetRecents(account, v, [], [s]);
+        } else if (k.startsWith(FOLLOWED_KEY)) {
+          // Names sites, not books: goes with the account's last book here.
+          const account = k.slice(FOLLOWED_KEY.length);
+          if (books.stored.every((b) => books.accountKeyOf(b) !== account || gone(b.vault_id, account))) s.removeItem(k);
         } else if (MAPS.includes(k) || k === AI_BANNER_DISMISS_KEY) {
           const all = Object.entries(JSON.parse(s.getItem(k) ?? '{}') as Record<string, unknown>);
           const rest = all.filter(([v]) => !gone(v, null));
@@ -103,6 +108,15 @@ function forgetStored(gone: Gone): void {
   });
   if (conversations.list.some((c) => gone(c.vault, c.account))) conversations.forget((c) => gone(c.vault, c.account));
   aiShell.dismissed = Object.fromEntries(Object.entries(aiShell.dismissed).filter(([v]) => !vault(v)));
+}
+
+/** The sites followed in these accounts. */
+function forgetFollowed(left: (account: string) => boolean): void {
+  for (const s of storages())
+    attempt(() => {
+      const keys = Array.from({ length: s.length }, (_, i) => s.key(i) ?? '');
+      for (const k of keys) if (k.startsWith(FOLLOWED_KEY) && left(k.slice(FOLLOWED_KEY.length))) s.removeItem(k);
+    });
 }
 
 /** Reminders already shown name their note by its title. */
@@ -161,6 +175,7 @@ export async function forgetBooks(gone: readonly BookRef[]): Promise<void> {
 export async function forgetAccount(account: string, gone: readonly BookRef[]): Promise<void> {
   // First what needs no waiting: the tab may close right after.
   clearRecents(account);
+  forgetFollowed((a) => a === account);
   conversations.forget((c) => c.account === account);
   await forgetBooks(gone);
 }
@@ -171,7 +186,9 @@ export async function forgetAccount(account: string, gone: readonly BookRef[]): 
 export async function sweepBoot(): Promise<void> {
   sweepUnowned();
   if (accounts.unread || !accounts.known.length) return;
-  sweepRecents(new Set(accounts.known.map((a) => accountKey(a.server_url, a.username))));
+  const known = new Set(accounts.known.map((a) => accountKey(a.server_url, a.username)));
+  sweepRecents(known);
+  forgetFollowed((a) => !known.has(a));
   await pruneUnlisted();
 }
 

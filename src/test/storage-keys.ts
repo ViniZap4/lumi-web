@@ -4,8 +4,8 @@
 
 /** Every `lumi.` / `lumi:` name in the sources. `book`: names a book or its
  *  notes and goes with it (seeded and checked below). `unsent`: goes only
- *  after it was offered. `list`: the list of books and accounts itself. */
-export const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a storage key'> = {
+ *  after it was offered. `account`: names no book and goes with the account. `list`: the list of books and accounts itself. */
+export const NAMES: Record<string, 'book' | 'unsent' | 'account' | 'list' | 'preference' | 'not a storage key'> = {
   'lumi.activeBook': 'book',
   'lumi.ai.banner.v1': 'book',
   'lumi.conv.ids:': 'book',
@@ -33,6 +33,7 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | '
   'lumi.conv.unowned': 'unsent', // since when that text has no account here
   'lumi.p2.captures:': 'unsent',
   'lumi.p2.pending:': 'unsent',
+  'lumi.followed.v1:': 'account', // the sites whose links were followed
   'lumi.account.unkept': 'list', // a hash of one not remembered any more; a day at most
   'lumi.account.left': 'list', // written and removed at once, for the other tabs
   'lumi.ai.accounts.v1': 'list',

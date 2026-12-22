@@ -14,7 +14,7 @@
 // installed by `install()`, which the shell calls during its own init.
 
 import { onFilesChanged, setFileHost } from '../../lib/attachments/host.ts';
-import { clearFavicons, setLinkFavicons } from '../../lib/favicons.ts';
+import { clearFavicons, linkFollowed, setLinkFavicons, watchFollowed } from '../../lib/favicons.ts';
 import { tick, untrack } from 'svelte';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
@@ -333,6 +333,7 @@ export class Workspace {
     });
     // Site icons before external links (favicons.ts): follow the setting.
     $effect(() => setLinkFavicons(editorSettings.value.linkFavicons));
+    $effect(watchFollowed);
     // The open note's frontmatter feeds the kind index (SPEC-CORES-TIPOS §3.1).
     $effect(() => {
       const c = notes.content;
@@ -976,7 +977,10 @@ export class Workspace {
         this.openIn(t.note.id, where, leaf, { vault: this.panes.leafVault(leaf) });
         if (t.anchor) this.revealAnchor(t.note.id, t.anchor, where === 'current' ? leaf : null);
         return;
-      case 'external': window.open(t.url, '_blank', 'noopener,noreferrer'); return;
+      case 'external':
+        linkFollowed(t.url, this.panes.leafVault(leaf));
+        window.open(t.url, '_blank', 'noopener,noreferrer');
+        return;
       case 'missing': this.offerCreate(t.path, fromPath, wiki, where, leaf); return;
       case 'unsafe': this.flash(tS.toast.unsafeLink, 'warn'); return;
       case 'anchor': return;

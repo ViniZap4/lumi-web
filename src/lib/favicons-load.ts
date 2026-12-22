@@ -3,9 +3,12 @@
 // a blob: URL in a small in-memory LRU. 404 (no icon, or a host the
 // server refuses) is remembered for the session; 429 and network
 // errors pause every lookup for a while instead of retrying in a storm.
-// Nothing is persisted (no disk cache to wipe on sign-out).
+// No icon is persisted. A host the person never followed a link to is not
+// asked for at all: its element keeps the globe (favicons-followed.ts).
 
 import { vaultClient } from './api.ts';
+import { vaultForElement } from './attachments/host.ts';
+import { followedHosts, rememberFollowed } from './favicons-followed.ts';
 import { FAV_PENDING, linkFaviconsEnabled } from './favicons.ts';
 
 export const FAVICON_LRU = 256;
@@ -78,13 +81,16 @@ export function faviconURL(vaultID: string, host: string, fetchIcon: FaviconFetc
   return p;
 }
 
-/** Fill every pending `[data-fav]` under `root` (and `root`). */
+/** Fill every pending `[data-fav]` under `root` (and `root`) whose site was
+ *  followed before; the others stay pending, with the globe. */
 export async function fillFavicons(root: ParentNode, vaultID: string, fetchIcon?: FaviconFetch): Promise<void> {
   const els = Array.from(root.querySelectorAll<HTMLElement>(FAV_PENDING));
   if (root instanceof HTMLElement && root.matches(FAV_PENDING)) els.unshift(root);
+  if (!els.length) return;
+  const followed = followedHosts(vaultID);
   await Promise.all(els.map(async (el) => {
     const host = el.dataset.fav ?? '';
-    if (!host) return;
+    if (!followed.has(host)) return;
     el.dataset.favState = 'loading';
     const url = linkFaviconsEnabled() ? await faviconURL(vaultID, host, fetchIcon) : null;
     if (!url) {
@@ -94,6 +100,16 @@ export async function fillFavicons(root: ParentNode, vaultID: string, fetchIcon?
     el.style.setProperty('--fav', `url("${url}")`);
     el.dataset.favState = 'ok';
   }));
+}
+
+/** A link to `host` was followed in this book: the links on screen that
+ *  go there, in any book of the account, get its icon. */
+export function siteFollowed(vaultID: string, host: string): void {
+  if (!rememberFollowed(vaultID, host)) return;
+  for (const el of document.querySelectorAll<HTMLElement>(FAV_PENDING)) {
+    const vault = el.dataset.fav === host ? vaultForElement(el) : null;
+    if (vault) void fillFavicons(el, vault);
+  }
 }
 
 /** Revoke every blob: URL (sign-out, book closed) and forget failures. */

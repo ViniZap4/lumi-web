@@ -15,7 +15,7 @@
   // (canvas-commit.ts). Selection is by node/edge id, so remote edits
   // never drop it.
   import { filesIn } from '../../lib/attachments/action.ts';
-  import { faviconHost } from '../../lib/favicons.ts';
+  import { faviconHost, linkFollowed } from '../../lib/favicons.ts';
   import DateIcon from '../DateIcon.svelte';
   import tv from '../../lib/i18n/catalog/canvas.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
@@ -673,6 +673,7 @@
     } else if (n.type === 'link') {
       const u = safeURL((n as LinkNode).url);
       if (!u) return flash(tv.flash.httpOnly);
+      linkFollowed(u, root);
       if (onopenlink) onopenlink(u);
       else window.open(u, '_blank', 'noopener,noreferrer');
     }

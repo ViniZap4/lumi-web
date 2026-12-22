@@ -15,6 +15,7 @@
 
 import type { NoteSummary } from '../../lib/types.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
+import { linkFollowed } from '../../lib/favicons.ts';
 import { classifyLink, type OpenWhere, type LinkAt } from '../../lib/link-open.ts';
 import { HoverIntent, inSafeZone, type Box, type HoverTarget, type Pt } from '../../lib/hover-preview.ts';
 import { isEditableTarget } from '../../lib/shortcuts.ts';
@@ -167,7 +168,10 @@ export class HoverController {
       this.ws.openIn(h.target.note.id, where, h.leaf, { vault: h.vault });
       if (h.target.anchor) this.ws.revealAnchor(h.target.note.id, h.target.anchor, where === 'current' ? h.leaf : null);
     }
-    else if (h.target.kind === 'external') window.open(h.target.url, '_blank', 'noopener,noreferrer');
+    else if (h.target.kind === 'external') {
+      linkFollowed(h.target.url, h.vault);
+      window.open(h.target.url, '_blank', 'noopener,noreferrer');
+    }
   };
 
   /** "Converter em link markdown" on the hovered wikilink (links contract §3). */

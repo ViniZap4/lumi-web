@@ -1,6 +1,23 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { faviconHost, setLinkFavicons, hydrateFavicons } from './favicons.ts';
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { flushSync, mount, unmount } from 'svelte';
+import CanvasView from '../components/canvas/CanvasView.svelte';
+import { accounts } from './accounts.svelte.ts';
+import { filesIn } from './attachments/action.ts';
+import { books } from './books.svelte.ts';
+import { faviconHost, setLinkFavicons, hydrateFavicons, linkFollowed, watchFollowed } from './favicons.ts';
+import { FOLLOWED_CAP, FOLLOWED_KEY, followedHosts, rememberFollowed } from './favicons-followed.ts';
+import { forgetAccount, sweepBoot } from './forget-book.ts';
+import { memoryLiveText } from './live-text.ts';
+import { livePreview } from './live-preview.ts';
+import { enhanceRendered } from './rendered-enhance.ts';
+import { SyncCoordinator } from './sync.svelte.ts';
+import { transcludeIn } from './transclusion/action.ts';
+import { Workspace } from '../views/vault/workspace.svelte.ts';
 import { fillFavicons, faviconURL, clearFaviconCache } from './favicons-load.ts';
 import { renderMarkdown } from './markdown.ts';
 import { setFileHost } from './attachments/host.ts';
@@ -49,14 +66,31 @@ describe('renderer marks external links', () => {
   });
 });
 
+const ANA = 'https://a.example#ana';
+const signIn = async (who: string, remember: boolean, ...vs: string[]) => {
+  await accounts.add({ server_url: 'https://a.example', username: who, user_id: 'u-' + who, display_name: who, added_at: '2026-01-01T00:00:00Z', expires_at: null, remember }, 'tk');
+  for (const id of vs) books.addCreated({ id, name: id, slug: id, created_by: who, created_at: '', owner_user_id: who }, 'https://a.example#' + who);
+};
+const signOut = async () => {
+  books.clear();
+  for (const a of [...accounts.list]) await accounts.forget(a.key);
+  setFileHost(null);
+};
+const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
 describe('favicon loader', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    await signIn('ana', true, 'v1');
+    for (const h of ['a.example.com', 'none.example.com']) rememberFollowed('v1', h);
     clearFaviconCache();
     setLinkFavicons(true);
     let n = 0;
     globalThis.URL.createObjectURL = vi.fn(() => `blob:fav-${++n}`);
     globalThis.URL.revokeObjectURL = vi.fn();
   });
+  afterEach(signOut);
 
   it('fills icons through the injected fetch, once per host', async () => {
     const fetchIcon = vi.fn(async (_v: string, host: string) =>
@@ -96,6 +130,200 @@ describe('favicon loader', () => {
     expect(document.documentElement.hasAttribute('data-no-favicons')).toBe(true);
     setLinkFavicons(true);
     setFileHost(null);
+  });
+});
+
+describe('a note never makes the server contact a site', () => {
+  let icons: string[] = [];
+  let stop = () => {};
+  const LINK = '[a](https://note-1.example.com/x) and [b](https://b.example.com/)';
+  const shown = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>('[data-fav]')).map((e) => [e.dataset.fav, e.dataset.favState ?? 'globe']);
+
+  beforeEach(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    document.body.replaceChildren();
+    clearFaviconCache();
+    setLinkFavicons(true);
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:fav');
+    globalThis.URL.revokeObjectURL = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    await signIn('ana', true, 'v1', 'v2');
+    await signIn('bia', false, 'v3');
+    icons = [];
+    // The real client of each account: only the network is replaced.
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
+      const url = String(u instanceof Request ? u.url : u);
+      if (url.includes('/api/favicons/')) icons.push(url.split('/api/favicons/')[1]);
+      return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } });
+    }));
+    setFileHost({ vaultID: () => 'v1', notePath: () => 'n.md' });
+    books.installResolver();
+    stop = watchFollowed();
+  });
+  afterEach(async () => {
+    stop();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    await signOut();
+  });
+
+  const reader = (md: string, vault?: string) => {
+    const d = dom(html(md));
+    if (vault) d.dataset.lumiVault = vault;
+    document.body.append(d);
+    enhanceRendered(d, { canToggle: false });
+    return d;
+  };
+
+  it('opening a note with links sends no icon request; after a click on one, only its icon is asked for', async () => {
+    const d = reader(LINK);
+    await wait();
+    expect(icons).toEqual([]);
+    expect(shown(d)).toEqual([['note-1.example.com', 'globe'], ['b.example.com', 'globe']]);
+    const a = d.querySelector('a')!;
+    a.target = '_blank'; // jsdom cannot navigate
+    a.click();
+    await vi.waitFor(() => expect(shown(d)).toEqual([['note-1.example.com', 'ok'], ['b.example.com', 'globe']]));
+    expect(icons).toEqual(['note-1.example.com']);
+    // From then on, in another note of the account as well.
+    const other = reader('[c](https://note-1.example.com/y) [d](https://x.note-1.example.com/)', 'v2');
+    await vi.waitFor(() => expect(shown(other)).toEqual([['note-1.example.com', 'ok'], ['x.note-1.example.com', 'globe']]));
+    expect(new Set(icons)).toEqual(new Set(['note-1.example.com']));
+  });
+
+  it('a middle click counts; a right click, or a click one of our handlers took, does not', async () => {
+    const d = reader(LINK);
+    const [a, b] = Array.from(d.querySelectorAll('a'));
+    a.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }));
+    b.addEventListener('click', (e) => e.preventDefault(), { once: true });
+    b.click();
+    await wait();
+    expect(icons).toEqual([]);
+    a.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    await vi.waitFor(() => expect(icons).toEqual(['note-1.example.com']));
+  });
+
+  it('the editor: drawing asks for nothing, following the link does', async () => {
+    const parent = document.body.appendChild(document.createElement('div'));
+    const doc = 'first line\n\n' + LINK;
+    const view = new EditorView({ parent, state: EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage }), livePreview()] }) });
+    await vi.waitFor(() => expect(shown(parent)).toEqual([['note-1.example.com', 'globe'], ['b.example.com', 'globe']]));
+    await wait();
+    expect(icons).toEqual([]);
+    const link = parent.querySelector('[data-lp-href]')!;
+    link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, ctrlKey: true, metaKey: true }));
+    expect(window.open).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(icons).toEqual(['note-1.example.com']));
+    view.destroy();
+  });
+
+  it('the shell: a click it routes, gf / f, and the hover card count', async () => {
+    const ws = new Workspace();
+    const d = reader(LINK);
+    const a = d.querySelector('a')!;
+    a.addEventListener('click', (e) => ws.routeClick(a.getAttribute('href')!, e, 'n.md', ws.panes.primaryLeaf));
+    await wait();
+    expect(icons).toEqual([]);
+    a.click();
+    await vi.waitFor(() => expect(icons).toEqual(['note-1.example.com']));
+    ws.followLink('https://b.example.com/', 'current', 'n.md');
+    await vi.waitFor(() => expect(icons).toEqual(['note-1.example.com', 'b.example.com']));
+    ws.hover.current = { target: { kind: 'external', url: 'https://c.example.com/' }, leaf: ws.panes.primaryLeaf, vault: 'v1' } as never;
+    ws.hover.openFrom('current');
+    await vi.waitFor(() => expect(followedHosts('v1').has('c.example.com')).toBe(true));
+    expect(window.open).toHaveBeenCalledTimes(3);
+  });
+
+  it('cards, embeds and canvas nodes: drawing asks for nothing', async () => {
+    for (const run of [(n: HTMLElement) => filesIn(n), (n: HTMLElement) => transcludeIn(n, { host: undefined, self: null, key: 1 })]) {
+      const d = document.body.appendChild(dom(html(LINK)));
+      run(d);
+    }
+    await wait();
+    expect(icons).toEqual([]);
+  });
+
+  it('a canvas link node: the globe until it is opened', async () => {
+    const target = document.body.appendChild(document.createElement('div'));
+    const doc = memoryLiveText(JSON.stringify({ nodes: [{ id: 'l', type: 'link', url: 'https://canvas.example.com/p', x: 0, y: 0, width: 300, height: 200 }], edges: [] }), true);
+    const c = mount(CanvasView, { target, props: { doc, autofocus: false } });
+    flushSync();
+    await wait();
+    expect(shown(target)).toEqual([['canvas.example.com', 'globe']]);
+    expect(icons).toEqual([]);
+    target.querySelector<HTMLButtonElement>('.cv-link-open')!.click();
+    await vi.waitFor(() => expect(icons).toEqual(['canvas.example.com']));
+    expect(window.open).toHaveBeenCalledTimes(1);
+    await unmount(c);
+  });
+
+  it('the list is per account: another one here still sees the globe', async () => {
+    linkFollowed('https://b.example.com/', 'v1');
+    await vi.waitFor(() => expect(followedHosts('v1').has('b.example.com')).toBe(true));
+    expect([...followedHosts('v2')]).toEqual(['b.example.com']);
+    expect([...followedHosts('v3')]).toEqual([]);
+    const d = reader(LINK, 'v3');
+    await wait();
+    expect(icons).toEqual([]);
+    expect(shown(d).map((x) => x[1])).toEqual(['globe', 'globe']);
+  });
+
+  it('keeps host names only, at most FOLLOWED_CAP, the newest first', () => {
+    for (let i = 0; i < FOLLOWED_CAP + 5; i++) rememberFollowed('v1', `h${i}.example.com`);
+    rememberFollowed('v1', 'h100.example.com');
+    const kept = JSON.parse(localStorage.getItem(FOLLOWED_KEY + ANA)!) as string[];
+    expect(kept.length).toBe(FOLLOWED_CAP);
+    expect(kept.slice(0, 2)).toEqual(['h100.example.com', `h${FOLLOWED_CAP + 4}.example.com`]);
+    expect(followedHosts('v1').has('h0.example.com')).toBe(false);
+    localStorage.setItem(FOLLOWED_KEY + ANA, JSON.stringify(['ok.example.com', 'a/../b', 7, 'UP.example.com']));
+    expect([...followedHosts('v1')]).toEqual(['ok.example.com']);
+  });
+
+  it('an account not remembered leaves nothing on disk', () => {
+    rememberFollowed('v3', 'b.example.com');
+    expect(sessionStorage.getItem(FOLLOWED_KEY + 'https://a.example#bia')).toContain('b.example.com');
+    expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => k.startsWith(FOLLOWED_KEY))).toEqual([]);
+  });
+
+  it('with the setting off, or no book, a click keeps nothing', async () => {
+    setLinkFavicons(false);
+    linkFollowed('https://b.example.com/', 'v1');
+    setLinkFavicons(true);
+    linkFollowed('https://b.example.com/', 'unknown-book');
+    linkFollowed('mailto:a@b.example.com', 'v1');
+    await wait();
+    expect([...followedHosts('v1')]).toEqual([]);
+    expect(icons).toEqual([]);
+  });
+
+  it('signing out erases the list of that account only, and nothing is asked for afterwards', async () => {
+    const sync = new SyncCoordinator({ headless: true, feedFactory: () => ({ start() {}, stop() {}, retry() {} }) as never });
+    sync.start();
+    rememberFollowed('v1', 'b.example.com');
+    rememberFollowed('v3', 'b.example.com');
+    await accounts.forget(ANA);
+    await vi.waitFor(() => expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull());
+    expect([...followedHosts('v3')]).toEqual(['b.example.com']);
+    reader(LINK, 'v1');
+    linkFollowed('https://b.example.com/', 'v1');
+    await wait();
+    expect(icons).toEqual([]);
+    expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    sync.stop();
+  });
+
+  it('a session the server ended erases it too; a start erases the list of an account that left', async () => {
+    rememberFollowed('v1', 'b.example.com');
+    books.endAccount(ANA);
+    await vi.waitFor(() => expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull());
+    rememberFollowed('v3', 'b.example.com');
+    localStorage.setItem(FOLLOWED_KEY + 'https://gone.example#x', '["b.example.com"]');
+    await sweepBoot();
+    expect(localStorage.getItem(FOLLOWED_KEY + 'https://gone.example#x')).toBeNull();
+    expect(followedHosts('v3').size).toBe(1);
+    await forgetAccount('https://a.example#bia', []);
+    expect(followedHosts('v3').size).toBe(0);
   });
 });
 

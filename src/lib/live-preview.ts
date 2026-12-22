@@ -45,7 +45,7 @@ import { modName } from './platform.ts';
 import { liveGrids, tableGridUndo as gridUndo } from './table-hooks.ts';
 import { undoUnit } from './undo-unit.ts';
 import { isRemoteURL, remoteImageElement, loadRemoteImage } from './remote-images.ts';
-import { faviconHost, hydrateFavicons } from './favicons.ts';
+import { faviconHost, hydrateFavicons, linkFollowed } from './favicons.ts';
 import type { IconId } from './icons.ts';
 import {
   dimAttr, encodeHref, imageDestKind, paramsFor, parseImageAlt, parseWikiEmbed, videoHost, wikiKind,
@@ -988,7 +988,10 @@ class TableWidget extends WidgetType {
         const handler = view.state.facet(noteLinkHandler)[0];
         if (note && handler) return handler(note, e);
         const safe = safeHref(raw);
-        if (safe) window.open(safe, '_blank', 'noopener,noreferrer');
+        if (safe) {
+          linkFollowed(safe, view.dom);
+          window.open(safe, '_blank', 'noopener,noreferrer');
+        }
         return;
       }
       const cell = target.closest<HTMLTableCellElement>('th, td');
@@ -1498,6 +1501,7 @@ const linkClicks = EditorView.domEventHandlers({
     const safe = href ? safeHref(href) : null;
     if (!safe) return false;
     e.preventDefault();
+    linkFollowed(safe, view.dom);
     window.open(safe, '_blank', 'noopener,noreferrer');
     return true;
   },

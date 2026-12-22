@@ -20,8 +20,8 @@ export interface Journal {
   earlier?: string[];
   /** Some of it went back only in part. */
   partly?: boolean;
-  /** Run again with no answer: the key it went out with, and when. */
-  sent?: { key: string; at: number };
+  /** Run again with no answer: the key it went out with, when, and as whom. */
+  sent?: { key: string; at: number; as: string | null };
 }
 
 /** What the view's store keeps, and the steps change. */
@@ -152,10 +152,10 @@ export class UndoSteps {
   private async redo(): Promise<boolean> {
     const { redone, scope } = this.log;
     const j = redone.pop();
-    if (!j || (j.sent && Date.now() - j.sent.at > KEY_LIFE_MS)) return no(t.undo.nothingRedo, 'info');
     const as = scope();
+    if (!j || (j.sent && (j.sent.as !== as || Date.now() - j.sent.at > KEY_LIFE_MS))) return no(t.undo.nothingRedo, 'info');
     const done: string[] = [];
-    const { sent = { key: ulid(), at: Date.now() }, ...entry } = j;
+    const { sent = { key: ulid(), at: Date.now(), as }, ...entry } = j;
     const applied = () => {
       if (done.length) this.log.journal.push({ ...entry, changeset: done[done.length - 1], earlier: done.slice(0, -1) });
     };
@@ -178,9 +178,10 @@ export class UndoSteps {
     } catch (e) {
       // What did apply is one `u` away; undone, it can run again whole.
       applied();
-      if (!done.length && !keyUsed(e)) this.log.redone.push(neverRan(e) ? entry : { ...entry, sent });
       // Refused now, but an earlier try may have run.
-      const lost = (e as P2Error).refused && !neverRan(e);
+      const maybe = !!j.sent || !neverRan(e);
+      if (!done.length && !keyUsed(e)) this.log.redone.push(maybe ? { ...entry, sent } : entry);
+      const lost = !done.length && (j.sent || ((e as P2Error).refused && maybe));
       return no(lost ? t.err.unconfirmed : (e as Error).message || t.err.failed);
     } finally {
       this.log.reload();

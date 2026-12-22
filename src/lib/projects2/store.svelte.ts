@@ -6,6 +6,7 @@
 // Every write goes through the executor (frontmatter is outside the CRDT:
 // SPEC-PROJECTS-V2 §6.1). Lazy chunk only.
 
+import { whenIdle } from '../../views/vault/lazy.svelte.ts';
 import { toasts, UNDO_TOAST_MS } from '../toasts.svelte.ts';
 import { inTime } from '../api.ts';
 import { fmt } from '../i18n/core.svelte.ts';
@@ -145,6 +146,8 @@ export class ProjectsStore2 {
     await this.reload();
     this.loading = false;
     void this.flush();
+    // The first `u` waits for nothing.
+    whenIdle(() => void import('./undo-steps.ts').catch(() => {}));
   }
 
   /** The rows of this view out of the book's whole index. */
@@ -293,6 +296,8 @@ export class ProjectsStore2 {
       return true;
     } catch (e) {
       this.setRows(before);
+      // It may be over a lost redo now.
+      this.log.redone = this.log.redone.filter((x) => !x.sent);
       if ((e as P2Error).code === UNANSWERED) void this.reload();
       toasts.push((e as Error).message || t.err.failed, 'warn');
       return false;

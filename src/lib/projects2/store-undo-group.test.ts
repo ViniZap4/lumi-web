@@ -331,6 +331,48 @@ describe('journal groups', () => {
       await s.redo();
       expect(new Set(keys()).size).toBe(2);
     });
+    it.each([429, 401, 403])('running it again, lost and then a %i: still the same key, and still not confirmed', async (status) => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'A');
+      await s.undo();
+      api.write.mockClear();
+      api.write.mockImplementationOnce(lostBy[1][1] as never);
+      await s.redo();
+      api.write.mockImplementationOnce(async () => throwLost(new ApiError(status, { error: status === 429 ? 'rate_limited' : 'forbidden' } as never)));
+      toasts.clear();
+      await s.redo();
+      expect(texts()).toEqual([LOST]);
+      await s.redo();
+      expect(keys()).toHaveLength(3);
+      expect(new Set(keys()).size).toBe(1);
+    });
+    it('a lost one is forgotten when another write of the view fails, and when the book changes account', async () => {
+      let who = 'conta-a';
+      const { queued } = offline;
+      const as = vi.spyOn(offline, 'scopeForVault').mockImplementation(() => (offline.queued, who));
+      try {
+        for (const account of [false, true]) {
+          const s = new ProjectsStore2('v', 'P.md', 'me');
+          await set(s, 'A');
+          await s.undo();
+          api.write.mockImplementationOnce(lostBy[1][1] as never);
+          await s.redo();
+          if (account) {
+            who = 'conta-b';
+            offline.queued = [...queued, 'x'];
+          } else {
+            api.write.mockImplementationOnce(lostBy[1][1] as never);
+            await set(s, 'C');
+          }
+          api.write.mockClear();
+          await s.redo();
+          expect(api.write).not.toHaveBeenCalled();
+        }
+      } finally {
+        as.mockRestore();
+        offline.queued = queued;
+      }
+    });
     it('a lost one is forgotten when the server forgets its key, and when something older is undone', async () => {
       for (const older of [false, true]) {
         const s = new ProjectsStore2('v', 'P.md', 'me');

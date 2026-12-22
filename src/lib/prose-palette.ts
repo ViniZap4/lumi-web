@@ -231,6 +231,20 @@ const raised = (t: Theme): string => (t.isDark ? mix(t.text, t.background, 0.035
  *  holds the text floor (SPEC-THEMES §6.1). */
 export const toneText = (c: string, t: Theme): string => pull(c, inkOf(t), FLOOR.text, [t.background, t.overlayBg]);
 
+/** The tones 1 to 6 (SPEC-THEMES §6.1), from the logo colours, which have no
+ *  floor in a person's file: as an icon or a line, and `-text` as text, also
+ *  on a chip of its own wash or as the fill under the page's colour. */
+export function paletteVars(t: Theme): Record<string, string> {
+  const ink = inkOf(t);
+  const on = [t.background, t.overlayBg, t.selectedBg];
+  return Object.fromEntries(
+    t.logoColors.flatMap((c, i) => [
+      [`--palette-${i + 1}`, pull(c, ink, FLOOR.ui, on)],
+      [`--palette-${i + 1}-text`, pull(c, ink, FLOOR.text, (x) => [...on, raised(t), mix(x, raised(t), 0.12), mix(x, t.background, 0.12)])],
+    ]),
+  );
+}
+
 /** The first of the page, the text, black and white that reads on `fill`. */
 export function inkOn(fill: string, t: Theme): string {
   const all = [t.background, t.text, '#000000', '#ffffff'];

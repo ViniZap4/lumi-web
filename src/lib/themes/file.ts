@@ -62,6 +62,10 @@ const NEW = /(?:^|\n)lumi-theme *:/;
 /** Control, line separator, invisible and bidirectional characters. */
 const FORBIDDEN = /[\0-\x1f\x7f-\x9f\u2028\u2029\u200b\ufeff\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/;
 export const FORBIDDEN_ALL = new RegExp(FORBIDDEN, 'g');
+/** A character a person can see: any but those that draw nothing by themselves
+ *  (§3.2, a fixed list: Unicode tables differ by version). */
+const VISIBLE = /[^\t-\r \x85\xa0\xad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d159}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
+export const visible = (s: string): boolean => VISIBLE.test(s);
 
 const SPACE = new Set('\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000');
 /** Cuts the characters of `set` at both ends; no pattern, so no slow input. */
@@ -202,10 +206,10 @@ export function parseTheme(raw: string, stem: string): Parsed {
         return;
       case 'name':
         f.name = v;
-        if (badText(v, 40)) fail('bad_name', n, key, v);
+        if (badText(v, 40) || !visible(v)) fail('bad_name', n, key, v);
         return;
       case 'author':
-        if (badText(v, 80)) skip('bad_value', n, key);
+        if (badText(v, 80) || !visible(v)) skip('bad_value', n, key);
         else f.author = v;
         return;
       case 'appearance':
@@ -331,8 +335,10 @@ function parseLegacy(text: string): Parsed {
   });
   if (!f.name) return { errors: [{ code: 'missing_key', key: 'name' }], warnings: [] };
   // The id is this text and settings store it, so it may be long but never
-  // hold control, invisible or bidirectional characters.
-  if (badText(f.id, MAX_BYTES)) return { errors: [{ code: 'bad_name', line: nameLine, key: 'name', value: clip(f.id) }], warnings: [] };
+  // hold control or bidirectional characters, and people must see something in
+  // what is left of it on screen, before the "…".
+  const chars = [...f.id];
+  if (badText(f.id, MAX_BYTES) || !visible(chars.length > 40 ? chars.slice(0, 39).join('') : f.id)) return { errors: [{ code: 'bad_name', line: nameLine, key: 'name', value: clip(f.id) }], warnings: [] };
   f.name = clip(f.name);
   f.logo = f.logo.slice(0, 6);
   if (dark) f.appearance = dark === 'true' ? 'dark' : 'light';

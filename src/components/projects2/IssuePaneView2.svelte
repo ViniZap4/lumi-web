@@ -26,7 +26,7 @@
   import { isStrongTone, toneInk, toneVar } from '../../lib/tones.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import StageIcon from './StageIcon.svelte';
-  import { statsOf, stageColor, stageIcon } from '../../lib/projects2/quadro.svelte.ts';
+  import { statsOf, stageColor, stageIcon, stageInk } from '../../lib/projects2/quadro.svelte.ts';
   import { validateIssueFlow } from '../../lib/ops/flow.ts';
   import { categoryClosed } from '../../lib/ops/projects2-parse.ts';
   import { panel } from '../../lib/panel.svelte.ts';
@@ -896,7 +896,7 @@
   const lineKeys = $derived(lineFields.map((i) => ({ key: fields[i].id, label: fields[i].label })));
   const statusOf = (id: string): { name: string; color: string } => {
     const st = reg?.status(id) ?? null;
-    return { name: st?.name ?? id, color: stageColor(st) };
+    return { name: st?.name ?? id, color: stageInk(st) };
   };
   /** The grid's `Caminho`: the trail's last stops (ops/trail.ts). */
   const path = $derived.by(() => {
@@ -926,7 +926,7 @@
   {#if f.empty && d.type !== 'checkbox'}<span class="none">{f.id === 'labels' ? tp21.tags.none : t.issue.none}</span>
   {:else if d.type === 'status'}
     {@const st = reg?.status(String(f.value)) ?? null}
-    <span class="pv-pill" style="--tone: {stageColor(st)}" data-testid="issue-prop-status"><StageIcon icon={stageIcon(st)} size={10} />{st?.name ?? String(f.value)}</span>
+    <span class="pv-pill" style="--tone: {stageInk(st)}" data-testid="issue-prop-status"><StageIcon icon={stageIcon(st)} size={10} />{st?.name ?? String(f.value)}</span>
   {:else if f.builtin && f.id === 'type'}
     {@const ts = issueStyle(String(f.value), reg?.types)}
     <span class="pv-ic"><NoteIcon kind={ts.icon} size={13} tone={ts.tone} dash={!!ts.unregistered} /></span>{reg?.type(String(f.value))?.name ?? String(f.value)}

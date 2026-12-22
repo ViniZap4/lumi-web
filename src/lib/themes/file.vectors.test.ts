@@ -7,7 +7,7 @@ import { messages as pt } from '../i18n/catalog/themeFile.ts';
 import { hexToRgb, inkOf, inkOn, mix, pull, uiInkVars } from '../prose-palette.ts';
 import { unpack } from '../themes.ts';
 import { HEX, appSlot, parseTheme, slotsOf, writeTheme, type Diag, type ThemeFile } from './file.ts';
-import { importTheme } from './import.ts';
+import { detect, importTheme } from './import.ts';
 import { textOfDiag } from './messages.ts';
 import { freeId } from './own.svelte.ts';
 import { loadTheme, type Loaded } from './resolve.ts';
@@ -61,7 +61,7 @@ function asTheme({ theme: r, file }: Loaded) {
 
 describe.skipIf(!present)('theme files (vectors/themes)', () => {
   it('has every family', () => {
-    expect([cases('parse'), cases('resolve'), cases('legacy'), cases('import')].map((c) => c.length > 10)).toEqual([true, true, true, true]);
+    expect([cases('parse'), cases('resolve'), cases('legacy'), cases('import'), cases('detect')].map((c) => c.length > 10)).toEqual([true, true, true, true, true]);
   });
   for (const family of ['parse', 'resolve', 'legacy'] as const)
     describe(family, () => {
@@ -90,9 +90,12 @@ describe.skipIf(!present)('theme files (vectors/themes)', () => {
         });
       });
   });
+  describe('detect', () => {
+    for (const c of cases<{ name: string; text: string; expect: string }>('detect')) it(c.name, () => expect(detect(c.text)).toBe(c.expect));
+  });
   it('free ids', () => {
-    const f = load<{ free_id: { taken: string[]; cases: { id: string; expect: string }[] } }>('choose.cases.json')!.free_id;
-    for (const c of f.cases) expect(freeId(c.id, (x) => f.taken.includes(x))).toBe(c.expect);
+    const f = load<{ free_id: { taken: string[]; named: string[]; cases: { id: string; expect: string }[] } }>('choose.cases.json')!.free_id;
+    for (const c of f.cases) expect(freeId(c.id, (x) => f.taken.includes(x) || f.named.includes(x))).toBe(c.expect);
   });
   it('every message, in both languages', () => {
     const m = load<Record<'errors' | 'warnings' | 'notices' | 'import', Message[]>>('messages.json')!;
@@ -119,6 +122,9 @@ describe('the text of a problem', () => {
     await setLocale('en');
     expect(textOfDiag({ ...d, line: undefined }, 'errors')).toMatch(/^The id takes only/);
     expect(textOfDiag({ code: 'text_unreadable', ratio: 1.47 }, 'errors')).toContain('(1.47:1)');
+  });
+  it('a long key is cut', () => {
+    expect(textOfDiag({ code: 'unknown_key', line: 1, key: 'k'.repeat(5000) }, 'warnings').length).toBeLessThan(200);
   });
   it('a value cannot put its own text in the message', () => {
     expect(textOfDiag({ code: 'bad_color', line: 1, key: 'text', value: '{key} $& <b>' }, 'errors')).toContain('"{key} $& <b>"');

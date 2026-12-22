@@ -46,7 +46,7 @@ describe('adding', () => {
     const before = m.theme.active;
     const t = m.ownThemes.add(await read(m, 'serra.yaml', text('serra')))!;
     expect(t).toMatchObject({ id: 'serra', saved: true });
-    expect(entry('serra')).toEqual({ v: 1, src: text('serra'), resolved: { colors: t.theme!.colors }, derive: 1, rev: REV });
+    expect(entry('serra')).toEqual({ v: 1, src: text('serra'), resolved: { colors: t.theme!.colors }, derive: 2, rev: REV });
     expect(m.theme.active).toEqual(before);
     expect(localStorage.getItem(KEY)).toBeNull();
   });
@@ -88,6 +88,63 @@ describe('adding', () => {
     expect(next.theme.active.id).toBe(DEFAULT_PAIR.dark.id);
     expect(next.theme.missing('dark')).toBe('serra');
   });
+  it('replacing without room changes nothing: the old one stays, here and on the next start', async () => {
+    const m = await start();
+    m.ownThemes.add(await read(m, 'serra.yaml', text('serra')));
+    m.theme.setMode('dark');
+    m.theme.choose('dark', m.ownThemes.choices[0]);
+    const other = await read(m, 'serra.yaml', text('serra', 'background: "#201018"'));
+    const was = localStorage.getItem(FILE + 'serra');
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(m.ownThemes.add(other, true)).toBeNull();
+    full.mockRestore();
+    expect(localStorage.getItem(FILE + 'serra')).toBe(was);
+    expect(m.ownThemes.list).toMatchObject([{ id: 'serra', src: text('serra'), saved: true }]);
+    expect(m.theme.active.background).toBe('#101820');
+    expect((await start()).theme.active.background).toBe('#101820');
+  });
+  it('sees what another tab kept a moment ago, before any event tells', async () => {
+    const m = await start();
+    m.ownThemes.load();
+    const kept = (id: string, bg: string) => localStorage.setItem(FILE + id, JSON.stringify({ v: 1, src: text(id, `background: "${bg}"`) }));
+    kept('serra', '#201018');
+    expect(m.ownThemes.add(await read(m, 'serra.yaml', text('serra')))?.id).toBe('serra-2');
+    expect(entry('serra').src).toContain('#201018');
+    // One removed there is not there to be replaced.
+    localStorage.removeItem(FILE + 'serra');
+    kept('serra-2', '#201018');
+    expect(m.ownThemes.add(await read(m, 'serra.yaml', text('serra')), true)?.id).toBe('serra');
+    // Removed here, and its id taken there before the undo.
+    const x = m.ownThemes.list.find((t) => t.id === 'serra')!;
+    m.ownThemes.remove('serra');
+    kept('serra', '#102010');
+    expect(m.ownThemes.restore(x)?.id).toBe('serra-3');
+    expect(entry('serra').src).toContain('#102010');
+  });
+  it('adding never switches a theme on: an id that a setting names is taken', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'sumida', lightName: 'outra' }));
+    const m = await start();
+    const add = async (id: string) => m.ownThemes.add(await read(m, 'x.yaml', text(id)))!.id;
+    expect(await add('sumida')).toBe('sumida-2');
+    expect(await add('outra')).toBe('outra-2'); // the half that is not on screen too
+    expect(m.theme.active.id).toBe(DEFAULT_PAIR.dark.id);
+    expect(m.theme.missing('dark')).toBe('sumida');
+    // Named by another tab a moment ago.
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'nova' }));
+    expect(await add('nova')).toBe('nova-2');
+  });
+  it('a name that is there twice is shown with its id, also when it only looks the same', async () => {
+    const m = await start();
+    const add = async (id: string, name: string) => m.ownThemes.add(await read(m, 'x.yaml', text(id).replace(`name: ${id}`, `name: "${name}"`)))!.id;
+    await add('a', 'Serra');
+    expect(m.ownThemes.label('a')).toBe('Serra');
+    await add('b', 'serra\u2060');
+    await add('c', 'Dracula');
+    expect(['a', 'b', 'c'].map((x) => m.ownThemes.label(x))).toEqual(['Serra (a)', 'serra\u2060 (b)', 'Dracula (c)']);
+    expect(m.ownThemes.choices.map((t) => t.name.en)).toContain('Serra (a)');
+  });
   it('the undo of a removal brings back the same theme', async () => {
     const m = await start();
     m.ownThemes.add(await read(m, 'serra.yaml', text('serra')));
@@ -97,7 +154,7 @@ describe('adding', () => {
     await vi.waitFor(() => expect(m.theme.active.id).toBe(DEFAULT_PAIR.dark.id));
     expect(m.theme.missing('dark')).toBe('serra');
     expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ mode: 'dark', darkName: 'serra' }); // the setting stays
-    m.ownThemes.put('serra', text('serra'));
+    expect(m.ownThemes.restore({ id: 'serra', src: text('serra') })?.id).toBe('serra'); // though the setting names it
     expect(m.theme.active).toMatchObject({ id: 'serra', background: '#101820' });
     expect(m.theme.missing('dark')).toBeNull();
   });
@@ -149,7 +206,7 @@ describe('the start', () => {
       await vi.advanceTimersByTimeAsync(1500);
       vi.useRealTimers();
       await vi.waitFor(() => expect(m.theme.active.background).toBe('#101820'));
-      expect(entry('serra').derive).toBe(1);
+      expect(entry('serra').derive).toBe(2);
     } finally {
       vi.useRealTimers();
     }
@@ -202,6 +259,41 @@ describe('hostile files', () => {
     const gone = file('x.yaml', '');
     vi.spyOn(gone, 'arrayBuffer').mockRejectedValue(new Error('a folder'));
     expect((await m.readThemeFile(gone))[0].errors).toEqual([{ code: 'unreadable' }]);
+  });
+  it('a file name is cut and cleaned before it is shown', async () => {
+    const m = await start();
+    const { source } = await read(m, `${'a'.repeat(60)}\u202e.json`, '{');
+    expect(source).toBe(`${'a'.repeat(39)}…`);
+    expect((await read(m, 'x\u202eoãç.json', '{')).source).toBe('x\ufffdoãç.json');
+  });
+  it('tones 1 to 6 can be read whatever the file says; the wordmark takes them as they are', async () => {
+    const { contrast, mix } = await import('../prose-palette.ts');
+    const m = await start();
+    m.theme.setMode('dark');
+    for (const [bg, fg] of [['#101820', '#f0f0f0'], ['#fafafa', '#202020']]) {
+      const src = `lumi-theme: 1\nid: igual\nname: x\ncolors:\n  background: "${bg}"\n  text: "${fg}"\n  primary: "#c04040"\n  logo: ["${bg}", "#808080"]\n`;
+      m.ownThemes.put('igual', src);
+      m.theme.choose('dark', m.ownThemes.choices[0]);
+      const t = m.theme.active;
+      expect(css('--color-logo-0')).toBe(bg);
+      for (let n = 1; n <= 6; n++) {
+        const ink = css(`--palette-${n}-text`);
+        for (const on of [t.background, t.overlayBg, t.selectedBg]) {
+          expect(contrast(css(`--palette-${n}`), on)).toBeGreaterThanOrEqual(3);
+          expect(contrast(ink, on)).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(contrast(ink, mix(ink, t.background, 0.12))).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+  it('an older file is never refused for its text: it can be read, and says so', async () => {
+    const { loadTheme } = await import('./resolve.ts');
+    const { contrast } = await import('../prose-palette.ts');
+    for (const [bg, fg] of [['#fefefe', '#ffffff'], ['#010101', '#000000'], ['#777777', '#787878'], ['#ffffff', '#ffffff'], ['#808080', '#7f7f7f']]) {
+      const r = loadTheme(`name: x\nbackground: "${bg}"\ntext: "${fg}"\n`, 'x');
+      expect(contrast(`#${r.theme!.colors.slice(18, 24)}`, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      expect(r.warnings.filter((w) => w.code === 'contrast' && w.key === 'text')).toHaveLength(1);
+    }
   });
   it('a note is not a theme; an older terminal file is', async () => {
     const m = await start();

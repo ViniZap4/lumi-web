@@ -263,6 +263,10 @@ describe('what reaches the page, for every theme', () => {
         expect(contrast(css(`--tone-${s}-strong-ink`), fill), `${b.id} on ${s}-strong`).toBeGreaterThanOrEqual(4.5);
         for (const on of [t.background, t.overlayBg, t.selectedBg]) expect(contrast(css(`--tone-${s}-strong-icon`), on), `${b.id} ${s}-strong as an icon`).toBeGreaterThanOrEqual(3);
       }
+      for (let n = 1; n <= 6; n++) for (const on of [t.background, t.overlayBg, t.selectedBg]) {
+        expect(contrast(css(`--palette-${n}`), on), `${b.id} tone ${n}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(css(`--palette-${n}-text`), on), `${b.id} tone ${n} as text`).toBeGreaterThanOrEqual(4.5);
+      }
       expect(contrast(css('--ink-4'), t.background), `${b.id} ink-4`).toBeGreaterThanOrEqual(2.2);
     }
   });
@@ -284,6 +288,14 @@ describe('before the first paint (public/theme-start.js)', () => {
     expect(await run()).toBe('#' + by('dracula').colors.slice(0, 6));
     for (const bad of ['url(x)', ['f'.repeat(168)], { length: 168 }]) {
       localStorage.setItem(CACHE, JSON.stringify({ rev: REV, themes: { dracula: bad } }));
+      expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6));
+    }
+    // An id is text: a list with one becomes that text as a key, and is not it.
+    localStorage.setItem('lumi.v2.theme-file.serra', JSON.stringify({ resolved: { colors: 'f'.repeat(168) } }));
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: 'serra' }));
+    expect(await run()).toBe('#ffffff');
+    for (const bad of [['serra'], { toString: 1 }, 7, true, null]) {
+      localStorage.setItem(KEY, JSON.stringify({ mode: 'dark', darkName: bad }));
       expect(await run()).toBe('#' + DEFAULT_PAIR.dark.colors.slice(0, 6));
     }
     localStorage.setItem(KEY, '{');

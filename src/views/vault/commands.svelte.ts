@@ -24,6 +24,7 @@ import type { NoteSummary } from '../../lib/types.ts';
 import { panel } from '../../lib/panel.svelte.ts';
 import { zen } from '../../lib/zen.svelte.ts';
 import { readingUi, reading, readingEnabled } from '../../lib/reading/entry.svelte.ts';
+import { typeAhead } from '../../lib/palette.ts';
 import { ShellMenu, ShellPalette, loadPaletteCommands } from './chunks.ts';
 import tS from '../../lib/i18n/catalog/shell.ts';
 import tn from '../../lib/i18n/catalog/nav.ts';
@@ -185,9 +186,7 @@ export class CommandController {
       const onkey = (e: KeyboardEvent): void => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
         if (e.key === 'Escape') giveUp();
-        else if (e.key === 'Backspace') this.early.pop();
-        else if (e.key.length === 1 || /^(Arrow(Up|Down)|Enter)$/.test(e.key)) this.early.push(e.key);
-        else return;
+        else if (!typeAhead(this.early, e.key)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
       };

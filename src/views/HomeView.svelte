@@ -52,7 +52,7 @@
   import { accountState, relTime } from '../lib/home/today.ts';
   import { stateLabel } from '../lib/bookstatus.ts';
   import { sortBooks, type Book } from '../lib/books-model.ts';
-  import { leaderCommand, type PaletteCommand } from '../lib/palette.ts';
+  import { leaderCommand, typeAhead, typedAhead, type PaletteCommand } from '../lib/palette.ts';
   import type { NoteSummary } from '../lib/types.ts';
   import type { LegendItem } from '../lib/legend.ts';
   import SyncDot from '../components/SyncDot.svelte';
@@ -448,24 +448,24 @@
   let paletteMode = $state<null | 'all' | 'command'>(null);
   let paletteLeader = $state(false);
   /** Keys typed after Space while the palette's chunk still loads. */
-  let paletteEarly = $state('');
+  let paletteEarly = $state<string[]>([]);
   function closePalette(): void {
     paletteMode = null;
     paletteLeader = false;
-    paletteEarly = '';
+    paletteEarly = [];
   }
   function earlyPaletteKey(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') closePalette();
-    else if (e.key === 'Backspace') paletteEarly = paletteEarly.slice(0, -1);
+    else if (!typeAhead(paletteEarly, e.key)) return;
     else if (e.key.length === 1) {
-      paletteEarly += e.key;
-      const hit = paletteMode === 'command' ? null : leaderCommand(paletteCommands, paletteEarly, paletteLeader && paletteEarly.length === 1);
+      const typed = typedAhead(paletteEarly).chars.join('');
+      const hit = paletteMode === 'command' ? null : leaderCommand(paletteCommands, typed, paletteLeader && typed.length === 1);
       if (hit) {
         closePalette();
         hit.run();
       }
-    } else return;
+    }
     e.preventDefault();
   }
   const paletteCommands = $derived<PaletteCommand[]>([
@@ -776,6 +776,7 @@
 {/if}
 
 {#if paletteMode && CommandPalette.current}
+  {@const early = typedAhead(paletteEarly)}
   <CommandPalette.current
     commands={paletteCommands}
     notes={paletteNotes}
@@ -783,7 +784,8 @@
     onex={runEx}
     oncommandmode={() => (paletteMode = 'command')}
     onnote={(id) => { const r = allRecents[Number(id)]; if (r) openNote(r.vault, r.note); }}
-    initialQuery={paletteEarly}
+    initialQuery={early.chars.join('')}
+    initialKeys={early.press}
     fromLeader={paletteLeader}
     onclose={closePalette}
   />

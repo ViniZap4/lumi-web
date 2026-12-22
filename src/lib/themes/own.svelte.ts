@@ -4,9 +4,9 @@
 // first, so everything here is read again from `src`. Nothing is uploaded, and
 // no id, name or content goes to a log. Lazy: it loads with the theme lists.
 import { DERIVE, FILE_KEY, theme } from '../theme.svelte.ts';
-import { findBuiltin, type Builtin } from './catalogue.ts';
+import { BUILTINS, findBuiltin, type Builtin } from './catalogue.ts';
 import { REV } from './defaults.gen.ts';
-import { MAX_BYTES, isThemeFile, slotsOf, slug, writeTheme, type Diag } from './file.ts';
+import { MAX_BYTES, clip, isThemeFile, slotsOf, slug, visible, writeTheme, type Diag } from './file.ts';
 import type { ImportFormat, Imported } from './import.ts';
 import { loadTheme, type Loaded, type Resolved } from './resolve.ts';
 import { unpack } from '../themes.ts';
@@ -26,7 +26,7 @@ export interface OwnTheme {
 
 /** A theme read from a file, before the person decides to keep it. */
 export interface Candidate {
-  /** The name of the file it came from. */
+  /** The name of the file it came from, fit to show. */
   source: string;
   text: string;
   stem: string;
@@ -57,7 +57,7 @@ class OwnThemes {
   list = $state.raw<readonly OwnTheme[]>([]);
   /** The usable ones, as the lists show them. */
   readonly choices: readonly Builtin[] = $derived(
-    this.list.flatMap(({ theme: t }) => (t ? [{ id: t.id, colors: t.colors, dark: t.appearance === 'dark', family: 'own', name: { 'pt-BR': t.name, en: t.name } }] : [])),
+    this.list.flatMap(({ theme: t }) => (t ? [{ id: t.id, colors: t.colors, dark: t.appearance === 'dark', family: 'own', name: { 'pt-BR': this.label(t.id), en: this.label(t.id) } }] : [])),
   );
   private listening = false;
 
@@ -84,21 +84,43 @@ class OwnThemes {
     for (const id of changed) theme.reload(id);
   }
 
-  taken = (id: string): boolean => this.has(id) || !!findBuiltin(id);
+  /** Not free for a new theme (§8.1): also an id that a setting names and no
+   *  theme here has, or a file could switch itself on by carrying it. */
+  taken = (id: string): boolean => this.has(id) || !!findBuiltin(id) || theme.named().includes(id);
   has = (id: string): boolean => this.list.some((t) => t.id === id);
 
+  /** The name a list shows: with the id when another theme has that name. */
+  label(id: string): string {
+    const t = this.list.find((x) => x.id === id);
+    if (!t?.theme) return clip(id);
+    const same = plain(t.theme.name);
+    const twice = this.list.some((x) => x !== t && x.theme && plain(x.theme.name) === same) || BUILTINS.some((b) => plain(b.name['pt-BR']) === same || plain(b.name.en) === same);
+    return twice ? `${t.theme.name} (${clip(id)})` : t.theme.name;
+  }
+
   /** Keeps a theme under a free id, or in place of the person's own with its
-   *  id. Null: they have MAX_THEMES already. */
+   *  id. Null, and nothing changed: they have MAX_THEMES already, or there is
+   *  no room in the storage to replace the one there. */
   add(c: Pick<Candidate, 'text' | 'theme'>, replace = false): OwnTheme | null {
-    const id = replace ? c.theme!.id : freeId(c.theme!.id, this.taken);
+    this.load(); // another tab may have added or removed one since
+    const own = c.theme!.id;
+    const id = replace && this.has(own) ? own : freeId(own, this.taken);
     if (!this.has(id) && this.list.length >= MAX_THEMES) return null;
     return this.put(id, c.text);
   }
 
-  /** Saves `src` as `id`: also the undo of `remove`. */
-  put(id: string, src: string): OwnTheme {
+  /** The undo of `remove`: under a free id when another took its own since. */
+  restore(x: Pick<OwnTheme, 'id' | 'src'>): OwnTheme | null {
+    this.load();
+    return this.put(this.has(x.id) ? freeId(x.id, this.taken) : x.id, x.src);
+  }
+
+  /** Saves `src` as `id`. Null when the storage has no room for it and holds
+   *  another under that id: that one stays, here and on the next start. */
+  put(id: string, src: string): OwnTheme | null {
     const t = read(id, src, true);
     t.saved = this.write(t);
+    if (!t.saved && this.holds(id)) return null;
     this.show([...this.list.filter((x) => x.id !== id), t]);
     theme.reload(id, t.saved ? undefined : t.theme?.colors);
     return t;
@@ -130,6 +152,13 @@ class OwnThemes {
       return [];
     }
   }
+  private holds(id: string): boolean {
+    try {
+      return localStorage.getItem(FILE_KEY + id) !== null;
+    } catch {
+      return false;
+    }
+  }
   private entry(id: string): Record<string, unknown> | null {
     try {
       const e = JSON.parse(localStorage.getItem(FILE_KEY + id) ?? 'null') as unknown;
@@ -148,6 +177,9 @@ class OwnThemes {
   }
 }
 
+/** A name as people tell it apart: case, form and what draws nothing aside. */
+const plain = (s: string): string => [...s.normalize('NFKC').toLowerCase()].filter(visible).join('');
+
 export const ownThemes = new OwnThemes();
 
 const extension = /\.[^.]*$/;
@@ -155,7 +187,7 @@ const extension = /\.[^.]*$/;
 /** What a file holds: themes to add, or one entry with its errors. */
 export async function readThemeFile(file: File): Promise<Candidate[]> {
   const stem = file.name.replace(extension, '');
-  const one = (r: Loaded | { errors: Diag[]; warnings: Diag[]; theme?: Resolved }, text = '', more: Partial<Candidate> = {}): Candidate => ({ source: file.name, stem, text, theme: r.theme, errors: r.errors, warnings: r.warnings, ...more });
+  const one = (r: Loaded | { errors: Diag[]; warnings: Diag[]; theme?: Resolved }, text = '', more: Partial<Candidate> = {}): Candidate => ({ source: clip(file.name), stem, text, theme: r.theme, errors: r.errors, warnings: r.warnings, ...more });
   const failed = (code: string): Candidate[] => [one({ errors: [{ code }], warnings: [] })];
   if (file.size > MAX_SOURCE) return failed('import_too_large');
   let bytes: ArrayBuffer;

@@ -33,12 +33,14 @@
     oncommandmode?: () => void;
     /** Leader keys already typed (the editor's `Space n`). */
     initialQuery?: string;
+    /** Arrows and Enter pressed while its chunk loaded (lib/palette.ts typedAhead). */
+    initialKeys?: readonly string[];
     /** The Space leader opened it: a one-letter leader key (`u`, `b`) typed
      *  first runs its command (SPEC-KEYMAP §4.15, §4.16); else it is a search. */
     fromLeader?: boolean;
     onclose: () => void;
   }
-  const { commands, notes = [], commandMode = false, onnote, onfolder, onex, oncommandmode, initialQuery = '', fromLeader = false, onclose }: Props = $props();
+  const { commands, notes = [], commandMode = false, onnote, onfolder, onex, oncommandmode, initialQuery = '', initialKeys = [], fromLeader = false, onclose }: Props = $props();
   // svelte-ignore state_referenced_locally
   let fresh = fromLeader && initialQuery === '';
 
@@ -155,7 +157,10 @@
     loadSettingsPalette();
     // Opens with a spring from just above (bouncy: overshoots, settles).
     springIn(sheetEl, { scale: 0.9, y: -18, opacity: 0 }, { spring: 'bouncy', origin: '50% 0' });
-    void tick().then(() => inputEl?.focus());
+    void tick().then(() => {
+      inputEl?.focus();
+      for (const key of initialKeys) inputEl?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
   });
 
   // A pointer that merely rests while the list scrolls under it must

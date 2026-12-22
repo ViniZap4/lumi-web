@@ -11,7 +11,7 @@ import { taskStatuses } from '../task-statuses.svelte.ts';
 import { taskProgress } from '../ops/progress.ts';
 import { parseComments } from '../ops/comments.ts';
 import type { IssueStatus } from '../ops/core.ts';
-import { toneVar, validTone } from '../tones.ts';
+import { toneText, toneVar, validTone } from '../tones.ts';
 
 export interface TaskCountsLite {
   done: number;
@@ -148,6 +148,11 @@ export function stageTone(s: Pick<IssueStatus, 'tone' | 'category'> | null | und
 /** The CSS colour of a stage (a theme variable, never a hex). */
 export function stageColor(s: Pick<IssueStatus, 'tone' | 'category'> | null | undefined): string {
   return toneVar(stageTone(s)) ?? 'var(--ink-3)';
+}
+
+/** The same where the colour is text (a pill, the quiet line). */
+export function stageInk(s: Pick<IssueStatus, 'tone' | 'category'> | null | undefined): string {
+  return toneText(stageTone(s)) ?? 'var(--ink-3)';
 }
 
 /** The status icon token of a stage (SPEC-QUADRO-VIVO §3: status icons, not kind icons). */

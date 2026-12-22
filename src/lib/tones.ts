@@ -47,6 +47,12 @@ export function toneVar(tone: string | null | undefined): string | null {
   return `var(${TONE_WEB_VAR[tone]})`;
 }
 
+/** A tone drawn as text (or as the fill under the page's colour): 1 to 6 are
+ *  held to 4.5:1 there; the named tones already are (theme.svelte.ts). */
+export function toneText(tone: string | null | undefined): string | null {
+  return tone && /^[1-6]$/.test(tone) ? `var(--palette-${tone}-text, var(--palette-${tone}))` : toneVar(tone);
+}
+
 /** A tone drawn as an icon or a line: `-strong` is held to 3:1 there. */
 export function toneIcon(tone: string | null | undefined): string | null {
   return isStrongTone(tone) && validTone(tone) ? `var(--tone-${tone}-icon, ${toneVar(tone)})` : toneVar(tone);

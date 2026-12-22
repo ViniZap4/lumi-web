@@ -98,6 +98,7 @@ ${vars(pair.light, '    ')}
   var kept = read('lumi.v2.theme-cache');
   var dark = chosen.mode === 'dark' || (chosen.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   var id = dark ? chosen.darkName : chosen.lightName;
+  if (typeof id !== 'string') id = '';
   var own = id && read('lumi.v2.theme-file.' + id).resolved;
   var colors = (own && own.colors) || (kept.rev === '${rev}' && kept.themes && kept.themes[id]) || '';
   var root = document.documentElement.style;

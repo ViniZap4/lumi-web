@@ -149,6 +149,19 @@ describe('the palette before its chunk is in', () => {
     expect(input()).toBeNull();
   });
 
+  it('Enter waits too, and runs what the query finds', async () => {
+    key(' ');
+    await rounds();
+    for (const k of 'atalhos') key(k);
+    expect(key('Enter').defaultPrevented).toBe(true);
+    key('x'); // after Enter: nobody's
+    open();
+    await until(() => uiState.helpOpen);
+    expect(input()).toBeNull();
+    expect(notes.selectedID).toBe('one');
+    uiState.helpOpen = false;
+  });
+
   it('`;` first is the command line', async () => {
     key(' ');
     await rounds();

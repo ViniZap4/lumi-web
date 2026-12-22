@@ -26,7 +26,7 @@
   import t from '../../lib/i18n/catalog/props.ts';
   import { fuzzyScore } from '../../lib/links.ts';
   import { motionAllowed } from '../../lib/motion.ts';
-  import { toneVar } from '../../lib/tones.ts';
+  import { toneText } from '../../lib/tones.ts';
   import { portal } from '../../lib/portal.ts';
   import { asList, type PropDesc } from '../../lib/props/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
@@ -212,7 +212,7 @@
   }
 
   const hint = $derived(kind === 'text' ? t.keysText : multi ? t.keysCombo : t.keysSingle);
-  const swatch = (s: PropSuggestion): string | null => s.color ?? toneVar(s.tone ?? null);
+  const swatch = (s: PropSuggestion): string | null => s.color ?? toneText(s.tone ?? null);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

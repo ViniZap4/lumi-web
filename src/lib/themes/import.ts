@@ -5,7 +5,7 @@
 // loads when a file that is not lumi's is added.
 import { contrast, mix, rgbToHex } from '../prose-palette.ts';
 import { fromLinear, toLCH, toLinear } from './color.ts';
-import { FORBIDDEN_ALL, clip, scalar, slug, trim, trimLine, writeTheme, type Diag, type FileSlot, type ThemeFile } from './file.ts';
+import { FORBIDDEN_ALL, clip, isThemeFile, scalar, slug, trim, trimLine, visible, writeTheme, type Diag, type FileSlot, type ThemeFile } from './file.ts';
 
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 const MAX_DEPTH = 32;
@@ -48,6 +48,19 @@ const BASE_KEY = /(?:^|\n)[\t\r\f ]*["']?base0[0-9A-Fa-f]["']?[\t\r\f\n ]*:/;
 const TOML_COLOURS = /(?:^|\n)[\t\r\f ]*(?:\[[\t\r\f\n ]*colors[\t\r\f\n .\]]|colors[\t\r\f\n ]*[.=])/;
 const YAML_COLOURS = /(?:^|\n)colors[\t\r\f\n ]*:/;
 
+/** The format of a theme file by its content (§9.1), '' when unknown. The
+ *  `lumi-theme:` line is looked for first: lumi's own files also have a
+ *  `colors:` block, which is all that tells the older Alacritty files. */
+export function detect(raw: string): 'lumi-theme' | Exclude<ImportFormat, 'base24'> | '' {
+  const text = raw.replace(/^\ufeff/, '');
+  const first = trim(text)[0];
+  if (isThemeFile(text)) return 'lumi-theme';
+  if (first === '<') return 'itermcolors';
+  if (first === '{' || first === '/') return 'vscode';
+  if (BASE_KEY.test(text)) return 'base16';
+  return TOML_COLOURS.test(text) || YAML_COLOURS.test(text) ? 'alacritty' : '';
+}
+
 /** Recognises the format by content and maps it to slots; or one error. */
 export function importTheme(raw: string, filename: string): ImportResult {
   if (raw.length > MAX_IMPORT_BYTES || new TextEncoder().encode(raw).length > MAX_IMPORT_BYTES) return { themes: [], error: { code: 'import_too_large' } };
@@ -56,14 +69,15 @@ export function importTheme(raw: string, filename: string): ImportResult {
   const base = filename.replaceAll('\\', '/').split('/').pop()!;
   const stem = base.includes('.') ? base.slice(0, base.lastIndexOf('.')) : base;
   const head = trim(text);
-  let format: ImportFormat;
-  let read: () => Draft[];
-  if (head[0] === '<') [format, read] = ['itermcolors', () => iterm(head)];
-  else if (head[0] === '{' || head[0] === '/') [format, read] = ['vscode', () => vscode(head)];
-  else if (BASE_KEY.test(text)) [format, read] = ['base16', () => base16(text)];
-  else if (TOML_COLOURS.test(text)) [format, read] = ['alacritty', () => alacritty(readTOML(text))];
-  else if (YAML_COLOURS.test(text)) [format, read] = ['alacritty', () => alacritty(readNested(text))];
-  else return { themes: [], error: { code: 'import_unsupported' } };
+  const known = detect(text);
+  if (!known || known === 'lumi-theme') return { themes: [], error: { code: 'import_unsupported' } };
+  let format: ImportFormat = known;
+  const read = (): Draft[] => {
+    if (known === 'itermcolors') return iterm(head);
+    if (known === 'vscode') return vscode(head);
+    if (known === 'base16') return base16(text);
+    return alacritty(TOML_COLOURS.test(text) ? readTOML(text) : readNested(text));
+  };
 
   let found: Draft[];
   try {
@@ -75,19 +89,21 @@ export function importTheme(raw: string, filename: string): ImportResult {
   if (format === 'base16' && found[0].from.overlay) format = 'base24';
   for (const { file } of found) {
     const suffix = found.length === 2 ? (file.appearance === 'dark' ? ' Dark' : ' Light') : '';
-    file.name = cleanName(file.name || stem, 40 - suffix.length) + suffix;
+    const room = 40 - suffix.length;
+    file.name = (cleanName(file.name, room) || cleanName(stem, room) || 'Theme') + suffix;
     file.id = slug(file.name) || 'theme';
     file.author = file.author && cleanName(file.author, 80);
-    if (file.author === 'Theme') file.author = '';
   }
   if (found.length === 2) [found[0].file.pair, found[1].file.pair] = [found[1].file.id, found[0].file.id];
   return { format, themes: found.map((d) => ({ text: writeTheme(d.file), from: d.from })) };
 }
 
-/** Without what a name may not hold, and cut; "Theme" when nothing is left. */
+/** Without what a name may not hold, and cut; '' when nothing a person can
+ *  see is left, which counts as no name. */
 function cleanName(s: string, limit: number): string {
   const clean = trim(s.replace(/\p{Surrogate}/gu, '\ufffd').replace(FORBIDDEN_ALL, ''));
-  return trim([...clean.slice(0, limit * 2)].slice(0, limit).join('')) || 'Theme';
+  const cut = trim([...clean.slice(0, limit * 2)].slice(0, limit).join(''));
+  return visible(cut) ? cut : '';
 }
 
 // ---- mapping (§9.2, §9.3) ----

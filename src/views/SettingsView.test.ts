@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import SettingsView from './SettingsView.svelte';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
@@ -214,6 +214,44 @@ describe('SettingsView', () => {
     localStorage.removeItem(KEY);
   });
 
+  it('undo and redo of a section leave out only what changed somewhere else since', async () => {
+    const KEY = 'lumi.v2.theme';
+    const now = () => JSON.parse(localStorage.getItem(KEY)!);
+    theme.choose('dark', findBuiltin('nord')!);
+    theme.choose('light', findBuiltin('gruvbox-light')!);
+    uiState.openSettingsArg('appearance.theme-dark');
+    cmp = mount(SettingsView, { target });
+    await waitFor(() => target.querySelector('[data-row="appearance.theme-dark"].cursor'), 'the row');
+    key('h'); // the list of sections: R is the whole section
+    key('R');
+    await settle();
+    key('y');
+    await settle();
+    expect(now()).toEqual({});
+    theme.choose('dark', findBuiltin('dracula')!); // in the picker, or another tab
+    key('u');
+    await settle();
+    expect(now()).toMatchObject({ darkName: 'dracula', lightName: 'gruvbox-light' });
+    theme.choose('light', findBuiltin('github-light')!);
+    theme.choose('dark', findBuiltin('nord')!);
+    key('r', { ctrlKey: true });
+    await settle();
+    expect(now()).toMatchObject({ darkName: 'nord', lightName: 'github-light' });
+    // Both undone, one picked again: the redo resets the other alone.
+    key('R');
+    await settle();
+    key('y');
+    await settle();
+    key('u');
+    await settle();
+    expect(now()).toEqual({ darkName: 'nord', lightName: 'github-light' });
+    theme.choose('dark', findBuiltin('dracula')!);
+    key('r', { ctrlKey: true });
+    await settle();
+    expect(now()).toEqual({ darkName: 'dracula' });
+    localStorage.removeItem(KEY);
+  });
+
   describe('themes by file', () => {
     const FILE = 'lumi.v2.theme-file.';
     const serra = 'lumi-theme: 1\nid: serra\nname: Serra\ncolors:\n  background: "#101820"\n  text: "#f0f0f0"\n  primary: "#ff7a6b"\n';
@@ -260,6 +298,48 @@ describe('SettingsView', () => {
       await drop(file('serra.yaml', serra));
       expect(target.querySelector('[data-testid="theme-pending"]')!.textContent).toContain('vai ser salvo como serra-2');
       expect([...target.querySelectorAll('.pending button')].map((b) => b.textContent)).toEqual(['Adicionar', 'Substituir o seu', 'Descartar']);
+    });
+
+    it('without room a replacement is refused, said, and stays to be answered', async () => {
+      ownThemes.put('serra', serra);
+      await open();
+      await drop(file('serra.yaml', serra.replace('#101820', '#201018')));
+      const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      [...target.querySelectorAll<HTMLElement>('.pending button')].find((b) => b.textContent === 'Substituir o seu')!.click();
+      full.mockRestore();
+      await settle();
+      expect(status()).toMatch(/^Serra não foi substituído/);
+      expect(target.querySelectorAll('[data-testid="theme-pending"]')).toHaveLength(1);
+      expect(localStorage.getItem(FILE + 'serra')).toContain('#101820');
+    });
+
+    it('an answer given while another file is read is kept', async () => {
+      await open();
+      await drop(file('a.yaml', serra));
+      let arrive = (): void => {};
+      const slow = Object.assign(new File(['x'], 'b.yaml'), { arrayBuffer: () => new Promise((r) => (arrive = () => r(new TextEncoder().encode(serra.replace('Serra', 'Vale')).buffer))) });
+      const e = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [slow] } });
+      target.querySelector('.theme-files')!.dispatchEvent(e);
+      await settle();
+      [...target.querySelectorAll<HTMLElement>('.pending button')].find((b) => b.textContent === 'Descartar')!.click();
+      await settle();
+      arrive();
+      await waitFor(() => target.querySelector('[data-testid="theme-pending"]'), 'the second file');
+      expect([...target.querySelectorAll('.pending .own-name')].map((x) => x.textContent)).toEqual(['Vale']);
+    });
+
+    it('many problems: the first 20 and how many more; two themes of one name are told apart in the labels', async () => {
+      await open();
+      await drop(file('bad.yaml', serra + Array.from({ length: 50 }, (_, i) => `  text${i}\n`).join('')));
+      const lines = target.querySelectorAll('[role="alert"] li');
+      expect(lines).toHaveLength(21);
+      expect(lines[20].textContent).toBe('e mais 30');
+      ownThemes.put('serra', serra);
+      ownThemes.put('outra', serra);
+      await settle();
+      expect([...target.querySelectorAll('.own-act')].map((b) => b.getAttribute('aria-label'))).toEqual(['Exportar Serra (outra)', 'Remover Serra (outra)', 'Exportar Serra (serra)', 'Remover Serra (serra)']);
     });
 
     it('j/k walk the list, one Tab stop; a removal can be undone from where the focus is', async () => {

@@ -248,13 +248,12 @@
     return true;
   }
 
-  /** A theme can also be picked outside this screen: a step that no longer
-   *  starts from what is set would replace that newer pick. */
-  const outdated = (g: Group, from: 'before' | 'after'): boolean =>
-    g.items.length > 0 &&
-    g.items.every((it) => {
+  /** The items of a step that still start from what is set. A theme can also
+   *  be picked outside this screen: the others would replace that newer pick. */
+  const current = (g: Group, from: 'before' | 'after'): Group['items'] =>
+    g.items.filter((it) => {
       const b = ROW.has(it.id) ? bridgeOf(ROW.get(it.id)!) : null;
-      return !!b?.clear && !equalValues(b.get(), it[from]);
+      return !b?.clear || equalValues(b.get(), it[from]);
     });
 
   function pickTheme(slot: ThemeSlot, x: PackedTheme): void {
@@ -267,29 +266,33 @@
     redoStack = [];
   }
 
+  const labelOf = (items: Group['items']): string => (items.length === 1 ? ROW.get(items[0]!.id)?.label[lang] ?? '' : String(items.length));
+
   function undo(): void {
     const g = undoStack.at(-1);
     if (!g) return say(sc.nothingToUndo);
     undoStack = undoStack.slice(0, -1);
-    if (outdated(g, 'after')) return undo();
-    for (const it of [...g.items].reverse()) {
+    const items = current(g, 'after');
+    if (!items.length && g.items.length) return undo();
+    for (const it of [...items].reverse()) {
       const r = ROW.get(it.id);
       if (r) write(r, it.before, false);
     }
-    redoStack = [...redoStack, g];
-    say(fmt(sc.undone, { label: g.items.length === 1 ? ROW.get(g.items[0]!.id)?.label[lang] ?? '' : String(g.items.length) }));
+    redoStack = [...redoStack, { items }];
+    say(fmt(sc.undone, { label: labelOf(items) }));
   }
   function redo(): void {
     const g = redoStack.at(-1);
     if (!g) return say(sc.nothingToRedo);
     redoStack = redoStack.slice(0, -1);
-    if (outdated(g, 'before')) return redo();
-    for (const it of g.items) {
+    const items = current(g, 'before');
+    if (!items.length && g.items.length) return redo();
+    for (const it of items) {
       const r = ROW.get(it.id);
       if (r) write(r, it.after, false);
     }
-    undoStack = [...undoStack, g];
-    say(fmt(sc.redone, { label: g.items.length === 1 ? ROW.get(g.items[0]!.id)?.label[lang] ?? '' : String(g.items.length) }));
+    undoStack = [...undoStack, { items }];
+    say(fmt(sc.redone, { label: labelOf(items) }));
   }
 
   function resetRows(rows: UIRow[]): void {

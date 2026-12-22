@@ -10,7 +10,7 @@
   import { unpack } from '../../lib/themes.ts';
   import { MAX_THEMES, exportTheme, freeId, ownThemes, readThemeFile, type Candidate, type OwnTheme } from '../../lib/themes/own.svelte.ts';
   import { findBuiltin, textOf } from '../../lib/themes/catalogue.ts';
-  import type { Diag } from '../../lib/themes/file.ts';
+  import { clip, type Diag } from '../../lib/themes/file.ts';
   import { textOfDiag } from '../../lib/themes/messages.ts';
 
   let root = $state<HTMLElement | null>(null);
@@ -42,7 +42,10 @@
     const all = [...files];
     if (!all.length) return;
     say(all.length > MAX_THEMES ? fmt(t.full, { max: MAX_THEMES }) : '');
-    for (const f of all.slice(0, MAX_THEMES)) pending = [...pending, ...(await readThemeFile(f))];
+    for (const f of all.slice(0, MAX_THEMES)) {
+      const read = await readThemeFile(f);
+      pending = [...pending, ...read]; // as it is now: an answer may have come meanwhile
+    }
     void focusOn('.pending button');
   }
 
@@ -51,20 +54,24 @@
     void focusOn('.pending button', '.add');
   }
   function keep(c: Candidate, replace = false): void {
+    const before = replace && ownThemes.has(c.theme!.id) ? c.theme!.id : null;
     const kept = ownThemes.add(c, replace);
-    if (!kept) return say(fmt(t.full, { max: MAX_THEMES }));
-    say(fmt(!kept.saved ? t.unsaved : replace ? t.replaced : t.added, { name: c.theme!.name }));
+    // Nothing changed, so it stays here, still to be answered.
+    if (!kept) return say(replace && ownThemes.has(c.theme!.id) ? fmt(t.notReplaced, { name: ownThemes.label(c.theme!.id) }) : fmt(t.full, { max: MAX_THEMES }));
+    say(fmt(!kept.saved ? t.unsaved : kept.id === before ? t.replaced : t.added, { name: ownThemes.label(kept.id) }));
     done(c);
   }
   function remove(x: OwnTheme): void {
+    const name = nameOf(x);
     ownThemes.remove(x.id);
-    say(fmt(t.removed, { name: nameOf(x) }), x);
+    say(fmt(t.removed, { name }), x);
     void focusOn('.undo');
   }
   function undo(x: OwnTheme): void {
-    const back = ownThemes.put(x.id, x.src);
-    say(fmt(back.saved ? t.back : t.unsaved, { name: nameOf(x) }));
-    stop = `r:${x.id}`;
+    const back = ownThemes.restore(x);
+    if (!back) return; // its id is free, so there is nothing it could fail to replace
+    say(fmt(back.saved ? t.back : t.unsaved, { name: nameOf(back) }));
+    stop = `r:${back.id}`;
     void focusOn('.own-act[tabindex="0"]', '.add');
   }
   function save(x: OwnTheme): void {
@@ -77,7 +84,8 @@
     const b = findBuiltin(id);
     return b?.id === id ? textOf(b.name) : null;
   };
-  const nameOf = (x: OwnTheme): string => x.theme?.name ?? x.id.slice(0, 40);
+  const nameOf = (x: OwnTheme): string => ownThemes.label(x.id);
+  const SHOWN = 20;
 </script>
 
 {#snippet preview(colors: string)}
@@ -86,7 +94,7 @@
 {/snippet}
 
 {#snippet problems(list: Diag[], kind: 'errors' | 'warnings', format?: Candidate['format'])}
-  <ul class="own-problems">{#each list as d, i (i)}<li>{textOfDiag(d, kind, format)}</li>{/each}</ul>
+  <ul class="own-problems">{#each list.slice(0, SHOWN) as d, i (i)}<li>{textOfDiag(d, kind, format)}</li>{/each}{#if list.length > SHOWN}<li>{plural(t.more, list.length - SHOWN)}</li>{/if}</ul>
 {/snippet}
 
 <div class="row stack own" bind:this={root} data-testid="own-themes">
@@ -109,7 +117,7 @@
               <span class="own-name">{c.theme.name}</span>
               <span class="row-desc">{t[c.theme.appearance]}{#if c.theme.author}{' · '}{fmt(t.by, { author: c.theme.author })}{/if}</span>
             </div>
-            {#if free !== id}<p class="row-desc">{fmt(t.willBe, { id: id.slice(0, 40), free })}</p>{/if}
+            {#if free !== id}<p class="row-desc">{fmt(t.willBe, { id: clip(id), free })}</p>{/if}
             {#if c.warnings.length}{@render problems(c.warnings, 'warnings')}{/if}
             {#if c.from}
               <details class="row-desc"><summary>{t.sources}</summary>
@@ -122,7 +130,7 @@
               <button type="button" class="ui-btn sm" onclick={() => done(c)}>{t.discard}</button>
             </div>
           {:else}
-            <div role="alert"><span class="own-name">{fmt(t.failed, { file: c.source.slice(0, 80) })}</span>{@render problems(c.errors, 'errors', c.format)}</div>
+            <div role="alert"><span class="own-name">{fmt(t.failed, { file: c.source })}</span>{@render problems(c.errors, 'errors', c.format)}</div>
             <div class="own-actions"><button type="button" class="ui-btn sm" onclick={() => done(c)}>{t.dismiss}</button></div>
           {/if}
         </li>

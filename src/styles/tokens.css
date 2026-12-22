@@ -50,7 +50,8 @@
   --mode-replace: var(--color-error);
   /* Status. */
   --ok: var(--color-success);
-  /* Tone palette slots 1–6 (SPEC-CORES-TIPOS §2): the theme's logo colours. */
+  /* Tone palette slots 1–6 (SPEC-CORES-TIPOS §2): the theme's logo
+     colours; lib/theme.svelte.ts sets them held to 3:1, and `-text` to 4.5:1. */
   --palette-1: var(--color-logo-0);
   --palette-2: var(--color-logo-1);
   --palette-3: var(--color-logo-2);

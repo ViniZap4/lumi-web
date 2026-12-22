@@ -36,11 +36,15 @@ export function resolveTheme(f: ThemeFile): Loaded {
 
   // 1. Polarity and text.
   const bg = s.background;
-  const dark = contrast(s.text, '#000000') > contrast(bg, '#000000');
+  let dark = contrast(s.text, '#000000') > contrast(bg, '#000000');
   const ratio = contrast(s.text, bg);
-  const pole = dark ? '#ffffff' : '#000000';
-  if (!f.legacy && (ratio < 2 || contrast(pull(s.text, pole, 4.5, [bg]), bg) < 4.5)) return { errors: [{ code: 'text_unreadable', key: 'text', ratio: two(ratio), floor: 4.5 }], warnings: [] };
-  hold('text', pole, 4.5, [bg]);
+  const pole = (): string => (dark ? '#ffffff' : '#000000');
+  const reads = contrast(pull(s.text, pole(), 4.5, [bg]), bg) >= 4.5;
+  if (!f.legacy && (ratio < 2 || !reads)) return { errors: [{ code: 'text_unreadable', key: 'text', ratio: two(ratio), floor: 4.5 }], warnings: [] };
+  // An older file is never refused for this. Black or white always reaches the
+  // floor, so the theme takes the other polarity (§7).
+  if (!reads) dark = !dark;
+  hold('text', pole(), 4.5, [bg]);
   const text = s.text;
 
   // 2. What the file leaves out.

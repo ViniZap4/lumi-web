@@ -10,7 +10,7 @@ import { PACKED, TONES, SLOTS, cssName, unpack, type PackedTheme, type Theme, ty
 import { DEFAULT_PAIR, REV } from './themes/defaults.gen.ts';
 import type { ThemeMode } from './types.ts';
 import { mirrorSettings } from './settings/mirror.ts';
-import { FLOOR, inkOf, inkOn, proseVars, pull, toneText } from './prose-palette.ts';
+import { FLOOR, inkOf, inkOn, paletteVars, proseVars, pull, toneText } from './prose-palette.ts';
 
 const STORAGE_KEY = 'lumi.v2.theme';
 /** The colours of the chosen built-ins: `{rev, themes: {id: colours | null}}`,
@@ -20,7 +20,7 @@ const CACHE_KEY = 'lumi.v2.theme-cache';
  *  (themes/own.svelte.ts writes them; SPEC-THEMES §8.4). */
 export const FILE_KEY = 'lumi.v2.theme-file.';
 /** Grows when the same file gives other colours: entries are resolved again. */
-export const DERIVE = 1;
+export const DERIVE = 2;
 
 const SLOTS_OF_CHOICE: readonly ThemeSlot[] = ['dark', 'light'];
 const FIELD = { dark: 'darkName', light: 'lightName' } as const;
@@ -72,7 +72,9 @@ function applyTheme(t: Theme): void {
     // An icon or a line, not a fill (§6.2).
     r.setProperty(tone + '-icon', pull(fill, ink, FLOOR.ui, [t.background, t.overlayBg, t.selectedBg]));
   }
+  // The wordmark takes them as they are; the tones 1 to 6 are held (§6.1).
   t.logoColors.forEach((c, i) => r.setProperty(`--color-logo-${i}`, c));
+  for (const [k, v] of Object.entries(paletteVars(t))) r.setProperty(k, v);
   // Rich prose palette, contrast-checked per theme (lib/prose-palette.ts).
   for (const [k, v] of Object.entries(proseVars(t))) r.setProperty(k, v);
   // Native controls (scrollbars, form widgets) follow the theme.
@@ -201,6 +203,12 @@ class ThemeStore {
   /** The id the person chose for `slot`; undefined when they never did. */
   choice(slot: ThemeSlot): string | undefined {
     return this.chosen[FIELD[slot]];
+  }
+
+  /** Every id a theme setting names, in this tab or in the storage, whether a
+   *  theme here has it or not (§8.1). */
+  named(): string[] {
+    return [this.chosen, stored()].flatMap((s) => [s.darkName, s.lightName]).filter((x) => x !== undefined);
   }
 
   /** Puts a choice back by its id, or none: the default, and nothing stored. */

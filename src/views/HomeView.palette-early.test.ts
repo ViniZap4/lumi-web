@@ -53,6 +53,7 @@ it('Space u runs at once, Escape leaves, and a search arrives in the palette', a
   press('Escape');
   press(' ');
   for (const k of ['t', 'e', 'x', 'Backspace', 'm']) press(k);
+  expect(press('Tab').defaultPrevented).toBe(false);
   expect(uiState.accountSwitcher).toBe(false);
   gate.open();
   await vi.waitFor(() => expect(input()?.value).toBe('tem'), { timeout: 10_000 });

@@ -8,7 +8,7 @@
   import type { ProjectNote, Row } from '../../lib/projects2/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import { issueStyle } from '../../lib/kindstyle.ts';
-  import { isStrongTone, toneInk, toneVar } from '../../lib/tones.ts';
+  import { isStrongTone, toneInk, toneText, toneVar } from '../../lib/tones.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { labelName, labelStyle } from '../../lib/projects2/labels.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
@@ -74,7 +74,7 @@
     if (!who) return null;
     let h = 0;
     for (const ch of who) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-    return { who, initial: [...who][0].toUpperCase(), tone: toneVar(String(1 + (h % 6))) };
+    return { who, initial: [...who][0].toUpperCase(), tone: toneText(String(1 + (h % 6))) };
   });
   function nextDay(d: string): string {
     const x = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + 1));

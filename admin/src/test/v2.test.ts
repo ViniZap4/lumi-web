@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { load as overviewLoad } from '../routes/(painel)/+page.server.ts';
+import { actions as overviewActions, load as overviewLoad } from '../routes/(painel)/+page.server.ts';
 import { actions as usersActions, load as usersLoad } from '../routes/(painel)/usuarios/+page.server.ts';
 import { actions as userActions } from '../routes/(painel)/usuarios/[id]/+page.server.ts';
 import { actions as vaultActions, load as vaultLoad } from '../routes/(painel)/cofres/[id]/+page.server.ts';
@@ -47,10 +47,10 @@ describe('overview', () => {
 				json({ items: [vault({ id: VAULT_ID, crdt_bytes: 10 }), vault({ id: USER_ID, slug: 'big', crdt_bytes: 99 })], more: false, next: null })
 		});
 		const r = await run(overviewLoad, actionEvent({ path: '/' }));
-		const data = r.value as { status: { dbLatencyMs: number }; changes: unknown; books: unknown };
+		const data = r.value as { status: { dbLatencyMs: number }; changes: unknown; names: { books: unknown } };
 		expect(data.status.dbLatencyMs).toBe(1.25);
 		expect(data.changes).toBeNull();
-		expect(data.books).toEqual([]);
+		expect(data.names.books).toEqual({});
 	});
 
 	it('names who a change happened to and who made it, also when a panel session did', async () => {
@@ -68,7 +68,7 @@ describe('overview', () => {
 			'GET /tokens': () => json({ items: [token, { ...token, id: API, name: 'backup', current: false, kind: 'token', user: null }], more: false, next: null })
 		});
 		const r = await run(overviewLoad, actionEvent({ path: '/' }));
-		expect(r.value).toMatchObject({ changes: [{ subject: BIA, by: ANA, credential: null }, { subject: null, by: null, credential: 'backup' }, { subject: BIA, by: ANA }], people: [[ANA, 'Ana'], [BIA, 'bia']], scanned: null });
+		expect(r.value).toMatchObject({ changes: [{ subject: BIA, by: ANA, credential: null }, { subject: null, by: null, credential: 'backup' }, { subject: BIA, by: ANA }], names: { people: { [ANA]: 'Ana', [BIA]: 'bia' } }, scanned: null });
 	});
 
 	it('looks past the newest rows for access changes, three pages at most', async () => {
@@ -81,6 +81,18 @@ describe('overview', () => {
 		const r = await run(overviewLoad, actionEvent({ path: '/' }));
 		expect(r.value).toMatchObject({ changes: [{ action: 'policy.set' }], scanned: 3 });
 		expect(api.calls.filter((c) => c.url.pathname.endsWith('/audit')).map((c) => c.url.searchParams.get('before'))).toEqual([null, '90', '80']);
+	});
+});
+
+describe('unlocking from the overview', () => {
+	it('takes only an account id, and asks the API once', async () => {
+		const api = fakeApi({ [`POST /users/${USER_ID}/unlock`]: () => noContent() });
+		const bad = await run(overviewActions.unlock, actionEvent({ path: '/', form: { user: '../tokens' } }));
+		expect(bad.value).toMatchObject({ status: 400 });
+		expect(api.calls).toHaveLength(0);
+		const ok = await run(overviewActions.unlock, actionEvent({ path: '/', form: { user: USER_ID } }));
+		expect(ok.value).toMatchObject({ ok: true });
+		expect(api.calls).toHaveLength(1);
 	});
 });
 
@@ -137,10 +149,10 @@ describe('vaults and invites', () => {
 			'GET /audit': () => json({ entries: [entry(1)], more: false, next: null })
 		});
 		const r = await run(vaultLoad, actionEvent({ path: `/cofres/${VAULT_ID}`, params: { id: VAULT_ID } }));
-		const data = r.value as { members: unknown[]; invites: { id: string }[]; activity: unknown[] };
+		const data = r.value as { members: unknown[]; invites: { id: string }[]; activity: { rows: unknown[] } };
 		expect(data.members).toHaveLength(1);
 		expect(data.invites[0].id).toBe(INVITE);
-		expect(data.activity).toHaveLength(1);
+		expect(data.activity.rows).toHaveLength(1);
 	});
 
 	it('revokes an invite by its hash id, and refuses anything else without calling the API', async () => {
@@ -185,6 +197,62 @@ describe('audit', () => {
 		const r = await run(auditLoad, actionEvent({ path: '/auditoria?usuario=ninguem' }));
 		expect(r.value).toMatchObject({ entries: [], unknown: ['usuario'] });
 		expect(api.calls.map((c) => c.url.pathname)).toEqual(['/admin/v1/users']);
+	});
+
+	it('one search text finds a person, a book or an action, and asks when it could be several', async () => {
+		const people = (n: number) => () => json({ items: [user(), user({ id: VAULT_ID, username: 'anabela' })].slice(0, n), more: false, next: null });
+		fakeApi({ 'GET /users': people(1), 'GET /vaults': () => json(empty) });
+		const one = await run(auditLoad, actionEvent({ path: '/auditoria?busca=an&de=2026-11-01' }));
+		expect(one.redirect?.location).toBe(`/auditoria?de=2026-11-01&usuario=${USER_ID}`);
+		fakeApi({ 'GET /users': people(2), 'GET /vaults': () => json(empty), 'GET /audit': () => json({ entries: [], more: false, next: null }) });
+		const many = await run(auditLoad, actionEvent({ path: '/auditoria?busca=an' }));
+		expect((many.value as { suggestions: { id: string }[] }).suggestions.map((s) => s.id)).toEqual(['@ana', '@anabela']);
+		const exact = await run(auditLoad, actionEvent({ path: '/auditoria?busca=@ana' }));
+		expect(exact.redirect?.location).toBe(`/auditoria?usuario=${USER_ID}`);
+	});
+
+	it('the access filter reads on past other rows, stops, and says where to go on from', async () => {
+		let n = 0;
+		const api = fakeApi({ 'GET /users': () => json(empty), 'GET /audit': () => json({ entries: [entry(1000 - ++n * 10, n === 2 ? { action: 'member.add', user_id: USER_ID } : {})], more: true, next: 'x' }) });
+		const r = await run(auditLoad, actionEvent({ path: '/auditoria?escopo=access' }));
+		expect(r.value).toMatchObject({ entries: [{ action: 'member.add' }], next: '950' });
+		expect(api.calls.filter((c) => c.url.pathname.endsWith('/audit'))).toHaveLength(5);
+		expect(api.calls.some((c) => c.url.searchParams.get('scope') === 'access')).toBe(false);
+	});
+
+	it('loses no access change between two pages of the access filter', async () => {
+		const all = Array.from({ length: 120 }, (_, k) => entry(500 - k, { action: 'member.add', user_id: USER_ID }));
+		fakeApi({ 'GET /users': () => json(empty), 'GET /audit': (c) => {
+			const before = Number(c.url.searchParams.get('before') ?? Infinity);
+			const left = all.filter((e) => e.id < before);
+			return json({ entries: left.slice(0, 100), more: left.length > 100, next: null });
+		} });
+		const seen: number[] = [];
+		for (let at: string | null = ''; at !== null; ) {
+			const r = await run(auditLoad, actionEvent({ path: `/auditoria?escopo=access${at && `&antes=${at}`}` }));
+			const v = r.value as { entries: { id: number }[]; next: string | null };
+			seen.push(...v.entries.map((e) => e.id));
+			at = v.next;
+		}
+		expect(seen).toEqual(all.map((e) => e.id));
+	});
+
+	it('exports only access changes under the access filter', async () => {
+		fakeApi({ 'GET /audit': () => json({ entries: [entry(3), entry(2, { action: 'member.add' })], more: false, next: null }) });
+		const res = (await (exportAudit as unknown as Any)(actionEvent({ path: '/auditoria/exportar?escopo=access' }) as never)) as Response;
+		const text = await res.text();
+		expect(text.trim().split('\r\n')).toHaveLength(2);
+		expect(text).toContain('member.add');
+	});
+
+	it('names a person past the first 200 by asking for that person', async () => {
+		fakeApi({
+			'GET /users': () => json({ items: [], more: true, next: 'x' }),
+			[`GET /users/${USER_ID}`]: () => json(user()),
+			'GET /audit': () => json({ entries: [entry(2, { user_id: USER_ID })], more: false, next: null })
+		});
+		const r = await run(auditLoad, actionEvent({ path: '/auditoria' }));
+		expect((r.value as { names: { people: unknown } }).names.people).toEqual({ [USER_ID]: 'Ana' });
 	});
 
 	it('exports every page as CSV, guarded against formulas', async () => {

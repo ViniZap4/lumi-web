@@ -120,7 +120,7 @@ export default {
 			expires: 'Expires',
 			actions: 'Actions',
 			hashTitle: 'Identifier (hash), not the link',
-			roleBy: '· {role} · by {user}',
+			by: 'by {user}',
 			usesOf: '{used} of {max}',
 			revoke: 'Revoke'
 		},

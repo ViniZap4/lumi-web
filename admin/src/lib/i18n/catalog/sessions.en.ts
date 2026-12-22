@@ -3,14 +3,13 @@ import type { messages } from './sessions.ts';
 
 export default {
 	title: 'Sessions',
-	subtitle: 'Unexpired sessions, newest first. The id is the token hash: it identifies but does not authenticate.',
+	subtitle: 'Unexpired sessions, newest first.',
 	showAll: 'Show all',
 	onlyOf: 'Only the sessions of {name}.',
 	emptyTitle: 'No active sessions',
 	emptyDesc: 'Nobody is signed in right now.',
 	cols: {
 		user: 'Person',
-		session: 'Session',
 		client: 'Client',
 		created: 'Created',
 		lastUsed: 'Last used',

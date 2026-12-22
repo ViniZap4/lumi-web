@@ -50,20 +50,20 @@
 		margin-bottom: 0.35rem;
 		font-size: 0.82rem;
 		font-weight: 600;
-		color: var(--color-text-2);
+		color: var(--ink-2);
 	}
 	.opt {
 		display: flex;
 		gap: 0.6rem;
 		align-items: flex-start;
 		padding: 0.55rem 0.7rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius);
 		cursor: pointer;
 	}
 	.opt:has(input:checked) {
 		border-color: var(--color-primary);
-		background: var(--soft-primary);
+		background: var(--accent-soft);
 	}
 	.opt input {
 		margin-top: 0.2rem;
@@ -73,6 +73,6 @@
 		flex-direction: column;
 	}
 	small {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

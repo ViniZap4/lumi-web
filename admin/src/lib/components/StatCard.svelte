@@ -25,17 +25,17 @@
 <style>
 	.stat {
 		--tone: var(--color-primary);
-		--tone-soft: var(--soft-primary);
+		--tone-soft: var(--accent-soft);
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
 		min-width: 0;
 		padding: 1rem 1.1rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		box-shadow: var(--shadow-1);
-		color: var(--color-text);
+		background: var(--plane-read);
+		box-shadow: var(--elev-1);
+		color: var(--ink-1);
 		text-decoration: none;
 		transition:
 			transform 160ms ease,
@@ -43,21 +43,21 @@
 	}
 	.ok {
 		--tone: var(--color-success);
-		--tone-soft: var(--soft-success);
+		--tone-soft: var(--ok-soft);
 	}
 	.warn {
 		--tone: var(--color-warning);
-		--tone-soft: var(--soft-warning);
+		--tone-soft: var(--warn-soft);
 		border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
 	}
 	.alert {
 		--tone: var(--color-error);
-		--tone-soft: var(--soft-error);
+		--tone-soft: var(--err-soft);
 		border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
 	}
 	.link:hover {
 		transform: translateY(-2px);
-		border-color: var(--color-border-strong);
+		border-color: var(--hairline);
 	}
 	.top {
 		display: flex;
@@ -77,10 +77,10 @@
 		flex: 1;
 		font-size: 0.85rem;
 		font-weight: 600;
-		color: var(--color-text-2);
+		color: var(--ink-2);
 	}
 	.go {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.value {
 		font-family: var(--font-mono);
@@ -93,6 +93,6 @@
 	}
 	.hint {
 		font-size: 0.78rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

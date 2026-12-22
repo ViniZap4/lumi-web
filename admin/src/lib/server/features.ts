@@ -6,29 +6,42 @@ const TTL_MS = 60_000;
 const MAX_ENTRIES = 500;
 const NONE: Features = { trust: false, webhooks: false };
 
-const cache = new Map<string, { at: number; features: Features }>();
+/** What the frame of every page shows besides the page: which pages exist, who is signed in and what answers. */
+export interface PanelInfo {
+	readonly features: Features;
+	/** The server's version; null while it does not answer. */
+	readonly version: string | null;
+	/** The signed-in person's name. */
+	readonly name: string | null;
+}
+const cache = new Map<string, { at: number; info: PanelInfo }>();
 
 /**
  * Which newer-wave pages this server has (the rail hides the rest, so the panel keeps working against older servers).
  * One `GET` per feature, at most once a minute per panel session. Any failure reads as "absent": the probe never signs
  * the panel out or fails a page; the page's own load does that.
  */
-export async function features(event: Pick<Context, 'locals' | 'getClientAddress'>, now: () => number = Date.now): Promise<Features> {
+export async function panelInfo(event: Pick<Context, 'locals' | 'getClientAddress'>, now: () => number = Date.now): Promise<PanelInfo> {
 	const session = event.locals.session;
-	if (!session) return NONE;
+	if (!session) return { features: NONE, version: null, name: null };
 	const hit = cache.get(session.id);
-	if (hit && now() - hit.at < TTL_MS) return hit.features;
+	if (hit && now() - hit.at < TTL_MS) return hit.info;
 	const api = clientFor(session.token, addressOf(event));
-	const [trust, webhooks] = await Promise.all([
+	const { userId } = session.meta;
+	const [trust, webhooks, version, name] = await Promise.all([
 		api.optional('/trusted-servers', () => true).then((v) => v === true, () => false),
 		// Mounted only while the server runs the webhook layer (SPEC-EVENTS §11).
-		api.optional('/webhooks/stats', () => true).then((v) => v === true, () => false)
+		api.optional('/webhooks/stats', () => true).then((v) => v === true, () => false),
+		api.status().then((s) => s.version || null, () => null),
+		userId ? api.user(userId).then((u) => u.displayName || null, () => null) : null
 	]);
-	const out: Features = { trust, webhooks };
+	const info: PanelInfo = { features: { trust, webhooks }, version, name };
 	if (cache.size >= MAX_ENTRIES) cache.clear();
-	cache.set(session.id, { at: now(), features: out });
-	return out;
+	cache.set(session.id, { at: now(), info });
+	return info;
 }
+
+export const features = async (event: Pick<Context, 'locals' | 'getClientAddress'>, now?: () => number): Promise<Features> => (await panelInfo(event, now)).features;
 
 /** Drops a session's probe (sign-out) or every probe (tests). */
 export function forgetFeatures(sessionId?: string): void {

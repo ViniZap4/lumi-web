@@ -2,6 +2,7 @@ import { type AuditEntry, isAuditAction, isUUID } from './admin.ts';
 import { shortId } from './format.ts';
 import { fmt } from './i18n/format.ts';
 import { type Bundle, pt } from './i18n/index.ts';
+import { parts } from './i18n/slots.ts';
 
 /** The label of an action in the active language; actions without one show raw (they are identifiers, never translated). */
 export function actionLabel(action: string, t: Bundle = pt): string {
@@ -12,7 +13,7 @@ export function actionLabel(action: string, t: Bundle = pt): string {
 export type ActionTone = 'admin' | 'alert' | 'auth' | 'neutral';
 
 export function actionTone(action: string): ActionTone {
-	if (action === 'auth.login_failed') return 'alert';
+	if (action.endsWith('login_failed') || action.endsWith('verify_failed')) return 'alert';
 	if (action.startsWith('admin.')) return 'admin';
 	if (action.startsWith('auth.')) return 'auth';
 	if (action.endsWith('.delete') || action.endsWith('.revoke')) return 'alert';
@@ -109,6 +110,111 @@ export function targetOf(e: Pick<AuditEntry, 'payload'>): string {
 	return '';
 }
 
+// ---- sentences ---------------------------------------------------------------------
+
+/** Names resolved for the ids of some audit rows, read when they are shown and never written back (LGPD). */
+export interface AuditNames {
+	readonly people: Readonly<Record<string, string>>;
+	readonly books: Readonly<Record<string, string>>;
+	readonly groups: Readonly<Record<string, string>>;
+}
+export const NO_NAMES: AuditNames = { people: {}, books: {}, groups: {} };
+
+/** An audit row with its parties worked out (`partiesOf`, plus the person behind a panel session). */
+export interface AuditRow extends AuditEntry {
+	readonly subject: string | null;
+	readonly by: string | null;
+	/** The name of the admin API token that did it. */
+	readonly credential: string | null;
+}
+
+export interface Word {
+	readonly text: string;
+	/** A name: set apart from the sentence, with where it leads when that still exists. */
+	readonly name?: true;
+	readonly href?: string;
+}
+
+/** What the names in a row's sentence are. A missing one is undefined, never invented. */
+function slotsOf(e: AuditRow, names: AuditNames, t: Bundle): Record<string, Word | undefined> {
+	const p = payloadOf(e);
+	const str = (...keys: string[]) => keys.map((k) => p[k]).find((v): v is string => typeof v === 'string' && v !== '');
+	const word = (text: string | undefined, href?: string): Word | undefined => (text ? { text, name: true, href } : undefined);
+	const label = (table: Record<string, string>, v: string | undefined) => word(v && (table[v] ?? v));
+	const feed = t.components.feed;
+	const person = (id: string | null) => (id ? word(names.people[id] ?? fmt(feed.user, { id: shortId(id) }), `/usuarios/${id}`) : undefined);
+	const groupId = str('group_id', 'group') ?? (p.subject_kind === 'group' ? str('subject_id') : undefined);
+	const group = groupId && isUUID(groupId)
+		? word(names.groups[groupId.toLowerCase()] ?? str('name', 'slug') ?? fmt(feed.group, { id: shortId(groupId) }), `/grupos/${groupId.toLowerCase()}`)
+		: undefined;
+	// A deleted account or book is only a name in the row: nothing to open.
+	const gone = /^(admin\.)?vault\./.test(e.action) ? str('name', 'slug') : undefined;
+	const book = !e.vaultId
+		? word(str('vault_slug') ?? gone)
+		: !names.books[e.vaultId] && gone
+			? word(gone)
+			: word(names.books[e.vaultId] ?? fmt(feed.vault, { id: shortId(e.vaultId) }), `/cofres/${e.vaultId}`);
+	const key = str('key');
+	const policies: Record<string, string> = t.auditSay.policies;
+	const values = key ? (t.policies.values as Record<string, Record<string, string>>)[key] : undefined;
+	const value = typeof p.new === 'number' ? String(p.new) : str('new');
+	return {
+		who: person(e.by) ?? word(e.credential ? fmt(t.auditLabels.actor.adminNamed, { name: e.credential }) : actorOf(e, t)),
+		person: e.subject && !names.people[e.subject] && str('username') ? word(str('username')) : (person(e.subject) ?? word(str('username', 'member_key'))),
+		book,
+		group,
+		holder: p.subject_kind === 'org' ? word(t.auditSay.org) : group,
+		role: word(str('role_new', 'role', 'role_name')),
+		orgRole: label(t.org.roles, str('new')),
+		groupRole: label(t.groups.roles, str('role')),
+		provider: word(str('provider')),
+		policy: word(key && (policies[key] ?? key)),
+		value: word(value && (values?.[value] ?? value)),
+		token: word(str('target_token_name')),
+		peer: word(str('peer_url')),
+		folder: word(str('prefix'))
+	};
+}
+
+/** Fills one form of a sentence: null when a name it needs is not known. */
+function fill(form: string, slots: Record<string, Word | undefined>): Word[] | null {
+	const out: Word[] = [];
+	for (const piece of form.split(/(\[[^\]]*\])/).filter(Boolean)) {
+		const optional = piece.startsWith('[');
+		const words = parts(optional ? piece.slice(1, -1) : piece).map((w): Word | undefined => ('text' in w ? { text: w.text } : slots[w.slot]));
+		if (words.every((w) => w !== undefined)) out.push(...words);
+		else if (!optional) return null;
+	}
+	return out;
+}
+
+const capital = (words: Word[]): Word[] =>
+	words.map((w, n) => (n === 0 && w.name && !w.href ? { ...w, text: w.text.charAt(0).toUpperCase() + w.text.slice(1) } : w));
+
+/** An audit row as a sentence. An action without one shows its label and whatever names the row has. */
+export function sentenceOf(e: AuditRow, names: AuditNames = NO_NAMES, t: Bundle = pt): Word[] {
+	const all: Record<string, string> = t.auditSay.sentences;
+	const slots = slotsOf(e, names, t);
+	const enabled = payloadOf(e).enabled;
+	const template = all[e.action] ?? all[`${e.action}.${enabled === true ? 'on' : enabled === false ? 'off' : ''}`];
+	for (const form of template?.split(' | ') ?? []) {
+		const words = fill(form, slots);
+		if (words) return capital(words);
+	}
+	const rest = [slots.person, slots.book ?? slots.group, slots.person || slots.book ? undefined : word(targetOf(e))].filter((w) => w !== undefined);
+	const by = slots.who && slots.who.href !== slots.person?.href ? parts(t.auditSay.by).map((w): Word => ('text' in w ? { text: w.text } : slots.who!)) : [];
+	return [{ text: actionLabel(e.action, t) }, ...rest.flatMap((w) => [{ text: ' · ' }, w]), ...by];
+}
+const word = (text: string): Word | undefined => (text ? { text, name: true } : undefined);
+
+export const sentenceText = (words: readonly Word[]): string => words.map((w) => w.text).join('');
+
+/** The page a row is about: the book, else the person or group it names. */
+export function aboutOf(words: readonly Word[]): string | undefined {
+	const hrefs = words.flatMap((w) => (w.href ? [w.href] : []));
+	return hrefs.find((h) => h.startsWith('/cofres/')) ?? hrefs[hrefs.length - 1];
+}
+
 // ---- filters -----------------------------------------------------------------------
 
 /** Brasília time has had no daylight saving since 2019: a day in the filter is a day at -03:00. */
@@ -127,7 +233,8 @@ function nextDay(raw: string): string {
 }
 
 export interface AuditFilters {
-	scope: 'all' | 'admin';
+	/** `access`: only what changes who gets in (`accessChanges`); the panel picks those rows itself. */
+	scope: 'all' | 'admin' | 'access';
 	/** A user id, or a username still to be resolved. */
 	user: string;
 	/** A vault id, or a slug still to be resolved. */
@@ -150,7 +257,7 @@ const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export function filtersOf(url: URL): ParsedAuditFilters {
 	const invalid: string[] = [];
 	const q = url.searchParams;
-	const scope = q.get('escopo') === 'admin' ? 'admin' : 'all';
+	const scope = q.get('escopo') === 'admin' ? 'admin' : q.get('escopo') === 'access' ? 'access' : 'all';
 	const ref = (name: string) => {
 		const raw = (q.get(name) ?? '').trim().toLowerCase();
 		if (raw === '') return '';
@@ -197,7 +304,7 @@ export function filtersOf(url: URL): ParsedAuditFilters {
 /** The query string of the current filters (no cursor), for the export link and the pager. */
 export function filterQuery(f: AuditFilters): string {
 	const q = new URLSearchParams();
-	if (f.scope === 'admin') q.set('escopo', 'admin');
+	if (f.scope !== 'all') q.set('escopo', f.scope);
 	if (f.user) q.set('usuario', f.user);
 	if (f.vault) q.set('cofre', f.vault);
 	if (f.action) q.set('acao', f.action);

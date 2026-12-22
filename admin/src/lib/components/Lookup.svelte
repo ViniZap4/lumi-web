@@ -131,9 +131,9 @@
 
 <style>
 	.pop {
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius);
-		background: var(--color-surface-2);
+		background: var(--surface-2);
 		max-height: 13rem;
 		overflow-y: auto;
 	}
@@ -151,14 +151,14 @@
 		cursor: pointer;
 	}
 	li[aria-selected='true'] {
-		background: var(--color-selected-bg);
-		box-shadow: inset 2px 0 0 var(--color-primary);
+		background: var(--lamp);
+		box-shadow: var(--lamp-edge);
 	}
 	li[aria-disabled='true'] {
 		cursor: default;
 	}
 	li[aria-disabled='true'] .title {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.title {
 		font-weight: 600;
@@ -166,11 +166,11 @@
 	.why {
 		margin-left: auto;
 		font-size: 0.8rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.state {
 		margin: 0;
 		padding: 0.5rem 0.7rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

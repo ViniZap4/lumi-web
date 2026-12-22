@@ -5,6 +5,7 @@ import { decodeStatus } from '#lib/admin.ts';
 import { status } from '../../test/fake-api.ts';
 
 vi.mock('$app/navigation', () => ({ invalidate: async () => {} }));
+vi.mock('$app/forms', () => ({ enhance: () => {} }));
 const { default: Page } = await import('./+page.svelte');
 
 let app: Record<string, unknown> | null = null;
@@ -18,7 +19,7 @@ function render(over: Record<string, unknown>, data: Record<string, unknown> = {
 	const s = decodeStatus({ ...status(), ...calm, ...over });
 	app = mount(Page, {
 		target: document.body,
-		props: { data: { status: { ...s, token: { ...s.token, kind: 'session' } }, changes: [], scanned: null, people: [], books: [], locked: [], fetchedAt: Date.now(), ...data } as never, params: {} as never, form: null as never }
+		props: { data: { status: { ...s, token: { ...s.token, kind: 'session' } }, name: null, changes: [], names: { people: {}, books: {}, groups: {} }, scanned: null, locked: [], fetchedAt: Date.now(), ...data } as never, params: {} as never, form: null as never }
 	});
 	flushSync();
 	return document.body.textContent!.replace(/\s+/g, ' ');
@@ -40,17 +41,18 @@ it('names each locked account and links to the person', () => {
 });
 
 it('names the person and the book of an access change', () => {
-	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u2', vaultId: 'v1', ip: null, userAgent: null, payload: {}, subject: 'u2', by: 'u1' };
-	const text = render({}, { changes: [row], people: [['u1', 'Ana Lima'], ['u2', 'Tomás Reis']], books: [['v1', 'Cardápios']] });
-	expect(text).toContain('Membro adicionado Cardápios Tomás Reis por Ana Lima');
+	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u2', vaultId: 'v1', ip: null, userAgent: null, payload: {}, subject: 'u2', by: 'u1', credential: null };
+	const text = render({}, { changes: [row], names: { people: { u1: 'Ana Lima', u2: 'Tomás Reis' }, books: { v1: 'Cardápios' }, groups: {} } });
+	expect(text).toContain('Ana Lima pôs Tomás Reis em Cardápios');
 	expect(document.querySelector('a[href="/usuarios/u2"]')!.textContent).toBe('Tomás Reis');
-	expect(document.querySelector('a[href="/usuarios/u1"]')).toBeNull();
+	// Enter on the row opens what changed: the book.
+	expect(document.querySelector('tbody [data-open]')!.getAttribute('href')).toBe('/cofres/v1');
 });
 
 it('names the token that changed something when no person did', () => {
 	const row = { id: 9, createdAt: new Date().toISOString(), action: 'org.update', userId: null, vaultId: null, ip: null, userAgent: null, payload: { actor: 'admin', token_id: '00000003-0000-4000-8000-000000000000' }, subject: null, by: null };
-	expect(render({}, { changes: [{ ...row, credential: 'backup' }] })).toContain('por admin · backup');
-	expect(render({}, { changes: [{ ...row, credential: null }] })).toContain('por admin · 00000003');
+	expect(render({}, { changes: [{ ...row, credential: 'backup' }] })).toContain('Admin · backup alterou a organização');
+	expect(render({}, { changes: [{ ...row, credential: null }] })).toContain('Admin · 00000003 alterou a organização');
 });
 
 it('lists two locked accounts with the same name and count', () => {
@@ -64,3 +66,24 @@ it('lists two locked accounts with the same name and count', () => {
 it('says how far back it looked when older rows were left unread', () => {
 	expect(render({}, { scanned: 300 })).toContain('Nenhuma mudança de acesso nos últimos 300 registros da auditoria.');
 });
+
+it('carries the name of the organization, and the page is a front door', () => {
+	render({}, { name: 'Casa Aurora' });
+	expect(document.querySelector('h1')!.textContent).toBe('Casa Aurora');
+	expect(document.querySelector('[data-front]')).not.toBeNull();
+});
+
+it('a new server says what to do first', () => {
+	const text = render({ users: 1, users_disabled: 0, vaults: 0 });
+	expect(text).toContain('Servidor pronto');
+	expect(text).not.toContain('Nada pendente');
+	expect(document.querySelector('[data-key="a"]')!.getAttribute('href')).toBe('/usuarios?nova=1');
+});
+
+it('unlocks a person from the row, only after the key asks', () => {
+	render({ users_locked: 1 }, { locked: [{ id: 'u3', name: 'Sílvio Prado', failedLogins: 6 }] });
+	const b = document.querySelector<HTMLButtonElement>('tbody [data-key="u"]')!;
+	expect(b.hasAttribute('data-confirm')).toBe(true);
+	expect(new FormData(b.form!).get('user')).toBe('u3');
+});
+

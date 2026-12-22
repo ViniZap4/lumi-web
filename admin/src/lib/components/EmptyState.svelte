@@ -17,7 +17,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 0.3rem;
-		padding: 0.6rem 10px 0.9rem;
+		padding: 0.6rem var(--inset) 0.9rem;
 	}
 	.title {
 		margin: 0;
@@ -26,6 +26,6 @@
 	.desc {
 		margin: 0;
 		max-width: 60ch;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

@@ -130,13 +130,13 @@
 		color: var(--color-warning);
 	}
 	tr:is(:hover, :global([data-cursor])) .value {
-		border-color: var(--color-border-strong);
-		background: var(--color-background);
+		border-color: var(--hairline);
+		background: var(--plane-sunk);
 	}
 	@media (pointer: coarse) {
 		.value {
 			min-height: 36px;
-			border-color: var(--color-border-strong);
+			border-color: var(--hairline);
 		}
 	}
 </style>

@@ -3,6 +3,7 @@ import { type AdminVault, isSessionId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
 import { act, field, invalid, privileged, read, readOptional, signOut } from '#lib/server/api.ts';
+import { nameRows } from '#lib/server/audit.ts';
 import { cursorOf, searchOf } from '#lib/server/guard.ts';
 import { putMember, removeMember, selfOf } from '#lib/server/members.ts';
 import { generatePassword } from '#lib/server/password.ts';
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async (event) => {
 		read(event, (api) =>
 			Promise.all([api.user(id), api.sessions({ user: id, limit: 200 }), api.vaults({ user: id, limit: 200 })])
 		),
-		readOptional(event, (api) => api.audit({ user: id, limit: 12 })),
+		readOptional(event, async (api) => nameRows(api, (await api.audit({ user: id, limit: 12 })).entries)),
 		// Enterprise (SPEC-ENTERPRISE §15.1): null without an organization (422), so the section stays hidden.
 		readOptional(event, async (api) => ((await api.org()) ? api.userGroups(id) : null)),
 		// SPEC-ADMIN §2.11. `page` is null on a server without the route: the plain list stays.
@@ -36,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
 		sessionsMore: sessions.more,
 		vaults: vaults.items,
 		vaultsMore: vaults.more,
-		activity: activity?.entries ?? null,
+		activity,
 		groups,
 		books: reach === null ? ('failed' as const) : reach.page,
 		q: q ?? '',

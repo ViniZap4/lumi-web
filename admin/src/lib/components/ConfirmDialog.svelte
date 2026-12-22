@@ -196,11 +196,11 @@
 	dialog {
 		width: min(34rem, calc(100vw - 2rem));
 		padding: 1.4rem;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 	}
 	dialog[open] {
 		animation: pop 160ms ease-out;
@@ -218,16 +218,15 @@
 		border-color: var(--color-error);
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
-		backdrop-filter: blur(2px);
+		background: var(--scrim, rgb(0 0 0 / 0.5));
 	}
 	.body {
-		color: var(--color-text);
+		color: var(--ink-1);
 	}
 	.effects {
 		margin: 0 0 0.9rem;
 		padding: 0 0 0 0.9rem;
-		border-left: 2px solid var(--color-border-strong);
+		border-left: 2px solid var(--hairline);
 		list-style: none;
 	}
 	.effects li {
@@ -237,7 +236,7 @@
 		color: var(--color-warning);
 	}
 	.target {
-		color: var(--color-text);
+		color: var(--ink-1);
 		user-select: all;
 	}
 	.error {

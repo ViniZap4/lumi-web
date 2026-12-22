@@ -33,6 +33,7 @@ export default {
 		next: 'Next page →'
 	},
 	feed: {
+		group: 'group {id}',
 		user: 'person {id}',
 		by: 'by',
 		vault: 'book {id}'

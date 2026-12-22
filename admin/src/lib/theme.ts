@@ -1,28 +1,25 @@
-/**
- * The app's 12 themes (web-client/src/lib/themes.ts): `dark` and `light` are tokyo-night and tokyo-day (theme.css), the
- * other ten are generated into themes.gen.css (scripts/gen-themes.mjs). `auto` follows the system.
- */
-export const NAMED_THEMES = [
-	'catppuccin-mocha',
-	'catppuccin-latte',
-	'dracula',
-	'lgbt-dark',
-	'lgbt-light',
-	'trans-dark',
-	'trans-light',
-	'transfem',
-	'transmasc',
-	'obsidian'
-] as const;
+import { DEFAULTS, THEME_LIST, type ThemeInfo } from './themes.gen.ts';
 
-export type ThemeChoice = 'auto' | 'light' | 'dark' | (typeof NAMED_THEMES)[number];
+/** `auto` follows the system between the default pair; `light` and `dark` are that pair, whatever it is called. */
+export type ThemeChoice = string;
 
 export const THEME_COOKIE = 'lumi_admin_theme';
-export const THEMES: readonly ThemeChoice[] = ['auto', 'light', 'dark', ...NAMED_THEMES];
+const FIXED = ['auto', 'light', 'dark'];
+const DEFAULT_IDS: readonly string[] = [DEFAULTS.dark, DEFAULTS.light];
+
+/** The themes of the picker besides the default pair, dark first. */
+export const NAMED: { readonly dark: readonly ThemeInfo[]; readonly light: readonly ThemeInfo[] } = {
+	dark: THEME_LIST.filter((t) => t.dark && !DEFAULT_IDS.includes(t.id)),
+	light: THEME_LIST.filter((t) => !t.dark && !DEFAULT_IDS.includes(t.id))
+};
+
+export const THEMES: readonly ThemeChoice[] = [...FIXED, ...THEME_LIST.map((t) => t.id)];
 
 /** Only known values reach the page: the cookie is attacker-settable on a shared host, the HTML is not. */
 export function themeOf(raw: string | null | undefined): ThemeChoice {
-	return (THEMES as readonly (string | null | undefined)[]).includes(raw) ? (raw as ThemeChoice) : 'auto';
+	if (!raw) return 'auto';
+	if (DEFAULT_IDS.includes(raw)) return raw === DEFAULTS.dark ? 'dark' : 'light';
+	return FIXED.includes(raw) ? raw : (THEME_LIST.find((t) => t.id === raw || t.was?.includes(raw))?.id ?? 'auto');
 }
 
 /** Where to go back after the theme form posts without JavaScript: only a path of this panel, never another origin. */

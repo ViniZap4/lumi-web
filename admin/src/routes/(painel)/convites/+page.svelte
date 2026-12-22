@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { AdminInvite } from '#lib/admin.ts';
+	import Named from '#lib/components/Named.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
-	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
@@ -63,10 +63,8 @@
 					{#each data.items as i (i.id)}
 						<tr class:dim={i.state !== 'active'} data-copy={i.id}>
 							<td class="primary">
-								<a class="row-link" href="/cofres/{i.vault.id}">
-									<span class="mono">{i.vault.slug}</span>
-									<span class="sub mono" title={t.hashTitle}>#{shortId(i.id)}{i.emailHint ? ` · ${i.emailHint}` : ''}</span>
-								</a>
+								<a class="row-link" href="/cofres/{i.vault.id}" title={t.hashTitle}><Named name={i.vault.name} id={i.vault.slug} /></a>
+								{#if i.emailHint}<span class="sub">{i.emailHint}</span>{/if}
 							</td>
 							<td data-label={t.cols.role}>{i.role.name}</td>
 							<td data-label={t.cols.inviter}>{#if i.inviter.username}<a href="/usuarios/{i.inviter.id}">{i.inviter.username}</a>{:else}<span class="muted">—</span>{/if}</td>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Disc from '#lib/components/Disc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
@@ -19,7 +20,9 @@
 	const t = $derived(i.t.users);
 	const f = $derived(i.f);
 
-	let creating = $state(false);
+	// The overview of a new server leads straight to the form.
+	// svelte-ignore state_referenced_locally
+	let creating = $state(data.create);
 	let username = $state('');
 	let displayName = $state('');
 	let mode = $state<'gerar' | 'definir'>('gerar');
@@ -98,36 +101,27 @@
 		</EmptyState>
 	{:else}
 		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.user}</th>
-						<th scope="col">{t.cols.lastSeen}</th>
-						<th scope="col" class="num">{t.cols.sessions}</th>
-						<th scope="col" class="num">{t.cols.vaults}</th>
-						<th scope="col" class="num">{t.cols.failures}</th>
-						<th scope="col">{t.cols.since}</th>
-					</tr>
+			<table class="table lines">
+				<thead class="sr-only">
+					<tr><th scope="col">{t.cols.user}</th><th scope="col">{t.cols.vaults}</th><th scope="col">{t.cols.lastSeen}</th></tr>
 				</thead>
 				<tbody>
 					{#each data.items as u (u.id)}
-						<tr data-copy={u.id}>
+						{@const seen = u.lastSeenAt ?? u.lastLoginAt}
+						<tr data-copy={u.id} class:dim={u.state === 'disabled'}>
 							<td class="primary">
-								<a class="row-link" href="/usuarios/{u.id}">
-									<Named name={u.displayName} id={u.username} person />
-								</a>
-								{#if u.state !== 'active'}<StatePill state={u.state} />{/if}
-								{#if u.serverAdmin}<StatePill state="admin" label={t.serverAdmin} />{/if}
+								<span class="said">
+									{#if u.state === 'locked'}<Disc icon="lock" tone="warn" />{:else}<Disc name={u.displayName || u.username} off={u.state === 'disabled'} />{/if}
+									<span>
+										<a class="row-link" href="/usuarios/{u.id}"><Named name={u.displayName} id={u.username} person /></a>
+										{#if u.serverAdmin}<span class="muted role">{t.serverAdmin}</span>{/if}
+									</span>
+								</span>
 							</td>
-							<td data-label={t.cols.lastSeen} title={f.formatDateTime(u.lastSeenAt ?? u.lastLoginAt)}>
-								{u.lastSeenAt || u.lastLoginAt ? f.formatRelative(u.lastSeenAt ?? u.lastLoginAt) : i.t.common.time.never}
+							<td class="books muted">{f.plural(t.books, u.vaults)}</td>
+							<td class="end muted" title={f.formatDateTime(seen)}>
+								{#if u.state !== 'active'}<StatePill state={u.state} />{:else}{seen ? f.formatRelative(seen) : t.neverIn}{/if}
 							</td>
-							<td data-label={t.cols.sessions} class="num">{f.formatInt(u.sessions)}</td>
-							<td data-label={t.cols.vaults} class="num" title={fmt(t.ownerOf, { n: f.formatInt(u.ownedVaults) })}>
-								{f.formatInt(u.vaults)}{#if u.ownedVaults}{' '}<span class="muted">({f.formatInt(u.ownedVaults)})</span>{/if}
-							</td>
-							<td data-label={t.cols.failures} class="num" class:warn={u.failedLogins > 0}>{#if u.failedLogins}{f.formatInt(u.failedLogins)}{:else}<span class="nil">0</span>{/if}</td>
-							<td data-label={t.cols.since} class="muted">{f.formatDate(u.createdAt)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -169,23 +163,25 @@
 </SecretDialog>
 
 <style>
-	.search {
-		position: relative;
+	.role {
+		margin-left: 6px;
+		font-weight: 400;
 	}
-	.search-icon {
-		position: absolute;
-		left: 0.65rem;
-		top: 50%;
-		transform: translateY(-50%);
-		color: var(--color-text-dim);
-		display: grid;
+	.end {
+		text-align: right;
+		white-space: nowrap;
 	}
-	.search input {
-		padding-left: 2.1rem;
-		min-height: 38px;
+	@media (max-width: 719px) {
+		.books {
+			display: none;
+		}
 	}
-	td.warn {
-		color: var(--color-warning);
-		font-weight: 650;
+	@media (min-width: 720px) {
+		.books {
+			width: 130px;
+		}
+		.end {
+			width: 130px;
+		}
 	}
 </style>

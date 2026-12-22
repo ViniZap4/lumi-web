@@ -259,17 +259,17 @@
 		align-items: baseline;
 		gap: 0.3rem;
 		padding: 0.1rem 0.55rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: 999px;
-		background: var(--color-surface);
+		background: var(--plane-read);
 		font-size: 0.85rem;
 	}
 	.kind {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 		font-size: 0.75rem;
 	}
 	.level {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 		font-size: 0.75rem;
 	}
 	.level.write {

@@ -19,6 +19,7 @@ export const load: PageServerLoad = async (event) => {
 		...page,
 		q: q ?? '',
 		state: state ?? null,
+		create: event.url.searchParams.has('nova'),
 		paged: cursorOf(event.url) !== undefined,
 		deleted: deleted && /^[a-z0-9_-]{1,32}$/.test(deleted) ? deleted : null
 	};

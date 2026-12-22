@@ -11,7 +11,7 @@
 			? 'ok'
 			: state === 'locked'
 				? 'warn'
-				: state === 'disabled' || state === 'severed'
+				: state === 'severed'
 					? 'alert'
 					: 'neutral'
 	);
@@ -25,7 +25,7 @@
 		font-size: 12px;
 		font-weight: 400;
 		white-space: nowrap;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.ok {
 		color: var(--color-success);

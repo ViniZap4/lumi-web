@@ -155,7 +155,7 @@
 	.sub {
 		display: block;
 		font-size: 0.78rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 		font-weight: 400;
 	}
 	.sub.warn {

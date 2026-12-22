@@ -2,7 +2,7 @@
 
 export const messages = {
 	title: 'Entrar',
-	subtitle: 'Administração do servidor',
+	where: 'Administração de {host}. Só contas que administram o servidor entram aqui.',
 	method: 'Forma de entrar',
 	tabUser: 'Usuário',
 	tabToken: 'Token',

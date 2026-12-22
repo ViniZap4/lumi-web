@@ -1,6 +1,6 @@
 <script lang="ts">
+	import '#lib/shared.gen.css';
 	import '#lib/theme.css';
-	import '#lib/themes.gen.css';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { LayoutProps } from './$types';
 

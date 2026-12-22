@@ -43,13 +43,13 @@
 		height: 44px;
 		margin-bottom: 0.4rem;
 		border-radius: 12px;
-		background: var(--soft-error);
+		background: var(--err-soft);
 		color: var(--color-error);
 	}
 	.status {
 		margin: 0;
 		font-size: 0.8rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.title {
 		margin: 0;
@@ -58,7 +58,7 @@
 	.desc {
 		margin: 0;
 		max-width: 52ch;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.actions {
 		display: flex;

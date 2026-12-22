@@ -2,6 +2,8 @@
 
 export const messages = {
 	title: 'Pessoas',
+	books: { zero: 'nenhum livro', one: '{n} livro', other: '{n} livros' },
+	neverIn: 'nunca entrou',
 	subtitle: 'Quem pode entrar neste servidor. Senhas e o conteúdo das notas nunca aparecem aqui.',
 	newUser: 'Nova pessoa',
 	deleted: 'Conta “{name}” apagada.',
@@ -116,7 +118,6 @@ export const messages = {
 			openIn: 'Abrir em Sessões',
 			emptyTitle: 'Nenhuma sessão ativa',
 			emptyDesc: 'A pessoa não está conectada em nenhum aparelho.',
-			session: 'Sessão',
 			client: 'Cliente',
 			lastUsed: 'Último uso',
 			expires: 'Expira',

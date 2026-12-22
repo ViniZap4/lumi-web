@@ -48,14 +48,14 @@
 	dialog {
 		width: min(34rem, calc(100vw - 2rem));
 		padding: 1.4rem;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
+		background: var(--scrim, rgb(0 0 0 / 0.5));
 	}
 	.secret {
 		display: flex;
@@ -63,9 +63,9 @@
 		align-items: center;
 		margin: 0.75rem 0 0.5rem;
 		padding: 0.6rem 0.75rem;
-		border: 1px dashed var(--color-border-strong);
+		border: 1px dashed var(--hairline);
 		border-radius: var(--radius);
-		background: var(--color-background);
+		background: var(--plane-sunk);
 	}
 	.value {
 		flex: 1;

@@ -31,7 +31,10 @@ npm test && npm run check && npm run build
 - **Convites**: todos os links de entrada em cofres (o link nunca aparece: o id é o hash), com revogação.
 - **Federações**: estado e mudanças de controle pendentes no lado de origem.
 - **Auditoria**: filtros por ação (grupos como `auth.*`), usuário e cofre (nome ou id), período (horário de Brasília) e origem; exportação CSV (até 10 000 linhas, células protegidas contra fórmulas).
-- **Tema** claro, escuro ou do sistema (cookie lido no servidor; nenhum script inline). Avisos das ações em toasts.
+- **Tema** e idioma em "Aparência e conta" (`,`). O servidor põe na página só as cores do tema em uso; `/tema/<id>` devolve
+  as de outro na troca. As cores vêm dos temas do app: `node scripts/gen-themes.mjs` (ou `--catalogue <arquivo>` para o
+  catálogo do spec) escreve `themes.gen.ts`, e `node scripts/sync-shared.mjs` traz tipografia, raios, molas, a marca e os
+  ícones. Rode os dois quando `src/` do web mudar e versione o resultado: a imagem do painel não enxerga `../src`.
 
 ## Teclado
 

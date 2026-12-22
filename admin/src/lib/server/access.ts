@@ -20,7 +20,7 @@ export function matrixFilterOf(url: URL): MatrixFilter | null {
 }
 
 export interface Labels {
-	readonly users: { id: string; username: string }[];
+	readonly users: { id: string; username: string; name: string }[];
 	readonly groups: { id: string; slug: string; name: string }[];
 	readonly vaults: { id: string; slug: string; name: string; kind: string | null }[];
 }
@@ -36,7 +36,7 @@ export async function loadLabels(api: AdminClient): Promise<Labels> {
 		api.vaults({ limit: 200 })
 	]);
 	return {
-		users: users.items.map((u) => ({ id: u.id, username: u.username })),
+		users: users.items.map((u) => ({ id: u.id, username: u.username, name: u.displayName })),
 		groups: groups.map((g) => ({ id: g.id, slug: g.slug, name: g.name })),
 		vaults: vaults.items.map((v) => ({ id: v.id, slug: v.slug, name: v.name, kind: v.kind }))
 	};

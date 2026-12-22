@@ -167,6 +167,19 @@ describe('row and page keys', () => {
 	});
 });
 
+it(', opens appearance and account and lands on the theme', () => {
+	Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body });
+	open('/sessoes', ROWS);
+	const box = document.createElement('details');
+	box.className = 'look';
+	box.innerHTML = '<summary>x</summary><select name="tema"></select>';
+	document.body.append(box);
+	press(',');
+	expect(box.open).toBe(true);
+	expect((document.activeElement as HTMLSelectElement).name).toBe('tema');
+	Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
+});
+
 describe('Esc in a page field', () => {
 	it('goes to the page content and stays on the page; the next Esc goes up', () => {
 		open('/provedores/abc', '<input id="f">');

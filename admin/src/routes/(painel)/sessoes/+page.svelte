@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -42,7 +43,6 @@
 				<thead>
 					<tr>
 						<th scope="col">{t.cols.user}</th>
-						<th scope="col">{t.cols.session}</th>
 						<th scope="col">{t.cols.client}</th>
 						<th scope="col">{t.cols.created}</th>
 						<th scope="col">{t.cols.lastUsed}</th>
@@ -55,9 +55,8 @@
 						{@const idle = now - Date.parse(s.lastUsedAt) > 7 * 24 * 3600_000}
 						<tr data-copy={s.id}>
 							<td class="primary">
-								<a class="row-link" href="/usuarios/{s.userId}">{s.username}</a>
+								<span class="said"><Disc name={s.username} /><a class="row-link" href="/usuarios/{s.userId}">{s.username}</a></span>
 							</td>
-							<td data-label={t.cols.session} class="mono" title={s.id}>{shortId(s.id)}</td>
 							<td data-label={t.cols.client}>{t.clients[s.client]}</td>
 							<td data-label={t.cols.created} title={f.formatDateTime(s.createdAt)}>{f.formatDate(s.createdAt)}</td>
 							<td data-label={t.cols.lastUsed} title={f.formatDateTime(s.lastUsedAt)} class:muted={idle}>{f.formatRelative(s.lastUsedAt)}</td>

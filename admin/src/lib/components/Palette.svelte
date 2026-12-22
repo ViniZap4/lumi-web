@@ -94,21 +94,21 @@
 		top: 12vh;
 		width: min(34rem, calc(100vw - 2rem));
 		padding: 0;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 		overflow: hidden;
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.45);
+		background: var(--scrim, rgb(0 0 0 / 0.5));
 	}
 	input {
 		width: 100%;
 		padding: 0.8rem 1rem;
 		border: 0;
-		border-bottom: 1px solid var(--color-border);
+		border-bottom: 1px solid var(--hairline);
 		border-radius: 0;
 		background: transparent;
 		color: inherit;
@@ -141,24 +141,24 @@
 		cursor: pointer;
 	}
 	li.on button {
-		background: var(--color-selected-bg);
+		background: var(--tint-hover);
 	}
 	li.off {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	li.off button {
 		cursor: default;
 	}
 	small {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	kbd {
 		font-family: var(--font-mono);
 		font-size: 0.76rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.none {
 		padding: 0.8rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

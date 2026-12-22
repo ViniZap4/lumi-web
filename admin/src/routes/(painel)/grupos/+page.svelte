@@ -93,7 +93,7 @@
 
 <style>
 	.branch {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 		margin-inline-end: 0.35rem;
 	}
 </style>

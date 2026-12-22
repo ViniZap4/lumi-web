@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Turning a provider on or off and deleting it: the same two confirms on the list and on the provider's page.
 	import ConfirmDialog from './ConfirmDialog.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 
@@ -18,7 +19,7 @@
 </script>
 
 {#snippet affected()}
-	{#if onlySignIn > 0}<p class="banner warn">{i.f.plural(t.onlySignIn, onlySignIn)}</p>{/if}
+	{#if onlySignIn > 0}<div class="banner warn"><Icon name="alert" /><p>{i.f.plural(t.onlySignIn, onlySignIn)}</p></div>{/if}
 {/snippet}
 
 <ConfirmDialog bind:open={toggleOpen} title={fmt(p.enabled ? t.disableTitle : t.enableTitle, { name })} action="?/toggle"

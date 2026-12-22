@@ -59,7 +59,7 @@
 	ol {
 		margin: 0 0 1.5rem;
 		padding-inline-start: 1.25rem;
-		color: var(--color-text);
+		color: var(--ink-1);
 	}
 	li {
 		margin-bottom: 0.35rem;

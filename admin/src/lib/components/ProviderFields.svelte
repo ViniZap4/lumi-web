@@ -2,6 +2,7 @@
 	// The fields of one provider, new or saved (SPEC-ENTERPRISE §9.1). Each preset asks only for what it needs. The
 	// client secret is write-only: never prefilled, never bound to state; a saved one is only asked again after "Trocar segredo".
 	import { onMount, tick } from 'svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import { type Preset, type ProviderDetail, extraScopes, hiddenRestrictions, publicMail } from '#lib/providers.ts';
@@ -127,7 +128,7 @@
 	<input type="checkbox" name="jit" bind:checked={jit} aria-describedby="{uid}-jit-hint" />
 	<span>{t.jit}<span class="hint" id="{uid}-jit-hint">{t.jitHint}</span></span>
 </label>
-{#if p?.jitUnrestricted}<p class="banner warn">{t.unrestricted}</p>{/if}
+{#if p?.jitUnrestricted}<div class="banner warn"><Icon name="alert" /><p>{t.unrestricted}</p></div>{/if}
 {#if jit && hasOrg}
 	<div class="field">
 		<label for="{uid}-role">{t.role}</label>

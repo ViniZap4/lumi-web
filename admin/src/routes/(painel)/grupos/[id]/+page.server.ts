@@ -20,14 +20,14 @@ export const load: PageServerLoad = async (event) => {
 		// The books this group's grants reach (inheritance included), from the access matrix: one row per book.
 		readOptional(event, async (api) => {
 			const [rows, vaults] = await Promise.all([api.accessMatrix({ group: id }), api.vaults({ limit: 200 })]);
-			const names = new Map(vaults.items.map((v) => [v.id, v.slug]));
-			const seen = new Map<string, { id: string; slug: string; members: number }>();
+			const names = new Map(vaults.items.map((v) => [v.id, v]));
+			const seen = new Map<string, { id: string; slug: string; name: string; members: number }>();
 			for (const r of rows) {
-				const b = seen.get(r.vault) ?? { id: r.vault, slug: names.get(r.vault) ?? '', members: 0 };
+				const b = seen.get(r.vault) ?? { id: r.vault, slug: names.get(r.vault)?.slug ?? '', name: names.get(r.vault)?.name ?? '', members: 0 };
 				b.members++;
 				seen.set(r.vault, b);
 			}
-			return [...seen.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+			return [...seen.values()].sort((a, b) => (a.name || a.slug).localeCompare(b.name || b.slug));
 		})
 	]);
 	const flat = flattenTree(tree);

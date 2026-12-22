@@ -17,20 +17,23 @@ export const messages = {
 		title: 'Tema',
 		auto: 'Seguir o sistema',
 		light: 'Claro',
-		dark: 'Escuro'
+		dark: 'Escuro',
+		darks: 'Outros escuros',
+		lights: 'Outros claros'
 	},
 	a11y: {
 		skip: 'Pular para o conteúdo',
 		sections: 'Seções',
-		openMenu: 'Abrir menu',
-		closeMenu: 'Fechar menu',
-		menu: 'Menu'
+		commands: 'Buscar e comandos'
+	},
+	appearance: {
+		open: 'Aparência e conta'
 	},
 	action: {
 		retry: 'Tentar de novo',
 		cancel: 'Cancelar',
 		pending: 'Aguarde…',
-		logout: 'Sair',
+		apply: 'Usar',
 		logoutTitle: 'Sair do painel',
 		copy: 'Copiar',
 		done: 'Pronto',
@@ -41,7 +44,7 @@ export const messages = {
 	time: {
 		never: 'nunca',
 		now: 'agora',
-		sessionUntil: 'até {time}',
+		sessionUntil: 'sessão até {time}',
 		tokenExpires: 'token · expira em {days}',
 		days: {
 			one: '{n} dia',

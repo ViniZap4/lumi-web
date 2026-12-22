@@ -2,14 +2,13 @@
 
 export const messages = {
 	title: 'Sessões',
-	subtitle: 'Sessões não expiradas, mais novas primeiro. O id é o hash do token: identifica, mas não autentica.',
+	subtitle: 'Sessões não expiradas, mais novas primeiro.',
 	showAll: 'Mostrar todas',
 	onlyOf: 'Só as sessões de {name}.',
 	emptyTitle: 'Nenhuma sessão ativa',
 	emptyDesc: 'Ninguém está conectado agora.',
 	cols: {
 		user: 'Pessoa',
-		session: 'Sessão',
 		client: 'Cliente',
 		created: 'Criada',
 		lastUsed: 'Último uso',

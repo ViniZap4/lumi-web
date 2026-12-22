@@ -4,6 +4,7 @@
 	import BookAccess from '#lib/components/BookAccess.svelte';
 	import BookPeople from '#lib/components/BookPeople.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Disc from '#lib/components/Disc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
 	import { isMirror } from '#lib/folders.ts';
@@ -57,9 +58,11 @@
 	<title>{fmt(t.pageTitle, { slug: v.slug })} · {L.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader title={v.name || v.slug} id={v.name ? v.slug : undefined} back={{ href: '/cofres', label: L.t.vaults.title }}>
+<PageHeader title={v.name || v.slug} back={{ href: '/cofres', label: L.t.vaults.title }}>
+	{#snippet lead()}<Disc big square icon="book" />{/snippet}
 	{#snippet meta()}
 		<p class="meta">
+			{#if v.name}<span class="mono">{v.slug}</span>{' · '}{/if}
 			{#if v.kind}{L.t.vaults.kinds[v.kind]}{#if v.group}, <a href="/grupos/{v.group.id}">{v.group.name}</a>{/if}.{/if}
 			{t.responsible} <a href="/usuarios/{v.owner.id}">{ownerName}</a>.
 			{fmt(t.state, {
@@ -103,8 +106,8 @@
 							{#each [...activeInvites, ...otherInvites] as i (i.id)}
 								<tr class:dim={i.state !== 'active'}>
 									<td class="primary">
-										<span class="mono" title={t.invites.hashTitle}>{shortId(i.id)}</span>
-										<span class="muted">{fmt(t.invites.roleBy, { role: i.role.name, user: i.inviter.username || '—' })}</span>
+										<span title={t.invites.hashTitle}>{i.role.name}</span>
+										<span class="sub">{fmt(t.invites.by, { user: i.inviter.username || '—' })}</span>
 									</td>
 									<td data-label={t.invites.state}><StatePill state={i.state} /></td>
 									<td data-label={t.invites.uses} class="num">{fmt(t.invites.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })}</td>
@@ -157,7 +160,7 @@
 		{#if data.activity === null}
 			<p class="muted">{t.activity.unavailable}</p>
 		{:else}
-			<AuditFeed entries={data.activity} empty={t.activity.empty} />
+			<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
 		{/if}
 	</section>
 </div>
@@ -187,7 +190,7 @@
 <style>
 	.meta {
 		margin: 0.2rem 0 0;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.meta a {
 		color: inherit;
@@ -196,7 +199,7 @@
 		overflow-wrap: anywhere;
 	}
 	.pad {
-		padding: 0.5rem 10px;
+		padding: 0.5rem var(--inset);
 		margin: 0;
 	}
 </style>

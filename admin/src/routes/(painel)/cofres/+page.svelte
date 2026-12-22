@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Disc from '#lib/components/Disc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
@@ -58,9 +59,7 @@
 					{#each data.items as v (v.id)}
 						<tr data-copy={v.id}>
 							<td class="primary">
-								<a class="row-link" href="/cofres/{v.id}">
-									<Named name={v.name} id={v.slug} />
-								</a>
+								<span class="said"><Disc square icon="book" /><a class="row-link" href="/cofres/{v.id}"><Named name={v.name} id={v.slug} /></a></span>
 							</td>
 							<td data-label={t.cols.owner}><a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a></td>
 							<td data-label={t.cols.members} class="num">{f.formatInt(v.members)}{v.federatedMembers ? ` + ${f.formatInt(v.federatedMembers)}` : ''}</td>
@@ -88,21 +87,6 @@
 {#if data.items.length > 1}<p class="hint">{t.orderHint}</p>{/if}
 
 <style>
-	.search {
-		position: relative;
-	}
-	.search-icon {
-		position: absolute;
-		left: 0.65rem;
-		top: 50%;
-		transform: translateY(-50%);
-		color: var(--color-text-dim);
-		display: grid;
-	}
-	.search input {
-		padding-left: 2.1rem;
-		min-height: 38px;
-	}
 	.size {
 		min-width: 9rem;
 	}
@@ -111,13 +95,13 @@
 		height: 2px;
 		margin-top: 0.15rem;
 		border-radius: 999px;
-		background: var(--color-selected-bg);
+		background: var(--tint-hover);
 		overflow: hidden;
 	}
 	.bar span {
 		display: block;
 		height: 100%;
-		background: var(--color-primary);
+		background: var(--ink-4);
 		border-radius: inherit;
 	}
 	.badge {
@@ -125,8 +109,8 @@
 		padding: 0 0.45rem;
 		border-radius: 999px;
 		font-size: 0.74rem;
-		background: var(--color-selected-bg);
-		color: var(--color-text-dim);
+		background: var(--tint-hover);
+		color: var(--ink-3);
 	}
 	.fed {
 		color: var(--color-accent);

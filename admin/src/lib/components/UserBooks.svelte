@@ -5,6 +5,7 @@
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
 	import { type LookupItem, allowed, remainingVia } from '../members.ts';
+	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
@@ -104,7 +105,7 @@
 						{@const may = can(b)}
 						<tr data-copy={b.vault.id} data-testid="user-book-row">
 							<td class="primary">
-								<a class="row-link" href="/cofres/{b.vault.id}"><Named name={b.vault.name} id={b.vault.slug} /></a>
+								<span class="said"><Disc square icon="book" /><a class="row-link" href="/cofres/{b.vault.id}"><Named name={b.vault.name} id={b.vault.slug} /></a></span>
 								{#if b.owner}<StatePill state="owner" label={t.pills.owner} />{/if}
 								{#if b.unmanaged}<span class="sub">{t.notes[b.unmanaged]}</span>{/if}
 							</td>
@@ -161,7 +162,7 @@
 		}
 	}
 	.remove {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.remove:is(:hover, :focus-visible),
 	:global(tr[data-cursor]) .remove {
@@ -174,6 +175,6 @@
 		display: block;
 		font-size: 0.82rem;
 		font-weight: 400;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

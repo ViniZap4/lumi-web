@@ -98,11 +98,11 @@
 		margin: 0;
 		padding: 4px;
 		overflow-y: auto;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 	}
 	.more::backdrop {
 		background: transparent;
@@ -112,14 +112,14 @@
 		margin: 0;
 		padding: 6px 8px;
 		font-size: 12px;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.foot {
 		display: flex;
 		align-items: center;
 		gap: 5px;
 		margin-top: 4px;
-		border-top: 1px solid var(--color-separator);
+		border-top: 1px solid var(--hairline-soft);
 	}
 	button[role='menuitem'] {
 		display: flex;
@@ -132,17 +132,18 @@
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: transparent;
-		color: var(--color-text);
+		color: var(--ink-1);
 		font: inherit;
 		font-weight: 540;
 		text-align: left;
 		cursor: pointer;
 	}
 	button[role='menuitem']:is(:hover, :focus) {
-		background: var(--color-selected-bg);
+		background: var(--tint-hover);
 	}
 	button[role='menuitem']:focus {
-		box-shadow: inset 2px 0 0 var(--color-primary);
+		background: var(--lamp);
+		box-shadow: var(--lamp-edge);
 	}
 	.danger {
 		color: var(--color-error) !important;
@@ -150,12 +151,12 @@
 	small {
 		display: block;
 		font-weight: 400;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	hr {
 		margin: 4px 8px;
 		border: 0;
-		border-top: 1px solid var(--color-separator);
+		border-top: 1px solid var(--hairline-soft);
 	}
 	@media (pointer: coarse) {
 		button[role='menuitem'] {

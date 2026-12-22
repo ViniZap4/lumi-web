@@ -23,7 +23,7 @@
 	.toaster {
 		position: fixed;
 		right: 1rem;
-		bottom: 1rem;
+		bottom: calc(var(--line-height) + 12px);
 		z-index: 50;
 		display: flex;
 		flex-direction: column;
@@ -36,12 +36,12 @@
 		gap: 0.6rem;
 		align-items: flex-start;
 		padding: 0.75rem 0.85rem;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-left: 3px solid var(--tone);
 		border-radius: var(--radius);
-		background: var(--color-surface);
-		box-shadow: var(--shadow-2);
-		color: var(--color-text);
+		background: var(--plane-read);
+		box-shadow: var(--elev-3);
+		color: var(--ink-1);
 		pointer-events: auto;
 		animation: slide 180ms ease-out;
 		--tone: var(--color-success);
@@ -74,12 +74,17 @@
 		border: 0;
 		border-radius: 4px;
 		background: transparent;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 		cursor: pointer;
 	}
 	.close:hover {
-		color: var(--color-text);
-		background: var(--color-selected-bg);
+		color: var(--ink-1);
+		background: var(--tint-hover);
+	}
+	@media (max-width: 899px) {
+		.toaster {
+			bottom: calc(var(--nav-height) + var(--line-height) + 8px);
+		}
 	}
 	@keyframes slide {
 		from {

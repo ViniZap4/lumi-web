@@ -21,13 +21,15 @@ export type Features = Readonly<Record<Feature, boolean>>;
 export interface NavSection {
 	/** Key of the title in the `nav.sections` catalog. */
 	readonly id: keyof Bundle['nav']['sections'];
+	readonly icon: 'home' | 'users' | 'book' | 'org' | 'entry' | 'server';
 	readonly items: readonly NavItem[];
 }
 
 export const SECTIONS: readonly NavSection[] = [
-	{ id: 'overview', items: [{ href: '/', id: 'overview', key: 'd' }] },
+	{ id: 'overview', icon: 'home', items: [{ href: '/', id: 'overview', key: 'd' }] },
 	{
 		id: 'people',
+		icon: 'users',
 		items: [
 			{ href: '/usuarios', id: 'users', key: 'u' },
 			{ href: '/grupos', id: 'groups', key: 'm' },
@@ -36,15 +38,17 @@ export const SECTIONS: readonly NavSection[] = [
 	},
 	{
 		id: 'books',
+		icon: 'book',
 		items: [
 			{ href: '/cofres', id: 'vaults', key: 'b' },
 			{ href: '/acesso', id: 'access', key: 'x' },
 			{ href: '/convites', id: 'invites', key: 'i' }
 		]
 	},
-	{ id: 'organization', items: [{ href: '/organizacao', id: 'org', key: 'o' }] },
+	{ id: 'organization', icon: 'org', items: [{ href: '/organizacao', id: 'org', key: 'o' }] },
 	{
 		id: 'entry',
+		icon: 'entry',
 		items: [
 			{ href: '/politicas', id: 'policies', key: 'p' },
 			{ href: '/provedores', id: 'providers', key: 'v' }
@@ -52,6 +56,7 @@ export const SECTIONS: readonly NavSection[] = [
 	},
 	{
 		id: 'server',
+		icon: 'server',
 		items: [
 			{ href: '/auditoria', id: 'audit', key: 'l' },
 			{ href: '/federacoes', id: 'federations', key: 'f' },

@@ -56,15 +56,15 @@
 		width: min(46rem, calc(100vw - 2rem));
 		max-height: calc(100dvh - 3rem);
 		padding: 1.2rem 1.4rem;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 		overflow-y: auto;
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.5);
+		background: var(--scrim, rgb(0 0 0 / 0.5));
 	}
 	header {
 		display: flex;
@@ -79,13 +79,13 @@
 		font-size: 0.7rem;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.sub,
 	.danger {
 		margin: 0.2rem 0 0.8rem;
 		font-size: 0.85rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.cols {
 		display: grid;
@@ -104,9 +104,9 @@
 	}
 	kbd {
 		padding: 0 0.4em;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: 4px;
-		background: var(--color-background);
+		background: var(--plane-sunk);
 		font-family: var(--font-mono);
 		font-size: 0.78rem;
 	}

@@ -25,25 +25,25 @@
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
 		background: transparent;
-		color: var(--color-text);
+		color: var(--ink-1);
 		font: inherit;
 		cursor: pointer;
 	}
 	.role :global(svg) {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.none {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	:global(tr[data-cursor]) .role,
 	:global(tr:hover) .role {
-		border-color: var(--color-border-strong);
-		background: var(--color-background);
+		border-color: var(--hairline);
+		background: var(--plane-sunk);
 	}
 	@media (pointer: coarse) {
 		.role {
 			min-height: 36px;
-			border-color: var(--color-border-strong);
+			border-color: var(--hairline);
 		}
 	}
 </style>

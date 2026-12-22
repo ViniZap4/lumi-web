@@ -28,14 +28,14 @@
 		padding: 0 0.3em;
 		border: 1px solid var(--color-warning);
 		border-radius: 4px;
-		background: var(--color-surface);
-		color: var(--color-text);
+		background: var(--plane-read);
+		color: var(--ink-1);
 		font-family: var(--font-mono);
 		font-size: 0.72rem;
 		font-weight: 700;
 		line-height: 1.35;
 		text-transform: uppercase;
-		box-shadow: var(--shadow-1, 0 1px 4px rgb(0 0 0 / 0.3));
+		box-shadow: var(--elev-1, 0 1px 4px rgb(0 0 0 / 0.3));
 	}
 	b {
 		color: var(--color-warning);

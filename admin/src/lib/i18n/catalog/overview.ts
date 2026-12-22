@@ -3,8 +3,13 @@
 export const messages = {
 	title: 'Visão geral',
 	noAnswer: 'Sem resposta desde {time}: estes números podem estar velhos.',
-	summary: '{people}, {books} e {notes}.',
-	server: 'Servidor no ar há {uptime}, banco em {ms}.',
+	up: 'no ar há {uptime}',
+	fresh: {
+		title: 'Servidor pronto',
+		body: 'Só você está aqui. Crie a primeira conta, ou ligue o login que as pessoas já usam.',
+		person: 'Nova pessoa',
+		provider: 'Ligar um provedor'
+	},
 	alerts: {
 		dirty: 'O esquema do banco está sujo (versão {version}): uma migração falhou no meio. Corrija antes de qualquer outra ação.',
 		pending: {
@@ -22,7 +27,7 @@ export const messages = {
 			other: 'A conta de {name} está bloqueada depois de {n} senhas erradas'
 		},
 		lockedMore: { one: 'Mais {n} conta bloqueada', other: 'Mais {n} contas bloqueadas' },
-		viewPerson: 'ver a pessoa',
+		unlock: 'desbloquear',
 		viewAccounts: 'ver contas',
 		failures: '{n} falhas de login nas últimas 24 h: pode ser alguém tentando adivinhar senhas.',
 		viewFailures: 'ver falhas',
@@ -35,9 +40,8 @@ export const messages = {
 	nothing: 'Nada pendente.',
 	changes: {
 		title: 'Mudanças de acesso',
-		all: 'Auditoria',
+		all: 'auditoria',
 		unavailable: 'Auditoria indisponível agora.',
-		by: 'por {name}',
 		empty: 'Nenhuma mudança de acesso registrada.',
 		emptyRecent: {
 			one: 'Nenhuma mudança de acesso no último registro da auditoria.',

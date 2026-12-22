@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -83,9 +84,7 @@
 						{#each data.members as m (m.userId)}
 							<tr data-copy={m.userId}>
 								<td class="primary">
-									<a class="row-link" href="/usuarios/{m.userId}">
-										<Named name={m.displayName} id={m.username} person />
-									</a>
+									<span class="said"><Disc name={m.displayName || m.username} /><a class="row-link" href="/usuarios/{m.userId}"><Named name={m.displayName} id={m.username} person /></a></span>
 								</td>
 								<td data-label={t.members.role}><StatePill state={tone(m.role)} label={roles[m.role]} /></td>
 								<td data-label={t.members.source}>
@@ -123,7 +122,7 @@
 				<tbody>
 					{#each data.books as b (b.id)}
 						<tr data-copy={b.id}>
-							<td class="primary"><a class="row-link mono" href="/cofres/{b.id}">{b.slug || shortId(b.id)}</a></td>
+							<td class="primary"><span class="said"><Disc square icon="book" /><a class="row-link" href="/cofres/{b.id}">{b.name || b.slug || shortId(b.id)}</a></span></td>
 							<td class="num">{f.plural(t.books.people, b.members)}</td>
 						</tr>
 					{/each}
@@ -223,7 +222,7 @@
 		border-radius: 999px;
 		font-size: 0.75rem;
 		font-weight: 600;
-		background: var(--color-selected-bg);
+		background: var(--tint-hover);
 		color: var(--color-primary);
 		margin-inline-end: 0.35rem;
 	}

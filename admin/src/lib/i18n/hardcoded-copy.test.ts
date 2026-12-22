@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const svelte = import.meta.glob<string>('/src/**/*.svelte', { eager: true, query: '?raw', import: 'default' });
 const ts = import.meta.glob<string>(
-	['/src/**/*.ts', '!/src/**/*.test.ts', '!/src/lib/i18n/catalog/**', '!/src/lib/themes.gen.css', '!/src/test/**', '!/src/**/*.d.ts'],
+	['/src/**/*.ts', '!/src/**/*.test.ts', '!/src/lib/i18n/catalog/**', '!/src/lib/**/*.gen.ts', '!/src/test/**', '!/src/**/*.d.ts'],
 	{ eager: true, query: '?raw', import: 'default' }
 );
 
@@ -27,6 +27,7 @@ const ALLOW: Record<string, readonly string[]> = {
 	'/src/lib/components/BookPeople.svelte': ['=no_inherit'],
 	'/src/routes/(painel)/cofres/[id]/+page.server.ts': ['=no_inherit'],
 	'/src/routes/(painel)/acesso/+page.svelte': ['=cofre'],
+	'/src/routes/(painel)/usuarios/+page.server.ts': ['=nova'],
 	// The registration regex works on lower-case letters of any language.
 	'/src/routes/entrar/+page.server.ts': ['\\p{Ll}\\p{Nd}']
 };

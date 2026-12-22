@@ -8,6 +8,7 @@
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
 	import { type LookupItem, type PersonRow, type Via, allowed, bookOffers, hasMemberWrites, isSoleAdmin, peopleOf, roleChoices, unmanagedReason } from '../members.ts';
+	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
@@ -131,7 +132,7 @@
 	{@const now = p.direct || may.set ? effective(p) : null}
 	<tr data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row">
 		<td class="primary">
-			<a class="row-link" href="/usuarios/{p.id}"><Named name={p.displayName} id={nameOf(p)} person /></a>
+			<span class="said"><Disc name={p.displayName || nameOf(p)} off={disabled.has(p.id)} /><a class="row-link" href="/usuarios/{p.id}"><Named name={p.displayName} id={nameOf(p)} person /></a></span>
 			{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
 			{#if !p.owner && writable && isSoleAdmin(p.direct?.id, roles)}<StatePill state="neutral" label={t.pills.soleAdmin} />{/if}
 		</td>
@@ -169,11 +170,11 @@
 					{#each grants ?? [] as g (g.id)}
 						<tr data-copy={g.id} data-kind="grant" data-testid="grant-row">
 							<td class="primary">
-								{#if g.subjectKind === 'group' && g.subjectId}
+								<span class="said"><Disc square icon={g.subjectKind === 'org' ? 'org' : 'users'} />{#if g.subjectKind === 'group' && g.subjectId}
 									<a class="row-link" href="/grupos/{g.subjectId}">{grantName(g)}</a>
 								{:else}
 									<span class="row-link">{grantName(g)}</span>
-								{/if}
+								{/if}</span>
 							</td>
 							<td class="role">
 								{#if grantable && self !== null && !archived && (g.subjectKind === 'org' || g.subjectId)}
@@ -273,7 +274,7 @@
 		}
 	}
 	.remove {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.remove:is(:hover, :focus-visible),
 	:global(tr[data-cursor]) .remove {
@@ -283,8 +284,8 @@
 		margin: 0 0 1rem;
 	}
 	.indirect summary {
-		padding: 6px 10px;
-		color: var(--color-text-dim);
+		padding: 6px var(--inset);
+		color: var(--ink-3);
 		cursor: pointer;
 	}
 	.subject {

@@ -4,8 +4,13 @@ import type { messages } from './overview.ts';
 export default {
 	title: 'Overview',
 	noAnswer: 'No answer since {time}: these numbers may be old.',
-	summary: '{people}, {books} and {notes}.',
-	server: 'Server up for {uptime}, database at {ms}.',
+	up: 'up for {uptime}',
+	fresh: {
+		title: 'Server ready',
+		body: 'You are the only one here. Create the first account, or turn on the sign-in people already use.',
+		person: 'New person',
+		provider: 'Set up a provider'
+	},
 	alerts: {
 		dirty: 'The database schema is dirty (version {version}): a migration failed halfway. Fix it before any other action.',
 		pending: {
@@ -23,7 +28,7 @@ export default {
 			other: 'The account of {name} is locked after {n} wrong passwords'
 		},
 		lockedMore: { one: '{n} more account locked', other: '{n} more accounts locked' },
-		viewPerson: 'view person',
+		unlock: 'unlock',
 		viewAccounts: 'view accounts',
 		failures: '{n} failed sign-ins in the last 24 h: someone may be guessing passwords.',
 		viewFailures: 'view failures',
@@ -36,9 +41,8 @@ export default {
 	nothing: 'Nothing pending.',
 	changes: {
 		title: 'Access changes',
-		all: 'Audit log',
+		all: 'audit log',
 		unavailable: 'Audit log unavailable right now.',
-		by: 'by {name}',
 		empty: 'No access change on record.',
 		emptyRecent: {
 			one: 'No access change in the latest audit entry.',

@@ -18,20 +18,23 @@ export default {
 		title: 'Theme',
 		auto: 'Follow the system',
 		light: 'Light',
-		dark: 'Dark'
+		dark: 'Dark',
+		darks: 'Other dark themes',
+		lights: 'Other light themes'
 	},
 	a11y: {
 		skip: 'Skip to content',
 		sections: 'Sections',
-		openMenu: 'Open menu',
-		closeMenu: 'Close menu',
-		menu: 'Menu'
+		commands: 'Search and commands'
+	},
+	appearance: {
+		open: 'Appearance and account'
 	},
 	action: {
 		retry: 'Try again',
 		cancel: 'Cancel',
 		pending: 'Please wait…',
-		logout: 'Sign out',
+		apply: 'Use',
 		logoutTitle: 'Sign out of the panel',
 		copy: 'Copy',
 		done: 'Done',
@@ -42,7 +45,7 @@ export default {
 	time: {
 		never: 'never',
 		now: 'now',
-		sessionUntil: 'until {time}',
+		sessionUntil: 'session until {time}',
 		tokenExpires: 'token · expires in {days}',
 		days: {
 			one: '{n} day',

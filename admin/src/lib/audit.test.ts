@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { accessChanges, actorOf, csvCell, csvRow, filterQuery, filtersOf, partiesOf, targetOf } from './audit.ts';
+import { accessChanges, actorOf, csvCell, csvRow, filterQuery, filtersOf, partiesOf, sentenceOf, sentenceText, targetOf } from './audit.ts';
+import { loadBundle, pt } from './i18n/index.ts';
 import { passwordProblem } from './rules.ts';
 import { generatePassword } from './server/password.ts';
 import { backTo, themeOf } from './theme.ts';
@@ -156,5 +157,54 @@ describe('partiesOf: the server uses user_id both ways', () => {
 		expect(row('auth.login', ANA, null)).toEqual({ subject: ANA, actor: null, token: null });
 		expect(row('member.add', ANA, { via: 'invite' })).toMatchObject({ subject: ANA, actor: null });
 		expect(row('member.remove', ANA, { member_user_id: ANA })).toMatchObject({ subject: ANA, actor: null });
+	});
+});
+
+describe('sentenceOf: the log in sentences', () => {
+	const [ANA, BIA, BOOK, GROUP] = [1, 2, 3, 4].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+	const names = { people: { [ANA]: 'Ana Lima', [BIA]: 'Bia Reis' }, books: { [BOOK]: 'Cardápios' }, groups: { [GROUP]: 'Salão' } };
+	const row = (action: string, x: Record<string, unknown> = {}) => ({ id: 1, createdAt: '2026-12-01T10:00:00Z', action, userId: null, vaultId: null, ip: null, userAgent: null, payload: {}, subject: null, by: null, credential: null, ...x });
+	const say = (action: string, x?: Record<string, unknown>, t = pt) => sentenceText(sentenceOf(row(action, x), names, t));
+
+	it('says who did what to whom, and where', () => {
+		const role = { subject: BIA, by: ANA, vaultId: BOOK };
+		expect(say('member.role_change', { ...role, payload: { role_new: 'Editor' } })).toBe('Ana Lima trocou o papel de Bia Reis em Cardápios para Editor');
+		expect(say('grant.create', { by: ANA, vaultId: BOOK, payload: { subject_kind: 'group', subject_id: GROUP, role: 'Leitor' } })).toBe('Ana Lima deu acesso a Salão em Cardápios, como Leitor');
+		expect(say('grant.delete', { by: ANA, vaultId: BOOK, payload: { subject_kind: 'org' } })).toBe('Ana Lima tirou o acesso de toda a organização em Cardápios');
+		expect(say('org.member_role', { subject: BIA, by: ANA, payload: { new: 'admin' } })).toBe('Ana Lima mudou o papel de Bia Reis na organização para Admin');
+		expect(say('policy.set', { by: ANA, payload: { key: 'password_login', new: 'enabled' } })).toBe('Ana Lima mudou o login por senha para Ligado para todos');
+		expect(say('admin.user.server_admin', { subject: BIA, by: ANA, payload: { enabled: false } })).toBe('Ana Lima tirou de Bia Reis a administração do servidor');
+	});
+	it('leaves out what the server does not say, and never fills it in', () => {
+		expect(say('member.role_change', { subject: BIA, by: ANA, vaultId: BOOK, payload: { role_id_new: GROUP } })).toBe('Ana Lima trocou o papel de Bia Reis em Cardápios');
+		// The server keeps the new member as the one who acted: who added them is not known.
+		expect(say('member.add', { subject: BIA, vaultId: BOOK })).toBe('Bia Reis entrou em Cardápios');
+		expect(say('auth.login_failed', { subject: BIA, payload: { reason: 'locked' } })).toBe('Login de Bia Reis recusado');
+		expect(say('auth.login_failed', { payload: { username: 'si***' } })).toBe('Login de si*** recusado');
+	});
+	it('keeps the short id of a name nobody could read, and the kept name of a deleted account without a link', () => {
+		expect(say('auth.login', { subject: GROUP })).toBe('pessoa 00000004 entrou');
+		const words = sentenceOf(row('admin.user.delete', { subject: GROUP, by: ANA, payload: { username: 'silvio' } }), names);
+		expect(sentenceText(words)).toBe('Ana Lima apagou a conta de silvio');
+		expect(words.find((w) => w.text === 'silvio')!.href).toBeUndefined();
+	});
+	it('shows the label of an action without a sentence, and an unknown action as it is', () => {
+		expect(say('webhook.create', { by: ANA, vaultId: BOOK })).toBe('Integração (webhook) criada · Cardápios, por Ana Lima');
+		expect(say('future.thing')).toBe('future.thing');
+	});
+	it('fits every sentence of both languages, whatever is known about a row', async () => {
+		const en = await loadBundle('en');
+		const everything = { subject: BIA, by: ANA, vaultId: BOOK, payload: { group_id: GROUP, role: 'member', role_name: 'x', new: 'open', key: 'registration', provider: 'p', prefix: 'a/', peer_url: 'https://x', target_token_name: 't', subject_kind: 'org', enabled: true } };
+		for (const t of [pt, en]) {
+			for (const id of Object.keys(t.auditSay.sentences)) {
+				const action = id.replace(/\.(on|off)$/, '');
+				for (const x of [everything, {}, { subject: BIA }, { by: ANA }]) {
+					const text = say(action, x, t);
+					expect(text, id).not.toMatch(/[{}[\]|]|undefined/);
+					expect(text.trim(), id).toBe(text);
+				}
+				expect(say(action, everything, t), id).not.toBe(t.auditLabels.actions[action as 'auth.login']);
+			}
+		}
 	});
 });

@@ -3,6 +3,8 @@ import type { messages } from './users.ts';
 
 export default {
 	title: 'People',
+	books: { zero: 'no books', one: '{n} book', other: '{n} books' },
+	neverIn: 'never signed in',
 	subtitle: 'Who can sign in to this server. Passwords and note contents never show up here.',
 	newUser: 'New person',
 	deleted: 'Account "{name}" deleted.',
@@ -117,7 +119,6 @@ export default {
 			openIn: 'Open in Sessions',
 			emptyTitle: 'No active sessions',
 			emptyDesc: 'The person is not signed in on any device.',
-			session: 'Session',
 			client: 'Client',
 			lastUsed: 'Last used',
 			expires: 'Expires',

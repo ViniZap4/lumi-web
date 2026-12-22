@@ -3,6 +3,7 @@ import { type AdminError, isInviteId, isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import type { Bundle } from '#lib/i18n/index.ts';
 import { type Context, act, field, invalid, privileged, read, readOptional } from '#lib/server/api.ts';
+import { nameRows } from '#lib/server/audit.ts';
 import { hasMemberWrites } from '#lib/members.ts';
 import { putMember, removeMember, selfOf } from '#lib/server/members.ts';
 import { BOOK_KINDS, type BookKind } from '#lib/enterprise.ts';
@@ -96,7 +97,7 @@ export const load: PageServerLoad = async (event) => {
 			Promise.all([api.vault(id), api.federations({ vault: id, limit: 200 }), api.vaultMembers(id)])
 		),
 		readOptional(event, (api) => api.invites({ vault: id, state: 'all', limit: 50 })),
-		readOptional(event, (api) => api.audit({ vault: id, limit: 12 }))
+		readOptional(event, async (api) => nameRows(api, (await api.audit({ vault: id, limit: 12 })).entries))
 	]);
 	// Enterprise (SPEC-ENTERPRISE §5–§7): only once an organization exists (the vault then carries `kind`). A personal
 	// book shows metadata only: no grants, no self-add, no kind change (§7.2).
@@ -127,7 +128,7 @@ export const load: PageServerLoad = async (event) => {
 		members: members.members,
 		roles: members.roles,
 		invites: invites?.items ?? null,
-		activity: activity?.entries ?? null
+		activity
 	};
 };
 

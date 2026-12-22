@@ -77,7 +77,7 @@
 	}
 	.cause + .cause::before {
 		content: ' · ';
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.warn {
 		color: var(--color-warning);

@@ -94,7 +94,7 @@
 		cursor: pointer;
 	}
 	.role:has(input:checked) {
-		background: var(--color-selected-bg);
+		background: var(--tint-hover);
 	}
 	.role input {
 		width: auto;
@@ -109,7 +109,7 @@
 	}
 	.tag.now {
 		margin-left: auto;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.err {
 		color: var(--color-error);

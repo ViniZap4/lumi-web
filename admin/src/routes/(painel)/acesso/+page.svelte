@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Named from '#lib/components/Named.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { shortId } from '#lib/format.ts';
@@ -110,9 +111,9 @@
 							{@const u = users.get(r.user)}
 							{@const v = vaults.get(r.vault)}
 							<tr data-copy={r.vault}>
-								<td class="primary"><a class="row-link" href="/acesso?usuario={r.user}">{u?.username ?? shortId(r.user)}</a></td>
+								<td class="primary"><a class="row-link" href="/acesso?usuario={r.user}">{#if u}<Named name={u.name} id={u.username} person />{:else}{shortId(r.user)}{/if}</a></td>
 								<td data-label={t.cols.vault}>
-									<a href="/cofres/{r.vault}" class="mono">{v?.slug ?? shortId(r.vault)}</a>
+									<a href="/cofres/{r.vault}">{v?.name || v?.slug || shortId(r.vault)}</a>
 									{#if v?.kind && v.kind !== 'standard'}<span class="muted"> · {i.t.vaults.kinds[v.kind as 'personal' | 'group' | 'org']}</span>{/if}
 								</td>
 								<td data-label={t.cols.level}><span class="level {r.level}">{t.levels[r.level]}</span></td>
@@ -145,7 +146,7 @@
 		grid-column: 1 / -1;
 		font-size: 0.8rem;
 		font-weight: 600;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.pick select {
 		min-width: 0;
@@ -158,6 +159,6 @@
 	}
 	.level.read,
 	.level.comment {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 </style>

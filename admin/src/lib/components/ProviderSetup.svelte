@@ -88,7 +88,7 @@
 		</div>
 		<p class="hint">{t.testHint}</p>
 	{/if}
-	{#if onlyLinked(p)}<p class="banner warn">{t.nobody}</p>{/if}
+	{#if onlyLinked(p)}<div class="banner warn"><Icon name="alert" /><p>{t.nobody}</p></div>{/if}
 </section>
 
 <style>
@@ -96,7 +96,7 @@
 		margin: 0 0 0.3rem;
 		font-size: 0.82rem;
 		font-weight: 600;
-		color: var(--color-text-2);
+		color: var(--ink-2);
 	}
 	.callback {
 		display: flex;
@@ -109,7 +109,7 @@
 		flex: 1 1 16rem;
 		min-width: 0;
 		padding: 0.4rem 0.6rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-sm);
 		overflow-wrap: anywhere;
 		user-select: all;
@@ -131,7 +131,7 @@
 		margin: 0.5rem 0 0.25rem;
 	}
 	.skipped {
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.skipped > :first-child {
 		width: 15px;
@@ -139,7 +139,7 @@
 	}
 	.why {
 		display: block;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.good {
 		color: var(--color-success);

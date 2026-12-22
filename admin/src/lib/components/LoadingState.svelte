@@ -43,7 +43,7 @@
 	.bar {
 		height: 0.9rem;
 		border-radius: var(--radius-sm);
-		background: linear-gradient(90deg, var(--color-surface-2), var(--color-selected-bg), var(--color-surface-2));
+		background: linear-gradient(90deg, var(--surface-2), var(--tint-hover), var(--surface-2));
 		background-size: 200% 100%;
 		animation: sheen 1.2s linear infinite;
 	}

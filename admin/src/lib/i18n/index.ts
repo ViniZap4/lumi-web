@@ -2,6 +2,7 @@
 // Each `catalog/<ns>.ts` exports `messages`; each `catalog/<ns>.en.ts` is typed `satisfies Catalog<typeof messages>`.
 import { messages as audit } from './catalog/audit.ts';
 import { messages as auditLabels } from './catalog/auditLabels.ts';
+import { messages as auditSay } from './catalog/auditSay.ts';
 import { messages as common } from './catalog/common.ts';
 import { messages as components } from './catalog/components.ts';
 import { messages as errors } from './catalog/errors.ts';
@@ -29,6 +30,7 @@ import type { Locale } from './locale.ts';
 export const pt = {
 	audit,
 	auditLabels,
+	auditSay,
 	common,
 	components,
 	errors,

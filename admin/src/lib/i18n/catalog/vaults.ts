@@ -119,7 +119,7 @@ export const messages = {
 			expires: 'Expira',
 			actions: 'Ações',
 			hashTitle: 'Identificador (hash), não o link',
-			roleBy: '· {role} · por {user}',
+			by: 'por {user}',
 			usesOf: '{used} de {max}',
 			revoke: 'Revogar'
 		},

@@ -3,7 +3,7 @@ import type { messages } from './login.ts';
 
 export default {
 	title: 'Sign in',
-	subtitle: 'Server administration',
+	where: 'Administration of {host}. Only accounts that administer the server sign in here.',
 	method: 'Sign-in method',
 	tabUser: 'User',
 	tabToken: 'Token',

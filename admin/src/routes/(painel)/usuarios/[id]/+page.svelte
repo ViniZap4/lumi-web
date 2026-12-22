@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Disc from '#lib/components/Disc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
@@ -102,6 +103,9 @@
 <PageHeader title={user.displayName || user.username} id={user.displayName ? `@${user.username}` : undefined}
 	back={{ href: '/usuarios', label: i.t.users.title }}
 	subtitle={about}>
+	{#snippet lead()}
+		{#if lockedNow}<Disc big icon="lock" tone="warn" />{:else}<Disc big name={user.displayName || user.username} off={user.state === 'disabled'} />{/if}
+	{/snippet}
 	{#snippet actions()}
 		{#if canGive}
 			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{i.t.members.giveAccess} <kbd aria-hidden="true">a</kbd></button>
@@ -125,7 +129,7 @@
 {/if}
 
 {#if data.books === 'failed'}
-	<p class="banner warn" role="alert">{i.t.members.person.error}</p>
+	<div class="banner warn" role="alert"><Icon name="alert" /><p>{i.t.members.person.error}</p></div>
 {:else if data.books}
 	<UserBooks {user} books={data.books} q={data.q} self={data.self} bind:addOpen={giveOpen} />
 {/if}
@@ -160,13 +164,12 @@
 				{:else}
 					<table class="table">
 						<thead>
-							<tr><th scope="col">{t.sessions.session}</th><th scope="col">{t.sessions.client}</th><th scope="col">{t.sessions.lastUsed}</th><th scope="col">{t.sessions.expires}</th><th scope="col"><span class="sr-only">{t.sessions.actions}</span></th></tr>
+							<tr><th scope="col">{t.sessions.client}</th><th scope="col">{t.sessions.lastUsed}</th><th scope="col">{t.sessions.expires}</th><th scope="col"><span class="sr-only">{t.sessions.actions}</span></th></tr>
 						</thead>
 						<tbody>
 							{#each data.sessions as s (s.id)}
 								<tr>
-									<td class="primary"><span class="mono" title={s.id}>{shortId(s.id)}</span> <span class="muted">{fmt(t.sessions.since, { date: f.formatDate(s.createdAt) })}</span></td>
-									<td data-label={t.sessions.client}>{i.t.sessions.clients[s.client]}</td>
+									<td class="primary" title={s.id}>{i.t.sessions.clients[s.client]} <span class="sub">{fmt(t.sessions.since, { date: f.formatDate(s.createdAt) })}</span></td>
 									<td data-label={t.sessions.lastUsed} title={f.formatDateTime(s.lastUsedAt)}>{f.formatRelative(s.lastUsedAt)}</td>
 									<td data-label={t.sessions.expires}>{f.formatDate(s.expiresAt)}</td>
 									<td class="actions">
@@ -218,7 +221,7 @@
 		{#if data.activity === null}
 			<p class="muted">{t.activity.unavailable}</p>
 		{:else}
-			<AuditFeed entries={data.activity} empty={t.activity.empty} />
+			<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
 		{/if}
 	</section>
 </div>
@@ -285,7 +288,7 @@
 	}}>
 	<p>{t.delete.body}</p>
 	{#if vaultsToDelete.length > 0}
-		<div class="banner alert">
+		<div class="banner alert"><Icon name="alert" />
 			<div>
 				<p><strong>{fmt(t.delete.ownsHead, { name: user.username, vaults: f.plural(t.delete.vaults, vaultsToDelete.length) })}</strong>{t.delete.ownsTail}</p>
 				<ul class="vaults">
@@ -312,6 +315,6 @@
 	.vaults {
 		margin: 0.5rem 0;
 		padding-left: 1.2rem;
-		color: var(--color-text);
+		color: var(--ink-1);
 	}
 </style>

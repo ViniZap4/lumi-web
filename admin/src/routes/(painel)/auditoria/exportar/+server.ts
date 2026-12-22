@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { AdminError, adminErrorMessage } from '#lib/admin.ts';
-import { CSV_HEADER, csvCell, csvRow, filtersOf } from '#lib/audit.ts';
+import { CSV_HEADER, accessChanges, csvCell, csvRow, filtersOf } from '#lib/audit.ts';
 import { addressOf, clientFor, signOut } from '#lib/server/api.ts';
 import { resolveFilters } from '#lib/server/audit.ts';
 import type { RequestHandler } from './$types';
@@ -38,7 +38,7 @@ export const GET: RequestHandler = async (event) => {
 			controller.enqueue(encoder.encode('﻿' + CSV_HEADER.map(csvCell).join(',') + '\r\n'));
 			let page = first;
 			for (let n = 1; ; n++) {
-				const chunk = page.entries.map((e) => csvRow(e, t) + '\r\n').join('');
+				const chunk = (f.scope === 'access' ? accessChanges(page.entries) : page.entries).map((e) => csvRow(e, t) + '\r\n').join('');
 				if (chunk) controller.enqueue(encoder.encode(chunk));
 				if (!page.more || !page.next || n >= MAX_PAGES) break;
 				try {

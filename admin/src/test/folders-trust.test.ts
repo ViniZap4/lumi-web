@@ -4,11 +4,11 @@
 // pinned from the panel.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pt } from '#lib/i18n/index.ts';
-import { forgetFeatures, features } from '#lib/server/features.ts';
+import { features, forgetFeatures, panelInfo } from '#lib/server/features.ts';
 import { sessions } from '#lib/server/sessions.ts';
 import { actions as vaultActions } from '../routes/(painel)/cofres/[id]/+page.server.ts';
 import { actions as trustActions, load as trustLoad } from '../routes/(painel)/federacoes/confianca/+page.server.ts';
-import { TOKEN_ID, USER_ID, VAULT_ID, fakeApi, json, noContent, vault } from './fake-api.ts';
+import { TOKEN_ID, USER_ID, VAULT_ID, fakeApi, json, noContent, status, user, vault } from './fake-api.ts';
 import { actionEvent, outcome } from './event.ts';
 
 type Any = (e: never) => unknown;
@@ -432,11 +432,21 @@ describe('feature probe (the rail hides E6 on older servers)', () => {
 		api = fakeApi({ 'GET /trusted-servers': () => list([]) });
 		expect(await features(ev)).toMatchObject({ trust: true });
 		expect(await features(ev)).toMatchObject({ trust: true });
-		// one probe per feature (trust, webhooks), cached together
-		expect(api.calls).toHaveLength(2);
+		// one probe per feature (trust, webhooks) and the server's version, cached together
+		expect(api.calls).toHaveLength(3);
 		const later = await features(ev, () => Date.now() + 61_000);
 		expect(later).toMatchObject({ trust: true });
-		expect(api.calls).toHaveLength(4);
+		expect(api.calls).toHaveLength(6);
+	});
+
+	it('names the signed-in person and the server version, and does without them when the server does not answer', async () => {
+		forgetFeatures();
+		const session = sessions.create('lps_x', { id: TOKEN_ID, name: 'painel', expiresAt: Number.MAX_SAFE_INTEGER, kind: 'session', userId: USER_ID, username: 'ana' });
+		const ev = actionEvent({ path: '/', session });
+		fakeApi({ 'GET /status': () => json(status()), [`GET /users/${USER_ID}`]: () => json(user()) });
+		expect(await panelInfo(ev)).toMatchObject({ version: '1.2.3', name: 'Ana' });
+		fakeApi({});
+		expect(await panelInfo(ev, () => Date.now() + 61_000)).toMatchObject({ version: null, name: null });
 	});
 
 	it('never probes without a session and never signs out on a failure', async () => {

@@ -1,12 +1,12 @@
 <script lang="ts">
+	import AuditDisc from '#lib/components/AuditDisc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import { actionFilters, actionLabel, actionTone, actorOf, invalidLabel, partiesOf, targetOf } from '#lib/audit.ts';
-	import { shortId } from '#lib/format.ts';
+	import Sentence from '#lib/components/Sentence.svelte';
+	import { type AuditRow, actionLabel, invalidLabel, sentenceOf } from '#lib/audit.ts';
 	import { fmt } from '#lib/i18n/format.ts';
-	import { parts } from '#lib/i18n/slots.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
@@ -14,23 +14,44 @@
 	const i = i18n();
 	const t = $derived(i.t.audit);
 	const f = $derived(i.f);
-	const filters = $derived(actionFilters(i.t));
 
-	const knownAction = $derived(filters.some((a) => a.value === data.filters.action));
-	const active = $derived(
-		data.filters.scope === 'admin' || !!data.filters.user || !!data.filters.vault || !!data.filters.action || !!data.filters.from || !!data.filters.to
-	);
+	const flt = $derived(data.filters);
+	const dated = $derived(!!flt.from || !!flt.to);
+	const active = $derived(flt.scope !== 'all' || !!flt.user || !!flt.vault || !!flt.action || dated);
 	const exportHref = $derived(data.query ? `/auditoria/exportar?${data.query}` : '/auditoria/exportar');
 
-	function payloadText(p: unknown): string {
-		return p === null || p === undefined ? '' : JSON.stringify(p, null, 2);
-	}
-
-	function filterHref(name: string, value: string): string {
+	/** The same filters with some changed: '' takes one off. */
+	function href(change: Record<string, string>): string {
 		const q = new URLSearchParams(data.query);
-		q.set(name, value);
-		return `/auditoria?${q}`;
+		for (const [k, v] of Object.entries(change)) if (v) q.set(k, v);
+			else q.delete(k);
+		const s = q.toString();
+		return s ? `/auditoria?${s}` : '/auditoria';
 	}
+	const quick = $derived([
+		{ id: 'all', href: href({ escopo: '', acao: '' }), on: flt.scope === 'all' && !flt.action },
+		{ id: 'access', href: href({ escopo: 'access', acao: '' }), on: flt.scope === 'access' },
+		{ id: 'signIns', href: href({ escopo: '', acao: 'auth.*' }), on: flt.scope === 'all' && flt.action === 'auth.*' },
+		{ id: 'panel', href: href({ escopo: 'admin', acao: '' }), on: flt.scope === 'admin' && !flt.action }
+	] as const);
+	/** What is being filtered besides the quick filters, each taken off by its own link. */
+	const chips = $derived([
+		...(flt.user ? [{ id: 'usuario', text: data.userLabel ?? flt.user }] : []),
+		...(flt.vault ? [{ id: 'cofre', text: data.vaultLabel ?? flt.vault }] : []),
+		...(flt.action && !quick.some((x) => x.on) ? [{ id: 'acao', text: actionLabel(flt.action, i.t) }] : [])
+	]);
+
+	const days = $derived.by(() => {
+		const out: { day: string; rows: AuditRow[] }[] = [];
+		for (const e of data.entries) {
+			const day = f.formatLogDay(e.createdAt);
+			const last = out[out.length - 1];
+			if (last?.day === day) last.rows.push(e);
+			else out.push({ day, rows: [e] });
+		}
+		return out;
+	});
+	const payloadText = (p: unknown) => (p === null || p === undefined || JSON.stringify(p) === '{}' ? '' : JSON.stringify(p, null, 2));
 </script>
 
 <svelte:head>
@@ -43,49 +64,33 @@
 	{/snippet}
 </PageHeader>
 
-<form method="GET" class="filters" aria-label={t.filtersLabel}>
-	<div class="field">
-		<label for="f-action">{t.action}</label>
-		<select id="f-action" name="acao" value={data.filters.action}>
-			{#each filters as a (a.value)}
-				<option value={a.value}>{a.label}</option>
-			{/each}
-			{#if data.filters.action && !knownAction}
-				<option value={data.filters.action}>{actionLabel(data.filters.action, i.t)}</option>
-			{/if}
-		</select>
-	</div>
-	<div class="field">
-		<label for="f-user">{t.user}</label>
-		<input id="f-user" name="usuario" type="text" value={data.filters.user} placeholder={t.userPlaceholder} autocomplete="off"
-			spellcheck="false" autocapitalize="off" aria-invalid={data.invalid.includes('usuario') || data.unknown.includes('usuario') ? 'true' : undefined} />
-	</div>
-	<div class="field">
-		<label for="f-vault">{t.vault}</label>
-		<input id="f-vault" name="cofre" type="text" value={data.filters.vault} placeholder={t.vaultPlaceholder} autocomplete="off"
-			spellcheck="false" autocapitalize="off" aria-invalid={data.invalid.includes('cofre') || data.unknown.includes('cofre') ? 'true' : undefined} />
-	</div>
-	<div class="field">
-		<label for="f-from">{t.from}</label>
-		<input id="f-from" name="de" type="date" value={data.filters.from} aria-invalid={data.invalid.includes('de') ? 'true' : undefined} />
-	</div>
-	<div class="field">
-		<label for="f-to">{t.to}</label>
-		<input id="f-to" name="ate" type="date" value={data.filters.to} aria-invalid={data.invalid.includes('ate') ? 'true' : undefined} />
-	</div>
-	<div class="field">
-		<label for="f-scope">{t.origin}</label>
-		<select id="f-scope" name="escopo" value={data.filters.scope}>
-			<option value="all">{t.originAll}</option>
-			<option value="admin">{t.originAdmin}</option>
-		</select>
-	</div>
-	<div class="row buttons">
-		<button class="btn primary" type="submit"><Icon name="filter" size={15} /> {t.filter}</button>
-		{#if active}<a class="btn ghost" href="/auditoria">{t.clear}</a>{/if}
-	</div>
-	<p class="hint full">{t.tz}</p>
-</form>
+<div class="toolbar">
+	<form method="GET" class="search grow" role="search">
+		{#each new URLSearchParams(data.query) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+		<label class="sr-only" for="busca">{t.search}</label>
+		<span class="search-icon"><Icon name="search" size={16} /></span>
+		<input id="busca" name="busca" type="search" placeholder={t.search} value={data.search} maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off" />
+	</form>
+	<nav class="segmented" aria-label={t.filtersLabel}>
+		{#each quick as x (x.id)}<a href={x.href} aria-current={x.on ? 'true' : undefined}>{t.quick[x.id]}</a>{/each}
+	</nav>
+	<details class="dates" open={dated || data.invalid.includes('de') || data.invalid.includes('ate')}>
+		<summary>{t.quick.dates}</summary>
+		<form method="GET">
+			{#each new URLSearchParams(data.query) as [name, value] (name)}{#if name !== 'de' && name !== 'ate'}<input type="hidden" {name} {value} />{/if}{/each}
+			<div class="field">
+				<label for="f-from">{t.from}</label>
+				<input id="f-from" name="de" type="date" value={flt.from} aria-invalid={data.invalid.includes('de') ? 'true' : undefined} />
+			</div>
+			<div class="field">
+				<label for="f-to">{t.to}</label>
+				<input id="f-to" name="ate" type="date" value={flt.to} aria-invalid={data.invalid.includes('ate') ? 'true' : undefined} />
+			</div>
+			<button class="btn" type="submit">{t.filter}</button>
+			<p class="hint">{t.tz}</p>
+		</form>
+	</details>
+</div>
 
 {#if data.invalid.length > 0}
 	<div class="banner warn" role="alert"><Icon name="alert" /><p>{fmt(t.ignored, { fields: data.invalid.map((k) => invalidLabel(k, i.t)).join(', ') })}</p></div>
@@ -93,138 +98,240 @@
 {#if data.unknown.length > 0}
 	<div class="banner warn" role="alert"><Icon name="alert" /><p>{fmt(t.noMatch, { fields: data.unknown.map((k) => invalidLabel(k, i.t)).join(t.or) })}</p></div>
 {/if}
-{#if data.userLabel || data.vaultLabel}
-	<p class="muted">
-		{#each parts(data.userLabel && data.vaultLabel ? t.filtering.both : data.userLabel ? t.filtering.user : t.filtering.vault) as part, k (k)}{#if 'text' in part}{part.text}{:else if part.slot === 'user'}<a href="/usuarios/{data.userId}">{data.userLabel}</a>{:else}<a class="mono" href="/cofres/{data.vaultId}">{data.vaultLabel}</a>{/if}{/each}
+{#if data.search}
+	<section class="which" aria-labelledby="which">
+		<h2 id="which">{data.suggestions.length ? fmt(t.which, { q: data.search }) : fmt(t.nobody, { q: data.search })}</h2>
+		{#if data.suggestions.length}
+			<ul>
+				{#each data.suggestions as s (s.param + s.value)}
+					<li><a href={href({ [s.param]: s.value, ...(s.param === 'acao' ? { escopo: '' } : {}) })}>{s.label} <small>{t.kinds[s.kind]}{#if s.kind !== 'action'}{' '}<span class="mono">{s.id}</span>{/if}</small></a></li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+{#if chips.length > 0}
+	<p class="chips">
+		{t.only}
+		{#each chips as c (c.id)}<a href={href({ [c.id]: '' })} aria-label={fmt(t.takeOff, { name: c.text })}>{c.text} <Icon name="x" size={12} /></a>{/each}
 	</p>
 {/if}
 
 <div class="table-card">
 	{#if data.entries.length === 0}
-		<EmptyState title={active ? t.emptyFilteredTitle : t.emptyTitle}
-			description={active ? t.emptyFilteredDesc : t.emptyDesc} />
+		<EmptyState title={data.next ? t.emptyFarTitle : active ? t.emptyFilteredTitle : t.emptyTitle}
+			description={data.next ? t.emptyFarDesc : active ? t.emptyFilteredDesc : t.emptyDesc}>
+			{#if active && !data.next}<a class="btn small" href="/auditoria">{t.clear}</a>{/if}
+		</EmptyState>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.when}</th>
-						<th scope="col">{t.cols.action}</th>
-						<th scope="col">{t.cols.who}</th>
-						<th scope="col">{t.cols.ip}</th>
-						<th scope="col">{t.cols.details}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.entries as e (e.id)}
-						{@const actor = actorOf(e, i.t)}
-						{@const target = targetOf(e)}
-						{@const who = partiesOf(e)}
-						<tr>
-							<td data-label={t.cols.when} class="nowrap" title={f.formatDateTime(e.createdAt)}>
-								{f.formatDateTime(e.createdAt)}<span class="sub">{f.formatRelative(e.createdAt)}</span>
-							</td>
-							<td data-label={t.cols.action}>
-								<a class="action {actionTone(e.action)}" href={filterHref('acao', e.action)} title={fmt(t.filterBy, { action: e.action })}>
-									<span class="dot" aria-hidden="true"></span>{actionLabel(e.action, i.t)}
-								</a>
-							</td>
-							<td data-label={t.cols.who} class="wide">
-								{#if actor}<span class="actor">{actor}</span>{/if}
-								{#if target}<span class="mono target">{target}</span>{/if}
-								{#if who.subject}<a href="/usuarios/{who.subject}" title={who.subject}>{fmt(i.t.components.feed.user, { id: shortId(who.subject) })}</a>{/if}
-								{#if e.vaultId}<a href="/cofres/{e.vaultId}" title={e.vaultId}>{fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })}</a>{/if}
-								{#if who.actor}<span class="by">{i.t.components.feed.by} <a href="/usuarios/{who.actor}" title={who.actor}>{fmt(i.t.components.feed.user, { id: shortId(who.actor) })}</a></span>{/if}
-								{#if !actor && !target && !e.userId && !e.vaultId}<span class="muted">—</span>{/if}
-							</td>
-							<td data-label={t.cols.ip} class="mono">{e.ip ?? '—'}</td>
-							<td data-label={t.cols.details}>
-								{#if payloadText(e.payload) || e.userAgent}
+		{#each days as d, n (d.day)}
+			<section class="day" aria-labelledby="day-{n}">
+				<h2 id="day-{n}">{d.day}</h2>
+				<table class="table lines">
+					<tbody>
+						{#each d.rows as e (e.id)}
+							{@const words = sentenceOf(e, data.names, i.t)}
+							<tr data-copy={String(e.id)} data-kind="audit">
+								<td>
 									<details>
-										<summary>#{e.id}</summary>
-										{#if payloadText(e.payload)}<pre class="payload">{payloadText(e.payload)}</pre>{/if}
-										{#if e.userAgent}<p class="hint">{e.userAgent}</p>{/if}
+										<summary>
+											<AuditDisc row={e} names={data.names} />
+											<span class="what"><Sentence {words} plain /></span>
+											<time datetime={e.createdAt}>{f.formatLogClock(e.createdAt)}</time>
+										</summary>
+										<dl>
+											<div><dt>{t.detail.when}</dt><dd>{f.formatDateTime(e.createdAt)}</dd></div>
+											{#if e.ip}<div><dt>{t.detail.ip}</dt><dd class="mono">{e.ip}</dd></div>{/if}
+											{#if e.userAgent}<div><dt>{t.detail.device}</dt><dd>{e.userAgent}</dd></div>{/if}
+											<div><dt>{t.detail.action}</dt><dd class="mono">{e.action}</dd></div>
+											<div><dt>{t.detail.record}</dt><dd class="mono">{e.id}</dd></div>
+										</dl>
+										<p class="go">
+											{#if e.by}<a href="/usuarios/{e.by}">{data.names.people[e.by] ?? t.open.actor}</a>{/if}
+											{#if e.subject && e.subject !== e.by}<a href="/usuarios/{e.subject}">{data.names.people[e.subject] ?? t.open.person}</a>{/if}
+											{#if e.vaultId}<a href="/cofres/{e.vaultId}">{data.names.books[e.vaultId] ?? t.open.book}</a>{/if}
+											<a href={href({ acao: e.action, escopo: flt.scope === 'access' ? '' : flt.scope === 'admin' ? 'admin' : '' })}>{t.open.same}</a>
+										</p>
+										{#if payloadText(e.payload)}<pre class="cmd">{payloadText(e.payload)}</pre>{/if}
 									</details>
-								{:else}
-									<span class="muted">#{e.id}</span>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/each}
 	{/if}
 </div>
 <Pager next={data.next} param="antes" label={t.pagerLabel} />
-<p class="hint">{t.csvNote}</p>
+<p class="hint">{flt.scope === 'access' ? t.accessNote : ''} {t.csvNote}</p>
 
 <style>
-	.filters {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
-		gap: 0 0.9rem;
-		align-items: end;
+	.dates {
+		position: relative;
+		font-size: 12.5px;
 	}
-	.buttons {
-		margin-bottom: 0.9rem;
+	.dates > summary {
+		list-style: none;
+		margin-left: -8px;
+		padding: 4px 9px;
+		border-radius: 7px;
+		color: var(--ink-3);
+		cursor: pointer;
 	}
-	.full {
-		grid-column: 1 / -1;
+	.dates > summary::-webkit-details-marker {
+		display: none;
+	}
+	.dates > summary:hover,
+	.dates[open] > summary {
+		color: var(--ink-1);
+	}
+	.dates > form {
+		position: absolute;
+		z-index: 5;
+		right: 0;
+		top: calc(100% + 6px);
+		width: 232px;
+		padding: 14px;
+		border-radius: var(--radius-lg);
+		background: var(--plane-read);
+		box-shadow: var(--elev-3);
+	}
+	.dates .btn {
+		width: 100%;
+	}
+	.dates .hint {
+		margin: 8px 0 0;
+	}
+	@media (min-width: 900px) {
+		.dates > form {
+			right: auto;
+			left: 0;
+		}
+	}
+	.which {
+		margin: 0 0 18px;
+	}
+	.which h2 {
+		margin: 0 0 8px;
+		font-weight: 500;
+		color: var(--ink-2);
+	}
+	.which ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-	.sub {
-		display: block;
-		font-size: 0.78rem;
-		color: var(--color-text-dim);
-	}
-	.action {
-		--tone: var(--color-muted);
+	.which a,
+	.chips a {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
-		color: var(--color-text);
+		gap: 6px;
+		min-height: 28px;
+		padding: 0 10px;
+		border-radius: 7px;
+		background: var(--surface-2);
+		color: var(--ink-1);
 		text-decoration: none;
-		font-weight: 550;
 	}
-	.action:hover {
-		color: var(--color-primary);
+	.which a:hover,
+	.chips a:hover {
+		background: var(--accent-soft);
 	}
-	.action.admin {
-		--tone: var(--color-secondary);
+	.which small {
+		font-size: 12px;
+		color: var(--ink-2);
 	}
-	.action.alert {
-		--tone: var(--color-error);
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 18px;
+		color: var(--ink-3);
 	}
-	.action.auth {
-		--tone: var(--color-accent);
+	.day {
+		margin: 0 0 22px;
 	}
-	.dot {
-		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--tone);
+	.day h2 {
+		margin: 0 0 4px;
+		padding-left: var(--inset);
+		font-size: 12px;
+		font-weight: 560;
+		color: var(--ink-3);
 	}
-	.wide > * + * {
-		margin-left: 0.5rem;
+	.day h2::first-letter {
+		text-transform: uppercase;
 	}
-	.actor {
-		color: var(--color-secondary);
-		font-weight: 600;
+	.table td {
+		padding: 0;
 	}
-	.target {
-		color: var(--color-text-2);
-	}
-	summary {
+	td summary {
+		display: flex;
+		align-items: center;
+		gap: 11px;
+		min-height: 38px;
+		padding: 5px var(--inset);
+		border-radius: var(--radius);
+		list-style: none;
 		cursor: pointer;
-		color: var(--color-text-dim);
 	}
-	.payload {
-		margin: 0.4rem 0;
-		max-width: 32rem;
+	td summary::-webkit-details-marker {
+		display: none;
+	}
+	.table td > details {
+		display: block;
+	}
+	.what {
+		flex: 1;
+		min-width: 0;
+	}
+	time {
+		flex: none;
+		color: var(--ink-3);
+		font-variant-numeric: tabular-nums;
+	}
+	details[open] > dl {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 28px;
+		margin: 4px var(--inset) 10px 47px;
+	}
+	dl > div {
+		min-width: 0;
+	}
+	dt {
+		font-size: 11.5px;
+		color: var(--ink-3);
+	}
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.go {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		margin: 0 var(--inset) 12px 47px;
+	}
+	@media (max-width: 719px) {
+		td summary {
+			padding: 3px 0;
+			min-height: 30px;
+		}
+		details[open] > dl,
+		.go,
+		td pre.cmd {
+			margin-inline: 35px 0;
+		}
+	}
+	pre.cmd {
+		margin: 0 var(--inset) 12px 47px;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-		font-size: 0.78rem;
+		font-size: 11.5px;
 	}
 </style>

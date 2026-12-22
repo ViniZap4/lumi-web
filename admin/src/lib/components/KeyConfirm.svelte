@@ -101,31 +101,31 @@
 	dialog {
 		width: min(26rem, calc(100vw - 2rem));
 		padding: 1.2rem;
-		border: 1px solid var(--color-border-strong);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius-lg);
-		background: var(--color-surface);
-		color: var(--color-text);
-		box-shadow: var(--shadow-2);
+		background: var(--plane-read);
+		color: var(--ink-1);
+		box-shadow: var(--elev-3);
 	}
 	dialog.danger {
 		border-color: var(--color-error);
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.5);
+		background: var(--scrim, rgb(0 0 0 / 0.5));
 	}
 	h2 {
 		font-size: 1.05rem;
 	}
 	.subject {
 		margin: 0.3rem 0 0.6rem;
-		color: var(--color-text-2);
+		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}
 	.keys {
 		margin: 0;
 		font-family: var(--font-mono);
 		font-size: 0.78rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	.footer {
 		display: flex;

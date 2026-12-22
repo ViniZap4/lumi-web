@@ -5,7 +5,7 @@
 	import HelpSheet from './HelpSheet.svelte';
 	import HintOverlay, { type Hint } from './HintOverlay.svelte';
 	import KeyConfirm from './KeyConfirm.svelte';
-	import Legend, { type LegendItem } from './Legend.svelte';
+	import Legend, { type LegendItem, type LegendMode } from './Legend.svelte';
 	import Palette, { type PaletteItem } from './Palette.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -29,8 +29,9 @@
 	} from '#lib/keys/dom.ts';
 	import { collectHintTargets, filterHints, hintLabels } from '#lib/keys/hints.ts';
 	import { AdminKeymap, bindings, showKeys, type Binding } from '#lib/keys/keymap.ts';
-	import { GOTO, NAV, currentItem, isTyping, nextTab, tabsOf } from '#lib/nav.ts';
+	import { GOTO, NAV, areaOf, currentItem, isTyping, nextTab, tabsOf } from '#lib/nav.ts';
 	import { toast } from '#lib/toast.svelte.ts';
+	import { ui } from '#lib/ui.svelte.ts';
 
 	// The keyboard layer (SPEC-ADMIN §6): one window listener, one keymap, DOM-driven rows and actions. It never
 	// submits anything itself: an action key finds a control the page marked (`data-key`) and either clicks it to open
@@ -51,7 +52,6 @@
 
 	let pending = $state<string | null>(null);
 	let helpOpen = $state(false);
-	let paletteOpen = $state(false);
 	let hintState = $state<{ mode: 'click' | 'focus'; targets: HTMLElement[]; labels: string[]; typed: string; rects: { top: number; left: number }[] } | null>(null);
 	let filter = $state<{ q: string; shown: number; total: number } | null>(null);
 	let filterInput: HTMLInputElement | undefined = $state();
@@ -82,6 +82,32 @@
 	 * the page's own delete. Row keys then see this empty row, until the person moves.
 	 */
 	let lost: HTMLElement | null = null;
+	/** The lamp under the cursor's row: it glides along a list and simply appears when it lands somewhere else. */
+	let litIn: Element | null = null;
+	function light(row: HTMLElement | null) {
+		const lamp = document.querySelector<HTMLElement>('#conteudo > .lamp');
+		const main = lamp?.parentElement;
+		if (!lamp || !main) return;
+		if (!row) {
+			litIn = null;
+			return void lamp.removeAttribute('data-on');
+		}
+		const list = row.parentElement;
+		const [r, m] = [row.getBoundingClientRect(), main.getBoundingClientRect()];
+		const top = offsetIn(row, main);
+		lamp.dataset.on = list === litIn ? 'glide' : 'jump';
+		litIn = list;
+		const box = row.closest<HTMLElement>('.table-scroll')?.getBoundingClientRect() ?? r;
+		lamp.style.width = `${box.width}px`;
+		lamp.style.height = `${row.offsetHeight}px`;
+		lamp.style.transform = `translate(${box.left - m.left}px, ${top}px)`;
+	}
+	/** Layout position, whatever an entrance animation is doing to the page. */
+	function offsetIn(el: HTMLElement, main: HTMLElement): number {
+		let y = 0;
+		for (let n: HTMLElement | null = el; n && n !== main; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+		return y;
+	}
 	function refresh() {
 		const rows = rowsOf();
 		if (at !== null && !cursorRow()) {
@@ -98,6 +124,7 @@
 			kind = rowKind(row);
 			lost = null;
 		}
+		light(cursorRow());
 		hasRows = rows.length > 0;
 		letters = actionLetters(document, row).map((key) => {
 			const el = findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el;
@@ -120,7 +147,10 @@
 		});
 		// `open`: a folded list of rows opened or closed.
 		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open'] });
+		const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => light(cursorRow())) : null;
+		if (main) size?.observe(main);
 		return () => {
+			size?.disconnect();
 			obs.disconnect();
 			cancelAnimationFrame(frame);
 			clearTimeout(noticeTimer);
@@ -268,12 +298,12 @@
 		h.typed = typed;
 	}
 
-	// ---- settings (theme and language live in the rail) ----
+	// ---- appearance and account ----
 	function openSettings() {
-		const pick = Array.from(document.querySelectorAll<HTMLSelectElement>('select[name="tema"]')).find((s) => s.offsetParent !== null);
-		if (pick) return void pick.focus();
-		document.querySelector<HTMLButtonElement>('.topbar button')?.click();
-		void tick().then(() => Array.from(document.querySelectorAll<HTMLSelectElement>('select[name="tema"]')).find((s) => s.offsetParent !== null)?.focus());
+		const box = Array.from(document.querySelectorAll<HTMLDetailsElement>('details.look')).find((d) => d.offsetParent !== null);
+		if (!box) return;
+		box.open = true;
+		box.querySelector<HTMLSelectElement>('select[name="tema"]')?.focus();
 	}
 
 	function back() {
@@ -288,11 +318,11 @@
 	}
 	function openRow() {
 		const row = cursorRow();
-		const link = row?.querySelector<HTMLElement>('a[href]');
+		const link = row?.querySelector<HTMLElement>('[data-open]') ?? row?.querySelector<HTMLElement>('a[href], summary');
 		if (link) link.click();
 		else say(lost ? gone() : k.notice.noRows);
 	}
-	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
+	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a, .bottom a')).filter((a) => a.offsetParent !== null);
 	function focusRail() {
 		const rail = railLinks();
 		(rail.find((a) => a.hasAttribute('aria-current')) ?? rail[0])?.focus();
@@ -325,7 +355,7 @@
 				return;
 			}
 			case 'palette.open':
-			case 'cmdline.open': return void (paletteOpen = true);
+			case 'cmdline.open': return void (ui.palette = true);
 			case 'hints.start': return startHints(key === 'F' ? 'focus' : 'click');
 			case 'help.open': return void (helpOpen = true);
 			case 'settings.open': return openSettings();
@@ -376,10 +406,22 @@
 		const out: LegendItem[] = [];
 		if (hasRows) out.push({ keys: 'j k', label: lg.move }, { keys: '/', label: lg.filter }, { keys: 'Enter', label: lg.open });
 		for (const l of letters) out.push({ keys: l.key, label: l.label.toLocaleLowerCase(L.locale) });
+		out.push({ keys: 'h l', label: lg.panes });
 		if (tabs.length > 1) out.push({ keys: '[ ]', label: lg.tabs });
 		if (ctx === 'admin.detail') out.push({ keys: 'Esc', label: lg.back });
-		out.push({ keys: 'g', label: lg.go }, { keys: 'f', label: lg.hints }, { keys: 'Space Space', label: lg.palette }, { keys: '?', label: lg.help });
+		out.push({ keys: 'g', label: lg.go }, { keys: 'f', label: lg.hints }, { keys: 'Space Space', label: lg.palette });
 		return out;
+	});
+
+	const mode = $derived.by((): LegendMode | undefined => {
+		const lg = k.legend;
+		if (confirmOpen) return { label: lg.modeConfirm, tone: 'sure' };
+		if (hintState) return { label: lg.modeHints, tone: 'keys' };
+		if (pending) return { label: pending, tone: 'keys' };
+		if (ui.palette) return { label: lg.modeCommands, tone: 'filter' };
+		if (filter) return { label: lg.modeFilter, tone: 'filter' };
+		const area = areaOf(page.url.pathname);
+		return area ? { label: t.nav.sections[area.id] } : undefined;
 	});
 
 	const paletteItems = $derived.by((): PaletteItem[] => {
@@ -410,7 +452,7 @@
 
 <svelte:window {onkeydown} />
 
-<Legend items={items} label={k.legend.label} {notice} />
+<Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} version={page.data.version} />
 
 {#if hintState}<HintOverlay {hints} typed={hintState.typed} />{/if}
 
@@ -447,7 +489,7 @@
 {/if}
 
 <HelpSheet bind:open={helpOpen} rows={visible} {labelOf} />
-<Palette bind:open={paletteOpen} items={paletteItems} />
+<Palette bind:open={ui.palette} items={paletteItems} />
 {#if confirmReq}
 	<KeyConfirm
 		bind:open={confirmOpen}
@@ -465,25 +507,23 @@
 <style>
 	.filterbar {
 		position: fixed;
-		left: var(--sidebar-width);
-		right: 0;
-		bottom: 2rem;
+		inset: auto 0 var(--line-height);
 		z-index: 31;
 		display: flex;
 		align-items: center;
 		gap: 0.8rem;
 		padding: 0.4rem 1rem;
-		border-top: 1px solid var(--color-border);
-		background: var(--color-surface);
+		border-top: 1px solid var(--hairline);
+		background: var(--plane-read);
 	}
 	.filterbar input {
 		flex: 1;
 		min-height: 32px;
 		padding: 0 0.6rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--hairline);
 		border-radius: var(--radius);
-		background: var(--color-background);
-		color: var(--color-text);
+		background: var(--plane-sunk);
+		color: var(--ink-1);
 		font: inherit;
 	}
 	.filterbar input:focus-visible {
@@ -492,25 +532,11 @@
 	}
 	.count {
 		font-size: 0.78rem;
-		color: var(--color-text-dim);
+		color: var(--ink-3);
 	}
 	@media (max-width: 899px) {
 		.filterbar {
-			left: 0;
-			bottom: 0;
-		}
-	}
-	:global(#conteudo tr[data-cursor]) {
-		background: color-mix(in srgb, var(--color-selected-bg) 70%, transparent);
-		box-shadow: inset 2px 0 0 var(--color-primary);
-	}
-	/* The cell with an inset shadow: Safari does not paint one on a table row. */
-	@media (min-width: 720px) {
-		:global(#conteudo tr[data-cursor]) {
-			box-shadow: none;
-		}
-		:global(#conteudo tr[data-cursor] > td:first-child) {
-			box-shadow: inset 2px 0 0 var(--color-primary);
+			bottom: calc(var(--nav-height) + var(--line-height));
 		}
 	}
 </style>

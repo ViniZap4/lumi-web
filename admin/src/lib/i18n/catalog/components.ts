@@ -32,6 +32,7 @@ export const messages = {
 		next: 'Próxima página →'
 	},
 	feed: {
+		group: 'grupo {id}',
 		user: 'pessoa {id}',
 		by: 'por',
 		vault: 'livro {id}'

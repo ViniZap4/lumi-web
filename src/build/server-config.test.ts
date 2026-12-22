@@ -39,6 +39,13 @@ describe('on', () => {
     ['http://lumi.example.com', /use https:\/\//],
     [DEFAULT_URL, /still the default/],
     ['HTTP://LOCALHOST:8080/', /still the default/],
+    ['https://localhost', /only answers on the machine/],
+    ['http://127.0.0.1:8080', /only answers on the machine/],
+    ['http://127.1', /only answers on the machine/],
+    ['http://[::1]:8080', /only answers on the machine/],
+    ['https://lumi.localhost', /only answers on the machine/],
+    ['https://lumi.example.com/?token=x', /query/],
+    ['https://lumi.example.com/#/b/x', /hash/],
   ])('refuses %j and names the variable', (url, why) => {
     expect(() => build('true', url)).toThrow(why);
     expect(() => build('true', url)).toThrow(/VITE_LUMI_SERVER_URL/);

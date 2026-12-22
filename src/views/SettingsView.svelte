@@ -19,6 +19,7 @@
   import type { Book } from '../lib/books-model.ts';
   import { accounts } from '../lib/accounts.svelte.ts';
   import { serverLabel } from '../lib/serverurl.ts';
+  import { SERVER_LOCKED } from '../lib/fixed-server.ts';
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
@@ -718,7 +719,7 @@
       <h2 class="sec-h">{sc.accounts}</h2>
       {@render sectionEntry('accounts')}
       {#each accounts.list as a (a.key)}
-        {@render item('acct:' + a.key, '@' + a.username, serverLabel(a.server_url), a.status === 'needs_login' ? sc.expired : a.key === nowKey ? sc.current : '', a.status === 'needs_login')}
+        {@render item('acct:' + a.key, '@' + a.username, SERVER_LOCKED ? '' : serverLabel(a.server_url), a.status === 'needs_login' ? sc.expired : a.key === nowKey ? sc.current : '', a.status === 'needs_login')}
       {/each}
       <h2 class="sec-h">{sc.books}</h2>
       {@render sectionEntry('books')}

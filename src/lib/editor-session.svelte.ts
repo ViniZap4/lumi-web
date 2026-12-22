@@ -47,6 +47,7 @@ import { WebsocketProvider } from 'y-websocket';
 import type { Awareness } from 'y-protocols/awareness';
 import type { SessionUser } from './types.ts';
 import { wsBase } from './serverurl.ts';
+import { serverAllowed } from './fixed-server.ts';
 import type { EditorState } from './bookstatus.ts';
 import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type WsAuthMode } from './ws-ticket.ts';
 import { ApiError } from './types.ts';
@@ -591,6 +592,8 @@ export class EditorSession {
     user: SessionUser,
     options: EditorSessionOptions,
   ) {
+    // A fixed-server build opens no socket to another server (LUMI-365).
+    if (!serverAllowed(options.serverUrl ?? '')) throw new ApiError(0, { error: 'other_server' });
     this.vaultID = vaultID;
     this.noteID = noteID;
     this.user = user;

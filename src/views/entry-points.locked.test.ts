@@ -14,6 +14,11 @@ vi.hoisted(() => {
 import AccountChip from '../components/AccountChip.svelte';
 import AccountSwitcher from '../components/AccountSwitcher.svelte';
 import AccountSection from './settings/AccountSection.svelte';
+import EntryPage from './settings/EntryPage.svelte';
+import FederationTab from '../components/vault-settings/FederationTab.svelte';
+import IntegrationsTab from '../components/vault-settings/IntegrationsTab.svelte';
+import SyncStatusPanel from '../components/SyncStatusPanel.svelte';
+import SettingsView from './SettingsView.svelte';
 import HomeView from './HomeView.svelte';
 import VaultsView from './VaultsView.svelte';
 import { accounts, type Account } from '../lib/accounts.svelte.ts';
@@ -87,6 +92,56 @@ for (const lang of ['pt-BR', 'en'] as const) {
     }
   });
 }
+
+describe.each(['pt-BR', 'en'] as const)('settings, %s', (lang) => {
+  const eva = { server_url: 'https://other.example', username: 'eva', user_id: 'u-eva', display_name: 'Eva', added_at: at, expires_at: null, remember: true };
+  it('the list of accounts and books names no server and lists nothing held', async () => {
+    await setLocale(lang);
+    signedIn();
+    accounts.held = [eva];
+    uiState.openSettings('accounts');
+    const text = await show(SettingsView);
+    expect(document.querySelectorAll('[data-entry^="acct:"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-entry^="book:"]')).toHaveLength(2);
+    expect(document.querySelector('[data-entry="book:lab"]')?.textContent).toContain('@bia');
+    expect(text).not.toMatch(NAMES_A_SERVER);
+    expect(text).not.toMatch(/other\.example|@?eva\b/i);
+    uiState.closeSettings();
+  });
+
+  it('the page of an account and of a book, signed in and expired', async () => {
+    await setLocale(lang);
+    signedIn();
+    const props = { now: `${S}#ana`, onbook: () => {}, onswitch: () => {} };
+    for (const account of [acct('ana'), acct('bia'), { ...acct('bia'), status: 'needs_login' as const }]) {
+      for (const b of [null, book('lab', 'bia')]) {
+        const text = await show(EntryPage, { ...props, account, book: b });
+        expect(text).toContain(b ? '@bia' : account.username);
+        expect(text).not.toMatch(NAMES_A_SERVER);
+        void unmount(cmp!);
+        document.body.innerHTML = '';
+      }
+    }
+    cmp = null;
+  });
+
+  it('Federação, Integrações and the sync details do not name this server', async () => {
+    await setLocale(lang);
+    signedIn();
+    const s = { canFederate: true, canManageMembers: true, canManageVault: true, fedMemberKey: '', fedMemberRoleID: '' };
+    for (const [C, props] of [
+      [FederationTab, { s }],
+      [IntegrationsTab, { s }],
+      [SyncStatusPanel, { book: books.list[0], status: { state: 'offline', pending: true }, onclose: () => {}, ondismiss: () => {} }],
+    ] as const) {
+      expect(await show(C, props)).not.toContain('lumi.example.com');
+      if (C === SyncStatusPanel) expect([...document.querySelectorAll('dt')].map((d) => d.textContent)).not.toContain(lang === 'en' ? 'server' : 'servidor');
+      void unmount(cmp!);
+      document.body.innerHTML = '';
+    }
+    cmp = null;
+  });
+});
 
 it('the chip names the account only', async () => {
   signedIn();

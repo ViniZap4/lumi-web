@@ -278,7 +278,7 @@ export const messages = {
     current: 'atual',
     expired: 'expirada',
     open: 'aberto',
-    at: '@{user} em {server}',
+    at: SERVER_LOCKED ? '@{user}' : '@{user} em {server}',
     device: 'Este aparelho',
     backTo: 'Voltar para {name}',
     backHome: 'Voltar ao Início',

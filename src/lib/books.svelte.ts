@@ -41,6 +41,8 @@ import { setClientResolver, type ApiClient } from './api.ts';
 export const ACTIVE_BOOK_KEY = 'lumi.activeBook';
 export const ONBOARDING_KEY = 'lumi.onboarding.books.v1';
 export const TAB_BOOKS_KEY = 'lumi.tab.books.v1';
+/** Suffix of a fixed-server build's row beside another server's (LUMI-365). */
+const FIXED_ROW = '@fixed';
 
 export interface Banner {
   id: string;
@@ -283,7 +285,24 @@ export class BooksStore {
    *  held row, never over it (`@` sorts after the bare id, so an ordinary
    *  build reads the held row first). */
   private rowKey(id: string): string {
-    return SERVER_LOCKED && this.held.has(id) ? id + '@fixed' : id;
+    return SERVER_LOCKED && this.held.has(id) ? id + FIXED_ROW : id;
+  }
+
+  /** Delete a book's stored row, in both places it can be: a device that
+   *  ran a fixed-server build and an ordinary one may hold `id` and
+   *  `id@fixed`. A row of another account stays (it is not this book's). */
+  private dropRow(b: Book): void {
+    const k = this.rowKey(b.id);
+    void this.durable.delete('books', k).catch(() => {});
+    if (k === b.id) void this.dropFixedRow(b.id, this.accountKeyOf(b));
+  }
+  private async dropFixedRow(id: string, key: string): Promise<void> {
+    try {
+      const r = await this.durable.get<Book>('books', id + FIXED_ROW);
+      if (r && this.accountKeyOf(r) === key) await this.durable.delete('books', id + FIXED_ROW);
+    } catch {
+      // a store that cannot be read has nothing to clean
+    }
   }
 
   /** Last-known vault DTOs (name, slug, role, can_edit) per account, so
@@ -532,7 +551,7 @@ export class BooksStore {
     const revoked = { ...this.revoked };
     delete revoked[bookID];
     this.revoked = revoked;
-    void this.durable.delete('books', this.rowKey(bookID)).catch(() => {});
+    this.dropRow(b);
     if (this.activeID === bookID) this.activeID = resolveActive(this.list, null)?.id ?? null;
     if (!this.active) this.pickerOpen = true;
     void this.persist();
@@ -549,7 +568,11 @@ export class BooksStore {
     // ... and its pane histories (SPEC-NAVEGACAO §1.3).
     void import('../views/vault/nav.svelte.ts').then((m) => m.clearNavStorage());
     const gone = this.list.filter((b) => this.accountKeyOf(b) === key);
-    for (const b of gone) void this.durable.delete('books', this.rowKey(b.id)).catch(() => {});
+    for (const b of gone) this.dropRow(b);
+    // Its `@fixed` rows whose id the list shows through another account.
+    void this.durable.getAll<Book>('books').then((rows) => {
+      for (const r of rows) if (r && this.accountKeyOf(r) === key) void this.dropFixedRow(r.id, key);
+    }, () => {});
     this.list = this.list.filter((b) => this.accountKeyOf(b) !== key);
     const alts: Record<string, Alternate[]> = {};
     for (const [vid, list] of Object.entries(this.alternates)) {
@@ -656,7 +679,7 @@ export class BooksStore {
       } else {
         tabRows.push($state.snapshot(b) as Book);
         // Was it remembered before (account switched to tab-only)?
-        void this.durable.delete('books', this.rowKey(b.id)).catch(() => {});
+        this.dropRow(b);
       }
     }
     try {

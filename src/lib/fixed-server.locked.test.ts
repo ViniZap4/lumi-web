@@ -16,6 +16,7 @@ import { AccountRegistry, TAB_ACCOUNTS_KEY, type AccountMeta } from './accounts.
 import { ApiClient, createClient } from './api.ts';
 import { auth } from './auth.svelte.ts';
 import { BooksStore, TAB_BOOKS_KEY } from './books.svelte.ts';
+import { EditorSession } from './editor-session.svelte.ts';
 import { errorMessage } from './error-message.ts';
 import { FeedConnection } from './feed.ts';
 import { FIXED_SERVER, SERVER_LOCKED, accountAt, otherServerLink, serverAllowed } from './fixed-server.ts';
@@ -71,6 +72,12 @@ describe('no request goes to another server', () => {
     f.retryNow();
     await new Promise((r) => setTimeout(r, 20));
     expect(calls).toEqual([]);
+  });
+
+  it('an editor session opens no socket', () => {
+    const providerFactory = vi.fn();
+    expect(() => new EditorSession('v', 'n', 'tk', { username: 'ana' } as never, { serverUrl: OTHER, providerFactory } as never)).toThrow(expect.objectContaining({ code: 'other_server' }));
+    expect(providerFactory).not.toHaveBeenCalled();
   });
 
   it('probe, sign-in, sign-up and an invite through the form', async () => {

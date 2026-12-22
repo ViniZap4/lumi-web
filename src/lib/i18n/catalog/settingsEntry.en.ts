@@ -1,10 +1,11 @@
 import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './settingsEntry.ts';
+import { SERVER_LOCKED } from '../../fixed-server.ts';
 
 export default {
-  account: '{name} on {server}.',
-  accountNow: '{name} on {server}, the current account.',
-  bookOf: 'A book of @{user} on {server}.',
+  account: SERVER_LOCKED ? '{name}.' : '{name} on {server}.',
+  accountNow: SERVER_LOCKED ? '{name}, the current account.' : '{name} on {server}, the current account.',
+  bookOf: SERVER_LOCKED ? 'A book of @{user}.' : 'A book of @{user} on {server}.',
   signIn: 'Sign in again',
   signInDesc: 'The session expired. Nothing on this device was lost.',
   signInBook: 'The session of this account expired. Sign in to see the settings of this book.',

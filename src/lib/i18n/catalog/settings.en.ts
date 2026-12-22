@@ -253,7 +253,7 @@ export default {
     current: 'current',
     expired: 'expired',
     open: 'open',
-    at: '@{user} on {server}',
+    at: SERVER_LOCKED ? '@{user}' : '@{user} on {server}',
     device: 'This device',
     backTo: 'Back to {name}',
     backHome: 'Back to Home',

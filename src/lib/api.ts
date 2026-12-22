@@ -88,6 +88,14 @@ export interface AccountContext {
   fetch?: typeof fetch;
 }
 
+/** A saved note goes straight into the list, which needs its id and path.
+ *  lumi-server always sends both; a 2xx without them (a proxy's own page,
+ *  say) is an error the caller shows, not a broken list. */
+function asNote(n: NoteSummary | null | undefined): NoteSummary {
+  if (typeof n?.id !== 'string' || typeof n.path !== 'string') throw new ApiError(200, { error: 'invalid_json', detail: te.code.invalid_json });
+  return n;
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOpts {
@@ -534,12 +542,12 @@ export class ApiClient {
     return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}/content`, { signal });
   }
 
-  createNote(vaultID: string, input: CreateNoteInput): Promise<NoteSummary> {
-    return this.request(`/api/vaults/${vaultID}/notes`, { method: 'POST', body: input });
+  async createNote(vaultID: string, input: CreateNoteInput): Promise<NoteSummary> {
+    return asNote(await this.request(`/api/vaults/${vaultID}/notes`, { method: 'POST', body: input }));
   }
 
-  updateNote(vaultID: string, noteID: string, input: UpdateNoteInput): Promise<NoteSummary> {
-    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}`, { method: 'PATCH', body: input });
+  async updateNote(vaultID: string, noteID: string, input: UpdateNoteInput): Promise<NoteSummary> {
+    return asNote(await this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}`, { method: 'PATCH', body: input }));
   }
 
   async deleteNote(vaultID: string, noteID: string): Promise<void> {

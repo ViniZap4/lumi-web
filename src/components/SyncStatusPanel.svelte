@@ -135,8 +135,10 @@
       <dt>{t.popover.pending}</dt>
       <dd data-testid="sync-pending">{t.popover.pendingDetail}{#if sync.pendingCount(book) > 0} ({plural(tc.count.notes, sync.pendingCount(book))}){/if}</dd>
     {/if}
-    <dt>{t.popover.server}</dt>
-    <dd>{serverLabel(book.server_url)}{#if isInsecure(book.server_url)}&nbsp;<span class="warn">{t.popover.unencrypted}</span>{/if}</dd>
+    {#if !SERVER_LOCKED}
+      <dt>{t.popover.server}</dt>
+      <dd>{serverLabel(book.server_url)}{#if isInsecure(book.server_url)}&nbsp;<span class="warn">{t.popover.unencrypted}</span>{/if}</dd>
+    {/if}
     <dt>{t.popover.account}</dt>
     <dd>{book.account}{#if acct?.status === 'needs_login'}&nbsp;<span class="warn">{t.popover.needsLogin}</span>{/if}</dd>
     {#if vinfo?.role}<dt>{t.popover.role}</dt><dd>{vinfo.role}</dd>{/if}

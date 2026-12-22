@@ -232,7 +232,15 @@
     .topbar:has(.breadcrumb) .breadcrumb { order: 3; }
     .topbar:has(.breadcrumb) .tb-note { order: 4; margin: 0; padding: 0; border: 0; }
     .topbar:has(.breadcrumb) :global(.nav-btns) { order: 2; }
-    .book-btn { max-width: 34vw; }
+    /* The book gives way first; the account always shows a name, not a bare outline. */
+    .book-btn { max-width: 34vw; flex: 0 1 auto; min-width: 72px; }
+    .topbar :global(.acct) { min-width: 64px; }
+    /* The dot alone (still read out) where the row already says it: the expired
+       account's chip, the read-only book's seal. */
+    .topbar :global(.sync-status [data-state='needs_login'] .label),
+    .topbar:has(.breadcrumb) :global(.sync-status [data-state='read_only'] .label) {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+    }
     .book-btn .ui-wordmark { display: none; }
     .breadcrumb .crumb { display: none; }
     .breadcrumb .sep { display: none; }

@@ -1,10 +1,11 @@
 <script lang="ts" module>
+  import type { TaskPlace } from '../../lib/markdown.ts';
   export type PanelRowKind = 'field' | 'task' | 'flow' | 'body' | 'comment' | 'note' | 'action' | 'link';
   export interface PanelRow {
     kind: PanelRowKind;
     el: HTMLElement;
-    /** A body task's index (the renderer's `data-task`); -1 otherwise. */
-    index: number;
+    /** A body task's place in the source it was drawn from. */
+    task: TaskPlace | null;
     /** `data-prow-id` (fields: the field id, comments: `c:<root>`). */
     id: string;
   }
@@ -22,6 +23,7 @@
   // kind scopes `x`/Space, `X`, `r`, `Enter` (E18). The keyboard stays on
   // this element: the cursor is a highlight, never a DOM focus move.
   import { onMount, tick, type Snippet } from 'svelte';
+  import { taskPlaceOf } from '../../lib/rendered-enhance.ts';
   import { NavKeymap } from '../../lib/nav/nav-keys.ts';
   import { refuseShake } from '../../lib/motion.ts';
   import { legendWhileFocused, type ViewLegend } from '../../lib/view-legend.svelte.ts';
@@ -100,7 +102,7 @@
     return el.dataset.prow ? `${el.dataset.prow}:${el.dataset.prowId ?? ''}` : `task:${el.dataset.task}`;
   }
   function rowOf(el: HTMLElement): PanelRow {
-    return { kind: (el.dataset.prow as PanelRowKind | undefined) ?? 'task', el, index: el.dataset.task != null ? Number(el.dataset.task) : -1, id: el.dataset.prowId ?? '' };
+    return { kind: (el.dataset.prow as PanelRowKind | undefined) ?? 'task', el, task: taskPlaceOf(el), id: el.dataset.prowId ?? '' };
   }
   function hl(el: HTMLElement): HTMLElement {
     return el.dataset.prow ? el : (el.closest<HTMLElement>('li') ?? el);

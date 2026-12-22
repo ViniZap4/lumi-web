@@ -34,7 +34,7 @@
     /** Prose typeface (matches the reader). */
     prose?: 'sans' | 'serif' | 'mono';
     onratio: (r: number) => void;
-    ontoggletask?: (index: number, change?: import('../lib/task-status-edit.ts').StatusChange) => void;
+    ontoggletask?: (at: import('../lib/markdown.ts').TaskPlace, change?: import('../lib/task-status-edit.ts').StatusChange) => void;
     /** Embed size / alignment edits from the preview (LFM 1.1 §3.14). */
     onembededit?: (raw: string, occurrence: number, patch: import('../lib/embed-edit.ts').ParamPatch) => void;
     onlink?: (href: string, e: MouseEvent) => void;

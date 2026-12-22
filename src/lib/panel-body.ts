@@ -138,16 +138,6 @@ function lineOf(text: string, offset: number): number {
   return n;
 }
 
-/** The index in `full` of the rendered task `index` of `shown` (a blanked
- *  copy with the same lines); -1 when it is gone. */
-export function mapTaskIndex(shown: string, full: string, index: number): number {
-  const m = taskMarkerInfo(shown)[index];
-  if (!m) return -1;
-  const line = lineOf(shown, m.box);
-  const col = m.box - (shown.lastIndexOf('\n', m.box - 1) + 1);
-  return taskMarkerInfo(full).findIndex((x) => lineOf(full, x.box) === line && x.box - (full.lastIndexOf('\n', x.box - 1) + 1) === col);
-}
-
 /** A card / issue body's internal links, in order, deduplicated: wikilinks
  *  (`[[a]]`, `[[a|b]]`, `[[a#h]]`, not embeds) and relative markdown links
  *  to `.md` notes. External URLs are not supporting notes. */

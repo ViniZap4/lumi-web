@@ -12,7 +12,8 @@
   import { keyLabel } from '../../lib/platform.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/notes.ts';
-  import { renderBlocks, createDocRenderCache, startsWithTitle } from '../../lib/markdown.ts';
+  import te from '../../lib/i18n/catalog/editorShell.ts';
+  import { renderBlocks, createDocRenderCache, startsWithTitle, type TaskPlace } from '../../lib/markdown.ts';
   import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../../lib/task-status-edit.ts';
   import { toggleTaskHeadless, editTableHeadless, editHeadless } from '../../lib/editor-boot.ts';
   import { offerUndo } from '../../lib/headless-undo.ts';
@@ -34,7 +35,6 @@
   import type { EditorSession } from '../../lib/editor-session.svelte.ts';
   import { TOPBAR_NOTE_SLOT } from './topbar-slot.ts';
   import { hideCommentSection } from '../../lib/comment-section.ts';
-  import { mapTaskIndex } from '../../lib/panel-body.ts';
   import ConversationLine from '../../components/note/ConversationLine.svelte';
   import NoteMetaProps from '../../components/note/NoteMetaPropsLazy.svelte';
 
@@ -65,10 +65,8 @@
     (live && live.noteID === notes.content?.id ? live.text : null) ?? notes.content?.body ?? '',
   );
   // The comments section shows as the conversation line, not in the page
-  // (SPEC-QUADRO-VIVO §10.5); blanked to spaces, so offsets still map.
+  // (SPEC-QUADRO-VIVO §10.5); blanked to spaces, so lines still map.
   const shownBody = $derived(hideCommentSection(readerBody, taskStatuses.heading(vaults.selectedID)));
-  /** A task index of the page in the file (the hidden section's tasks are gone). */
-  const fileTask = (i: number): number => (shownBody === readerBody ? i : mapTaskIndex(shownBody, readerBody, i));
   const previewBlocks = $derived(notes.content && taskStatuses.rev >= 0 ? renderBlocks(shownBody, { cache: docCache }) : []);
   const me = $derived(books.usernameFor(vaults.selectedID));
   const readingWords = $derived(notes.content ? countWords(shownBody) : 0);
@@ -114,13 +112,13 @@
    *  checkbox flips immediately; a failure reverts it; an executor write
    *  offers "Desfazer" (its changeset). */
   /** `Space t r` on a focused marker: the recurrence editor (SPEC-QUADRO-VIVO §9.3). */
-  function recurFromReader(index: number, box: HTMLElement): void {
+  function recurFromReader(at: TaskPlace, box: HTMLElement): void {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
     const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return;
     void import('../../lib/task-actions.ts').then((A) =>
-      A.readerRecurrence(vid, id, index, body, box, (text) => {
+      A.readerRecurrence(vid, id, at, body, box, (text) => {
         if (notes.selectedID === id) notes.applyLocalBody(id, text);
       }, () => {
         if (notes.selectedID === id) notes.applyLocalBody(id, body);
@@ -128,17 +126,18 @@
     );
   }
 
-  async function toggleTaskFromReader(index: number, change: StatusChange = { cycle: true }): Promise<void> {
+  async function toggleTaskFromReader(at: TaskPlace, change: StatusChange = { cycle: true }): Promise<void> {
     const vid = vaults.selectedID;
     const id = notes.selectedID;
     const body = readerBody;
     if (!vid || !id || books.isReadOnly(vid)) return; // viewer / mirror: never an edit
-    const local = taskStatusChanges(body, index, change, taskStatuses.set(vid));
-    if (!local || !local.changes.length) return;
+    const local = taskStatusChanges(body, at, change, taskStatuses.set(vid));
+    if (!local) return ws.flash(te.headless.taskGone, 'warn');
+    if (!local.changes.length) return;
     const flipped = applyChanges(body, local.changes);
     const after = flipped[local.marker.box];
     notes.applyLocalBody(id, flipped);
-    const r = await toggleTaskHeadless(vid, id, index, body, change);
+    const r = await toggleTaskHeadless(vid, id, at, body, change);
     if ('error' in r) {
       if (notes.selectedID === id) notes.applyLocalBody(id, body);
       ws.flash(r.error, 'warn');
@@ -239,7 +238,7 @@
     {/key}
   {/if}
   <!-- DOMPurify-sanitised blocks, see lib/markdown.ts. -->
-  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (i, c) => void toggleTaskFromReader(fileTask(i), c)} ontaskrecurrence={ws.readOnlyBook ? undefined : (i, box) => recurFromReader(fileTask(i), box)} source={shownBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
+  <MarkdownView blocks={previewBlocks} onlink={ws.onMdLink} ontoggletask={ws.readOnlyBook ? undefined : (at, c) => void toggleTaskFromReader(at, c)} ontaskrecurrence={ws.readOnlyBook ? undefined : recurFromReader} source={shownBody} ontableedit={ws.readOnlyBook ? undefined : editTableFromReader} onembededit={ws.readOnlyBook ? undefined : (raw, occ, patch) => void editEmbedFromReader(raw, occ, patch)} />
   <div class="rd-gap" aria-hidden="true"></div>
   {#if notes.content && !isCanvas && vaults.selectedID}
     {#key notes.content.id}

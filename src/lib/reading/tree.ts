@@ -195,7 +195,7 @@ function list(el: Element): Block {
     const first = copy.firstElementChild;
     const box = [copy, first?.tagName === 'P' ? first : null]
       .flatMap((p) => (p ? Array.from(p.children) : []))
-      .find((c) => (c.tagName === 'INPUT' && c.getAttribute('type') === 'checkbox') || (c.tagName === 'SPAN' && c.classList.contains('md-task')));
+      .find((c) => (c.tagName === 'INPUT' || c.tagName === 'SPAN') && c.classList.contains('md-task'));
     const item: Block = { t: 'item', c: [] };
     if (box) {
       // NON_TASK markers render as a bullet span: no `checked` (LFM 1.3).

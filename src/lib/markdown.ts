@@ -50,6 +50,31 @@ export function embedReferrerPolicy(host: string): ReferrerPolicy {
   return VIDEO_REFERRER_HOSTS.has(host) ? 'strict-origin-when-cross-origin' : 'no-referrer';
 }
 
+/** Marks the task boxes the renderer itself writes (`KEY:n`, n = its number
+ *  in the block): a box a note writes as HTML is no task. Random, and never
+ *  left in the output. */
+const TASK_KEY = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+const ownTask = (t: unknown): string => ` data-lumi-task="${TASK_KEY}:${(t as StatusTok).lumiN ?? ''}"`;
+const taskNumber = new WeakMap<Node, string>();
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  // Only the two tags the renderer writes boxes with. Never a form: a field
+  // named `classList` takes the place of the form's own property.
+  if (data.tagName !== 'input' && data.tagName !== 'span') return;
+  const el = node as Element;
+  if (!el.classList.contains('md-task')) return;
+  const [key, n] = (el.getAttribute('data-lumi-task') ?? '').split(':');
+  if (key !== TASK_KEY) el.classList.remove('md-task');
+  else if (n) taskNumber.set(el, n);
+});
+// An empty `data-task` is a date chip's (date-chips.ts): it numbers nothing.
+DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+  if (/^data-task-/i.test(data.attrName) || (/^data-task$/i.test(data.attrName) && data.attrValue)) data.keepAttr = false;
+});
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  const n = taskNumber.get(node);
+  if (n) (node as Element).setAttribute('data-task-at', n);
+});
+
 const INPUT_ATTRS = new Set(['type', 'checked', 'disabled', 'class']);
 
 // DOMPurify hook: iframes are checked against the allow-list and
@@ -254,8 +279,6 @@ function scanFootnotes(src: string): FootnoteScan {
 
 // ── task markers ───────────────────────────────────────────────────────
 
-const TASK_PREFIX = /^(\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+)\[/;
-
 // The book's status registry (SPEC-PROJECTS §2.1) the renderer and the
 // task helpers read: set by the open book (lib/task-statuses.svelte.ts).
 // Part of every block cache key, so a registry change re-renders.
@@ -269,25 +292,179 @@ export interface TaskMarker {
   modifier: string;
 }
 
-/**
- * Every task marker (`[ ]`, `[x]`, `[/]`, `[x!]` … — SPEC-PROJECTS §2.2)
- * in document order: the same order the renderer emits task boxes.
- * Fenced code is skipped.
- */
-export function taskMarkerInfo(src: string): TaskMarker[] {
-  const out: TaskMarker[] = [];
-  const lines = src.split('\n');
-  const code = codeLines(lines);
-  let off = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (!code[i]) {
-      const m = TASK_PREFIX.exec(lines[i]);
-      const cb = m ? parseCheckbox(lines[i], m[1].length) : null;
-      if (cb) out.push({ box: off + cb.box, symbol: cb.symbol, modifier: cb.modifier });
+/** Where a drawn task is in the source it was drawn from, and the line as
+ *  it was then: a click writes only while that line is still there. */
+export interface TaskPlace {
+  /** 0-based source line, and the column of its `[`. */
+  line: number;
+  col: number;
+  symbol: string;
+  modifier: string;
+  text: string;
+}
+
+const TASKISH = /(?:[-*+]|\d[.)])[ \t]+\[/;
+const bare = (line: string): string => line.replace(/^[\s>*+-]+(?=.)/, '').trimEnd();
+const BULLET = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+
+/** The lines a callout is drawn from: its title line and its body, without
+ *  the block id that names it. */
+interface CalloutParts {
+  kind: string;
+  fold: string;
+  title: string;
+  id: string | null;
+  body: string;
+}
+
+function calloutOf(text: string): CalloutParts | null {
+  const lines = text.split('\n');
+  const m = CALLOUT.exec(lines[0].trim());
+  if (!m) return null;
+  // A trailing ` ^id` on the title line names the callout (LFM 1.4 §3.6);
+  // only the last token counts (`re ^c1 ^c2` → c2, `re ^c1` stays text).
+  let id: string | null = null;
+  let title = m[3];
+  const tm = MARKER_TEXT.exec(title);
+  if (tm) {
+    id = tm[2];
+    title = title.slice(0, tm.index).replace(/[ \t]+$/, '');
+  }
+  // Else a trailing ` ^id` on the callout's last line names it (§3.16).
+  const last = lines.length - 1;
+  if (!id && last > 0) {
+    const bm = MARKER_TEXT.exec(lines[last]);
+    if (bm && (bm[1] || lines[last].trim().startsWith('^'))) {
+      id = bm[2];
+      lines[last] = lines[last].slice(0, bm.index).replace(/[ \t]+$/, '');
     }
-    off += lines[i].length + 1;
+  }
+  return { kind: m[1].toLowerCase(), fold: m[2], title, id, body: lines.slice(1).join('\n') };
+}
+
+type TaskBlock = Token & { items?: Token[]; tokens?: Token[]; lumiBody?: Token[]; lumiTasks?: StatusItem[] };
+
+/** What a quote draws: a callout's body is lexed on its own, once. */
+const drawnTokens = (t: TaskBlock): Token[] => t.lumiBody ?? t.tokens ?? [];
+
+/**
+ * Gives each list item under `tokens` its line in the block, counted from
+ * the lexer's own tokens, and keeps the text from its marker on. Before
+ * markStatusItems, which cuts markers out of the tokens.
+ */
+function placeItems(tokens: readonly Token[], line: number): void {
+  for (const raw of tokens) {
+    const t = raw as TaskBlock;
+    if (t.type === 'list') {
+      let at = line;
+      for (const x of t.items ?? []) {
+        const it = x as StatusItem;
+        const first = it.raw.split('\n', 1)[0];
+        it.lumiAt = { line: at, tail: first.slice(BULLET.exec(first)?.[0].length ?? first.length).trimEnd() };
+        placeItems(it.tokens, at);
+        at += countNL(it.raw);
+      }
+    } else if (t.type === 'blockquote') {
+      const callout = calloutOf((t as Tokens.Blockquote).text);
+      if (callout) t.lumiBody = markedInstance.lexer(callout.body) as Token[];
+      placeItems(drawnTokens(t), callout ? line + 1 : line);
+    }
+    line += countNL(t.raw ?? '');
+  }
+}
+
+function tasksIn(tokens: readonly Token[], out: StatusItem[]): void {
+  for (const raw of tokens) {
+    const t = raw as TaskBlock;
+    if (t.type === 'blockquote') tasksIn(drawnTokens(t), out);
+    else if (t.type === 'list') {
+      for (const x of t.items ?? []) {
+        const it = x as StatusItem;
+        if (it.lumiStatus !== undefined && it.lumiBox) {
+          it.lumiBox.lumiN = out.length;
+          out.push(it);
+        }
+        tasksIn(it.tokens, out);
+      }
+    }
+  }
+}
+
+/** Marks the task items of a token stream and numbers, in each top-level
+ *  block, the ones it draws. Idempotent (cached streams pass again). */
+function prepareTasks(tokens: readonly Token[]): void {
+  const fresh = (tokens as TaskBlock[]).filter((t) => !t.lumiTasks && (t.type === 'list' || t.type === 'blockquote') && TASKISH.test(t.raw));
+  for (const t of fresh) placeItems([t], 0);
+  markStatusItems(tokens as Token[]);
+  for (const t of fresh) tasksIn([t], (t.lumiTasks = []));
+}
+
+/** The places of a top-level block's tasks, in the order it draws them.
+ *  `lexed`: the lines given to the lexer (`lines` without the footnotes).
+ *  Null where the source line does not end in the marker the lexer read:
+ *  that task is shown, and no click writes. */
+function placesOf(t: Token, start: number, lexed: readonly string[], lines: readonly string[]): (TaskPlace | null)[] {
+  const tasks = (t as TaskBlock).lumiTasks ?? [];
+  if (!tasks.length) return [];
+  // A quote with loose lines can come out of the lexer with a line the
+  // source does not have: from there on, counting would name a neighbour.
+  // (Such a `raw` can also repeat a bullet or lose a `>`: not compared.)
+  const raw = t.raw.split('\n');
+  let same = 0;
+  while (same < raw.length && bare(raw[same]) === bare(lexed[start + same] ?? '\n')) same++;
+  return tasks.map((it) => {
+    const n = it.lumiAt?.line ?? same;
+    if (n >= same) return null;
+    const line = start + n;
+    const text = lines[line];
+    const tail = it.lumiAt?.tail;
+    if (text === undefined || !tail) return null;
+    // The id that names a callout is cut from its last line.
+    for (const end of [text.trimEnd(), text.replace(MARKER_TEXT, '').trimEnd()]) {
+      if (!end.endsWith(tail)) continue;
+      const col = end.length - tail.length;
+      const cb = parseCheckbox(text, col);
+      if (cb && cb.symbol === it.lumiStatus) return { line, col, symbol: cb.symbol, modifier: cb.modifier, text };
+    }
+    return null;
+  });
+}
+
+/** The tasks the reader draws from `src`, in its order. */
+export function drawnTasks(src: string): TaskPlace[] {
+  if (!TASKISH.test(src)) return [];
+  const text = src.replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const fn = scanFootnotes(text);
+  const lexed = fn.src === text ? lines : fn.src.split('\n');
+  const tokens = fullLex(undefined, fn.src);
+  prepareTasks(tokens);
+  const out: TaskPlace[] = [];
+  let line = 0;
+  for (const t of tokens) {
+    for (const p of placesOf(t, line, lexed, lines)) if (p) out.push(p);
+    line += countNL(t.raw ?? '');
   }
   return out;
+}
+
+/** The marker of the task drawn at `at`, when its line in `src` is still
+ *  the one it was drawn from; null when anything in it changed. */
+export function taskAtPlace(src: string, at: TaskPlace): TaskMarker | null {
+  const eol = /\r\n?|\n/g;
+  let from = 0;
+  for (let n = 0; n < at.line; n++) {
+    if (!eol.exec(src)) return null;
+    from = eol.lastIndex;
+  }
+  const text = src.slice(from, eol.exec(src)?.index ?? src.length);
+  return text === at.text ? { box: from + at.col + 1, symbol: at.symbol, modifier: at.modifier } : null;
+}
+
+/** Every task the reader draws (`[ ]`, `[x]`, `[/]`, `[x!]` … —
+ *  SPEC-PROJECTS §2.2), in its order: not what is in code or in HTML. */
+export function taskMarkerInfo(src: string): TaskMarker[] {
+  return drawnTasks(src).flatMap((p) => taskAtPlace(src, p) ?? []);
 }
 
 /** Offsets (UTF-16) of the status character of each task marker. */
@@ -484,51 +661,32 @@ markedInstance.use({
       return `<p${id ? ` data-block="${escapeHTML(id)}"` : ''}>${chipDatesHTML(this.parser.parseInline(tokens), true)}</p>\n`;
     },
     blockquote(this: Renderer, token: Tokens.Blockquote) {
-      const lines = token.text.split('\n');
-      const m = CALLOUT.exec(lines[0].trim());
-      if (!m) {
+      const c = calloutOf(token.text);
+      if (!c) {
         base.parser = this.parser;
         return withBlockId(base.blockquote(token), blockIdOf(token));
       }
-      // A trailing ` ^id` on the title line names the callout (LFM 1.4 §3.6);
-      // only the last token counts (`re ^c1 ^c2` → c2, `re ^c1` stays text).
-      let calloutId: string | null = null;
-      let title = m[3];
-      const tm = MARKER_TEXT.exec(title);
-      if (tm) {
-        calloutId = tm[2];
-        title = title.slice(0, tm.index).replace(/[ \t]+$/, '');
-      }
-      // Else a trailing ` ^id` on the callout's last line names it (§3.16).
-      const lastIdx = lines.length - 1;
-      if (!calloutId && lastIdx > 0) {
-        const bm = MARKER_TEXT.exec(lines[lastIdx]);
-        if (bm && (bm[1] || lines[lastIdx].trim().startsWith('^'))) {
-          calloutId = bm[2];
-          lines[lastIdx] = lines[lastIdx].slice(0, bm.index).replace(/[ \t]+$/, '');
-        }
-      }
-      const raw = m[1].toLowerCase();
+      const { title, id: calloutId, fold } = c;
+      const raw = c.kind;
       const kind = CALLOUT_ALIASES[raw] ?? (CALLOUT_KINDS.has(raw) ? raw : 'note');
       const titleHtml = title ? markedInstance.parseInline(title, { async: false }) as string : escapeHTML(raw[0].toUpperCase() + raw.slice(1));
-      const body = lines.slice(1).join('\n');
-      const bodyHtml = body.trim() ? parseBlocks(body) : '';
+      const bodyHtml = c.body.trim() ? parseBlocks((token as TaskBlock).lumiBody ?? (markedInstance.lexer(c.body) as Token[])) : '';
       const data = calloutId ? ` data-block="${escapeHTML(calloutId)}"` : '';
-      if (m[2]) {
-        return `<details class="md-callout" data-callout="${kind}"${data}${m[2] === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
+      if (fold) {
+        return `<details class="md-callout" data-callout="${kind}"${data}${fold === '+' ? ' open' : ''}><summary class="md-callout-title">${titleHtml}</summary><div class="md-callout-body">${bodyHtml}</div></details>\n`;
       }
       return `<div class="md-callout" data-callout="${kind}"${data}><p class="md-callout-title">${titleHtml}</p>${bodyHtml ? `<div class="md-callout-body">${bodyHtml}</div>` : ''}</div>\n`;
     },
     checkbox(tok: Tokens.Checkbox) {
       const st = (tok as StatusTok).lumiStatus;
-      if (st === undefined || st === ' ' || st === 'x' || st === 'X') return `<input type="checkbox" class="md-task"${tok.checked ? ' checked' : ''} disabled> `;
+      if (st === undefined || st === ' ' || st === 'x' || st === 'X') return `<input type="checkbox" class="md-task"${ownTask(tok)}${tok.checked ? ' checked' : ''} disabled> `;
       // A non-GFM status (SPEC-PROJECTS §2): its icon in its tone. NON_TASK
       // markers are a bullet, not a checkbox.
       const s = renderTaskStatuses().of(st);
       const cls = `md-task md-st md-st-i-${iconClass(s.icon)} md-st-t-${toneClass(s.tone)}`;
       wantStatusStyles();
-      if (s.type === 'NON_TASK') return `<span class="${cls} md-st-bullet" role="img" aria-label="${escapeHTML(s.name)}"></span> `;
-      return `<input type="checkbox" class="${cls}"${tok.checked ? ' checked' : ''} disabled> `;
+      if (s.type === 'NON_TASK') return `<span class="${cls} md-st-bullet"${ownTask(tok)} role="img" aria-label="${escapeHTML(s.name)}"></span> `;
+      return `<input type="checkbox" class="${cls}"${ownTask(tok)}${tok.checked ? ' checked' : ''} disabled> `;
     },
     listitem(this: Renderer, item: Tokens.ListItem) {
       base.parser = this.parser;
@@ -581,9 +739,8 @@ function codeHTML({ text, lang }: Tokens.Code): string {
   return `<div class="md-code" data-lang="${l}"><pre><code${cls}>${escapeHTML(text)}</code></pre></div>\n`;
 }
 
-/** Full block parse of a nested document (callout bodies), block ids marked. */
-function parseBlocks(src: string): string {
-  const tokens = markedInstance.lexer(src) as Token[];
+/** A nested document (callout bodies) as HTML, block ids marked. */
+function parseBlocks(tokens: Token[]): string {
   markStatusItems(tokens);
   markBlockIds(tokens);
   return markedInstance.parser(tokens);
@@ -591,8 +748,8 @@ function parseBlocks(src: string): string {
 
 // ── task statuses (LFM 1.3 §3.4, SPEC-PROJECTS §2.2) ───────────────────
 
-type StatusTok = Tokens.Checkbox & { lumiStatus?: string; lumiMod?: string };
-type StatusItem = Tokens.ListItem & { lumiStatus?: string; lumiMod?: string; lumiBox?: StatusTok | null };
+type StatusTok = Tokens.Checkbox & { lumiStatus?: string; lumiMod?: string; lumiN?: number };
+type StatusItem = Tokens.ListItem & { lumiStatus?: string; lumiMod?: string; lumiBox?: StatusTok | null; lumiAt?: { line: number; tail: string } };
 
 const iconClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'circle');
 const toneClass = (t: string | undefined) => (t && /^[a-z0-9-]{1,32}$/.test(t) ? t : 'muted');
@@ -634,8 +791,8 @@ function markStatusItems(tokens: Token[]): void {
         }
         markStatusItems(it.tokens);
       }
-    } else if (t.type === 'blockquote' && (t as Tokens.Blockquote).tokens) {
-      markStatusItems((t as Tokens.Blockquote).tokens);
+    } else if (t.type === 'blockquote') {
+      markStatusItems(drawnTokens(t));
     }
   }
 }
@@ -782,6 +939,8 @@ export interface MdBlock {
   /** 0-based line after the block's last line. */
   endLine: number;
   html: string;
+  /** Its tasks: the box drawn with `data-task-at="n"` is `tasks[n]`. */
+  tasks?: readonly (TaskPlace | null)[];
 }
 
 // Shared HTML per block source (+ render context) for callers without a
@@ -975,7 +1134,9 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
   const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey() + '\u0002' + locale();
-  markStatusItems(tokens as Token[]);
+  const lines = text.split('\n');
+  const lexed = fn.src === text ? lines : fn.src.split('\n');
+  prepareTasks(tokens as Token[]);
   markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
   const nextHTML = doc ? new Map<string, string>() : null;
@@ -1006,7 +1167,8 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
     // A block's end is its last non-blank line + 1.
     const trailing = raw.length - raw.trimEnd().length;
     const end = Math.max(start + 1, line - countNL(raw.slice(raw.length - trailing)) + 1);
-    out.push({ key: `${n}:${raw}`, line: start, endLine: end, html });
+    const tasks = placesOf(tok, start, lexed, lines);
+    out.push({ key: `${n}:${raw}`, line: start, endLine: end, html, ...(tasks.length ? { tasks } : {}) });
   }
 
   if (fn.order.length) {

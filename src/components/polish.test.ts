@@ -9,7 +9,8 @@ import MarkdownView from './MarkdownView.svelte';
 import SourceSplit from './SourceSplit.svelte';
 import CommandLegend from './CommandLegend.svelte';
 import ContextMenu from './ContextMenu.svelte';
-import { renderBlocks, taskToggle } from '../lib/markdown.ts';
+import { renderBlocks, drawnTasks } from '../lib/markdown.ts';
+import { taskStatusChanges } from '../lib/task-status-edit.ts';
 import { PREVIEW_DEBOUNCE_MS } from '../lib/scroll-sync.ts';
 import { menuFor } from '../lib/context-actions.ts';
 import type { Entry } from '../lib/notetree.ts';
@@ -40,7 +41,7 @@ const editorSnippet = createRawSnippet(() => ({ render: () => '<div class="fake-
 describe('MarkdownView', () => {
   const src = '# T\n\n- [ ] one\n- [x] two\n\n```js\nlet a = 1\n```';
 
-  it('task checkboxes toggle through the callback (document order index)', async () => {
+  it('task checkboxes toggle through the callback with the place of the task', async () => {
     const onT = vi.fn();
     cmp = mount(MarkdownView, { target: setup(), props: { blocks: renderBlocks(src), ontoggletask: onT } });
     await settle();
@@ -48,9 +49,10 @@ describe('MarkdownView', () => {
     expect(boxes.length).toBe(2);
     expect(boxes[1].disabled).toBe(false);
     boxes[1].click();
-    expect(onT).toHaveBeenCalledWith(1);
-    // The index maps to a single-character change in the source.
-    const ch = taskToggle(src, 1)!;
+    const at = onT.mock.calls[0][0];
+    expect(at).toEqual(drawnTasks(src)[1]);
+    // A single-character change in the source.
+    const ch = taskStatusChanges(src, at, { symbol: ' ' })!.changes[0];
     expect(ch.to - ch.from).toBe(1);
     expect(ch.insert).toBe(' ');
   });

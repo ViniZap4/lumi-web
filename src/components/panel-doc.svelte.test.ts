@@ -105,6 +105,20 @@ describe('panel document: card shape', () => {
     expect(root.querySelector('[data-testid="task-progress"]')?.textContent).toContain('1/2');
   });
 
+  it('a click, x and X change the task that shows, not a marker the page does not draw', async () => {
+    const text = 'Cartão\n<!--\n- [ ] Edição\n-->\n- [ ] Edição\n- [ ] Som';
+    const { root, edits } = await open({ text, view: cardView(text, false, '2026-12-10') });
+    const box = root.querySelector<HTMLInputElement>('.pd-body input[data-task]')!;
+    box.click();
+    expect(edits.pop()).toBe(text.replace('-->\n- [ ]', '-->\n- [/]'));
+    root.focus();
+    for (let i = 0; i < 6 && !root.querySelector('li.pd-cur')?.contains(box); i++) key(root, 'j');
+    key(root, 'x');
+    expect(edits.pop()).toBe(text.replace('-->\n- [ ]', '-->\n- [/]'));
+    key(root, 'X', { shiftKey: true });
+    expect(edits.pop()).toBe(text.replace('-->\n- [ ]', '-->\n- [-]'));
+  });
+
   it('j walks rows in order; x changes the body task under the cursor (one card edit); Space stays the leader', async () => {
     const { root, edits } = await open();
     key(root, 'j'); // the card's properties are fields; the closed grid's `+N` is its one row

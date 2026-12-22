@@ -7,8 +7,12 @@ export interface EnhanceOptions {
   canToggle: boolean;
   /** Load syntax highlighting (lazy chunk). */
   highlight?: boolean;
+  /** What the page's `.md-b` children were drawn from, in order: only
+   *  its own tasks can be toggled, not those of an embedded note. */
+  blocks?: readonly MdBlock[];
 }
 
+import type { MdBlock, TaskPlace } from './markdown.ts';
 import { enhanceMermaid } from './mermaid.ts';
 import { hydrateAttachments } from './attachments/ref.ts';
 import { hydrateFavicons } from './favicons.ts';
@@ -17,20 +21,41 @@ import te from './i18n/catalog/editor.ts';
 let commentTimeline: Promise<typeof import('./comment-timeline.ts')> | null = null;
 let highlighter: Promise<typeof import('./code-highlight.ts')> | null = null;
 
+const places = new WeakMap<Element, TaskPlace>();
+
+/** Where the task of a drawn box is in the source; null when it is not a
+ *  task of the page. */
+export const taskPlaceOf = (box: Element): TaskPlace | null => places.get(box) ?? null;
+
+function placeTasks(root: HTMLElement, blocks: readonly MdBlock[]): void {
+  root.querySelectorAll(':scope > .md-b').forEach((el, i) => {
+    const tasks = blocks[i]?.tasks;
+    for (const box of el.querySelectorAll<HTMLElement>('.md-task[data-task-at]')) {
+      const at = box.closest('.md-tx-body') ? null : tasks?.[Number(box.dataset.taskAt)];
+      if (at) places.set(box, at);
+      else places.delete(box);
+    }
+  });
+}
+
 export function enhanceRendered(root: HTMLElement, opts: EnhanceOptions): void {
-  // Task checkboxes: numbered in document order (= taskMarkers order).
+  // Task checkboxes: each carries its place in the source; the number is
+  // only its name in the page (focus, the panel's cursor).
+  // Only the renderer's own carry `md-task` (markdown.ts, TASK_KEY).
   // Status bullets (NON_TASK markers, SPEC-PROJECTS §2) are spans in the
   // same order: they take an index too (the picker reaches them).
-  const boxes = root.querySelectorAll<HTMLInputElement>('input.md-task, span.md-task, li > input[type="checkbox"]');
+  const boxes = root.querySelectorAll<HTMLInputElement>('input.md-task, span.md-task');
+  if (opts.blocks) placeTasks(root, opts.blocks);
   boxes.forEach((box, i) => {
     box.dataset.task = String(i);
-    box.tabIndex = opts.canToggle ? 0 : -1;
+    const can = opts.canToggle && places.has(box);
+    box.tabIndex = can ? 0 : -1;
     const label = (box.parentElement?.textContent ?? '').trim().slice(0, 80);
     if (box.tagName === 'SPAN') {
       box.setAttribute('aria-label', `${box.getAttribute('aria-label')?.split(':')[0] ?? te.md.marker}: ${label}`);
       return;
     }
-    if (opts.canToggle) box.removeAttribute('disabled');
+    if (can) box.removeAttribute('disabled');
     else box.setAttribute('disabled', '');
     box.setAttribute('aria-label', `${box.checked ? te.md.taskDone : te.md.taskTodo}: ${label}`);
   });

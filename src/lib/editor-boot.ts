@@ -12,6 +12,7 @@ import { foreignNotes } from './foreign-notes.svelte.ts';
 import { isAuthFailure, isNetworkError, ops as opsCall } from './api.ts';
 import { ApiError } from './types.ts';
 import { ORIGIN_OP } from './ops/origin.ts';
+import type { TaskPlace } from './markdown.ts';
 import type { StatusChange } from './task-status-edit.ts';
 import { makeServerProbe } from './lineage.ts';
 import { SERVER_LOCKED } from './fixed-server.ts';
@@ -324,7 +325,7 @@ function opsUnsupported(e: unknown): boolean {
 }
 
 /**
- * Change the status of task `index` of a note from the reader
+ * Change the status of the task drawn at `at` of a note from the reader
  * (SPEC-PROJECTS §2.3): a click advances it (`{cycle: true}`, the
  * default), the picker sets a status and/or a modifier — `task.setStatus`
  * (SPEC-OPS §7.2, §11). `body` is the text the reader rendered.
@@ -338,31 +339,33 @@ function opsUnsupported(e: unknown): boolean {
  *    the executor, or no network (the offline replica keeps the edit
  *    pending): the minimal character change through a headless session.
  */
-export async function toggleTaskHeadless(vaultID: string, noteID: string, index: number, body?: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
+export async function toggleTaskHeadless(vaultID: string, noteID: string, at: TaskPlace, body: string, change: StatusChange = { cycle: true }): Promise<HeadlessWrite> {
   if (books.isReadOnly(vaultID)) return { error: te.headless.readOnly };
-  const [{ taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
+  const [{ followTask, taskStatusChanges }, tasks, { taskStatuses }] = await Promise.all([import('./task-status-edit.ts'), import('./ops/tasks.ts'), import('./task-statuses.svelte.ts')]);
   const set = taskStatuses.set(vaultID);
   const ctx = { task_statuses: taskStatuses.ctx(vaultID) };
   const local = (text: string) => {
-    const r = taskStatusChanges(text, index, change, set);
-    return r ? r.changes : null;
+    const p = followTask(body, text, at);
+    return p && (taskStatusChanges(text, p, change, set)?.changes ?? null);
   };
   const live = editorPool.peek(vaultID, noteID);
   if (live && live.editable && !live.isDestroyed) {
     const text = live.ytext.toString();
-    const r = taskStatusChanges(text, index, change, set);
+    const p = followTask(body, text, at);
+    const r = p && taskStatusChanges(text, p, change, set);
     if (!r) return { error: taskGone() };
     const planned = tasks.taskStatusEditsAt(text, r.marker.box, change, ctx) ?? r.changes;
     if (planned.length) applyAsOp(live, planned);
     return { text: live.ytext.toString() };
   }
-  const r = body != null ? taskStatusChanges(body, index, change, set) : null;
-  if (r && !r.changes.length) return { text: body! }; // a NON_TASK click: nothing to write
+  const r = taskStatusChanges(body, at, change, set);
+  if (!r) return { error: taskGone() };
+  if (!r.changes.length) return { text: body }; // a NON_TASK click: nothing to write
   // A click goes out as the explicit next symbol, so a retried request
   // stays idempotent (like task.toggle's `checked`).
-  const wire = r && change.cycle ? { symbol: set.of(r.marker.symbol).next } : change;
-  const call = body != null && r ? tasks.taskStatusCallAt(body, r.marker.box, wire) : null;
-  if (body != null && call) {
+  const wire = change.cycle ? { symbol: set.of(r.marker.symbol).next } : change;
+  const call = tasks.taskStatusCallAt(body, r.marker.box, wire);
+  if (call) {
     try {
       const res0 = await opsCall(vaultID, [{ op: call.op, note: noteID, args: call.args }]);
       const res = res0.results[0];

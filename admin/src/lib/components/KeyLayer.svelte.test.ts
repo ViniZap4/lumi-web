@@ -74,6 +74,22 @@ describe('tabs', () => {
 	});
 });
 
+describe('what a row says at length', () => {
+	const LONG = '<table><tbody><tr data-about="direto · por Cozinha · por Sal\u00e3o"><td><a href="#1">um</a></td></tr><tr><td><a href="#2">dois</a></td></tr></tbody></table>';
+	const about = () => document.querySelector('.legend .about')?.textContent ?? null;
+	it('is on the margin line while the keys are on it, and nowhere else', () => {
+		open('/usuarios', LONG);
+		expect(about()).toBe('direto · por Cozinha · por Sal\u00e3o');
+		press('j');
+		expect(about()).toBeNull();
+		press('k');
+		expect(about()).toContain('por Cozinha');
+		// Something else to say comes first.
+		press('g');
+		expect(about()).toBeNull();
+	});
+});
+
 describe('a list and the page it opened', () => {
 	const row = (id: string, more = '') => `<tr id="${id}"><td><a href="/usuarios/${id}"${more}>${id}</a></td></tr>`;
 	const SPLIT = `<section data-pane="list" tabindex="-1"><button id="new" data-key="a" data-opens-confirm>Nova</button><input id="who" type="search"><table><tbody>${row('ana')}${row('bia', ' aria-current="page"')}${row('caio')}</tbody></table></section>

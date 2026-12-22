@@ -13,6 +13,7 @@
 	import { type AuditRow, actionFilters, actionLabel, invalidLabel, sentenceOf } from '#lib/audit.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import { lineHref, openedIn, plainClick } from '#lib/opened.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -63,17 +64,10 @@
 		}
 		return out;
 	});
-	/** The line open in place: one at a time. The address can name it, which is how it opens without JavaScript. */
-	let opened = $state<number | null>(Number(page.url.searchParams.get('linha')) || null);
-	function lineHref(id: number, isOpen: boolean): string {
-		const q = new URLSearchParams(page.url.search);
-		q.delete('linha');
-		if (!isOpen) q.set('linha', String(id));
-		return `/auditoria?${q}${isOpen ? '' : `#line-${id}`}`;
-	}
-	function toggle(e: MouseEvent, id: number, isOpen: boolean) {
-		// With a modifier it is a link like any other.
-		if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+	/** The line open in place: one at a time (`lib/opened.ts`). */
+	let opened = $state(openedIn(page.url));
+	function toggle(e: MouseEvent, id: string, isOpen: boolean) {
+		if (!plainClick(e)) return;
 		e.preventDefault();
 		opened = isOpen ? null : id;
 	}
@@ -173,11 +167,11 @@
 		<Panel id="day-{n}" title={d.day.charAt(0).toLocaleUpperCase(i.locale) + d.day.slice(1)} count={countOf(d.rows.length, n)}>
 			<Rows shape="log" end="arrow">
 				{#each d.rows as e (e.id)}
-					{@const isOpen = opened === e.id}
+					{@const isOpen = opened === String(e.id)}
 					<Row opens data-copy={String(e.id)} data-kind="audit">
 						{#snippet when()}<time class="clock" datetime={e.createdAt}>{f.formatLogClock(e.createdAt)}</time>{/snippet}
 						{#snippet icon()}<AuditDisc row={e} names={data.names} />{/snippet}
-						<a class="row-link row-open" href={lineHref(e.id, isOpen)} data-open aria-expanded={isOpen} aria-controls={isOpen ? `line-${e.id}` : undefined} onclick={(ev) => toggle(ev, e.id, isOpen)}><Sentence words={sentenceOf(e, data.names, i.t)} plain /></a>
+						<a class="row-link row-open" href={lineHref(page.url, String(e.id), isOpen)} data-open aria-expanded={isOpen} aria-controls={isOpen ? `line-${e.id}` : undefined} onclick={(ev) => toggle(ev, String(e.id), isOpen)}><Sentence words={sentenceOf(e, data.names, i.t)} plain /></a>
 					</Row>
 					{#if isOpen}
 						<tr data-part>

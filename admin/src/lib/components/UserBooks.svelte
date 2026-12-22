@@ -103,7 +103,7 @@
 					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
 					<a class="row-link" href="/cofres/{b.vault.id}" title={b.vault.slug}>{#if twice.has(b.vault.name)}<Named name={b.vault.name} id={b.vault.slug} />{:else}{b.vault.name || b.vault.slug}{/if}</a>
 					{#snippet value()}{#if may.set}<RoleButton role={t.levels[b.level]} give={b.direct === null} onclick={role} />{:else}{t.levels[b.level]}{/if}{/snippet}
-					{#snippet why()}<span class="one" title={about}>{from.short}</span>{/snippet}
+					{#snippet why()}<span class="one" title={about} aria-hidden="true">{from.short}</span><span class="sr-only">{about}</span>{/snippet}
 				</Row>
 			{/each}
 		</Rows>

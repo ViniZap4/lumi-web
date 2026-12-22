@@ -572,6 +572,10 @@ tr[data-cursor] .disc:not(.warn, .err, .off) {
 	.rows .end {
 		grid-area: end;
 	}
+	/* Outranks the narrow width it has as a table cell, which would lay its buttons over the text. */
+	.rows:not(.grid) .end {
+		width: auto;
+	}
 	.rows td.why {
 		grid-area: why;
 		font-size: 12px;

@@ -41,7 +41,9 @@ export default {
 	allSubjects: 'all',
 	never: 'never',
 	keyMismatch: { one: '{n} link with another key: down until the key is pinned again', other: '{n} links with another key: down until the key is pinned again' },
-	previousKey: 'Previous key accepted until {when}: {fp}',
+	linkCount: { one: '{n} link', other: '{n} links' },
+	stopped: { one: '{n} link stopped', other: '{n} links stopped' },
+	previousKey: 'Previous key, accepted until {when}',
 	pending: {
 		label: 'New key NOT VERIFIED',
 		body: 'On {when} the server presented a key that the pinned key did not sign. It may be a legitimate change or an attack. Do not pin from here: ask the other side\'s admin for the key and fingerprint over a separate channel and use “Pin key”.'

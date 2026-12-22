@@ -136,7 +136,7 @@
 		{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
 		{#if !p.owner && writable && isSoleAdmin(p.direct?.id, roles)}<StatePill state="neutral" label={t.pills.soleAdmin} />{/if}
 		{#snippet value()}{#if may.set}<RoleButton role={whatOf(p)} give={p.direct === null} onclick={role} />{:else}{whatOf(p) ?? ''}{/if}{/snippet}
-		{#snippet why()}<span class="one" title={about}>{from.short}</span>{/snippet}
+		{#snippet why()}<span class="one" title={about} aria-hidden="true">{from.short}</span><span class="sr-only">{about}</span>{/snippet}
 	</Row>
 {/snippet}
 
@@ -150,15 +150,16 @@
 			{#each grants ?? [] as g (g.id)}
 				{@const settable = grantable && self !== null && !archived && (g.subjectKind === 'org' || g.subjectId !== null)}
 				{@const role = () => { grant = g; grantOpen = true; }}
+				{@const about = `${grantWhat(g)} · ${t.role}: ${g.role}`}
 				{@const group = g.subjectKind === 'group' ? g.subjectId : null}
-				<Row label={grantName(g)} about="{t.role}: {g.role}" opens={group !== null} data-copy={g.id} data-kind="grant" data-testid="grant-row" actions={[
+				<Row label={grantName(g)} {about} opens={group !== null} data-copy={g.id} data-kind="grant" data-testid="grant-row" actions={[
 					...(settable ? [{ label: t.changeRole, inValue: true, run: role }] : []),
 					...(grantable ? [{ label: t.remove, key: 'd', danger: true, run: () => { grant = g; ungrantOpen = true; } }] : [])
 				]}>
 					{#snippet icon()}<Disc square icon={g.subjectKind === 'org' ? 'org' : 'users'} />{/snippet}
 					{#if group}<a class="row-link" href="/grupos/{group}">{grantName(g)}</a>{:else}{grantName(g)}{/if}
 					{#snippet value()}{#if settable}<RoleButton role={levelWord(g.roleId, g.role)} onclick={role} />{:else}{levelWord(g.roleId, g.role)}{/if}{/snippet}
-					{#snippet why()}<span class="one" title="{t.role}: {g.role}">{grantWhat(g)}</span>{/snippet}
+					{#snippet why()}<span class="one" title={about} aria-hidden="true">{grantWhat(g)}</span><span class="sr-only">{about}</span>{/snippet}
 				</Row>
 			{/each}
 		</Rows>

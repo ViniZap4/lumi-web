@@ -8,13 +8,13 @@ import { rowsOf } from '#lib/keys/dom.ts';
 /** What left the page, and the way to answer it: Kit's own `enhance` needs a running app to take an answer. */
 const wire = vi.hoisted(() => ({ sent: [] as string[], answer: async () => {} }));
 vi.mock('$app/forms', () => ({
-	enhance: (form: HTMLFormElement, submit: (i: { cancel: () => void }) => undefined | ((r: unknown) => Promise<void>)) => {
+	enhance: (form: HTMLFormElement, submit: (i: { cancel: () => void; submitter: HTMLElement | null }) => undefined | ((r: unknown) => Promise<void>)) => {
 		form.addEventListener('submit', (e) => {
 			if (e.defaultPrevented) return;
 			e.preventDefault();
 			let cancelled = false;
 			const body = String(new URLSearchParams(new FormData(form) as never));
-			const done = submit({ cancel: () => (cancelled = true) });
+			const done = submit({ cancel: () => (cancelled = true), submitter: (e as SubmitEvent).submitter });
 			if (cancelled) return;
 			wire.sent.push(body);
 			wire.answer = async () => done?.({ result: { type: 'success', status: 200, data: { ok: true } }, update: async () => {} });
@@ -172,6 +172,30 @@ describe('/politicas page', () => {
 			await settle();
 			expect(asking()).toBeNull();
 			expect(wire.sent).toEqual([`key=${key}&value=${value}`]);
+		});
+
+		it('signing in again goes at once, whatever is chosen: it is no change to ask about', async () => {
+			const { form } = await open(render(OLD)[0]);
+			choose(form, 'disabled');
+			const again = Object.assign(document.createElement('button'), { type: 'submit' });
+			again.setAttribute('formaction', '/sair');
+			form.append(again);
+			again.click();
+			await settle();
+			expect(asking()).toBeNull();
+			expect(wire.sent).toHaveLength(1);
+		});
+
+		it('any other button with an address of its own is still asked about', async () => {
+			const { form } = await open(render(OLD)[0]);
+			choose(form, 'disabled');
+			const other = Object.assign(document.createElement('button'), { type: 'submit' });
+			other.setAttribute('formaction', '?/password_login');
+			form.append(other);
+			other.click();
+			await settle();
+			expect(asking()).not.toBeNull();
+			expect(wire.sent).toHaveLength(0);
 		});
 
 		it('Esc in the question leaves the policy open', async () => {

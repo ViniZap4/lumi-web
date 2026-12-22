@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actions as overviewActions, load as overviewLoad } from '../routes/(painel)/+page.server.ts';
 import { actions as usersActions } from '../routes/(painel)/usuarios/+page.server.ts';
 import { load as peopleLoad } from '../routes/(painel)/usuarios/+layout.server.ts';
+import { ORDER_MS } from '#lib/shelf.ts';
 import { load as shelfLoad } from '../routes/(painel)/cofres/+layout.server.ts';
 import { load as groupsLoad } from '../routes/(painel)/grupos/+layout.server.ts';
 import { actions as userActions } from '../routes/(painel)/usuarios/[id]/+page.server.ts';
@@ -127,7 +128,9 @@ describe('users', () => {
 		const api = fakeApi({ 'GET /vaults': () => json(empty) });
 		const at = (id: string, path: string) => ({ ...actionEvent({ path }), route: { id } });
 		const beside = await run(shelfLoad, at('/(painel)/cofres/[id]', `/cofres/${VAULT_ID}?busca=x&lista=${encodeURIComponent('busca=di')}`));
-		expect(beside.value).toMatchObject({ shelf: { q: 'di', query: 'busca=di' } });
+		const shelf = (beside.value as { shelf: unknown }).shelf;
+		expect(shelf).toBeInstanceOf(Promise);
+		expect(await shelf).toMatchObject({ q: 'di', query: 'busca=di' });
 		expect(api.calls[0].url.searchParams.get('q')).toBe('di');
 		const none = await run(groupsLoad, at('/(painel)/grupos', '/grupos'));
 		expect(none.value).toEqual({ groups: { hasOrg: false, tree: [], failed: false } });
@@ -142,8 +145,76 @@ describe('users', () => {
 			const at = (id: string, path: string) => ({ ...actionEvent({ path }), route: { id } });
 			expect((await run(load, at(`/(painel)/${area}`, `/${area}`))).error).toBeDefined();
 			const beside = await run(load, at(`/(painel)/${area}/[id]`, `/${area}/${USER_ID}`));
-			expect(beside.value).toMatchObject({ [key]: { failed: true } });
+			expect(await (beside.value as Record<string, unknown>)[key]).toMatchObject({ failed: true });
 		}
+	});
+
+	it('an order reads the books in one go and sorts them; by name the server pages them', async () => {
+		const book = (n: number, crdt_bytes: number, last_change_at: string | null) => vault({ id: `0000000${n}-0000-4000-8000-000000000000`, slug: `b${n}`, crdt_bytes, last_change_at });
+		const first = [book(1, 10, null), book(2, 30, '2026-12-01T00:00:00Z')];
+		const api = fakeApi({ 'GET /vaults': (r) => json(r.url.searchParams.get('after') ? { items: [book(3, 20, '2026-12-02T00:00:00Z')], more: false, next: null } : { items: first, more: true, next: 'c2' }) });
+		const at = (path: string) => ({ ...actionEvent({ path }), route: { id: '/(painel)/cofres' } });
+		const shelf = async (path: string) => ((await run(shelfLoad, at(path))).value as { shelf: { items: { slug: string }[]; next: string | null; query: string; order: string } }).shelf;
+		const size = await shelf('/cofres?ordem=tamanho&busca=x&apos=c2');
+		expect(size.items.map((v) => v.slug)).toEqual(['b2', 'b3', 'b1']);
+		expect(size).toMatchObject({ next: null, order: 'tamanho', query: 'busca=x&ordem=tamanho', cut: null });
+		expect(api.calls.map((c) => [c.url.searchParams.get('q'), c.url.searchParams.get('after'), c.url.searchParams.get('limit')])).toEqual([['x', null, '200'], ['x', 'c2', '200']]);
+		expect((await shelf('/cofres?ordem=mudanca')).items.map((v) => v.slug)).toEqual(['b3', 'b2', 'b1']);
+		const calls = api.calls.length;
+		expect(await shelf('/cofres?ordem=../x')).toMatchObject({ order: 'nome', next: 'c2', query: '' });
+		expect(api.calls.length - calls).toBe(1);
+	});
+	it('by name the books that fit on a page go by the name shown, and more than that by identifier', async () => {
+		const books = [vault({ slug: 'a', name: 'zebra' }), vault({ slug: 'b', name: 'Árvore 10' }), vault({ slug: 'c', name: 'árvore 2' }), vault({ slug: 'd', name: '' })];
+		const names = async (next: string | null) => {
+			fakeApi({ 'GET /vaults': () => json({ items: books, more: next !== null, next }) });
+			const r = await run(shelfLoad, { ...actionEvent({ path: '/cofres' }), route: { id: '/(painel)/cofres' } });
+			const { items, named } = (r.value as { shelf: { items: { slug: string }[]; named: boolean } }).shelf;
+			return [items.map((v) => v.slug).join(''), named];
+		};
+		expect(await names(null)).toEqual(['cbda', true]);
+		expect(await names('c2')).toEqual(['abcd', false]);
+	});
+
+	it('asks for no further page once the browser has left', async () => {
+		const left = new AbortController();
+		const api = fakeApi({
+			'GET /vaults': () => {
+				if (api.calls.length === 2) left.abort();
+				return json({ items: [vault()], more: true, next: 'more' });
+			}
+		});
+		const ev = actionEvent({ path: `/cofres/${VAULT_ID}?lista=ordem%3Dtamanho` });
+		const request = new Request(ev.url, { signal: left.signal });
+		const r = await run(shelfLoad, { ...ev, request, route: { id: '/(painel)/cofres/[id]' } });
+		await (r.value as { shelf: Promise<unknown> }).shelf;
+		expect(api.calls).toHaveLength(2);
+	});
+
+	it('one time limit holds for a whole order: what was read by then is shown, with more after it', async () => {
+		const limit = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === ORDER_MS ? limit.signal : new AbortController().signal));
+		try {
+			const api = fakeApi({
+				'GET /vaults': () => {
+					if (api.calls.length === 1) return json({ items: [vault()], more: true, next: 'more' });
+					limit.abort();
+					throw new DOMException('late', 'TimeoutError');
+				}
+			});
+			const r = await run(shelfLoad, { ...actionEvent({ path: '/cofres?ordem=tamanho' }), route: { id: '/(painel)/cofres' } });
+			expect(api.calls).toHaveLength(2);
+			expect(r.value).toMatchObject({ shelf: { failed: false, cut: { of: 1, more: true } } });
+		} finally {
+			timeout.mockRestore();
+		}
+	});
+
+	it('an order stops after a fixed number of pages, and says there are more', async () => {
+		const api = fakeApi({ 'GET /vaults': () => json({ items: [vault()], more: true, next: 'more' }) });
+		const r = await run(shelfLoad, { ...actionEvent({ path: '/cofres?ordem=tamanho' }), route: { id: '/(painel)/cofres' } });
+		expect(api.calls).toHaveLength(5);
+		expect(r.value).toMatchObject({ shelf: { cut: { of: 5, more: true } } });
 	});
 
 	it('creates a user with a generated password and returns it once', async () => {

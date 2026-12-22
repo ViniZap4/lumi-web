@@ -4,8 +4,8 @@ import { AdminClient, AdminError, type AdminErrorKind, adminErrorMessage } from 
 import { type PanelSession, cookieName, cookieOptions, sessions } from './sessions.ts';
 
 /** The person's address goes along, so the API's audit and failure budget are theirs, not the panel's. */
-export function clientFor(token: string, address?: string): AdminClient {
-	return new AdminClient(LUMI_ADMIN_API_URL, token, { forwardedFor: address });
+export function clientFor(token: string, address?: string, signal?: AbortSignal): AdminClient {
+	return new AdminClient(LUMI_ADMIN_API_URL, token, { forwardedFor: address, signal });
 }
 
 export interface Context {
@@ -39,11 +39,11 @@ export function signOut(event: Context, session: PanelSession, reason = 'token')
 	redirect(303, `/entrar?motivo=${reason}`);
 }
 
-/** Runs a read for a `load`; an API failure becomes the error page, a dead token a new login. */
-export async function read<T>(event: Context, run: (api: AdminClient) => Promise<T>): Promise<T> {
+/** Runs a read for a `load`; an API failure becomes the error page, a dead token a new login. `signal` ends its calls early. */
+export async function read<T>(event: Context, run: (api: AdminClient) => Promise<T>, signal?: AbortSignal): Promise<T> {
 	const session = requireSession(event);
 	try {
-		return await run(clientFor(session.token, addressOf(event)));
+		return await run(clientFor(session.token, addressOf(event), signal));
 	} catch (error) {
 		if (!(error instanceof AdminError)) throw error;
 		if (error.kind === 'unauthorized') signOut(event, session);
@@ -57,10 +57,10 @@ export async function read<T>(event: Context, run: (api: AdminClient) => Promise
  * A secondary read (a dashboard panel, a detail page's side list): a failure shows as "unavailable" instead of
  * taking the whole page down. A dead token still signs out.
  */
-export async function readOptional<T>(event: Context, run: (api: AdminClient) => Promise<T>): Promise<T | null> {
+export async function readOptional<T>(event: Context, run: (api: AdminClient) => Promise<T>, signal?: AbortSignal): Promise<T | null> {
 	const session = requireSession(event);
 	try {
-		return await run(clientFor(session.token, addressOf(event)));
+		return await run(clientFor(session.token, addressOf(event), signal));
 	} catch (error) {
 		if (!(error instanceof AdminError)) throw error;
 		if (error.kind === 'unauthorized') signOut(event, session);
@@ -125,7 +125,7 @@ const STEP_UP_REFUSALS = new Set(['invalid_credentials', 'mfa_required', 'invali
  * page for the password (`stepUp: true`). With one (the same form sent again), the BFF first calls POST /step-up
  * {password, method?, code?}, which marks the session for 5 minutes, then sends the change again. A refused step-up
  * never signs the panel out (it is the person's password, not the credential); 401 mfa_required asks for the code
- * too (`stepUpCode: true`).
+ * too (`stepUpCode: true`). A change refused after the step-up was accepted says so (`passed: true`).
  */
 export async function privileged(
 	event: Context,
@@ -158,9 +158,9 @@ export async function privileged(
 	} catch (error) {
 		if (!(error instanceof AdminError)) throw error;
 		if (error.kind === 'unauthorized') signOut(event, session);
-		const custom = await onError?.(error);
-		if (custom) return custom;
-		return failureOf(event, error, overrides);
+		const refused = (await onError?.(error)) ?? failureOf(event, error, overrides);
+		// The password was accepted and a code works once: the page must not send them again with the corrected form.
+		return password && refused.data?.stepUp !== true ? fail(refused.status, { ...refused.data, ok: false as const, message: refused.data?.message ?? '', passed: true }) : refused;
 	}
 }
 

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import Page from './+page.svelte';
+import { pt } from '#lib/i18n/index.ts';
 import type { Trust } from '#lib/trust.ts';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -59,6 +60,10 @@ describe('trusted servers page', () => {
 
 	it('shows the pending key as unverified and never pre-fills a re-pin from it', () => {
 		const body = render({ available: true, trusts: [trust], self: { fingerprint: FP, url: null }, health: [], books: {} });
+		// On the line itself, with the links it stopped; the key and what can be done are in the open line.
+		expect(body.querySelector('td.why .alert')!.textContent).toBe(`${pt.trust.pending.label} · 1 vínculo parado`);
+		body.querySelector<HTMLElement>('[data-open]')!.click();
+		flushSync();
 		const banner = body.querySelector('.banner.alert')!;
 		expect(banner.textContent).toContain('NÃO VERIFICADA');
 		expect(banner.textContent).toContain(PENDING);

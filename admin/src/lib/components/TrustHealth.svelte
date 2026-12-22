@@ -32,11 +32,15 @@
 	{:else}
 		<Rows cols={[t.book, t.connection, t.frames]} end="arrow">
 			{#each rows as r (`${r.vaultId}|${r.peerUrl}`)}
-				<Row opens data-copy={r.vaultId}>
+				{@const name = books[r.vaultId] ?? r.vaultId.slice(0, 8)}
+				{@const denied = deniedTotal(r) ? `${t.denied}: ${Object.entries(r.denied).filter(([, n]) => n > 0).map(([cause, n]) => `${causes[cause] ?? cause} ${f.formatInt(n)}`).join(', ')}` : ''}
+				{@const last = `${t.last}: ${r.lastFrameAt ? f.formatRelative(r.lastFrameAt) : '—'}`}
+				{@const about = [r.peerUrl, last, `${t.frames}: ${f.formatInt(r.framesIn)} / ${f.formatInt(r.framesOut)}`, denied || `${t.denied}: ${t.none}`].join(' · ')}
+				<Row label={name} {about} opens data-copy={r.vaultId}>
 					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
-					<a class="row-link" href="/cofres/{r.vaultId}">{books[r.vaultId] ?? r.vaultId.slice(0, 8)}</a>
+					<a class="row-link" href="/cofres/{r.vaultId}">{name}</a>
 					{#snippet value()}<StatePill state={r.connected ? 'active' : 'neutral'} label={r.connected ? t.connected : t.offline} />{/snippet}
-					{#snippet why()}<span class="mono">{r.peerUrl}</span> · {t.frames}: {f.formatInt(r.framesIn)} / {f.formatInt(r.framesOut)} · <span title={r.lastFrameAt ? f.formatDateTime(r.lastFrameAt) : undefined}>{t.last}: {r.lastFrameAt ? f.formatRelative(r.lastFrameAt) : '—'}</span> · <span class:warn={deniedTotal(r) > 0}>{t.denied}: {#if deniedTotal(r) === 0}{t.none}{:else}{Object.entries(r.denied).filter(([, n]) => n > 0).map(([cause, n]) => `${causes[cause] ?? cause} ${f.formatInt(n)}`).join(', ')}{/if}</span>{/snippet}
+					{#snippet why()}<span class="one" class:warn={denied !== ''} title={about} aria-hidden="true">{denied || last}</span><span class="sr-only">{about}</span>{/snippet}
 				</Row>
 			{/each}
 		</Rows>

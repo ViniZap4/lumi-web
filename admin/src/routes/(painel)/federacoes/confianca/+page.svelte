@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Trusted servers (SPEC-ENTERPRISE §14, wave E6). Approve by typed fingerprint, change, revoke by
 	// typed address, re-pin by typed key and fingerprint; an unverified pending key is shown, never offered for a pin.
+	import { page } from '$app/state';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Facts from '#lib/components/Facts.svelte';
@@ -14,6 +15,7 @@
 	import TrustHealth from '#lib/components/TrustHealth.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import { lineHref, openedIn, plainClick } from '#lib/opened.ts';
 	import { fingerprintShape, hostOf, normalizeKey, type Trust } from '#lib/trust.ts';
 	import type { PageProps } from './$types';
 
@@ -49,6 +51,25 @@
 		repinFp = '';
 		repinOpen = true;
 	}
+	const nameOf = (tr: Trust) => tr.orgName || hostOf(tr.url);
+	/** The line open in place: one at a time (`lib/opened.ts`). */
+	let opened = $state(openedIn(page.url));
+	function toggle(e: MouseEvent, id: string, isOpen: boolean) {
+		if (!plainClick(e)) return;
+		e.preventDefault();
+		opened = isOpen ? null : id;
+	}
+	const list = (items: readonly string[] | null, none: string) => (items ? items.join(', ') || '—' : none);
+	const factsOf = (tr: Trust) => [
+		{ label: t.self.url, value: tr.url, mono: true },
+		{ label: t.self.fingerprint, value: tr.fingerprint, mono: true },
+		{ label: t.cols.level, value: t.levels[tr.level] },
+		{ label: t.cols.links, value: f.formatInt(tr.links) },
+		{ label: t.cols.expires, value: tr.expiresAt ? f.formatDate(tr.expiresAt) : t.never },
+		{ label: t.cols.ceiling, value: list(tr.ceiling, t.noCeiling), mono: tr.ceiling !== null },
+		{ label: t.cols.subjects, value: list(tr.allowedSubjects, t.allSubjects), mono: tr.allowedSubjects !== null },
+		...(tr.previousFingerprint && tr.previousUntil ? [{ label: fmt(t.previousKey, { when: f.formatDate(tr.previousUntil) }), value: tr.previousFingerprint, mono: true }] : [])
+	];
 	const pill = (s: Trust['status']) => (s === 'active' ? 'active' : s === 'revoked' ? 'severed' : 'locked');
 </script>
 
@@ -76,36 +97,40 @@
 		{#if data.trusts.length === 0}
 			<p>{t.emptyTitle}. {t.emptyDesc}</p>
 		{:else}
-			<Rows shape="say">
+			<Rows cols={[t.cols.server, i.t.tokens.cols.state, t.cols.links, i.t.tokens.cols.actions]} end="actions">
 				{#each data.trusts as tr (tr.id)}
 					{@const live = tr.status !== 'revoked'}
-					<Row label={tr.orgName || hostOf(tr.url)} data-copy={tr.id} actions={live ? [
-						{ label: t.edit, run: () => { target = tr; editOpen = true; } },
-						{ label: t.repin, run: () => openRepin(tr) },
-						{ label: t.revoke, key: 'd', danger: true, run: () => { target = tr; revokeOpen = true; } }
-					] : []}>
+					{@const isOpen = opened === tr.id}
+					{@const pending = live && !!tr.pendingFingerprint}
+					<Row opens label={nameOf(tr)} data-copy={tr.id} actions={live ? [{ label: t.revoke, key: 'd', danger: true, run: () => { target = tr; revokeOpen = true; } }] : []}>
 						{#snippet icon()}<span class="glyph"><Icon name="server" /></span>{/snippet}
-						<strong>{tr.orgName || hostOf(tr.url)}</strong><StatePill state={pill(tr.status)} label={t.states[tr.status]} />
-						<span class="sub line mono">{tr.url}</span>
-						<span class="sub line mono fp">{tr.fingerprint}</span>
-						<span class="sub line">{t.cols.level}: {t.levels[tr.level]} · {t.cols.links}: {f.formatInt(tr.links)} · <span title={tr.expiresAt ? f.formatDateTime(tr.expiresAt) : undefined}>{t.cols.expires}: {tr.expiresAt ? f.formatDate(tr.expiresAt) : t.never}</span></span>
-						<span class="sub line">{t.cols.ceiling}: {#if tr.ceiling}<span class="mono">{tr.ceiling.join(', ') || '—'}</span>{:else}{t.noCeiling}{/if} · {t.cols.subjects}: {#if tr.allowedSubjects}<span class="mono">{tr.allowedSubjects.join(', ') || '—'}</span>{:else}{t.allSubjects}{/if}</span>
-						{#if tr.previousFingerprint && tr.previousUntil}
-							<span class="sub line">{fmt(t.previousKey, { when: f.formatDate(tr.previousUntil), fp: tr.previousFingerprint })}</span>
-						{/if}
-						{#if tr.linksKeyMismatch > 0}
-							<span class="sub line warn">{f.plural(t.keyMismatch, tr.linksKeyMismatch)}</span>
-						{/if}
-						{#if tr.pendingFingerprint && live}
-							<div class="banner alert pending" role="note">
-								<Icon name="alert" />
-								<div>
-									<p><strong>{t.pending.label}</strong> <span class="mono">{tr.pendingFingerprint}</span></p>
-									<p>{fmt(t.pending.body, { when: tr.pendingAt ? f.formatDateTime(tr.pendingAt) : '—' })}</p>
-								</div>
-							</div>
-						{/if}
+						<a class="row-link row-open" href={lineHref(page.url, tr.id, isOpen)} data-open aria-expanded={isOpen} aria-controls={isOpen ? `line-${tr.id}` : undefined} title={tr.url} onclick={(e) => toggle(e, tr.id, isOpen)}>{nameOf(tr)}</a>
+						{#snippet value()}<StatePill state={pill(tr.status)} label={t.states[tr.status]} />{/snippet}
+						{#snippet why()}{#if pending}<span class="one alert">{t.pending.label}{tr.linksKeyMismatch > 0 ? ` · ${f.plural(t.stopped, tr.linksKeyMismatch)}` : ''}</span>{:else if tr.linksKeyMismatch > 0}<span class="one warn">{f.plural(t.stopped, tr.linksKeyMismatch)}</span>{:else}<span class="one">{f.plural(t.linkCount, tr.links)}</span>{/if}{/snippet}
 					</Row>
+					{#if isOpen}
+						<tr data-part>
+							<td colspan="4"><div class="detail" id="line-{tr.id}">
+								{#if tr.pendingFingerprint && live}
+									<div class="banner alert" role="note">
+										<Icon name="alert" />
+										<div>
+											<p><strong>{t.pending.label}</strong> <span class="mono">{tr.pendingFingerprint}</span></p>
+											<p>{fmt(t.pending.body, { when: tr.pendingAt ? f.formatDateTime(tr.pendingAt) : '—' })}</p>
+										</div>
+									</div>
+								{/if}
+								{#if tr.linksKeyMismatch > 0}<p class="warn">{f.plural(t.keyMismatch, tr.linksKeyMismatch)}</p>{/if}
+								<Facts items={factsOf(tr)} />
+								{#if live}
+									<div class="row">
+										<button class="btn small" type="button" data-opens-confirm onclick={() => { target = tr; editOpen = true; }}>{t.edit}</button>
+										<button class="btn small" type="button" data-opens-confirm onclick={() => openRepin(tr)}>{t.repin}</button>
+									</div>
+								{/if}
+							</div></td>
+						</tr>
+					{/if}
 				{/each}
 			</Rows>
 		{/if}
@@ -165,12 +190,16 @@
 {/if}
 
 <style>
-	.fp {
-		letter-spacing: 0.04em;
+	/* The facts keep the columns of the panel. */
+	.detail {
+		margin-inline: calc(var(--inset) * -1);
+		scroll-margin-top: 130px;
 	}
-	.pending {
-		margin: 0.5rem 0 0;
-		font-size: 0.85rem;
+	.detail > :is(p, .row, .banner) {
+		margin: 6px var(--inset);
+	}
+	.one.alert {
+		color: var(--color-error);
 	}
 	.warn {
 		color: var(--color-warning);

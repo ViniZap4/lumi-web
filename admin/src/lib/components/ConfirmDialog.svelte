@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { withToast } from '../enhance.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -65,6 +65,17 @@
 	const matches = $derived(!requireText || confirmed(typed, requireText));
 
 	let form: HTMLFormElement | undefined = $state();
+
+	/** A refusal leaves the focus in the dialog, also when the field that had it is gone: what is typed next must not reach the page. */
+	async function settle(name: string | null) {
+		await tick();
+		if (!dialog?.open) return;
+		const wrong = name ? dialog.querySelector<HTMLElement>(`[name="${name}"]`) : null;
+		if (!wrong && dialog !== document.activeElement && dialog.contains(document.activeElement)) return;
+		const fields = Array.from(dialog.querySelectorAll<HTMLElement>('input:not([type="hidden"]), select, textarea'));
+		const target = wrong ?? fields.find((el) => el.checkVisibility?.() ?? true) ?? dialog.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)');
+		(target ?? dialog).focus();
+	}
 
 	/** Keyboard layer: `y` confirms and `n` cancels from the buttons, but never when a typed name is required. */
 	function onkeydown(e: KeyboardEvent) {
@@ -134,6 +145,12 @@
 					const focus = wantsCode ? 'stepup_code' : 'stepup_password';
 					queueMicrotask(() => dialog?.querySelector<HTMLInputElement>(`input[name="${focus}"]`)?.focus());
 				}
+				// The password was right, and a code works once: the next try goes without them, and is asked again if need be.
+				if (data?.passed === true) {
+					stepUp = needsCode = false;
+					password = code = '';
+				}
+				if (data?.stepUp !== true) void settle(typeof data?.field === 'string' ? data.field : null);
 				onfailure?.(message, data);
 			}
 		})}

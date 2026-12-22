@@ -23,7 +23,7 @@
 	type Props = Omit<HTMLAttributes<HTMLTableRowElement>, 'children' | 'class' | 'onclick'> & {
 		/** What the row is called, on top of its "…" list. */
 		label?: string;
-		/** What its titles say, shown in the "…" list: a phone has no hover. */
+		/** What its titles say, for who has no hover: in the "…" list of a phone, and on the margin line for the row the keys are on. */
 		about?: string;
 		when?: Snippet;
 		icon?: Snippet;
@@ -39,6 +39,7 @@
 	let { label = '', about = '', when, icon, children, value, why, end, actions = [], opens = false, ...rest }: Props = $props();
 
 	const rows = rowsContext();
+	const more = $derived(about || undefined);
 	const dots = $derived(rows.compact && (actions.length > 0 || about !== ''));
 	const shown = $derived(actions.filter((a) => !a.inValue));
 
@@ -53,7 +54,7 @@
 
 <!-- The link in the row is the control; the click on the rest of it is a larger target for a pointer. Enter is the key layer's. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<tr {...rest} class:opens onclick={opens ? open : undefined}>
+<tr {...rest} data-about={more} class:opens onclick={opens ? open : undefined}>
 	{#if rows.shape === 'log'}<td class="when">{@render when?.()}</td>{/if}
 	<td class="primary"><div class="said">{@render icon?.()}<div class="row-name">{@render children()}</div></div></td>
 	{#if rows.shape === 'grid'}<td class="value">{@render value?.()}</td><td class="why">{@render why?.()}</td>{/if}

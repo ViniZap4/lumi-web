@@ -40,7 +40,9 @@ export const messages = {
 	allSubjects: 'todos',
 	never: 'nunca',
 	keyMismatch: { one: '{n} vínculo com outra chave: parado até fixar a chave de novo', other: '{n} vínculos com outra chave: parados até fixar a chave de novo' },
-	previousKey: 'Chave anterior aceita até {when}: {fp}',
+	linkCount: { one: '{n} vínculo', other: '{n} vínculos' },
+	stopped: { one: '{n} vínculo parado', other: '{n} vínculos parados' },
+	previousKey: 'Chave anterior, aceita até {when}',
 	pending: {
 		label: 'Chave nova NÃO VERIFICADA',
 		body: 'Em {when} o servidor apresentou uma chave que a chave fixada não assinou. Pode ser uma troca legítima ou um ataque. Não fixe a partir daqui: peça ao admin do outro lado a chave e a impressão digital por um canal à parte e use “Fixar chave”.'

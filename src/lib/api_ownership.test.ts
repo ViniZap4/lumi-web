@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as api from './api.ts';
+import { undoChangeset } from './headless-undo.ts';
 
 // Per-account routing: every vault-scoped helper goes to the client of
 // the account the book is bound to. Here: one test account.
@@ -142,5 +143,32 @@ describe('owner_protected envelope (message field)', () => {
     expect(err.code).toBe('owner_protected');
     expect(err.detail).toBe('the vault owner cannot be removed');
     expect(err.message).toBe('the vault owner cannot be removed');
+  });
+});
+
+describe('the list of books', () => {
+  const list = () => api.createClient(BASE, () => 'tk-test').listVaults();
+  it('an empty list is an answer; a 200 without one is an error, so no book is taken for gone', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { vaults: [] }));
+    expect(await list()).toEqual([]);
+    for (const body of [{}, { vaults: null }, null]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
+      await expect(list()).rejects.toMatchObject({ code: 'invalid_json' });
+    }
+  });
+});
+
+describe('undo', () => {
+  it('a 200 without results is not "undone"', async () => {
+    const back = vi.fn();
+    for (const body of [null, {}, { results: [] }]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
+      await expect(api.revertChangeset('v1', 'cs')).rejects.toMatchObject({ code: 'invalid_json' });
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
+      expect(await undoChangeset('v1', 'cs', back)).toBe(false);
+    }
+    expect(back).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { results: [{ ok: true, op: 'x' }] }));
+    expect(await undoChangeset('v1', 'cs', back)).toBe(true);
   });
 });

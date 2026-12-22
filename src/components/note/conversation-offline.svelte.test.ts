@@ -292,6 +292,103 @@ describe('comments written offline', () => {
     expect(bodies()).toEqual(['um', 'um e outro']);
   });
 
+  // ---- closed or ended on the way ------------------------------------------------
+  const slow = () => {
+    let answer!: { ok: (r: unknown) => void; no: (e: unknown) => void };
+    net.ops.mockImplementation((_v: string, [o]: { op: string }[]) => (o.op === 'comment.list' ? Promise.resolve({ results: [{ ok: true, result: { threads: [] } }] }) : new Promise((ok, no) => (answer = { ok, no }))));
+    return () => answer;
+  };
+  const shut = async () => {
+    q('conv-close')!.click();
+    await settle();
+  };
+
+  it('closed and opened again while the comment is on its way: it shows as being sent, and not as a draft', async () => {
+    localStorage.clear();
+    const answer = slow();
+    await open();
+    await compose('indo');
+    q('conv-send')!.click();
+    await settle();
+    await shut();
+    expect(q('conv-sheet')).toBeNull();
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('');
+    await open2();
+    expect(q('conv-sheet')!.textContent).toMatch(/indo.*enviando/s);
+    await compose('outro');
+    answer().ok({ results: [{ ok: true, result: { id: 'c1' } }] });
+    await settle();
+    expect(q('conv-sheet')!.textContent).not.toContain('enviando');
+    expect((q('conv-composer') as HTMLTextAreaElement).value).toBe('outro');
+    expect(bodies()).toEqual(['indo']);
+  });
+  const open2 = async () => {
+    q('conv-line')!.click();
+    await settle();
+  };
+
+  it('refused: with the sheet open the text is the draft again; closed, it waits in the list with the reason', async () => {
+    localStorage.clear();
+    const answer = slow();
+    await open();
+    await compose('não vai');
+    q('conv-send')!.click();
+    await settle();
+    answer().no(new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' }));
+    await settle();
+    expect((q('conv-composer') as HTMLTextAreaElement).value).toBe('não vai');
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('não vai');
+    expect(stored()).toEqual([]);
+    q('conv-send')!.click();
+    await settle();
+    await shut();
+    answer().no(new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' }));
+    await settle();
+    await open2();
+    expect(q('conv-refused')!.textContent).toMatch(/não vai.*Sem permissão\./s);
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('');
+  });
+
+  it.each([
+    ['the session ended', () => offline.wipeAccount(accounts.get(ANA)!, 'session_ended')],
+    ['the book was revoked', () => offline.wipeVault(accounts.get(ANA)!, 'v1', 'removed')],
+  ])('%s with the composer open: its draft is not written back, by typing on, leaving or closing', async (_n, wipe) => {
+    localStorage.clear();
+    net.ops.mockResolvedValue({ results: [{ ok: true, result: { threads: [] } }] });
+    await open();
+    await compose('segredo');
+    books.markRevoked('v1', ANA, 'removed');
+    await wipe();
+    const kept = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(kept()).not.toContain('segredo');
+    type('segredo e mais');
+    window.dispatchEvent(new Event('pagehide'));
+    q('conv-composer')!.blur();
+    unmount(cmp!);
+    cmp = null;
+    await new Promise((r) => setTimeout(r, 350));
+    expect(kept()).not.toContain('segredo');
+    offline.rescues = [];
+    // The book is back: what is typed there is a draft again.
+    books.clearRevoked('v1');
+    root.remove();
+    await open();
+    await compose('de novo');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(draftOf(SA, 'v1', 'n1').text).toBe('de novo');
+  });
+
+  it('one the server fails on says so in the sheet, with something to do about it', async () => {
+    localStorage.clear();
+    addPending(SA, 'v1', 'n1', { key: 'k', op: 'comment.add', args: { body: 'teimoso' }, at: Date.now(), tries: 3 });
+    net.ops.mockRejectedValue(new ApiError(429, { error: 'rate_limited' }));
+    await open();
+    await open2();
+    expect(q('conv-refused')!.textContent).toMatch(/pendente.*teimoso.*falha com este comentário/s);
+    expect(q('conv-discard')).not.toBeNull();
+  });
+
   it('M3: with the storage full it says to keep the tab, and closing the tab asks', async () => {
     localStorage.clear();
     const close = () => {

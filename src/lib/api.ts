@@ -371,7 +371,9 @@ export class ApiClient {
 
   async listVaults(): Promise<Vault[]> {
     const out = await this.request<{ vaults: Vault[] }>('/api/vaults');
-    return out?.vaults ?? [];
+    // Without a list it is not an answer: no list is not an empty list.
+    if (!Array.isArray(out?.vaults)) throw new ApiError(200, { error: 'invalid_json', detail: te.code.invalid_json });
+    return out.vaults;
   }
 
   getVault(id: string): Promise<Vault> {
@@ -636,6 +638,8 @@ export class ApiClient {
       opts,
     );
     const results = res?.results ?? [];
+    // One per note at least, or it is not lumi's (a proxy's page is a 200 too).
+    if (!results.length) throw new ApiError(200, { error: 'invalid_json', detail: te.code.invalid_json });
     return { ...res, results, partial: results.some((r) => !r.ok) && results.some((r) => r.ok) };
   }
 

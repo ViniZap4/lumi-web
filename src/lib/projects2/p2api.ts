@@ -21,16 +21,18 @@ export class P2Error extends Error {
     readonly offline = false,
     /** The server read it and will not take it (lib/refusal.ts). */
     readonly refused = false,
+    /** The answer itself. */
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, { cause });
   }
 }
 
 function fail(e: unknown): never {
   if (e instanceof P2Error) throw e;
-  if (isNetworkError(e)) throw new P2Error('offline', t.err.offline, true);
-  if (e instanceof ApiError) throw new P2Error(e.code ?? 'error', describe(e.code, e.body?.message_pt ?? e.message), false, refused(e));
-  throw new P2Error('error', t.err.failed);
+  if (isNetworkError(e)) throw new P2Error('offline', t.err.offline, true, false, e);
+  if (e instanceof ApiError) throw new P2Error(e.code ?? 'error', describe(e.code, e.body?.message_pt ?? e.message), false, refused(e), e);
+  throw new P2Error('error', t.err.failed, false, false, e);
 }
 
 /** The model-2 gate answers `unsupported_model` / `unknown_op` from an older server. */
@@ -133,12 +135,16 @@ export interface WriteOk {
   changeset?: string;
 }
 
-/** Runs ops as one request. `key` is the idempotency key (reused by retries). */
-export async function write(vaultID: string, calls: OpCallWire[], key?: string, dryRun = false): Promise<WriteOk> {
+/** Runs ops as one request. `key` is the idempotency key (reused by retries:
+ *  the server compares the whole request, `link` included). */
+export async function write(vaultID: string, calls: OpCallWire[], key?: string, dryRun = false, o: { link?: 'markdown' | 'wiki'; signal?: AbortSignal } = {}): Promise<WriteOk> {
   try {
-    const res = await ops(vaultID, calls, { linkStyle: editorSettings.value.linkFormat, key, dryRun });
+    const res = await ops(vaultID, calls, { linkStyle: o.link ?? editorSettings.value.linkFormat, key, dryRun, signal: o.signal });
     const bad = res.results.find((x) => !x?.ok);
-    if (bad) throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, refusedCode(bad.error?.code));
+    if (bad) {
+      const no = refusedCode(bad.error?.code);
+      throw new P2Error(bad.error?.code ?? 'error', describe(bad.error?.code, bad.error?.message_pt), false, no, new ApiError(no ? 422 : 503, { error: bad.error?.code ?? 'internal' }));
+    }
     // One answer for each op, or it is not lumi's (a proxy's page is a 200 too).
     if (res.results.length !== calls.length) throw new P2Error('empty', t.err.failed);
     return { results: res.results, changeset: res.changeset_id };

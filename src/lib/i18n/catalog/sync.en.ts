@@ -30,6 +30,7 @@ export default {
     browserOffline: 'browser offline',
     needsLogin: 'sign-in needed',
     sessionEnded: 'session ended',
+    signedOutElsewhere: 'account removed in another tab',
     sessionEndedWhy: 'session ended ({reason})',
     severedBanner: 'This book stopped syncing with {home}.',
     theHome: 'its home server',

@@ -29,7 +29,7 @@ async function device(rows: Record<string, Book>) {
   const books = new BooksStore({ accounts, durable, tab: null, local: null, offline: null });
   await books.init();
   const has = async (k: string) => !!(await durable.get('books', k));
-  return { books, has };
+  return { books, has, durable, accounts };
 }
 
 it('removing an account deletes its rows under both keys', async () => {
@@ -52,4 +52,37 @@ it('"Remover da lista" deletes both of its rows and never another account\'s', a
   books.removeFromList('z');
   await vi.waitFor(async () => expect([await has('x'), await has('x@fixed'), await has('z')]).toEqual([false, false, false]));
   expect(await has('z@fixed')).toBe(true);
+});
+
+it('an account signed out in another tab: its books are not written back', async () => {
+  const { books, has, durable } = await device({ x: row('x', S, 'ana'), z: row('z', T, 'eva') });
+  // The other tab: the account's row goes, then its books'.
+  await durable.delete('accounts', `${S}#ana`);
+  await durable.delete('books', 'x');
+  const put = vi.spyOn(durable, 'put');
+  books.setActive('z');
+  books.setActive('x');
+  await vi.waitFor(() => expect(put.mock.calls.filter(([s, k]) => s === 'books' && k === 'z').length).toBeGreaterThan(1));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(put.mock.calls.some(([, k]) => k === 'x')).toBe(false);
+  expect([await has('x'), await has('z')]).toEqual([false, true]);
+});
+
+it('signed out over there while this tab was writing them: they go again', async () => {
+  const { books, has, durable } = await device({ x: row('x', S, 'ana'), z: row('z', T, 'eva') });
+  const real = durable.put.bind(durable);
+  let left = false;
+  vi.spyOn(durable, 'put').mockImplementation(async (s, k, v) => {
+    if (s === 'books' && k === 'x' && !left) {
+      left = true;
+      await durable.delete('accounts', `${S}#ana`);
+      await durable.delete('books', 'x');
+    }
+    await real(s, k, v);
+  });
+  books.setActive('x');
+  await vi.waitFor(() => expect(left).toBe(true));
+  await vi.waitFor(async () => expect(await has('x')).toBe(false));
+  await new Promise((r) => setTimeout(r, 20));
+  expect([await has('x'), await has('z')]).toEqual([false, true]);
 });

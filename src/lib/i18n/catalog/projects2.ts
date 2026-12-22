@@ -19,8 +19,8 @@ export const messages = {
   store: {
     created: 'Issue criada.',
     createdKey: '{key} criada.',
-    queued: 'Sem conexão: a captura ficou como Pendente.',
-    queuedTab: 'Sem conexão e sem espaço neste navegador: a captura está só nesta aba. Deixe-a aberta até ela ser enviada.',
+    queued: 'Sem resposta do servidor: a captura ficou como Pendente.',
+    queuedTab: 'Sem resposta do servidor e sem espaço neste navegador: a captura está só nesta aba. Deixe-a aberta até ela ser enviada.',
     sent: 'Capturas pendentes enviadas.',
   },
   cap: {
@@ -37,9 +37,13 @@ export const messages = {
     projectRequired: 'Na visão geral, diga o projeto com +Projeto.',
     pending: 'Pendente',
     failed: 'Falhou',
+    maybe: 'Pode já existir',
+    lost: 'A resposta do servidor se perdeu há mais de um dia: a issue pode já ter sido criada. Procure por ela antes de tentar de novo.',
+    stuck: 'O servidor falha com esta captura. As outras vão antes, e ela continua tentando.',
     pendingTitle: 'Capturas pendentes',
     drop: 'Descartar',
-    orphans: 'Capturas guardadas sem a conta de quem escreveu: não são enviadas. Exporte ou descarte.',
+    orphansTitle: 'Capturas de antes, sem autor',
+    orphans: 'Capturas de antes, sem a conta de quem escreveu: não são enviadas. Ficam 14 dias neste navegador e somem em {date}.',
     exportOrphans: 'Exportar',
   },
   views: {

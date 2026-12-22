@@ -10,7 +10,10 @@
   import { parseComments, type Comment } from '../../lib/ops/comments.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { commentOp, retryPendingComment, type PendingComment } from '../../lib/projects2/comments-client.ts';
-  import { draftOf, dropPending, pendingIn, pendingOf, saveDraft } from '../../lib/conv-local.ts';
+  import { draftOf, dropPending, pendingIn, pendingOf, saveDraft, wipes } from '../../lib/conv-local.ts';
+  import { going, stuck } from '../../lib/send-waiting.ts';
+  import { ulid } from '../../lib/ops-wire.ts';
+  import { books } from '../../lib/books.svelte.ts';
   import { when as whenIn } from '../../lib/book-time.ts';
   import { offerUndo, undoChangeset } from '../../lib/headless-undo.ts';
   import { NavKeymap } from '../../lib/nav/nav-keys.ts';
@@ -74,7 +77,7 @@
   type Row = { kind: 'thread'; t: Thread } | { kind: 'resolved'; n: number };
   const rows = $derived<Row[]>([...open.map((t) => ({ kind: 'thread' as const, t })), ...(done.length ? [{ kind: 'resolved' as const, n: done.length }] : []), ...(showResolved ? done.map((t) => ({ kind: 'thread' as const, t })) : [])]);
   let bump = $state(0);
-  const pend = $derived.by(() => (void rev, void bump, pendingOf(scope, vaultID, noteID)));
+  const pend = $derived.by(() => (void rev, void bump, pendingOf(scope, vaultID, noteID).filter((p) => p.key !== sending?.key)));
 
   // A refused comment stays here with its reason. A reply whose thread is
   // gone, and one of another note (it may be gone too), show in the list.
@@ -181,14 +184,17 @@
   // ---- the composer ---------------------------------------------------------------
   // The book may pass to another account while this is open: the text stays
   // with the one it was begun with (the line opens a new sheet for the other).
-  const own = untrack(() => ({ scope, vaultID, noteID }));
+  const own = untrack(() => ({ scope, vaultID, noteID, wipes: wipes(scope, vaultID) }));
   const initial = draftOf(own.scope, own.vaultID, own.noteID);
   let composing = $state(false);
   let text = $state(initial.text);
   let re = $state<string | null>(initial.re);
   let ta = $state<HTMLTextAreaElement | null>(null);
   let box = $state<HTMLElement | null>(null);
-  let sending = false;
+  /** On its way: from here on its text is the waiting comment's, not the
+   *  draft's (closed and opened again, it shows as being sent). */
+  let sending = $state<{ key: string; t: string; re: string | null } | null>(null);
+  let alive = true;
   const sendKey = keyLabel('⌘⏎');
 
   function startCompose(reTo: string | null): void {
@@ -205,8 +211,13 @@
   function persist(now = false): void {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
-    if (now) saveDraft(own.scope, own.vaultID, own.noteID, { text, re });
-    else saveTimer = setTimeout(() => persist(true), 300);
+    if (now) {
+      // Wiped while this was open (the session ended): it stays wiped.
+      if (own.wipes !== wipes(own.scope, own.vaultID)) return;
+      const s = sending;
+      const gone = s && text.trim() === s.t && re === s.re && pendingOf(own.scope, own.vaultID, own.noteID).some((p) => p.key === s.key);
+      saveDraft(own.scope, own.vaultID, own.noteID, gone ? { text: '', re: null } : { text, re });
+    } else saveTimer = setTimeout(() => persist(true), 300);
   }
   /** `C` / `c` while the sheet is open: the composer (a reply in a thread). */
   export function startComposer(): void {
@@ -224,11 +235,23 @@
     const t = text.trim();
     if (!t) return refuseShake(box);
     if (readOnly || sending) return;
-    sending = true;
     const to = re;
-    const r = await commentOp(vaultID, noteID, re ? 'comment.reply' : 'comment.add', re ? { re, body: t } : { body: t });
-    sending = false;
-    if (!r.ok && !r.pending) return void toasts.push(r.message ?? tq.comments.failed, 'warn');
+    sending = { key: ulid(), t, re: to };
+    const answer = commentOp(vaultID, noteID, re ? 'comment.reply' : 'comment.add', re ? { re, body: t } : { body: t }, sending.key, () => alive);
+    persist(true);
+    const r = await answer;
+    sending = null;
+    if (!r.ok && !r.pending) {
+      toasts.push(r.message ?? tq.comments.failed, 'warn');
+      if (alive) persist(true);
+      return;
+    }
+    if (!alive) {
+      // The draft may be another sheet's by now.
+      const d = draftOf(own.scope, own.vaultID, own.noteID);
+      if (d.text.trim() === t && d.re === to) saveDraft(own.scope, own.vaultID, own.noteID, { text: '', re: null });
+      return;
+    }
     // Typed on while it was going: that is another comment.
     if (text.trim() === t && re === to) {
       text = '';
@@ -272,6 +295,8 @@
       .map((x) => x.m);
   });
   async function oninput(): Promise<void> {
+    // Typed with the account back: a draft again.
+    if (scope === own.scope && !books.isGone(own.vaultID)) own.wipes = wipes(own.scope, own.vaultID);
     persist();
     const caret = ta?.selectionStart ?? text.length;
     const m = /(^|\s)@([\w.-]*)$/.exec(text.slice(0, caret));
@@ -375,6 +400,7 @@
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('pagehide', save);
     return () => {
+      alive = false;
       if (saveTimer) save();
       if (composing) oncomposing?.(false);
       document.removeEventListener('visibilitychange', vis);
@@ -432,9 +458,9 @@
   <div class="msg" data-testid="conv-refused">
     <span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>
     <div>
-      <div class="mh"><b>@{me}</b><span class="unver">{p.maybe ? tn.sheet.maybe : tn.sheet.refused}</span>{#if note !== noteID} · {tn.sheet.elsewhere}{/if}</div>
+      <div class="mh"><b>@{me}</b><span class="unver">{p.maybe ? tn.sheet.maybe : p.error ? tn.sheet.refused : tn.sheet.pending}</span>{#if note !== noteID} · {tn.sheet.elsewhere}{/if}</div>
       <div class="mb txt">{p.args.body}</div>
-      <div class="mh">{p.error}</div>
+      <div class="mh">{p.error ?? tq.comments.stuck}</div>
       <!-- Enter and Space belong to the button here, not to the sheet's list. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="acts" onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.stopPropagation()}>
@@ -478,7 +504,7 @@
       {/each}
       {#if thread.missing}<p class="cs-empty">{tn.sheet.removedRoot}</p>{/if}
       {#each pend.filter((p) => p.args.re === thread.root) as p (p.key)}
-        {#if p.error}{@render refusedRow(p, noteID)}{:else}<div class="msg pending"><span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><div><div class="mh"><b>@{me}</b><span class="badge">{tn.sheet.pending}</span></div><div class="mb">{p.args.body}</div></div></div>{/if}
+        {#if p.error || stuck(p)}{@render refusedRow(p, noteID)}{:else}<div class="msg pending"><span class="av" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><div><div class="mh"><b>@{me}</b><span class="badge">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div><div class="mb">{p.args.body}</div></div></div>{/if}
       {/each}
       {#if !readOnly}
         <div class="acts">
@@ -503,7 +529,7 @@
         {/if}
       {/each}
       {#each pend.filter(alone) as p (p.key)}
-        {#if p.error}{@render refusedRow(p, noteID)}{:else}<div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex">{p.args.body}</span><span class="n">{tn.sheet.pending}</span></div>{/if}
+        {#if p.error || stuck(p)}{@render refusedRow(p, noteID)}{:else}<div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex">{p.args.body}</span><span class="n">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div>{/if}
       {/each}
       {#each elsewhere as p (p.key)}{@render refusedRow(p, p.note)}{/each}
     {/if}

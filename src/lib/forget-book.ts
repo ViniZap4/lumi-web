@@ -21,6 +21,7 @@ import { conversations } from './home/conversations.svelte.ts';
 import { clearRecents, forgetRecents, readRecents, RECENTS_KEY, sweepRecents } from './home/recents.ts';
 import { APP_NAV_KEY, pruneStored, pruneStoredApp } from './nav/listed.ts';
 import { offlineStore, scopeKey } from './offline-store.ts';
+import { sweepUnowned } from './projects2/pending.ts';
 import { paneCount, parsePaneState, pruneNotes } from './pane-tree.ts';
 
 /** Is this book gone? `account` is null where a key does not say whose. */
@@ -164,9 +165,12 @@ export async function forgetAccount(account: string, gone: readonly BookRef[]): 
   await forgetBooks(gone);
 }
 
-/** Boot: recents of accounts that left, then the books that did. */
+/** Boot: captures whose 14 days ended, recents of accounts that left, then
+ *  the books that did. A tab that knows no account knows nothing about who
+ *  left: another one may be in the middle of its work. */
 export async function sweepBoot(): Promise<void> {
-  if (accounts.unread) return;
+  sweepUnowned();
+  if (accounts.unread || !accounts.known.length) return;
   sweepRecents(new Set(accounts.known.map((a) => accountKey(a.server_url, a.username))));
   await pruneUnlisted();
 }

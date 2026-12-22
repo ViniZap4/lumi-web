@@ -80,7 +80,7 @@
           <span class="sep" aria-hidden="true">/</span>
         {/each}
         <span class="crumb-kind" aria-hidden="true"><NoteIcon kind={crumbKind.icon} tone={crumbKind.tone} dash={!!crumbKind.unregistered} size={12} /></span>
-        <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title={t.topbar.renameMove}>{notes.selected.title}</button>
+        <button type="button" class="crumb-note" aria-current="page" onclick={ex.beginRename} title={t.topbar.renameMove}>{notes.selected?.title}</button>
       </nav>
     {/if}
   </div>

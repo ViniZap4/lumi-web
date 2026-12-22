@@ -75,11 +75,11 @@ describe('recents (Início, per device, per account)', () => {
   it('sweep drops lists of accounts no longer on this device', () => {
     recordRecent(A, { vault: 'va', note: 'x', title: 't', kind: 'markdown' }, localStorage);
     recordRecent(B, { vault: 'vb', note: 'z', title: 't', kind: 'markdown' }, localStorage);
-    localStorage.setItem('other', '1');
+    localStorage.setItem('lumi.v2.theme', '1');
     sweepRecents(new Set([B]));
     expect(readRecents(A, localStorage)).toEqual([]);
     expect(readRecents(B, localStorage)).toHaveLength(1);
-    expect(localStorage.getItem('other')).toBe('1');
+    expect(localStorage.getItem('lumi.v2.theme')).toBe('1');
   });
 });
 

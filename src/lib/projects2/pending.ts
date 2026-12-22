@@ -7,24 +7,26 @@
 // only its author ever sends it. It is unsent text like any other: in the
 // sign-out export, then wiped with the replicas (lib/conv-local.ts).
 // Captures of before the account was kept are never sent: their author is
-// unknown. The project view and the next sign-out offer them for export.
+// unknown, and they may be somebody else's text. Only a project of their
+// own book shows them, to export; they go after 14 days.
 
+import { editorSettings } from '../editor-settings.svelte.ts';
 import { offline } from '../offline.svelte.ts';
+import { ORPHAN_DIRTY_RETENTION_MS } from '../offline-store.ts';
 import { ulid } from '../ops-wire.ts';
 import { listKeys, readList, writeList } from '../pending-list.ts';
+import { going, leaves, type Mark, type Waiting } from '../send-waiting.ts';
 import { claim } from '../unowned.ts';
 
-export interface PendingCapture {
-  /** Idempotency key: the same request is never created twice. */
-  key: string;
+export interface PendingCapture extends Waiting {
   /** The line as typed (shown while pending). */
   line: string;
   /** The `issue.create` arguments, resolved at capture time. */
   args: Record<string, unknown>;
-  at: number;
-  /** The server refused it: the message (kept until the user drops it). */
-  error?: string;
+  /** The link format of then: with another one it is not the same request. */
+  link?: LinkFormat;
 }
+type LinkFormat = typeof editorSettings.value.linkFormat;
 export type CaptureItem = { vaultID: string; noteID: string; title: string; text: string };
 
 const KEY = 'lumi.p2.captures:';
@@ -55,6 +57,8 @@ export function noteQueued(): void {
   offline.queued = captureScopes();
 }
 
+/** The ones to show: not one that is just being created. */
+export const shownPending = (scope: string, vault: string): PendingCapture[] => loadPending(scope, vault).filter((p) => !going.has(p.key));
 export const loadPending = (scope: string, vault: string): PendingCapture[] => read(keyOf(scope, vault));
 
 /** False: it is in this tab only (the storage is full or blocked). */
@@ -64,28 +68,65 @@ export function addPending(scope: string, vault: string, p: PendingCapture): boo
 export function dropPending(scope: string, vault: string, key: string): void {
   write(keyOf(scope, vault), loadPending(scope, vault).filter((p) => p.key !== key));
 }
-/** The server refused it: it stays, with the reason (none: send it again). */
-export function failPending(scope: string, vault: string, key: string, error: string | undefined): void {
+export function markPending(scope: string, vault: string, key: string, mark: Mark): void {
   const list = loadPending(scope, vault);
   // Wiped meanwhile (a sign-out): nothing to write back.
-  if (list.some((p) => p.key === key)) write(keyOf(scope, vault), list.map((p) => (p.key === key ? { ...p, error } : p)));
+  if (list.some((p) => p.key === key)) write(keyOf(scope, vault), list.map((p) => (p.key === key ? { ...p, ...mark } : p)));
 }
 
 export function newPending(line: string, args: Record<string, unknown>): PendingCapture {
-  return { key: ulid(), line, args, at: Date.now() };
+  return { key: ulid(), line, args, at: Date.now(), out: leaves(), link: editorSettings.value.linkFormat };
 }
 
 const item = (vaultID: string) => (p: PendingCapture): CaptureItem => ({ vaultID, noteID: p.key, title: p.line, text: p.line });
 
-/** The captures without an account, of one book or of all. */
-export function legacyCaptures(vault?: string): CaptureItem[] {
-  return keys(LEGACY).flatMap((k) => {
-    const v = k.slice(LEGACY.length);
-    return vault == null || v === vault ? read(k).map(item(v)) : [];
-  });
+interface Unowned {
+  /** When this version first saw them. */
+  seen: number;
+  list: PendingCapture[];
 }
-export function dropLegacy(vault: string): void {
-  write(LEGACY + vault, []);
+/** `{seen, list}`; before the first sweep, the bare list of old versions. */
+function readUnowned(k: string): Unowned | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(k) ?? 'null') as PendingCapture[] | Unowned | null;
+    const list = (Array.isArray(v) ? v : (v?.list ?? [])).filter((p) => p && typeof p.key === 'string' && typeof p.line === 'string');
+    const seen = Array.isArray(v) ? NaN : Number(v?.seen ?? NaN);
+    return list.length ? { seen, list } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The captures of a book whose author is unknown, and when they go. Only
+ *  for a project of that book, to who can open it. */
+export function unownedCaptures(vault: string, now = Date.now()): { items: CaptureItem[]; until: number } | null {
+  const u = readUnowned(LEGACY + vault);
+  if (!u) return null;
+  const until = (Number.isFinite(u.seen) ? u.seen : now) + ORPHAN_DIRTY_RETENTION_MS;
+  return until > now ? { items: u.list.map(item(vault)), until } : null;
+}
+export function dropUnowned(vault: string): void {
+  try {
+    localStorage.removeItem(LEGACY + vault);
+  } catch {
+    /* storage unavailable */
+  }
+  noteQueued();
+}
+
+/** Starts their 14 days the first time this version sees them, and ends
+ *  them. Nothing else deletes them: no sign-out, no book off the list. */
+export function sweepUnowned(now = Date.now()): void {
+  for (const k of keys(LEGACY)) {
+    try {
+      const u = readUnowned(k);
+      if (!u || now - u.seen >= ORPHAN_DIRTY_RETENTION_MS) localStorage.removeItem(k);
+      // A clock set back must not keep them for longer.
+      else if (!(u.seen <= now)) localStorage.setItem(k, JSON.stringify({ seen: now, list: u.list }));
+    } catch {
+      /* storage unavailable */
+    }
+  }
 }
 
 /** An account's unsent captures (of one book), for an export. */
@@ -97,7 +138,6 @@ export function captureItems(scope: string, vault?: string): CaptureItem[] {
 }
 
 /** Removes the captures that match, after they were offered. */
-export function wipeCaptures(match: (scope: string, vault: string) => boolean, legacy: boolean): void {
+export function wipeCaptures(match: (scope: string, vault: string) => boolean): void {
   for (const k of keys(KEY)) if (match(...whose(k))) write(k, []);
-  if (legacy) for (const k of keys(LEGACY)) write(k, []);
 }

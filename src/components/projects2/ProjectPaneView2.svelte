@@ -16,9 +16,10 @@
   import { panel, type PanelItem } from '../../lib/panel.svelte.ts';
   import { insetOf } from '../../lib/panel-window.ts';
   import common from '../../lib/i18n/catalog/common.ts';
-  import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
+  import { fmt, formatDate, plural } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
   import { parseCaptureLabels, categoryClosed } from '../../lib/ops/projects2-parse.ts';
+  import { stuck } from '../../lib/send-waiting.ts';
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
   import { Projects2Keymap, VIEW_COMMANDS, type P2Command } from '../../lib/projects2/keys.ts';
   import { filterRows } from '../../lib/projects2/filter.ts';
@@ -1841,11 +1842,12 @@
   {#if pendingList.length}
     <ul class="p2-pend" aria-label={t.cap.pendingTitle}>
       {#each pendingList as pc (pc.key)}
-        <li class:err={!!pc.error}>
-          <span class="p2-badge">{pc.error ? t.cap.failed : t.cap.pending}</span>
+        {@const say = pc.error ?? (stuck(pc) ? t.cap.stuck : null)}
+        <li class:err={!!say}>
+          <span class="p2-badge">{pc.maybe ? t.cap.maybe : pc.error ? t.cap.failed : t.cap.pending}</span>
           <span class="p2-pl">{pc.line}</span>
-          {#if pc.error}
-            <span class="p2-pe">{pc.error}</span>
+          {#if say}
+            <span class="p2-pe">{say}</span>
             <button type="button" class="ui-btn ghost sm" onclick={() => { void store.retryPending(pc.key); root?.focus({ preventScroll: true }); }} data-testid="p2-retry">{common.action.retry}</button>
           {/if}
           <button type="button" class="p2-x" aria-label={t.cap.drop} title={t.cap.drop} onclick={() => { store.dropPending(pc.key); root?.focus({ preventScroll: true }); }}>×</button>
@@ -1853,15 +1855,16 @@
       {/each}
     </ul>
   {/if}
-  {#if store.orphans.length}
-    <ul class="p2-pend" aria-label={t.cap.orphans}>
-      <li class="err">
-        <span class="p2-pl">{t.cap.orphans}</span>
-        <button type="button" class="ui-btn ghost sm" onclick={() => downloadText(exportFilename(store.orphans), bundleMarkdown(store.orphans))}>{t.cap.exportOrphans}</button>
+  {#if store.orphans}
+    {@const old = store.orphans}
+    <section class="p2-pend p2-old" aria-label={t.cap.orphansTitle} data-testid="p2-orphans">
+      <p>{fmt(t.cap.orphans, { date: formatDate(old.until, { day: 'numeric', month: 'long' }) })}</p>
+      <div>
+        <button type="button" class="ui-btn sm" onclick={() => downloadText(exportFilename(old.items), bundleMarkdown(old.items))}>{t.cap.exportOrphans}</button>
         <button type="button" class="ui-btn ghost sm" onclick={() => { store.dropOrphans(); root?.focus({ preventScroll: true }); }}>{t.cap.drop}</button>
-      </li>
-      {#each store.orphans as o (o.noteID)}<li><span class="p2-pl">{o.text}</span></li>{/each}
-    </ul>
+      </div>
+      <ul>{#each old.items as o (o.noteID)}<li><span class="p2-pl">{o.text}</span></li>{/each}</ul>
+    </section>
   {/if}
 
   <div class="p2-body" style={view !== 'board' && inset ? `padding-${panel.dock}: ${inset}px` : undefined}>
@@ -2096,6 +2099,11 @@
   .p2-pend li.err .p2-pe { flex: 1 1 180px; }
   .p2-pend li.err .p2-badge { background: color-mix(in oklch, var(--color-warning) 18%, transparent); color: var(--color-warning); }
   .p2-pl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p2-old { padding: 8px var(--sp-3); gap: 6px; font-size: var(--text-sm); }
+  .p2-old p { margin: 0; color: var(--ink-2); }
+  .p2-old div { display: flex; gap: 8px; }
+  .p2-old ul { list-style: none; margin: 0; padding: 0; max-height: 24vh; overflow: auto; }
+  .p2-old .p2-pl { white-space: normal; overflow-wrap: anywhere; }
   .p2-pe { color: var(--color-warning); font-size: var(--text-xs); }
   .p2-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
   .p2-err { color: var(--color-warning); font-size: var(--text-sm); margin: var(--sp-3) var(--sp-4); }

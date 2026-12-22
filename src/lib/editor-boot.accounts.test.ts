@@ -23,6 +23,7 @@ import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import type { Book } from './books-model.ts';
 import { acquireEditorSession, bindingOf, editHeadless, editorPool, flushPending, planSession, sessionOver } from './editor-boot.ts';
+import { draftOf, markSeen, saveDraft } from './conv-local.ts';
 import { offline } from './offline.svelte.ts';
 import { ApiError } from './types.ts';
 import { fakeServer, type FakeProvider } from '../test/fake-provider.ts';
@@ -287,6 +288,37 @@ describe('closing the tab', () => {
     await s.persistence!.flush();
     expect(closeTab()).toBe(false);
     editorPool.release(s);
+  });
+});
+
+describe('closing the tab with text the editor does not hold', () => {
+  it('asks while the download banner has something of an account here', async () => {
+    expect(closeTab()).toBe(false);
+    const ana = offline.scopeOfAccount(accounts.get(ANA)!);
+    offline.rescueUnsent({ vaultID: 'v-casa', noteID: 'n1', text: 'x' }, 'https%3A%2F%2Fc|u-zoe');
+    expect(closeTab()).toBe(false); // nobody here can download it
+    offline.rescueUnsent({ vaultID: 'v-casa', noteID: 'n1', text: 'x' }, ana);
+    expect(closeTab()).toBe(true);
+    offline.dismissRescue(offline.offers[0].id);
+    expect(closeTab()).toBe(false);
+    offline.rescues = [];
+  });
+
+  it('asks while a composer draft is in memory only; read markers do not count', () => {
+    const ana = offline.scopeOfAccount(accounts.get(ANA)!);
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    markSeen(ana, 'v-casa', 'n1', '2026-12-11 14:05');
+    expect(closeTab()).toBe(false);
+    saveDraft(ana, 'v-casa', 'n1', { text: 'rascunho', re: null });
+    expect(draftOf(ana, 'v-casa', 'n1').text).toBe('rascunho');
+    expect(closeTab()).toBe(true);
+    full.mockRestore();
+    saveDraft(ana, 'v-casa', 'n1', { text: 'rascunho!', re: null }); // stored now
+    expect(closeTab()).toBe(false);
+    saveDraft(null, 'v-casa', 'n1', { text: 'sem conta', re: null });
+    expect(closeTab()).toBe(true);
+    saveDraft(null, 'v-casa', 'n1', { text: '', re: null });
+    expect(closeTab()).toBe(false);
   });
 });
 

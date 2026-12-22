@@ -179,6 +179,27 @@ it('a revoked book is not recorded, its note still on screen; readable again, it
   expect(localStorage.getItem('lumi.lastNote.v1:va')).toBe('a-one');
 });
 
+it('readable again and another book opened in the same instant: the top bar and the panes hold', async () => {
+  await show('va', 'a-one');
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const thrown: unknown[] = [];
+  const on = (e: Event) => thrown.push((e as ErrorEvent).error ?? e);
+  window.addEventListener('error', on);
+  books.markRevoked('va', A, 'removed');
+  await quiet();
+  ws().openIn('a-two', 'current', undefined, { closeFx: true });
+  await until(() => expect(notes.selectedID).toBe('a-two'));
+  ws().openIn('a-one', 'vsplit', undefined, { closeFx: true });
+  await until(() => expect(ws().panes.leafList).toHaveLength(2));
+  await quiet();
+  books.clearRevoked('va');
+  await show('vb', 'b-one');
+  window.removeEventListener('error', on);
+  expect(thrown).toEqual([]);
+  expect(errors).not.toHaveBeenCalled();
+  expect(document.querySelector('.crumb-note')?.textContent).toBe('B-ONE');
+});
+
 it('the session of the open book ended by the server: nothing more of it is kept', async () => {
   await show('vb', 'b-one');
   await show('va', 'a-one');

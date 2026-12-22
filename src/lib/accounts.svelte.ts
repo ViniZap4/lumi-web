@@ -61,6 +61,8 @@ interface StoredAccount {
   token: Sealed | null;
 }
 
+/** Set and removed at once: tells the other tabs which account left. */
+export const ACCOUNT_LEFT_KEY = 'lumi.account.left';
 export const TAB_ACCOUNTS_KEY = 'lumi.tab.accounts.v1';
 
 export interface AccountHooks {
@@ -249,7 +251,7 @@ export class AccountRegistry {
     this.tokens.set(key, token);
     const acct: Account = { ...full, key, status: 'ok', statusReason: null };
     this.list = prev ? this.list.map((a) => (a.key === key ? acct : a)) : [...this.list, acct];
-    await this.persist(key, prev?.remember);
+    await this.persist(key, prev?.remember, true);
     this.hooks.onAdded?.(key);
     return acct;
   }
@@ -290,6 +292,13 @@ export class AccountRegistry {
       // ignore
     }
     this.writeTab();
+    try {
+      // The other tabs hear it (a `storage` event); nothing stays stored.
+      this.deps.legacy?.setItem(ACCOUNT_LEFT_KEY, key);
+      this.deps.legacy?.removeItem(ACCOUNT_LEFT_KEY);
+    } catch {
+      // ignore
+    }
     this.hooks.onRemoved?.(key, removed);
   }
 
@@ -323,7 +332,7 @@ export class AccountRegistry {
     }
   }
 
-  private async persist(key: string, previouslyRemembered?: boolean): Promise<void> {
+  private async persist(key: string, previouslyRemembered?: boolean, signIn = false): Promise<void> {
     const a = this.get(key);
     if (!a) return;
     const meta: AccountMeta = {
@@ -350,7 +359,8 @@ export class AccountRegistry {
       this.tabCache.delete(key);
       this.writeTab();
       try {
-        await this.deps.durable.put('accounts', key, rec);
+        // Only a sign-in makes a row: another tab may have signed out.
+        await this.deps.durable[signIn ? 'put' : 'update']('accounts', key, rec);
       } catch (e) {
         console.warn('accounts: durable write failed', e);
       }

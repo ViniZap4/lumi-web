@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+//
 // Sync coordinator: account isolation, catch-up, degradation
 // (SPEC-LIVROS §2.4.4, §3.3, §3.5, §4). Real FeedConnection + ApiClient
 // against two in-process fake servers.
@@ -254,18 +256,19 @@ describe('degradation without the feed endpoint', () => {
 });
 
 describe('offline data follows the account (LGPD wipes)', () => {
-  function withOffline() {
+  function withOffline(headless = true) {
     sync.stop();
     const off = {
       wipeAccount: vi.fn(async () => []),
       wipeVault: vi.fn(async () => []),
       onNotesDeleted: vi.fn(async () => {}),
       allowAccount: vi.fn(),
+      sendWaiting: vi.fn(),
       pendingNotes: (vid: string) => (vid === 'va' ? ['n9'] : []),
     };
     sync = new SyncCoordinator({
       accounts, books, notes: { get vaultID() { return notesState.vaultID; }, async refresh() {}, applyChanges: () => true },
-      headless: true, offline: off as any,
+      headless, offline: off as any,
       feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
     });
     sync.start();
@@ -348,6 +351,30 @@ describe('offline data follows the account (LGPD wipes)', () => {
     await flush();
     expect(off.wipeAccount).toHaveBeenCalledTimes(1);
     expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: A, user_id: 'u-ana' }), 'session_ended');
+  });
+
+  const leftElsewhere = (key: string, newValue: string | null) => window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+
+  it('signed out in another tab, the feed off: the same end here, and only of that account', async () => {
+    const off = withOffline(false);
+    const ends = vi.spyOn(books, 'endAccount');
+    const logout = vi.spyOn(accounts.client(`${A}#ana`), 'logout').mockResolvedValue(undefined as never);
+    leftElsewhere('lumi.other', `${A}#ana`);
+    leftElsewhere('lumi.account.left', null); // the key being removed
+    leftElsewhere('lumi.account.left', 'https://c.example#zoe'); // not in this tab
+    await flush();
+    expect(off.wipeAccount).not.toHaveBeenCalled();
+    leftElsewhere('lumi.account.left', `${A}#ana`);
+    await vi.waitFor(() => expect(off.wipeAccount).toHaveBeenCalledTimes(1));
+    expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: A, user_id: 'u-ana' }), 'session_ended');
+    expect(ends.mock.calls).toEqual([[`${A}#ana`]]);
+    expect(accounts.get(`${A}#ana`)).toMatchObject({ status: 'needs_login', statusReason: 'conta removida em outra aba' });
+    expect(logout).toHaveBeenCalledTimes(1); // this tab's own session, if it had one
+    expect(accounts.get(`${B}#bia`)!.status).toBe('ok');
+    sync.stop();
+    leftElsewhere('lumi.account.left', `${B}#bia`);
+    await flush();
+    expect(accounts.get(`${B}#bia`)!.status).toBe('ok');
   });
 
   it('vault.revoked wipes that book of that account', async () => {

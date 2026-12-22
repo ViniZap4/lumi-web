@@ -33,7 +33,7 @@ import {
   type EditorInput,
   type RestHealthInput,
 } from './bookstatus.ts';
-import { accounts as defaultAccounts, type AccountRegistry } from './accounts.svelte.ts';
+import { ACCOUNT_LEFT_KEY, accounts as defaultAccounts, type AccountRegistry } from './accounts.svelte.ts';
 import { books as defaultBooks, type BooksStore } from './books.svelte.ts';
 import { notes as defaultNotes } from './notes.svelte.ts';
 import type { Book } from './books-model.ts';
@@ -100,6 +100,15 @@ export class SyncCoordinator {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private stopEffects: (() => void) | null = null;
   private onOnline = () => this.retryAll();
+  /** Another tab signed the account out: the same as the server's
+   *  `session.ended`, which needs the feed. A session of this tab's own
+   *  ends on the server too. */
+  private onLeft = (e: StorageEvent) => {
+    const k = e.key === ACCOUNT_LEFT_KEY ? e.newValue : null;
+    if (!k || !this.accounts.get(k)) return;
+    if (this.accounts.hasToken(k)) void this.accounts.client(k).logout().catch(() => {});
+    void this.endSession(k, t.reason.signedOutElsewhere);
+  };
   private onOffline = () => {
     for (const a of this.accounts.list) this.setHealth(a.key, 'network', undefined, t.reason.browserOffline);
   };
@@ -144,6 +153,7 @@ export class SyncCoordinator {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.onOnline);
       window.addEventListener('offline', this.onOffline);
+      window.addEventListener('storage', this.onLeft);
     }
     this.pollTimer = setInterval(() => this.pollTick(), POLL_MS);
     // last_synced_at = last time a book reached "Atualizado" (§4.2).
@@ -170,7 +180,17 @@ export class SyncCoordinator {
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
+      window.removeEventListener('storage', this.onLeft);
     }
+  }
+
+  /** Nothing read with this session stays here; the unsent text is offered. */
+  private async endSession(key: string, reason: string): Promise<void> {
+    const acct = this.accounts.get(key);
+    this.accounts.markNeedsLogin(key, reason);
+    this.books.endAccount(key);
+    forgetPropSources();
+    if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
   }
 
   restartFeed(key: string): void {
@@ -450,14 +470,8 @@ export class SyncCoordinator {
         if (acct?.user_id) await this.offline.wipeVault(acct, ev.vault_id, ev.reason);
         return;
       }
-      case 'session.ended': {
-        const acct = this.accounts.get(key);
-        this.accounts.markNeedsLogin(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
-        this.books.endAccount(key);
-        forgetPropSources();
-        if (acct?.user_id) await this.offline.wipeAccount(acct, 'session_ended');
-        return;
-      }
+      case 'session.ended':
+        return this.endSession(key, fmt(t.reason.sessionEndedWhy, { reason: ev.reason }));
       case 'reconnect':
         return; // handled by FeedConnection
       case 'ai.changeset':

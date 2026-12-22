@@ -18,7 +18,9 @@ import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';
 import { cachedRows, syncIssueIndex } from './issue-index.ts';
 import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
-import { addPending, dropLegacy, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
+import { addPending, dropPending, dropUnowned, loadPending, markPending, newPending, shownPending, sweepUnowned, unownedCaptures, type PendingCapture } from './pending.ts';
+import { neverRan } from '../refusal.ts';
+import { again, going, inTime, sendEach } from '../send-waiting.ts';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
@@ -67,9 +69,15 @@ export class ProjectsStore2 {
   /** The account that holds the book now: a capture is its author's. */
   private scope = $derived.by(() => offline.scopeForVault(this.vaultID));
   /** Its captures to send (every change to the queue sets `queued`). */
-  pending = $derived.by(() => (offline.queued, this.scope ? loadPending(this.scope, this.vaultID) : []));
-  /** Captures of nobody known: only to export or discard. */
-  orphans = $derived.by(() => (offline.queued, legacyCaptures(this.vaultID)));
+  pending = $derived.by(() => (offline.queued, this.scope ? shownPending(this.scope, this.vaultID) : []));
+  /** Captures of this book by nobody known, to export or discard: only
+   *  while its account may open it (signed in, not revoked). */
+  orphans = $derived.by(() => {
+    void offline.queued;
+    const b = books.bookForVault(this.vaultID);
+    const may = b && accounts.get(books.accountKeyOf(b))?.status === 'ok' && !books.isGone(this.vaultID);
+    return may ? unownedCaptures(this.vaultID) : null;
+  });
   /** Bumped when rows change (views re-derive). */
   rev = $state(0);
   /** Paths of issues created or moved by this view (slide-in / flash). */
@@ -81,7 +89,8 @@ export class ProjectsStore2 {
   private journal: Journal[] = [];
   private redone: Journal[] = [];
   private ctl: AbortController | null = null;
-  private flushing = false;
+  private flushing: Promise<void> | null = null;
+  private closed = false;
   private gen = 0;
 
   constructor(
@@ -91,6 +100,7 @@ export class ProjectsStore2 {
     me: string,
   ) {
     this.me = me;
+    sweepUnowned();
   }
 
   get reg(): IssueRegistry {
@@ -211,6 +221,7 @@ export class ProjectsStore2 {
   }
 
   destroy(): void {
+    this.closed = true;
     this.ctl?.abort();
   }
 
@@ -448,37 +459,55 @@ export class ProjectsStore2 {
     return { args };
   }
 
-  /** Creates an issue from a capture line; offline it becomes Pendente. */
+  /** Creates an issue from a capture line. The line is kept, with the key it
+   *  goes out with, until the server took it or refused it. */
   async capture(line: string, o: { after?: Row; parent?: Row } = {}): Promise<{ ok: boolean; error?: string; path?: string }> {
     const b = this.buildCapture(line, o);
     if ('error' in b) return { ok: false, error: b.error };
     const p = newPending(line, b.args);
     const scope = this.scope;
+    going.add(p.key);
+    const kept = !!scope && addPending(scope, this.vaultID, p);
+    let r: Awaited<ReturnType<typeof write>>;
     try {
-      const r = await write(this.vaultID, [{ op: 'issue.create', args: b.args }], p.key);
-      const res = r.results[0]?.result as { path: string; key: string; rank?: string; rule_warnings?: string[] } | undefined;
-      this.ruleWarnings = (res?.rule_warnings ?? []).map(String);
-      if (this.ruleWarnings.length) toasts.push(this.ruleWarnings[0], 'warn');
-      if (res) {
-        this.setRows(sortRows([...this.rows, this.rowOf(b.args, res)]));
-        this.mark([res.path]);
-      }
-      if (r.changeset) {
-        this.journal.push({ changeset: r.changeset, calls: [{ op: 'issue.create', args: b.args }], label: t.store.created });
-        this.redone = [];
-      }
-      toasts.push(res?.key ? fmt(t.store.createdKey, { key: res.key }) : t.store.created);
-      void this.reload();
-      return { ok: true, path: res?.path };
+      r = await this.create(p);
     } catch (e) {
-      // Kept for its author only, who must still be here to send it.
-      if ((e as P2Error).offline && scope && accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) {
-        if (addPending(scope, this.vaultID, p)) toasts.push(t.store.queued);
-        else toasts.push(t.store.queuedTab, 'warn');
-        return { ok: true };
+      going.delete(p.key);
+      if (!scope) return { ok: false, error: (e as Error).message };
+      if ((e as P2Error).refused) {
+        // The capture line has the text back, unless its view is gone.
+        if (this.closed) markPending(scope, this.vaultID, p.key, { error: (e as Error).message });
+        else dropPending(scope, this.vaultID, p.key);
+        return { ok: false, error: (e as Error).message };
       }
-      return { ok: false, error: (e as Error).message };
+      // Kept for its author only, who must still be here to send it.
+      if (accounts.list.some((a) => a.user_id && offline.scopeOfAccount(a) === scope)) markPending(scope, this.vaultID, p.key, neverRan(e) ? { out: 0 } : {});
+      else dropPending(scope, this.vaultID, p.key);
+      if (!loadPending(scope, this.vaultID).some((x) => x.key === p.key)) return { ok: false, error: (e as Error).message };
+      if (kept) toasts.push(t.store.queued);
+      else toasts.push(t.store.queuedTab, 'warn');
+      return { ok: true };
     }
+    going.delete(p.key);
+    if (scope) dropPending(scope, this.vaultID, p.key);
+    const res = r.results[0]?.result as { path: string; key: string; rank?: string; rule_warnings?: string[] } | undefined;
+    this.ruleWarnings = (res?.rule_warnings ?? []).map(String);
+    if (this.ruleWarnings.length) toasts.push(this.ruleWarnings[0], 'warn');
+    if (res) {
+      this.setRows(sortRows([...this.rows, this.rowOf(b.args, res)]));
+      this.mark([res.path]);
+    }
+    if (r.changeset) {
+      this.journal.push({ changeset: r.changeset, calls: [{ op: 'issue.create', args: b.args }], label: t.store.created });
+      this.redone = [];
+    }
+    toasts.push(res?.key ? fmt(t.store.createdKey, { key: res.key }) : t.store.created);
+    void this.reload();
+    return { ok: true, path: res?.path };
+  }
+
+  private create(p: PendingCapture) {
+    return inTime((signal) => write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key, false, { link: p.link, signal }));
   }
 
   private rowOf(args: Record<string, unknown>, res: { path: string; key: string; rank?: string }): Row {
@@ -489,33 +518,28 @@ export class ProjectsStore2 {
     return r;
   }
 
-  /** Sends the Pendente captures, oldest first, each with its own key and
-   *  only as the account that wrote them. One fails only when the server
-   *  refused it; any other answer stops here and the rest waits. */
+  /** Sends the Pendente captures (lib/send-waiting.ts), only as the account
+   *  that wrote them. One the server may have had for a day is not sent
+   *  again: its author looks for the issue and decides. */
   async flush(): Promise<void> {
-    const scope = this.scope;
-    if (this.flushing || !scope || !this.pending.length) return;
-    this.flushing = true;
-    let sent = 0;
-    try {
-      for (const p of [...this.pending]) {
-        // Another account holds the book since the last answer.
-        if (this.scope !== scope) break;
-        // Asked again: another tab may have sent it, or someone dropped it.
-        if (!loadPending(scope, this.vaultID).some((x) => x.key === p.key && !x.error)) continue;
-        try {
-          await write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key);
-          dropPending(scope, this.vaultID, p.key);
-          sent++;
-        } catch (e) {
-          if (!(e as P2Error).refused) break;
-          failPending(scope, this.vaultID, p.key, (e as Error).message);
-        }
-      }
-    } finally {
-      this.flushing = false;
-    }
-    if (sent) {
+    if (!this.scope || !this.pending.length) return;
+    this.flushing ??= this.sendAll(this.scope).finally(() => (this.flushing = null));
+    await this.flushing;
+  }
+
+  private async sendAll(scope: string): Promise<void> {
+    const n = await sendEach<PendingCapture>({
+      list: () => loadPending(scope, this.vaultID),
+      here: () => this.scope === scope,
+      send: (p) => this.create(p),
+      drop: (p) => dropPending(scope, this.vaultID, p.key),
+      mark: (p, m) => markPending(scope, this.vaultID, p.key, m),
+      lost: () => t.cap.lost,
+      used: t.cap.lost,
+      why: (e) => (e as Error).message,
+    });
+    if (n.stuck) toasts.push(t.cap.stuck, 'warn');
+    if (n.sent) {
       toasts.push(t.store.sent);
       void this.reload();
     }
@@ -527,9 +551,11 @@ export class ProjectsStore2 {
     return !!b && accounts.get(books.accountKeyOf(b))?.status === 'ok' && this.pending.some((p) => !p.error);
   }
 
-  /** "Tentar de novo" on a refused capture: the same request, same key. */
+  /** "Tentar de novo": the same request, same key, after a run on its way. */
   async retryPending(key: string): Promise<void> {
-    if (this.scope) failPending(this.scope, this.vaultID, key, undefined);
+    const p = this.pending.find((x) => x.key === key);
+    if (this.scope && p) markPending(this.scope, this.vaultID, key, again(p));
+    await this.flushing;
     await this.flush();
   }
 
@@ -538,7 +564,7 @@ export class ProjectsStore2 {
   }
 
   dropOrphans(): void {
-    dropLegacy(this.vaultID);
+    dropUnowned(this.vaultID);
   }
 }
 

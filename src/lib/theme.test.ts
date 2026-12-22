@@ -170,7 +170,7 @@ describe('two tabs', () => {
   });
   it('with the storage full the pick applies to this tab, and stays through a later change', async () => {
     store = (await start()).theme;
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
     store.choose('light', by('alucard'));

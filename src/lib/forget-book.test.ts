@@ -13,7 +13,7 @@ import { AI_BANNER_DISMISS_KEY } from './ai-shell.svelte.ts';
 import { BooksStore, books } from './books.svelte.ts';
 import { saveDraft, seenOf, markSeen, draftOf } from './conv-local.ts';
 import { reminders } from './dates/reminders.svelte.ts';
-import { forgetAccount, forgetBooks, pruneUnlisted } from './forget-book.ts';
+import { forgetAccount, forgetBooks, pruneUnlisted, sweepBoot } from './forget-book.ts';
 import { conversations } from './home/conversations.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { offlineStore, scopeKey } from './offline-store.ts';
@@ -23,6 +23,7 @@ import { issueIndex } from './projects2/index-store.ts';
 import { positions } from './reading/positions.ts';
 import { MemoryStore } from './storage.ts';
 import { SyncCoordinator } from './sync.svelte.ts';
+import { NAMES, PLANNED, unclassified } from '../test/storage-keys.ts';
 
 const T = '2026-01-01T00:00:00Z';
 const ANA = 'https://a.example#ana';
@@ -30,76 +31,6 @@ const BIA = 'https://b.example#bia';
 const SA = scopeKey('https://a.example', 'u-ana');
 const SB = scopeKey('https://b.example', 'u-bia');
 
-/** Every `lumi.` / `lumi:` name in the sources. `book`: names a book or its
- *  notes and goes with it (seeded and checked below). `unsent`: goes only
- *  after it was offered. `list`: the list of books and accounts itself. */
-const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a storage key'> = {
-  'lumi.activeBook': 'book',
-  'lumi.ai.banner.v1': 'book',
-  'lumi.conv.seen:': 'book',
-  'lumi.home.conversations': 'book',
-  'lumi.lastNote.v1:': 'book',
-  'lumi.nav.app.v1': 'book',
-  'lumi.nav.v1:': 'book',
-  'lumi.p2.model:': 'book',
-  'lumi.p2.projects:': 'book',
-  'lumi.panes.v1:': 'book',
-  'lumi.project.last:': 'book',
-  'lumi.project.plan': 'book',
-  'lumi.recents.v1:': 'book',
-  'lumi.refpaths.offered:': 'book',
-  'lumi.reminders.fired': 'book',
-  'lumi.scroll.v1:': 'book',
-  'lumi.v2.bookcounts': 'book',
-  'lumi.v2.project.last': 'book',
-  'lumi:display:': 'book',
-  'lumi.comments.draft:': 'unsent',
-  'lumi.comments.pending': 'unsent',
-  'lumi.conv.draft:': 'unsent',
-  'lumi.conv.pending:': 'unsent',
-  'lumi.conv.unowned': 'unsent', // since when that text has no account here
-  'lumi.p2.captures:': 'unsent',
-  'lumi.p2.pending:': 'unsent',
-  'lumi.ai.accounts.v1': 'list',
-  'lumi.sso.pending': 'list',
-  'lumi.tab.accounts.v1': 'list',
-  'lumi.tab.books.v1': 'list',
-  'lumi.v2.session': 'list',
-  'lumi.calendar.allBooks': 'preference',
-  'lumi.calendar.mode': 'preference',
-  'lumi.hints.moved': 'preference',
-  'lumi.httpWarningHidden.': 'preference',
-  'lumi.issue.props.place': 'preference',
-  'lumi.issue.props.rail': 'preference',
-  'lumi.note.props.open:': 'preference', // `:note` / `:panel`
-  'lumi.note.props.place': 'preference',
-  'lumi.onboarding.books.v1': 'preference',
-  'lumi.p2.roadmap.zoom': 'preference',
-  'lumi.p2.vNotice': 'preference',
-  'lumi.panel.dock': 'preference',
-  'lumi.panel.props': 'preference',
-  'lumi.panel.width': 'preference',
-  'lumi.roadmap.zoom': 'preference',
-  'lumi.v2.editor': 'preference',
-  'lumi.v2.settings': 'preference',
-  'lumi.v2.theme': 'preference',
-  'lumi.v2.theme-cache': 'preference', // colours of the chosen themes
-  'lumi.v2.theme-file.': 'preference', // one theme added from a file, per id
-  'lumi.v2.toc-collapsed': 'preference',
-  'lumi.v2.zen': 'preference',
-  'lumi.window': 'preference',
-  'lumi.workspace': 'not a storage key',
-  'lumi:comments': 'not a storage key',
-  'lumi:conv': 'not a storage key',
-  'lumi:daily': 'not a storage key',
-  'lumi:init-from-file': 'not a storage key',
-  'lumi:op': 'not a storage key',
-  'lumi:props': 'not a storage key',
-  'lumi:replica-restore': 'not a storage key',
-  'lumi:settings': 'not a storage key',
-  'lumi:sprint-done': 'not a storage key',
-  'lumi:task-recurrence': 'not a storage key',
-};
 /** Databases: `lumi` is the list itself; the others are checked below. */
 const DATABASES = ['./offline-store.ts', './projects2/index-store.ts', './reading/positions.ts', './storage.ts'];
 
@@ -126,6 +57,7 @@ function seed(v: string, account: string, scope: string): void {
   localStorage.setItem('lumi.reminders.fired', JSON.stringify([...JSON.parse(localStorage.getItem('lumi.reminders.fired') ?? '[]'), `${v}|n|task|t-${v}|${T}`]));
   localStorage.setItem('lumi.activeBook', v);
   markSeen(scope, v, 'n', T);
+  localStorage.setItem(`lumi.conv.ids:${scope}|${v}|`, JSON.stringify([{ note: `n-${v}`, id: 'c1', key: 'k', at: 1 }]));
   sessionStorage.setItem('lumi.nav.v1:' + v, JSON.stringify(nav));
   sessionStorage.setItem('lumi.nav.app.v1', JSON.stringify({ entries: [{ key: 'book:' + v, title: `t-${v}`, data: { kind: 'book', ref: v } }], index: 0 }));
   sessionStorage.setItem('lumi.project.plan', `t-${v}`);
@@ -173,8 +105,13 @@ describe('every key is known', () => {
       for (const m of text.matchAll(/(?:local|session)Storage\??\.setItem\(\s*(['"`])(?!lumi[.:])/g)) found.add(`${path}: ${m[0]}`);
     }
     expect([...found].filter((k) => !(k in NAMES))).toEqual([]);
-    expect(Object.keys(NAMES).filter((k) => !found.has(k))).toEqual([]);
+    expect(Object.keys(NAMES).filter((k) => !found.has(k) && !PLANNED.includes(k))).toEqual([]);
     expect(Object.keys(sources).filter((p) => /\bIDBFactory\b/.test(sources[p])).map((p) => p.replace('../lib/', './')).sort()).toEqual(DATABASES);
+  });
+
+  it('a key written under any other name fails the test that wrote it (src/test/setup.ts)', () => {
+    expect(['lumi.v2.theme', 'lumi.p2.captures:x|y|v', 'lumi.v2.theme-file.mine'].filter(unclassified)).toEqual([]);
+    expect(['lumi.new', 'lumi.v2.themes', 'other'].filter(unclassified)).toEqual(['lumi.new', 'lumi.v2.themes', 'other']);
   });
 
   it('the seed below covers each key that carries a book', () => {
@@ -284,6 +221,47 @@ describe('session.ended and an expired session, with two accounts', () => {
     sync.stop();
   });
 
+  const lists = (...ids: string[]) => ids.map((id) => ({ id, name: id })) as never;
+
+  it('signed in again while the clean-up runs: nothing is recorded until it is over', async () => {
+    const slow = Promise.withResolvers<void>();
+    vi.spyOn(books as unknown as { forget: () => Promise<void> }, 'forget').mockReturnValue(slow.promise);
+    books.endAccount(ANA);
+    await signIn('ana');
+    vi.spyOn(accounts.client(ANA), 'listVaults').mockResolvedValue(lists('v-ana', 'v-ana2'));
+    await books.refreshAccount(ANA);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(books.isGone('v-ana')).toBe(true);
+    slow.resolve();
+    await vi.waitFor(() => expect(books.isGone('v-ana')).toBe(false));
+  });
+
+  it('ended again before the first clean-up is over: the first one does not lift the second', async () => {
+    const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    vi.spyOn(books as unknown as { forget: () => Promise<void> }, 'forget').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    books.endAccount(ANA);
+    vi.spyOn(accounts.client(ANA), 'listVaults').mockResolvedValue(lists('v-ana', 'v-ana2'));
+    await books.refreshAccount(ANA);
+    books.endAccount(ANA);
+    first.resolve();
+    second.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(books.isGone('v-ana')).toBe(true);
+  });
+
+  it('a list that arrives after the session ended is not taken', async () => {
+    const answer = Promise.withResolvers<never>();
+    vi.spyOn(accounts.client(ANA), 'listVaults').mockReturnValue(answer.promise);
+    const asked = books.refreshAccount(ANA);
+    books.endAccount(ANA);
+    accounts.markNeedsLogin(ANA, 'encerrada');
+    answer.resolve(lists('v-ana', 'v-ana2', 'v-new'));
+    await asked;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(books.isGone('v-ana')).toBe(true);
+    expect(books.bookForVault('v-new')).toBeFalsy();
+  });
+
   it('an ordinary 401 drops nothing', async () => {
     const sync = start();
     seed('v-ana', ANA, SA);
@@ -337,6 +315,38 @@ describe('boot', () => {
     expect(all()).toEqual(was);
   });
 
+  it('a tab without accounts, or that could not read them, prunes nothing: another tab may have them', async () => {
+    const T1 = { list: [], known: [], unread: false, get: () => null };
+    const row = { id: 'v', vault_id: 'v', kind: 'bound', name: 'v', server_url: 'https://a.example', account: 'ana', sort: 1, added_at: T, last_opened_at: null };
+    const durable = new MemoryStore();
+    await durable.put('books', 'v', row);
+    const init = async (reg: object) => {
+      const b = new BooksStore({ accounts: reg as never, durable, local: null, offline: null, tab: null });
+      await b.init();
+      return b.complete;
+    };
+    const known = [{ server_url: 'https://a.example', username: 'ana' }];
+    expect(await init({ ...T1, known })).toBe(true);
+    expect(await init(T1)).toBe(false);
+    expect(await init({ ...T1, known, unread: true })).toBe(false);
+
+    seed('v-gone', ANA, SA);
+    localStorage.setItem('lumi.recents.v1:' + ANA, JSON.stringify([{ vault: 'v-gone', note: 'n', title: 'x', kind: 'markdown', at: T }]));
+    const was = all();
+    books.complete = true;
+    const nobody = vi.spyOn(accounts, 'known', 'get').mockReturnValue([]);
+    await sweepBoot();
+    expect(all()).toEqual(was);
+    nobody.mockRestore();
+    accounts.unread = true;
+    await sweepBoot();
+    expect(all()).toEqual(was);
+    accounts.unread = false;
+    await sweepBoot();
+    books.complete = false;
+    expect(naming('v-gone')).toEqual(['lumi.project.plan']); // this tab's plan, not a start's to take
+  });
+
   it('a refresh that fails (offline) revokes and prunes nothing', async () => {
     seed('v-ana', ANA, SA);
     const was = all();
@@ -374,15 +384,57 @@ describe('offline captures are unsent text', () => {
     offline.dropRescues(SA);
   });
 
-  it('those of before the account was kept: in the export of whoever signs out, then gone', async () => {
-    localStorage.setItem('lumi.p2.pending:v-x', JSON.stringify([newPending('!bug antigo', {})]));
-    expect((await offline.unsentOf(ana())).items.map((i) => i.text)).toEqual(['!bug antigo']);
+  it('those without an author: no sign-out, end of session or book that goes exports or deletes them', async () => {
+    localStorage.setItem('lumi.p2.pending:v-ana', JSON.stringify([newPending('!bug antigo', {})]));
+    localStorage.setItem('lumi.p2.pending:v-x', JSON.stringify([newPending('!bug de outro livro', {})]));
+    const was = { ana: localStorage.getItem('lumi.p2.pending:v-ana'), x: localStorage.getItem('lumi.p2.pending:v-x') };
+    const same = () => expect({ ana: localStorage.getItem('lumi.p2.pending:v-ana'), x: localStorage.getItem('lumi.p2.pending:v-x') }).toEqual(was);
+    expect((await offline.unsentOf(ana())).items).toEqual([]);
+    expect(offline.hasUnsent(ana())).toBe(false);
     books.complete = true;
-    await pruneUnlisted(); // an unlisted book: still not lost
+    await pruneUnlisted();
     books.complete = false;
-    expect(localStorage.getItem('lumi.p2.pending:v-x')).not.toBeNull();
-    await offline.wipeAccount(ana(), 'signed_out');
+    same();
+    await forgetBooks([books.bookForVault('v-ana')!]);
+    same();
+    expect(await offline.wipeVault(ana(), 'v-ana', 'deleted')).toEqual([]);
+    expect(await offline.wipeAccount(ana(), 'session_ended')).toEqual([]);
+    expect(offline.offers).toEqual([]);
+    expect(await offline.wipeAccount(ana(), 'signed_out')).toEqual([]);
+    await forgetAccount(ANA, books.list);
+    same();
+  });
+
+  it('the boot starts their 14 days and ends them, the list of books read or not', async () => {
+    const day = 24 * 3600 * 1000;
+    const t0 = Date.UTC(2026, 11, 22);
+    localStorage.setItem('lumi.p2.pending:v-x', JSON.stringify([{ ...newPending('!bug antigo', {}), at: 1 }]));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    books.complete = false;
+    await sweepBoot();
+    clock.mockReturnValue(t0 + 14 * day - 1);
+    await sweepBoot();
+    expect(localStorage.getItem('lumi.p2.pending:v-x')).toContain('!bug antigo');
+    clock.mockReturnValue(t0 + 14 * day);
+    await sweepBoot();
     expect(localStorage.getItem('lumi.p2.pending:v-x')).toBeNull();
+  });
+
+  it('unsent notes of an account this tab does not know: 14 days from the first start that met them, not from the edit', async () => {
+    const day = 24 * 3600 * 1000;
+    const t0 = Date.UTC(2026, 11, 22);
+    await replica('https://c.example', 'u-zoe', 'v-zoe', 'dirty', true);
+    await replica('https://c.example', 'u-zoe', 'v-zoe', 'clean', false);
+    const zoe = async () => (await offlineStore.listReplicas(scopeKey('https://c.example', 'u-zoe'))).map((r) => r.noteID);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0 + 100 * day); // the edit is old
+    await offline.sweep();
+    expect(await zoe()).toEqual(['dirty']);
+    clock.mockReturnValue(t0 + 114 * day - 1);
+    await offline.sweep();
+    expect(await zoe()).toEqual(['dirty']);
+    clock.mockReturnValue(t0 + 114 * day);
+    await offline.sweep();
+    expect(await zoe()).toEqual([]);
   });
 
   it('seen markers of a gone book go, its drafts do not', async () => {

@@ -465,20 +465,26 @@ export class OfflineStore {
   /**
    * Boot sweep: drop rows of accounts no longer on this device. Clean
    * replicas and caches go at once; dirty replicas and conflict copies
-   * are kept for ORPHAN_DIRTY_RETENTION_MS so signing in again with the
-   * same account can still push them.
+   * wait for the account until its time is `over`: ORPHAN_DIRTY_RETENTION_MS
+   * from the first start without it (conv-local.ts `sweepConvLocal`), never
+   * from the last edit, which another tab may still be waiting to send.
    */
-  async sweepOrphans(knownScopes: Set<string>): Promise<number> {
+  async sweepOrphans(knownScopes: ReadonlySet<string>, over: ReadonlySet<string> = new Set()): Promise<number> {
     const db = await this.db();
     if (!db) return 0;
-    const cutoff = this.now() - ORPHAN_DIRTY_RETENTION_MS;
     return this.deleteWhere(db, (row: any) => {
       const scope: string = row.scope ?? String(row.id).split('|').slice(0, 2).join('|');
       if (knownScopes.has(scope)) return false;
-      if (row.dirty === true) return (row.updatedAt ?? 0) < cutoff;
-      if (row.reason) return (row.at ?? 0) < cutoff; // conflict copy
-      return true;
+      return (row.dirty === true || row.reason) ? over.has(scope) : true; // `reason`: a conflict copy
     });
+  }
+
+  /** The accounts with unsent notes or conflict copies here. */
+  async unsentScopes(): Promise<Set<string>> {
+    const db = await this.db();
+    const out = new Set<string>();
+    if (db) await this.deleteWhere(db, (r) => ((r.dirty === true || r.reason) && out.add(r.scope), false));
+    return out;
   }
 
   /** Drop everything (tests, "erase this device"). */

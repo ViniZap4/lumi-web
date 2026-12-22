@@ -419,9 +419,10 @@ export function sessionOver(s: EditorSession): boolean {
 // Closing the tab is the one exit no session survives: ask while some text is
 // neither on the server nor on this device. A store that works takes it on
 // `pagehide`, so the question comes up without one, or when it is failing.
+// What the download banner offers is in memory only as well.
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => {
-    if (editorPool.losesOnClose || tabText.size) e.preventDefault();
+    if (editorPool.losesOnClose || tabText.size || offline.offers.length) e.preventDefault();
   });
 }
 

@@ -15,7 +15,7 @@ import { tabText } from '../tab-text.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { P2Error } from './p2api.ts';
 import { modelOf } from './p2book.ts';
-import { addPending, dropPending, failPending, legacyCaptures, loadPending, newPending } from './pending.ts';
+import { addPending, dropPending, markPending, loadPending, newPending, sweepUnowned, unownedCaptures } from './pending.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 // Loaded when a book goes: here before the test ends.
 import '../forget-book.ts';
@@ -50,11 +50,11 @@ describe('pending captures', () => {
     addPending(A, 'v1', p);
     expect(loadPending(A, 'v1')).toEqual([p]);
     expect(loadPending(B, 'v1')).toEqual([]);
-    failPending(A, 'v1', p.key, 'não');
+    markPending(A, 'v1', p.key, { error: 'não' });
     expect(loadPending(A, 'v1')).toEqual([{ ...p, error: 'não' }]);
     dropPending(A, 'v1', p.key);
     expect(localStorage.length).toBe(0);
-    failPending(A, 'v1', p.key, 'não'); // wiped meanwhile: not written back
+    markPending(A, 'v1', p.key, { error: 'não' }); // wiped meanwhile: not written back
     expect(localStorage.length).toBe(0);
   });
   it('ignores garbage', () => {
@@ -162,18 +162,55 @@ describe('who sends them', () => {
     expect(loadPending(A, 'v1')).toEqual([]);
   });
 
-  it('captures kept without an account are never sent, only shown to export or discard', async () => {
+  it('captures without an author are never sent, and shown only in a project of their book', async () => {
     localStorage.setItem('lumi.p2.pending:v1', JSON.stringify([newPending('!bug antigo', { title: 'antigo' })]));
+    localStorage.setItem('lumi.p2.pending:v2', JSON.stringify([newPending('de outro livro', {})]));
     await signIn('bia');
     bind('bia');
     const s = store();
     await s.flush();
     expect(api.write).not.toHaveBeenCalled();
     expect(s.pending).toEqual([]);
-    expect(s.orphans.map((o) => o.text)).toEqual(['!bug antigo']);
-    expect(legacyCaptures('other')).toEqual([]);
+    expect(s.orphans!.items.map((o) => o.text)).toEqual(['!bug antigo']);
     s.dropOrphans();
-    expect(s.orphans).toEqual([]);
+    expect(s.orphans).toBeNull();
     expect(localStorage.getItem('lumi.p2.pending:v1')).toBeNull();
+    expect(localStorage.getItem('lumi.p2.pending:v2')).toContain('de outro livro');
+  });
+
+  it('nor shown to who cannot open the book: revoked, session over, book not listed', async () => {
+    localStorage.setItem('lumi.p2.pending:v1', JSON.stringify([newPending('!bug antigo', {})]));
+    expect(store().orphans).toBeNull(); // nobody signed in
+    await signIn('bia');
+    expect(store().orphans).toBeNull();
+    bind('bia');
+    const s = store();
+    const bia = 'https://b.example#bia';
+    expect(s.orphans).not.toBeNull();
+    books.markRevoked('v1', bia, 'removed');
+    expect(s.orphans).toBeNull();
+    books.clearRevoked('v1');
+    expect(s.orphans).not.toBeNull();
+    accounts.markNeedsLogin(bia, 'expirou');
+    expect(s.orphans).toBeNull();
+    expect(localStorage.getItem('lumi.p2.pending:v1')).toContain('!bug antigo');
+  });
+
+  it('they go 14 days after this version first saw them, not after they were written', () => {
+    const k = 'lumi.p2.pending:v1';
+    const T14 = ORPHAN_DIRTY_RETENTION_MS;
+    localStorage.setItem(k, JSON.stringify([{ ...newPending('antigo', {}), at: 1 }]));
+    const t0 = 1e12;
+    sweepUnowned(t0);
+    expect(unownedCaptures('v1', t0)).toMatchObject({ until: t0 + T14, items: [{ text: 'antigo' }] });
+    sweepUnowned(t0 + 5); // seen again: the count does not start over
+    expect(unownedCaptures('v1', t0 + 5)!.until).toBe(t0 + T14);
+    expect(unownedCaptures('v1', t0 + T14)).toBeNull(); // a tab left open
+    sweepUnowned(t0 + T14 - 1);
+    expect(localStorage.getItem(k)).not.toBeNull();
+    sweepUnowned(t0 - 1000); // the clock was set back
+    expect(unownedCaptures('v1', t0)!.until).toBe(t0 - 1000 + T14);
+    sweepUnowned(t0 + T14);
+    expect(localStorage.getItem(k)).toBeNull();
   });
 });

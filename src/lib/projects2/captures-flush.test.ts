@@ -13,6 +13,8 @@ import { books } from '../books.svelte.ts';
 import { scopeKey } from '../offline-store.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
+import { editorSettings } from '../editor-settings.svelte.ts';
+import { ANSWER_MS } from '../send-waiting.ts';
 import { write } from './p2api.ts';
 import { modelOf } from './p2book.ts';
 import { addPending, dropPending, loadPending, newPending } from './pending.ts';
@@ -39,6 +41,7 @@ beforeEach(async () => {
   for (const l of ['um', 'dois', 'três']) addPending(A, 'v1', newPending(l, { title: l }));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   books.clear();
   for (const a of [...accounts.list]) await accounts.forget(a.key);
 });
@@ -91,15 +94,136 @@ describe('captures on their way', () => {
     expect(creates().map((c) => c[1][0].args.title)).toEqual(['um', 'três']);
   });
 
+  const DAY = 24 * 3600 * 1000;
+  const later = (ms: number) => {
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + ms);
+  };
+  const none = () => loadPending(A, 'v1').forEach((p) => dropPending(A, 'v1', p.key));
+
+  it.each([
+    ['500', new ApiError(500, { error: 'internal' })],
+    ['502 of a proxy', new ApiError(502, { error: 'unknown' })],
+    ['429', new ApiError(429, { error: 'rate_limited' })],
+    ['no connection', new ApiError(0, { error: 'network_error' })],
+  ])('C: a new capture answered %s stays, and goes again as the same request', async (_n, e) => {
+    none();
+    const link = editorSettings.value.linkFormat;
+    net.ops.mockRejectedValue(e);
+    const s = store();
+    expect(await s.capture('novo')).toEqual({ ok: true });
+    expect(s.pending.map((p) => p.line)).toEqual(['novo']);
+    const [first] = creates();
+    editorSettings.value.linkFormat = link === 'wiki' ? 'markdown' : 'wiki';
+    net.ops.mockReset().mockResolvedValue(ok);
+    await s.flush();
+    editorSettings.value.linkFormat = link;
+    const [again] = creates();
+    expect(again[1]).toEqual(first[1]);
+    expect(again[2]).toMatchObject({ key: first[2].key, linkStyle: first[2].linkStyle });
+    expect(lines()).toEqual([]);
+  });
+
+  it('C: a refused new one goes back to the capture line; with its view gone it stays, with the reason', async () => {
+    none();
+    net.ops.mockRejectedValue(new ApiError(422, { error: 'invalid_args', message_pt: 'Argumentos inválidos.' }));
+    expect(await store().capture('novo')).toEqual({ ok: false, error: 'Argumentos inválidos.' });
+    expect(lines()).toEqual([]);
+    const s = store();
+    const op = s.capture('novo');
+    s.destroy();
+    await op;
+    expect(lines()).toEqual([['novo', 'Argumentos inválidos.']]);
+  });
+
+  it('C: kept before it goes, not shown nor sent twice meanwhile', async () => {
+    none();
+    let done!: (r: unknown) => void;
+    net.ops.mockImplementation(() => new Promise((r) => (done = r)));
+    const s = store();
+    const op = s.capture('novo');
+    expect(lines()).toEqual([['novo', undefined]]);
+    expect(s.pending).toEqual([]);
+    await s.flush();
+    expect(creates()).toHaveLength(1);
+    net.ops.mockResolvedValue({ results: [] });
+    done(ok);
+    expect(await op).toMatchObject({ ok: true, path: 'x.md' });
+    expect(lines()).toEqual([]);
+  });
+
+  it('C: 23 h after its answer was lost it is not created again: its author decides', async () => {
+    none();
+    const s = store();
+    net.ops.mockRejectedValue(new ApiError(502, { error: 'unknown' }));
+    await s.capture('novo');
+    net.ops.mockReset().mockResolvedValue(ok);
+    later(DAY);
+    await s.flush();
+    expect(creates()).toEqual([]);
+    expect(s.pending).toEqual([expect.objectContaining({ maybe: true, error: expect.stringContaining('pode já ter sido criada') })]);
+    await s.flush();
+    expect(creates()).toEqual([]);
+    await s.retryPending(s.pending[0].key);
+    expect(creates()).toHaveLength(1);
+    expect(lines()).toEqual([]);
+  });
+
+  it('C: one that never left this device is created at any age', async () => {
+    none();
+    vi.stubGlobal('navigator', { onLine: false });
+    net.ops.mockRejectedValue(new ApiError(0, { error: 'network_error' }));
+    const s = store();
+    await s.capture('novo');
+    vi.unstubAllGlobals();
+    net.ops.mockReset().mockResolvedValue(ok);
+    later(3 * DAY);
+    await s.flush();
+    expect(creates()).toHaveLength(1);
+    expect(lines()).toEqual([]);
+  });
+
+  it('D: a capture that hangs is given up after 30 s, kept, and the rest goes later', async () => {
+    vi.useFakeTimers({ now: Date.now() });
+    try {
+      net.ops.mockImplementation((_v: string, _c: unknown, o: { signal: AbortSignal }) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))));
+      const s = store();
+      const run = s.flush();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+      await run;
+      expect(creates()).toHaveLength(1);
+      expect(lines()).toHaveLength(3);
+      net.ops.mockReset().mockResolvedValue(ok);
+      await s.flush();
+      expect(lines()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('D: one the server always fails on goes after the others', async () => {
+    net.ops.mockImplementation(async (_v: string, [o]: { args: { title?: string } }[]) => {
+      if (o.args.title === 'um') throw new ApiError(500, { error: 'internal' });
+      return ok;
+    });
+    const s = store();
+    for (let i = 0; i < 3; i++) await s.flush();
+    expect(lines()).toHaveLength(3);
+    expect(toasts.list.map((x) => x.text).join()).toContain('falha com esta captura');
+    await s.flush();
+    expect(lines()).toEqual([['um', undefined]]);
+  });
+
   it('B: a new capture answered by a page (200) is not reported as created', async () => {
-    dropPending(A, 'v1', loadPending(A, 'v1')[0].key);
+    none();
     net.ops.mockResolvedValue({ results: [] });
     const s = store();
     const r = await s.capture('novo');
     expect(creates()).toHaveLength(1);
     expect(toasts.list.map((x) => x.text).join()).not.toMatch(/criad/i);
-    expect(r).toEqual({ ok: false, error: expect.any(String) });
+    expect(r).toEqual({ ok: true });
     expect(s.rows).toEqual([]);
+    expect(lines()).toEqual([['novo', undefined]]);
   });
 
   it('B: a request of two ops needs two answers', async () => {

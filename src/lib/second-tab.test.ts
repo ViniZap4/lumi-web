@@ -92,8 +92,12 @@ describe('a start that does not know the account', () => {
     expect(localStorage.getItem('lumi.recents.v1:https://a.example#ana')).not.toBeNull();
     expect(localStorage.getItem('lumi.scroll.v1:v1')).not.toBeNull();
     appAccounts.unread = false;
+    await sweepBoot(); // read, and nobody there: no better
+    expect(localStorage.getItem('lumi.scroll.v1:v1')).not.toBeNull();
+    await appAccounts.add({ server_url: 'https://b.example', username: 'bia', user_id: 'u-bia', display_name: 'Bia', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
     await sweepBoot();
     expect(localStorage.getItem('lumi.scroll.v1:v1')).toBeNull();
     appBooks.complete = false;
+    await appAccounts.forget('https://b.example#bia');
   });
 });

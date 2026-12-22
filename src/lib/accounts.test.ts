@@ -2,9 +2,9 @@
 // token storage per "Lembrar neste aparelho", per-account 401
 // isolation.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { AccountRegistry, TAB_ACCOUNTS_KEY, LEGACY_SESSION_KEY, type AccountMeta } from './accounts.svelte.ts';
+import { ACCOUNT_LEFT_KEY, AccountRegistry, TAB_ACCOUNTS_KEY, LEGACY_SESSION_KEY, type AccountMeta } from './accounts.svelte.ts';
 import { IndexedDBStore, MemoryStore, getDeviceKey } from './storage.ts';
 import { ApiError } from './types.ts';
 
@@ -118,6 +118,39 @@ describe('token storage', () => {
     await reg.signOut('https://a.example#ana');
     expect(reg.list).toEqual([]);
     expect(await durable.getAll('accounts')).toEqual([]);
+  });
+});
+
+describe('signed out in another tab', () => {
+  const key = 'https://a.example#ana';
+  const two = async (store = durable as IndexedDBStore | MemoryStore) => {
+    const [one, other] = [mk({ durable: store }), mk({ durable: store, tab: new MemStorage() })];
+    await one.init();
+    await one.add(meta('https://a.example', 'ana', true), 'tk');
+    await other.init();
+    return [one, other] as const;
+  };
+
+  it.each([['memory', () => new MemoryStore()], ['IndexedDB', () => new IndexedDBStore(new IDBFactory())]] as const)('%s: a 401 here afterwards does not write the account back; a sign-in does', async (_, make) => {
+    const store = make();
+    const [one, other] = await two(store);
+    await one.forget(key);
+    other.markNeedsLogin(key);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await store.getAll('accounts')).toEqual([]);
+    await other.add(meta('https://a.example', 'ana', true), 'tk2');
+    expect(await store.getAll('accounts')).toHaveLength(1);
+    // The row is there: an ordinary change is written.
+    other.markNeedsLogin(key);
+    await vi.waitFor(async () => expect(((await store.getAll('accounts')) as { token: unknown }[])[0].token).toBeNull());
+  });
+
+  it('the sign-out tells the other tabs which account left, and keeps nothing stored', async () => {
+    const [one] = await two();
+    const said = vi.spyOn(local, 'setItem');
+    await one.forget(key);
+    expect(said).toHaveBeenCalledWith(ACCOUNT_LEFT_KEY, key);
+    expect(local.getItem(ACCOUNT_LEFT_KEY)).toBeNull();
   });
 });
 

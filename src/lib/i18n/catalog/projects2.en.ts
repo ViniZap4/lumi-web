@@ -19,8 +19,8 @@ export default {
   store: {
     created: 'Issue created.',
     createdKey: '{key} created.',
-    queued: 'Offline: the capture is kept as Pending.',
-    queuedTab: 'Offline, and this browser is out of space: the capture is in this tab only. Keep it open until it is sent.',
+    queued: 'No answer from the server: the capture is kept as Pending.',
+    queuedTab: 'No answer from the server, and this browser is out of space: the capture is in this tab only. Keep it open until it is sent.',
     sent: 'Pending captures sent.',
   },
   cap: {
@@ -37,9 +37,13 @@ export default {
     projectRequired: 'In the overview, name the project with +Project.',
     pending: 'Pending',
     failed: 'Failed',
+    maybe: 'May exist already',
+    lost: 'The server’s answer was lost more than a day ago: the issue may have been created. Look for it before you try again.',
+    stuck: 'The server fails on this capture. The others go first, and it keeps trying.',
     pendingTitle: 'Pending captures',
     drop: 'Discard',
-    orphans: 'Captures kept without the account that wrote them: they are not sent. Export or discard them.',
+    orphansTitle: 'Earlier captures without an author',
+    orphans: 'Earlier captures, without the account that wrote them: they are not sent. They stay 14 days in this browser and go on {date}.',
     exportOrphans: 'Export',
   },
   views: {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // B1: a Pendente comment goes out only through the account that wrote it.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sent: { vault: string; body: unknown }[] = [];
 let answer: (key: string, signal?: AbortSignal) => unknown = () => null;
@@ -19,12 +19,19 @@ vi.mock('../api.ts', () => ({
     return { changeset_id: 'cs', results: [{ ok: true, result: { id: posted(list[0].args) } }] };
   }),
 }));
-vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana' } }));
-vi.mock('../task-statuses.svelte.ts', () => ({ taskStatuses: { prefs: { v1: {}, v2: {} }, zone: () => 'UTC', load: async () => {} } }));
+/** The book's settings, as its server answers them (null: it does not). */
+let zone: string | null = 'UTC';
+const settings = vi.hoisted(() => ({ prefs: {} as Record<string, { tz: string }>, load: async (_v: string) => {} }));
+settings.load = async (v) => {
+  if (zone != null) settings.prefs = { ...settings.prefs, [v]: { tz: zone } };
+};
+vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana', isGone: () => false } }));
+vi.mock('../task-statuses.svelte.ts', () => ({ taskStatuses: settings }));
 vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) => holder[v] ?? null } }));
 
-import { ANSWER_MS, commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
-import { addPending, dropPending, wipeConvScope } from '../conv-local.ts';
+import { commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
+import { addPending, dropPending, idsOf, wipeConvScope } from '../conv-local.ts';
+import { ANSWER_MS } from '../send-waiting.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
 
@@ -38,8 +45,15 @@ describe('Pendente comments and accounts', () => {
     answer = () => null;
     listed = () => ({ ok: true, result: { threads: [] } });
     posted = () => undefined;
+    zone = 'UTC';
     toasts.list = [];
   });
+  afterEach(() => vi.restoreAllMocks());
+  /** The clock, that much later. */
+  const later = (ms: number) => {
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + ms);
+  };
   it("user A's Pendente is never sent while the book belongs to user B", async () => {
     addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'de A' }, at: Date.now() });
     holder = { v1: B };
@@ -105,18 +119,23 @@ describe('Pendente comments and accounts', () => {
     expect(left()).toEqual([]);
   });
 
-  it('N1: the book passes to another account while the comment is on its way: not kept, not sent as that account', async () => {
+  it('N1: the book passes to another account while the comment is on its way: kept under its author with its key, never sent as the other', async () => {
     holder = { v1: A };
     answer = () => ((holder = { v1: B }), new Error('offline'));
-    const r = await commentOp('v1', 'n1', 'comment.add', { body: 'de A' });
+    const r = await commentOp('v1', 'n1', 'comment.add', { body: 'de A' }, 'k8');
     expect(r).toMatchObject({ ok: false, message: expect.stringContaining('outra conta') });
     expect(r).not.toHaveProperty('pending');
-    expect(localStorage.length).toBe(0); // under neither account
     answer = () => null;
+    expect(pendingFor('v1', 'n1')).toEqual([]);
     expect(await flushPendingComments('v1')).toBe(0);
     expect(sent).toEqual([]);
-    // The same account still there: kept, with the key it went out with.
+    // Its author has the book again: the same request, with the same key.
     holder = { v1: A };
+    let went = '';
+    answer = (k) => ((went = k), null);
+    expect(await flushPendingComments('v1')).toBe(1);
+    expect(went).toBe('k8');
+    // The same account still there: kept, with the key it went out with.
     answer = () => new Error('offline');
     expect(await commentOp('v1', 'n1', 'comment.add', { body: 'de A' }, 'k9')).toMatchObject({ pending: true });
     expect(pendingFor('v1', 'n1').map((p) => p.key)).toEqual(['k9']);
@@ -189,11 +208,65 @@ describe('Pendente comments and accounts', () => {
       ["another person's", { author: 'bia' }],
       ['an agent of hers', { agent: true }],
       ['a reply, not a thread', { re: 'c0' }],
-    ])('not there (%s): it goes', async (_n, o) => {
+    ])('not there (%s): it may have been edited or deleted since, so its author is asked', async (_n, o) => {
       old();
       if (Object.keys(o).length) inNote(at, o);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(sent).toEqual([]);
+      expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ maybe: true, error: expect.stringContaining('editado ou apagado') })]);
+      expect(toasts.list.map((x) => x.text).join()).toContain('pode já ter sido enviado');
+      expect(await retryPendingComment('v1', 'n1', 'k1')).toBe(1);
+      expect(bodies()).toEqual(['ok']);
+    });
+    it('one that never left this device goes at any age, and nobody is asked', async () => {
+      vi.stubGlobal('navigator', { onLine: false });
+      answer = () => new Error('offline');
+      expect(await commentOp('v1', 'n1', 'comment.add', { body: 'ok' }, 'k1')).toMatchObject({ pending: true });
+      expect(await flushPendingComments('v1')).toBe(0); // tried again without a network
+      vi.unstubAllGlobals();
+      // Turned away before it ran: it did not arrive either.
+      answer = () => new ApiError(401, { error: 'token_expired' });
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(pendingFor('v1', 'n1')[0].out).toBe(0);
+      answer = () => null;
+      later(3 * DAY);
       expect(await flushPendingComments('v1')).toBe(1);
       expect(bodies()).toEqual(['ok']);
+    });
+    it('the day counts from when it may first have arrived, not from when it was written', async () => {
+      addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'ok' }, at, out: 0 });
+      answer = () => new ApiError(500, { error: 'internal' });
+      await flushPendingComments('v1');
+      expect(Date.now() - pendingFor('v1', 'n1')[0].out!).toBeLessThan(5000);
+      answer = () => null;
+      later(DAY / 2);
+      expect(await flushPendingComments('v1')).toBe(1);
+    });
+    it('"tentar de novo" is for that time: its answer lost too, a day later its author is asked again', async () => {
+      old();
+      await flushPendingComments('v1');
+      answer = () => new ApiError(502, { error: 'unknown' });
+      expect(await retryPendingComment('v1', 'n1', 'k1')).toBe(0);
+      expect(pendingFor('v1', 'n1')[0].error).toBeUndefined();
+      answer = () => null;
+      later(DAY);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(sent).toEqual([]);
+      expect(pendingFor('v1', 'n1')[0].maybe).toBe(true);
+    });
+    it.each([['does not say', null, 0], ['says none for', '', 3], ['says another one for', 'Asia/Tokyo', 0]])('the server %s the zone: a match proves nothing, and nothing is deleted', async (_n, z, off) => {
+      settings.prefs = { v1: { tz: 'UTC' } }; // what an older answer said
+      old();
+      inNote(at - off * 3600_000); // 3: a match in the default zone
+      zone = z;
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ maybe: true })]);
+    });
+    it('the key was used for another request: its author is asked, it does not loop', async () => {
+      addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'ok' }, at: Date.now() });
+      answer = () => new ApiError(422, { error: 'idempotency_mismatch' });
+      await flushPendingComments('v1');
+      expect(pendingFor('v1', 'n1')[0]).toMatchObject({ maybe: true });
     });
     it('an equal one from before: its author decides, and "tentar de novo" sends it', async () => {
       old();
@@ -237,12 +310,39 @@ describe('Pendente comments and accounts', () => {
     it('A: the one a run just posted does not answer for another entry', async () => {
       // The clock of this device was behind when the second was written.
       put('own', 'k1', at + 1000);
-      put('own', 'k0', at, { sure: true });
+      put('own', 'k0', at, { out: 0 });
       posted = () => 'c1';
       listed = () => ({ ok: true, result: { threads: sent.length ? [{ root: { id: 'c1', author: 'ana', agent: false, at: wall(at), body: '+1' }, replies: [] }] : [] } });
-      expect(await flushPendingComments('v1')).toBe(2);
-      expect(bodies()).toEqual(['+1', '+1']);
-      expect(state('own')).toEqual([]);
+      expect(await flushPendingComments('v1')).toBe(1);
+      expect(bodies()).toEqual(['+1']);
+      expect(state('own')).toEqual([['k1', true]]);
+    });
+    it('after a reload too: a comment already posted does not answer for an equal one of the same minute', async () => {
+      posted = () => 'c1';
+      expect(await commentOp('v1', 'reload', 'comment.add', { body: '+1' }, 'k1')).toMatchObject({ ok: true });
+      answer = () => new ApiError(502, { error: 'unknown' });
+      const t = Date.now();
+      await commentOp('v1', 'reload', 'comment.add', { body: '+1' }, 'k2');
+      answer = () => null;
+      thread(['c1', t]);
+      later(DAY);
+      vi.resetModules();
+      const fresh = await import('./comments-client.ts');
+      expect(await fresh.flushPendingComments('v1')).toBe(0);
+      expect(state('reload')).toEqual([['k2', true]]);
+    });
+    it('the book changes account while it is looked for: found again after, not posted', async () => {
+      put('moved', 'k1', at);
+      thread(['c1', at]);
+      const load = settings.load;
+      settings.load = async (v) => (await load(v), void (holder = { v1: B }));
+      expect(await flushPendingComments('v1')).toBe(0);
+      settings.load = load;
+      holder = { v1: A };
+      expect(state('moved')).toEqual([['k1', false]]);
+      expect(await flushPendingComments('v1')).toBe(1);
+      expect(sent).toEqual([]);
+      expect(state('moved')).toEqual([]);
     });
     it('A: one found in the note answers for one entry only', async () => {
       put('once', 'k1', at);
@@ -250,8 +350,8 @@ describe('Pendente comments and accounts', () => {
       expect(await flushPendingComments('v1')).toBe(1);
       expect(sent).toEqual([]);
       put('once', 'k2', at + 1000);
-      expect(await flushPendingComments('v1')).toBe(1);
-      expect(bodies()).toEqual(['+1']);
+      expect(await flushPendingComments('v1')).toBe(0);
+      expect(state('once')).toEqual([['k2', true]]);
     });
     it('A: a refused one tried again after 23 h goes: it never arrived, whatever the note has', async () => {
       put('refused', 'k1', at, { error: 'Sem permissão.' });
@@ -320,7 +420,80 @@ describe('Pendente comments and accounts', () => {
     holder = { v1: A };
     answer = () => ((holder = {}), new Error('offline'));
     const r = await commentOp('v1', 'n1', 'comment.add', { body: 'de A' });
-    expect(r).toMatchObject({ ok: false, message: expect.stringContaining('saiu deste navegador') });
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining('não está mais com este livro') });
+    wipeConvScope(A); // the sign-out's own
     expect(localStorage.length).toBe(0);
+  });
+
+  it('kept before it goes: a tab that closes on the way costs nothing, and a run meanwhile does not send it twice', async () => {
+    holder = { v1: A };
+    let done!: () => void;
+    let keys = 0;
+    answer = () => (keys++, new Promise<void>((r) => (done = r)));
+    const op = commentOp('v1', 'n1', 'comment.add', { body: 'ok' }, 'k1');
+    expect(pendingFor('v1', 'n1')).toEqual([expect.objectContaining({ key: 'k1', out: expect.any(Number) })]);
+    expect(pendingFor('v1', 'n1')[0].out).toBeGreaterThan(0);
+    expect(await flushPendingComments('v1')).toBe(0);
+    expect(keys).toBe(1);
+    done();
+    expect(await op).toMatchObject({ ok: true });
+    expect(pendingFor('v1', 'n1')).toEqual([]);
+  });
+  it('signed out while it was on its way: the wipe holds', async () => {
+    holder = { v1: A };
+    answer = () => (wipeConvScope(A), new Error('offline'));
+    expect(await commentOp('v1', 'n1', 'comment.add', { body: 'x' })).toMatchObject({ ok: false, message: expect.any(String) });
+    posted = () => 'c1';
+    answer = () => (wipeConvScope(A), null);
+    await commentOp('v1', 'n1', 'comment.add', { body: 'x' });
+    expect(localStorage.length).toBe(0);
+  });
+  it('refused with nobody there to take the text back: it stays, with the reason', async () => {
+    holder = { v1: A };
+    answer = () => new ApiError(403, { error: 'forbidden', message_pt: 'Não.' });
+    await commentOp('v1', 'n1', 'comment.add', { body: 'x' }, 'k1', () => false);
+    expect(left()).toEqual([['k1', 'Não.']]);
+  });
+
+  it('one the server always fails on goes after the others, and says so', async () => {
+    holder = { v1: A };
+    three();
+    answer = (k) => (k === 'k1' ? new ApiError(500, { error: 'internal' }) : null);
+    for (let i = 0; i < 3; i++) {
+      expect(toasts.list).toEqual([]);
+      expect(await flushPendingComments('v1')).toBe(0);
+    }
+    expect(toasts.list.map((x) => x.text).join()).toContain('falha com este comentário');
+    expect(await flushPendingComments('v1')).toBe(2);
+    expect(bodies()).toEqual(['k2', 'k3']);
+    expect(left()).toEqual([['k1', undefined]]); // still tried
+    answer = () => null;
+    expect(await flushPendingComments('v1')).toBe(1);
+  });
+  it('a proxy without its server is nobody\'s fault: the order stays', async () => {
+    holder = { v1: A };
+    three();
+    answer = () => new ApiError(502, { error: 'unknown' });
+    for (let i = 0; i < 5; i++) await flushPendingComments('v1');
+    expect(toasts.list).toEqual([]);
+    answer = () => null;
+    await flushPendingComments('v1');
+    expect(bodies()).toEqual(['k1', 'k2', 'k3']);
+  });
+  it('the ids of posted comments are kept only while an equal one could ask', async () => {
+    holder = { v1: A };
+    posted = () => 'c1';
+    await commentOp('v1', 'n1', 'comment.add', { body: 'x' });
+    expect(idsOf(A, 'v1').map((x) => x.id)).toEqual(['c1']);
+    addPending(A, 'v1', 'n1', { key: 'w', op: 'comment.add', args: { body: 'x' }, at: Date.now(), out: Date.now(), error: 'x' });
+    later(DAY);
+    posted = () => 'c2';
+    await commentOp('v1', 'n2', 'comment.add', { body: 'y' });
+    expect(idsOf(A, 'v1').map((x) => x.id)).toEqual(['c1', 'c2']);
+    dropPending(A, 'v1', 'n1', 'w');
+    posted = () => 'c3';
+    later(DAY);
+    await commentOp('v1', 'n2', 'comment.add', { body: 'y' });
+    expect(idsOf(A, 'v1').map((x) => x.id)).toEqual(['c3']);
   });
 });

@@ -100,7 +100,7 @@ export class BooksStore {
   previousAccount = $state<string | null>(null);
   /** Accounts whose session the server ended: nothing of their books is
    *  recorded until they sign in again. */
-  private ended = $state<Record<string, boolean>>({});
+  private ended = $state.raw<Record<string, Promise<void> | null>>({});
   /** init() read every stored row: only then may the boot prune run. */
   complete = false;
   loading = $state(false);
@@ -188,8 +188,8 @@ export class BooksStore {
   }
 
   /** What this browser keeps about these books goes (LGPD). */
-  private forget(gone: readonly Book[]): void {
-    if (gone.length) void import('./forget-book.ts').then((m) => m.forgetBooks(gone));
+  private async forget(gone: readonly Book[]): Promise<void> {
+    if (gone.length) await import('./forget-book.ts').then((m) => m.forgetBooks(gone));
   }
 
   /** The username of the account a book is bound to ('' when none). */
@@ -285,8 +285,9 @@ export class BooksStore {
     } catch {
       read = false;
     }
-    // Accounts without a single row: the rows were never written.
-    this.complete = read && (rows.length > 0 || !this.accounts.known.length);
+    // Accounts without a single row: the rows were never written. No
+    // accounts: another tab may have them.
+    this.complete = read && !this.accounts.unread && rows.length > 0 && this.accounts.known.length > 0;
     if (SERVER_LOCKED) for (const b of rows) if (b && !serverAllowed(b.server_url)) this.held.set(b.id, b);
     const seen = new Set<string>();
     this.list = sortBooks(
@@ -382,10 +383,12 @@ export class BooksStore {
     if (!a || a.status !== 'ok') return false;
     try {
       const vs = await this.accounts.client(key).listVaults();
-      // The account may have been removed meanwhile.
-      if (!this.accounts.get(key)) return false;
+      // The account may have left, or its session ended, meanwhile.
+      if (this.accounts.get(key)?.status !== 'ok') return false;
       this.sources.set(key, { server_url: a.server_url, username: a.username, added_at: a.added_at, vaults: vs });
-      if (this.ended[key]) this.ended = { ...this.ended, [key]: false };
+      // Signed in again: read once what the end took away is gone.
+      const cleaning = this.ended[key];
+      if (cleaning) void cleaning.finally(() => this.ended[key] === cleaning && (this.ended = { ...this.ended, [key]: null }));
       if (this.offline && a.user_id) {
         void this.offline.putCache(scopeKey(a.server_url, a.user_id), 'vaults', $state.snapshot(vs)).catch(() => {});
       }
@@ -417,7 +420,7 @@ export class BooksStore {
       }
     }
     const revoked = { ...this.revoked };
-    this.forget(r.books.filter((b) => r.missing.includes(b.id) && !(b.id in revoked)));
+    void this.forget(r.books.filter((b) => r.missing.includes(b.id) && !(b.id in revoked)));
     for (const id of r.missing) revoked[id] ??= 'removed';
     // Books that reappeared are no longer revoked.
     for (const b of r.books) if (!r.missing.includes(b.id) && revoked[b.id] === 'removed') {
@@ -557,7 +560,7 @@ export class BooksStore {
       account: b.account,
       federation_role: this.info[b.vault_id]?.federation?.role ?? null,
     };
-    this.forget([b]);
+    void this.forget([b]);
     const nb = switchBinding(b, alt);
     this.list = this.list.map((x) => (x.id === bookID ? nb : x));
     const others = (this.alternates[b.vault_id] ?? []).filter(
@@ -587,7 +590,7 @@ export class BooksStore {
     delete revoked[bookID];
     this.revoked = revoked;
     this.dropRow(b);
-    this.forget([b]);
+    void this.forget([b]);
     if (this.activeID === bookID) this.activeID = resolveActive(this.list, null)?.id ?? null;
     if (!this.active) this.pickerOpen = true;
     void this.persist();
@@ -634,15 +637,15 @@ export class BooksStore {
     // Events for a vault bound to ANOTHER account (an alternate) are
     // ignored (§2.4.4).
     if (!b || this.accountKeyOf(b) !== accountKeyOf) return;
-    if (!(b.id in this.revoked)) this.forget([b]);
+    if (!(b.id in this.revoked)) void this.forget([b]);
     this.revoked = { ...this.revoked, [b.id]: reason };
   }
 
   /** `session.ended`: its books stay listed, to sign in again; what was
    *  read of them here goes. An expired session (401) never comes here. */
   endAccount(key: string): void {
-    this.ended = { ...this.ended, [key]: true };
-    this.forget(this.list.filter((b) => this.accountKeyOf(b) === key));
+    const cleaning = this.forget(this.list.filter((b) => this.accountKeyOf(b) === key)).catch(() => {});
+    this.ended = { ...this.ended, [key]: cleaning };
   }
 
   clearRevoked(vaultID: string): void {
@@ -710,10 +713,18 @@ export class BooksStore {
 
   private async persist(): Promise<void> {
     const tabRows: Book[] = [...this.tabHeld];
+    const here = new Map<string, boolean>();
+    const written: [string, string][] = [];
+    const present = async (k: string) => !!(await this.durable.get('accounts', k));
     for (const b of this.list) {
       const a = this.accounts.get(this.accountKeyOf(b));
       if (a?.remember) {
         try {
+          // Signed out in another tab: its books are not written back.
+          if (!here.has(a.key)) here.set(a.key, await present(a.key));
+          // Nor one that left the list while this read.
+          if (!here.get(a.key) || !this.list.some((x) => x.id === b.id)) continue;
+          written.push([a.key, this.rowKey(b.id)]);
           await this.durable.put('books', this.rowKey(b.id), $state.snapshot(b));
         } catch (e) {
           console.warn('books: durable write failed', e);
@@ -723,6 +734,14 @@ export class BooksStore {
         // Was it remembered before (account switched to tab-only)?
         this.dropRow(b);
       }
+    }
+    // Signed out over there while these were written: they go again.
+    try {
+      const left = new Set<string>();
+      for (const k of new Set(written.map(([k]) => k))) if (!(await present(k))) left.add(k);
+      for (const [k, row] of written) if (left.has(k)) await this.durable.delete('books', row);
+    } catch (e) {
+      console.warn('books: durable check failed', e);
     }
     try {
       if (tabRows.length) this.tab?.setItem(TAB_BOOKS_KEY, JSON.stringify(tabRows));

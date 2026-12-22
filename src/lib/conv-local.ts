@@ -7,10 +7,11 @@
 // lib/offline.svelte.ts. A book whose account scope is unknown keeps them
 // in memory only (`scope` null): nothing lands under a shared key.
 
-import { captureItems, captureScopes, legacyCaptures, noteQueued, wipeCaptures } from './projects2/pending.ts';
+import { captureItems, captureScopes, noteQueued, wipeCaptures } from './projects2/pending.ts';
 import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
 import { listKeys, readList, writeList } from './pending-list.ts';
+import { since, type Mark, type Waiting } from './send-waiting.ts';
 import { claim, setUnowned, unowned } from './unowned.ts';
 
 export { claim };
@@ -23,18 +24,9 @@ export interface Draft {
 
 /** A comment written offline: sent with its own idempotency key, only
  *  through the account it was written by. */
-export interface PendingComment {
-  key: string;
+export interface PendingComment extends Waiting {
   op: 'comment.add' | 'comment.reply';
   args: { body: string; re?: string };
-  /** When it was first sent. */
-  at: number;
-  /** The server refused it: the reason (kept until its author decides). */
-  error?: string;
-  /** Not refused: an equal one is there and may be this one. */
-  maybe?: true;
-  /** Its author read that and wants it sent. */
-  sure?: true;
 }
 
 /** A note's local item, with where it belongs (exports, flushes). */
@@ -48,18 +40,22 @@ export interface ConvItem {
 const DRAFT = 'lumi.conv.draft:';
 const SEEN = 'lumi.conv.seen:';
 const PENDING = 'lumi.conv.pending:';
-const PREFIXES = [DRAFT, SEEN, PENDING];
+/** Which entry each comment just posted from here is (`takeID`). */
+const IDS = 'lumi.conv.ids:';
+const PREFIXES = [DRAFT, SEEN, PENDING, IDS];
 /** First-wave keys, without an account: never sent, offered in the next
  *  sign-out export, then removed. */
 const LEGACY_DRAFT = 'lumi.comments.draft:';
 const LEGACY_PENDING = 'lumi.comments.pending';
 
-/** Unknown accounts, and what the storage refused (quota). */
+/** Unknown accounts, and what the storage refused (quota). Text somebody
+ *  wrote is in `tabText`, so closing the tab asks first; read markers and ids not. */
 const memory = new Map<string, string>();
+const held = (k: string): Map<string, string> => (k.startsWith(SEEN) || k.startsWith(IDS) ? memory : tabText);
 const key = (prefix: string, scope: string | null, vault: string, note: string): string => `${prefix}${scope ?? '\u0000'}|${encodeURIComponent(vault)}|${encodeURIComponent(note)}`;
 
 function get(scope: string | null, k: string): string | null {
-  if (scope == null || memory.has(k)) return memory.get(k) ?? null;
+  if (scope == null || held(k).has(k)) return held(k).get(k) ?? null;
   try {
     return localStorage.getItem(k);
   } catch {
@@ -68,11 +64,11 @@ function get(scope: string | null, k: string): string | null {
 }
 function put(scope: string | null, k: string, v: string | null): void {
   if (scope == null) {
-    if (v == null) memory.delete(k);
-    else memory.set(k, v);
+    if (v == null) held(k).delete(k);
+    else held(k).set(k, v);
     return;
   }
-  memory.delete(k);
+  held(k).delete(k);
   try {
     if (v == null) localStorage.removeItem(k);
     else {
@@ -80,7 +76,7 @@ function put(scope: string | null, k: string, v: string | null): void {
       claim(scope);
     }
   } catch {
-    if (v != null) memory.set(k, v);
+    if (v != null) held(k).set(k, v);
   }
 }
 
@@ -108,7 +104,7 @@ export function markSeen(scope: string | null, vault: string, note: string, wall
 
 export function pendingOf(scope: string | null, vault: string, note: string): PendingComment[] {
   const k = key(PENDING, scope, vault, note);
-  return scope == null ? (JSON.parse(memory.get(k) ?? '[]') as PendingComment[]) : readList<PendingComment>(k);
+  return scope == null ? (JSON.parse(tabText.get(k) ?? '[]') as PendingComment[]) : readList<PendingComment>(k);
 }
 /** Every change of a list ends here. False: it is in this tab only. */
 function setPending(scope: string | null, vault: string, note: string, list: readonly PendingComment[]): boolean {
@@ -130,19 +126,45 @@ export function dropPending(scope: string | null, vault: string, note: string, k
   setPending(scope, vault, note, pendingOf(scope, vault, note).filter((p) => p.key !== k));
 }
 
-/** Its author has to decide (`error`, `maybe`), or decided to send it. */
-export function markPending(scope: string | null, vault: string, note: string, k: string, mark: Pick<PendingComment, 'error' | 'maybe' | 'sure'>): void {
+export function markPending(scope: string | null, vault: string, note: string, k: string, mark: Mark): void {
   const list = pendingOf(scope, vault, note);
   // Wiped meanwhile (a sign-out): nothing to write back.
-  if (list.some((p) => p.key === k)) setPending(scope, vault, note, list.map((p) => (p.key === k ? { key: p.key, op: p.op, args: p.args, at: p.at, ...mark } : p)));
+  if (list.some((p) => p.key === k)) setPending(scope, vault, note, list.map((p) => (p.key === k ? { ...p, ...mark } : p)));
+}
+
+interface OwnID {
+  note: string;
+  id: string;
+  /** The entry it is. */
+  key: string;
+  at: number;
+}
+const IDS_KEEP_MS = 10 * 60_000;
+/** The comments of a book known to be some entry's own. */
+export function idsOf(scope: string, vault: string): OwnID[] {
+  try {
+    const v = JSON.parse(get(scope, key(IDS, scope, vault, '')) ?? '[]') as OwnID[];
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+/** Comment `id` is the waiting entry `k`: no other entry may take it for
+ *  itself, after a reload either. `at`: when it was written; kept while an
+ *  entry from around then could ask (comment-arrived.ts). */
+export function takeID(scope: string, vault: string, note: string, id: string, k: string, at = Date.now()): void {
+  const waiting = pendingIn(scope, vault);
+  // Wiped meanwhile (a sign-out): nothing to write back.
+  if (!waiting.some((p) => p.key === k)) return;
+  const now = Date.now();
+  const near = (x: OwnID) => now - x.at < IDS_KEEP_MS || waiting.some((p) => p.note === x.note && Math.abs(since(p) - x.at) < IDS_KEEP_MS);
+  put(scope, key(IDS, scope, vault, ''), JSON.stringify([...idsOf(scope, vault).filter(near), { note, id, key: k, at }]));
 }
 
 /** Every stored key of a prefix in a scope: [vault, note]. */
 function notesIn(prefix: string, scope: string | null): [string, string][] {
   const head = prefix + (scope ?? '\u0000') + '|';
-  const keys = new Set([...memory.keys()].filter((k) => k.startsWith(head)));
-  if (scope != null) for (const k of listKeys(head)) keys.add(k);
-  return [...keys].map((k) => k.slice(head.length).split('|').map(decodeURIComponent) as [string, string]);
+  return listKeys(head).map((k) => k.slice(head.length).split('|').map(decodeURIComponent) as [string, string]);
 }
 
 /** The Pendente comments of an account (a flush sends only these). */
@@ -178,8 +200,8 @@ function legacyItems(): ConvItem[] {
 }
 
 /** What an account typed and the server does not have, apart from notes:
- *  comment drafts, Pendente comments and offline captures (the first-wave
- *  leftovers too), offered in the sign-out export. */
+ *  comment drafts, Pendente comments (the first-wave leftovers too) and
+ *  offline captures, offered in the sign-out export. */
 export function convDrafts(scope: string, vault?: string): ConvItem[] {
   const out: ConvItem[] = [];
   for (const [v, n] of notesIn(DRAFT, scope)) {
@@ -188,7 +210,7 @@ export function convDrafts(scope: string, vault?: string): ConvItem[] {
   }
   for (const p of pendingIn(scope, vault)) out.push({ vaultID: p.vault, noteID: p.note, text: p.args.body });
   out.push(...captureItems(scope, vault));
-  if (vault == null) out.push(...legacyItems(), ...legacyCaptures());
+  if (vault == null) out.push(...legacyItems());
   return out;
 }
 
@@ -217,38 +239,44 @@ function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boo
   } catch {
     /* storage unavailable */
   }
-  for (const k of [...memory.keys()]) {
-    const own = whose(k, prefixes);
-    if (own && (own[0].startsWith('\u0000') || match(...own))) memory.delete(k);
-  }
-  for (const k of [...tabText.keys()]) {
-    const own = whose(k, prefixes);
-    if (own && match(...own)) tabText.delete(k);
-  }
+  for (const m of [memory, tabText])
+    for (const k of [...m.keys()]) {
+      const own = whose(k, prefixes);
+      if (own && (own[0].startsWith('\u0000') || match(...own))) m.delete(k);
+    }
 }
 
+/** How often this book's text was wiped here: whoever still shows some of
+ *  it (an open composer) must not write it back. */
+export const wipes = (scope: string | null, vault: string): number => (wiped.get(scope) ?? 0) + (wiped.get(`${scope}|${vault}`) ?? 0);
+const wiped = new Map<string | null, number>();
+const count = (k: string): void => void wiped.set(k, (wiped.get(k) ?? 0) + 1);
+
 export function wipeConvScope(scope: string): void {
+  count(scope);
   claim(scope);
   wipeWhere((s) => s === scope, true);
-  wipeCaptures((s) => s === scope, true);
+  wipeCaptures((s) => s === scope);
 }
 export function wipeConvVault(scope: string, vault: string): void {
+  count(`${scope}|${vault}`);
   wipeWhere((s, v) => s === scope && v === vault, false);
-  wipeCaptures((s, v) => s === scope && v === vault, false);
+  wipeCaptures((s, v) => s === scope && v === vault);
 }
-/** Read markers of gone books: they name notes and hold no text. */
-export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN]);
+/** Read markers and ids of gone books: they name notes and hold no text. */
+export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN, IDS]);
 
 /** Boot: what accounts this tab does not know wrote. A sign-out took its
  *  own away already; these closed their tab or are signed in in another
  *  one, so the text waits as long as unsent notes do, counted from the
- *  first start that met it without them, and then goes. */
-export function sweepConvLocal(known: ReadonlySet<string>, now = Date.now()): void {
+ *  first start that met it without them, and then goes. `also`: scopes with
+ *  unsent notes, counted with the rest. Answers which scopes are over. */
+export function sweepConvLocal(known: ReadonlySet<string>, now = Date.now(), also: Iterable<string> = []): ReadonlySet<string> {
   const met = unowned();
   const next: Record<string, number> = {};
   const gone = new Set<string>();
   try {
-    const scopes = new Set(captureScopes());
+    const scopes = new Set([...captureScopes(), ...also]);
     for (let i = 0; i < localStorage.length; i++) {
       const own = whose(localStorage.key(i) ?? '');
       if (own) scopes.add(own[0]);
@@ -266,7 +294,8 @@ export function sweepConvLocal(known: ReadonlySet<string>, now = Date.now()): vo
   }
   if (gone.size) {
     wipeWhere((s) => gone.has(s), false);
-    wipeCaptures((s) => gone.has(s), false);
+    wipeCaptures((s) => gone.has(s));
   }
   noteQueued();
+  return gone;
 }

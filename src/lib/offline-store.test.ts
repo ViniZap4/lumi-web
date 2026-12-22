@@ -129,17 +129,22 @@ describe('wipes (LGPD)', () => {
     expect(await store.getCache(scopeKey(A, 'ua'), 'vaults')).not.toBeNull();
   });
 
-  it('boot sweep drops orphan scopes, keeping unsent work for the retention window', async () => {
+  it('boot sweep drops orphan scopes, keeping unsent work until its account\'s time is over', async () => {
     await put(key('clean', B, 'gone'));
     await put(key('dirty', B, 'gone'), { dirty: true });
     await store.putCache(scopeKey(B, 'gone'), 'vaults', []);
     await put(key('mine'));
+    await put(key('mine-dirty'), { dirty: true });
+    await store.addConflict({ scope: scopeKey(B, 'copies'), vaultID: 'v1', noteID: 'c', text: 'x', reason: 'deleted' } as never);
+    expect([...(await store.unsentScopes())].sort()).toEqual([scopeKey(A, 'ua'), scopeKey(B, 'copies'), scopeKey(B, 'gone')].sort());
+    now += 10 * ORPHAN_DIRTY_RETENTION_MS; // the age of the edit counts for nothing
     await store.sweepOrphans(new Set([scopeKey(A, 'ua')]));
-    expect((await store.listReplicas()).map((r) => r.noteID).sort()).toEqual(['dirty', 'mine']);
+    expect((await store.listReplicas()).map((r) => r.noteID).sort()).toEqual(['dirty', 'mine', 'mine-dirty']);
     expect(await store.getCache(scopeKey(B, 'gone'), 'vaults')).toBeNull();
-    now += ORPHAN_DIRTY_RETENTION_MS + 1;
-    await store.sweepOrphans(new Set([scopeKey(A, 'ua')]));
-    expect((await store.listReplicas()).map((r) => r.noteID)).toEqual(['mine']);
+    // Over for one account, not for the other; a known one is never over.
+    await store.sweepOrphans(new Set([scopeKey(A, 'ua')]), new Set([scopeKey(B, 'gone'), scopeKey(A, 'ua')]));
+    expect((await store.listReplicas()).map((r) => r.noteID).sort()).toEqual(['mine', 'mine-dirty']);
+    expect(await store.listConflicts(scopeKey(B, 'copies'))).toHaveLength(1);
   });
 
   it('coordinator: session.ended-style wipe keeps the unsent text in memory only', async () => {

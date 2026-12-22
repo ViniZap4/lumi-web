@@ -189,6 +189,7 @@ export class OfflineCoordinator {
       k,
       setTimeout(() => {
         this.refreshTimers.delete(k);
+        if (this.accounts.list.some((a) => a.user_id && this.scopeOfAccount(a) === scope)) this.claim(scope);
         (vaultID ? this.refreshDirty(scope, vaultID) : this.refreshAllDirty()).catch((e) => console.warn('offline: pending list not read', e));
         if (this.watched && this.watched.scope === scope && (vaultID == null || this.watched.vaultID === vaultID)) {
           void this.reloadConflicts();
@@ -357,7 +358,12 @@ export class OfflineCoordinator {
   /** The account is (back) on this device: its scope may persist again. */
   allowAccount(a: AccountLike): void {
     this.store.allowScope(this.scopeOfAccount(a));
-    void convLocal().then((m) => m.claim(this.scopeOfAccount(a)), () => {});
+    this.claim(this.scopeOfAccount(a));
+  }
+
+  /** Its account is here: the count of its unsent text without it is off. */
+  private claim(scope: string): void {
+    void convLocal().then((m) => m.claim(scope), () => {});
   }
 
   /** Boot: rows of accounts that left the device are swept. */
@@ -365,10 +371,10 @@ export class OfflineCoordinator {
     if (this.accounts.unread) return this.refreshAllDirty().catch((e) => console.warn('offline: sweep failed', e));
     const known = new Set(this.accounts.known.filter((a) => a.user_id).map((a) => this.scopeOfAccount(a)));
     try {
-      await this.store.sweepOrphans(known);
+      const over = (await convLocal()).sweepConvLocal(known, undefined, await this.store.unsentScopes());
+      await this.store.sweepOrphans(known, over);
       await (await readingPositions()).sweepOrphans(known);
       await (await issueIndexStore()).sweepOrphans(known);
-      (await convLocal()).sweepConvLocal(known);
       await this.refreshAllDirty();
     } catch (e) {
       console.warn('offline: sweep failed', e);

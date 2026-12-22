@@ -25,6 +25,8 @@ export interface DurableStore {
   get<T>(store: StoreName, key: string): Promise<T | undefined>;
   getAll<T>(store: StoreName): Promise<T[]>;
   put(store: StoreName, key: string, value: unknown): Promise<void>;
+  /** Writes only over a row that is there: one another tab deleted stays so. */
+  update(store: StoreName, key: string, value: unknown): Promise<void>;
   delete(store: StoreName, key: string): Promise<void>;
   clear(store: StoreName): Promise<void>;
 }
@@ -70,6 +72,15 @@ export class IndexedDBStore implements DurableStore {
   async put(store: StoreName, key: string, value: unknown): Promise<void> {
     await promisify((await this.tx(store, 'readwrite')).put(value, key));
   }
+  async update(store: StoreName, key: string, value: unknown): Promise<void> {
+    const os = await this.tx(store, 'readwrite');
+    // The put must be asked for inside the read's own callback (one transaction).
+    await new Promise<void>((resolve, reject) => {
+      const has = os.count(key);
+      has.onerror = () => reject(has.error);
+      has.onsuccess = () => (has.result ? promisify(os.put(value, key)).then(() => resolve(), reject) : resolve());
+    });
+  }
   async delete(store: StoreName, key: string): Promise<void> {
     await promisify((await this.tx(store, 'readwrite')).delete(key));
   }
@@ -95,6 +106,9 @@ export class MemoryStore implements DurableStore {
   }
   async put(s: StoreName, k: string, v: unknown): Promise<void> {
     this.m(s).set(k, v);
+  }
+  async update(s: StoreName, k: string, v: unknown): Promise<void> {
+    if (this.m(s).has(k)) this.m(s).set(k, v);
   }
   async delete(s: StoreName, k: string): Promise<void> {
     this.m(s).delete(k);

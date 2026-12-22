@@ -32,6 +32,7 @@ export const messages = {
     browserOffline: 'navegador offline',
     needsLogin: 'precisa entrar',
     sessionEnded: 'sessão encerrada',
+    signedOutElsewhere: 'conta removida em outra aba',
     sessionEndedWhy: 'sessão encerrada ({reason})',
     severedBanner: 'Este livro deixou de sincronizar com {home}.',
     theHome: 'a origem',

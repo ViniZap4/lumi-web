@@ -12,6 +12,7 @@
   import { summarise } from '../../lib/notaline.ts';
   import { convThreads } from '../../lib/comment-heads.ts';
   import { draftOf, markSeen, pendingIn, pendingOf, seenOf } from '../../lib/conv-local.ts';
+  import { going } from '../../lib/send-waiting.ts';
   import { offline } from '../../lib/offline.svelte.ts';
   import { accounts } from '../../lib/accounts.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
@@ -88,7 +89,7 @@
   const refused = $derived.by(() => (void rev, scope == null ? pending : pendingIn(scope, vaultID)).filter((p) => p.error).length);
   const conv = $derived.by(() => {
     void rev;
-    return summarise({ me, last_seen: seen, draft: !composing && !!draftOf(scope, vaultID, noteID).text, pending: pending.filter((p) => !p.error).length + refused, can_comment: !readOnly, threads });
+    return summarise({ me, last_seen: seen, draft: !composing && !!draftOf(scope, vaultID, noteID).text, pending: pending.filter((p) => !p.error && !going.has(p.key)).length + refused, can_comment: !readOnly, threads });
   });
 
   // ---- open / close, focus return ---------------------------------------------

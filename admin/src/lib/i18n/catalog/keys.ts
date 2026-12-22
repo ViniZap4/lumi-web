@@ -91,6 +91,7 @@ export const messages = {
 		copyFailed: 'Não deu para copiar o id.',
 		oneTab: 'Esta área tem uma página só.',
 		pickRow: 'A linha saiu. Escolha outra com j ou k.',
+		rowGone: 'A linha saiu. Era a última desta tela.',
 		noRows: 'Esta tela não tem linhas.'
 	}
 };

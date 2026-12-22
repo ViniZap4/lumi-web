@@ -30,6 +30,13 @@ describe('data-key controls', () => {
 			for (const body of src.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? []) expect(body, path).not.toMatch(/data-key="[^"]*\b[am]\b/);
 		}
 	});
+	it('every section with a table is labelled: the cursor tells its rows from the next section by that', () => {
+		for (const [path, src] of Object.entries(pages)) {
+			for (const s of src.match(/<section\b[\s\S]*?<\/section>/g) ?? []) {
+				if (s.includes('<table')) expect(s.slice(0, s.indexOf('>')), path).toMatch(/aria-labelledby=/);
+			}
+		}
+	});
 	it('opens-confirm controls only open a dialog (no form submit)', () => {
 		for (const { path, tag } of found.filter((f) => /data-opens-confirm/.test(f.tag))) {
 			expect(/type="button"/.test(tag), `${path}: ${tag}`).toBe(true);

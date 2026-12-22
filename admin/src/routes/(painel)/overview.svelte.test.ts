@@ -47,6 +47,12 @@ it('names the person and the book of an access change', () => {
 	expect(document.querySelector('a[href="/usuarios/u1"]')).toBeNull();
 });
 
+it('names the token that changed something when no person did', () => {
+	const row = { id: 9, createdAt: new Date().toISOString(), action: 'org.update', userId: null, vaultId: null, ip: null, userAgent: null, payload: { actor: 'admin', token_id: '00000003-0000-4000-8000-000000000000' }, subject: null, by: null };
+	expect(render({}, { changes: [{ ...row, credential: 'backup' }] })).toContain('por admin · backup');
+	expect(render({}, { changes: [{ ...row, credential: null }] })).toContain('por admin · 00000003');
+});
+
 it('lists two locked accounts with the same name and count', () => {
 	const text = render({ users_locked: 2 }, { locked: [{ id: 'a', name: 'Ana Lima (@ana)', failedLogins: 6 }, { id: 'b', name: 'Ana Lima (@ana.l)', failedLogins: 6 }] });
 	expect(text).toContain('@ana)');

@@ -137,8 +137,27 @@ describe('row and page keys', () => {
 		await vi.waitFor(() => expect(legend()).not.toContain('tirar'));
 		press('d');
 		expect(clicked.mock.calls.flat()).toEqual(['x']);
+		expect(legend()).toContain(pt.keys.notice.rowGone);
 		press('j', 'd');
 		expect(clicked).toHaveBeenLastCalledWith('wipe');
+	});
+	it.each([['gg', ['g', 'g']], ['G', ['G']]])('%s gives the keys back to the page too', (_, keys) => {
+		window.scrollTo = vi.fn() as never;
+		open('/provedores/abc', `${PAGE}<table><tbody><tr id="only"><td>um</td></tr></tbody></table>`);
+		press('j');
+		document.getElementById('only')!.remove();
+		press('d');
+		expect(clicked).not.toHaveBeenCalled();
+		press(...keys, 'd');
+		expect(clicked).toHaveBeenLastCalledWith('wipe');
+	});
+	it('a key in the same frame as the row going away does not reach the page', () => {
+		open('/cofres/abc', `${PAGE}<table><tbody><tr id="only" data-kind="person"><td>um</td></tr><tr id="eng" data-kind="grant"><td>dois</td><td><button id="x-eng" data-key="d" data-opens-confirm>Tirar</button></td></tr></tbody></table>`);
+		press('j');
+		document.getElementById('only')!.remove();
+		press('d');
+		expect(clicked).not.toHaveBeenCalled();
+		expect(legend()).toContain(pt.keys.notice.pickRow);
 	});
 	it('the cursor stays on the neighbour when its row goes away', async () => {
 		open('/sessoes', ROWS);

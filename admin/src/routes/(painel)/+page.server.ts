@@ -35,10 +35,11 @@ export const load: PageServerLoad = async (event) => {
 		readOptional(event, (api) => api.tokens({ limit: 200 }))
 	]);
 	const sessions = new Map((tokens?.items ?? []).flatMap((t): [string, string][] => (t.user ? [[t.id, t.user.id]] : [])));
+	const names = new Map((tokens?.items ?? []).flatMap((t): [string, string][] => (t.user ? [] : [[t.id, t.name]])));
 	const changes = (audit?.rows ?? []).map((e) => {
 		const { subject, actor, token } = partiesOf(e);
 		const by = actor ?? (token === null ? null : (sessions.get(token) ?? null));
-		return { ...e, subject, by: by === subject ? null : by };
+		return { ...e, subject, by: by === subject ? null : by, credential: (token && names.get(token)) || null };
 	});
 	const people = new Set(changes.flatMap((e) => [e.subject, e.by]));
 	const books = new Set(changes.map((e) => e.vaultId));

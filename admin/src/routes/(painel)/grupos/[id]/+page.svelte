@@ -57,9 +57,9 @@
 	<div class="banner warn" role="note"><Icon name="info" /><p>{i.t.org.tokenNotice}</p></div>
 {/if}
 
-<section class="block">
+<section class="block" aria-labelledby="group-members">
 	<div class="card-head">
-		<h2>{t.members.title}</h2>
+		<h2 id="group-members">{t.members.title}</h2>
 		<button class="btn small" type="button" data-key="a" data-opens-confirm disabled={!data.person} onclick={() => (adding = true)}>
 			{t.members.add} <kbd aria-hidden="true">a</kbd>
 		</button>
@@ -108,9 +108,9 @@
 	</div>
 </section>
 
-<section class="block">
+<section class="block" aria-labelledby="group-books">
 	<div class="card-head">
-		<h2>{t.books.title}</h2>
+		<h2 id="group-books">{t.books.title}</h2>
 		<a href="/acesso?grupo={g.id}">{t.access}</a>
 	</div>
 	<div class="table-card">
@@ -133,8 +133,8 @@
 	</div>
 </section>
 
-<section class="block">
-	<h2>{t.children.title}</h2>
+<section class="block" aria-labelledby="group-children">
+	<h2 id="group-children">{t.children.title}</h2>
 	<div class="table-card">
 		{#if data.children.length === 0}
 			<EmptyState title={t.children.empty} />

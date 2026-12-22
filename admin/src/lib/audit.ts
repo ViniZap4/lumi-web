@@ -1,4 +1,5 @@
 import { type AuditEntry, isAuditAction, isUUID } from './admin.ts';
+import { shortId } from './format.ts';
 import { fmt } from './i18n/format.ts';
 import { type Bundle, pt } from './i18n/index.ts';
 
@@ -61,35 +62,48 @@ export interface Parties {
 }
 
 /** Rows whose `user_id` is the person it happened to: about oneself, or written by the admin API about an account. */
-const ABOUT = /^(auth|user|consent|admin)\.|^(member\.add|invite\.accept)$/;
+const ABOUT = /^(auth|user|consent|admin)\.|^(invite\.accept|group\.idp_sync)$/;
 const BY_ADMIN = /^admin\.|^auth\.mfa\.reset$/;
 
 /**
  * Who a row is about and who did it. The server uses `user_id` both ways: an `admin.*` row keeps the affected account
  * there and the panel session in `token_id`; most other rows keep the person who acted, and the affected one is in the
- * payload. `payload.actor` tells nothing: member and group changes made in the panel carry "admin" too.
+ * payload. `payload.actor` does not tell them apart: member and group changes made in the panel carry "admin" too.
+ * `member.add` goes both ways: joining with an invite keeps the new member there, adding someone keeps who added them (a
+ * member of another server is only a `member_key`, see `targetOf`).
  */
 export function partiesOf(e: Pick<AuditEntry, 'action' | 'userId' | 'payload'>): Parties {
 	const p = payloadOf(e);
 	const id = (k: string) => (typeof p[k] === 'string' && isUUID(p[k]) ? (p[k] as string).toLowerCase() : null);
 	const named = id('member_user_id') ?? id('user_id') ?? id('user') ?? id('owner_new');
-	const subject = named ?? (ABOUT.test(e.action) ? e.userId : null);
-	return { subject, actor: subject === e.userId ? null : e.userId, token: named === null && BY_ADMIN.test(e.action) ? id('token_id') : null };
+	const about = ABOUT.test(e.action) || (e.action === 'member.add' && p.via === 'invite');
+	const subject = named ?? (about ? e.userId : null);
+	// A token of the admin API belongs to nobody: the row then has no person, and names the credential.
+	const byToken = e.userId === null || (named === null && BY_ADMIN.test(e.action));
+	return {
+		subject,
+		actor: subject === e.userId ? null : e.userId,
+		token: byToken ? (id('token_id') ?? id('admin_token') ?? id('admin_token_id')) : null
+	};
 }
 
-/** The credential behind an admin.* row; a password session has no name of its own. */
-export function actorOf(e: Pick<AuditEntry, 'action' | 'payload'>, t: Bundle = pt): string {
+/**
+ * Who did it when that is not a person: the credential of the admin API (by its name, else its short id; a password
+ * session has no name of its own), or the identity provider that synced someone's groups at sign-in.
+ */
+export function actorOf(e: Pick<AuditEntry, 'action' | 'userId' | 'payload'>, t: Bundle = pt): string {
 	const p = payloadOf(e);
-	if (e.action.startsWith('admin.')) {
-		return typeof p.token_name === 'string' && p.token_name !== 'session' ? fmt(t.auditLabels.actor.adminNamed, { name: p.token_name }) : t.auditLabels.actor.admin;
-	}
-	return '';
+	if (e.action === 'group.idp_sync') return typeof p.provider === 'string' ? p.provider : '';
+	const { token } = partiesOf(e);
+	if (token === null && !e.action.startsWith('admin.') && !(e.userId === null && p.actor === 'admin')) return '';
+	const name = typeof p.token_name === 'string' ? p.token_name : e.userId === null && token ? shortId(token) : 'session';
+	return name === 'session' ? t.auditLabels.actor.admin : fmt(t.auditLabels.actor.adminNamed, { name });
 }
 
-/** A short human target from the payload: a username, a slug, a peer. */
+/** A short human target from the payload: a username, a member of another server, a slug, a peer. */
 export function targetOf(e: Pick<AuditEntry, 'payload'>): string {
 	const p = payloadOf(e);
-	for (const k of ['username', 'slug', 'vault_slug', 'target_token_name', 'peer_url']) {
+	for (const k of ['username', 'member_key', 'slug', 'vault_slug', 'target_token_name', 'peer_url']) {
 		if (typeof p[k] === 'string' && p[k]) return p[k] as string;
 	}
 	return '';

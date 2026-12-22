@@ -63,8 +63,8 @@
 		<div class="fact"><span class="k">{t.facts.created}</span><span class="v">{f.formatDate(data.org.createdAt)}</span></div>
 	</div>
 
-	<section class="block">
-		<div class="card-head"><h2>{t.members.title}</h2><p class="muted">{t.members.desc}</p></div>
+	<section class="block" aria-labelledby="org-members">
+		<div class="card-head"><h2 id="org-members">{t.members.title}</h2><p class="muted">{t.members.desc}</p></div>
 		<div class="toolbar">
 			<form method="GET" class="grow" role="search">
 				<label class="sr-only" for="busca">{t.members.search}</label>

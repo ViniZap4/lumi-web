@@ -89,8 +89,8 @@
 
 <div class="grid-2">
 	<div>
-		<section class="block">
-			<h2>{t.invites.title}</h2>
+		<section class="block" aria-labelledby="book-invites">
+			<h2 id="book-invites">{t.invites.title}</h2>
 			<div class="table-card">
 				{#if data.invites === null}
 					<p class="muted pad">{t.invites.unavailable}</p>
@@ -123,8 +123,8 @@
 		</section>
 
 		{#if data.federations.length > 0}
-			<section class="block">
-				<h2>{t.federations.title}</h2>
+			<section class="block" aria-labelledby="book-federations">
+				<h2 id="book-federations">{t.federations.title}</h2>
 				<div class="table-card">
 					<table class="table">
 						<thead><tr><th scope="col">{t.federations.peer}</th><th scope="col">{t.federations.role}</th><th scope="col">{t.federations.state}</th><th scope="col" class="num">{t.federations.seq}</th><th scope="col"><span class="sr-only">{t.federations.actions}</span></th></tr></thead>

@@ -121,7 +121,7 @@
 				{#each data.changes as e (e.id)}
 					{@const book = e.vaultId ? (books.get(e.vaultId) ?? fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })) : ''}
 					{@const extra = e.subject ? '' : targetOf(e)}
-					{@const by = e.by ? nameOf(e.by) : actorOf(e, i.t)}
+					{@const by = e.by ? nameOf(e.by) : e.credential ? fmt(i.t.auditLabels.actor.adminNamed, { name: e.credential }) : actorOf(e, i.t)}
 					<tr data-copy={String(e.id)}>
 						<td class="wide">
 							<strong>{actionLabel(e.action, i.t)}</strong>

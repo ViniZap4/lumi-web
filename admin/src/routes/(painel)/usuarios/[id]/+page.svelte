@@ -131,8 +131,8 @@
 {/if}
 
 {#if data.groups}
-	<section class="block">
-		<h2>{t.groups.title}</h2>
+	<section class="block" aria-labelledby="user-groups">
+		<h2 id="user-groups">{t.groups.title}</h2>
 		{#if data.groups.length === 0}
 			<p class="muted">{t.groups.empty}</p>
 		{:else}
@@ -149,9 +149,9 @@
 
 <div class="grid-2">
 	<div>
-		<section class="block">
+		<section class="block" aria-labelledby="user-sessions">
 			<div class="card-head">
-				<h2>{t.sessions.title}</h2>
+				<h2 id="user-sessions">{t.sessions.title}</h2>
 				{#if data.sessions.length > 0}<a href="/sessoes?usuario={user.id}">{t.sessions.openIn}</a>{/if}
 			</div>
 			<div class="table-card">
@@ -183,8 +183,8 @@
 		</section>
 
 		{#if data.books === null}
-		<section class="block">
-			<h2>{t.vaults.title}</h2>
+		<section class="block" aria-labelledby="user-vaults">
+			<h2 id="user-vaults">{t.vaults.title}</h2>
 			<div class="table-card">
 				{#if data.vaults.length === 0}
 					<EmptyState title={t.vaults.emptyTitle} description={t.vaults.emptyDesc} />

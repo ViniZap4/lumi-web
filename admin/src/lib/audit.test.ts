@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessChanges, csvCell, csvRow, filterQuery, filtersOf, partiesOf } from './audit.ts';
+import { accessChanges, actorOf, csvCell, csvRow, filterQuery, filtersOf, partiesOf, targetOf } from './audit.ts';
 import { passwordProblem } from './rules.ts';
 import { generatePassword } from './server/password.ts';
 import { backTo, themeOf } from './theme.ts';
@@ -124,6 +124,33 @@ describe('partiesOf: the server uses user_id both ways', () => {
 	});
 	it('a second factor reset keeps its target there too', () => {
 		expect(row('auth.mfa.reset', BIA, { actor: 'admin', token_id: TOKEN, factors: 1 })).toEqual({ subject: BIA, actor: null, token: TOKEN });
+	});
+	it('a member of another server: the person there is who did it, and the member is a key', () => {
+		const key = 'tomas@https://notas.example';
+		for (const [action, more] of [['member.add', { role_id: TOKEN }], ['member.role_change', { role_id: TOKEN }], ['member.remove', {}]] as const) {
+			const payload = { member_key: key, ...more, federated: true };
+			expect(row(action, ANA, payload), action).toEqual({ subject: null, actor: ANA, token: null });
+			expect(targetOf({ payload }), action).toBe(key);
+		}
+	});
+	it('joining with an invite is about the person who joined', () => {
+		expect(row('member.add', ANA, { role_id: TOKEN, via: 'invite' })).toEqual({ subject: ANA, actor: null, token: null });
+	});
+	it('a group sync at sign-in is about the person, by the provider', () => {
+		const e = { action: 'group.idp_sync', userId: ANA, payload: { provider: 'entra', added: 1, removed: 0 } };
+		expect(partiesOf(e)).toEqual({ subject: ANA, actor: null, token: null });
+		expect(actorOf(e)).toBe('entra');
+	});
+	it('a row without a person names the token that did it', () => {
+		const retention = { action: 'policy.set', userId: null, payload: { actor: 'admin', token_id: TOKEN, token_name: 'backup', key: 'audit_retention_days', old: 365, new: 180 } };
+		expect(partiesOf(retention)).toEqual({ subject: null, actor: null, token: TOKEN });
+		expect(actorOf(retention)).toBe('admin · backup');
+		const member = { action: 'member.remove', userId: null, payload: { actor: 'admin', token_id: TOKEN, via: 'admin', role: 'Viewer', member_user_id: BIA } };
+		expect(partiesOf(member)).toEqual({ subject: BIA, actor: null, token: TOKEN });
+		expect(actorOf(member)).toBe('admin · 00000003');
+		const sso = { action: 'policy.set', userId: null, payload: { key: 'registration', old: 'open', new: 'closed', admin_token: TOKEN } };
+		expect(partiesOf(sso).token).toBe(TOKEN);
+		expect(actorOf({ ...sso, userId: ANA })).toBe('');
 	});
 	it('what a person does to oneself has no second name', () => {
 		expect(row('auth.login', ANA, null)).toEqual({ subject: ANA, actor: null, token: null });

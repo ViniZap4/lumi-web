@@ -33,10 +33,9 @@ export function rowsOf(root: ParentNode = document): HTMLElement[] {
 /** A row inside a closed <details> is not on screen: no cursor, no key reaches it. */
 const folded = (r: HTMLElement) => r.closest('details:not([open])') !== null;
 
-/** What a row is about: its `data-kind` in a table that mixes them, else the table it is in. */
+/** What a row is about: its `data-kind` in a table that mixes them, else the section it is in (labelled: see markup.test.ts). */
 export function rowKind(row: HTMLElement): string {
-	const tables = Array.from(document.querySelectorAll(`${MAIN} table`));
-	return row.dataset.kind ?? row.closest('section')?.getAttribute('aria-labelledby') ?? `table ${tables.indexOf(row.closest('table')!)}`;
+	return row.dataset.kind ?? row.closest('section')?.getAttribute('aria-labelledby') ?? 'row';
 }
 
 export const CURSOR_ATTR = 'data-cursor';

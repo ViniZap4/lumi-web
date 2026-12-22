@@ -141,16 +141,20 @@
 		row.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
 		refresh();
 	}
+	/** The last row went away: moving gives the keys back to the page. */
+	function release() {
+		if (!lost) return;
+		lost = kind = null;
+		refresh();
+	}
+	/** Row keys rest while the row is gone; with no other row there is none to pick. */
+	const gone = () => (rowsOf().length ? k.notice.pickRow : k.notice.rowGone);
 	function move(delta: number) {
 		const rail = railLinks();
 		const on = rail.indexOf(document.activeElement as HTMLElement);
 		if (on >= 0) return rail[moveIndex(on, delta, rail.length)].focus();
 		const rows = rowsOf();
-		if (!rows.length && lost) {
-			// The last row went away: moving gives the keys back to the page.
-			lost = kind = null;
-			refresh();
-		}
+		if (!rows.length) release();
 		if (!rows.length) return void window.scrollBy({ top: delta * 48, behavior: 'auto' });
 		const cur = cursorRow();
 		const from = cur ? rows.indexOf(cur) : null;
@@ -158,6 +162,7 @@
 	}
 	function edge(end: boolean) {
 		const rows = rowsOf();
+		if (!rows.length) release();
 		if (!rows.length) return void window.scrollTo({ top: end ? document.body.scrollHeight : 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
 		land(end ? rows[rows.length - 1] : rows[0]);
 	}
@@ -201,9 +206,12 @@
 		confirmOpen = true;
 	}
 	/** Row or page action by letter. Control kinds: asks first (`data-confirm`), opens the page's dialog, or is read-only. */
-	function act(letter: string, name: string, row = cursorRow() ?? lost) {
+	function act(letter: string, name: string, onPage = false) {
+		// A row may have gone since the last frame: settle the cursor first, or this key would reach the page.
+		refresh();
+		const row = onPage ? null : (cursorRow() ?? lost);
 		const found = findAction(document, row, letter);
-		if (!found) return say(row && row === lost ? k.notice.pickRow : fmt(k.notice.none, { action: name }));
+		if (!found) return say(row && row === lost ? gone() : fmt(k.notice.none, { action: name }));
 		// The dialog gives the focus back to where it was: make that the page, not the document body.
 		if (document.activeElement === document.body) document.getElementById('conteudo')?.focus({ preventScroll: true });
 		if (found.mode === 'confirm') ask(found.el);
@@ -282,7 +290,7 @@
 		const row = cursorRow();
 		const link = row?.querySelector<HTMLElement>('a[href]');
 		if (link) link.click();
-		else say(lost ? k.notice.pickRow : k.notice.noRows);
+		else say(lost ? gone() : k.notice.noRows);
 	}
 	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
 	function focusRail() {
@@ -329,8 +337,8 @@
 			case 'admin.tab.prev': return tab(-1);
 			case 'admin.tab.next': return tab(1);
 			// The page's own keys, wherever the row cursor is.
-			case 'admin.page.add': return act('a', k.cmd['admin.page.add'], null);
-			case 'admin.page.more': return act('m', k.cmd['admin.page.more'], null);
+			case 'admin.page.add': return act('a', k.cmd['admin.page.add'], true);
+			case 'admin.page.more': return act('m', k.cmd['admin.page.more'], true);
 			case 'admin.row.copy': return void copyId();
 		}
 	}

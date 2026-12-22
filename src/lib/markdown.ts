@@ -342,7 +342,16 @@ function calloutOf(text: string): CalloutParts | null {
   return { kind: m[1].toLowerCase(), fold: m[2], title, id, body: lines.slice(1).join('\n') };
 }
 
-type TaskBlock = Token & { items?: Token[]; tokens?: Token[]; lumiBody?: Token[]; lumiTasks?: StatusItem[] };
+type TaskBlock = Token & { items?: Token[]; tokens?: Token[]; lumiBody?: Token[]; lumiTasks?: StatusItem[]; lumiFor?: string; lumiPlaces?: KnownPlaces };
+
+/** The places last worked out for a block. `lines` are the lines they came
+ *  from; null when those were the block's own `raw`, so that they hold
+ *  wherever the source reads like it again. */
+interface KnownPlaces {
+  start: number;
+  lines: readonly string[] | null;
+  places: (TaskPlace | null)[];
+}
 
 /** What a quote draws: a callout's body is lexed on its own, once. */
 const drawnTokens = (t: TaskBlock): Token[] => t.lumiBody ?? t.tokens ?? [];
@@ -391,28 +400,56 @@ function tasksIn(tokens: readonly Token[], out: StatusItem[]): void {
 }
 
 /** Marks the task items of a token stream and numbers, in each top-level
- *  block, the ones it draws. Idempotent (cached streams pass again). */
+ *  block, the ones it draws. Cached streams come again at every keystroke:
+ *  a block is looked at once for each status registry. */
 function prepareTasks(tokens: readonly Token[]): void {
-  const fresh = (tokens as TaskBlock[]).filter((t) => !t.lumiTasks && (t.type === 'list' || t.type === 'blockquote') && TASKISH.test(t.raw));
-  for (const t of fresh) placeItems([t], 0);
-  markStatusItems(tokens as Token[]);
-  for (const t of fresh) tasksIn([t], (t.lumiTasks = []));
+  const registry = renderTaskStatusesKey();
+  for (const raw of tokens) {
+    const type = raw.type;
+    if (type !== 'list' && type !== 'blockquote') continue;
+    const t = raw as TaskBlock;
+    if (t.lumiFor === registry) continue;
+    t.lumiFor = registry;
+    const own = [t];
+    if (t.lumiTasks) {
+      markStatusItems(own); // done or not, by the new registry
+      continue;
+    }
+    const taskish = TASKISH.test(t.raw);
+    if (taskish) placeItems(own, 0);
+    markStatusItems(own);
+    t.lumiTasks = [];
+    if (taskish) tasksIn(own, t.lumiTasks);
+  }
 }
 
 /** The places of a top-level block's tasks, in the order it draws them.
- *  `lexed`: the lines given to the lexer (`lines` without the footnotes).
+ *  `split`: the lines given to the lexer; `exact`: the block's `raw` is, letter
+ *  by letter, whole lines of them.
  *  Null where the source line does not end in the marker the lexer read:
  *  that task is shown, and no click writes. */
-function placesOf(t: Token, start: number, lexed: readonly string[], lines: readonly string[]): (TaskPlace | null)[] {
-  const tasks = (t as TaskBlock).lumiTasks ?? [];
+function placesOf(t: Token, start: number, split: SourceLines, exact = false): (TaskPlace | null)[] {
+  const block = t as TaskBlock;
+  const tasks = block.lumiTasks ?? [];
   if (!tasks.length) return [];
+  // A cached block on the same lines keeps its places; it may only have moved.
+  const known = block.lumiPlaces;
+  if (known && (known.lines ? !exact && sameLines(known.lines, split(), start) : exact)) {
+    if (known.start !== start) {
+      const by = start - known.start;
+      known.places = known.places.map((p) => p && { ...p, line: p.line + by });
+      known.start = start;
+    }
+    return known.places;
+  }
+  const lines = split();
   // A quote with loose lines can come out of the lexer with a line the
   // source does not have: from there on, counting would name a neighbour.
   // (Such a `raw` can also repeat a bullet or lose a `>`: not compared.)
   const raw = t.raw.split('\n');
   let same = 0;
-  while (same < raw.length && bare(raw[same]) === bare(lexed[start + same] ?? '\n')) same++;
-  return tasks.map((it) => {
+  while (same < raw.length && bare(raw[same]) === bare(lines[start + same] ?? '\n')) same++;
+  const places = tasks.map((it) => {
     const n = it.lumiAt?.line ?? same;
     if (n >= same) return null;
     const line = start + n;
@@ -428,21 +465,44 @@ function placesOf(t: Token, start: number, lexed: readonly string[], lines: read
     }
     return null;
   });
+  block.lumiPlaces = { start, lines: exact ? null : raw.map((_, i) => lines[start + i]), places };
+  return places;
 }
+
+function sameLines(known: readonly string[], now: readonly string[], start: number): boolean {
+  for (let i = 0; i < known.length; i++) if (known[i] !== now[start + i]) return false;
+  return true;
+}
+
+/** The text given to the lexer, in lines: split only when a block needs
+ *  them, not at every keystroke. Footnote definitions are empty lines in it
+ *  and every other line is the source's own (scanFootnotes). */
+type SourceLines = () => readonly string[];
+function sourceLines(text: string): SourceLines {
+  let done: readonly string[] | undefined;
+  return () => (done ??= text.split('\n'));
+}
+
+/** Whether the `length` characters at `off` are whole lines of `src`. */
+const wholeLines = (src: string, off: number, length: number): boolean =>
+  (off === 0 || src.charCodeAt(off - 1) === 10) &&
+  (src.charCodeAt(off + length - 1) === 10 || off + length === src.length || src.charCodeAt(off + length) === 10);
+
+/** Whether the tokens' own text, put together, is `src` to the letter. */
+const readsLike = (tokens: readonly Token[], src: string): boolean => tokens.map((t) => t.raw ?? '').join('') === src;
 
 /** The tasks the reader draws from `src`, in its order. */
 export function drawnTasks(src: string): TaskPlace[] {
   if (!TASKISH.test(src)) return [];
   const text = src.replace(/\r\n?/g, '\n');
-  const lines = text.split('\n');
   const fn = scanFootnotes(text);
-  const lexed = fn.src === text ? lines : fn.src.split('\n');
+  const split = sourceLines(fn.src);
   const tokens = fullLex(undefined, fn.src);
   prepareTasks(tokens);
   const out: TaskPlace[] = [];
   let line = 0;
   for (const t of tokens) {
-    for (const p of placesOf(t, line, lexed, lines)) if (p) out.push(p);
+    for (const p of placesOf(t, line, split)) if (p) out.push(p);
     line += countNL(t.raw ?? '');
   }
   return out;
@@ -984,6 +1044,8 @@ export class DocRenderCache {
   order = '';
   /** The previous text may have had reference definitions. */
   defs = false;
+  /** The tokens' own text is `text` to the letter (an odd quote's is not). */
+  exact = false;
   html = new Map<string, string>();
   /** Full lexes vs incremental ones (tests and benchmarks). */
   stats = { full: 0, incremental: 0 };
@@ -1010,6 +1072,7 @@ function fullLex(cache: DocRenderCache | undefined, text: string): Token[] {
     cache.stats.full++;
     cache.tokens = tokens;
     cache.starts = offsetsOf(tokens);
+    cache.exact = readsLike(tokens, text);
   }
   return tokens;
 }
@@ -1086,6 +1149,7 @@ function lexWithCache(cache: DocRenderCache, text: string, order: string): Token
     offsetsOf(verify ? fresh.slice(0, -1) : fresh, from),
     starts.slice(j + 1 + (verify ? 0 : 1)).map((x) => x + delta),
   );
+  cache.exact &&= readsLike(fresh, text.slice(from, to));
   cache.stats.incremental++;
   return tokens;
 }
@@ -1134,8 +1198,7 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   // empty links map is exact there.
   const links = (tokens as unknown as { links?: Record<string, unknown> }).links ?? {};
   const ctx = orderKey + '\u0002' + Object.keys(links).join('\u0001') + '\u0002' + (opts.baseURL ?? '') + '\u0002' + renderTaskStatusesKey() + '\u0002' + locale();
-  const lines = text.split('\n');
-  const lexed = fn.src === text ? lines : fn.src.split('\n');
+  const split = sourceLines(fn.src);
   prepareTasks(tokens as Token[]);
   markBlockIds(tokens as Token[]);
   const prevHTML = doc?.html;
@@ -1144,10 +1207,15 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
   const out: MdBlock[] = [];
   const seen = new Map<string, number>();
   let line = 0;
+  let off = 0;
+  // Without a document cache no block is cached either: nothing to gain.
+  const exact = doc?.exact ?? false;
   for (const tok of tokens as Token[]) {
     const raw = tok.raw ?? '';
     const start = line;
     line += countNL(raw);
+    const from = off;
+    off += raw.length;
     if (tok.type === 'space' || tok.type === 'def') continue;
     const bid = blockIdOf(tok);
     const ck = raw + (bid ? '\u0003' + bid : '') + ((tok as BlockTok).dropMarker ? '\u0004' : '') + '\u0000' + ctx;
@@ -1167,8 +1235,10 @@ export function renderBlocks(src: string, opts: RenderOptions = {}): MdBlock[] {
     // A block's end is its last non-blank line + 1.
     const trailing = raw.length - raw.trimEnd().length;
     const end = Math.max(start + 1, line - countNL(raw.slice(raw.length - trailing)) + 1);
-    const tasks = placesOf(tok, start, lexed, lines);
-    out.push({ key: `${n}:${raw}`, line: start, endLine: end, html, ...(tasks.length ? { tasks } : {}) });
+    const block: MdBlock = { key: `${n}:${raw}`, line: start, endLine: end, html };
+    const tasks = placesOf(tok, start, split, exact && wholeLines(fn.src, from, raw.length));
+    if (tasks.length) block.tasks = tasks;
+    out.push(block);
   }
 
   if (fn.order.length) {

@@ -7,7 +7,8 @@ import { mount, unmount } from 'svelte';
 import MarkdownView from '../components/MarkdownView.svelte';
 import { refreshDateChips } from './date-chips.ts';
 import { hideTitleH1 } from './panel-body.ts';
-import { createDocRenderCache, drawnTasks, renderBlocks, taskAtPlace, type TaskPlace } from './markdown.ts';
+import { DEFAULT_TASK_STATUSES } from '@lumi/lfm/status';
+import { createDocRenderCache, drawnTasks, renderBlocks, setRenderTaskStatuses, taskAtPlace, type TaskPlace } from './markdown.ts';
 import { enhanceRendered, taskPlaceOf } from './rendered-enhance.ts';
 import { applyChanges, followTask, taskStatusChanges } from './task-status-edit.ts';
 
@@ -130,6 +131,65 @@ describe('a click changes its own line', () => {
       expect(renderBlocks(md, { cache }).flatMap((b) => b.tasks ?? [])).toEqual(drawnTasks(md));
       expect(renderBlocks(md, { cache })).toEqual(renderBlocks(md));
     }
+  });
+});
+
+describe('the places a page keeps between keystrokes', () => {
+  it('follow every edit exactly as a first render would, footnotes included', () => {
+    const parts = ['# T', '- [ ] um\n- [x] dois\n  - [ ] filha', 'texto', '> [!note] n\n> - [ ] citada', '- item\n- outro', '- [ ] fim[^a]', '[^a]: nota\n    - [ ] na nota'];
+    const cache = createDocRenderCache();
+    const seen: string[] = [parts.join('\n\n')];
+    for (let i = 0; i < parts.length; i++) {
+      seen.push(['novo', ...parts.slice(0, i), parts[i] + '!', ...parts.slice(i + 1)].join('\n\n')); // edited, and all of it moved
+      seen.push(parts.filter((_, n) => n !== i).join('\n\n')); // gone
+      seen.push([...parts.slice(i), ...parts.slice(0, i)].join('\n\n')); // another order
+      seen.push(parts.join('\n\n').replace('- [ ] um', '- [/] um')); // another status on the same line
+    }
+    for (const md of seen) {
+      expect(renderBlocks(md, { cache })).toEqual(renderBlocks(md));
+      expect(renderBlocks(md, { cache }).flatMap((b) => b.tasks ?? []).filter(Boolean)).toEqual(drawnTasks(md));
+    }
+  });
+
+  it('hold in random notes under random edits, odd quotes, tabs and footnotes included', () => {
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const bits = ['- [ ] a', '- [x] b\n\t- [ ] c', '> - [ ] d\nsolta', '> [!note] t\n> - [ ] e ^id', '1. [/] f\n\n   - [ ] g', 'texto\n- [ ] h', '    - [ ] cod', '<!--\n- [ ] i\n-->', '```\n- [ ] j\n```', 'k[^n]', '[^n]: nota\n    - [ ] l', '> > - [ ] m\n>\n> n', '- [ ]\n- [ ] o  ', ''];
+    for (let doc = 0; doc < 40; doc++) {
+      const cache = createDocRenderCache();
+      const parts = Array.from({ length: 3 + rnd(7) }, () => bits[rnd(bits.length)]);
+      for (let step = 0; step < 12; step++) {
+        const at = rnd(parts.length);
+        if (rnd(3) === 0) parts.splice(at, 1, bits[rnd(bits.length)]);
+        else if (rnd(2)) parts.splice(at, 0, bits[rnd(bits.length)]);
+        else parts[at] = parts[at].slice(0, rnd(parts[at].length + 1)) + ['x', '\n', '- ', '>', ' '][rnd(5)] + parts[at].slice(rnd(parts[at].length + 1));
+        const md = parts.join(['\n\n', '\n'][rnd(2)]);
+        const places = (o?: Parameters<typeof renderBlocks>[1]) => renderBlocks(md, o).map((b) => [b.line, b.tasks ?? []]);
+        expect(places({ cache }), JSON.stringify(md)).toEqual(places());
+      }
+    }
+  });
+
+  it('a new status registry reaches the blocks already read', () => {
+    const cache = createDocRenderCache();
+    const md = '- [/] um\n\n> - [/] dois';
+    const checked = () => renderBlocks(md, { cache }).map((b) => / checked/.test(b.html));
+    try {
+      expect(checked()).toEqual([false, false]);
+      setRenderTaskStatuses(DEFAULT_TASK_STATUSES.map((s) => (s.symbol === '/' ? { ...s, type: 'DONE' } : s)));
+      expect(checked()).toEqual([true, true]);
+      setRenderTaskStatuses(null);
+      expect(checked()).toEqual([false, false]);
+    } finally {
+      setRenderTaskStatuses(null);
+    }
+  });
+
+  it('a block that only moved leaves the places given out before as they were', () => {
+    const cache = createDocRenderCache();
+    const before = renderBlocks('# T\n\n- [ ] um', { cache }).flatMap((b) => b.tasks ?? []);
+    const after = renderBlocks('# T\n\nmais\n\n- [ ] um', { cache }).flatMap((b) => b.tasks ?? []);
+    expect([before[0]?.line, after[0]?.line]).toEqual([2, 4]);
   });
 });
 

@@ -207,7 +207,7 @@
 {/if}
 
 {#if uiState.accountModal && route !== 'login' && LoginView.current}
-  <div class="modal-overlay" role="presentation" onclick={() => uiState.closeAccountModal()} onkeydown={onAccountModalKey}>
+  <div class="modal-overlay" role="presentation" onmousedown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }} onclick={() => uiState.closeAccountModal()} onkeydown={onAccountModalKey}>
     <div
       class="modal-panel"
       role="dialog"

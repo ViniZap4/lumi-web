@@ -69,6 +69,8 @@ export interface BookGrant {
   created_at: string;
   /** For group subjects; a guest sees "Outro grupo" for groups not theirs. */
   group?: { slug: string; name: string };
+  /** Left by an organization the book no longer belongs to (§8.9). */
+  other_org?: boolean;
 }
 
 /** An organization group (GET /api/groups). */

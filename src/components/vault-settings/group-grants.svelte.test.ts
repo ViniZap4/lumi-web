@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { ApiError } from '../../lib/types.ts';
+import { setLocale } from '../../lib/i18n/core.svelte.ts';
 
 const api = vi.hoisted(() => ({
   listGrants: vi.fn(),
@@ -118,5 +119,52 @@ describe('GroupGrants', () => {
     (target.querySelector('.row-actions .danger') as HTMLButtonElement).click();
     await settle();
     expect(api.deleteGrant).toHaveBeenCalledWith('v1', 'g1');
+  });
+
+  // §22.2 rule 1: the server masks the group with a fixed pt-BR name.
+  describe('masked rows', () => {
+    const masked = (id: string, name: string) => ({ ...grant, id, subject_id: null, group: { slug: '', name } });
+    const names = () => [...target.querySelectorAll('[data-testid="grant-row"] .name')].map((x) => x.textContent);
+    afterEach(() => setLocale('pt-BR'));
+
+    it.each([
+      ['pt-BR', ['Grupo de outra organização', 'Outro grupo', 'Grupo de outra organização', 'Grupo de outra organização']],
+      ['en', ['Group of another organization', 'Another group', 'Group of another organization', 'Grupo de outra organização']],
+    ] as const)('are named in %s; a real group of that name keeps it', async (lang, want) => {
+      await setLocale(lang);
+      api.listGrants.mockResolvedValue([
+        masked('a', 'Grupo de outra organização'),
+        masked('b', 'Outro grupo'),
+        { ...grant, id: 'c', other_org: true },
+        { ...grant, id: 'd', group: { slug: 'x', name: 'Grupo de outra organização' } },
+      ]);
+      await render(false);
+      expect(names()).toEqual(want);
+    });
+
+    it('may go: it is removed by the grant id', async () => {
+      api.listGrants.mockResolvedValue([masked('a', 'Grupo de outra organização')]);
+      api.listGroups.mockResolvedValue([]);
+      api.deleteGrant.mockResolvedValue(undefined);
+      await render(true);
+      (target.querySelector('.row-actions .danger') as HTMLButtonElement).click();
+      flushSync();
+      expect(target.textContent).toContain('Tirar o acesso de Grupo de outra organização?');
+      (target.querySelector('.row-actions .danger') as HTMLButtonElement).click();
+      await settle();
+      expect(api.deleteGrant).toHaveBeenCalledWith('v1', 'a');
+    });
+  });
+
+  it('a refusal reads as a sentence, not as the server detail', async () => {
+    api.listGrants.mockResolvedValue([grant]);
+    api.listGroups.mockResolvedValue([]);
+    api.deleteGrant.mockRejectedValue(new ApiError(409, { error: 'org_mismatch', detail: '2 grants or folder rows name groups' }));
+    await render(true);
+    for (let i = 0; i < 2; i++) {
+      (target.querySelector('.row-actions .danger') as HTMLButtonElement).click();
+      await settle();
+    }
+    expect(target.querySelector('.error')?.textContent).toBe('Este livro tem pessoas, grupos ou regras de pasta de outra organização: tire-os antes de continuar.');
   });
 });

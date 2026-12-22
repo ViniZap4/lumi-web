@@ -6,6 +6,10 @@ import tb from '../../lib/i18n/catalog/bookSettings.ts';
 import { fmt } from '../../lib/i18n/core.svelte.ts';
 import { errorMessage } from '../../lib/error-message.ts';
 
+/** The fixed name the server gives a group of another organization in a
+ *  book's grants (SPEC-ENTERPRISE §22.2 rule 1): matched, never shown. */
+export const MASKED_GROUP = 'Grupo de outra organização';
+
 /** Invite states: the wire-ish key doubles as a CSS class (`state-<key>`); show `inviteStateText`. */
 export type InviteState = keyof typeof tb.inviteState;
 

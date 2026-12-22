@@ -40,6 +40,9 @@ export function codeMessage(err: ApiError): string | null {
     case 'folder_conflict':
     case 'invalid_folder':
     case 'folder_nothing':
+    case 'org_mismatch':
+    case 'trust_required':
+    case 'id_retired':
       return c[err.code];
     case 'validation_failed':
     case 'validation':

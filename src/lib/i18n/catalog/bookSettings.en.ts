@@ -66,6 +66,7 @@ export default {
     hint: 'Anyone in a group (or one of its sub-groups) gets the group’s role in this book.',
     org: 'The whole organization',
     otherGroup: 'Another group',
+    foreignGroup: 'Group of another organization',
     noInherit: 'no sub-groups',
     add: 'Give access',
     pick: 'Group',

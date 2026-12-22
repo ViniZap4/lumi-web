@@ -9,6 +9,8 @@
   import { ApiError, type BookGrant, type OrgGroup, type RemoteRole } from '../../lib/types.ts';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import { codeMessage } from '../../lib/error-message.ts';
+  import { MASKED_GROUP } from './format.ts';
   import StepUpForm from '../security/StepUpForm.svelte';
 
   interface Props {
@@ -53,6 +55,10 @@
 
   function nameOf(g: BookGrant): string {
     if (g.subject_kind === 'org') return tb.groups.org;
+    // A masked group has no id, and its name is one of two fixed pt-BR
+    // texts (§22.2 rule 1): shown in the user's language.
+    if (g.other_org || (g.subject_kind === 'group' && !g.subject_id && g.group?.name === MASKED_GROUP)) return tb.groups.foreignGroup;
+    if (g.subject_kind === 'group' && !g.subject_id) return tb.groups.otherGroup;
     return g.group?.name || tb.groups.otherGroup;
   }
 
@@ -66,7 +72,7 @@
       if (e instanceof ApiError && e.status === 428) {
         stepUp = { retry: () => run(action) };
       } else {
-        error = e instanceof ApiError && e.detail ? e.detail : tb.groups.error;
+        error = (e instanceof ApiError && (codeMessage(e) ?? e.detail)) || tb.groups.error;
       }
     } finally {
       busy = false;

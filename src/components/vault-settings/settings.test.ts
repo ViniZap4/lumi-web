@@ -35,6 +35,9 @@ describe('format helpers', () => {
   it('error text is friendly for the known codes', () => {
     expect(memberErrorText(new ApiError(409, { error: 'owner_protected' }))).toMatch(/Transfira a propriedade antes/);
     expect(transferErrorText(new ApiError(403, { error: 'forbidden' }))).toBe('Só o dono do livro pode transferir a propriedade.');
+    expect(transferErrorText(new ApiError(409, { error: 'org_mismatch', detail: '2 grants or folder rows name groups' }))).toMatch(/de outra organização: tire-os antes/);
+    expect(memberErrorText(new ApiError(422, { error: 'trust_required' }))).toMatch(/confiança ativa/);
+    expect(memberErrorText(new ApiError(409, { error: 'id_retired' }))).toMatch(/cópia antiga/);
     expect(copyErrorText(new ApiError(404, { error: 'recipient_not_found' }), 'bo')).toBe('Nenhum usuário “@bo” neste servidor.');
     expect(fedErrorText(new ApiError(409, { error: 'conflict' }))).toBe('Esse vínculo de federação já foi revogado.');
     expect(fedErrorText(new Error('net'))).toBe('net');

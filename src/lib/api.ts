@@ -810,7 +810,20 @@ export async function ops(v: string, calls: OpCallWire[], o: { dryRun?: boolean;
   return vc(v).ops(v, body, { signal: o.signal });
 }
 /** Undoes a headless write (SPEC-OPS §12) on the vault's server. */
-export async function revertChangeset(v: string, changesetID: string) { return vc(v).revertChangeset(changesetID); }
+export async function revertChangeset(v: string, changesetID: string, o: { signal?: AbortSignal } = {}) { return vc(v).revertChangeset(changesetID, o); }
+
+/** A request that hangs must not hold the others: no answer in time is "not
+ *  now", like no connection. */
+export const ANSWER_MS = 30_000;
+export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
+  try {
+    return await run(stop.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function isAbortError(err: unknown): boolean {
   return (

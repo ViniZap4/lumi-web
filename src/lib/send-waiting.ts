@@ -6,6 +6,7 @@
 // a day ago is never sent again unasked: its author decides.
 
 import { accounts } from './accounts.svelte.ts';
+import { inTime } from './api.ts';
 import { books } from './books.svelte.ts';
 import te from './i18n/catalog/errors.ts';
 import { ulid } from './ops-wire.ts';
@@ -29,26 +30,13 @@ export interface Waiting {
 }
 export type Mark = Partial<Pick<Waiting, 'key' | 'out' | 'tries' | 'error' | 'maybe'>>;
 
-/** A request that hangs must not hold the others: no answer in time is "not
- *  now", like no connection. */
-export const ANSWER_MS = 30_000;
-export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
-  try {
-    return await run(stop.signal);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** Nothing left this device (refusal.ts `neverRan`). */
 export const notSent = (): ApiError => new ApiError(0, { error: 'not_sent', detail: te.code.network_error });
 
 /** Before a waiting text goes: a server that was out of reach the last time
  *  is asked something harmless first. Without an answer the text does not
  *  leave, so nobody has to ask later whether it arrived. This can take
- *  `ANSWER_MS`: who calls it looks again at which account holds the book,
+ *  `ANSWER_MS` (api.ts): who calls it looks again at which account holds the book,
  *  with nothing to wait for between that and the request. */
 export async function reach(vault: string): Promise<void> {
   const b = books.bookForVault(vault);

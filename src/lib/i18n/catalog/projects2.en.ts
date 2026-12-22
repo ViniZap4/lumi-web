@@ -5,6 +5,7 @@ export default {
   err: {
     offline: 'Offline: try again.',
     failed: 'The operation failed.',
+    unconfirmed: 'The server did not confirm the change: it may have been made. Check before you repeat it.',
     needsServer: 'This server does not have projects v2 yet. Update the server.',
   },
   undo: {
@@ -14,6 +15,8 @@ export default {
     undone: 'Undone: {what}.',
     rest: 'The rest was undone, except what had already changed.',
     newer: 'Something was changed after this. The u key undoes the newest first.',
+    waiting: 'Still waiting for the server on the step before.',
+    unsaved: 'The change before this one failed or was not confirmed: nothing was undone or redone.',
     redone: 'Redone: {what}.',
   },
   store: {

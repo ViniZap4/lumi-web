@@ -5,7 +5,8 @@
 // answers stale_address and nothing is undone: the toast says so. The
 // server limits operations per minute: `paced` waits for a short pause.
 
-import { revertChangeset } from './api.ts';
+import { inTime, revertChangeset } from './api.ts';
+import { neverRan } from './refusal.ts';
 import { ApiError } from './types.ts';
 import { toasts, type ToastTone } from './toasts.svelte.ts';
 import type { OpResultWire } from './ops-wire.ts';
@@ -87,7 +88,7 @@ export async function revertOutcome(vaultID: string, changesetID: string, overta
   try {
     const r = await paced(async () => {
       if (waited && overtaken()) throw stop;
-      return revertChangeset(vaultID, changesetID);
+      return inTime((signal) => revertChangeset(vaultID, changesetID, { signal }));
     }, undefined, () => (waited = true));
     const failed = r.results.find((x) => !x.ok);
     if (!failed) return { how: 'all' };
@@ -108,9 +109,12 @@ export async function revertOutcome(vaultID: string, changesetID: string, overta
       return api.replay || unanswered.has(changesetID) ? { how: 'part', text: t.undo.unknown } : { how: 'all', text: t.undo.already };
     }
     const text = busyText(e) ?? (api?.code === 'stale_address' ? te.code.stale_address : (api ? serverMessage(api.body) : null) ?? t.undo.failed);
-    if (!api || !(busy(api) || api.status === 0 || api.status >= 500)) return { how: 'none', text };
-    if (!busy(api) || api.replay) unanswered.add(changesetID);
-    return { how: 'none', text, again: UNDO_TOAST_MS + (busy(api) ? (api.retryAfter ?? 60) * 1000 : 0) };
+    // No answer, or not one of lumi's: it may have run.
+    const lost = !neverRan(e);
+    if (lost) unanswered.add(changesetID);
+    const wait = busy(e);
+    if (!lost && !wait && api?.status !== 0) return { how: 'none', text };
+    return { how: 'none', text, again: UNDO_TOAST_MS + (wait ? (wait.retryAfter ?? 60) * 1000 : 0) };
   }
 }
 

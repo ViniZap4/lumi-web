@@ -8,7 +8,8 @@ let listed: () => unknown = () => ({ ok: true, result: { threads: [] } });
 let holder: Record<string, string | null> = {};
 /** The id the server gives a comment it takes. */
 let posted: (args: unknown) => string | undefined = () => undefined;
-vi.mock('../api.ts', () => ({
+vi.mock('../api.ts', async (orig) => ({
+  ...(await orig<object>()),
   isNetworkError: (e: unknown) => (e as Error)?.message === 'offline',
   ops: vi.fn(async (vault: string, list: { op: string; args: unknown }[], o: { key: string; signal?: AbortSignal }) => {
     if (list[0].op === 'comment.list') return { results: [listed()] };
@@ -32,7 +33,7 @@ vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) =
 import { commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
 import { addPending, dropPending, wipeConvScope } from '../conv-local.ts';
 import { idsOf } from '../conv-ids.ts';
-import { ANSWER_MS } from '../send-waiting.ts';
+import { ANSWER_MS } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
 

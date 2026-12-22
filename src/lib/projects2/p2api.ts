@@ -2,7 +2,7 @@
 // (`issue.list` paged, `project.list`, `roadmap.read`) and the writes. Every
 // write is one request = one changeset = one "Desfazer". Lazy chunk only.
 
-import { ops, isNetworkError } from '../api.ts';
+import { isAbortError, isNetworkError, ops } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { refused, refusedCode } from '../refusal.ts';
 import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
@@ -130,6 +130,9 @@ export function readProjectStatus(vaultID: string, project: string, signal?: Abo
   return one<ProjectStatus2>(vaultID, { op: 'project.status', args: { project } }, signal);
 }
 
+/** `code` of a write with no answer in time: it may have run. */
+export const UNANSWERED = 'unanswered';
+
 export interface WriteOk {
   results: OpResultWire[];
   changeset?: string;
@@ -149,6 +152,7 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
     if (res.results.length !== calls.length) throw new P2Error('empty', t.err.failed);
     return { results: res.results, changeset: res.changeset_id };
   } catch (e) {
+    if (isAbortError(e)) throw new P2Error(UNANSWERED, t.err.unconfirmed, false, false, e);
     return fail(e);
   }
 }

@@ -5,14 +5,14 @@
 // key; lib/conv-local.ts, wiped with the replicas) and sent on reconnect
 // through that same account only (§10.2 "Live sessions").
 
-import { isNetworkError, ops } from '../api.ts';
+import { inTime, isNetworkError, ops } from '../api.ts';
 import { ulid, type OpCallWire, type OpResultWire } from '../ops-wire.ts';
 import { offline } from '../offline.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { addPending, dropPending, markPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
 import { takeID } from '../conv-ids.ts';
 import { neverRan, refused, refusedCode } from '../refusal.ts';
-import { again, going, inTime, leaves, notSent, reach, sayWaiting, sendEach } from '../send-waiting.ts';
+import { again, going, leaves, notSent, reach, sayWaiting, sendEach } from '../send-waiting.ts';
 import { serverText } from '../dates/server-text.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { plural } from '../i18n/core.svelte.ts';

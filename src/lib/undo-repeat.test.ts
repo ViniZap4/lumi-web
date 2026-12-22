@@ -163,7 +163,7 @@ describe('agenda writes hand back their undo', () => {
     expect(r.ok).toBe(true);
     expect(r.ok && r.undo).toBeTypeOf('function');
     expect(await (r as { undo: () => Promise<boolean> }).undo()).toBe(true);
-    expect(api.revert).toHaveBeenCalledWith('v', 'cs-1');
+    expect(api.revert).toHaveBeenCalledWith('v', 'cs-1', expect.anything());
   });
 });
 

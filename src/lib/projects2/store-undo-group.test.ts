@@ -4,11 +4,11 @@
 // client loops `next`) is ONE gesture: its changesets join one journal entry
 // and `u` reverts them newest first; a failure keeps what is still applied.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ write: vi.fn(), revert: vi.fn() }));
+const api = vi.hoisted(() => ({ write: vi.fn(), revert: vi.fn(), ops: vi.fn() }));
 vi.mock('./p2api.ts', async (orig) => ({ ...(await orig<object>()), write: api.write }));
-vi.mock('../api.ts', async (orig) => ({ ...(await orig<object>()), revertChangeset: api.revert }));
+vi.mock('../api.ts', async (orig) => ({ ...(await orig<object>()), revertChangeset: api.revert, ops: api.ops }));
 vi.mock('./issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIssueIndex: vi.fn(async () => []), cachedRows: vi.fn(async () => null) }));
 
 import { offline } from '../offline.svelte.ts';
@@ -17,11 +17,20 @@ import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 
+/** Never answers: like fetch, it ends only when its signal does. */
+const never = (signal?: AbortSignal) =>
+  new Promise<never>((_, no) => {
+    const stop = () => no(new DOMException('aborted', 'AbortError'));
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop);
+  });
+
 let n = 0;
 beforeEach(() => {
   n = 0;
   api.write.mockReset().mockImplementation(async () => ({ changeset: `cs${++n}`, results: [{ ok: true, result: {} }] }));
   api.revert.mockReset().mockResolvedValue({ results: [{ ok: true }] });
+  api.ops.mockReset().mockImplementation((_v: string, _c: unknown, o?: { signal?: AbortSignal }) => never(o?.signal));
 });
 
 const close = (s: ProjectsStore2, group: string, after?: string) =>
@@ -200,6 +209,119 @@ describe('journal groups', () => {
     await s.undo();
     await w;
     expect(reverted()).toEqual(['cs2']);
+  });
+
+  /** The real `write` over a request like that. */
+  const hangs = async (v: string, c: never, k?: string, d?: boolean, o?: { signal?: AbortSignal }) => {
+    const { write } = await vi.importActual<typeof import('./p2api.ts')>('./p2api.ts');
+    return write(v, c, k, d, o);
+  };
+  const NOT_SAVED = 'A alteração anterior falhou ou não foi confirmada: nada foi desfeito nem refeito.';
+  const WAITING = 'Ainda esperando o servidor pelo passo anterior.';
+  describe('a server that does not answer', () => {
+    beforeEach(() => (vi.useFakeTimers(), toasts.clear()));
+    afterEach(() => void vi.useRealTimers());
+    const texts = () => toasts.list.map((x) => x.text);
+
+    it('a write, then u three times: nothing undone, and after the limit u works again, once a press', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'A');
+      await set(s, 'B');
+      api.write.mockImplementationOnce(hangs);
+      const w = set(s, 'C');
+      const us = [s.undo(), s.undo()];
+      await vi.advanceTimersByTimeAsync(5000);
+      us.push(s.undo());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(texts().at(-1)).toBe(WAITING);
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(await w).toBe(false);
+      await Promise.all(us);
+      expect(texts()).toContain('O servidor não confirmou a alteração: ela pode ter sido feita. Confira antes de repetir.');
+      expect(texts().filter((x) => x === NOT_SAVED)).toHaveLength(1);
+      expect(reverted()).toEqual([]);
+      await s.undo();
+      expect(reverted()).toEqual(['cs2']);
+    });
+    it('a write answered late: the first u goes, the ones pressed meanwhile do not', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'A');
+      await set(s, 'B');
+      api.write.mockImplementationOnce(() => new Promise((r) => setTimeout(() => r({ changeset: 'cs3', results: [{ ok: true, result: {} }] }), 20_000)));
+      void set(s, 'C');
+      const us = [s.undo(), s.undo(), s.undo()];
+      await vi.advanceTimersByTimeAsync(20_100);
+      await Promise.all(us);
+      expect(reverted()).toEqual(['cs3']);
+    });
+    it('a write that fails while u waits: nothing undone', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'B');
+      api.write.mockImplementationOnce(() => new Promise((_, no) => setTimeout(() => no(new Error('Recusado.')), 100)));
+      void set(s, 'C');
+      const u = s.undo();
+      await vi.advanceTimersByTimeAsync(100);
+      await u;
+      expect(reverted()).toEqual([]);
+      expect(texts().at(-1)).toBe(NOT_SAVED);
+      await s.undo();
+      expect(reverted()).toEqual(['cs1']);
+    });
+    it('a revert: offered again; "already reverted" then is not known, and it is never run again', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'B');
+      await set(s, 'C');
+      api.revert.mockImplementationOnce((_v: string, _id: string, o?: { signal?: AbortSignal }) => never(o?.signal));
+      const us = [s.undo(), s.undo()];
+      await vi.advanceTimersByTimeAsync(30_000);
+      await Promise.all(us);
+      expect(reverted()).toEqual(['cs2']);
+      expect(undoneToasts()).toEqual([]);
+      const again = toasts.list.at(-1)!.action!;
+      api.revert.mockRejectedValueOnce(new ApiError(409, { error: 'conflict', details: { reason: 'already reverted' } } as never));
+      again.run();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reverted()).toEqual(['cs2', 'cs2']);
+      expect(texts().at(-1)).toBe('O servidor não confirmou o desfazer. Confira se as notas voltaram.');
+      api.write.mockClear();
+      await s.redo();
+      expect(api.write).not.toHaveBeenCalled();
+    });
+    it('running it again: u works after the limit, and Ctrl-r does not send it twice', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'A');
+      await set(s, 'B');
+      await s.undo();
+      api.write.mockClear();
+      api.write.mockImplementationOnce(hangs);
+      const r = s.redo();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await r;
+      await s.redo();
+      expect(api.write).toHaveBeenCalledTimes(1);
+      await s.undo();
+      expect(reverted()).toEqual(['cs2', 'cs1']);
+    });
+    it('the book changed account while u waited: nothing is sent', async () => {
+      let who = 'conta-a';
+      const { queued } = offline;
+      const as = vi.spyOn(offline, 'scopeForVault').mockImplementation(() => (offline.queued, who));
+      try {
+        const s = new ProjectsStore2('v', 'P.md', 'me');
+        await set(s, 'B');
+        api.write.mockImplementationOnce(() => new Promise((r) => setTimeout(() => r({ changeset: 'cs2', results: [{ ok: true, result: {} }] }), 500)));
+        void set(s, 'C');
+        const u = s.undo();
+        who = 'conta-b';
+        offline.queued = [...queued, 'x'];
+        await vi.advanceTimersByTimeAsync(500);
+        await u;
+        expect(reverted()).toEqual([]);
+      } finally {
+        as.mockRestore();
+        offline.queued = queued;
+      }
+    });
   });
 
   /** Two pages undone, ready to run again over three. */

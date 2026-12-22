@@ -91,3 +91,22 @@ it('the note changed since: says so, with nothing to try again', async () => {
   expect(toasts.list[0].action).toBeUndefined();
   expect(back).not.toHaveBeenCalled();
 });
+it.each([
+  ['never answered', (o?: { signal?: AbortSignal }) => new Promise((_, no) => o?.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))))],
+  ['an answer cut short', () => new Promise((_, no) => setTimeout(() => no(new ApiError(200, { error: 'invalid_json' } as never)), 30_000))],
+])('%s: "Desfazer" stays, and "already undone" is then not known', async (name, hang) => {
+  revert.mockImplementationOnce((_v: string, _id: string, o?: { signal?: AbortSignal }) => hang(o));
+  const r = undoChangeset('v', name, back);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(await r).toBe(false);
+  revert.mockRejectedValueOnce(gone());
+  toasts.list[0].action!.run();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toasts.list.at(-1)!.text).toBe('O servidor não confirmou o desfazer. Confira se as notas voltaram.');
+});
+it('the limit is for the answer, not for the pause before it', async () => {
+  revert.mockRejectedValueOnce(busy(10)).mockImplementationOnce(() => new Promise((ok_) => setTimeout(() => ok_({ results: [ok], partial: false }), 25_000)));
+  const r = undoChangeset('v', 'slow', back);
+  await vi.advanceTimersByTimeAsync(35_000);
+  expect(await r).toBe(true);
+});

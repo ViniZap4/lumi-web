@@ -5,6 +5,7 @@ export const messages = {
   err: {
     offline: 'Sem conexão: tente de novo.',
     failed: 'A operação falhou.',
+    unconfirmed: 'O servidor não confirmou a alteração: ela pode ter sido feita. Confira antes de repetir.',
     needsServer: 'Este servidor ainda não tem projetos v2. Atualize o servidor.',
   },
   undo: {
@@ -14,6 +15,8 @@ export const messages = {
     undone: 'Desfeito: {what}.',
     rest: 'O que faltava foi desfeito, menos o que já tinha mudado.',
     newer: 'Algo foi alterado depois desta mudança. A tecla u desfaz primeiro o mais recente.',
+    waiting: 'Ainda esperando o servidor pelo passo anterior.',
+    unsaved: 'A alteração anterior falhou ou não foi confirmada: nada foi desfeito nem refeito.',
     redone: 'Refeito: {what}.',
   },
   store: {

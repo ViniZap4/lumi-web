@@ -14,7 +14,7 @@ import { scopeKey } from '../offline-store.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { editorSettings } from '../editor-settings.svelte.ts';
-import { ANSWER_MS } from '../send-waiting.ts';
+import { ANSWER_MS } from '../api.ts';
 import { write } from './p2api.ts';
 import { modelOf } from './p2book.ts';
 import { addPending, dropPending, loadPending, newPending } from './pending.ts';

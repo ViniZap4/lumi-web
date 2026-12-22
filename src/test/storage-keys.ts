@@ -33,7 +33,7 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | '
   'lumi.conv.unowned': 'unsent', // since when that text has no account here
   'lumi.p2.captures:': 'unsent',
   'lumi.p2.pending:': 'unsent',
-  'lumi.account.unkept': 'list', // not remembered any more; 14 days at most
+  'lumi.account.unkept': 'list', // a hash of one not remembered any more; a day at most
   'lumi.account.left': 'list', // written and removed at once, for the other tabs
   'lumi.ai.accounts.v1': 'list',
   'lumi.sso.pending': 'list',

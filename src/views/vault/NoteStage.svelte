@@ -212,8 +212,9 @@
   }
   .preview {
     --pad-top: var(--sp-4);
+    --pad-bottom: var(--sp-7);
     overflow-y: auto;
-    padding: var(--pad-top) clamp(var(--sp-4), 3vw, var(--sp-6)) var(--sp-7);
+    padding: var(--pad-top) clamp(var(--sp-4), 3vw, var(--sp-6)) var(--pad-bottom);
     outline: none;
   }
   /* The pane is the editor (or a board / canvas): it scrolls itself. */
@@ -251,7 +252,8 @@
     overflow-y: auto;
     outline: none;
     --pad-top: var(--sp-3);
-    padding: var(--pad-top) clamp(14px, 3%, 32px) var(--sp-7);
+    --pad-bottom: var(--sp-7);
+    padding: var(--pad-top) clamp(14px, 3%, 32px) var(--pad-bottom);
     background: var(--surface-0);
   }
   .primary-pane:has(> :global(.editor-frame)), .primary-pane:has(> :global(.view-frame)) { padding: 0; overflow: hidden; }

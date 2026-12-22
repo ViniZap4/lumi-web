@@ -25,7 +25,7 @@ const settings = vi.hoisted(() => ({ prefs: {} as Record<string, { tz: string }>
 settings.load = async (v) => {
   if (zone != null) settings.prefs = { ...settings.prefs, [v]: { tz: zone } };
 };
-vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: () => 'ana', isGone: () => false, bookForVault: () => null } }));
+vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: (v: string) => (holder[v]?.endsWith('bia') ? 'bia' : 'ana'), isGone: () => false, bookForVault: () => null } }));
 vi.mock('../task-statuses.svelte.ts', () => ({ taskStatuses: settings }));
 vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) => holder[v] ?? null } }));
 
@@ -358,6 +358,15 @@ describe('Pendente comments and accounts', () => {
       expect(await flushPendingComments('v1')).toBe(1);
       expect(sent).toEqual([]);
       expect(state('moved')).toEqual([]);
+    });
+    it('whose comment it is, is settled before anything is waited for', async () => {
+      const { arrived } = await import('./comment-arrived.ts');
+      const load = settings.load;
+      settings.load = async (v) => (await load(v), void (holder = { v1: B }));
+      const c = { id: 'c1', author: 'ana', at: new Date(at).toISOString().slice(0, 16), body: '+1' };
+      const list = { threads: [{ root: c, replies: [] }] } as never;
+      const is = await arrived(list, A, 'v1', { note: 'whose', key: 'k1', op: 'comment.add', args: { body: '+1' }, at }).finally(() => (settings.load = load));
+      expect(is).toBe('yes');
     });
     it('A: one found in the note answers for one entry only', async () => {
       put('once', 'k1', at);

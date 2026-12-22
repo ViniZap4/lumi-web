@@ -64,10 +64,16 @@ interface StoredAccount {
 /** Set and removed at once: tells the other tabs which account left. */
 export const ACCOUNT_LEFT_KEY = 'lumi.account.left';
 /** Accounts whose stored row went because "Lembrar neste aparelho" was
- *  turned off, and when: not a sign-out (`gone`). A sign-out, or being
- *  remembered again, takes the mark away; so do 14 days. */
+ *  turned off, and when: not a sign-out (`gone`). Only a hash: they chose
+ *  not to be remembered. A sign-out, or being remembered again, takes the
+ *  mark away; so does a day. */
 export const UNKEPT_KEY = 'lumi.account.unkept';
-const UNKEPT_MS = 14 * 24 * 3600 * 1000;
+const UNKEPT_MS = 24 * 3600 * 1000;
+const HASH = /^[0-9a-f]{64}$/;
+async function hashOf(key: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 export const TAB_ACCOUNTS_KEY = 'lumi.tab.accounts.v1';
 
 export interface AccountHooks {
@@ -176,7 +182,7 @@ export class AccountRegistry {
     this.held = held;
     this.list = loaded;
     this.purgeLegacy();
-    this.markUnkept();
+    void this.markUnkept();
     this.ready = true;
   }
 
@@ -315,7 +321,9 @@ export class AccountRegistry {
       return [];
     }
     const off = this.unkept();
-    return out.filter((k) => !(k in off));
+    const left: string[] = [];
+    for (const k of out) if (!((await hashOf(k).catch(() => '')) in off)) left.push(k);
+    return left;
   }
 
   private unkept(): Record<string, number> {
@@ -326,11 +334,14 @@ export class AccountRegistry {
       return {};
     }
   }
-  /** Marks `key`, or takes its mark away; the old ones go each time. */
-  private markUnkept(key?: string, on = false): void {
+  /** Marks `key`, or takes its mark away; the old ones go each time (and
+   *  those with a name, of the first version). */
+  private async markUnkept(key?: string, on = false): Promise<void> {
+    // No crypto (plain http): no mark, never the name.
+    const h = key && (await hashOf(key).catch(() => ''));
     const now = this.deps.now().getTime();
-    const next = Object.entries(this.unkept()).filter(([k, at]) => k !== key && now - at < UNKEPT_MS);
-    if (key && on) next.push([key, now]);
+    const next = Object.entries(this.unkept()).filter(([k, at]) => k !== h && HASH.test(k) && now - at < UNKEPT_MS);
+    if (h && on) next.push([h, now]);
     try {
       if (next.length) this.deps.legacy?.setItem(UNKEPT_KEY, JSON.stringify(Object.fromEntries(next)));
       else this.deps.legacy?.removeItem(UNKEPT_KEY);
@@ -351,16 +362,18 @@ export class AccountRegistry {
   async forget(key: string): Promise<void> {
     this.kept.delete(key);
     this.silent.delete(key);
-    this.markUnkept(key);
     const removed = this.get(key) ?? undefined;
     this.tokens.delete(key);
     this.clients.delete(key);
     this.list = this.list.filter((a) => a.key !== key);
+    // With the row, which does not wait for it; both before the others hear.
+    const unmarked = this.markUnkept(key);
     try {
       await this.deps.durable.delete('accounts', key);
     } catch {
       // ignore
     }
+    await unmarked;
     this.writeTab();
     try {
       // The other tabs hear it (a `storage` event); nothing stays stored.
@@ -433,7 +446,7 @@ export class AccountRegistry {
         await this.deps.durable[signIn ? 'put' : 'update']('accounts', key, rec);
         if (signIn) {
           this.kept.add(key);
-          this.markUnkept(key);
+          await this.markUnkept(key);
         }
       } catch (e) {
         console.warn('accounts: durable write failed', e);
@@ -441,7 +454,7 @@ export class AccountRegistry {
     } else {
       if (previouslyRemembered) {
         this.kept.delete(key);
-        this.markUnkept(key, true); // before the row goes: another tab may look
+        await this.markUnkept(key, true); // before the row goes: another tab may look
         try {
           await this.deps.durable.delete('accounts', key);
         } catch {

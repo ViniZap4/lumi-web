@@ -265,9 +265,16 @@ describe('a tab that slept through a sign-out elsewhere', () => {
     await there.add(meta('https://a.example', 'ana', false), 'tk2');
     expect(await durable.getAll('accounts')).toEqual([]);
     expect(await here.gone()).toEqual([]);
+    expect(local.getItem(UNKEPT_KEY)).toMatch(/^\{"[0-9a-f]{64}":\d+\}$/); // whose it is cannot be read
     await mk().init(); // a start keeps the mark
     expect(await here.gone()).toEqual([]);
+    let markWhenTold: string | null = 'never told';
+    vi.spyOn(local, 'setItem').mockImplementation(function (this: MemStorage, k, v) {
+      if (k === ACCOUNT_LEFT_KEY) markWhenTold = local.getItem(UNKEPT_KEY);
+      local.m.set(k, v);
+    });
     await there.forget(A);
+    expect(markWhenTold).toBeNull(); // gone before the others hear it
     expect(await here.gone()).toEqual([A]);
     expect([...local.m.keys()]).toEqual([]); // the name of the account does not stay
   });
@@ -280,8 +287,14 @@ describe('a tab that slept through a sign-out elsewhere', () => {
     expect([...local.m.keys()]).toEqual([]);
     await durable.delete('accounts', A);
     expect(await here.gone()).toEqual([A]);
-    local.setItem(UNKEPT_KEY, JSON.stringify({ [A]: Date.now() - 15 * 24 * 3600_000 }));
+    local.setItem(UNKEPT_KEY, JSON.stringify({ [A]: Date.now() })); // an older version's
     await mk().init();
+    expect([...local.m.keys()]).toEqual([]);
+    await there.add(meta('https://a.example', 'ana', false), 'tk4');
+    expect([...local.m.keys()]).toEqual([UNKEPT_KEY]);
+    await mk({ now: () => new Date(Date.now() + 23 * 3600_000) }).init();
+    expect([...local.m.keys()]).toEqual([UNKEPT_KEY]);
+    await mk({ now: () => new Date(Date.now() + 25 * 3600_000) }).init(); // a day later
     expect([...local.m.keys()]).toEqual([]);
     local.setItem(UNKEPT_KEY, 'not json');
     expect(await here.gone()).toEqual([A]);

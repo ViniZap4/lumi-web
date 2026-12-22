@@ -319,21 +319,28 @@ export class ProjectsStore2 {
   async redo(): Promise<void> {
     const j = this.redone.pop();
     if (!j) return void toasts.push(t.undo.nothingRedo, 'info');
+    const as = this.scope;
+    const done: string[] = [];
+    const applied = () => this.journal.push({ ...j, changeset: done[done.length - 1], earlier: done.slice(0, -1) });
     try {
       const r = await write(this.vaultID, j.calls);
-      const done: string[] = r.changeset ? [r.changeset] : [];
+      if (r.changeset) done.push(r.changeset);
       // A paged group re-runs its pages (`next` → `after`).
       let next = j.group ? (r.results[0]?.result as { next?: string } | undefined)?.next : undefined;
       for (let i = 0; next && i < 40; i++) {
+        // The next page would go as whoever holds the book now.
+        if (this.scope !== as) throw new Error(t.err.failed);
         const calls = j.calls.map((c) => ({ ...c, args: { ...(c.args as object), after: next } }));
         const p = await write(this.vaultID, calls);
         if (p.changeset) done.push(p.changeset);
         next = (p.results[0]?.result as { next?: string } | undefined)?.next;
       }
-      if (done.length) this.journal.push({ ...j, changeset: done[done.length - 1], earlier: done.slice(0, -1) });
+      if (done.length) applied();
       toasts.push(fmt(t.undo.redone, { what: j.label }));
     } catch (e) {
-      this.redone.push(j);
+      // What did apply is one `u` away; undone, it can run again whole.
+      if (done.length) applied();
+      else this.redone.push(j);
       toasts.push((e as Error).message || t.err.failed, 'warn');
     }
     void this.reload();

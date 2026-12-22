@@ -12,7 +12,7 @@
   import { summarise } from '../../lib/notaline.ts';
   import { convThreads } from '../../lib/comment-heads.ts';
   import { draftOf, markSeen, pendingIn, pendingOf, seenOf } from '../../lib/conv-local.ts';
-  import { going } from '../../lib/send-waiting.ts';
+  import { going, sheetOpened } from '../../lib/send-waiting.ts';
   import { offline } from '../../lib/offline.svelte.ts';
   import { accounts } from '../../lib/accounts.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
@@ -81,6 +81,10 @@
     });
   });
   let sheet = $state<{ compose: boolean } | null>(null);
+  $effect(() => {
+    const v = vaultID;
+    if (sheet) return untrack(() => sheetOpened(v));
+  });
   let Sheet = $state<Component<any> | null>(null);
   let sheetRef = $state<any>(null); // { startComposer(): void } (a lazy component)
   let composing = $state(false);
@@ -257,7 +261,9 @@
 
 <style>
   .qc { flex: none; position: relative; z-index: 2; background: var(--qc-bg, var(--color-background)); }
-  .qc.sticky { position: sticky; bottom: 0; margin-top: auto; }
+  /* Down to the pane's edge: a sticky box stops at its scroller's padding,
+     and the text would show in the strip below. */
+  .qc.sticky { position: sticky; bottom: calc(-1 * var(--pad-bottom, 0px)); margin-block: auto calc(-1 * var(--pad-bottom, 0px)); }
   .qc::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--hairline); opacity: 0; transition: opacity var(--dur-fade, 140ms) var(--ease, ease-out); }
   .qc.under::before { opacity: 1; }
   .qc.hint { min-height: 32px; background: none; }

@@ -12,7 +12,7 @@ vi.mock('../../lib/api.ts', async (orig) => ({ ...(await orig<object>()), ops: n
 import ConversationLine from './ConversationLine.svelte';
 import './ConversationSheet.svelte';
 import './WaitingComment.svelte';
-import '../../lib/projects2/comments-client.ts';
+import { flushPendingComments } from '../../lib/projects2/comments-client.ts';
 import '../../lib/forget-book.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
@@ -417,6 +417,36 @@ describe('comments written offline', () => {
     expect(q('conv-line')!.textContent).toMatch(/1/); // it does see the thread
     expect(Object.keys(localStorage).concat(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)).filter((k) => k.startsWith('lumi.conv.seen:'))).toEqual([]);
     books.clearRevoked('v1');
+  });
+
+  it('the sheet open says it: no notice then, and one still up goes when it opens; "tentar de novo" does answer', async () => {
+    localStorage.clear();
+    toasts.list = [];
+    addPending(SA, 'v1', 'n1', { key: 'k', op: 'comment.add', args: { body: 'não vai' }, at: Date.now() });
+    net.ops.mockImplementation(async (_v: string, [o]: { op: string }[]) => {
+      if (o.op === 'comment.list') return { results: [{ ok: true, result: { threads: [] } }] };
+      throw new ApiError(403, { error: 'forbidden', message_pt: 'Sem permissão.' });
+    });
+    await open();
+    await vi.waitFor(() => expect(toasts.list.map((x) => x.text).join()).toContain('não foi aceito'));
+    toasts.push('outra coisa');
+    await open2();
+    expect(toasts.list.map((x) => x.text)).toEqual(['outra coisa']);
+    toasts.list = [];
+    addPending(SA, 'v1', 'n1', { key: 'k2', op: 'comment.add', args: { body: 'nem este' }, at: Date.now() });
+    await flushPendingComments('v1');
+    await settle();
+    expect(root.querySelectorAll('[data-testid="conv-refused"]')).toHaveLength(2);
+    expect(toasts.list).toEqual([]);
+    q('conv-retry')!.click();
+    await settle();
+    expect(toasts.list.map((x) => x.text)).toEqual(['Sem permissão.']);
+    // Closed again: it is said.
+    toasts.list = [];
+    await shut();
+    addPending(SA, 'v1', 'n1', { key: 'k3', op: 'comment.add', args: { body: 'e este' }, at: Date.now() });
+    await flushPendingComments('v1');
+    expect(toasts.list.map((x) => x.text).join()).toContain('não foi aceito');
   });
 
   it('one the server fails on says so in the sheet, with something to do about it', async () => {

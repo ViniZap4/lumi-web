@@ -7,10 +7,11 @@
 
 <script lang="ts">
   // Toast stack (lib/toasts.svelte.ts): bottom-centre, above the status
-  // bar. This is the polite live region, there from the start so a screen
-  // reader hears the first toast too. The look and motion of the toasts are
-  // a lazy chunk, but no message waits for it: until it is in, or when it
-  // cannot load, they are drawn plainly here, with all their buttons.
+  // bar; at the top while a conversation sheet is open. This is the polite
+  // live region, there from the start so a screen reader hears the first
+  // toast too. The look and motion of the toasts are a lazy chunk, but no
+  // message waits for it: until it is in, or when it cannot load, they are
+  // drawn plainly here, with all their buttons.
   import { onMount } from 'svelte';
   import { toasts } from '../lib/toasts.svelte.ts';
   import tSync from '../lib/i18n/catalog/sync.ts';
@@ -65,8 +66,11 @@
     align-items: center;
     gap: 6px;
     pointer-events: none;
+    width: max-content;
     max-width: min(520px, calc(100vw - 32px));
   }
+  /* An open conversation sheet has its actions down there. */
+  :global(body:has(.qc-sheet)) .toast-stack { top: 8px; bottom: auto !important; }
   .plain {
     pointer-events: auto;
     display: flex;

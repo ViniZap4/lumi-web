@@ -12,7 +12,7 @@ import { books } from '../books.svelte.ts';
 import { addPending, dropPending, markPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
 import { takeID } from '../conv-ids.ts';
 import { neverRan, refused, refusedCode } from '../refusal.ts';
-import { again, going, inTime, leaves, notSent, reach, sendEach } from '../send-waiting.ts';
+import { again, going, inTime, leaves, notSent, reach, sayWaiting, sendEach } from '../send-waiting.ts';
 import { serverText } from '../dates/server-text.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { plural } from '../i18n/core.svelte.ts';
@@ -145,8 +145,8 @@ async function sendAll(scope: string, vault: string): Promise<number> {
     used: tq.comments.gone,
     why,
   });
-  if (n.refused) toasts.push(plural(tq.comments.refused, n.refused), 'warn');
-  if (n.asked) toasts.push(plural(tq.comments.asked, n.asked), 'warn');
+  if (n.refused) sayWaiting(vault, plural(tq.comments.refused, n.refused));
+  if (n.asked) sayWaiting(vault, plural(tq.comments.asked, n.asked));
   if (n.stuck) toasts.push(tq.comments.stuck, 'warn');
   // An open conversation line reads the note again.
   if (n.sent) window.dispatchEvent(new CustomEvent('lumi:comments', { detail: { vault, sent: n.sent } }));
@@ -160,5 +160,9 @@ export async function retryPendingComment(vault: string, note: string, key: stri
   const p = pendingOf(scope, vault, note).find((x) => x.key === key);
   if (p) markPending(scope, vault, note, key, again(p));
   await flushing.get(`${scope}|${vault}`);
-  return flushPendingComments(vault);
+  const sent = await flushPendingComments(vault);
+  // Turned away again: its row looks the same, so this is the answer.
+  const still = pendingOf(scope, vault, note).find((x) => x.key === key)?.error;
+  if (still) toasts.push(still, 'warn');
+  return sent;
 }

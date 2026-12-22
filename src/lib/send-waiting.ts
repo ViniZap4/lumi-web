@@ -9,6 +9,7 @@ import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import te from './i18n/catalog/errors.ts';
 import { ulid } from './ops-wire.ts';
+import { toasts } from './toasts.svelte.ts';
 import { ApiError } from './types.ts';
 import { keyUsed, neverRan, refused, serverFails } from './refusal.ts';
 
@@ -149,4 +150,24 @@ export async function sendEach<T extends Waiting>(o: Sending<T>): Promise<{ sent
     }
   }
   return n;
+}
+
+// Notices about comments that wait for their author. The conversation sheet
+// says it itself, next to what can be done: while it is open for a book its
+// notices are not needed, and one still up when it opens goes away.
+
+/** Books with an open sheet, and the notices up for each. */
+const open = new Map<string, number>();
+const up = new Map<string, number[]>();
+
+export function sayWaiting(vault: string, text: string): void {
+  if (!open.get(vault)) up.set(vault, [...(up.get(vault) ?? []).slice(-2), toasts.push(text, 'warn')]);
+}
+
+/** A sheet of this book opened; call the answer when it closes. */
+export function sheetOpened(vault: string): () => void {
+  open.set(vault, (open.get(vault) ?? 0) + 1);
+  up.get(vault)?.forEach((id) => toasts.dismiss(id));
+  up.delete(vault);
+  return () => void open.set(vault, open.get(vault)! - 1);
 }

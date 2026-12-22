@@ -11,6 +11,9 @@ vi.mock('./p2api.ts', async (orig) => ({ ...(await orig<object>()), write: api.w
 vi.mock('../api.ts', async (orig) => ({ ...(await orig<object>()), revertChangeset: api.revert }));
 vi.mock('./issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIssueIndex: vi.fn(async () => []), cachedRows: vi.fn(async () => null) }));
 
+import { offline } from '../offline.svelte.ts';
+import { noteQueued } from './pending.ts';
+import { toasts } from '../toasts.svelte.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 
 let n = 0;
@@ -52,5 +55,52 @@ describe('journal groups', () => {
     api.revert.mockReset().mockResolvedValue({ results: [{ ok: true }] });
     await s.undo();
     expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs2', 'cs1']);
+  });
+
+  /** Two pages undone, ready to run again over three. */
+  async function undone(): Promise<ProjectsStore2> {
+    const s = new ProjectsStore2('v', 'P.md', 'me');
+    await close(s, 'g1');
+    await close(s, 'g1', 'k1');
+    await s.undo();
+    api.revert.mockClear();
+    api.write.mockClear();
+    return s;
+  }
+  const page = (next?: string) => ({ changeset: `cs${++n}`, results: [{ ok: true, result: next ? { next } : {} }] });
+  it('a page that fails while running it again: u reverts the pages that did apply', async () => {
+    const s = await undone();
+    api.write.mockImplementationOnce(async () => page('k1')).mockImplementationOnce(async () => page('k2')).mockRejectedValueOnce(new Error('sem rede'));
+    await s.redo();
+    expect(toasts.list.at(-1)!.text).toBe('sem rede');
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs4', 'cs3']);
+    // Undone whole again: it can run again from the start.
+    api.write.mockClear();
+    await s.redo();
+    expect(api.write).toHaveBeenCalledTimes(1);
+  });
+  it('the first page fails: nothing applied, it can run again and there is nothing to undo', async () => {
+    const s = await undone();
+    api.write.mockRejectedValueOnce(new Error('sem rede'));
+    await s.redo();
+    await s.undo();
+    expect(api.revert).not.toHaveBeenCalled();
+    await s.redo();
+    expect(api.write).toHaveBeenCalledTimes(2);
+  });
+  it('the book passes to another account between two pages: the rest does not go as that one, and u knows what applied', async () => {
+    let holder = 'a|ana';
+    const scope = vi.spyOn(offline, 'scopeForVault').mockImplementation(() => (void offline.queued, holder));
+    const s = await undone();
+    api.write.mockImplementationOnce(async () => ((holder = 'b|bia'), noteQueued(), page('k1')));
+    await s.redo();
+    expect(api.write).toHaveBeenCalledTimes(1);
+    expect(toasts.list.at(-1)!.tone).toBe('warn');
+    holder = 'a|ana';
+    noteQueued();
+    await s.undo();
+    expect(api.revert.mock.calls.map((c) => c[1])).toEqual(['cs3']);
+    scope.mockRestore();
   });
 });

@@ -20,7 +20,15 @@ export function actionTone(action: string): ActionTone {
 	return 'neutral';
 }
 
-const ACCESS = /^(member|grant|role|group|org|idp|policy|folder\.rule|invite)\.|^federation\.trust\.|^auth\.mfa\.reset$|^admin\.(user\.(create|disable|enable|delete|server_admin|password|identity_prelink)|token\.|vault\.delete|invite\.revoke)|^vault\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$/;
+const ACCESS = new RegExp(
+	[
+		'^(member|grant|role|group|org|idp|policy|folder\\.rule|invite|exchange_client|agent_token|calendar_token|publish)\\.',
+		'^federation\\.(trust\\.|(invite|accept|revoke)$)',
+		'^auth\\.(register|sso\\.(provision|link|unlink)|mfa\\.(reset|remove))$',
+		'^admin\\.(user\\.(create|disable|enable|delete|server_admin|password|identity_prelink)$|token\\.|federation\\.|vault\\.delete$|invite\\.revoke$)',
+		'^vault\\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$'
+	].join('|')
+);
 
 /** The rows that change who gets in or what they may do, for the overview; sign-ins and note work stay in the audit log. */
 export function accessChanges(entries: readonly AuditEntry[]): AuditEntry[] {
@@ -115,6 +123,10 @@ export function targetOf(e: Pick<AuditEntry, 'payload'>): string {
 /** Names resolved for the ids of some audit rows, read when they are shown and never written back (LGPD). */
 export interface AuditNames {
 	readonly people: Readonly<Record<string, string>>;
+	/** The username of each person in `people`: a display name is free text and can copy someone else's. */
+	readonly handles?: Readonly<Record<string, string>>;
+	/** People whose name reads the same as another's here: their @username goes with the name. */
+	readonly alike?: readonly string[];
 	readonly books: Readonly<Record<string, string>>;
 	readonly groups: Readonly<Record<string, string>>;
 }
@@ -133,16 +145,31 @@ export interface Word {
 	/** A name: set apart from the sentence, with where it leads when that still exists. */
 	readonly name?: true;
 	readonly href?: string;
+	/** A person's @username. */
+	readonly title?: string;
 }
+
+/** A person's name as the log shows it, with the @username when the name alone could be someone else's. */
+export function personName(names: AuditNames, id: string): string | undefined {
+	const [name, handle] = [names.people[id], names.handles?.[id]];
+	return name && handle && names.alike?.includes(id) ? `${name} (@${handle})` : name;
+}
+
+/** A name without the characters that force a writing direction: one of them would also turn the @username after it around. */
+export const steady = (name: string): string => name.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
 
 /** What the names in a row's sentence are. A missing one is undefined, never invented. */
 function slotsOf(e: AuditRow, names: AuditNames, t: Bundle): Record<string, Word | undefined> {
 	const p = payloadOf(e);
 	const str = (...keys: string[]) => keys.map((k) => p[k]).find((v): v is string => typeof v === 'string' && v !== '');
-	const word = (text: string | undefined, href?: string): Word | undefined => (text ? { text, name: true, href } : undefined);
+	const word = (text: string | undefined, href?: string): Word | undefined => (text ? { text: steady(text), name: true, href } : undefined);
 	const label = (table: Record<string, string>, v: string | undefined) => word(v && (table[v] ?? v));
 	const feed = t.components.feed;
-	const person = (id: string | null) => (id ? word(names.people[id] ?? fmt(feed.user, { id: shortId(id) }), `/usuarios/${id}`) : undefined);
+	const person = (id: string | null): Word | undefined => {
+		if (!id) return undefined;
+		const handle = names.handles?.[id];
+		return { text: personName(names, id) ?? fmt(feed.user, { id: shortId(id) }), name: true as const, href: `/usuarios/${id}`, title: handle && `@${handle}` };
+	};
 	const groupId = str('group_id', 'group') ?? (p.subject_kind === 'group' ? str('subject_id') : undefined);
 	const group = groupId && isUUID(groupId)
 		? word(names.groups[groupId.toLowerCase()] ?? str('name', 'slug') ?? fmt(feed.group, { id: shortId(groupId) }), `/grupos/${groupId.toLowerCase()}`)
@@ -196,7 +223,8 @@ export function sentenceOf(e: AuditRow, names: AuditNames = NO_NAMES, t: Bundle 
 	const all: Record<string, string> = t.auditSay.sentences;
 	const slots = slotsOf(e, names, t);
 	const enabled = payloadOf(e).enabled;
-	const template = all[e.action] ?? all[`${e.action}.${enabled === true ? 'on' : enabled === false ? 'off' : ''}`];
+	const own = e.subject !== null && e.userId === e.subject ? 'self' : !slots.who && e.subject && !names.people[e.subject] ? 'unknown' : '';
+	const template = all[`${e.action}.${own}`] ?? all[e.action] ?? all[`${e.action}.${enabled === true ? 'on' : enabled === false ? 'off' : ''}`];
 	for (const form of template?.split(' | ') ?? []) {
 		const words = fill(form, slots);
 		if (words) return capital(words);
@@ -205,7 +233,7 @@ export function sentenceOf(e: AuditRow, names: AuditNames = NO_NAMES, t: Bundle 
 	const by = slots.who && slots.who.href !== slots.person?.href ? parts(t.auditSay.by).map((w): Word => ('text' in w ? { text: w.text } : slots.who!)) : [];
 	return [{ text: actionLabel(e.action, t) }, ...rest.flatMap((w) => [{ text: ' · ' }, w]), ...by];
 }
-const word = (text: string): Word | undefined => (text ? { text, name: true } : undefined);
+const word = (text: string): Word | undefined => (text ? { text: steady(text), name: true } : undefined);
 
 export const sentenceText = (words: readonly Word[]): string => words.map((w) => w.text).join('');
 

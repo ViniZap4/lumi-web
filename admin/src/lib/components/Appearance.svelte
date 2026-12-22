@@ -32,10 +32,11 @@
 	let wanted = '';
 	async function paint(choice: ThemeChoice) {
 		wanted = choice;
-		const res = await fetch(`/tema/${choice}`);
+		// An ended session answers with the sign-in page, and the network may fail: the colours then stay as they are.
+		const css = await fetch(`/tema/${choice}`).then((r) => (r.ok && !r.redirected && r.headers.get('content-type')?.startsWith('text/css') ? r.text() : null), () => null).catch(() => null);
 		const style = document.getElementById('lumi-theme');
-		if (!res.ok || !style || wanted !== choice) return;
-		style.textContent = await res.text();
+		if (css === null || !style || wanted !== choice) return;
+		style.textContent = css;
 		document.documentElement.dataset.theme = choice;
 	}
 	function close(back: boolean) {

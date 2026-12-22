@@ -245,6 +245,18 @@ describe('audit', () => {
 		expect(text).toContain('member.add');
 	});
 
+	it('marks people whose names read the same, whatever the case, spaces or invisible marks', async () => {
+		const [ANA, BIA, CAIO] = [1, 2, 3].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+		fakeApi({
+			'GET /users': () => json({ items: [user({ id: ANA, username: 'ana', display_name: 'Ana Lima' }), user({ id: BIA, username: 'golpe', display_name: 'ana\u200b\u202e  LIMA' }), user({ id: CAIO, username: 'caio', display_name: 'Caio' })], more: false, next: null }),
+			'GET /audit': () => json({ entries: [ANA, BIA, CAIO].map((id, n) => entry(9 - n, { action: 'auth.login', user_id: id })), more: false, next: null })
+		});
+		const r = await run(auditLoad, actionEvent({ path: '/auditoria' }));
+		expect((r.value as { names: unknown }).names).toMatchObject({ handles: { [ANA]: 'ana', [BIA]: 'golpe', [CAIO]: 'caio' }, alike: [ANA, BIA] });
+		// A forced direction would turn the @username beside the name around as well.
+		expect(JSON.stringify((r.value as { names: unknown }).names)).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
+	});
+
 	it('names a person past the first 200 by asking for that person', async () => {
 		fakeApi({
 			'GET /users': () => json({ items: [], more: true, next: 'x' }),

@@ -1,5 +1,5 @@
 import { type AdminClient, type AuditEntry, type AuditPage, type AuditQuery, isUUID } from '../admin.ts';
-import { type AuditNames, type AuditRow, type ParsedAuditFilters, accessChanges, actionFilters, partiesOf } from '../audit.ts';
+import { type AuditNames, type AuditRow, type ParsedAuditFilters, accessChanges, actionFilters, partiesOf, steady } from '../audit.ts';
 import type { Bundle } from '../i18n/index.ts';
 
 export interface ResolvedFilters {
@@ -93,19 +93,32 @@ export async function nameRows(api: AdminClient, entries: readonly AuditEntry[])
 		return { ...e, subject, by: by === subject && !e.action.startsWith('admin.') ? null : by, credential: (token && credentials.get(token)) || null };
 	});
 	const people = pick(new Map((users?.items ?? []).map((u) => [u.id, u.displayName || u.username])), rows.flatMap((r) => [r.subject, r.by]));
+	const handles = pick(new Map((users?.items ?? []).map((u) => [u.id, u.username])), rows.flatMap((r) => [r.subject, r.by])).found;
 	const books = pick(new Map((vaults?.items ?? []).map((v) => [v.id, v.name || v.slug])), rows.map((r) => r.vaultId));
 	// Only a list that was cut short can be missing someone who still exists.
 	await Promise.all([
 		...(users?.more ? people.missing : []).slice(0, MAX_LOOKUPS).map(async (id) => {
 			const u = await quiet(api.user(id));
-			if (u) people.found[id] = u.displayName || u.username;
+			if (!u) return;
+			people.found[id] = steady(u.displayName || u.username);
+			handles[id] = u.username;
 		}),
 		...(vaults?.more ? books.missing : []).slice(0, MAX_LOOKUPS).map(async (id) => {
 			const v = await quiet(api.vault(id));
-			if (v) books.found[id] = v.name || v.slug;
+			if (v) books.found[id] = steady(v.name || v.slug);
 		})
 	]);
-	return { rows, names: { people: people.found, books: books.found, groups: pick(new Map((groups ?? []).map((g) => [g.id, g.name])), [...groupIds]).found } };
+	return { rows, names: { people: people.found, handles, alike: alike(people.found), books: books.found, groups: pick(new Map((groups ?? []).map((g) => [g.id, g.name])), [...groupIds]).found } };
+}
+
+/** A name as the eye reads it: without case, spacing or invisible marks. */
+const readAs = (name: string) => name.normalize('NFKC').replace(/[\p{Cf}\p{Cc}\s@]/gu, '').toLowerCase();
+
+/** The people whose name reads the same as someone else's in the same list. */
+function alike(people: Readonly<Record<string, string>>): string[] {
+	const seen = new Map<string, string[]>();
+	for (const [id, name] of Object.entries(people)) seen.set(readAs(name), [...(seen.get(readAs(name)) ?? []), id]);
+	return [...seen.values()].filter((ids) => ids.length > 1).flat();
 }
 
 function groupRefs(payload: unknown): string[] {
@@ -121,7 +134,7 @@ function pick(all: Map<string, string>, ids: readonly (string | null)[]): { foun
 	for (const id of new Set(ids)) {
 		if (!id) continue;
 		const name = all.get(id);
-		if (name) found[id] = name;
+		if (name) found[id] = steady(name);
 		else missing.push(id);
 	}
 	return { found, missing };

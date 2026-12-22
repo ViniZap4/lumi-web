@@ -91,6 +91,42 @@ describe('theme', () => {
 	});
 });
 
+describe('accessChanges over every action the server writes', () => {
+	const e = (action: string) => ({ id: 1, createdAt: '', action, userId: null, vaultId: null, ip: null, userAgent: null, payload: {} });
+	const ACCESS = `
+		member.add member.invite member.remove member.role_change grant.create grant.delete grant.update role.create role.delete role.update
+		group.create group.delete group.idp_sync group.member_add group.member_remove group.member_role group.reparent group.self_join group.update
+		org.create org.delete org.member_role org.self_add org.update idp.create idp.delete idp.mapping.create idp.mapping.delete idp.update policy.set
+		invite.accept invite.create invite.revoke folder.rule.create folder.rule.delete folder.rule.update
+		exchange_client.create exchange_client.delete exchange_client.disable exchange_client.enable exchange_client.key_add exchange_client.key_remove exchange_client.update
+		agent_token.create agent_token.revoke calendar_token.create calendar_token.revoke publish.disable publish.enable
+		federation.invite federation.accept federation.revoke federation.trust.approve federation.trust.expire federation.trust.key_refused federation.trust.repin federation.trust.revoke federation.trust.rotate federation.trust.update
+		auth.register auth.sso.provision auth.sso.link auth.sso.unlink auth.mfa.reset auth.mfa.remove
+		admin.user.create admin.user.delete admin.user.disable admin.user.enable admin.user.identity_prelink admin.user.password admin.user.server_admin
+		admin.token.create admin.token.revoke admin.vault.delete admin.invite.revoke admin.federation.pause admin.federation.resume admin.federation.revoke
+		vault.transfer vault.owner_auto_transfer vault.kind_change vault.read_only
+	`.trim().split(/\s+/);
+	const OTHER = `
+		access_history.prune admin.access.history admin.audit.export admin.login_failed admin.mirror.resync admin.session.create admin.session.logout admin.session.revoke admin.user.logout admin.user.unlock
+		ai_consent.delete ai_consent.erase ai_consent.set ai_policy.set ai.confirm.approve ai.confirm.deny ai.confirm.request audit.prune
+		auth.device_link_failed auth.device_link_issue auth.device_link_redeem auth.device.approve auth.device.code auth.device.deny auth.device.token
+		auth.exchange.client_throttled auth.exchange.failed auth.exchange.sessions_ended auth.exchange.success auth.login auth.login_failed auth.logout auth.logout_device
+		auth.mfa.enrol auth.mfa.recovery_regenerate auth.mfa.verify_failed auth.password_change auth.sso.login auth.sso.login_failed auth.step_up
+		book_settings.set changeset.revert comment.pseudonymise consent.accept consent.update events.log
+		federation.erasure_lagging federation.file_quota federation.file_rejected federation.files_set federation.mirror_divergent federation.mirror_violation federation.peer_denied federation.unlinked
+		file.delete file.put folder.rename import.batch mirror.integrity mirror.local_write_blocked mirror.promote mirror.purged
+		note.create note.delete note.edit note.meta note.move note.op secrets.rotate user.delete user.export_request user.update vault.copy vault.create vault.delete vault.update
+		webhook.admin.delete webhook.admin.disable webhook.admin.pause webhook.admin.resume webhook.create webhook.delete webhook.disable webhook.redrive webhook.rotate webhook.test webhook.update
+	`.trim().split(/\s+/);
+	it.each(ACCESS)('%s changes who gets in or what they may do', async (action) => {
+		expect(accessChanges([e(action)])).toHaveLength(1);
+		const en = await loadBundle('en');
+		expect(pt.auditLabels.actions).toHaveProperty([action]);
+		expect(en.auditLabels.actions).toHaveProperty([action]);
+	});
+	it.each(OTHER)('%s does not', (action) => expect(accessChanges([e(action)])).toHaveLength(0));
+});
+
 describe('accessChanges', () => {
 	it('keeps who gets in and what they may do, not sign-ins or note work', () => {
 		const e = (action: string) => ({ id: 1, createdAt: '', action, userId: null, vaultId: null, ip: null, userAgent: null, payload: {} });
@@ -197,7 +233,7 @@ describe('sentenceOf: the log in sentences', () => {
 		const everything = { subject: BIA, by: ANA, vaultId: BOOK, payload: { group_id: GROUP, role: 'member', role_name: 'x', new: 'open', key: 'registration', provider: 'p', prefix: 'a/', peer_url: 'https://x', target_token_name: 't', subject_kind: 'org', enabled: true } };
 		for (const t of [pt, en]) {
 			for (const id of Object.keys(t.auditSay.sentences)) {
-				const action = id.replace(/\.(on|off)$/, '');
+				const action = id.replace(/\.(on|off|self|unknown)$/, '');
 				for (const x of [everything, {}, { subject: BIA }, { by: ANA }]) {
 					const text = say(action, x, t);
 					expect(text, id).not.toMatch(/[{}[\]|]|undefined/);
@@ -206,5 +242,43 @@ describe('sentenceOf: the log in sentences', () => {
 				expect(say(action, everything, t), id).not.toBe(t.auditLabels.actions[action as 'auth.login']);
 			}
 		}
+	});
+	it('an unlinked login says who unlinked it: the admin, or the person', async () => {
+		const en = await loadBundle('en');
+		const payload = { user: BIA, identity: GROUP, admin_token: GROUP };
+		const who = partiesOf({ action: 'auth.sso.unlink', userId: ANA, payload });
+		expect(who).toMatchObject({ subject: BIA, actor: ANA });
+		const admin = { userId: ANA, subject: BIA, by: ANA, payload };
+		expect(say('auth.sso.unlink', admin)).toBe('Ana Lima desligou um login externo de Bia Reis');
+		expect(say('auth.sso.unlink', admin, en)).toBe('Ana Lima unlinked an external login of Bia Reis');
+		const own = { userId: BIA, subject: BIA, payload: {} };
+		expect(say('auth.sso.unlink', own)).toBe('Bia Reis desligou um login externo');
+		expect(say('auth.sso.unlink', own, en)).toBe('Bia Reis unlinked an external login');
+	});
+	it('a removal says "left" only when the person did it, also after the remover was erased', async () => {
+		const en = await loadBundle('en');
+		const at = { vaultId: BOOK, payload: { group_id: GROUP } };
+		const cases = [
+			['member.remove', { userId: BIA, subject: BIA }, 'Bia Reis saiu de Cardápios', 'Bia Reis left Cardápios'],
+			['member.remove', { userId: null, subject: BIA }, 'Tiraram Bia Reis de Cardápios', 'Bia Reis was removed from Cardápios'],
+			['member.remove', { userId: ANA, by: ANA, subject: BIA }, 'Ana Lima tirou Bia Reis de Cardápios', 'Ana Lima removed Bia Reis from Cardápios'],
+			// Both accounts are gone: it could have been either.
+			['member.remove', { userId: null, subject: GROUP }, 'pessoa 00000004 deixou de fazer parte de Cardápios', 'person 00000004 is no longer in Cardápios'],
+			['group.member_remove', { userId: BIA, subject: BIA }, 'Bia Reis saiu do grupo Salão', 'Bia Reis left the group Salão'],
+			['group.member_remove', { userId: null, subject: BIA }, 'Tiraram Bia Reis do grupo Salão', 'Bia Reis was removed from the group Salão']
+		] as const;
+		for (const [action, x, br, us] of cases) {
+			expect(say(action, { ...at, ...x })).toBe(br);
+			expect(say(action, { ...at, ...x }, en)).toBe(us);
+		}
+	});
+	it('two people who read the same carry their @username, and every person carries it as the title', async () => {
+		const twins = { ...names, people: { [ANA]: 'Ana Lima', [BIA]: 'Ana Lima' }, handles: { [ANA]: 'ana', [BIA]: 'golpe' }, alike: [ANA, BIA] };
+		const e = row('member.remove', { userId: ANA, by: ANA, subject: BIA, vaultId: BOOK });
+		expect(sentenceText(sentenceOf(e, twins))).toBe('Ana Lima (@ana) tirou Ana Lima (@golpe) de Cardápios');
+		expect(sentenceText(sentenceOf(e, twins, await loadBundle('en')))).toBe('Ana Lima (@ana) removed Ana Lima (@golpe) from Cardápios');
+		const words = sentenceOf(e, { ...names, handles: { [ANA]: 'ana', [BIA]: 'bia' } });
+		expect(sentenceText(words)).toBe('Ana Lima tirou Bia Reis de Cardápios');
+		expect(words.filter((w) => w.title).map((w) => w.title)).toEqual(['@ana', '@bia']);
 	});
 });

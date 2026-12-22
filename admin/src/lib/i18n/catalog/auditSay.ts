@@ -1,5 +1,6 @@
 // pt-BR source catalog: auditSay, the audit log in sentences (lib/audit.ts `sentenceOf`).
 // `a | b`: the first form whose names are all known is used; `[ ... ]` is left out when a name inside it is not known.
+// `.self`: the person did it to themselves. `.unknown`: neither who did it nor the person is still known.
 // Actions without a sentence show their label (auditLabels).
 
 export const messages = {
@@ -22,7 +23,9 @@ export const messages = {
 		'group.delete': '{who} apagou o grupo {group}',
 		'group.reparent': '{who} moveu o grupo {group}',
 		'group.member_add': '{who} pôs {person} no grupo {group}[, como {groupRole}] | {person} entrou no grupo {group}',
-		'group.member_remove': '{who} tirou {person} do grupo {group} | {person} saiu do grupo {group}',
+		'group.member_remove': '{who} tirou {person} do grupo {group} | Tiraram {person} do grupo {group}',
+		'group.member_remove.self': '{person} saiu do grupo {group}',
+		'group.member_remove.unknown': '{person} deixou de fazer parte do grupo {group}',
 		'group.member_role': '{who} mudou o papel de {person} no grupo {group}[ para {groupRole}] | O papel de {person} no grupo {group} mudou[ para {groupRole}]',
 		'group.self_join': '{who} entrou no grupo {group} | {person} entrou no grupo {group}',
 		'group.idp_sync': '{provider} atualizou os grupos de {person}',
@@ -58,7 +61,8 @@ export const messages = {
 		'auth.sso.login_failed': 'Login de {person} recusado[ em {provider}] | Login recusado em {provider}',
 		'auth.sso.provision': '{person} ganhou uma conta no primeiro login[ por {provider}]',
 		'auth.sso.link': '{person} ligou um login externo[: {provider}]',
-		'auth.sso.unlink': '{person} desligou um login externo[: {provider}]',
+		'auth.sso.unlink': '{who} desligou um login externo de {person}[: {provider}] | Desligaram um login externo de {person}[: {provider}]',
+		'auth.sso.unlink.self': '{person} desligou um login externo[: {provider}]',
 		'auth.mfa.enrol': '{person} ativou o segundo fator',
 		'auth.mfa.remove': '{person} removeu um segundo fator',
 		'auth.mfa.verify_failed': 'Segundo fator de {person} recusado',
@@ -82,7 +86,9 @@ export const messages = {
 		'vault.copy': '{who} copiou {book}',
 		'vault.federate': '{who} federou {book}[ com {peer}]',
 		'member.add': '{who} pôs {person} em {book}[, como {role}] | {person} entrou em {book}[, como {role}]',
-		'member.remove': '{who} tirou {person} de {book} | {person} saiu de {book}',
+		'member.remove': '{who} tirou {person} de {book} | Tiraram {person} de {book}',
+		'member.remove.self': '{person} saiu de {book}',
+		'member.remove.unknown': '{person} deixou de fazer parte de {book}',
 		'member.role_change': '{who} trocou o papel de {person} em {book}[ para {role}] | O papel de {person} em {book} mudou[ para {role}]',
 		'role.create': '{who} criou o papel {role} em {book}',
 		'role.update': '{who} alterou o papel {role} em {book}',

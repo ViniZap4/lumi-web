@@ -54,6 +54,8 @@
 	const payloadText = (p: unknown) => (p === null || p === undefined || JSON.stringify(p) === '{}' ? '' : JSON.stringify(p, null, 2));
 </script>
 
+{#snippet who(id: string, unknown: string)}<bdi>{data.names.people[id] ?? unknown}</bdi>{#if data.names.handles?.[id]}{' '}<span class="mono">@{data.names.handles[id]}</span>{/if}{/snippet}
+
 <svelte:head>
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
@@ -147,8 +149,8 @@
 											<div><dt>{t.detail.record}</dt><dd class="mono">{e.id}</dd></div>
 										</dl>
 										<p class="go">
-											{#if e.by}<a href="/usuarios/{e.by}">{data.names.people[e.by] ?? t.open.actor}</a>{/if}
-											{#if e.subject && e.subject !== e.by}<a href="/usuarios/{e.subject}">{data.names.people[e.subject] ?? t.open.person}</a>{/if}
+											{#if e.by}<a href="/usuarios/{e.by}">{@render who(e.by, t.open.actor)}</a>{/if}
+											{#if e.subject && e.subject !== e.by}<a href="/usuarios/{e.subject}">{@render who(e.subject, t.open.person)}</a>{/if}
 											{#if e.vaultId}<a href="/cofres/{e.vaultId}">{data.names.books[e.vaultId] ?? t.open.book}</a>{/if}
 											<a href={href({ acao: e.action, escopo: flt.scope === 'access' ? '' : flt.scope === 'admin' ? 'admin' : '' })}>{t.open.same}</a>
 										</p>

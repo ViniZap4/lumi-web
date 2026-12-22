@@ -16,12 +16,25 @@ class NoteAccess {
   /** Folder resyncs in progress, one token each: a second rule change may
    *  start before the first resync ends. */
   private resyncs = new Map<symbol, string>();
+  /** Books whose rules changed and no list has landed since: the next one
+   *  is read under the rule, whoever asked for it. */
+  private owed = new Set<string>();
 
   /** A folder resync of `vault` starts. Only the function returned ends it. */
   beginResync(vault: string): () => void {
     const token = Symbol(vault);
     this.resyncs.set(token, vault);
+    this.owed.add(vault);
     return () => void this.resyncs.delete(token);
+  }
+
+  owe(vault: string): void {
+    this.owed.add(vault);
+  }
+
+  /** A list of `vault` landed: did it still owe a rule change? */
+  takeOwed(vault: string): boolean {
+    return this.owed.delete(vault);
   }
 
   /** The book's folder rules are being resynced right now. */
@@ -57,6 +70,8 @@ class NoteAccess {
   }
 
   forget(vault?: string): void {
+    if (vault) this.owed.delete(vault);
+    else this.owed.clear();
     if (!vault) this.lost.clear();
     else for (const k of [...this.lost]) if (k.startsWith(vault + '\u0000')) this.lost.delete(k);
     this.rev++;

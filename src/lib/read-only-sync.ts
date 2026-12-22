@@ -18,6 +18,9 @@ import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import { remotePresence, type PresenceAwareness } from './remote-presence.ts';
 
+/** No key, paste or command changes the text while `frozen()`. */
+export const freezeWhen = (frozen: () => boolean): Extension => EditorState.changeFilter.of(() => !frozen());
+
 export const remoteChange = Annotation.define<boolean>();
 
 /** CodeMirror changes for a Y.Text delta (original coordinates). */

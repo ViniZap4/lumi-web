@@ -51,6 +51,8 @@ interface MissingRound {
   left: Set<string>;
   /** The list was read after a folder rule changed. */
   rules: boolean;
+  /** With `rules`: the notes listed before it. */
+  before: string[];
   done: boolean;
 }
 
@@ -81,6 +83,9 @@ class NotesStore {
    *  edits not yet sent); false lets it close. `rules`: a folder rule may
    *  have hidden it (SPEC-ENTERPRISE §8.8). */
   onSelectedGone: ((vaultID: string, id: string, was: NoteSummary | null, rules: boolean) => boolean) | null = null;
+  /** A list read under a folder rule settled with no resync waiting for it
+   *  (the resync's own list had failed): say what was hidden. */
+  onOwedRules: ((vaultID: string, before: string[], now: string[]) => unknown) | null = null;
   /** Ends when the rows the last full list left out are settled. */
   settled: Promise<void> = Promise.resolve();
   /** The round asking for them, and the ids that left meanwhile. */
@@ -115,6 +120,7 @@ class NotesStore {
   async openVault(vaultID: string | null): Promise<void> {
     if (this.vaultID === vaultID) return;
     this.vaultEpoch++;
+    if (this.missing?.rules && !this.missing.done && this.vaultID) noteAccess.owe(this.vaultID);
     this.missing?.stop.abort();
     this.missing = null;
     this.abortList();
@@ -236,9 +242,12 @@ class NotesStore {
   private async settleMissing(vaultID: string, all: NoteSummary[], prev: readonly NoteSummary[], open: string | null): Promise<void> {
     // A round this one replaces hands over what it had not settled.
     const was = this.missing;
-    const rules = noteAccess.resyncing(vaultID) || (!!was && was.rules && !was.done);
+    const carried = !!was && was.rules && !was.done;
+    const owed = noteAccess.takeOwed(vaultID);
+    const rules = owed || carried || noteAccess.resyncing(vaultID);
+    const before = rules ? [...(carried ? was.before : []), ...prev.map((n) => n.id)] : [];
     was?.stop.abort();
-    const round: MissingRound = (this.missing = { stop: new AbortController(), left: new Set(), rules, done: false });
+    const round: MissingRound = (this.missing = { stop: new AbortController(), left: new Set(), rules, before, done: false });
     let asker: Promise<Ask> | null = null;
     const ask = async (id: string): Promise<NoteAnswer> => {
       asker ??= import('./note-loss.ts').then((m) => m.askOnce((n, signal) => m.readNote(() => api.getNote(vaultID, n, signal)), round.stop.signal));
@@ -265,6 +274,10 @@ class NotesStore {
     await first;
     join(found);
     round.done = true;
+    if (!rules || this.missing !== round || noteAccess.resyncing(vaultID)) return;
+    const now = this.list.map((n) => n.id);
+    if (this.onOwedRules) void this.onOwedRules(vaultID, before, now);
+    else noteAccess.settle(vaultID, before, now);
   }
 
   private settleOpen(vaultID: string, id: string, a: NoteAnswer, prev: readonly NoteSummary[], round: MissingRound): void {

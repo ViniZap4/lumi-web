@@ -65,6 +65,7 @@ interface NotesLike {
   /** Ends when no list is loading and the notes the last one left out were
    *  asked for. */
   idle?(): Promise<void>;
+  onOwedRules?: ((vaultID: string, before: string[], now: string[]) => unknown) | null;
   refresh(): Promise<void>;
   applyChanges(vaultID: string, changed: any[], deleted: Array<{ id: string }>): boolean;
 }
@@ -136,6 +137,7 @@ export class SyncCoordinator {
 
   start(): void {
     this.books.onReconciled = () => this.sendWaiting();
+    this.notes.onOwedRules = this.onOwedRules;
     this.accounts.setHooks({
       onAdded: (k) => {
         const a = this.accounts.get(k);
@@ -593,9 +595,20 @@ export class SyncCoordinator {
       return ids;
     } catch {
       // Offline or refused: the next full list (book open) does it.
+      noteAccess.owe(vaultID);
       return null;
     }
   }
+
+  /** The list of a resync had failed; a later one landed under the rule. */
+  readonly onOwedRules = async (vaultID: string, before: string[], now: string[]): Promise<void> => {
+    const b = this.books.bookForVault(vaultID);
+    if (!b) return;
+    const key = this.books.accountKeyOf(b);
+    await import('./folder-rules.ts')
+      .then((m) => m.afterResync(this.accounts.client(key), key, vaultID, before, now, 0))
+      .catch(() => noteAccess.settle(vaultID, before, now));
+  };
 
   private async fullReload(b: Book, head: number): Promise<void> {
     await this.notes.refresh();

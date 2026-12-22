@@ -339,7 +339,7 @@ export class OfflineStore {
     this.emit(scopeKey(k.origin, k.userID), k.vaultID);
   }
 
-  /** Deletes the row unless it holds unsent text, in one transaction (an
+  /** Deletes the row unless it holds unsent edits, in one transaction (an
    *  edit stored a moment ago is seen). True: nothing is stored any more. */
   async deleteClean(k: ReplicaKey): Promise<boolean> {
     const db = await this.db();
@@ -347,7 +347,7 @@ export class OfflineStore {
     const tx = db.transaction('replicas', 'readwrite');
     const os = tx.objectStore('replicas');
     const rec = (await req(os.get(replicaID(k)))) as ReplicaRecord | undefined;
-    const unsent = !!rec?.dirty && rec.text !== '';
+    const unsent = !!rec?.dirty;
     if (rec && !unsent) os.delete(replicaID(k));
     await done(tx);
     if (rec && !unsent) this.emit(scopeKey(k.origin, k.userID), k.vaultID);

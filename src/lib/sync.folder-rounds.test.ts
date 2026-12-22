@@ -76,6 +76,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   notes.onSelectedGone = null;
+  notes.onOwedRules = null;
   notes.offlineHooks = null;
   vaults.selectedID = null;
   await notes.openVault(null);
@@ -134,6 +135,29 @@ describe('a folder resync and other refreshes', () => {
     await Promise.all([one, two]);
     expectHidden();
     expect(onFullList.mock.calls.at(-1)?.[2]?.rules).toBe(true);
+  });
+
+  it('the list of the resync fails: the next refresh still runs under the rule, once', async () => {
+    notes.onOwedRules = sync.onOwedRules;
+    vi.mocked(api.listNotes).mockRejectedValueOnce(new ApiError(0, { error: 'network_error' }));
+    await sync.onEvent('k', EV);
+    expect(notes.selectedID).toBe('hid');
+    vi.mocked(api.listNotes).mockResolvedValue(page('a'));
+    await notes.refresh();
+    await vi.waitFor(() => expect(flash).toHaveBeenCalled());
+    expectHidden();
+    expect(forgetRecents).toHaveBeenLastCalledWith('k', 'v1', ['a']);
+    await notes.refresh();
+    expect(onFullList.mock.calls.slice(-2).map((c) => c[2]?.rules)).toEqual([true, false]);
+  });
+
+  it('a closed book whose list failed: the next open reads it under the rule', async () => {
+    await notes.openVault(null);
+    client.listNotes.mockRejectedValueOnce(new ApiError(0, { error: 'network_error' }));
+    await sync.onEvent('k', EV);
+    onFullList.mockClear();
+    await notes.openVault('v1');
+    expect(onFullList.mock.calls.map((c) => c[2]?.rules)).toEqual([true]);
   });
 
   it('a resync ends only its own token', () => {

@@ -5,9 +5,9 @@
 // reads /changes and only `reason: "deleted"` (or no reason, older
 // servers) yields one; `hidden` drops, `rekeyed` moves to `new_id`.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { EditorSession, type ServerProbe } from './editor-session.svelte.ts';
+import { EditorSession, FATAL_CLOSE_CODES, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { findTombstones, verdictOf, verdictsFrom, readAccess, type ReadAccess, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
@@ -40,7 +40,7 @@ async function settle(): Promise<void> {
   }
 }
 
-function open(o: { probe?: () => Promise<ServerProbe>; verdict?: LossVerdict | null; onAccessLost?: () => void; readOnly?: boolean; initial?: any } = {}) {
+function open(o: { probe?: () => Promise<ServerProbe>; verdict?: LossVerdict | Promise<LossVerdict> | null; onAccessLost?: () => void; readOnly?: boolean; initial?: any } = {}) {
   return new EditorSession('v1', 'n1', 'tk', USER, {
     serverUrl: SERVER,
     providerFactory: fakeProviderFactory(),
@@ -228,6 +228,85 @@ describe('a folder rule hid the open note and no 4410 came', () => {
       });
     }
   }
+});
+
+describe('typed while the session asks why the note is gone', () => {
+  /** A session whose verdict waits for `decide`. */
+  async function asking(how: 'refused' | '4404') {
+    await replicaWithUnsentEdit();
+    let decide!: (v: LossVerdict) => void;
+    const asked = new Promise<LossVerdict>((r) => (decide = r));
+    const s = open({ probe: how === '4404' ? gone : probe, verdict: asked, initial: await store.loadReplica(KEY) });
+    if (how === 'refused') store.refused(KEY);
+    await vi.waitFor(() => expect(s.stopped).toBe(true));
+    return { s, decide };
+  }
+
+  for (const how of ['refused', '4404'] as const) {
+    it(`${how}: typed, then closed, verdict copy: the copy holds the last keystroke`, async () => {
+      const { s, decide } = await asking(how);
+      s.ytext.insert(4, 'e');
+      s.destroy();
+      decide({ kind: 'copy' });
+      await settle();
+      expect((await store.listConflicts(SCOPE)).map((c) => c.text)).toEqual(['abcde']);
+      expect(await store.loadReplica(KEY, false)).toBeNull();
+    });
+
+    it(`${how}: still open: the copy holds it too, then the editor is read-only`, async () => {
+      const { s, decide } = await asking(how);
+      s.ytext.insert(4, 'e');
+      expect(s.editable).toBe(true);
+      decide({ kind: 'copy' });
+      await settle();
+      expect((await store.listConflicts(SCOPE)).map((c) => c.text)).toEqual(['abcde']);
+      expect([s.editable, s.frozen, s.accessLost]).toEqual([false, true, false]);
+      s.destroy();
+    });
+  }
+
+  it('no answer yet: it stays editable and what is typed is stored', async () => {
+    const { s, decide } = await asking('refused');
+    decide({ kind: 'keep' });
+    await settle();
+    expect(s.editable).toBe(true);
+    s.ytext.insert(4, 'e');
+    s.destroy();
+    await settle();
+    expect((await store.loadReplica(KEY, false))?.text).toBe('abcde');
+  });
+
+  it('hidden: the view drops the text', async () => {
+    const { s, decide } = await asking('refused');
+    decide({ kind: 'drop' });
+    await settle();
+    expect([s.editable, s.frozen, s.accessLost]).toEqual([false, false, true]);
+    expect(s.lastError).toBe(FATAL_CLOSE_CODES[4410]);
+    s.destroy();
+  });
+
+  it('refused with nothing unsent: the view drops the text at once', async () => {
+    fakeServer.seed(ROOM, 'abc');
+    const s = open();
+    await s.whenSynced();
+    store.refused(KEY);
+    expect([s.accessLost, s.editable, s.stopped]).toEqual([true, false, true]);
+    await settle();
+    expect(await store.loadReplica(KEY, false)).toBeNull();
+    s.destroy();
+  });
+
+  it('everything deleted and not sent counts as unsent', async () => {
+    await putReplica('emptied', '');
+    await coordinator(async () => { throw new ApiError(0, { error: 'network_error' }); }).onFullList('v1', []);
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['emptied']);
+    await coordinator(async () => ({ notes: [], deleted: [], files: [], head: 1, more: false }), 'unknown').onFullList('v1', [], { rules: true });
+    expect((await store.listReplicas(SCOPE, 'v1')).map((r) => r.noteID)).toEqual(['emptied']);
+    // Deleted for good: nothing to copy.
+    await coordinator(async () => ({ notes: [], deleted: [{ id: 'emptied', seq: 1, reason: 'deleted' }], files: [], head: 1, more: false })).onFullList('v1', []);
+    expect(await store.listReplicas(SCOPE, 'v1')).toEqual([]);
+    expect(await store.listConflicts(SCOPE)).toEqual([]);
+  });
 });
 
 function coordinator(changes: ChangesFetcher, read: ReadAccess = 'gone'): OfflineCoordinator {

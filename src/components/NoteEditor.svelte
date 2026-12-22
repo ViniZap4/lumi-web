@@ -28,7 +28,7 @@
   import { Vim, vim, getCM } from '@replit/codemirror-vim';
   import { ySync, ySyncFacet, YSyncConfig } from 'y-codemirror.next';
   import { pairSafeEdits } from '../lib/pair-safe-edits.ts';
-  import { readOnlyYSync } from '../lib/read-only-sync.ts';
+  import { freezeWhen, readOnlyYSync } from '../lib/read-only-sync.ts';
   import { remoteCaretGlide } from '../lib/remote-caret-glide.ts';
   import { remotePresence, publishPresenceMode, type PresenceAwareness } from '../lib/remote-presence.ts';
   import { localPeerMode } from '../lib/presence-shape.ts';
@@ -450,6 +450,8 @@
       ...(session.readOnly
         ? [readOnlyYSync(session.ytext, session.provider?.awareness ?? null)]
         : [
+            // The session ended (the note is gone): the text stays, read-only.
+            freezeWhen(() => !!session.frozen),
             yUndoExtension(session.undoManager),
             // yCollab minus its presence and undo: presence is drawn and
             // published by remotePresence (mode-shaped carets), undo is
@@ -811,7 +813,7 @@
   class="note-editor-host"
   class:readable={settings.readableWidth}
   data-testid="note-editor"
-  data-readonly={session.readOnly ? 'true' : undefined}
+  data-readonly={session.readOnly || session.frozen ? 'true' : undefined}
   data-mode={settings.editMode}
   data-prose={settings.proseFont}
   bind:this={container}

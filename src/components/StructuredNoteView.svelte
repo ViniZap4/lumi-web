@@ -222,7 +222,7 @@
     };
   });
 
-  const editableLive = $derived(!!session && session.editable && !(session.emptyAtSync && body !== ''));
+  const editableLive = $derived(!!session && (session.editable || session.frozen) && !(session.emptyAtSync && body !== ''));
   const doc = $derived(live && editableLive ? live : preview);
   const status = $derived.by(() => {
     const st = tn.structured.status;

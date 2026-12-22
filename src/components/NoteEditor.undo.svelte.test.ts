@@ -148,4 +148,19 @@ describe('NoteEditor undo', () => {
     t.vim('u');
     expect(t.text()).toBe('- [ ] task\nbc\n');
   });
+
+  it('once the session has handed its text over, no key, undo or command changes it', async () => {
+    const t = await setup('one two\n');
+    t.vim('<Esc>0dw');
+    (t.session as unknown as { freeze(): string }).freeze();
+    flushSync();
+    t.vim('x');
+    t.vim('dd');
+    t.key('u');
+    t.vim('i');
+    t.type('typed');
+    expect(t.text()).toBe('two\n');
+    expect(t.session.ytext.toString()).toBe('two\n');
+    expect(document.querySelector('[data-readonly="true"]')).not.toBeNull();
+  });
 });

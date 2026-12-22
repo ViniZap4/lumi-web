@@ -169,7 +169,7 @@
 </script>
 
 {#if editing && session && Editor}
-  {#if session.editable}
+  {#if session.editable || session.frozen}
     <div class="pbe" data-testid="panel-body-editor" bind:this={host}>
       <Editor
         bind:this={ref}

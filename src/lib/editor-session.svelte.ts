@@ -317,6 +317,7 @@ export class EditorSession {
   /** Close 4410 access_lost (SPEC-ENTERPRISE §8.8): the note became
    *  hidden to this user. The view hides the body and shows lastError. */
   accessLost = $state(false);
+  private ended = $state(false);
   /** This device takes the text (see ReplicaPersistence.canStore). */
   canStore = $state(false);
   /** The account's data was wiped from this device under the session: it
@@ -345,7 +346,20 @@ export class EditorSession {
   /** The editor may be mounted: first SyncStep2 seen, or a replica
    *  restored (a valid local replica, never a seed). */
   get editable(): boolean {
-    return !this.accessLost && !this.wiped && (this.synced || this.restored);
+    return !this.ended && !this.accessLost && !this.wiped && (this.synced || this.restored);
+  }
+
+  /** The edits have been handed over (a copy, a move) and nothing typed from
+   *  here on would be kept: the editor stays on screen, read-only. */
+  get frozen(): boolean {
+    return this.ended && !this.accessLost && !this.wiped && (this.synced || this.restored);
+  }
+
+  /** Nothing may be typed any more; the final text. */
+  private freeze(): string {
+    this.ended = true;
+    if (!this.destroyed) this.undoManager.clear(); // undo writes past the view
+    return this.ytext.toString();
   }
 
   // ---- nothing typed is lost (lib/session-pool.ts) ----
@@ -825,7 +839,7 @@ export class EditorSession {
     const off = this.offline;
     const p = this.persistence;
     if (!off || !p || this.lineageConflict) return;
-    const text = this.ytext.toString();
+    const text = this.freeze();
     let copy: ConflictCopy | null = null;
     if (text !== '' && text !== serverText) {
       copy = await off.store.addConflict({
@@ -848,8 +862,17 @@ export class EditorSession {
   /** The same as a 4404 close, which may never come. */
   private onRefused(): void {
     if (this.destroyed || this.goneHandled) return;
+    // Nothing unsent to decide about, and a rule may have hidden it.
+    const clean = !this.persistence?.unsent;
     void this.handleNoteGone();
     if (!this.stopped) this.stop(FATAL_CLOSE_CODES[NOTE_GONE_CLOSE_CODE]);
+    if (clean) this.hide();
+  }
+
+  /** The view shows the notice instead of the text. */
+  private hide(): void {
+    this.accessLost = true;
+    this.lastError = FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE];
   }
 
   /** The note is gone on the server (4404 / probe 404 / tombstone).
@@ -863,9 +886,8 @@ export class EditorSession {
     if (!off || !p || p.isKilled || this.goneHandled) return;
     this.goneHandled = true;
     const unsent = p.unsent;
-    let text = this.ydoc.isDestroyed ? '' : this.ytext.toString();
     let verdict: LossVerdict = { kind: 'copy' };
-    if (unsent && text !== '' && off.goneVerdict) {
+    if (unsent && off.goneVerdict) {
       try {
         verdict = await off.goneVerdict();
       } catch {
@@ -883,14 +905,22 @@ export class EditorSession {
       return;
     }
     if (verdict.kind === 'move') {
+      this.freeze();
       await p.close();
       await moveReplica(off.store, off.key, verdict.newID);
       this.unsent = false;
       this.updatePending();
       return;
     }
-    if (!this.ydoc.isDestroyed) text = this.ytext.toString(); // typed while we asked
+    // What was typed while we asked is in it.
+    let text = this.freeze();
+    if (this.destroyed) {
+      // The session ended meanwhile: its last write holds the newest text.
+      await p.close();
+      text = (await off.store.loadReplica(off.key, false).catch(() => null))?.text ?? text;
+    }
     if (verdict.kind === 'drop') {
+      this.hide();
       await p.discardStored();
       await off.onAccessLost?.();
     } else if (unsent && text !== '') {

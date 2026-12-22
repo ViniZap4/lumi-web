@@ -366,7 +366,7 @@ export async function onFullList(h: LossHost, vaultID: string, list: NoteSummary
   const present = new Set(list.map((n) => n.id));
   const absent = (await h.store.listReplicas(scope, vaultID)).filter((r) => !present.has(r.noteID));
   if (!absent.length) return [];
-  const unsent = (r: (typeof absent)[number]) => r.dirty && r.text !== '';
+  const unsent = (r: (typeof absent)[number]) => r.dirty; // emptied counts too
   const ask = o.ask ?? askOnce(async (id) => ({ access: await h.canRead(vaultID, id) }));
   const live: NoteSummary[] = [];
   const refused: string[] = [];

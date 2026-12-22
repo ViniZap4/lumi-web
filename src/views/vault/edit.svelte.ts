@@ -158,7 +158,7 @@ export class EditingController {
     if (sess) {
       // Show the latest collaborative text in the preview right away;
       // the server mirrors it to disk ~500 ms later.
-      if (sess.editable && !sess.isDestroyed && !sessionOver(sess)) {
+      if ((sess.editable || sess.frozen) && !sess.isDestroyed && !sessionOver(sess)) {
         notes.applyLocalBody(sess.noteID, sess.ytext.toString());
       }
       sync.setEditor(sess.vaultID, null);

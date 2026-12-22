@@ -293,7 +293,7 @@
     editSeq++;
     sourceLine = null;
     const s = session;
-    if (s && s.editable && !s.isDestroyed && !sessionOver(s) && content && content.id === s.noteID) {
+    if (s && (s.editable || s.frozen) && !s.isDestroyed && !sessionOver(s) && content && content.id === s.noteID) {
       content = { ...content, body: s.ytext.toString() };
     }
     session = null;
@@ -518,7 +518,7 @@
         opennote={p.onopennote}
       />
     </div>
-  {:else if editing && session && NoteEditor && session.editable && !(session.emptyAtSync && body !== '')}
+  {:else if editing && session && NoteEditor && (session.editable || session.frozen) && !(session.emptyAtSync && body !== '')}
     {#if content && editorSettings.value.editMode === 'live'}<div class="pane-props">{@render noteMeta()}</div>{/if}
     <div class="pane-editor">
       <NoteEditor

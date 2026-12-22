@@ -126,7 +126,7 @@
   </header>
   {#if ed.error}<div class="error">{ed.error}</div>{/if}
   {#if session.lastError}<div class="error" data-testid="session-error">{session.lastError}</div>{/if}
-  {#if !session.editable}
+  {#if !session.editable && !session.frozen}
     <!-- Join rule: read-only preview until the server's SyncStep2 has
          arrived. Never a local seed. -->
     <div class="editor-scroll">

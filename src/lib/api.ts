@@ -542,7 +542,7 @@ export class ApiClient {
     if (opts.limit != null) qs.set('limit', String(opts.limit));
     if (opts.offset != null) qs.set('offset', String(opts.offset));
     const q = qs.toString();
-    return this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal: opts.signal });
+    return listInTime((signal) => this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal }), opts.signal);
   }
 
   getNote(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteSummary> {
@@ -822,6 +822,25 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
     return await run(stop.signal);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** A list page that never answers is a network error after ANSWER_MS: a
+ *  caller's own abort (`outer`) stays an abort. */
+async function listInTime<T>(run: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal): Promise<T> {
+  const stop = new AbortController();
+  const cut = () => stop.abort();
+  if (outer?.aborted) cut();
+  outer?.addEventListener('abort', cut);
+  let late = false;
+  const timer = setTimeout(() => ((late = true), cut()), ANSWER_MS);
+  try {
+    return await run(stop.signal);
+  } catch (e) {
+    throw late ? new ApiError(0, { error: 'network_error', detail: 'timeout' }) : e;
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener('abort', cut);
   }
 }
 

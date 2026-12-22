@@ -8,6 +8,9 @@
   import tSync from '../lib/i18n/catalog/sync.ts';
   import { motionAllowed, SPRING, springEase as ease } from '../lib/motion.ts';
 
+  /** Those up to this id are drawn by the stack itself. */
+  const { after }: { after: number } = $props();
+
   const glideEase = (t: number) => ease(SPRING.glide.points, t);
   const dur = (ms: number) => (motionAllowed() ? ms : 0);
   // Motion v2: a toast SPRINGS up from below the status bar (bouncy:
@@ -30,7 +33,7 @@
   }
 </script>
 
-{#each toasts.list as t (t.id)}
+{#each toasts.list.filter((x) => x.id > after) as t (t.id)}
   <div class="toast-item" animate:flipAnim={{ duration: dur(SPRING.glide.ms), easing: glideEase }} in:springUp|global out:dropOut>
     {#if t.actions}
       {@const acts = t.actions}

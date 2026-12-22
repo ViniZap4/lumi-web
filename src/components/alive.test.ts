@@ -64,9 +64,15 @@ describe('ToastStack', () => {
     // The region is there before the first toast and before its lazy half.
     const region = target.querySelector('[data-testid="toast-stack"]')!;
     expect(region.getAttribute('aria-live')).toBe('polite');
-    toasts.push('one');
+    // Drawn by the stack itself until its lazy half is in (toast-late.test.ts).
+    await vi.waitFor(() => {
+      toasts.clear();
+      toasts.push('one');
+      flushSync();
+      expect(target.querySelector('.toast-item')).not.toBeNull();
+    }, 10_000);
     toasts.push('two', 'warn');
-    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="toast"]')).toHaveLength(2));
+    flushSync();
     const items = Array.from(target.querySelectorAll<HTMLElement>('[data-testid="toast"]'));
     expect(items.map((x) => x.textContent)).toEqual(['one', 'two']);
     expect(items[1].classList.contains('warn')).toBe(true);

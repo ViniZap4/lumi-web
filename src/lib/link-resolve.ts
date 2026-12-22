@@ -111,11 +111,23 @@ export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromP
 }
 
 /** A path as it is written in a markdown destination (SPEC-OPS §7.8
- *  "Escaping"): a `#` or `?` would cut it and a `%XX` would be decoded, so
- *  when it holds one, or replaces a destination that was encoded, every
- *  `%`, `#` and `?` is escaped. Any other path stays (`100%.png` too). */
+ *  "Escaping"): a `#` or `?` would cut it, a `%XX` would be decoded and a
+ *  backtick can start code, so when it holds one, or replaces a destination
+ *  that was encoded, every `%`, `#`, `?` and backtick is escaped. Any other
+ *  path stays (`100%.png` too), but for the `./` of notScheme. */
 export function escapeDestPath(p: string, wasEncoded = false): string {
-  return wasEncoded || /[#?]|%[0-9a-f]{2}/i.test(p) ? p.replace(/[%#?]/g, (c) => encodeURIComponent(c)) : p;
+  return notScheme(wasEncoded || /[#?`]|%[0-9a-f]{2}/i.test(p) ? p.replace(/[%#?`]/g, (c) => encodeURIComponent(c)) : p);
+}
+
+/** `./` before a relative path whose first segment reads as a URL scheme
+ *  (`foto:1.png`). `%3A` would not do: readers look after decoding too. */
+export const notScheme = (p: string): string => (SCHEME_RE.test(p) ? './' + p : p);
+
+/** The backticks of a fragment as `%60` (a heading may hold code), so that
+ *  decoding gives the heading back. */
+export function escapeFragTicks(f: string): string {
+  if (!f.includes('`')) return f;
+  return (decodeTarget(f) === f ? f.replaceAll('%', '%25') : f).replaceAll('`', '%60');
 }
 
 /** A markdown destination without its `<…>` and CommonMark backslash

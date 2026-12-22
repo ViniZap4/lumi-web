@@ -42,6 +42,18 @@ export type LinksDialog =
       busy: boolean;
       error: string | null;
       resolve: (choice: 'rewrite' | 'skip' | null) => void;
+    }
+  | {
+      /** "Só mover" cannot keep the notes' own images and links here. */
+      kind: 'moveAll';
+      label: string;
+      links: number;
+      notes: number;
+      /** Too many notes for one request; else the server is older. */
+      tooMany: boolean;
+      busy: boolean;
+      error: string | null;
+      resolve: (choice: 'rewrite' | null) => void;
     };
 
 export class LinksController {
@@ -51,7 +63,7 @@ export class LinksController {
 
   close = (): void => {
     const d = this.dialog;
-    if (d?.kind === 'move') d.resolve(null);
+    if (d && d.kind !== 'convert') d.resolve(null);
     this.dialog = null;
   };
 
@@ -103,6 +115,19 @@ export class LinksController {
         resolve: (c) => {
           this.dialog = null;
           resolve(c);
+        },
+      };
+    });
+  }
+
+  /** "Só mover" is not possible here: every link, or nothing. */
+  confirmMoveAll(label: string, counts: { links: number; notes: number }, tooMany: boolean): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.dialog = {
+        kind: 'moveAll', label, links: counts.links, notes: counts.notes, tooMany, busy: false, error: null,
+        resolve: (c) => {
+          this.dialog = null;
+          resolve(c === 'rewrite');
         },
       };
     });

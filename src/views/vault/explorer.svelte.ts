@@ -171,9 +171,17 @@ export class ExplorerController {
       // A board's marker lives in the frontmatter: the copy carries it.
       const kind = view === 'markdown' ? undefined : view;
       let body = c.body ?? '';
+      let unread = false;
       const from = normalizePath(src.note.path || src.note.id + '.md');
-      if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) body = await (await import('./links-ui.ts')).relinkCopy(vid, body, from, n.dir);
+      if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) ({ body, unread } = await (await import('./links-ui.ts')).relinkCopy(vid, body, from, n.dir));
+      // `create` writes in the open book. The explorer closed with the old
+      // one, so a notice says it too.
+      if (vaults.selectedID !== vid) {
+        this.ws.flash(t.flash.pasteBookChanged, 'warn');
+        throw new Error(t.flash.pasteBookChanged);
+      }
       await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, body, kind, kanbanFormatOf(c.frontmatter) ?? 'board');
+      if (unread) this.ws.flash(t.flash.pasteNoFiles, 'warn');
     },
     move: async (key, folder) => {
       const note = notes.list.find((n) => 'n:' + n.id === key);
@@ -237,12 +245,16 @@ export class ExplorerController {
     // keep their bytes: never through a rule.
     if (fresh && (await this.createByRule(n, title, folder, kind))) return;
     // A new (empty) canvas opens in Edit: Reading would show nothing to do.
+    const vid = vaults.selectedID;
     const created = await notes.create(noteCreateInput(title, body, kind, format), fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
     if (!created) return;
     let final = created;
     if (folder) {
       const file = normalizePath(created.path || created.id + '.md').split('/').pop()!;
-      final = (await notes.patch(created.id, { path: `${folder}/${file}` })) ?? created;
+      const path = `${folder}/${file}`;
+      // Another book was opened meanwhile: the note stays in its own.
+      if (vid && vaults.selectedID !== vid) return void (await api.updateNote(vid, created.id, { path }));
+      final = (await notes.patch(created.id, { path })) ?? created;
       n.removeFolder(folder); // real now
     }
     n.reveal(final.id);

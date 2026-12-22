@@ -21,7 +21,7 @@ import { parsedState } from '../../test/parsed-state.ts';
 const FILES = [
   'attachments/foto.png', 'attachments/foto 2.png', 'attachments/a (1).png', 'attachments/100%.png', 'attachments/a%20b.png',
   'attachments/n#1.png', 'attachments/o quê?.png', 'attachments/a|400.png', 'attachments/[x].png', 'attachments/água.pdf', 'nota/x.mp4',
-  'attachments/a<b>.png', 'attachments/p?.png',
+  'attachments/a<b>.png', 'attachments/p?.png', 'attachments/a`b.png', 'attachments/foto:1.png', 'foto:1.png',
 ];
 const NOTES = ['n.md', 'Projetos/lumi/n.md', 'attachments/n.md'];
 const store = (files: string[]) =>
@@ -84,6 +84,10 @@ describe.each(NOTES)('LUMI-337: read back from %s', (note) => {
     expect(new LinkIndex([note, ...files]).resolveMarkdown(note, l.dest)).toBe(file);
     expect(scanNote(text, note).media).toEqual([file]);
   });
+});
+
+it('a backtick in the name starts no code: not in the text, nor with its own path', () => {
+  expect(attachmentLink('n.md', 'attachments/a`b.png')).toBe('![a\\`b.png](attachments/a%60b.png)');
 });
 
 it('the preview reads the backslash escapes of a destination written elsewhere', () => {

@@ -3,7 +3,7 @@
 
 import type { OpsRegistry } from './registry.ts';
 
-/** Every op of lumi-ops/1 1.13.0. */
+/** Every op of lumi-ops/1 1.14.0. */
 export type OpName =
   | 'agenda.read'
   | 'board.create'
@@ -101,7 +101,7 @@ export type OpName =
 export const OPS_REGISTRY: OpsRegistry = {
   "$schema": "./registry.schema.json",
   "contract": "lumi-ops/1",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "spec": "docs/SPEC-OPS.md",
   "$defs": {
     "date": {
@@ -1191,6 +1191,14 @@ export const OPS_REGISTRY: OpsRegistry = {
           "to": {
             "$ref": "#/$defs/path",
             "description": "new book-relative path; the source extension is appended when missing; a trailing / moves into that folder keeping the file name"
+          },
+          "relink": {
+            "type": "string",
+            "enum": [
+              "all",
+              "own"
+            ],
+            "description": "all (default): every link to the note follows it; own (1.14.0): only the moved note's own links are rewritten, other notes stay as they are and are counted in result.left"
           }
         },
         "additionalProperties": false,
@@ -1199,7 +1207,7 @@ export const OPS_REGISTRY: OpsRegistry = {
           "to"
         ]
       },
-      "notes": "Steps: the moved note first (move_to + its own link rewrites), then one step per note whose links were rewritten. Attachments are never moved. Heading renames are out of scope. Frontmatter reference keys follow the move too (1.9.0, SPEC-PROJECTS-V2 §3.4): a value that resolved to the moved note and would not after becomes its new book-relative path (one hunk inline, one meta key external), counted in rewritten."
+      "notes": "Steps: the moved note first (move_to + its own link rewrites), then one step per note whose links were rewritten. Attachments are never moved. Heading renames are out of scope. Frontmatter reference keys follow the move too (1.9.0, SPEC-PROJECTS-V2 §3.4): a value that resolved to the moved note and would not after becomes its new book-relative path (one hunk inline, one meta key external), counted in rewritten. relink own (1.14.0): one step, the moved note (plus notes the same request moved earlier with own that link to it); result.left lists the links left in other notes."
     },
     {
       "name": "links.convert",

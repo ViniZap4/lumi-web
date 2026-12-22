@@ -122,6 +122,7 @@ export default {
   files: {
     uploading: 'uploading {name}…',
     uploadFailed: 'upload failed',
+    uploadNoSpot: '{name} was uploaded and is in the book\'s files, but not in the note.',
     notFound: 'not found',
     offline: 'offline',
     unavailable: 'unavailable',

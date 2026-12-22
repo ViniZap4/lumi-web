@@ -10,7 +10,7 @@
 import { ErrInvalidArgs, ErrNotFound, ErrWrongKind, argBool, argStr, argsObj, errf, goCompare, isRecord, trimSpace, splitLinesK, type PlanCtx } from './core.ts';
 import { diffRange, type Edit } from './edits.ts';
 import { findFrontmatter, fmKeys, planMetaInline, reTopKey, withMeta, yamlString, type MetaPatch } from './meta.ts';
-import { LinkIndex, linkStem, planLinksConvert, planNoteMove } from './links.ts';
+import { LinkIndex, linkStem, planLinksConvert, planNoteMove, type MoveRefs, type MoveView } from './links.ts';
 import { kindOfPath, noteCtx, noteMeta, type MultiPlanner } from './multi.ts';
 import { reRefMD, reRefWiki, stringList } from './projects.ts';
 import { isPathRef, loadBook, RefAmbiguous } from './projects2.ts';
@@ -192,7 +192,7 @@ function kindPaths(inp: Inp, ctx: PlanCtx, kind: string): string[] {
 
 /** Keeps a note's frontmatter references pointing where they pointed
  *  across a move (SPEC-OPS §7.8). */
-function moveRefRewrites(meta: Meta, oldPath: string, newPath: string, moved: string, mapPath: (p: string) => string, oldIx: (k: string) => LinkIndex, newIx: (k: string) => LinkIndex): RefChange[] {
+function moveRefRewrites(meta: Meta, oldPath: string, newPath: string, moved: string, views: readonly MoveView[], oldIx: (v: MoveView, k: string) => LinkIndex, newIx: (k: string) => LinkIndex): RefChange[] {
   const out: RefChange[] = [];
   for (const k of REF_KEYS) {
     const { vals, list } = refValues(meta[k]);
@@ -200,9 +200,15 @@ function moveRefRewrites(meta: Meta, oldPath: string, newPath: string, moved: st
     const kind = REF_KEY_KIND[k];
     vals.forEach((raw, i) => {
       if (raw === '') return;
-      const before = refStage1(oldIx(kind), oldPath, raw);
-      if (!before || before.ambiguous || (oldPath !== moved && before.path !== moved)) return;
-      const want = mapPath(before.path);
+      let hit: { before: string; want: string } | null = null;
+      for (const v of views) {
+        const r = refStage1(oldIx(v, kind), oldPath, raw);
+        if (!r || r.ambiguous) continue;
+        hit = { before: r.path, want: v.mapPath(r.path) };
+        break;
+      }
+      if (!hit || (oldPath !== moved && hit.before !== moved)) return;
+      const want = hit.want;
       const after = refStage1(newIx(kind), newPath, raw);
       if (after && !after.ambiguous && after.path === want) return;
       out.push({ key: k, idx: list ? i : -1, from: raw, to: want });
@@ -312,48 +318,24 @@ export const planLinksConvertParts: MultiPlanner = (inp, raw, ctx) => {
  *  §3.4) and, on a model-2 book, the old stem kept as an alias of a moved
  *  project / cycle / release. */
 export const planNoteMoveRefs: MultiPlanner = (inp, raw, ctx) => {
-  const out = planNoteMove(inp, raw, ctx, kindOfPath);
-  const res = out.result as { from: string; to: string; rewritten: { note: string; count: number }[] };
-  const { from, to } = res;
-  const mapPath = (p: string) => (p === from ? to : p);
-  const cache = new Map<string, LinkIndex>();
-  const kindIx = (kind: string, after: boolean): LinkIndex => {
-    const key = (after ? '1' : '0') + kind;
-    let ix = cache.get(key);
-    if (!ix) {
-      let ps = kindPaths(inp, ctx, kind);
-      if (after) ps = ps.map(mapPath);
-      cache.set(key, (ix = new LinkIndex(ps)));
-    }
+  const cache = new Map<unknown, Map<string, LinkIndex>>();
+  /** The index of a kind's notes, their paths as `path` gives them. */
+  const kindIx = (key: unknown, kind: string, path: (p: string) => string): LinkIndex => {
+    const at = cache.get(key) ?? new Map<string, LinkIndex>();
+    cache.set(key, at);
+    const ix = at.get(kind) ?? new LinkIndex(kindPaths(inp, ctx, kind).map(path));
+    at.set(kind, ix);
     return ix;
   };
-  const byNote = new Map(out.steps.map((s) => [s.note, s]));
-  const order = Object.keys(inp.notes).sort((x, y) => ((x === from) !== (y === from) ? (x === from ? -1 : 1) : goCompare(x, y)));
-  const steps: RawStep[] = [];
-  const rewritten: { note: string; count: number }[] = [];
-  for (const np of order) {
-    let st = byNote.get(np);
+  const refsOf: MoveRefs = (np, newPath, moved, views, mapPath) => {
     const n = inp.notes[np];
-    let refs = 0;
-    if (isMarkdownNote(np)) {
-      const cur = noteMeta(n, ctx);
-      const chs = moveRefRewrites(cur, np, mapPath(np), from, mapPath, (k) => kindIx(k, false), (k) => kindIx(k, true));
-      if (chs.length) {
-        const pr = planRefChanges(n.text, ctx.inline(), cur, chs);
-        st ??= { note: np, text: n.text, edits: [] };
-        st.edits = [...pr.edits, ...st.edits];
-        if (pr.meta) {
-          st.meta = pr.meta;
-          st.cur = cur;
-          refs = chs.length;
-        }
-      }
-    }
-    if (!st) continue;
-    steps.push(st);
-    const c = st.edits.length + refs;
-    if (c > 0) rewritten.push({ note: mapPath(np), count: c });
-  }
+    const cur = noteMeta(n, ctx);
+    const chs = moveRefRewrites(cur, np, newPath, moved, views, (v, k) => kindIx(v, k, v.was), (k) => kindIx('after', k, mapPath));
+    if (!chs.length) return null;
+    const pr = planRefChanges(n.text, ctx.inline(), cur, chs);
+    return pr.meta ? { edits: pr.edits, meta: pr.meta, cur, refs: chs.length } : { edits: pr.edits, refs: 0 };
+  };
+  const { steps, result } = planNoteMove(inp, raw, ctx, kindOfPath, refsOf);
   if (model2(ctx.projects)) {
     for (const st of steps) {
       if (!st.moveTo) continue;
@@ -376,5 +358,5 @@ export const planNoteMoveRefs: MultiPlanner = (inp, raw, ctx) => {
       }
     }
   }
-  return { steps, result: { from, to, rewritten } };
+  return { steps, result };
 };

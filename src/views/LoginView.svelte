@@ -47,6 +47,7 @@
   let probe = $state<ProbeResult | null>(null);
   let probedFor = $state<string | null>(null);
   let probing = $state(false);
+  let cancelBtn = $state<HTMLButtonElement | null>(null);
   // The address the person left the field with: one still being typed is
   // never contacted.
   let named = $state(untrack(() => serverInput.trim()));
@@ -173,10 +174,24 @@
     void mine.answer.then((r) => {
       if (flight !== mine) return; // another server, or a newer read
       if (!r.ok) flight = null;
-      const reg = r.ok ? r.info?.registration : null;
-      if (url && reg != null && reg !== '') policy = { url, closed: reg !== 'open' && reg !== true };
+      const shut = closedIn(r);
+      if (url && shut != null) policy = { url, closed: shut };
     });
     return mine.answer;
+  }
+
+  /** What an answer says of signing up without an invite (null: nothing). */
+  function closedIn(r: ProbeResult): boolean | null {
+    const reg = r.ok ? r.info?.registration : null;
+    return reg == null || reg === '' ? null : reg !== 'open' && reg !== true;
+  }
+
+  /** Leaving the field means its address: not when the window itself lost
+   *  the focus, nor on the way out. */
+  function onServerBlur(e: FocusEvent): void {
+    if (!serverInput.trim() || !document.hasFocus()) return;
+    if (cancelBtn && e.relatedTarget === cancelBtn) return;
+    void runProbe();
   }
 
   /** The server refused a signup, or said so (`known`) before it was sent. */
@@ -253,7 +268,7 @@
       // An account is created on what the server says now.
       const p = await runProbe(asked === 'signup' && !invite);
       if (!p.ok || !alive) return;
-      if (asked === 'signup' && !invite && policy?.closed && policy.url === keyOf(server)) {
+      if (asked === 'signup' && !invite && closedIn(p)) {
         refused = true;
         onRegistrationClosed(server, true);
         return;
@@ -388,7 +403,7 @@
           autocomplete="url"
           inputmode="url"
           bind:value={serverInput}
-          onblur={() => { if (serverInput.trim()) void runProbe(); }}
+          onblur={onServerBlur}
           oninput={() => { probe = null; probedFor = null; probing = false; }}
           disabled={submitting || !!presetServer}
           required
@@ -517,7 +532,8 @@
         {/if}
       </button>
       {#if oncancel}
-        <button class="ui-btn ghost cancel" type="button" onclick={oncancel}>{t.login.cancel}</button>
+        <!-- Pressed, it does not take the focus: that would leave the server field. -->
+        <button class="ui-btn ghost cancel" type="button" bind:this={cancelBtn} onmousedown={(e) => e.preventDefault()} onclick={oncancel}>{t.login.cancel}</button>
       {/if}
     </form>
     {#if mode === 'signin' && !inviteToken && SsoButtons.current && (!SERVER_LOCKED || probe?.ok)}

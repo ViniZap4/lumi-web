@@ -38,6 +38,10 @@ export const messages = {
     convert: 'Converter',
     moveAndUpdate: 'Mover e atualizar',
     moveOnly: 'Só mover',
+    moveAllTitle: 'Só mover não dá aqui',
+    moveAllOld: 'Este servidor não consegue manter as imagens e os links da própria nota sem atualizar também os das outras.',
+    moveAllMany: 'São notas demais de uma vez para manter as imagens e os links delas sem atualizar também os das outras.',
+    moveAllAsk: 'Dá para mover e atualizar {links} em {notes}, ou cancelar.',
   },
   convert: {
     unsupported: 'Este servidor ainda não tem o conversor de links (atualize o lumi-server).',
@@ -74,6 +78,11 @@ export const messages = {
       one: '{n} link atualizado',
       other: '{n} links atualizados',
     },
+    left: {
+      one: '{n} link em {notes} ainda aponta para o caminho antigo',
+      other: '{n} links em {notes} ainda apontam para o caminho antigo',
+    },
+    partly: '{done} de {total} notas movidas.',
   },
   copy: {
     unnamed: 'Esta nota ainda não tem nome para o link',

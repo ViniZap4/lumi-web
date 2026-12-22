@@ -22,7 +22,7 @@
 //
 // Pure and DOM-free.
 
-import { escapeDestPath, joinPath, resolveLinkDetail, type PathItem } from './link-resolve.ts';
+import { escapeDestPath, escapeFragTicks, joinPath, resolveLinkDetail, type PathItem } from './link-resolve.ts';
 
 export type LinkFormat = 'markdown' | 'wiki';
 
@@ -55,18 +55,19 @@ export function relativePath(from: string, to: string): string {
 }
 
 /** A markdown destination (vectors/links README "Generation"): only a
- *  `% # ?` that would change the path is percent-encoded; `<…>` when it holds a space, a paren, `<`, `>` or a
+ *  `% # ?` or backtick that would change it is percent-encoded; `<…>` when it holds a space, a paren, `<`, `>` or a
  *  tab (then `\ < >` are backslash-escaped), else bare (`\` doubled). */
 export function markdownDestination(path: string, fragment?: string): string {
   const f = (fragment ?? '').trim().replace(/[\r\n]+/g, ' ');
-  const d = escapeDestPath(path) + (f ? '#' + f : '');
+  const d = escapeDestPath(path) + (f ? '#' + escapeFragTicks(f) : '');
   if (/[ ()<>\t]/.test(d) || d === '') return '<' + d.replace(/[\\<>]/g, (c) => '\\' + c) + '>';
   return d.replaceAll('\\', '\\\\');
 }
 
-/** Escape link text so `]`/`[`/`\` cannot end the label early. */
+/** Escape link text so `]`/`[`/`\` cannot end the label early, nor a
+ *  backtick pair with one in the path or further on. */
 export function escapeLabel(s: string): string {
-  return s.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]/g, ' ');
+  return s.replace(/[\\[\]`]/g, '\\$&').replace(/[\r\n]/g, ' ');
 }
 
 /** Heading text of a fragment (the last level of `A#B`); '' for `^id`. */

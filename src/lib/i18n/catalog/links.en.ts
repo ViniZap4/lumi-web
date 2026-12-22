@@ -38,6 +38,10 @@ export default {
     convert: 'Convert',
     moveAndUpdate: 'Move and update',
     moveOnly: 'Move only',
+    moveAllTitle: 'Move only isn\'t possible here',
+    moveAllOld: 'This server can\'t keep the note\'s own images and links without updating the ones in other notes too.',
+    moveAllMany: 'There are too many notes at once to keep their images and links without updating the ones in other notes too.',
+    moveAllAsk: 'You can move and update {links} in {notes}, or cancel.',
   },
   convert: {
     unsupported: 'This server doesn\'t have the link converter yet (update lumi-server).',
@@ -74,6 +78,11 @@ export default {
       one: '{n} link updated',
       other: '{n} links updated',
     },
+    left: {
+      one: '{n} link in {notes} still points to the old path',
+      other: '{n} links in {notes} still point to the old path',
+    },
+    partly: '{done} of {total} notes moved.',
   },
   copy: {
     unnamed: 'This note has no name for the link yet',

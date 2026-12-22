@@ -136,6 +136,9 @@ export interface Ctx {
   flow_policy?: string;
   follow?: FollowRule | false | null;
   trail?: boolean | null;
+  /** The note.move calls with relink own that already ran in the same
+   *  request, in order (§7.8). */
+  moved?: NoteMove[];
   comments_heading?: string;
 }
 
@@ -175,6 +178,12 @@ export interface IssueType {
   default?: boolean;
   icon?: string;
   tone?: string;
+}
+
+/** One move of a note, as note.move's result names it. */
+export interface NoteMove {
+  from: string;
+  to: string;
 }
 
 /** A folder rule as ctx carries it (template-render.ts FolderRule). */
@@ -230,6 +239,7 @@ export class PlanCtx {
   follow: FollowRule | false | null;
   trail: boolean | null;
   commentsHeading: string;
+  moved: NoteMove[];
   idn = 0;
   /** The note's whole text in inline mode (its frontmatter is what meta
    *  is in external mode, for stamp). */
@@ -263,6 +273,7 @@ export class PlanCtx {
     this.follow = c.follow ?? null;
     this.trail = c.trail ?? null;
     this.commentsHeading = c.comments_heading ?? '';
+    this.moved = c.moved ?? [];
   }
 
   /** The registry of the planning context (Go ctx.statuses()). */

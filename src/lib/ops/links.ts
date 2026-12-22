@@ -10,7 +10,7 @@
 import { ErrConflict, ErrInvalidArgs, ErrNotFound, ErrWrongKind, argsObj, errf, oneLine, trimSpace, type PlanCtx } from './core.ts';
 import { diffRange, type Edit } from './edits.ts';
 import { findFrontmatter, readFrontmatter } from './meta.ts';
-import { decodeTarget, escapeDestPath, joinPath, linkTargetPath, resolveLinkDetail, resolveMarkdownHref } from '../link-resolve.ts';
+import { decodeTarget, escapeDestPath, escapeFragTicks, joinPath, linkTargetPath, notScheme, resolveLinkDetail, resolveMarkdownHref } from '../link-resolve.ts';
 import type { MultiIn, RawStep } from './plan.ts';
 
 export const LinkStyleMarkdown = 'markdown';
@@ -183,13 +183,13 @@ export function wrapDest(d: string): string {
 /** The destination of a markdown link to `target` written in `from`. */
 export function markdownDest(from: string, target: string, frag: string, hasFrag: boolean): string {
   let d = escapeDestPath(relLinkPath(from, target));
-  if (hasFrag) d += '#' + frag;
+  if (hasFrag) d += '#' + escapeFragTicks(frag);
   return wrapDest(d);
 }
 
 /** Escapes a label for `[label](…)`. */
 export function markdownLabel(s: string): string {
-  return s.replace(/[\\[\]]/g, (c) => '\\' + c).replace(/[\r\n]/g, ' ');
+  return s.replace(/[\\[\]`]/g, (c) => '\\' + c).replace(/[\r\n]/g, ' ');
 }
 
 export function markdownLink(from: string, target: string, label: string, frag: string, hasFrag: boolean): string {
@@ -671,9 +671,24 @@ function cleanMovePath(p: string): string {
   return p;
 }
 
-export function planNoteMove(inp: Inp, raw: unknown, ctx: PlanCtx, kindOfPath: (p: string, text: string) => string): { steps: RawStep[]; result: unknown } {
-  const a = argsObj(raw, ['path', 'to']);
+/** One state of the book a note's links are read against: its paths, and
+ *  where each of them ends up. The first view that resolves a link wins. */
+export interface MoveView {
+  ix: LinkIndex;
+  /** A path of the book now → its path in this view. */
+  was: (p: string) => string;
+  mapPath: (p: string) => string;
+}
+
+/** The frontmatter half of a move for one note (refpaths.ts). */
+export type MoveRefs = (np: string, newPath: string, moved: string, views: readonly MoveView[], mapPath: (p: string) => string) => { edits: Edit[]; meta?: RawStep['meta']; cur?: RawStep['cur']; refs: number } | null;
+
+export function planNoteMove(inp: Inp, raw: unknown, ctx: PlanCtx, kindOfPath: (p: string, text: string) => string, refsOf?: MoveRefs): { steps: RawStep[]; result: unknown } {
+  const a = argsObj(raw, ['path', 'to', 'relink']);
   for (const k of ['path', 'to']) if (typeof a[k] !== 'string') throw errf(ErrInvalidArgs, `${k} must be a string`);
+  // null, "" and unknown values are refused, never the default.
+  if (a.relink !== undefined && a.relink !== 'all' && a.relink !== 'own') throw errf(ErrInvalidArgs, 'relink must be all or own');
+  const own = a.relink === 'own';
   const has = (p: string) => Object.prototype.hasOwnProperty.call(inp.notes, p);
   let from = cleanMovePath(a.path as string);
   let ok = has(from);
@@ -694,9 +709,28 @@ export function planNoteMove(inp: Inp, raw: unknown, ctx: PlanCtx, kindOfPath: (
   if (to === from) throw errf(ErrInvalidArgs, `the note is already at ${to}`);
   if (has(to) || inp.paths.includes(to)) throw errf(ErrConflict, `${to} exists`);
   const files = linkFiles(inp);
-  const oldIx = new LinkIndex(files);
-  const newIx = new LinkIndex(files.map((p) => (p === from ? to : p)));
   const mapPath = (p: string) => (p === from ? to : p);
+  const newIx = new LinkIndex(files.map(mapPath));
+  const same = (p: string) => p;
+  const views: MoveView[] = [{ ix: new LinkIndex(files), was: same, mapPath }];
+
+  // Notes that moved earlier in the request with relink own: the links
+  // between them and this one still name the paths before the request.
+  const before = new Map<string, string>(); // path now → before the request
+  for (const p of ctx.moved.length ? files : []) {
+    let o = p;
+    for (let k = ctx.moved.length - 1; k >= 0; k--) if (o === ctx.moved[k].to) o = ctx.moved[k].from;
+    if (o !== p) before.set(p, o);
+  }
+  let ownViews = views;
+  const ownNodes = new Map([[from, to]]); // canvas file nodes of the moved note
+  if (before.size && !before.has(from)) {
+    // Its text was written before the request: read it against that first.
+    const now = new Map([...before].map(([p, o]) => [o, p]));
+    for (const [o, p] of now) if (o !== from) ownNodes.set(o, p);
+    const was = (p: string) => before.get(p) ?? p;
+    ownViews = [{ ix: new LinkIndex(files.map(was)), was, mapPath: (p) => mapPath(now.get(p) ?? p) }, ...views];
+  }
 
   const notes = Object.keys(inp.notes).sort((x, y) => {
     if ((x === from) !== (y === from)) return x === from ? -1 : 1;
@@ -704,26 +738,46 @@ export function planNoteMove(inp: Inp, raw: unknown, ctx: PlanCtx, kindOfPath: (
   });
   const steps: RawStep[] = [];
   const rewritten: Array<{ note: string; count: number }> = [];
+  const left: Array<{ note: string; count: number }> = [];
   for (const np of notes) {
     const n = inp.notes[np];
+    const [vs, nodes] = np === from ? [ownViews, ownNodes] : [views, new Map([[from, to]])];
     let es: Edit[] = [];
-    if (np.toLowerCase().endsWith('.canvas')) es = canvasFileRewrites(n.text, from, to);
-    else if (isMarkdownNote(np)) es = moveRewrites(n.text, bodyStart(n.text, ctx), np, mapPath(np), from, oldIx, newIx, mapPath);
-    if (np === from) steps.push({ note: from, moveTo: to, kind: kindOfPath(from, n.text), text: n.text, edits: es });
-    else if (es.length > 0) steps.push({ note: np, text: n.text, edits: es });
-    if (es.length > 0) rewritten.push({ note: mapPath(np), count: es.length });
+    let refs: ReturnType<MoveRefs> = null;
+    if (np.toLowerCase().endsWith('.canvas')) es = canvasFileRewrites(n.text, nodes);
+    else if (isMarkdownNote(np)) {
+      es = moveRewrites(n.text, bodyStart(n.text, ctx), np, mapPath(np), from, vs, newIx);
+      refs = refsOf?.(np, mapPath(np), from, vs, mapPath) ?? null;
+      if (refs) es = [...refs.edits, ...es];
+    }
+    const c = es.length + (refs?.refs ?? 0);
+    if (own && np !== from && !before.has(np)) {
+      if (c > 0) left.push({ note: np, count: c });
+      continue;
+    }
+    const meta = refs?.meta ? { meta: refs.meta, cur: refs.cur } : {};
+    if (np === from) steps.push({ note: from, moveTo: to, kind: kindOfPath(from, n.text), text: n.text, edits: es, ...meta });
+    else if (c > 0) steps.push({ note: np, text: n.text, edits: es, ...meta });
+    if (c > 0) rewritten.push({ note: mapPath(np), count: c });
   }
-  return { steps, result: { from, to, rewritten } };
+  return { steps, result: { from, to, rewritten, ...(own ? { left } : {}) } };
 }
 
-function moveRewrites(text: string, start: number, oldPath: string, newPath: string, moved: string, oldIx: LinkIndex, newIx: LinkIndex, mapPath: (p: string) => string): Edit[] {
+function moveRewrites(text: string, start: number, oldPath: string, newPath: string, moved: string, views: readonly MoveView[], newIx: LinkIndex): Edit[] {
   const es: Edit[] = [];
+  /** Where a link pointed, in the first view that knows, and points after. */
+  const find = (path: (ix: LinkIndex) => string | null | undefined): { before: string; want: string } | null => {
+    for (const v of views) {
+      const before = path(v.ix);
+      if (before != null) return { before, want: v.mapPath(before) };
+    }
+    return null;
+  };
   for (const l of scanLinks(text, start)) {
     if (l.wiki) {
       if (l.target === '') continue;
-      const before = oldIx.resolve(oldPath, l.target);
-      if (!before) continue;
-      const want = mapPath(before.path);
+      const want = find((ix) => ix.resolve(oldPath, l.target)?.path)?.want;
+      if (want == null) continue;
       const after = newIx.resolve(newPath, l.target);
       if (after && after.path === want) continue;
       const t = l.embed ? newIx.fullWikiTarget(newPath, want) : newIx.shortestWikiTarget(newPath, want);
@@ -733,9 +787,9 @@ function moveRewrites(text: string, start: number, oldPath: string, newPath: str
       continue;
     }
     if (!isInternalDest(l.dest)) continue;
-    const before = oldIx.resolveMarkdown(oldPath, l.dest);
-    if (before == null || (oldPath !== moved && before !== moved)) continue;
-    const want = mapPath(before);
+    const hit = find((ix) => ix.resolveMarkdown(oldPath, l.dest));
+    if (!hit || (oldPath !== moved && hit.before !== moved)) continue;
+    const want = hit.want;
     const { p, frag: rawFrag, hasFrag } = mdDestParts(l.dest);
     const np = trimSpace(unescapeMD(p)).startsWith('/') ? '/' + want : relLinkPath(newPath, want);
     const [, encoded] = decodePercent(unescapeMD(p));
@@ -744,7 +798,7 @@ function moveRewrites(text: string, start: number, oldPath: string, newPath: str
       d = escapeDestPath(np, encoded) + (hasFrag ? '#' + rawFrag : '');
       d = '<' + escAngle(d) + '>';
     } else if (encoded) {
-      d = encodeDestPath(np) + (hasFrag ? '#' + rawFrag : '');
+      d = notScheme(encodeDestPath(np)) + (hasFrag ? '#' + rawFrag : '');
     } else {
       d = wrapDest(escapeDestPath(np) + (hasFrag ? '#' + rawFrag : ''));
     }
@@ -759,13 +813,14 @@ function encodeDestPath(p: string): string {
   const bytes = new TextEncoder().encode(p);
   let out = '';
   for (const c of bytes) {
-    if (c <= 0x20 || c >= 0x7f || '()%<>#?\\'.includes(String.fromCharCode(c))) out += '%' + c.toString(16).toUpperCase().padStart(2, '0');
+    if (c <= 0x20 || c >= 0x7f || '()%<>#?\\`'.includes(String.fromCharCode(c))) out += '%' + c.toString(16).toUpperCase().padStart(2, '0');
     else out += String.fromCharCode(c);
   }
   return out;
 }
 
-function canvasFileRewrites(text: string, from: string, to: string): Edit[] {
+/** Points a canvas's file nodes at the moved notes (old path → new). */
+function canvasFileRewrites(text: string, nodes: ReadonlyMap<string, string>): Edit[] {
   const es: Edit[] = [];
   const ws = (c: string | undefined) => c === ' ' || c === '\t' || c === '\r' || c === '\n';
   for (let i = 0; ; ) {
@@ -795,7 +850,8 @@ function canvasFileRewrites(text: string, from: string, to: string): Edit[] {
     } catch {
       s = null;
     }
-    if (s === from) {
+    const to = typeof s === 'string' ? nodes.get(s) : undefined;
+    if (to) {
       const ed = diffEdit(text, j, e + 1, JSON.stringify(to));
       if (ed) es.push(ed);
     }

@@ -88,8 +88,12 @@ export async function uploadAt(view: EditorView, pos: number, files: readonly Fi
     ok.map(async (j) => {
       try {
         const path = await up(vaultID, j.file, j.name);
-        const at = pendingPos(view, j.id);
-        if (at == null) return;
+        // The editor closed, or the text around the spot went away.
+        const at = view.dom.isConnected ? pendingPos(view, j.id) : null;
+        if (at == null) {
+          deps.notify?.(fmt(te.files.uploadNoSpot, { name: path.slice(path.lastIndexOf('/') + 1) }));
+          return;
+        }
         const before = at > 0 ? view.state.sliceDoc(at - 1, at) : '\n';
         // Several files at one spot: keep them apart.
         const insert = (before && !/\s/.test(before) && before !== '(' ? ' ' : '') + attachmentLink(deps.notePath(), path);

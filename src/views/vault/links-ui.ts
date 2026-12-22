@@ -123,20 +123,28 @@ export async function pickTarget(ws: Workspace, raw: string, fromPath: string, t
 }
 
 /** The text of the note at `from` for a copy of it in `dir`: its relative
- *  links and images keep pointing at the same files. */
-export async function relinkCopy(vid: string, body: string, from: string, dir: string): Promise<string> {
-  const [{ LinkIndex, relinkBody }, { fileStore }] = await Promise.all([import('../../lib/ops/links.ts'), import('../../lib/attachments/store.ts')]);
-  const files = await fileStore().files(vid).catch(() => []);
-  return relinkBody(new LinkIndex([...notes.list.map(m.notePath), ...files.map((f) => f.path)]), body, from, dir ? `${dir}/n.md` : 'n.md');
+ *  links and images keep pointing at the same files. `unread`: the book's
+ *  files could not be listed and some of them are named here. */
+export async function relinkCopy(vid: string, body: string, from: string, dir: string): Promise<{ body: string; unread: boolean }> {
+  const [{ LinkIndex, isInternalDest, relinkBody, scanLinks }, { fileStore }, { hrefPath }, { pathKind }] = await Promise.all([import('../../lib/ops/links.ts'), import('../../lib/attachments/store.ts'), import('../../lib/link-resolve.ts'), import('../../lib/suggest/scan.ts')]);
+  const files = await fileStore().files(vid).catch(() => null);
+  const isFile = (dest: string) => isInternalDest(dest) && !!pathKind(hrefPath(dest)) && !hrefPath(dest).startsWith('/');
+  return {
+    body: relinkBody(new LinkIndex([...notes.list.map(m.notePath), ...(files ?? []).map((f) => f.path)]), body, from, dir ? `${dir}/n.md` : 'n.md'),
+    unread: !files && scanLinks(body, 0).some((l) => !l.wiki && isFile(l.dest)),
+  };
 }
 
 /**
  * Move notes through `note.move` (links contract §4): a dry run counts
  * the links to rewrite, "Atualizar N links em M notas" asks about the
  * ones in OTHER notes (default on; none: no question), then ONE changeset
- * moves and rewrites, with "Desfazer".
- * `fallback`: the caller does the plain PATCH ("Só mover", or a server
- * without the op); `cancel`: nothing happens.
+ * moves and rewrites, with "Desfazer". "Só mover" leaves those alone and
+ * still rewrites the moved notes' own (relink own, SPEC-OPS §7.8). When it
+ * cannot (an older server, more notes than one request takes), that is said
+ * and the choice is every link or nothing.
+ * `fallback`: the caller does the plain PATCH (a server without the op, or
+ * "Só mover" with no own link to keep); `cancel`: nothing happens.
  */
 export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
   const vid = vaults.selectedID;
@@ -150,13 +158,32 @@ export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSumm
   }
   const choice = await ws.links.confirmMove(label, plan.others);
   if (choice === null) return 'cancel';
-  if (choice === 'skip') return 'fallback';
-  const r = await plan.apply();
-  await notes.refresh();
-  const { links } = plan.counts;
+  let done: Awaited<ReturnType<typeof plan.apply>> | null = null;
+  if (choice === 'skip') {
+    const tooMany = moves.length > m.MAX_OPS;
+    if (!tooMany) {
+      try {
+        done = await plan.apply('own');
+      } catch (e) {
+        if (!m.relinkUnsupported(e)) throw new Error(m.opsErrorText(e, tl.convert.moveNoteFailed));
+      }
+    }
+    if (!done) {
+      if (plan.counts.links === plan.others.links) return 'fallback';
+      if (!(await ws.links.confirmMoveAll(label, plan.others, tooMany))) return 'cancel';
+    }
+  }
+  const own = !!done;
+  try {
+    done ??= await plan.apply();
+  } finally {
+    await notes.refresh();
+  }
+  const links = own ? done.left.links : plan.counts.links;
   const what = plural(tl.move.moved, moves.length);
-  const text = links ? `${what} · ${plural(tl.move.updated, links)}` : what;
-  if (r.changesetID) offerUndo(vid, r.changesetID, text, () => void notes.refresh());
+  const more = own ? plural(tl.move.left, links, { notes: plural(tc.count.notes, done.left.notes) }) : plural(tl.move.updated, links);
+  const text = links ? `${what} · ${more}` : what;
+  if (done.changesets.length) offerUndo(vid, done.changesets, text, () => void notes.refresh());
   else ws.flash(text);
   return 'done';
 }

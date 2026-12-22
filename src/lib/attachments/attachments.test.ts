@@ -129,6 +129,7 @@ describe('upload naming', () => {
     expect(withSuffix('LEIAME', 3)).toBe('LEIAME 3');
     expect(safeFileName('../a/b\\c.png')).toBe('a b c.png');
     expect(safeFileName('.lumi')).toBe('lumi');
+    expect(safeFileName('a`b.png')).toBe('a b.png');
     expect(pastedName('image/png', new Date(2026, 11, 2, 9, 5, 7))).toBe('colado-20261202-090507.png');
     expect(pastedName('image/jpeg', new Date(2026, 0, 1, 0, 0, 0))).toBe('colado-20260101-000000.jpg');
     expect(nameFor({ name: 'scan', type: 'application/pdf' })).toBe('scan.pdf');
@@ -272,6 +273,31 @@ describe('editor upload: placeholder + one ranged insert', () => {
     // A type the server refuses never uploads.
     await uploadAt(view, 0, [new File(['x'], 'nota.svg', { type: 'image/svg+xml' })], failing);
     expect(notes.at(-1)).toBe('nota.svg: tipo não suportado');
+    view.destroy();
+  });
+});
+
+describe('an upload that lands with nowhere to write', () => {
+  it.each(['closed', 'removed'] as const)('editor or spot %s: says the file is in the book, by its stored name', async (how) => {
+    const { EditorState } = await import('@codemirror/state');
+    const { EditorView } = await import('@codemirror/view');
+    const { uploadAt, removePending, pendingUploads } = await import('./upload-run.ts');
+    let release!: (p: string) => void;
+    const said: string[] = [];
+    const view = new EditorView({ state: EditorState.create({ doc: 'abc' }), parent: document.body });
+    const done = uploadAt(view, 1, [new File(['x'], 'foto.png', { type: 'image/png' })], {
+      vaultID: () => 'v', notePath: () => 'n.md', upload: () => new Promise<string>((r) => (release = r)), notify: (t) => void said.push(t),
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    if (how === 'closed') view.destroy();
+    else {
+      const id = view.state.field(pendingUploads).iter().value!.spec.widget.id;
+      view.dispatch({ effects: removePending.of(id) });
+    }
+    release('attachments/foto 2.png');
+    await done;
+    expect(said).toEqual(['foto 2.png foi enviado e está nos arquivos do livro, mas não entrou na nota.']);
+    expect(view.state.doc.toString()).toBe('abc');
     view.destroy();
   });
 });

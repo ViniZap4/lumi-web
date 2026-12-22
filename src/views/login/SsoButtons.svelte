@@ -30,7 +30,9 @@
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void load(input), 350);
   });
+  let alive = true;
   onDestroy(() => {
+    alive = false;
     if (timer) clearTimeout(timer);
   });
 
@@ -50,12 +52,13 @@
   }
 
   async function start(p: SsoProvider): Promise<void> {
+    const keep = remember; // as it was at the click
     onbusy?.(true);
     try {
       const pr = await probe();
-      if (!pr.ok) return;
       const sso = await import('../../lib/sso.ts');
-      await sso.startSso({ serverUrl: pr.serverUrl, provider: p.id, remember, publicKey: pr.info?.public_key ?? null });
+      if (!pr.ok || !alive) return;
+      await sso.startSso({ serverUrl: pr.serverUrl, provider: p.id, remember: keep, publicKey: pr.info?.public_key ?? null });
     } finally {
       onbusy?.(false);
     }

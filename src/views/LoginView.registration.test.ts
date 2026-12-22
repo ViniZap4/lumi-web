@@ -234,6 +234,43 @@ describe('a server URL that changes', () => {
   });
 });
 
+describe('leaving the server field without meaning its address', () => {
+  const blur = (init: FocusEventInit = {}) => $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur', init));
+
+  it('the window itself lost the focus: nothing is asked; leaving the field later asks', async () => {
+    await open({});
+    fill('lumi-server-url', 'https://b.wor');
+    calls = [];
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    blur();
+    await settle(DEBOUNCE);
+    expect(calls).toEqual([]);
+    focus.mockRestore();
+    fill('lumi-server-url', B);
+    $('#lumi-server-url')!.focus();
+    blur();
+    await settle();
+    expect(count(`GET ${B}/api/info`)).toBe(1);
+  });
+
+  it('the focus went to "Cancelar", by Tab or by the pointer: nothing is asked', async () => {
+    const cancelled = vi.fn();
+    await open({ oncancel: cancelled });
+    fill('lumi-server-url', 'https://b.wor');
+    calls = [];
+    const cancel = $<HTMLButtonElement>('button.cancel')!;
+    blur({ relatedTarget: cancel });
+    // Some browsers do not focus a pressed button: the field keeps the focus.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    cancel.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    cancel.click();
+    await settle(DEBOUNCE);
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('what is sent is what was submitted', () => {
   async function signup(): Promise<void> {
     $('#login-tab-signup')!.click();
@@ -292,6 +329,26 @@ describe('what is sent is what was submitted', () => {
     expectClosed();
     expect($('[role="alert"]')?.textContent).toBe(REFUSED);
     expect($<HTMLInputElement>('#lumi-password')!.value).toBe('');
+  });
+
+  it('the answer it waited for decides, whatever else is asked meanwhile', async () => {
+    routes[`GET ${A}/api/info`] = info('open');
+    routes[`GET ${B}/api/info`] = info('open');
+    register(A);
+    await open({});
+    fill('lumi-server-url', A);
+    await signup();
+    const h = held('invite-only');
+    routes[`GET ${A}/api/info`] = h.reply;
+    submit();
+    await settle();
+    fill('lumi-server-url', B);
+    $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    h.release();
+    await settle();
+    expect(bodies).toEqual([]);
+    expect($('[role="alert"]')?.textContent).toBe(REFUSED);
   });
 
   it('closed (Esc, "Cancelar") while the policy is being read: nothing goes out', async () => {

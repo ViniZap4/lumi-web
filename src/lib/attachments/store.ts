@@ -239,8 +239,9 @@ export function withSuffix(name: string, n: number): string {
  *  `..`, control characters, nothing under `.lumi/`). */
 export function safeFileName(name: string): string {
   // `[ ] | # ^` would end or split a link in the forms others write, and
-  // the editor cannot show one to a name with `<` or `>`.
-  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\[\]|#^<>]/g, ' ').replace(/\s+/g, ' ').trim();
+  // the editor cannot show one to a name with `<` or `>`; a backtick
+  // starts code.
+  let s = (name ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\[\]|#^<>`]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^\.+/, '').trim();
   return s || 'arquivo';
 }

@@ -22,14 +22,17 @@ export const UNDO_TOAST_MS = 8000;
 
 /**
  * Shows `text` with a "Desfazer" button that reverts `changesetID` on
- * the vault's server. `onReverted` runs after a successful revert (the
+ * the vault's server (several: the last first, until one fails). `onReverted` runs after a successful revert (the
  * caller puts its local copy back).
  */
-export function offerUndo(vaultID: string, changesetID: string | undefined, text: string, onReverted?: () => void): void {
+export function offerUndo(vaultID: string, changesetID: string | readonly string[] | undefined, text: string, onReverted?: () => void): void {
   if (!changesetID) return;
+  const ids = typeof changesetID === 'string' ? [changesetID] : [...changesetID].reverse();
   toasts.push(text, 'info', UNDO_TOAST_MS, {
     label: t.undo.action,
-    run: () => void undoChangeset(vaultID, changesetID, onReverted),
+    run: async () => {
+      for (const id of ids) if (!(await undoChangeset(vaultID, id, onReverted))) break;
+    },
   });
 }
 

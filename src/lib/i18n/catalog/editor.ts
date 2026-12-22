@@ -122,6 +122,7 @@ export const messages = {
   files: {
     uploading: 'enviando {name}…',
     uploadFailed: 'falha no envio',
+    uploadNoSpot: '{name} foi enviado e está nos arquivos do livro, mas não entrou na nota.',
     notFound: 'não encontrado',
     offline: 'offline',
     unavailable: 'indisponível',

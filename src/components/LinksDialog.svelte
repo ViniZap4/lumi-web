@@ -4,7 +4,9 @@
   //             change, in how many notes, and the ones left as they
   //             are (missing / ambiguous) before anything is written;
   //   move    — "Atualizar N links em M notas" before a rename / move,
-  //             with a checkbox to move without touching the links.
+  //             with a checkbox to move without touching the links;
+  //   moveAll — "Só mover" would break the note's own images here: every
+  //             link, or cancel (focused: Enter twice changes nothing).
   // Enter confirms, Esc / q cancels; focus is trapped and restored.
   import { onMount, onDestroy } from 'svelte';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
@@ -22,6 +24,7 @@
 
   let panelEl = $state<HTMLElement | null>(null);
   let okEl = $state<HTMLButtonElement | null>(null);
+  let cancelEl = $state<HTMLButtonElement | null>(null);
   const restoreFocus = captureFocus();
 
   const d = $derived(tl.dialog);
@@ -31,7 +34,8 @@
     if (dialog.kind === 'convert') {
       if (dialog.converted === 0) return onclose();
       void dialog.run();
-    } else dialog.resolve(dialog.rewrite ? 'rewrite' : 'skip');
+    } else if (dialog.kind === 'moveAll') dialog.resolve('rewrite');
+    else dialog.resolve(dialog.rewrite ? 'rewrite' : 'skip');
   }
 
   function onKey(e: KeyboardEvent): void {
@@ -51,7 +55,7 @@
   }
   onMount(() => {
     window.addEventListener('keydown', onKey);
-    okEl?.focus();
+    (dialog.kind === 'moveAll' ? cancelEl : okEl)?.focus();
   });
   onDestroy(() => {
     window.removeEventListener('keydown', onKey);
@@ -97,6 +101,10 @@
           </ul>
         </details>
       {/if}
+    {:else if dialog.kind === 'moveAll'}
+      <h2 id="links-dlg-title">{d.moveAllTitle}</h2>
+      <p class="scope mono">{dialog.label}</p>
+      <p class="hint" data-testid="links-move-all">{dialog.tooMany ? d.moveAllMany : d.moveAllOld} {fmt(d.moveAllAsk, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</p>
     {:else}
       <h2 id="links-dlg-title">{fmt(d.moveTitle, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</h2>
       <p class="scope mono">{dialog.label}</p>
@@ -108,9 +116,9 @@
     {/if}
     {#if dialog.error}<div class="error" role="alert">{dialog.error}</div>{/if}
     <div class="actions">
-      <button class="ui-btn ghost" type="button" onclick={onclose} disabled={dialog.busy}>{tc.action.cancel}</button>
+      <button class="ui-btn ghost" type="button" bind:this={cancelEl} onclick={onclose} disabled={dialog.busy}>{tc.action.cancel}</button>
       <button class="ui-btn primary" type="button" bind:this={okEl} onclick={confirm} disabled={dialog.busy} data-testid="links-confirm">
-        {#if dialog.busy}…{:else if dialog.kind === 'convert'}{dialog.converted > 0 ? d.convert : tc.action.close}{:else}{dialog.rewrite ? d.moveAndUpdate : d.moveOnly}{/if}
+        {#if dialog.busy}…{:else if dialog.kind === 'convert'}{dialog.converted > 0 ? d.convert : tc.action.close}{:else if dialog.kind === 'moveAll'}{d.moveAndUpdate}{:else}{dialog.rewrite ? d.moveAndUpdate : d.moveOnly}{/if}
       </button>
     </div>
   </div>

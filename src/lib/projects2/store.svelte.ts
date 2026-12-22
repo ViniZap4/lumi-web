@@ -20,7 +20,7 @@ import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
 import { addPending, dropPending, dropUnowned, loadPending, markPending, newPending, shownPending, sweepUnowned, unownedCaptures, type PendingCapture } from './pending.ts';
 import { neverRan } from '../refusal.ts';
-import { again, going, inTime, reach, sendEach } from '../send-waiting.ts';
+import { again, going, inTime, notSent, reach, sendEach } from '../send-waiting.ts';
 import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
@@ -471,7 +471,7 @@ export class ProjectsStore2 {
     const kept = !!scope && addPending(scope, this.vaultID, p);
     let r: Awaited<ReturnType<typeof write>>;
     try {
-      r = await this.create(p);
+      r = await this.create(p, this.scope);
     } catch (e) {
       going.delete(p.key);
       if (!scope) return { ok: false, error: (e as Error).message };
@@ -512,8 +512,11 @@ export class ProjectsStore2 {
     return { ok: true, path: res?.path };
   }
 
-  private async create(p: PendingCapture) {
+  /** `as`: the account that wrote it. The request goes as whoever holds
+   *  the book when it leaves, so that is looked at last. */
+  private async create(p: PendingCapture, as: string | null) {
     await reach(this.vaultID);
+    if (this.scope !== as) throw notSent();
     return inTime((signal) => write(this.vaultID, [{ op: 'issue.create', args: p.args }], p.key, false, { link: p.link, signal }));
   }
 
@@ -538,7 +541,7 @@ export class ProjectsStore2 {
     const n = await sendEach<PendingCapture>({
       list: () => loadPending(scope, this.vaultID),
       here: () => this.scope === scope,
-      send: (p) => this.create(p),
+      send: (p) => this.create(p, scope),
       drop: (p) => dropPending(scope, this.vaultID, p.key),
       mark: (p, m) => markPending(scope, this.vaultID, p.key, m),
       lost: () => t.cap.lost,

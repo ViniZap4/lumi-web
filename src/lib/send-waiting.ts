@@ -41,19 +41,25 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
   }
 }
 
+/** Nothing left this device (refusal.ts `neverRan`). */
+export const notSent = (): ApiError => new ApiError(0, { error: 'not_sent', detail: te.code.network_error });
+
 /** Before a waiting text goes: a server that was out of reach the last time
  *  is asked something harmless first. Without an answer the text does not
- *  leave, so nobody has to ask later whether it arrived. */
+ *  leave, so nobody has to ask later whether it arrived. This can take
+ *  `ANSWER_MS`: who calls it looks again at which account holds the book,
+ *  with nothing to wait for between that and the request. */
 export async function reach(vault: string): Promise<void> {
   const b = books.bookForVault(vault);
   const k = b && books.accountKeyOf(b);
-  if (k && accounts.silent.has(k) && !(await inTime((signal) => accounts.answers(k, signal)))) throw new ApiError(0, { error: 'not_sent', detail: te.code.network_error });
+  if (k && accounts.silent.has(k) && !(await inTime((signal) => accounts.answers(k, signal)))) throw notSent();
 }
 
 /** Keys on their way for the first time, from the view that wrote them. */
 export const going = new Set<string>();
 
-/** `out` for a request that starts now: without a network it goes nowhere. */
+/** `out` for a request that starts now: without a network it goes nowhere.
+ *  If `onLine` is wrongly false while the server answers, `out` stays 0 and a lost answer could double after 24 h: very rare. */
 export const leaves = (): number => (typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : Date.now());
 
 /** An hour before the server forgets the key. */
@@ -62,7 +68,8 @@ export const since = (p: Waiting): number => p.out ?? p.at;
 /** Its key says nothing any more. A clock set back counts as unknown too. */
 const forgotten = (p: Waiting): boolean => since(p) > 0 && Math.abs(Date.now() - since(p)) > KEY_LIFE_MS;
 
-/** The server failed on it this often: it goes after the others, and says so. */
+/** The server failed on it this often: it goes after the others, and says so.
+ *  So a reply can post before an older one of its conversation: by design, and its author is told. */
 const STUCK = 3;
 export const stuck = (p: Waiting): boolean => (p.tries ?? 0) >= STUCK;
 

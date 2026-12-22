@@ -20,7 +20,7 @@ import { modelOf } from './p2book.ts';
 import { addPending, dropPending, loadPending, newPending } from './pending.ts';
 import { ProjectsStore2 } from './store.svelte.ts';
 import { commentOp, flushPendingComments } from './comments-client.ts';
-import { pendingOf } from '../conv-local.ts';
+import { addPending as addComment, pendingOf } from '../conv-local.ts';
 import '../forget-book.ts';
 
 const ANA = 'https://a.example#ana';
@@ -267,6 +267,33 @@ describe('captures on their way', () => {
       await flushPendingComments('v1');
       expect(lines()).toEqual([]);
       expect(pendingOf(A, 'v1', 'n1')).toEqual([]);
+    });
+    it.each(['first comment', 'waiting comment', 'first capture', 'waiting capture'])('M1: the book passes to another account while the server is asked (%s): nothing goes, it stays with its author', async (what) => {
+      none();
+      net.ops.mockResolvedValue(ok);
+      const BIA = 'https://b.example#bia';
+      await accounts.add({ server_url: 'https://b.example', username: 'bia', user_id: 'u-bia', display_name: 'Bia', added_at: '2026-01-01T00:00:00Z', expires_at: null, remember: false }, 'tk');
+      accounts.silent.add(ANA);
+      let yes!: (up: boolean) => void;
+      const asked = vi.spyOn(accounts, 'answers').mockImplementation(() => new Promise((r) => (yes = r)));
+      if (what === 'waiting comment') addComment(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'de A' }, at: Date.now(), out: 0 });
+      if (what === 'waiting capture') addPending(A, 'v1', { ...newPending('de A', {}), out: 0 });
+      const s = store();
+      const run = {
+        'first comment': () => commentOp('v1', 'n1', 'comment.add', { body: 'de A' }, 'k1'),
+        'waiting comment': () => flushPendingComments('v1'),
+        'first capture': () => s.capture('de A'),
+        'waiting capture': () => s.flush(),
+      }[what]!();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      books.switchServer(books.bookForVault('v1')!.id, { server_url: 'https://b.example', account: 'bia', federation_role: null });
+      expect(books.accountKeyOf(books.bookForVault('v1')!)).toBe(BIA);
+      yes(true);
+      await run;
+      expect(net.ops.mock.calls.filter((c) => /create|add/.test(c[1][0].op))).toEqual([]);
+      expect([...loadPending(A, 'v1').map((p) => [p.line, p.out]), ...pendingOf(A, 'v1', 'n1').map((p) => [p.args.body, p.out])]).toEqual([['de A', 0]]);
+      const B = scopeKey('https://b.example', 'u-bia');
+      expect([...loadPending(B, 'v1'), ...pendingOf(B, 'v1', 'n1')]).toEqual([]);
     });
     it('it went down with the request on its way: that one may have arrived', async () => {
       none();

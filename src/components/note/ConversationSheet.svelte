@@ -87,16 +87,16 @@
   const elsewhere = $derived.by(() => (void rev, void bump, scope == null ? [] : pendingIn(scope, vaultID).filter((p) => p.error && p.note !== noteID)));
   async function retry(p: PendingComment, note: string): Promise<void> {
     await retryPendingComment(vaultID, note, p.key);
-    bump++;
-    refocus();
+    changed();
   }
   function discard(p: PendingComment, note: string): void {
     dropPending(scope, vaultID, note, p.key);
-    bump++;
-    refocus();
+    changed();
   }
-  /** The button that had the focus may be gone: the sheet takes it back. */
-  function refocus(): void {
+  /** The list is read again. The button that had the focus may be gone:
+   *  the sheet takes it back. */
+  function changed(): void {
+    bump++;
     void tick().then(() => {
       if (el?.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
     });
@@ -453,7 +453,7 @@
   {#if (p.error || stuck(p)) && WaitingComment.current}
     <WaitingComment.current {p} {me} {readOnly} elsewhere={note !== noteID} onretry={() => void retry(p, note)} ondiscard={() => discard(p, note)} />
   {:else}
-    <div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex">{p.args.body}</span><span class="n">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div>
+    <div class="cs-row pending"><span class="av sm" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span><span class="who">@{me}</span><span class="ex" class:full={p.error}>{p.error ? `${p.args.body}\n${p.error}` : p.args.body}</span><span class="n">{going.has(p.key) ? tn.sheet.sending : tn.sheet.pending}</span></div>
   {/if}
 {/snippet}
 
@@ -513,10 +513,7 @@
           </button>
         {/if}
       {/each}
-      {#each pend.filter(alone) as p (p.key)}
-        {@render waitingRow(p, noteID)}
-      {/each}
-      {#each elsewhere as p (p.key)}{@render waitingRow(p, p.note)}{/each}
+      {#each [...pend.filter(alone).map((p) => ({ ...p, note: noteID })), ...elsewhere] as p (p.key)}{@render waitingRow(p, p.note)}{/each}
     {/if}
   </div>
   {#if composing}
@@ -561,6 +558,7 @@
   .cs-row.meta { grid-template-columns: 1fr; color: var(--ink-3); font-size: 12.5px; }
   .who { color: var(--ink-1, var(--color-text)); font-size: 12.5px; white-space: nowrap; }
   .ex { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex.full { white-space: pre-wrap; overflow-wrap: anywhere; }
   .n { color: var(--ink-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 10.5px var(--font-ui); color: var(--surface-0); background: var(--accent); flex: none; }
   .av.sm { width: 18px; height: 18px; font-size: 9.5px; }

@@ -63,6 +63,11 @@ interface StoredAccount {
 
 /** Set and removed at once: tells the other tabs which account left. */
 export const ACCOUNT_LEFT_KEY = 'lumi.account.left';
+/** Accounts whose stored row went because "Lembrar neste aparelho" was
+ *  turned off, and when: not a sign-out (`gone`). A sign-out, or being
+ *  remembered again, takes the mark away; so do 14 days. */
+export const UNKEPT_KEY = 'lumi.account.unkept';
+const UNKEPT_MS = 14 * 24 * 3600 * 1000;
 export const TAB_ACCOUNTS_KEY = 'lumi.tab.accounts.v1';
 
 export interface AccountHooks {
@@ -171,6 +176,7 @@ export class AccountRegistry {
     this.held = held;
     this.list = loaded;
     this.purgeLegacy();
+    this.markUnkept();
     this.ready = true;
   }
 
@@ -308,7 +314,29 @@ export class AccountRegistry {
     } catch {
       return [];
     }
-    return out;
+    const off = this.unkept();
+    return out.filter((k) => !(k in off));
+  }
+
+  private unkept(): Record<string, number> {
+    try {
+      const v = JSON.parse(this.deps.legacy?.getItem(UNKEPT_KEY) ?? '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  }
+  /** Marks `key`, or takes its mark away; the old ones go each time. */
+  private markUnkept(key?: string, on = false): void {
+    const now = this.deps.now().getTime();
+    const next = Object.entries(this.unkept()).filter(([k, at]) => k !== key && now - at < UNKEPT_MS);
+    if (key && on) next.push([key, now]);
+    try {
+      if (next.length) this.deps.legacy?.setItem(UNKEPT_KEY, JSON.stringify(Object.fromEntries(next)));
+      else this.deps.legacy?.removeItem(UNKEPT_KEY);
+    } catch {
+      // storage full / disabled
+    }
   }
 
   /** Another tab signed it out: over here too, and no row of it stays, not
@@ -323,6 +351,7 @@ export class AccountRegistry {
   async forget(key: string): Promise<void> {
     this.kept.delete(key);
     this.silent.delete(key);
+    this.markUnkept(key);
     const removed = this.get(key) ?? undefined;
     this.tokens.delete(key);
     this.clients.delete(key);
@@ -402,13 +431,17 @@ export class AccountRegistry {
       try {
         // Only a sign-in makes a row: another tab may have signed out.
         await this.deps.durable[signIn ? 'put' : 'update']('accounts', key, rec);
-        if (signIn) this.kept.add(key);
+        if (signIn) {
+          this.kept.add(key);
+          this.markUnkept(key);
+        }
       } catch (e) {
         console.warn('accounts: durable write failed', e);
       }
     } else {
       if (previouslyRemembered) {
         this.kept.delete(key);
+        this.markUnkept(key, true); // before the row goes: another tab may look
         try {
           await this.deps.durable.delete('accounts', key);
         } catch {

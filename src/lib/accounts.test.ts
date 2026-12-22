@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { ACCOUNT_LEFT_KEY, AccountRegistry, TAB_ACCOUNTS_KEY, LEGACY_SESSION_KEY, type AccountMeta } from './accounts.svelte.ts';
+import { ACCOUNT_LEFT_KEY, UNKEPT_KEY, AccountRegistry, TAB_ACCOUNTS_KEY, LEGACY_SESSION_KEY, type AccountMeta } from './accounts.svelte.ts';
 import { IndexedDBStore, MemoryStore, getDeviceKey } from './storage.ts';
 import { ApiError } from './types.ts';
 
@@ -257,5 +257,33 @@ describe('a tab that slept through a sign-out elsewhere', () => {
     expect(tab.getItem(TAB_ACCOUNTS_KEY)).toBeNull();
     await reg.add(meta('https://a.example', 'ana', false), 'tk');
     expect(tab.getItem(TAB_ACCOUNTS_KEY)).toContain('ana');
+  });
+  it('"Lembrar" turned off in another tab is not a sign-out here; signing out there still is', async () => {
+    const [here, there] = [mk(), mk({ tab: new MemStorage() })];
+    await here.add(meta('https://a.example', 'ana', true), 'tk');
+    await there.init();
+    await there.add(meta('https://a.example', 'ana', false), 'tk2');
+    expect(await durable.getAll('accounts')).toEqual([]);
+    expect(await here.gone()).toEqual([]);
+    await mk().init(); // a start keeps the mark
+    expect(await here.gone()).toEqual([]);
+    await there.forget(A);
+    expect(await here.gone()).toEqual([A]);
+    expect([...local.m.keys()]).toEqual([]); // the name of the account does not stay
+  });
+  it('remembered again, the mark goes; an old one goes at a start', async () => {
+    const [here, there] = [mk(), mk({ tab: new MemStorage() })];
+    await here.add(meta('https://a.example', 'ana', true), 'tk');
+    await there.init();
+    await there.add(meta('https://a.example', 'ana', false), 'tk2');
+    await there.add(meta('https://a.example', 'ana', true), 'tk3');
+    expect([...local.m.keys()]).toEqual([]);
+    await durable.delete('accounts', A);
+    expect(await here.gone()).toEqual([A]);
+    local.setItem(UNKEPT_KEY, JSON.stringify({ [A]: Date.now() - 15 * 24 * 3600_000 }));
+    await mk().init();
+    expect([...local.m.keys()]).toEqual([]);
+    local.setItem(UNKEPT_KEY, 'not json');
+    expect(await here.gone()).toEqual([A]);
   });
 });

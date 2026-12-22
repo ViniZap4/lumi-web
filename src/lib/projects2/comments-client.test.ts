@@ -559,6 +559,17 @@ describe('Pendente comments and accounts', () => {
     expect(pendingFor('v1', 'n1')[0].tries).toBeUndefined();
     expect(left()).toEqual([['k1', undefined]]);
   });
+  it('M1: the book passes on while an old one is looked for: the note is not judged with the other account\'s name', async () => {
+    holder = { v1: A };
+    const old = Date.now() - 2 * 24 * 3600_000;
+    addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'x' }, at: old });
+    const wall = new Date(old).toISOString().slice(0, 16).replace('T', ' ');
+    listed = () => ((holder = { v1: B }), { ok: true, result: { threads: [{ root: { id: 'c1', author: 'ana', agent: false, at: wall, body: 'x' }, replies: [] }] } });
+    expect(await flushPendingComments('v1')).toBe(0);
+    expect(idsOf(A, 'v1')).toEqual([]);
+    holder = { v1: A };
+    expect(left()).toEqual([['k1', undefined]]);
+  });
   it('L8: the note cannot be read to look for it: its author is asked, it was not refused', async () => {
     holder = { v1: A };
     addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'x' }, at: Date.now() - 2 * 24 * 3600_000 });

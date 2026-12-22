@@ -12,7 +12,7 @@ import { books } from '../books.svelte.ts';
 import { addPending, dropPending, markPending, pendingIn, pendingOf, type PendingComment } from '../conv-local.ts';
 import { takeID } from '../conv-ids.ts';
 import { neverRan, refused, refusedCode } from '../refusal.ts';
-import { again, going, inTime, leaves, reach, sendEach } from '../send-waiting.ts';
+import { again, going, inTime, leaves, notSent, reach, sendEach } from '../send-waiting.ts';
 import { serverText } from '../dates/server-text.ts';
 import { toasts } from '../toasts.svelte.ts';
 import { plural } from '../i18n/core.svelte.ts';
@@ -42,6 +42,8 @@ async function run(vault: string, call: OpCallWire, key?: string): Promise<{ res
 /** A waiting comment, sent: its id is known to be its own before it goes. */
 async function post(scope: string, vault: string, note: string, p: Pick<PendingComment, 'key' | 'op' | 'args'>) {
   await reach(vault);
+  // The request goes as whoever holds the book now.
+  if (scopeOf(vault) !== scope) throw notSent();
   const r = await run(vault, { op: p.op, note, args: p.args }, p.key);
   const id = (r.result.result as { id?: string } | null | undefined)?.id;
   if (id) takeID(scope, vault, note, id, p.key);
@@ -101,6 +103,8 @@ export async function commentOp(vault: string, note: string, op: string, args: R
 async function lost(scope: string, vault: string, p: PendingComment & { note: string }): Promise<string | null> {
   try {
     const [{ arrived }, r] = await Promise.all([import('./comment-arrived.ts'), run(vault, { op: 'comment.list', note: p.note, args: {} })]);
+    // Looked for under the name of whoever holds the book now.
+    if (scopeOf(vault) !== scope) throw notSent();
     const is = await arrived(r.result.result as CommentList, scope, vault, p);
     return is === 'yes' ? null : tq.comments[is];
   } catch (e) {

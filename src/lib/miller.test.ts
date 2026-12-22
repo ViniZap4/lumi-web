@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildTree, normalizePath, breadcrumb, filterEntries, nearestExisting } from './notetree.ts';
 import { MillerNav, HISTORY_CAP } from './miller.svelte.ts';
+import { cpuMs } from '../test/cpu.ts';
 import type { NoteSummary } from './types.ts';
 
 const note = (id: string, path: string, title = id): NoteSummary => ({
@@ -74,9 +75,9 @@ describe('notetree', () => {
 
   it('builds 10k notes quickly', () => {
     const many = Array.from({ length: 10_000 }, (_, i) => note(`n${i}`, `d${i % 50}/s${i % 7}/n${i}.md`, `Note ${i}`));
-    const t0 = performance.now();
+    const t0 = cpuMs();
     const t = buildTree(many);
-    const ms = performance.now() - t0;
+    const ms = cpuMs() - t0;
     expect(t.noteCount).toBe(10_000);
     expect(t.folders.get('')!).toHaveLength(50);
     expect(ms).toBeLessThan(500);

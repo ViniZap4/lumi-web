@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { rememberLastNote, lastNote, planBookOpen, recentNotes, NoteHistory, LAST_NOTE_KEY, rememberScroll, scrollOf } from './book-home.ts';
+import { cpuMs } from '../test/cpu.ts';
 
 beforeEach(() => localStorage.clear());
 
@@ -82,9 +83,9 @@ describe('recentNotes', () => {
   });
   it('stays linear-ish on a 10k-note book', () => {
     const big = Array.from({ length: 10_000 }, (_, i) => n('x' + i, new Date(Date.UTC(2026, 0, 1) + ((i * 7919) % 10_000) * 60_000).toISOString()));
-    const t = performance.now();
+    const t = cpuMs();
     const r = recentNotes(big, 8);
-    expect(performance.now() - t).toBeLessThan(50);
+    expect(cpuMs() - t).toBeLessThan(50);
     expect(r).toHaveLength(8);
     for (let i = 1; i < r.length; i++) expect(r[i - 1].updated_at >= r[i].updated_at).toBe(true);
   });

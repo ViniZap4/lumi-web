@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newIssueRegistry } from '../ops/projects2-parse.ts';
 import { filterRows, type MatchCtx } from './filter.ts';
 import { boardColumns, columnOpen, groupRows, hopColumn, placeRank, treeLines, type Column } from './rows.ts';
+import { cpuMs } from '../../test/cpu.ts';
 import type { Row } from './types.ts';
 
 const reg = (newIssueRegistry(null, null) as { reg: import('../ops/projects2-parse.ts').IssueRegistry }).reg;
@@ -26,9 +27,9 @@ describe('filter', () => {
   it('filters 5 000 rows well inside the 50 ms budget', () => {
     const big = Array.from({ length: 5000 }, (_, i) => row({ key: `X-${i}`, title: `issue ${i}`, rank: 'M' }));
     const c = { ...ctx(), byPath: new Map(big.map((r) => [r.path, r])) };
-    const t0 = performance.now();
+    const t0 = cpuMs();
     filterRows(c, big, 'type:task status:open issue 49');
-    expect(performance.now() - t0).toBeLessThan(50);
+    expect(cpuMs() - t0).toBeLessThan(50);
   });
 });
 

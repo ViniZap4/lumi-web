@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { renderMarkdown } from './markdown.ts';
 import { decide, decorateLinks, resolveLink } from './link-kind.ts';
 import { kinds } from './kind-index.svelte.ts';
+import { cpuMs } from '../test/cpu.ts';
 import type { NoteSummary } from './types.ts';
 
 const V = 'vault-lk';
@@ -68,8 +69,8 @@ describe('link kind icons (DOM pass)', () => {
     const many = Array.from({ length: 2000 }, (_, i) => note(`pasta${i % 40}/nota ${i}.md`));
     const targets = Array.from({ length: 500 }, (_, i) => `nota ${(i * 7) % 2000}`);
     for (const t of targets) resolveLink(many, 'pasta1/x.md', t, true); // warm
-    const t0 = performance.now();
+    const t0 = cpuMs();
     for (const t of targets) decide(V, many, 'pasta1/x.md', t, true, ON);
-    expect(performance.now() - t0).toBeLessThan(20);
+    expect(cpuMs() - t0).toBeLessThan(20);
   });
 });

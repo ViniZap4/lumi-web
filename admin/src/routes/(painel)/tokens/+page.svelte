@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { type AdminToken, credentialLabel } from '#lib/admin.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
-	import { daysUntil, shortId } from '#lib/format.ts';
+	import { daysUntil } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { parts } from '#lib/i18n/slots.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -26,66 +28,35 @@
 
 <PageHeader title={t.title} subtitle={t.subtitle} />
 
-<div class="table-card">
+<Panel id="token-list" title={t.list} count={data.items.length ? `${data.items.length}${data.next ? '+' : ''}` : undefined}>
 	{#if data.items.length === 0}
-		<EmptyState title={t.emptyTitle} />
+		<p>{t.emptyTitle}</p>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.name}</th>
-						<th scope="col">{t.cols.state}</th>
-						<th scope="col">{t.cols.lastUsed}</th>
-						<th scope="col">{t.cols.expires}</th>
-						<th scope="col">{t.cols.created}</th>
-						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.items as tk (tk.id)}
-						{@const soon = tk.state === 'active' && daysUntil(tk.expiresAt) < 7}
-						<tr class:dim={tk.state !== 'active'} data-copy={tk.id}>
-							<td class="primary">
-								{#if tk.kind === 'session'}
-									<span class="name"><Icon name="users" size={15} /> <strong>{tk.user?.username ?? '—'}</strong> <span class="muted">{t.session}</span></span>
-								{:else}
-									<span class="name"><Icon name="key" size={15} /> <strong>{tk.name}</strong> <span class="muted">{t.token}</span></span>
-								{/if}
-								<span class="muted mono" title={tk.id}>{shortId(tk.id)}</span>
-								{#if tk.current}<StatePill state="active" label={t.thisPanel} />{/if}
-							</td>
-							<td data-label={t.cols.state}>
-								<StatePill state={tk.state} />
-								{#if tk.revokedAt}<span class="muted" title={f.formatDateTime(tk.revokedAt)}> {f.formatDate(tk.revokedAt)}</span>{/if}
-							</td>
-							<td data-label={t.cols.lastUsed} title={f.formatDateTime(tk.lastUsedAt)}>{f.formatRelative(tk.lastUsedAt)}</td>
-							<td data-label={t.cols.expires} title={f.formatDateTime(tk.expiresAt)} class:warn={soon}>{f.formatRelative(tk.expiresAt)}</td>
-							<td data-label={t.cols.created} class="muted">{f.formatDate(tk.createdAt)}</td>
-							<td class="actions">
-								{#if tk.state === 'active'}
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = tk; open = true; }}>{t.revoke}</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<Rows cols={[t.cols.name, t.cols.state, t.cols.lastUsed, t.cols.actions]} end="actions">
+			{#each data.items as tk (tk.id)}
+				{@const soon = tk.state === 'active' && daysUntil(tk.expiresAt) < 7}
+				<Row label={credentialLabel(tk)} data-copy={tk.id} title="{t.cols.created}: {f.formatDate(tk.createdAt)} · {tk.id}"
+					actions={tk.state === 'active' ? [{ label: t.revoke, key: 'd', danger: true, run: () => { target = tk; open = true; } }] : []}>
+					{#snippet icon()}<span class="glyph"><Icon name={tk.kind === 'session' ? 'user' : 'key'} /></span>{/snippet}
+					{tk.kind === 'session' ? (tk.user?.username ?? '—') : tk.name} <span class="sub">{tk.kind === 'session' ? t.session : t.token}{#if tk.current}{' · '}{t.thisPanel}{/if}</span>
+					{#snippet value()}<StatePill state={tk.state} />{#if tk.revokedAt}<span class="sub" title={f.formatDateTime(tk.revokedAt)}> {f.formatDate(tk.revokedAt)}</span>{/if}{/snippet}
+					{#snippet why()}<span title={f.formatDateTime(tk.lastUsedAt)}>{t.cols.lastUsed}: {f.formatRelative(tk.lastUsedAt)}</span> · <span class:warn={soon} title={f.formatDateTime(tk.expiresAt)}>{t.cols.expires}: {f.formatRelative(tk.expiresAt)}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
 	{/if}
-</div>
-<Pager next={data.next} label={t.pagerLabel} />
+	<Pager next={data.next} label={t.pagerLabel} />
+</Panel>
 
-<section class="card">
-	<h2>{t.create.title}</h2>
+<Panel id="token-create" title={t.create.title}>
 	<p>
 		{#each parts(t.create.body) as part, k (k)}{#if 'text' in part}{part.text}{:else}<strong>{t.create.strong}</strong>{/if}{/each}
 	</p>
-	<pre class="cmd">{t.create.cmd}</pre>
-	<p class="hint">
+	<div class="panel-in"><pre class="cmd">{t.create.cmd}</pre></div>
+	<p>
 		{#each parts(t.create.hint) as part, k (k)}{#if 'text' in part}{part.text}{:else}<code>{part.slot === 'a' ? '720h' : part.slot === 'b' ? '90m' : '30d'}</code>{/if}{/each}
 	</p>
-</section>
+</Panel>
 
 {#if target}
 	{@const session = target.kind === 'session'}
@@ -105,14 +76,7 @@
 {/if}
 
 <style>
-	.name {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		margin-right: 0.4rem;
-	}
-	td.warn {
+	.warn {
 		color: var(--color-warning);
-		font-weight: 650;
 	}
 </style>

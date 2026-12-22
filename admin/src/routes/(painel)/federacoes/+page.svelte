@@ -2,9 +2,13 @@
 	import { enhance } from '$app/forms';
 	import type { AdminFederation } from '#lib/admin.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FilterMenu from '#lib/components/FilterMenu.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { withToast } from '#lib/enhance.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -50,84 +54,50 @@
 	{/snippet}
 </PageHeader>
 
-{#if data.items.length > 0}
-	<p class="muted">{f.plural(t.activeNote, active)} {t.pendingNote}</p>
-{/if}
-
 <div class="toolbar">
-	<nav class="segmented" aria-label={t.filterBy}>
-		<a href={href(null)} aria-current={data.mode === null ? 'true' : undefined}>{t.filterAll}</a>
-		<a href={href('replica')} aria-current={data.mode === 'replica' ? 'true' : undefined}>{t.modes.replica}</a>
-		<a href={href('espelho')} aria-current={data.mode === 'mirror' ? 'true' : undefined}>{t.modes.mirror}</a>
-	</nav>
+	<FilterMenu label={t.filterBy} options={[
+		{ label: t.filterAll, href: href(null), on: data.mode === null },
+		{ label: t.modes.replica, href: href('replica'), on: data.mode === 'replica' },
+		{ label: t.modes.mirror, href: href('espelho'), on: data.mode === 'mirror' }
+	]} />
 </div>
 
-<div class="table-card">
+<Panel id="federation-list" title={t.list} count={data.items.length ? `${data.items.length}${data.next ? '+' : ''}` : undefined}>
 	{#if data.items.length === 0}
-		<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
+		<p>{t.emptyTitle}. {t.emptyDesc}</p>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.vault} · {t.cols.peer}</th>
-						<th scope="col">{t.cols.role} · {t.cols.mode}</th>
-						<th scope="col">{t.cols.state}</th>
-						<th scope="col" class="num">{t.cols.acked}</th>
-						<th scope="col" class="num">{t.cols.pending}</th>
-						<th scope="col">{t.cols.contact}</th>
-						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.items as fd (fd.id)}
-						{@const l = lag(fd)}
-						<tr class:dim={fd.status !== 'active'} data-copy={fd.id}>
-							<td class="primary"><a class="row-link" href="/cofres/{fd.vault.id}"><span class="mono">{fd.vault.slug}</span></a>
-								<span class="sub url">{fd.peerUrl}</span></td>
-							<td data-label={t.cols.role}>{roles[fd.role]} · {t.modes[fd.mode]}{#if fd.promotedAt} <span class="muted">· {t.promoted}</span>{/if}</td>
-							<td data-label={t.cols.state}>
-								<StatePill state={fd.status} />
-								{#if fd.pausedAt && fd.status === 'active'}<StatePill state="paused" label={t.paused} />{/if}
-								{#if fd.revokedAt}<span class="muted" title={f.formatDateTime(fd.revokedAt)}> {f.formatDate(fd.revokedAt)}</span>{/if}
-							</td>
-							<td data-label={t.cols.acked} class="num">{f.formatInt(fd.lastAckedSeq)}</td>
-							<td data-label={t.cols.pending} class="num" class:warn={l !== null && l > 0 && fd.status === 'active'}>{l === null ? '—' : f.formatInt(l)}
-								{#if fd.mode === 'mirror'}
-									<span class="sub" class:warn={fd.lagSeq > 0}>{fmt(t.lagSeq, { n: f.formatInt(fd.lagSeq) })}</span>
-									{#if fd.pendingDeletes > 0}
-										<span class="sub warn" title={fd.oldestPendingDeleteAt ? fmt(t.pendingSince, { when: f.formatDateTime(fd.oldestPendingDeleteAt) }) : ''}>{f.plural(t.pendingDeletes, fd.pendingDeletes)}</span>
-									{/if}
-									{#if fd.backfill?.active}<span class="sub">{fmt(t.backfill, { synced: f.formatInt(fd.backfill.synced), total: f.formatInt(fd.backfill.total) })}</span>{/if}
-									{#if fd.violations24h > 0}<span class="sub warn">{f.plural(t.violations, fd.violations24h)}</span>{/if}
-									{#if fd.divergent24h > 0}<span class="sub warn">{f.plural(t.divergent, fd.divergent24h)}</span>{/if}
-								{/if}</td>
-							<td data-label={t.cols.contact} class="muted" title={f.formatDateTime(fd.lastContactAt)}>{fd.lastContactAt ? f.formatRelative(fd.lastContactAt) : '—'}
-								<span class="sub">{t.cols.created} {f.formatDate(fd.createdAt)}</span></td>
-							<td class="actions">
-								{#if fd.status === 'active'}
-									{#if fd.pausedAt}
-										<form method="POST" action="?/resume" use:enhance={withToast({ pending: (on) => (busy = on ? fd.id : null) })}>
-											<input type="hidden" name="federation" value={fd.id} />
-											<button class="btn small" type="submit" data-key="e" data-confirm="tap" disabled={busy === fd.id}>{t.resume}</button>
-										</form>
-									{:else}
-										<button class="btn small" type="button" data-opens-confirm onclick={() => ask(fd, 'pause')}>{t.pause}</button>
-									{/if}
-									{#if fd.mode === 'mirror' && fd.role === 'follower'}
-										<button class="btn small" type="button" data-key="r" data-opens-confirm onclick={() => ask(fd, 'resync')}>{t.resync}</button>
-									{/if}
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => ask(fd, 'revoke')}>{t.revoke}</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<p>{f.plural(t.activeNote, active)} {t.pendingNote}</p>
+		<Rows shape="say">
+			{#each data.items as fd (fd.id)}
+				{@const l = lag(fd)}
+				{@const on = fd.status === 'active'}
+				<Row label={fd.vault.slug} opens data-copy={fd.id} actions={on ? [
+					...(fd.pausedAt ? [] : [{ label: t.pause, run: () => ask(fd, 'pause') }]),
+					...(fd.mode === 'mirror' && fd.role === 'follower' ? [{ label: t.resync, key: 'r', run: () => ask(fd, 'resync') }] : []),
+					{ label: t.revoke, key: 'd', danger: true, run: () => ask(fd, 'revoke') }
+				] : []}>
+					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+					<a class="row-link mono" href="/cofres/{fd.vault.id}">{fd.vault.slug}</a>
+					<StatePill state={fd.status} />{#if fd.pausedAt && on}<StatePill state="paused" label={t.paused} />{/if}{#if fd.revokedAt}<span class="sub" title={f.formatDateTime(fd.revokedAt)}> {f.formatDate(fd.revokedAt)}</span>{/if}
+					<span class="sub line">{roles[fd.role]} · {t.modes[fd.mode]}{#if fd.promotedAt}{' · '}{t.promoted}{/if} · <span class="mono">{fd.peerUrl}</span></span>
+					<span class="sub line"><span title={f.formatDateTime(fd.lastContactAt)}>{t.cols.contact}: {fd.lastContactAt ? f.formatRelative(fd.lastContactAt) : '—'}</span> · {t.cols.acked}: {f.formatInt(fd.lastAckedSeq)}{#if l !== null}{' · '}<span class:warn={l > 0 && on}>{t.cols.pending}: {f.formatInt(l)}</span>{/if} · {t.cols.created}: {f.formatDate(fd.createdAt)}</span>
+					{#if fd.mode === 'mirror'}
+						<span class="sub line"><span class:warn={fd.lagSeq > 0}>{fmt(t.lagSeq, { n: f.formatInt(fd.lagSeq) })}</span>{#if fd.pendingDeletes > 0}{' · '}<span class="warn">{f.plural(t.pendingDeletes, fd.pendingDeletes)}{#if fd.oldestPendingDeleteAt}{' ('}{fmt(t.pendingSince, { when: f.formatDateTime(fd.oldestPendingDeleteAt) })}){/if}</span>{/if}{#if fd.backfill?.active}{' · '}{fmt(t.backfill, { synced: f.formatInt(fd.backfill.synced), total: f.formatInt(fd.backfill.total) })}{/if}{#if fd.violations24h > 0}{' · '}<span class="warn">{f.plural(t.violations, fd.violations24h)}</span>{/if}{#if fd.divergent24h > 0}{' · '}<span class="warn">{f.plural(t.divergent, fd.divergent24h)}</span>{/if}</span>
+					{/if}
+					{#snippet end()}
+						{#if on && fd.pausedAt}
+							<form method="POST" action="?/resume" use:enhance={withToast({ pending: (now) => (busy = now ? fd.id : null) })}>
+								<input type="hidden" name="federation" value={fd.id} />
+								<button class="btn small" type="submit" data-key="e" data-confirm="tap" disabled={busy === fd.id}>{t.resume}</button>
+							</form>
+						{/if}
+					{/snippet}
+				</Row>
+			{/each}
+		</Rows>
 	{/if}
-</div>
-<Pager next={data.next} label={t.pagerLabel} />
+	<Pager next={data.next} label={t.pagerLabel} />
+</Panel>
 
 {#if target && kind === 'pause'}
 	<ConfirmDialog bind:open title={fmt(t.pauseDialog.title, { slug: target.vault.slug })} action="?/pause"
@@ -148,24 +118,7 @@
 {/if}
 
 <style>
-	.url {
-		min-width: 11rem;
-		overflow-wrap: anywhere;
-	}
-	.sub {
-		display: block;
-		font-size: 0.78rem;
-		color: var(--ink-3);
-		font-weight: 400;
-	}
-	.sub.warn {
+	.warn {
 		color: var(--color-warning);
-	}
-	td.actions {
-		white-space: nowrap;
-	}
-	td.warn {
-		color: var(--color-warning);
-		font-weight: 650;
 	}
 </style>

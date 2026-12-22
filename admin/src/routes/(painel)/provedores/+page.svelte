@@ -1,8 +1,12 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
 	import ProviderDialogs from '#lib/components/ProviderDialogs.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
@@ -22,62 +26,39 @@
 <PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.available}
-			<a class="btn" data-key="a" data-safe href="/provedores/novo">{t.add} <kbd aria-hidden="true">a</kbd></a>
+			<a class="btn" data-key="a" data-safe href="/provedores/novo">{t.add}</a>
 		{/if}
 	{/snippet}
 </PageHeader>
 
-<div class="table-card">
-	{#if !data.available}
-		<EmptyState title={t.unavailable.title} description={t.unavailable.desc} />
-	{:else if data.providers.length === 0}
-		<EmptyState title={t.empty.title} description={t.empty.desc} />
-	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.name}</th>
-						<th scope="col">{t.cols.kind}</th>
-						<th scope="col">{t.cols.issuer}</th>
-						<th scope="col">{t.cols.secret}</th>
-						<th scope="col">{t.cols.state}</th>
-						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.providers as p (p.id)}
-						<tr data-copy={p.id}>
-							<td class="primary">
-								<a class="row-link" href="/provedores/{p.id}"><Named name={p.name} id={p.slug} /></a>
-							</td>
-							<td data-label={t.cols.kind}>{t.presets[p.preset].name}</td>
-							<td data-label={t.cols.issuer} class="mono issuer">{p.issuer || '—'}</td>
-							<td data-label={t.cols.secret} class:warn={p.secretUnreadable || !p.secretSet}>
-								{p.secretUnreadable ? t.secretUnreadable : p.secretSet ? t.secretSet : t.secretUnset}
-							</td>
-							<td data-label={t.cols.state}><StatePill state={p.enabled ? 'active' : 'off'} label={p.enabled ? t.on : t.off} /></td>
-							<td class="actions">
-								<button class="btn small" type="button" data-key="e" data-opens-confirm
-									onclick={() => { target = p; toggleOpen = true; }}>{p.enabled ? t.disable : t.enable}</button>
-								<button class="btn small danger" type="button" data-key="d" data-opens-confirm
-									onclick={() => { target = p; deleteOpen = true; }}>{t.delete}</button>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
-</div>
+{#if !data.available}
+	<EmptyState title={t.unavailable.title} description={t.unavailable.desc} />
+{:else}
+	<Panel id="provider-list" title={t.list} count={data.providers.length || undefined}>
+		{#if data.providers.length === 0}
+			<p>{t.empty.title}. {t.empty.desc}</p>
+		{:else}
+			<Rows cols={[t.cols.name, t.cols.state, t.cols.issuer, t.cols.actions]} end="wide">
+				{#each data.providers as p (p.id)}
+					<Row label={p.name || p.slug} opens data-copy={p.id} actions={[
+						{ label: p.enabled ? t.disable : t.enable, key: 'e', run: () => { target = p; toggleOpen = true; } },
+						{ label: t.delete, key: 'd', danger: true, run: () => { target = p; deleteOpen = true; } }
+					]}>
+						{#snippet icon()}<span class="glyph"><Icon name="entry" /></span>{/snippet}
+						<a class="row-link" href="/provedores/{p.id}"><Named name={p.name} id={p.slug} /></a>
+						{#snippet value()}<StatePill state={p.enabled ? 'active' : 'off'} label={p.enabled ? t.on : t.off} />{/snippet}
+						{#snippet why()}{t.presets[p.preset].name} · <span class:warn={p.secretUnreadable || !p.secretSet}>{t.cols.secret}: {p.secretUnreadable ? t.secretUnreadable : p.secretSet ? t.secretSet : t.secretUnset}</span>{#if p.issuer}<span class="sub line mono">{p.issuer}</span>{/if}{/snippet}
+					</Row>
+				{/each}
+			</Rows>
+		{/if}
+	</Panel>
+{/if}
 
 {#if target}<ProviderDialogs provider={target} bind:toggleOpen bind:deleteOpen />{/if}
 
 <style>
 	.warn {
 		color: var(--color-warning);
-	}
-	.issuer {
-		overflow-wrap: anywhere;
 	}
 </style>

@@ -1,11 +1,14 @@
 <script lang="ts">
 	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import MoreMenu, { type MoreItem } from '#lib/components/MoreMenu.svelte';
 	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import StatePill from '#lib/components/StatePill.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import RoleButton from '#lib/components/RoleButton.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import { GROUP_ROLES, type GroupMember, type GroupRole } from '#lib/enterprise.ts';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -37,7 +40,11 @@
 		target = m;
 		removeOpen = true;
 	}
-	const tone = (r: GroupRole) => (r === 'owner' ? 'admin' : r === 'maintainer' ? 'owner' : 'neutral');
+	const more = $derived<MoreItem[]>([
+		{ label: t.edit.open, run: () => (editing = true) },
+		{ label: t.move.open, run: () => (moving = true) },
+		{ label: t.remove.open, key: 'd', danger: true, run: () => (deleting = true) }
+	]);
 </script>
 
 <svelte:head>
@@ -46,11 +53,10 @@
 
 <PageHeader title={g.name} id={g.slug} subtitle={g.description}
 	back={[{ href: '/grupos', label: i.t.groups.title }, ...data.path.map((p) => ({ href: `/grupos/${p.id}`, label: p.name }))]}>
+	{#snippet lead()}<Disc big square icon="users" />{/snippet}
 	{#snippet actions()}
-		<a class="btn" href="/acesso?grupo={g.id}">{t.access}</a>
-		<button class="btn" type="button" onclick={() => (editing = true)}>{t.edit.open}</button>
-		<button class="btn" type="button" onclick={() => (moving = true)}>{t.move.open}</button>
-		<button class="btn danger" type="button" onclick={() => (deleting = true)}>{t.remove.open}</button>
+		<button class="btn" type="button" data-key="a" data-opens-confirm disabled={!data.person} onclick={() => (adding = true)}>{t.members.add}</button>
+		<MoreMenu label={g.name} items={more} />
 	{/snippet}
 </PageHeader>
 
@@ -58,99 +64,58 @@
 	<div class="banner warn" role="note"><Icon name="info" /><p>{i.t.org.tokenNotice}</p></div>
 {/if}
 
-<section class="block" aria-labelledby="group-members">
-	<div class="card-head">
-		<h2 id="group-members">{t.members.title}</h2>
-		<button class="btn small" type="button" data-key="a" data-opens-confirm disabled={!data.person} onclick={() => (adding = true)}>
-			{t.members.add} <kbd aria-hidden="true">a</kbd>
-		</button>
-	</div>
-	<div class="table-card">
-		{#if data.members.length === 0}
-			<EmptyState title={t.members.empty} description={t.members.emptyDesc} />
-		{:else}
-			<div class="table-scroll">
-				<table class="table">
-					<thead>
-						<tr>
-							<th scope="col">{t.members.user}</th>
-							<th scope="col">{t.members.role}</th>
-							<th scope="col">{t.members.source}</th>
-							<th scope="col">{t.members.added}</th>
-							<th scope="col"><span class="sr-only">{t.members.actions}</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.members as m (m.userId)}
-							<tr data-copy={m.userId}>
-								<td class="primary">
-									<span class="said"><Disc name={m.displayName || m.username} /><a class="row-link" href="/usuarios/{m.userId}"><Named name={m.displayName} id={m.username} person /></a></span>
-								</td>
-								<td data-label={t.members.role}><StatePill state={tone(m.role)} label={roles[m.role]} /></td>
-								<td data-label={t.members.source}>
-									{#if m.idp}<span class="badge" title={t.members.idpTitle}>{t.members.idp}</span>{/if}
-									{#if m.manual}<span class="muted">{t.members.manual}</span>{/if}
-								</td>
-								<td data-label={t.members.added} class="muted">{f.formatDate(m.addedAt)}</td>
-								<td class="actions">
-									<button class="btn small" type="button" data-key="r" data-opens-confirm disabled={!data.person}
-										onclick={() => changeRole(m)}>{t.members.changeRole}</button>
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm disabled={!data.person}
-										onclick={() => remove(m)}>{t.members.remove}</button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</div>
-</section>
+<Panel id="group-members" title={t.members.title} count={data.members.length || undefined}>
+	{#if data.members.length === 0}
+		<p>{t.members.empty}. {t.members.emptyDesc}</p>
+	{:else}
+		<Rows cols={[t.members.user, t.members.role, t.members.source, t.members.actions]} end="actions">
+			{#each data.members as m (m.userId)}
+				{@const role = () => changeRole(m)}
+				<Row label={m.displayName || m.username} opens data-copy={m.userId} actions={data.person ? [
+					{ label: t.members.changeRole, key: 'r', inValue: true, run: role },
+					{ label: t.members.remove, key: 'd', danger: true, run: () => remove(m) }
+				] : []}>
+					{#snippet icon()}<Disc name={m.displayName || m.username} />{/snippet}
+					<a class="row-link" href="/usuarios/{m.userId}"><Named name={m.displayName} id={m.username} person /></a>
+					{#snippet value()}{#if data.person}<RoleButton role={roles[m.role]} onclick={role} />{:else}{roles[m.role]}{/if}{/snippet}
+					{#snippet why()}{#if m.idp}<span title={t.members.idpTitle}>{t.members.idp}</span>{/if}{#if m.idp && m.manual}{' · '}{/if}{#if m.manual}{t.members.manual}{/if} · {f.formatDate(m.addedAt)}{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
+</Panel>
 
-<section class="block" aria-labelledby="group-books">
-	<div class="card-head">
-		<h2 id="group-books">{t.books.title}</h2>
-		<a href="/acesso?grupo={g.id}">{t.access}</a>
-	</div>
-	<div class="table-card">
-		{#if data.books === null}
-			<p class="muted pad">{t.books.unavailable}</p>
-		{:else if data.books.length === 0}
-			<EmptyState title={t.books.empty} description={t.books.emptyDesc} />
-		{:else}
-			<table class="table">
-				<tbody>
-					{#each data.books as b (b.id)}
-						<tr data-copy={b.id}>
-							<td class="primary"><span class="said"><Disc square icon="book" /><a class="row-link" href="/cofres/{b.id}">{b.name || b.slug || shortId(b.id)}</a></span></td>
-							<td class="num">{f.plural(t.books.people, b.members)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
-	</div>
-</section>
+<Panel id="group-books" title={t.books.title} count={data.books?.length || undefined} link={{ href: `/acesso?grupo=${g.id}`, label: t.access }}>
+	{#if data.books === null}
+		<p>{t.books.unavailable}</p>
+	{:else if data.books.length === 0}
+		<p>{t.books.empty}. {t.books.emptyDesc}</p>
+	{:else}
+		<Rows end="arrow">
+			{#each data.books as b (b.id)}
+				<Row opens data-copy={b.id}>
+					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+					<a class="row-link" href="/cofres/{b.id}">{b.name || b.slug || shortId(b.id)}</a>
+					{#snippet value()}{f.plural(t.books.people, b.members)}{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
+</Panel>
 
-<section class="block" aria-labelledby="group-children">
-	<h2 id="group-children">{t.children.title}</h2>
-	<div class="table-card">
-		{#if data.children.length === 0}
-			<EmptyState title={t.children.empty} />
-		{:else}
-			<table class="table">
-				<tbody>
-					{#each data.children as c (c.id)}
-						<tr data-copy={c.id}>
-							<td class="primary"><a class="row-link" href="/grupos/{c.id}"><Named name={c.name} id={c.slug} /></a></td>
-							<td class="num">{f.plural(t.children.members, c.members)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
-	</div>
-</section>
+{#if data.children.length > 0}
+	<Panel id="group-children" title={t.children.title} count={data.children.length}>
+		<Rows end="arrow">
+			{#each data.children as c (c.id)}
+				<Row opens data-copy={c.id}>
+					{#snippet icon()}<span class="glyph"><Icon name="users" /></span>{/snippet}
+					<a class="row-link" href="/grupos/{c.id}"><Named name={c.name} id={c.slug} /></a>
+					{#snippet value()}{f.plural(t.children.members, c.members)}{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	</Panel>
+{/if}
 
 <ConfirmDialog bind:open={editing} title={t.edit.title} action="?/update" confirmLabel={t.edit.confirm}>
 	<div class="field">
@@ -211,19 +176,3 @@
 		{#if target.idp}<p class="hint">{t.member.idpHint}</p>{/if}
 	</ConfirmDialog>
 {/if}
-
-<style>
-	.pad {
-		padding: 1rem;
-	}
-	.badge {
-		display: inline-block;
-		padding: 0.05rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.75rem;
-		font-weight: 600;
-		background: var(--tint-hover);
-		color: var(--color-primary);
-		margin-inline-end: 0.35rem;
-	}
-</style>

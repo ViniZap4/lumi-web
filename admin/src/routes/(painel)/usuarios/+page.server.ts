@@ -1,26 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { AdminError, type UserState, adminErrorMessage } from '#lib/admin.ts';
+import { AdminError, adminErrorMessage } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
-import { addressOf, clientFor, field, invalid, read, signOut } from '#lib/server/api.ts';
-import { cursorOf, searchOf } from '#lib/server/guard.ts';
+import { addressOf, clientFor, field, invalid, signOut } from '#lib/server/api.ts';
 import { generatePassword } from '#lib/server/password.ts';
 import { displayNameProblem, normalizeUsername, passwordProblem, usernameProblem } from '#lib/rules.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const STATES: readonly UserState[] = ['active', 'disabled', 'locked'];
-
-export const load: PageServerLoad = async (event) => {
-	const q = searchOf(event.url);
-	const raw = event.url.searchParams.get('estado') ?? '';
-	const state = (STATES as readonly string[]).includes(raw) ? (raw as UserState) : undefined;
-	const page = await read(event, (api) => api.users({ q, state, after: cursorOf(event.url), limit: 50 }));
-	const deleted = event.url.searchParams.get('apagado');
+/** The list itself is the layout's: it stays beside the person it opens. */
+export const load: PageServerLoad = ({ url }) => {
+	const deleted = url.searchParams.get('apagado');
 	return {
-		...page,
-		q: q ?? '',
-		state: state ?? null,
-		create: event.url.searchParams.has('nova'),
-		paged: cursorOf(event.url) !== undefined,
+		create: url.searchParams.has('nova'),
 		deleted: deleted && /^[a-z0-9_-]{1,32}$/.test(deleted) ? deleted : null
 	};
 };

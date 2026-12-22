@@ -4,17 +4,19 @@
 	import type { AdminUser, UserBook, UserBooks, VaultRole } from '../admin.ts';
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
-	import { type LookupItem, allowed, remainingVia } from '../members.ts';
-	import Disc from '#lib/components/Disc.svelte';
+	import { type LookupItem, allowed, reachWords, remainingVia, sharedNames } from '../members.ts';
+	import { LIST_PARAM, besideHref } from '../panes.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
 	import Lookup from './Lookup.svelte';
 	import Named from './Named.svelte';
 	import Pager from './Pager.svelte';
+	import Panel from './Panel.svelte';
 	import RoleButton from './RoleButton.svelte';
 	import RoleDialog from './RoleDialog.svelte';
-	import StatePill from './StatePill.svelte';
+	import Row from './Row.svelte';
+	import Rows from './Rows.svelte';
 
 	type Props = {
 		user: AdminUser;
@@ -24,8 +26,10 @@
 		self: string | null;
 		/** "Dar acesso" lives in the page header. */
 		addOpen?: boolean;
+		/** What the list of people beside it shows, so a search here leaves it alone. */
+		list?: string;
 	};
-	let { user, books, q, self, addOpen = $bindable(false) }: Props = $props();
+	let { user, books, q, self, addOpen = $bindable(false), list = '' }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.members);
@@ -69,74 +73,42 @@
 	});
 	const blockBook = (it: LookupItem) =>
 		books.items.some((b) => b.vault.id === it.id && b.direct !== null) ? t.picker.block.direct : null;
-	const ceilings = $derived(i.t.access.ceilings as Record<string, string>);
+	const twice = $derived(sharedNames(books.items.map((b) => b.vault.name)));
 </script>
 
-<section class="block" aria-labelledby="user-books-title" data-testid="user-books">
-	<div class="card-head">
-		<h2 id="user-books-title">{t.person.title}</h2>
-		<a href="/acesso?usuario={user.id}">{t.matrix}</a>
-	</div>
-	{#if note}<div class="banner" role="note"><Icon name="info" /><p>{note}</p></div>{/if}
-	<div class="toolbar">
-		<form method="GET" class="grow" role="search">
+<Panel id="user-books-title" title={t.person.title} count={`${books.items.length}${books.next ? '+' : ''}`} link={{ href: `/acesso?usuario=${user.id}`, label: t.matrix }} data-testid="user-books">
+	{#if note}<p role="note">{note}</p>{/if}
+	{#if q || books.next}
+		<form method="GET" class="find" role="search">
+			{#if list}<input type="hidden" name={LIST_PARAM} value={list} />{/if}
 			<label class="sr-only" for="ub-filter">{t.person.searchLabel}</label>
 			<input id="ub-filter" name="busca" type="search" placeholder={t.person.searchPlaceholder} value={q} maxlength="64" autocomplete="off" spellcheck="false" />
 		</form>
-	</div>
-	<div class="table-card">
-		{#if books.items.length === 0}
-			<EmptyState title={q ? t.person.emptySearchTitle : t.person.emptyTitle} description={q ? undefined : t.person.emptyDesc}>
-				{#if q}<a class="btn small" href="/usuarios/{user.id}">{t.person.clear}</a>{/if}
-			</EmptyState>
-		{:else}
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.book}</th>
-						<th scope="col">{t.person.direct}</th>
-						<th scope="col">{t.person.via}</th>
-						<th scope="col" class="end">{t.person.level}</th>
-						<th scope="col"><span class="sr-only">{t.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each books.items as b (b.vault.id)}
-						{@const may = can(b)}
-						<tr data-copy={b.vault.id} data-testid="user-book-row">
-							<td class="primary">
-								<span class="said"><Disc square icon="book" /><a class="row-link" href="/cofres/{b.vault.id}"><Named name={b.vault.name} id={b.vault.slug} /></a></span>
-								{#if b.owner}<StatePill state="owner" label={t.pills.owner} />{/if}
-								{#if b.unmanaged}<span class="sub">{t.notes[b.unmanaged]}</span>{/if}
-							</td>
-							<td data-label={t.person.direct}>
-								{#if may.set}<RoleButton role={b.direct?.name ?? null} onclick={() => { book = b; void loadRoles(b.vault.id); roleOpen = true; }} />
-								{:else if b.direct}{b.direct.name}{:else}<span class="nil muted">—</span>{/if}
-							</td>
-							<td data-label={t.person.via}>
-								{#each b.groups as g, n (n)}
-									<span class="via"><a href="/grupos/{g.group.id}">{g.inherited ? fmt(t.inherited, { name: g.group.name }) : g.group.name}</a> <span class="muted">{g.role.name}</span></span>
-								{/each}
-								{#if b.org}<span class="via">{t.org} <span class="muted">{b.org.name}</span></span>{/if}
-								{#if b.groups.length === 0 && !b.org}<span class="nil muted">—</span>{/if}
-							</td>
-							<td data-label={t.person.level} class="end">
-								{t.levels[b.level]}
-								{#if b.ceilings.length > 0}<span class="sub">{fmt(t.ceilings, { list: b.ceilings.map((c) => ceilings[c] ?? c).join(', ') })}</span>{/if}
-							</td>
-							<td class="actions">
-								{#if may.remove}
-									<button class="btn small ghost remove" type="button" data-key="d" data-opens-confirm onclick={() => { book = b; removeOpen = true; }}>{t.remove}</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
-	</div>
+	{/if}
+	{#if books.items.length === 0}
+		<EmptyState title={q ? t.person.emptySearchTitle : t.person.emptyTitle} description={q ? undefined : t.person.emptyDesc}>
+			{#if q}<a class="btn small" href={besideHref(`/usuarios/${user.id}`, list)}>{t.person.clear}</a>{/if}
+		</EmptyState>
+	{:else}
+		<Rows cols={[t.book, t.person.direct, t.person.via, t.actions]} end="actions">
+			{#each books.items as b (b.vault.id)}
+				{@const may = can(b)}
+				{@const from = reachWords({ owner: b.owner, direct: b.direct !== null, groups: b.groups.map((g) => g.group.name), org: b.org !== null, ceilings: b.ceilings }, t)}
+				{@const role = () => { book = b; void loadRoles(b.vault.id); roleOpen = true; }}
+				<Row label={b.vault.name || b.vault.slug} opens data-copy={b.vault.id} data-testid="user-book-row" actions={[
+					...(may.set ? [{ label: b.direct ? t.changeRole : t.give, inValue: true, run: role }] : []),
+					...(may.remove ? [{ label: t.remove, key: 'd', danger: true, run: () => { book = b; removeOpen = true; } }] : [])
+				]}>
+					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+					<a class="row-link" href="/cofres/{b.vault.id}" title={b.vault.slug}>{#if twice.has(b.vault.name)}<Named name={b.vault.name} id={b.vault.slug} />{:else}{b.vault.name || b.vault.slug}{/if}</a>
+					{#snippet value()}{#if may.set}<RoleButton role={t.levels[b.level]} give={b.direct === null} onclick={role} />{:else}{t.levels[b.level]}{/if}{/snippet}
+					{#snippet why()}<span class="one" title={[from.full, b.direct ? `${t.role}: ${b.direct.name}` : '', b.unmanaged ? t.notes[b.unmanaged] : ''].filter(Boolean).join(' · ')}>{from.short}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
 	<Pager next={books.next} label={t.person.pager} />
-</section>
+</Panel>
 
 <RoleDialog bind:open={addOpen} title={fmt(t.dialog.addBook, { name: user.username })} action="?/bookRole" confirmLabel={t.dialog.addConfirm}
 	roles={picked ? roles : []} ready={picked !== null} effects={Object.values(t.dialog.effect)}>
@@ -151,30 +123,3 @@
 		action="?/bookRemove" fields={{ vault: book.vault.id }} confirmLabel={t.remove} danger
 		effects={via.length > 0 ? [{ warn: fmt(t.removal.stays, { via: via.join(', ') }) }, t.removal.staysHow] : [t.removal.loses, t.removal.notes]} />
 {/if}
-
-<style>
-	.end {
-		text-align: right;
-	}
-	@media (min-width: 720px) {
-		.actions {
-			width: 1%;
-		}
-	}
-	.remove {
-		color: var(--ink-3);
-	}
-	.remove:is(:hover, :focus-visible),
-	:global(tr[data-cursor]) .remove {
-		color: var(--color-error);
-	}
-	.via {
-		display: block;
-	}
-	.sub {
-		display: block;
-		font-size: 0.82rem;
-		font-weight: 400;
-		color: var(--ink-3);
-	}
-</style>

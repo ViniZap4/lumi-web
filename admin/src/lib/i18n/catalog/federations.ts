@@ -3,6 +3,7 @@
 export const messages = {
 	title: 'Federações',
 	subtitle: 'Vínculos de livros deste servidor com outros servidores lumi. O papel é o deste servidor: origem guarda o livro, seguidor espelha.',
+	list: 'Vínculos',
 	showAll: 'Mostrar todas',
 	activeNote: { one: '{n} vínculo ativo nesta página.', other: '{n} vínculos ativos nesta página.' },
 	pendingNote: '“Pendentes” conta as mudanças de controle que o seguidor ainda não confirmou.',
@@ -17,18 +18,10 @@ export const messages = {
 	filterAll: 'Todos',
 	paused: 'pausado',
 	cols: {
-		mode: 'Modo',
-		lag: 'Atraso',
 		contact: 'Último contato',
-		vault: 'Livro',
-		peer: 'Par',
-		role: 'Papel',
-		state: 'Estado',
 		acked: 'Seq. confirmada',
 		pending: 'Pendentes',
-		jurisdiction: 'Jurisdição',
-		created: 'Criado',
-		actions: 'Ações'
+		created: 'Criado'
 	},
 	revoke: 'Revogar',
 	pause: 'Pausar',

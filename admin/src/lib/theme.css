@@ -4,10 +4,7 @@
    No web fonts: nothing from another origin. */
 :root {
 	--accent: var(--color-primary);
-	--accent-wash: color-mix(in oklch, var(--color-primary) 9%, transparent);
 	--accent-soft: color-mix(in oklch, var(--color-primary) 15%, transparent);
-	--accent-line: color-mix(in oklch, var(--color-primary) 45%, transparent);
-	--accent-glow: color-mix(in oklch, var(--color-primary) 34%, transparent);
 	--warn-soft: color-mix(in oklch, var(--color-warning) 14%, transparent);
 	--err-soft: color-mix(in oklch, var(--color-error) 13%, transparent);
 	--ok-soft: color-mix(in oklch, var(--color-success) 13%, transparent);
@@ -15,16 +12,23 @@
 	--hairline: color-mix(in oklch, var(--color-border) 70%, transparent);
 	--tint-hover: color-mix(in oklch, var(--ink-1) 5%, transparent);
 	--focus-ring: 0 0 0 2px var(--plane-read), 0 0 0 4px var(--accent);
-	/* The lamp: the one bright thing on screen, the row the keys act on. */
-	--lamp: linear-gradient(90deg, var(--accent-soft), color-mix(in oklch, var(--color-primary) 5%, transparent));
-	--lamp-edge: inset 2.5px 0 0 var(--accent), inset 0 0 0 1px var(--accent-wash);
+	/* What the keys act on: one flat tint and a mark at its edge. */
+	--lamp: var(--accent-soft);
+	--lamp-edge: inset 2.5px 0 0 var(--accent);
 	--scrim: color-mix(in oklch, var(--plane-sunk) 62%, rgb(0 0 0 / 0.3));
 	/* How far a row's own padding, where the lamp shows, hangs outside the text column. */
 	--inset: 12px;
-	--sidebar-width: 196px;
+	/* The menu at the side (lib/rail.ts): the choice, and without one the width. */
+	--rail-width: 208px;
+	--bar-height: 52px;
+	/* Buttons and quiet fields are the text's own colour, thinned; no outline. */
+	--fill: color-mix(in srgb, var(--ink-1) 9%, transparent);
+	--fill-hover: color-mix(in srgb, var(--ink-1) 14%, transparent);
+	--field-quiet: color-mix(in srgb, var(--ink-1) 6%, var(--plane-read));
 	--line-height: 26px;
 	--nav-height: 56px;
-	--form-width: 38rem;
+	/* Where the values of a panel start, in its rows and its facts alike. */
+	--col-name: 260px;
 	font-family: var(--font-sans);
 	font-size: 14px;
 	line-height: 1.5;
@@ -32,6 +36,39 @@
 	color: var(--ink-1);
 	background-color: var(--plane-read);
 	-webkit-font-smoothing: antialiased;
+}
+
+@media (max-width: 1279px) {
+	:root[data-rail='auto'] {
+		--rail-width: 56px;
+	}
+}
+:root[data-rail='compact'] {
+	--rail-width: 56px;
+}
+/* The planes are not there to tell the parts apart. */
+@media (forced-colors: active) {
+	/* Twice: the theme on the page comes later and says the same two. */
+	:root:root {
+		--panel-edge: CanvasText;
+		--frame-edge: CanvasText;
+	}
+	.panel {
+		border: 1px solid;
+		border-radius: 12px;
+	}
+}
+
+/* A page arrives. Not `both`: a finished animation that still applies keeps the page a layer of its own, and the lamp
+   under its panels. */
+.enter {
+	animation: enter var(--spring-gentle-ms) var(--spring-gentle) backwards;
+}
+@keyframes enter {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
 }
 
 *,
@@ -74,8 +111,13 @@ p {
 }
 
 a {
+	color: var(--ink-2);
+	text-decoration-color: var(--ink-4);
+	text-underline-offset: 3px;
+}
+a:hover {
 	color: var(--accent);
-	text-underline-offset: 2px;
+	text-decoration-color: currentColor;
 }
 
 code,
@@ -133,9 +175,9 @@ kbd {
 	gap: 8px;
 	min-height: 30px;
 	padding: 0 12px;
-	border: 1px solid var(--hairline);
+	border: 1px solid transparent;
 	border-radius: var(--radius);
-	background: var(--surface-1);
+	background: var(--fill);
 	color: var(--ink-1);
 	font: inherit;
 	font-weight: 550;
@@ -147,8 +189,8 @@ kbd {
 		border-color var(--dur-tap);
 }
 .btn:hover:not(:disabled) {
-	border-color: var(--accent-line);
-	background: var(--surface-2);
+	background: var(--fill-hover);
+	color: var(--ink-1);
 }
 .btn:active:not(:disabled) {
 	transform: scale(0.97);
@@ -168,6 +210,8 @@ kbd {
 	color: inherit;
 }
 .btn.primary:hover:not(:disabled) {
+	background: var(--color-primary);
+	color: var(--on-primary);
 	filter: brightness(1.08);
 }
 .btn.danger {
@@ -175,9 +219,9 @@ kbd {
 }
 .btn.danger:hover:not(:disabled) {
 	background: var(--err-soft);
-	border-color: var(--color-error);
+	color: var(--color-error);
 }
-.btn.danger.solid {
+.btn.danger.solid:is(*, :hover:not(:disabled)) {
 	background: var(--color-error);
 	border-color: transparent;
 	color: var(--on-error);
@@ -185,12 +229,10 @@ kbd {
 }
 .btn.ghost {
 	background: transparent;
-	border-color: transparent;
 	color: var(--ink-2);
 }
 .btn.ghost:hover:not(:disabled) {
 	background: var(--tint-hover);
-	border-color: transparent;
 }
 .btn.small {
 	min-height: 25px;
@@ -233,6 +275,11 @@ textarea {
 	color: var(--ink-1);
 	font: inherit;
 }
+/* A search changes nothing: no outline until it has the focus. */
+input[type='search'] {
+	border-color: transparent;
+	background: var(--field-quiet);
+}
 textarea {
 	padding-block: 7px;
 }
@@ -260,190 +307,19 @@ input[aria-invalid='true'] {
 	align-items: flex-start;
 }
 
-/* sections: no box, a heading and what follows */
-.card {
-	margin-bottom: 30px;
-}
-.card > :is(h2, p:not(.banner)),
-section.block > :is(h2, p:not(.banner), .hint, .row, .toolbar),
-.card-head {
-	padding-left: var(--inset);
-}
-.card-head {
-	padding-right: var(--inset);
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 0.3rem 0.8rem;
-	margin-bottom: 0.3rem;
-}
-.card-head h2,
-section.block > h2 {
-	margin-bottom: 6px;
-}
-.card-head p {
-	margin: 0;
-}
-.card-head a {
-	color: var(--ink-3);
-	font-size: 12px;
-	text-decoration: none;
-}
-.card-head a:hover {
-	color: var(--ink-1);
-	text-decoration: underline;
-}
-
-/* Text in a section lines up with the page title; the rows' own padding, where the cursor shows, hangs outside. */
-section:is(.block, .card),
-.table-card:not(section .table-card) {
-	margin-inline: calc(-1 * var(--inset));
-}
-
-/* tables: the app's rows, no box and no lines; below 720 px a row is two lines (what it is, then its values) */
-.table-card {
-	margin-bottom: 1rem;
-}
-.table-scroll {
-	overflow-x: auto;
-}
-table.table {
-	width: 100%;
-	border-collapse: collapse;
-}
-.table th,
-.table td {
-	padding: 4px var(--inset);
-	text-align: left;
-	vertical-align: middle;
-}
-.table td:first-child {
-	border-radius: var(--radius) 0 0 var(--radius);
-}
-.table td:last-child {
-	border-radius: 0 var(--radius) var(--radius) 0;
-}
-.table td:only-child {
-	border-radius: var(--radius);
-}
-.table th {
-	padding-bottom: 5px;
-	font-size: 11.5px;
-	font-weight: 450;
-	color: var(--ink-3);
-	white-space: nowrap;
-}
-.table td {
-	height: 38px;
-}
-.table td.primary {
-	font-weight: 550;
-}
-.table td > details {
-	display: inline-block;
-}
-.table td .pill {
-	margin-left: 6px;
-}
-.table td[data-label] > .pill:first-child {
-	margin-left: 0;
-}
-.table tbody tr:not([data-cursor]):hover > td {
-	background: var(--tint-hover);
-}
-.table tr.dim td {
-	color: var(--ink-3);
-}
-.table .num {
-	text-align: right;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-.table .actions {
-	text-align: right;
-	white-space: nowrap;
-}
-.table a:not(.btn, .row-link) {
-	color: inherit;
-	text-decoration-color: var(--hairline);
-}
 .row-link {
 	color: var(--ink-1);
 	font-weight: 550;
 	text-decoration: none;
 }
 .row-link:hover {
-	color: var(--color-primary);
+	color: inherit;
 }
 /* The second name of a row (a username after a name, a slug after a title). */
-.table .sub {
-	font-weight: 400;
-	font-size: 12px;
-	color: var(--ink-3);
-}
-.table .sub.warn {
-	color: var(--color-warning);
-}
 .row-link .sub {
 	margin-left: 6px;
 }
 
-@media (max-width: 719px) {
-	.table thead {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
-	.table,
-	.table tbody,
-	.table td {
-		display: block;
-	}
-	.table tbody tr {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 1px 12px;
-		min-height: 46px;
-		padding: 8px var(--inset);
-		border-radius: var(--radius);
-	}
-	.table tbody tr[hidden] {
-		display: none;
-	}
-	.table td {
-		height: auto;
-		min-width: 0;
-		padding: 0;
-		border: 0;
-		font-size: 12px;
-		text-align: left !important;
-		overflow-wrap: anywhere;
-	}
-	.table td.primary,
-	.table td.wide {
-		width: 100%;
-		font-size: 13px;
-	}
-	.table td.actions {
-		margin-left: auto;
-		white-space: normal;
-	}
-	.table td.actions .btn {
-		min-height: 32px;
-	}
-	.table td[data-label]::before {
-		content: attr(data-label) ' ';
-		color: var(--ink-3);
-	}
-	/* A value the row does not have takes no space. */
-	.table td:has(> .nil:only-child) {
-		display: none;
-	}
-}
 @media (pointer: coarse) {
 	.btn {
 		min-height: 36px;
@@ -453,6 +329,290 @@ table.table {
 	select,
 	textarea {
 		font-size: 16px !important;
+	}
+}
+
+/* The rows of a panel (Rows.svelte, Row.svelte). One set of columns for the whole page, and no lines between them. */
+.rows {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+.rows.grid {
+	table-layout: fixed;
+}
+.rows .c-name {
+	width: calc(var(--col-name) + var(--inset) - 6px);
+}
+.rows .c-value {
+	width: 140px;
+}
+.rows.end-none .c-end {
+	width: 22px;
+}
+.rows.end-arrow .c-end {
+	width: 40px;
+}
+.rows.end-wide .c-end {
+	width: 184px;
+}
+.rows.end-actions .c-end {
+	width: 124px;
+}
+.rows th {
+	position: relative;
+	height: 0;
+	padding: 0;
+	line-height: 0;
+}
+.rows td {
+	height: 40px;
+	padding: 4px 6px;
+	text-align: left;
+	vertical-align: middle;
+	overflow-wrap: anywhere;
+}
+.rows td:first-child {
+	padding-left: var(--inset);
+}
+.rows td:last-child {
+	padding-right: var(--inset);
+}
+.rows .when {
+	width: 1%;
+	min-width: 60px;
+	padding-right: 12px;
+	white-space: nowrap;
+	color: var(--ink-3);
+	font-variant-numeric: tabular-nums;
+}
+/* The clock alone, under a day of its own. */
+.rows .when:has(.clock) {
+	min-width: 0;
+}
+.rows .why {
+	color: var(--ink-3);
+}
+/* Where something comes from stays on one line; its title has all of it. */
+.rows .one {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rows.grid .row-name {
+	font-weight: 550;
+}
+.rows .row-name {
+	min-width: 0;
+}
+.rows .sub {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--ink-3);
+}
+/* A second line of a row, under its name. */
+.rows .sub.line {
+	display: block;
+	margin-top: 2px;
+}
+.rows .sub.warn {
+	color: var(--color-warning);
+}
+.rows.say td:has(.line) {
+	padding-block: 9px;
+}
+.rows.say td:has(.line) .said {
+	align-items: flex-start;
+}
+.rows .row-name > .pill {
+	margin-left: 6px;
+}
+.rows tr.opens {
+	cursor: pointer;
+}
+/* The row under the pointer. Painted on the cells, under the cursor's own light. */
+@media (min-width: 720px) and (hover: hover) {
+	.rows tbody tr:not([data-part], [data-cursor]):hover > td {
+		background: linear-gradient(var(--tint-hover), var(--tint-hover)) 0 0 / 100% 100% no-repeat;
+	}
+	.rows tbody tr:not([data-part], [data-cursor]):hover > td:first-child {
+		background-position: 6px 0;
+	}
+	.rows tbody tr:not([data-part], [data-cursor]):hover > td:last-child:not(:first-child) {
+		background-position: -6px 0;
+	}
+}
+.rows:not(.grid) .end {
+	width: 1%;
+}
+.rows .tail {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	white-space: nowrap;
+	color: var(--ink-3);
+}
+.rows .tail:empty {
+	display: none;
+}
+.rows .act.danger {
+	color: var(--color-error);
+}
+/* An icon where another row has a disc. */
+.glyph {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	color: var(--ink-2);
+}
+tr[data-cursor] .disc:not(.warn, .err, .off) {
+	color: var(--ink-1);
+}
+/* The search of one section, above its rows. */
+/* What is neither rows nor a paragraph in a panel: a form, a list. */
+.panel > .panel-in {
+	padding: 1px var(--inset) 12px;
+}
+.panel > .panel-in:last-child > :last-child {
+	margin-bottom: 0;
+}
+.panel > :is(table, dl) + :is(p, .panel-in) {
+	padding-top: 9px;
+}
+.panel .find {
+	max-width: 260px;
+	margin: 0 var(--inset) 10px;
+}
+/* The name of a row that opens in place. */
+.row-open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink-1);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+/* What a row opened in place: a row of its own, and part of the one above. */
+.rows tr[data-part] td {
+	height: auto;
+	padding: 0 var(--inset) 18px;
+	background: none;
+}
+@media (min-width: 720px) {
+	.rows.log tr[data-part] td + td {
+		padding-left: 6px;
+	}
+}
+.rows tr:has([data-open][aria-expanded='true']) .tail > svg:last-child {
+	transform: rotate(90deg);
+}
+/* What a row offers: on the row the keys or the pointer are on. Tab still reaches it. */
+.rows tr:not([data-cursor], :hover, :focus-within) :is(.act, .role.none) {
+	opacity: 0;
+}
+/* The same question as Rows.svelte: with nothing to hover, or no room, the row's "…" has them. */
+@media (max-width: 719px), (hover: none) {
+	.rows :is(.act, .role.none) {
+		display: none;
+	}
+}
+@media (min-width: 720px) and (max-width: 1080px) {
+	:root {
+		--col-name: 210px;
+	}
+}
+@media (max-width: 719px) {
+	.rows,
+	.rows tbody,
+	.rows td {
+		display: block;
+	}
+	.rows thead {
+		position: absolute;
+		clip-path: inset(50%);
+	}
+	.rows tr:not([hidden]) {
+		display: grid;
+		align-items: center;
+		gap: 0 12px;
+		min-height: 48px;
+		padding: 6px var(--inset);
+	}
+	.rows thead tr:not([hidden]) {
+		display: block;
+		min-height: 0;
+		padding: 0;
+	}
+	.rows td:is(td, :first-child, :last-child) {
+		width: auto;
+		height: auto;
+		min-width: 0;
+		padding: 0;
+		background: none;
+	}
+	.rows tbody tr[data-part]:not([hidden]) {
+		display: block;
+		padding: 0;
+		background: none;
+	}
+	.rows td:empty {
+		display: none;
+	}
+	.rows.grid tbody tr {
+		grid-template: 'name value end' auto 'why why end' auto / minmax(0, 1fr) auto auto;
+	}
+	.rows .value {
+		grid-area: value;
+	}
+	.rows .end {
+		grid-area: end;
+	}
+	.rows td.why {
+		grid-area: why;
+		font-size: 12px;
+	}
+	.rows tr:has(.disc, .glyph) td:is(.why, .when) {
+		padding-left: 36px;
+	}
+	.rows.grid td.primary {
+		grid-area: name;
+	}
+	.rows.say tbody tr {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.rows.say .end {
+		grid-area: auto;
+	}
+	.rows.say .tail {
+		justify-content: flex-start;
+		margin: 6px 0 4px 36px;
+	}
+	/* With a "…" the rest of the row keeps the width. */
+	.rows.say tbody tr:has(.dots) {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+	}
+	.rows.say tr:has(.dots) .tail {
+		justify-content: flex-end;
+		margin: 0;
+	}
+	.rows.say .btn {
+		min-height: 38px;
+	}
+	.rows.log tbody tr {
+		grid-template: 'said end' auto 'when end' auto / minmax(0, 1fr) auto;
+	}
+	.rows.log td.primary {
+		grid-area: said;
+	}
+	.rows.log td.when {
+		grid-area: when;
+		font-size: 12px;
 	}
 }
 
@@ -470,11 +630,11 @@ table.table {
 	align-items: flex-end;
 	margin-bottom: 18px;
 }
-.toolbar:has(> .segmented) {
+.toolbar:has(> .menu) {
 	align-items: center;
 }
 .toolbar .grow {
-	flex: 0 1 260px;
+	flex: 1 1 260px;
 	min-width: 0;
 }
 .search {
@@ -491,9 +651,6 @@ table.table {
 }
 .search input {
 	padding-left: 36px;
-}
-.segmented a {
-	white-space: nowrap;
 }
 @media (max-width: 719px) {
 	.toolbar .search,
@@ -536,28 +693,6 @@ pre.cmd {
 	white-space: pre;
 	font-size: 0.85rem;
 }
-section.block {
-	margin-bottom: 30px;
-}
-
-/* a sentence and its time (or action) stay on one line at any width */
-@media (max-width: 719px) {
-	.table.lines tbody tr {
-		flex-wrap: nowrap;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.table.lines td {
-		width: auto;
-	}
-	.table.lines td:first-child {
-		flex: 1 1 0;
-		min-width: 0;
-	}
-	.table.lines td:last-child:not(:first-child) {
-		flex: none;
-	}
-}
 
 /* a row that opens with a disc */
 .said {
@@ -571,7 +706,7 @@ section.block {
 	min-width: 0;
 }
 
-/* The front door (overview, sign-in): the theme's own light in two corners, weak enough for text over it. */
+/* The front door (sign-in): the theme's own light in two corners, weak enough for text over it. */
 body:has([data-front]) {
 	background-image:
 		radial-gradient(760px 480px at var(--glow-x, 30%) -6%, color-mix(in oklch, var(--color-primary) 17%, transparent), transparent),
@@ -593,13 +728,16 @@ body:has([data-front]) {
 	align-items: flex-start;
 	margin-bottom: 1.2rem;
 	padding: 11px 14px;
-	border-radius: 10px;
+	border-radius: 12px;
 	background: var(--surface-1);
 	color: var(--ink-1);
 }
 .banner > svg {
 	flex: none;
 	margin-top: 2px;
+}
+.banner div > p {
+	margin-bottom: 2px;
 }
 .banner p:last-child {
 	margin-bottom: 0;
@@ -626,28 +764,6 @@ body:has([data-front]) {
 	color: var(--ink-3);
 }
 
-/* filter made of links (works without JavaScript) */
-.segmented {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 2px;
-}
-.segmented a {
-	padding: 4px 9px;
-	border-radius: 7px;
-	color: var(--ink-3);
-	font-size: 12.5px;
-	text-decoration: none;
-}
-.segmented a:hover {
-	color: var(--ink-1);
-}
-.segmented a[aria-current='true'] {
-	background: var(--surface-2);
-	color: var(--ink-1);
-	font-weight: 550;
-}
-
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
@@ -655,35 +771,4 @@ body:has([data-front]) {
 		animation: none !important;
 		transition: none !important;
 	}
-}
-
-/* Facts of a page: label over value, in one quiet line that wraps. */
-.facts-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.7rem 2rem;
-	margin: 0 0 1.5rem;
-	}
-.fact {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-.fact .k {
-	font-size: 11px;
-	color: var(--ink-3);
-}
-.fact .v {
-	overflow-wrap: anywhere;
-}
-.fact .v small {
-	color: var(--ink-3);
-}
-.fact.warn .v {
-	color: var(--color-warning);
-}
-
-/* A field reached by Tab or by a refusal is never under the phone's top bar or the key legend. */
-html {
-	scroll-padding-block: 4.5rem 8rem;
 }

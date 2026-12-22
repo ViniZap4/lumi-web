@@ -3,6 +3,7 @@ import { isPublic, sameOrigin } from '#lib/server/guard.ts';
 import { cookieName, sessions } from '#lib/server/sessions.ts';
 import { LANG_COOKIE, langPrefOf, resolveLocale } from '#lib/i18n/locale.ts';
 import { loadBundle } from '#lib/i18n/index.ts';
+import { RAIL_COOKIE, railOf } from '#lib/rail.ts';
 import { themeCss } from '#lib/server/theme.ts';
 import { THEME_COOKIE, themeOf } from '#lib/theme.ts';
 
@@ -47,11 +48,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!event.locals.session && !isPublic(event.url.pathname)) {
 		return seeOther(cookie ? '/entrar?motivo=sessao' : '/entrar');
 	}
-	// The operator's theme goes on the page from the server, so no inline script is needed to avoid a flash.
+	// The operator's theme and the state of the menu go on the page from the server, so no inline script is needed to avoid a flash.
 	const theme = themeOf(event.cookies.get(THEME_COOKIE));
+	const rail = railOf(event.cookies.get(RAIL_COOKIE));
 	return secure(
 		await resolve(event, {
-			transformPageChunk: ({ html }) => html.replace('%lumi.theme%', theme).replace('%lumi.colors%', themeCss(theme)).replace('%lumi.lang%', locale)
+			transformPageChunk: ({ html }) => html.replace('%lumi.theme%', theme).replace('%lumi.colors%', themeCss(theme)).replace('%lumi.lang%', locale).replace('%lumi.rail%', rail)
 		})
 	);
 };

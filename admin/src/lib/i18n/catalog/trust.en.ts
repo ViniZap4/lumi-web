@@ -13,6 +13,7 @@ export default {
 		fingerprint: 'Fingerprint'
 	},
 	add: 'Approve server',
+	list: 'Approved',
 	emptyTitle: 'No trusted servers',
 	emptyDesc: 'Without a trust, every link with another server goes through the operator (LUMI_FEDERATION_OPERATORS).',
 	cols: {
@@ -21,9 +22,7 @@ export default {
 		ceiling: 'Ceiling',
 		subjects: 'Subjects',
 		expires: 'Expires',
-		links: 'Links',
-		state: 'State',
-		actions: 'Actions'
+		links: 'Links'
 	},
 	levels: {
 		link: 'links',

@@ -1,17 +1,10 @@
 // The /politicas page (SPEC-ADMIN §3.9): the account creation row and its source, the exposure named before opening,
 // and only rows the server really has.
-import { afterEach, describe, expect, it } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import Page from './+page.svelte';
 import { decodePolicies } from '#lib/enterprise.ts';
-
-HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-	this.setAttribute('open', '');
-};
-HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-	this.removeAttribute('open');
-	this.dispatchEvent(new Event('close'));
-};
+import { rowsOf } from '#lib/keys/dom.ts';
 
 const OLD = { password_login: 'enabled', sso_session_ttl: '12h0m0s' };
 const EXPOSURE = 'Qualquer pessoa que alcance o endereço deste servidor vai poder criar uma conta';
@@ -29,15 +22,20 @@ function render(raw: Record<string, unknown> | null) {
 	flushSync();
 	return [...document.querySelectorAll('tbody tr')];
 }
-function choose(row: Element, value: string) {
+const press = (el: Element, key: string) => {
+	el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+	flushSync();
+};
+async function open(row: Element) {
 	row.querySelector('button')!.click();
 	flushSync();
-	const dialog = document.querySelector('dialog')!;
-	const select = dialog.querySelector('select')!;
-	select.value = value;
-	select.dispatchEvent(new Event('change', { bubbles: true }));
+	await tick();
+	const form = document.querySelector('form')!;
+	return { form, submit: form.querySelector<HTMLButtonElement>('button[type=submit]')! };
+}
+function choose(form: Element, value: string) {
+	form.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click();
 	flushSync();
-	return { dialog, submit: dialog.querySelector<HTMLButtonElement>('button[type=submit]')! };
 }
 
 describe('/politicas page', () => {
@@ -64,27 +62,71 @@ describe('/politicas page', () => {
 		expect(document.body.textContent).not.toContain('MFA');
 	});
 
-	it('opening names the exposure before it can be confirmed', () => {
+	it('a policy opens in its own row, on the value it has, and that row is none for the cursor', async () => {
+		const main = document.createElement('main');
+		main.id = 'conteudo';
 		const rows = render({ ...OLD, registration: 'invite-only', registration_source: 'env' });
-		rows[0].querySelector('button')!.click();
-		flushSync();
-		const before = document.querySelector('dialog')!;
-		expect(before.textContent).not.toContain(EXPOSURE);
-		expect(before.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
-		const { dialog, submit } = choose(rows[0], 'open');
-		expect(dialog.getAttribute('role')).toBe('alertdialog');
-		expect(dialog.textContent).toContain(EXPOSURE);
-		expect(submit.disabled).toBe(false);
-		expect(submit.textContent?.trim()).toBe('Abrir a criação de contas');
-		expect(dialog.querySelector<HTMLInputElement>('input[name=key]')!.value).toBe('registration');
+		main.append(...document.body.childNodes);
+		document.body.append(main);
+		const opener = rows[0].querySelector('button')!;
+		expect(opener.getAttribute('aria-expanded')).toBe('false');
+		const { form } = await open(rows[0]);
+		expect(opener.getAttribute('aria-expanded')).toBe('true');
+		expect(form.closest('tr')!.previousElementSibling).toBe(rows[0]);
+		expect((document.activeElement as HTMLInputElement).value).toBe('invite-only');
+		expect(rowsOf()).toEqual(rows);
+		// Only one at a time.
+		await open(rows[1]);
+		expect(document.querySelectorAll('form')).toHaveLength(1);
+		expect(opener.getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('closing is a plain save', () => {
+	it('by keyboard: j and k choose, Enter goes to the button and never sends, Esc closes and gives the focus back', async () => {
+		const rows = render({ ...OLD, registration: 'invite-only', registration_source: 'env' });
+		const { form, submit } = await open(rows[0]);
+		const sent = vi.fn((e: Event) => e.preventDefault());
+		form.addEventListener('submit', sent);
+		const at = () => document.activeElement as HTMLInputElement;
+		press(at(), form.querySelector('input[type=radio]') === at() ? 'j' : 'k');
+		expect(at().value).toBe('open');
+		expect(at().checked).toBe(true);
+		press(at(), 'Enter');
+		expect(document.activeElement).toBe(submit);
+		expect(sent).not.toHaveBeenCalled();
+		press(submit, 'Escape');
+		expect(document.querySelector('form')).toBeNull();
+		expect(document.activeElement).toBe(rows[0].querySelector('button'));
+	});
+
+	it('opening names the exposure before it can be confirmed', async () => {
+		const rows = render({ ...OLD, registration: 'invite-only', registration_source: 'env' });
+		const { form, submit } = await open(rows[0]);
+		expect(form.textContent).not.toContain(EXPOSURE);
+		expect(submit.disabled).toBe(true);
+		choose(form, 'open');
+		expect(form.querySelector('[role="status"] .warn')!.textContent).toContain(EXPOSURE);
+		expect(submit.disabled).toBe(false);
+		expect(submit.classList.contains('danger')).toBe(true);
+		expect(submit.textContent?.trim()).toBe('Abrir a criação de contas');
+		expect(form.getAttribute('action')).toBe('?/set');
+		expect(Object.fromEntries(new FormData(form))).toEqual({ key: 'registration', value: 'open' });
+	});
+
+	it('closing is a plain save', async () => {
 		const rows = render({ ...OLD, registration: 'open', registration_source: 'panel' });
-		const { dialog, submit } = choose(rows[0], 'invite-only');
-		expect(dialog.getAttribute('role')).toBe('dialog');
-		expect(dialog.textContent).not.toContain(EXPOSURE);
+		const { form, submit } = await open(rows[0]);
+		choose(form, 'invite-only');
+		expect(submit.classList.contains('danger')).toBe(false);
+		expect(form.textContent).not.toContain(EXPOSURE);
 		expect(submit.textContent?.trim()).toBe('Salvar');
+	});
+
+	it('turning password sign-in off says who is left out', async () => {
+		const rows = render(OLD);
+		const { form, submit } = await open(rows[0]);
+		choose(form, 'disabled');
+		expect(form.querySelector('.warn')!.textContent).toBe('Quem não tem SSO deixa de entrar.');
+		expect(submit.classList.contains('danger')).toBe(true);
 	});
 
 	it('shows the notice when the server has no policies', () => {

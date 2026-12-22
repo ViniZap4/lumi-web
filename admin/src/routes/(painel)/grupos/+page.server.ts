@@ -2,14 +2,8 @@ import { redirect } from '@sveltejs/kit';
 import { isUUID } from '#lib/admin.ts';
 import { GROUP_SLUG_RE } from '#lib/enterprise.ts';
 import { fmt } from '#lib/i18n/format.ts';
-import { act, field, invalid, read } from '#lib/server/api.ts';
-import type { Actions, PageServerLoad } from './$types';
-
-export const load: PageServerLoad = async (event) => {
-	const org = await read(event, (api) => api.org());
-	const tree = org ? await read(event, (api) => api.groupTree()) : [];
-	return { hasOrg: org !== null, tree };
-};
+import { act, field, invalid } from '#lib/server/api.ts';
+import type { Actions } from './$types';
 
 export const actions: Actions = {
 	create: async (event) => {

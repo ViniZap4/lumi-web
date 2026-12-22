@@ -5,15 +5,19 @@
 	import BookPeople from '#lib/components/BookPeople.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Disc from '#lib/components/Disc.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FolderRules from '#lib/components/FolderRules.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { isMirror } from '#lib/folders.ts';
 	import MoreMenu, { type MoreItem } from '#lib/components/MoreMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import { withQuery } from '#lib/panes.ts';
 	import { bookOffers } from '#lib/members.ts';
 	import type { PageProps } from './$types';
 
@@ -30,7 +34,6 @@
 	let kindOpen = $state(false);
 	let roOpen = $state(false);
 	const offers = $derived(bookOffers({ vault: v, members: data.members, roles: data.roles, matrix: data.matrix, self: data.self }));
-	const ownerName = $derived(data.members.find((m) => m.user.id === v.owner.id)?.displayName || v.owner.username || '—');
 	const more = $derived.by((): MoreItem[] => {
 		const access = t.access;
 		const out: MoreItem[] = [];
@@ -58,24 +61,24 @@
 	<title>{fmt(t.pageTitle, { slug: v.slug })} · {L.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader title={v.name || v.slug} back={{ href: '/cofres', label: L.t.vaults.title }}>
+<PageHeader title={v.name || v.slug} back={{ href: withQuery('/cofres', data.shelf.query), label: L.t.vaults.title }}>
 	{#snippet lead()}<Disc big square icon="book" />{/snippet}
 	{#snippet meta()}
-		<p class="meta">
+		<p>
 			{#if v.name}<span class="mono">{v.slug}</span>{' · '}{/if}
-			{#if v.kind}{L.t.vaults.kinds[v.kind]}{#if v.group}, <a href="/grupos/{v.group.id}">{v.group.name}</a>{/if}.{/if}
-			{t.responsible} <a href="/usuarios/{v.owner.id}">{ownerName}</a>.
+			{#if v.group}{t.ofGroup} <a href="/grupos/{v.group.id}">{v.group.name}</a>{' · '}{:else if v.kind}{L.t.vaults.kinds[v.kind]}{' · '}{/if}
+			{#if !data.members.some((m) => m.user.id === v.owner.id)}{t.responsible} <a href="/usuarios/{v.owner.id}">{v.owner.username || '—'}</a>{' · '}{/if}
 			{fmt(t.state, {
 				notes: f.plural(t.delete.notes, v.notes), size: f.formatBytes(v.crdtBytes),
 				change: v.lastChangeAt ? fmt(t.changed, { when: f.formatRelative(v.lastChangeAt) }) : '', date: f.formatDate(v.createdAt)
 			})}
-			{#if v.readOnly}<strong>{t.readOnly}</strong>{/if}
-			{#if v.federation}{fmt(t.federated, { role: roles[v.federation.role] })}{/if}
+			{#if v.federation}{' · '}{fmt(t.federated, { role: roles[v.federation.role] })}{#if v.federation.mode === 'mirror'}, {L.t.vaults.badges.mirror}{/if}{#if v.federation.publish}, {L.t.vaults.badges.publish}{/if}{/if}
+			{#if v.readOnly}{' · '}<strong>{t.readOnly}</strong>{/if}
 		</p>
 	{/snippet}
 	{#snippet actions()}
 		{#if offers.person || offers.grant}
-			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{L.t.members.giveAccess} <kbd aria-hidden="true">a</kbd></button>
+			<button class="btn primary" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{L.t.members.giveAccess}</button>
 		{/if}
 		<MoreMenu label={fmt(t.more, { name: v.name || v.slug })} items={more} />
 	{/snippet}
@@ -90,80 +93,50 @@
 
 <FolderRules folders={data.folders} users={userNames} groups={groupNames} vault={{ slug: data.vault.slug, kind: data.vault.kind, mirror: isMirror(data.vault) }} />
 
-<div class="grid-2">
-	<div>
-		<section class="block" aria-labelledby="book-invites">
-			<h2 id="book-invites">{t.invites.title}</h2>
-			<div class="table-card">
-				{#if data.invites === null}
-					<p class="muted pad">{t.invites.unavailable}</p>
-				{:else if activeInvites.length === 0 && otherInvites.length === 0}
-					<EmptyState title={t.invites.emptyTitle} description={t.invites.emptyDesc} />
-				{:else}
-					<table class="table">
-						<thead><tr><th scope="col">{t.invites.invite}</th><th scope="col">{t.invites.state}</th><th scope="col" class="num">{t.invites.uses}</th><th scope="col">{t.invites.expires}</th><th scope="col"><span class="sr-only">{t.invites.actions}</span></th></tr></thead>
-						<tbody>
-							{#each [...activeInvites, ...otherInvites] as i (i.id)}
-								<tr class:dim={i.state !== 'active'}>
-									<td class="primary">
-										<span title={t.invites.hashTitle}>{i.role.name}</span>
-										<span class="sub">{fmt(t.invites.by, { user: i.inviter.username || '—' })}</span>
-									</td>
-									<td data-label={t.invites.state}><StatePill state={i.state} /></td>
-									<td data-label={t.invites.uses} class="num">{fmt(t.invites.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })}</td>
-									<td data-label={t.invites.expires} title={f.formatDateTime(i.expiresAt)}>{f.formatRelative(i.expiresAt)}</td>
-									<td class="actions">
-										{#if i.state === 'active'}
-											<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { invite = i; inviteOpen = true; }}>{t.invites.revoke}</button>
-										{/if}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-		</section>
+<Panel id="book-invites" title={t.invites.title}>
+	{#if data.invites === null}
+		<p>{t.invites.unavailable}</p>
+	{:else if activeInvites.length === 0 && otherInvites.length === 0}
+		<p>{t.invites.emptyTitle}. {t.invites.emptyDesc}</p>
+	{:else}
+		<Rows cols={[t.invites.invite, t.invites.uses, t.invites.expires, t.invites.actions]} end="actions">
+			{#each [...activeInvites, ...otherInvites] as i (i.id)}
+				<Row label={i.role.name} data-copy={i.id} actions={i.state === 'active' ? [{ label: t.invites.revoke, key: 'd', danger: true, run: () => { invite = i; inviteOpen = true; } }] : []}>
+					{#snippet icon()}<span class="glyph"><Icon name="link" /></span>{/snippet}
+					{i.role.name}
+					{#snippet value()}{fmt(t.invites.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })}{/snippet}
+					{#snippet why()}
+						{#if i.state === 'active'}<span title={f.formatDateTime(i.expiresAt)}>{fmt(t.invites.until, { when: f.formatRelative(i.expiresAt) })}</span>{:else}<StatePill state={i.state} />{/if}
+						· {fmt(t.invites.by, { user: i.inviter.username || '—' })}
+					{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
+</Panel>
 
-		{#if data.federations.length > 0}
-			<section class="block" aria-labelledby="book-federations">
-				<h2 id="book-federations">{t.federations.title}</h2>
-				<div class="table-card">
-					<table class="table">
-						<thead><tr><th scope="col">{t.federations.peer}</th><th scope="col">{t.federations.role}</th><th scope="col">{t.federations.state}</th><th scope="col" class="num">{t.federations.seq}</th><th scope="col"><span class="sr-only">{t.federations.actions}</span></th></tr></thead>
-						<tbody>
-							{#each data.federations as fl (fl.id)}
-								<tr class:dim={fl.status !== 'active'}>
-									<td class="primary url">{fl.peerUrl}</td>
-									<td data-label={t.federations.role}>{roles[fl.role]}</td>
-									<td data-label={t.federations.state}><StatePill state={fl.status} /></td>
-									<td data-label={t.federations.seq} class="num">{f.formatInt(fl.lastAckedSeq)}{fl.controlSeq !== null ? ` / ${f.formatInt(fl.controlSeq)}` : ''}</td>
-									<td class="actions">
-										{#if fl.status === 'active'}
-											<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { fed = fl; fedOpen = true; }}>{t.federations.revoke}</button>
-										{/if}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</section>
-		{/if}
-	</div>
+{#if data.federations.length > 0}
+	<Panel id="book-federations" title={t.federations.title}>
+		<Rows cols={[t.federations.peer, t.federations.role, t.federations.state, t.federations.actions]} end="actions">
+			{#each data.federations as fl (fl.id)}
+				<Row label={fl.peerUrl} data-copy={fl.id} actions={fl.status === 'active' ? [{ label: t.federations.revoke, key: 'd', danger: true, run: () => { fed = fl; fedOpen = true; } }] : []}>
+					{#snippet icon()}<span class="glyph"><Icon name="server" /></span>{/snippet}
+					{fl.peerUrl}
+					{#snippet value()}{roles[fl.role]}{/snippet}
+					{#snippet why()}<StatePill state={fl.status} /> · {t.federations.seq} {f.formatInt(fl.lastAckedSeq)}{fl.controlSeq !== null ? ` / ${f.formatInt(fl.controlSeq)}` : ''}{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	</Panel>
+{/if}
 
-	<section class="card">
-		<div class="card-head">
-			<h2>{t.activity.title}</h2>
-			<a href="/auditoria?cofre={v.id}">{t.activity.openIn}</a>
-		</div>
-		{#if data.activity === null}
-			<p class="muted">{t.activity.unavailable}</p>
-		{:else}
-			<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
-		{/if}
-	</section>
-</div>
+<Panel id="book-activity" title={t.activity.title} link={{ href: `/auditoria?cofre=${v.id}`, label: t.activity.openIn }}>
+	{#if data.activity === null}
+		<p>{t.activity.unavailable}</p>
+	{:else}
+		<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
+	{/if}
+</Panel>
 
 <ConfirmDialog bind:open={deleteOpen} title={fmt(t.delete.title, { slug: v.slug })} action="?/delete" confirmLabel={t.delete.confirm}
 	danger requireText={v.slug} requireLabel={t.delete.typeLabel}>
@@ -186,20 +159,3 @@
 		<p>{t.revokeFederation.body}</p>
 	</ConfirmDialog>
 {/if}
-
-<style>
-	.meta {
-		margin: 0.2rem 0 0;
-		color: var(--ink-3);
-	}
-	.meta a {
-		color: inherit;
-	}
-	.url {
-		overflow-wrap: anywhere;
-	}
-	.pad {
-		padding: 0.5rem var(--inset);
-		margin: 0;
-	}
-</style>

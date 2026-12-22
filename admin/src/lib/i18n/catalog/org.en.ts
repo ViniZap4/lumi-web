@@ -9,6 +9,7 @@ export default {
 		title: 'No organization',
 		desc: 'Creating the organization is the opt-in for groups and group and organization books. Every active account becomes a member.'
 	},
+	about: 'About',
 	facts: {
 		name: 'Name',
 		slug: 'Identifier',

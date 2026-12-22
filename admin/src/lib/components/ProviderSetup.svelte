@@ -3,6 +3,7 @@
 	// provider, the connection test and, while it is off, the button that turns it on.
 	import { enhance } from '$app/forms';
 	import Icon from './Icon.svelte';
+	import Panel from './Panel.svelte';
 	import { withToast } from '../enhance.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -47,49 +48,50 @@
 	}
 </script>
 
-<section class="block" aria-labelledby="{uid}-t">
-	<h2 id="{uid}-t">{p.enabled ? t.titleOn : t.title}</h2>
-	<p class="label" id="{uid}-cb">{t.callback}</p>
-	<div class="callback">
-		<code aria-labelledby="{uid}-cb">{p.callbackUrl}</code>
-		<button class="btn small" type="button" onclick={copy}><Icon name="copy" size={15} /> {i.t.common.action.copy}</button>
-	</div>
-	<p class="hint">{t.where[p.preset]}</p>
+<Panel id="{uid}-t" title={p.enabled ? t.titleOn : t.title}>
+	<div class="panel-in">
+		<p class="label" id="{uid}-cb">{t.callback}</p>
+		<div class="callback">
+			<code aria-labelledby="{uid}-cb">{p.callbackUrl}</code>
+			<button class="btn small" type="button" onclick={copy}><Icon name="copy" size={15} /> {i.t.common.action.copy}</button>
+		</div>
+		<p class="hint">{t.where[p.preset]}</p>
 
-	<div class="row">
-		{#if canTest}
-			<form method="POST" action="?/test" use:enhance={(input) => (testing ? input.cancel() : submit(input))}>
-				<button class="btn" type="submit" aria-disabled={testing} aria-busy={testing}>{testing ? t.testing : t.test}</button>
-			</form>
-		{/if}
-		{#if !p.enabled}
-			<button class="btn primary" type="button" data-key="e" data-opens-confirm onclick={onenable}>{i.t.providers.enable}</button>
-			<span class="hint">{t.enableHint}</span>
-		{/if}
-	</div>
-	{#if canTest}
-		<div role="status">
-			{#if failure}
-				<p class="bad">{failure}</p>
-			{:else if result}
-				<p class={result.ok ? 'good' : 'bad'}><strong>{result.ok ? t.testOk : t.testBad}</strong></p>
-				<ul>
-					{#each result.checks as c (c.id)}
-						<li>
-							<span class={c.ok ? 'good' : 'bad'}><Icon name={c.ok ? 'check' : 'x'} size={15} /></span>
-							<span>{checkName(c.id)}: {c.ok ? t.pass : t.fail}{#if !c.ok}<span class="why">{why(c)}</span>{/if}</span>
-						</li>
-					{/each}
-					{#each pendingChecks(p.kind, result) as id (id)}
-						<li class="skipped"><span aria-hidden="true">–</span><span>{checkName(id)}: {t.skipped}</span></li>
-					{/each}
-				</ul>
+		<div class="row">
+			{#if canTest}
+				<form method="POST" action="?/test" use:enhance={(input) => (testing ? input.cancel() : submit(input))}>
+					<button class="btn" type="submit" aria-disabled={testing} aria-busy={testing}>{testing ? t.testing : t.test}</button>
+				</form>
+			{/if}
+			{#if !p.enabled}
+				<button class="btn primary" type="button" data-key="e" data-opens-confirm onclick={onenable}>{i.t.providers.enable}</button>
+				<span class="hint">{t.enableHint}</span>
 			{/if}
 		</div>
-		<p class="hint">{t.testHint}</p>
-	{/if}
-	{#if onlyLinked(p)}<div class="banner warn"><Icon name="alert" /><p>{t.nobody}</p></div>{/if}
-</section>
+		{#if canTest}
+			<div role="status">
+				{#if failure}
+					<p class="bad">{failure}</p>
+				{:else if result}
+					<p class={result.ok ? 'good' : 'bad'}><strong>{result.ok ? t.testOk : t.testBad}</strong></p>
+					<ul>
+						{#each result.checks as c (c.id)}
+							<li>
+								<span class={c.ok ? 'good' : 'bad'}><Icon name={c.ok ? 'check' : 'x'} size={15} /></span>
+								<span>{checkName(c.id)}: {c.ok ? t.pass : t.fail}{#if !c.ok}<span class="why">{why(c)}</span>{/if}</span>
+							</li>
+						{/each}
+						{#each pendingChecks(p.kind, result) as id (id)}
+							<li class="skipped"><span aria-hidden="true">–</span><span>{checkName(id)}: {t.skipped}</span></li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+			<p class="hint">{t.testHint}</p>
+		{/if}
+		{#if onlyLinked(p)}<div class="banner warn"><Icon name="alert" /><p>{t.nobody}</p></div>{/if}
+	</div>
+</Panel>
 
 <style>
 	.label {

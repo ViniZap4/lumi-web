@@ -3,6 +3,10 @@
 	// live since the server process started; ids and peer URLs only, never note content or paths.
 	import { deniedTotal, type LinkHealth } from '../trust.ts';
 	import { i18n } from '../i18n/use.ts';
+	import Icon from './Icon.svelte';
+	import Panel from './Panel.svelte';
+	import Row from './Row.svelte';
+	import Rows from './Rows.svelte';
 	import StatePill from './StatePill.svelte';
 
 	type Props = {
@@ -19,66 +23,27 @@
 	const causes: Record<string, string> = $derived(t.causes);
 </script>
 
-<section class="block" aria-labelledby="trust-health-title">
-	<h2 id="trust-health-title">{t.title}</h2>
-	<p class="muted hint">{t.hint}</p>
-	<div class="table-card">
-		{#if rows === null}
-			<p class="muted pad">{t.unavailable}</p>
-		{:else if rows.length === 0}
-			<p class="muted pad">{t.empty}</p>
-		{:else}
-			<div class="table-scroll">
-				<table class="table">
-					<thead>
-						<tr>
-							<th scope="col">{t.book}</th>
-							<th scope="col">{t.peer}</th>
-							<th scope="col">{t.connection}</th>
-							<th scope="col" class="num">{t.frames}</th>
-							<th scope="col">{t.last}</th>
-							<th scope="col">{t.denied}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each rows as r (`${r.vaultId}|${r.peerUrl}`)}
-							<tr data-copy={r.vaultId}>
-								<td class="primary"><a class="row-link" href="/cofres/{r.vaultId}">{books[r.vaultId] ?? r.vaultId.slice(0, 8)}</a></td>
-								<td data-label={t.peer} class="mono">{r.peerUrl}</td>
-								<td data-label={t.connection}><StatePill state={r.connected ? 'active' : 'neutral'} label={r.connected ? t.connected : t.offline} /></td>
-								<td data-label={t.frames} class="num">{f.formatInt(r.framesIn)} / {f.formatInt(r.framesOut)}</td>
-								<td data-label={t.last} class="muted" title={r.lastFrameAt ? f.formatDateTime(r.lastFrameAt) : ''}>{r.lastFrameAt ? f.formatRelative(r.lastFrameAt) : '—'}</td>
-								<td data-label={t.denied} class:warn={deniedTotal(r) > 0}>
-									{#if deniedTotal(r) === 0}
-										<span class="muted">{t.none}</span>
-									{:else}
-										{#each Object.entries(r.denied).filter(([, n]) => n > 0) as [cause, n] (cause)}
-											<span class="cause">{causes[cause] ?? cause} {f.formatInt(n)}</span>
-										{/each}
-									{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</div>
-</section>
+<Panel id="trust-health-title" title={t.title} count={rows?.length || undefined}>
+	<p>{t.hint}</p>
+	{#if rows === null}
+		<p>{t.unavailable}</p>
+	{:else if rows.length === 0}
+		<p>{t.empty}</p>
+	{:else}
+		<Rows cols={[t.book, t.connection, t.frames]} end="arrow">
+			{#each rows as r (`${r.vaultId}|${r.peerUrl}`)}
+				<Row opens data-copy={r.vaultId}>
+					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+					<a class="row-link" href="/cofres/{r.vaultId}">{books[r.vaultId] ?? r.vaultId.slice(0, 8)}</a>
+					{#snippet value()}<StatePill state={r.connected ? 'active' : 'neutral'} label={r.connected ? t.connected : t.offline} />{/snippet}
+					{#snippet why()}<span class="mono">{r.peerUrl}</span> · {t.frames}: {f.formatInt(r.framesIn)} / {f.formatInt(r.framesOut)} · <span title={r.lastFrameAt ? f.formatDateTime(r.lastFrameAt) : undefined}>{t.last}: {r.lastFrameAt ? f.formatRelative(r.lastFrameAt) : '—'}</span> · <span class:warn={deniedTotal(r) > 0}>{t.denied}: {#if deniedTotal(r) === 0}{t.none}{:else}{Object.entries(r.denied).filter(([, n]) => n > 0).map(([cause, n]) => `${causes[cause] ?? cause} ${f.formatInt(n)}`).join(', ')}{/if}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
+</Panel>
 
 <style>
-	.hint {
-		margin: -0.4rem 0 0.6rem;
-		font-size: 0.85rem;
-	}
-	.pad {
-		padding: 1rem;
-		margin: 0;
-	}
-	.cause + .cause::before {
-		content: ' · ';
-		color: var(--ink-3);
-	}
 	.warn {
 		color: var(--color-warning);
 	}

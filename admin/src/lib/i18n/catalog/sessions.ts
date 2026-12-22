@@ -3,8 +3,10 @@
 export const messages = {
 	title: 'Sessões',
 	subtitle: 'Sessões não expiradas, mais novas primeiro.',
-	showAll: 'Mostrar todas',
-	onlyOf: 'Só as sessões de {name}.',
+	open: 'Abertas',
+	anyone: 'Todas as pessoas',
+	used: 'usada {when}',
+	until: 'expira em {date}',
 	emptyTitle: 'Nenhuma sessão ativa',
 	emptyDesc: 'Ninguém está conectado agora.',
 	cols: {

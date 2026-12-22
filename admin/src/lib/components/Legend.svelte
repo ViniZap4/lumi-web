@@ -1,10 +1,11 @@
 <script module lang="ts">
-	export type LegendItem = { keys: string; label: string };
-	/** The pill that opens the line: where you are, or what the keys are doing right now. */
+	/** The pill that opens the line, while the keys do something other than move about the page. */
 	export type LegendMode = { label: string; tone?: 'filter' | 'sure' | 'keys' };
 </script>
 
 <script lang="ts">
+	import type { LegendItem } from '#lib/keys/legend.ts';
+
 	type Props = {
 		items: readonly LegendItem[];
 		/** Always shown, at the end: the way to the whole list. */
@@ -12,10 +13,8 @@
 		label: string;
 		mode?: LegendMode;
 		notice?: string;
-		/** The server's version while it answers. */
-		version?: string | null;
 	};
-	let { items, more, label, mode, notice = '', version = null }: Props = $props();
+	let { items, more, label, mode, notice = '' }: Props = $props();
 </script>
 
 <!-- The margin line (the app's CommandLegend): the keys valid right now (SPEC-ADMIN §6). The live region is only for the
@@ -32,7 +31,6 @@
 		</ul>
 		<span class="help"><b>{more.keys}</b> <span>{more.label}</span></span>
 	{/if}
-	{#if version}<span class="version"><i aria-hidden="true"></i>v{version}</span>{/if}
 </footer>
 
 <style>
@@ -44,8 +42,8 @@
 		align-items: center;
 		gap: 16px;
 		height: var(--line-height);
-		padding: 0 10px;
-		border-top: 1px solid var(--hairline);
+		padding: 0 19px;
+		border-top: 1px solid var(--frame-edge);
 		background: var(--plane-sunk);
 		font: 11px/1 var(--font-mono);
 		letter-spacing: 0;
@@ -103,24 +101,9 @@
 		line-height: 1.4;
 		color: var(--ink-1);
 	}
-	.version {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		margin-left: auto;
-	}
-	.version i {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: var(--color-success);
-	}
 	@media (max-width: 899px) {
 		.legend {
 			bottom: var(--nav-height);
-		}
-		.version {
-			display: none;
 		}
 	}
 	/* No keys to hint at on a touch screen; what the panel has to say still shows. */

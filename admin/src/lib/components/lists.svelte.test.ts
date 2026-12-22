@@ -1,0 +1,138 @@
+// The lists that stay beside the page they opened (books, groups), and the rows of the pages about other servers: what a
+// row says and what it offers.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRawSnippet, flushSync, mount, unmount, type Component } from 'svelte';
+import { decodeVault } from '#lib/admin.ts';
+import { decodeTree } from '#lib/enterprise.ts';
+import { pt } from '#lib/i18n/index.ts';
+import { findAction, rowsOf } from '#lib/keys/dom.ts';
+import { decodeTrust } from '#lib/trust.ts';
+import { VAULT_ID, vault } from '../../test/fake-api.ts';
+
+const state = vi.hoisted(() => ({ page: { url: new URL('https://painel.example/'), data: {} as Record<string, unknown> }, navigating: { to: null as { url: URL } | null } }));
+vi.mock('$app/state', () => state);
+vi.mock('$app/forms', () => ({ enhance: () => {} }));
+const { default: Books } = await import('../../routes/(painel)/cofres/+layout.svelte');
+const { default: Groups } = await import('../../routes/(painel)/grupos/+layout.svelte');
+const { default: Federations } = await import('../../routes/(painel)/federacoes/+page.svelte');
+const { default: Trusted } = await import('../../routes/(painel)/federacoes/confianca/+page.svelte');
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+	this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+	this.removeAttribute('open');
+};
+
+const id = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
+let app: Record<string, unknown> | null = null;
+let main: HTMLElement;
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	document.body.innerHTML = '';
+	state.page.data = {};
+	state.navigating.to = null;
+});
+function show(page: unknown, path: string, data: Record<string, unknown>) {
+	state.page.url = new URL(path, 'https://painel.example');
+	main = document.createElement('main');
+	main.id = 'conteudo';
+	document.body.append(main);
+	const children = createRawSnippet(() => ({ render: () => '<p id="beside">ao lado</p>' }));
+	app = mount(page as Component<Record<string, unknown>>, { target: main, props: { data, params: {}, form: null, children } });
+	flushSync();
+}
+const rows = () => [...main.querySelectorAll<HTMLElement>('tbody tr')];
+const offers = (row: Element) => [...row.querySelectorAll('button')].map((b) => b.textContent?.trim());
+
+describe('the list of books', () => {
+	const other = vault({ id: id(2), slug: 'receitas', name: 'Receitas', federation: { role: 'home', active_links: 1, mode: 'mirror', publish: false } });
+	const shelf = (over = {}) => ({ shelf: { items: [vault(), other].map(decodeVault), next: null, q: '', query: '', ...over } });
+
+	it('is the page itself on its own address, and a section beside an open book', () => {
+		show(Books, '/cofres', shelf());
+		expect(main.querySelector('h1')?.textContent).toBe(pt.vaults.title);
+		expect(main.querySelector('[aria-current]')).toBeNull();
+		unmount(app!);
+		main.remove();
+		show(Books, `/cofres/${VAULT_ID}`, shelf());
+		expect(main.querySelector('h1')).toBeNull();
+		expect(main.querySelector('[data-pane="page"] #beside')).not.toBeNull();
+		expect(rows().map((r) => r.querySelector('a')!.getAttribute('aria-current'))).toEqual(['page', null]);
+	});
+	it('a book opened from a search takes the search along', () => {
+		show(Books, '/cofres?busca=di', shelf({ q: 'di', query: 'busca=di' }));
+		expect(rows()[0].querySelector('a')!.getAttribute('href')).toBe(`/cofres/${VAULT_ID}?lista=busca%3Ddi`);
+		expect(main.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe('di');
+	});
+	it('marks the row that was asked for before its page is there, and says a federated book to a screen reader', () => {
+		state.navigating.to = { url: new URL(`https://painel.example/cofres/${id(2)}`) };
+		show(Books, '/cofres', shelf());
+		expect(rows()[1].querySelector('a')!.getAttribute('aria-current')).toBe('page');
+		expect(rows()[1].querySelector('.sr-only')!.textContent).toContain(pt.vaults.cols.federation);
+	});
+	it('says that a book was deleted, and what an empty search is', () => {
+		state.page.data = { deleted: 'velho' };
+		show(Books, '/cofres?apagado=velho', shelf({ items: [], q: 'zz' }));
+		expect(main.querySelector('[role="status"]')!.textContent).toContain('velho');
+		expect(main.textContent).toContain(pt.vaults.emptySearchTitle);
+	});
+});
+
+describe('the list of groups', () => {
+	const node = (n: number, slug: string, children: unknown[] = []) => ({ id: id(n), slug, name: slug.toUpperCase(), parent_id: null, depth: 1, description: '', members: n, created_at: '2026-12-01T00:00:00Z', children });
+	const tree = decodeTree({ roots: [node(3, 'cozinha', [node(4, 'confeitaria')])] });
+
+	it('is a tree in one list, and `a` makes a group from any page of it', () => {
+		show(Groups, `/grupos/${id(4)}`, { groups: { hasOrg: true, tree } });
+		const [top, sub] = rows().map((r) => r.querySelector('a')!);
+		expect(parseInt(sub.style.paddingInlineStart)).toBeGreaterThan(parseInt(top.style.paddingInlineStart));
+		expect(sub.textContent).toContain(`${pt.groups.cols.level} 2`);
+		expect(sub.getAttribute('aria-current')).toBe('page');
+		findAction(document, null, 'a')!.el.click();
+		flushSync();
+		expect(document.querySelector('dialog[open] form')!.getAttribute('action')).toBe('/grupos?/create');
+	});
+	it('without an organization offers no group, only the way to one', () => {
+		show(Groups, '/grupos', { groups: { hasOrg: false, tree: [] } });
+		expect(findAction(document, null, 'a')).toBeNull();
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(main.querySelector('a[href="/organizacao"]')).not.toBeNull();
+	});
+});
+
+describe('links with other servers', () => {
+	const link = (over = {}) => ({
+		id: id(5), vault: { id: VAULT_ID, slug: 'diario', name: 'Diário' }, role: 'follower', peerUrl: 'https://outro.example', jurisdiction: null, status: 'active', lastAckedSeq: 9, controlSeq: null,
+		createdAt: '2026-11-01T10:00:00Z', revokedAt: null, mode: 'mirror', lagSeq: 4, pendingDeletes: 2, oldestPendingDeleteAt: null, lastContactAt: null, pausedAt: null, promotedAt: null, homeSeq: 0,
+		violations24h: 1, divergent24h: 0, backfill: null, lastIntegrityAt: null, ...over
+	});
+	const t = pt.federations;
+	it('offers only what the state of the link allows', () => {
+		show(Federations, '/federacoes', { items: [link(), link({ id: id(6), pausedAt: '2026-12-01T00:00:00Z' }), link({ id: id(7), role: 'home', mode: 'replica', controlSeq: 12 }), link({ id: id(8), status: 'revoked' })], next: null, vault: null, mode: null });
+		expect(rows().map(offers)).toEqual([[t.pause, t.resync, t.revoke], [t.resume, t.resync, t.revoke], [t.pause, t.revoke], []]);
+		// Resuming asks too, whichever way it is reached.
+		const resume = rows()[1].querySelector('form[action="?/resume"] button')!;
+		expect(resume.getAttribute('data-confirm')).toBe('tap');
+	});
+	it('says how far behind a mirror is, and what the other side has not confirmed', () => {
+		show(Federations, '/federacoes', { items: [link(), link({ id: id(7), role: 'home', mode: 'replica', controlSeq: 12 })], next: null, vault: null, mode: null });
+		const [mirror, home] = rows().map((r) => r.textContent!.replace(/\s+/g, ' '));
+		for (const s of ['https://outro.example', '4 atrás', '2 exclusões pendentes', '1 violação']) expect(mirror).toContain(s);
+		expect(home).toContain(`${t.cols.pending}: 3`);
+	});
+	it('a key nobody verified is shown as such, and never typed into the form that pins one', () => {
+		const pending = 'aaaa bbbb cccc dddd eeee ffff 0000 1111';
+		const raw = { id: id(9), url: 'https://outro.example', fingerprint: '0123 4567 89ab cdef 0123 4567 89ab cdef', trust_level: 'link', status: 'active', approved_at: '2026-11-01T10:00:00Z', unverified_pending_fingerprint: pending, pending_at: '2026-12-01T10:00:00Z', links: 1 };
+		show(Trusted, '/federacoes/confianca', { available: true, trusts: [decodeTrust(raw), decodeTrust({ ...raw, id: id(8), status: 'revoked' })], self: { fingerprint: raw.fingerprint, url: null }, health: null, books: {} });
+		const [live, revoked] = rowsOf(document);
+		expect(live.querySelector('.banner.alert')!.textContent).toContain(pending);
+		expect(revoked.querySelector('.banner')).toBeNull();
+		expect(offers(live)).toEqual([pt.trust.edit, pt.trust.repin, pt.trust.revoke]);
+		expect(offers(revoked)).toEqual([]);
+		live.querySelectorAll('button')[1].click();
+		flushSync();
+		expect([...document.querySelectorAll<HTMLInputElement>('dialog[open] input:not([type="hidden"])')].map((x) => x.value).join('')).toBe('');
+	});
+});

@@ -1,10 +1,14 @@
 <script lang="ts">
 	import type { AdminInvite } from '#lib/admin.ts';
-	import Named from '#lib/components/Named.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FilterMenu from '#lib/components/FilterMenu.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -33,58 +37,28 @@
 <PageHeader title={t.title} subtitle={t.subtitle} />
 
 <div class="toolbar">
-	<nav class="segmented" aria-label={t.filterBy}>
-		<a href={href('active')} aria-current={data.state === 'active' ? 'true' : undefined}>{t.valid}</a>
-		<a href={href('all')} aria-current={data.state === 'all' ? 'true' : undefined}>{t.all}</a>
-	</nav>
+	<FilterMenu label={t.filterBy} options={[{ label: t.valid, href: href('active'), on: data.state === 'active' }, { label: t.all, href: href('all'), on: data.state === 'all' }]} />
 	{#if data.vault}<a class="btn ghost" href="/convites">{t.allVaults}</a>{/if}
 </div>
 
-<div class="table-card">
+<Panel id="invite-list" title={data.state === 'active' ? t.valid : t.all} count={data.items.length ? `${data.items.length}${data.next ? '+' : ''}` : undefined}>
 	{#if data.items.length === 0}
-		<EmptyState title={data.state === 'active' ? t.emptyActiveTitle : t.emptyTitle}
-			description={t.emptyDesc} />
+		<p>{data.state === 'active' ? t.emptyActiveTitle : t.emptyTitle}. {t.emptyDesc}</p>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.vault}</th>
-						<th scope="col">{t.cols.role}</th>
-						<th scope="col">{t.cols.inviter}</th>
-						<th scope="col">{t.cols.state}</th>
-						<th scope="col" class="num">{t.cols.uses}</th>
-						<th scope="col">{t.cols.expires}</th>
-						<th scope="col">{t.cols.created}</th>
-						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.items as i (i.id)}
-						<tr class:dim={i.state !== 'active'} data-copy={i.id}>
-							<td class="primary">
-								<a class="row-link" href="/cofres/{i.vault.id}" title={t.hashTitle}><Named name={i.vault.name} id={i.vault.slug} /></a>
-								{#if i.emailHint}<span class="sub">{i.emailHint}</span>{/if}
-							</td>
-							<td data-label={t.cols.role}>{i.role.name}</td>
-							<td data-label={t.cols.inviter}>{#if i.inviter.username}<a href="/usuarios/{i.inviter.id}">{i.inviter.username}</a>{:else}<span class="muted">—</span>{/if}</td>
-							<td data-label={t.cols.state}><StatePill state={i.state} /></td>
-							<td data-label={t.cols.uses} class="num">{fmt(t.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })}</td>
-							<td data-label={t.cols.expires} title={f.formatDateTime(i.expiresAt)}>{f.formatRelative(i.expiresAt)}</td>
-							<td data-label={t.cols.created} class="muted">{f.formatDate(i.createdAt)}</td>
-							<td class="actions">
-								{#if i.state === 'active'}
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = i; open = true; }}>{t.revoke}</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<Rows cols={[t.cols.vault, t.cols.role, t.cols.state, t.cols.actions]} end="actions">
+			{#each data.items as i (i.id)}
+				<Row label={i.vault.name || i.vault.slug} opens data-copy={i.id} title="{t.cols.created}: {f.formatDate(i.createdAt)}"
+					actions={i.state === 'active' ? [{ label: t.revoke, key: 'd', danger: true, run: () => { target = i; open = true; } }] : []}>
+					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+					<a class="row-link" href="/cofres/{i.vault.id}"><Named name={i.vault.name} id={i.vault.slug} /></a>{#if i.emailHint}<span class="sub line">{i.emailHint}</span>{/if}
+					{#snippet value()}{i.role.name}{/snippet}
+					{#snippet why()}{#if i.state !== 'active'}<StatePill state={i.state} />{' · '}{/if}{#if i.inviter.username}{t.cols.inviter}: <a href="/usuarios/{i.inviter.id}">{i.inviter.username}</a>{' · '}{/if}{t.cols.uses}: {fmt(t.usesOf, { used: f.formatInt(i.useCount), max: f.formatInt(i.maxUses) })} · <span title={f.formatDateTime(i.expiresAt)}>{t.cols.expires}: {f.formatRelative(i.expiresAt)}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
 	{/if}
-</div>
-<Pager next={data.next} label={t.pagerLabel} />
+	<Pager next={data.next} label={t.pagerLabel} />
+</Panel>
 
 {#if target}
 	<ConfirmDialog bind:open title={fmt(t.dialog.title, { slug: target.vault.slug })} action="?/revoke" fields={{ invite: target.id }}

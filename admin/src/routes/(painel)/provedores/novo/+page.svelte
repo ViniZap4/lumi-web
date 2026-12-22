@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
 	import ProviderFields from '#lib/components/ProviderFields.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StepUpForm from '#lib/components/StepUpForm.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -18,46 +21,43 @@
 	<title>{title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader {title} narrow={!!data.preset} back={data.preset ? [{ href: '/provedores', label: t.title }, { href: '/provedores/novo', label: t.addTitle }] : { href: '/provedores', label: t.title }}
+<PageHeader {title} back={data.preset ? [{ href: '/provedores', label: t.title }, { href: '/provedores/novo', label: t.addTitle }] : { href: '/provedores', label: t.title }}
 	subtitle={data.preset ? t.step1 : t.addSubtitle} />
 
 {#if !data.preset}
-	<div class="table-card">
-		<table class="table">
-			<tbody>
-				{#each PRESETS as p (p)}
-					<tr>
-						<td class="primary"><a class="row-link" href="/provedores/novo?tipo={p}">{t.presets[p].name}</a></td>
-						<td class="wide muted">{t.presets[p].desc}</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
+	<Panel id="provider-kinds" title={t.services}>
+		<Rows end="arrow">
+			{#each PRESETS as p (p)}
+				<Row opens>
+					<a class="row-link" href="/provedores/novo?tipo={p}">{t.presets[p].name}</a>
+					{#snippet why()}{t.presets[p].desc}{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	</Panel>
 {:else}
 	{#key data.preset}
-		<div class="setup">
-			<section aria-labelledby="before-title">
-				<h2 id="before-title">{t.before.title}</h2>
+		<Panel id="before-title" title={t.before.title}>
+			<div class="panel-in">
 				<ol>
 					{#each t.before[data.preset] as line (line)}<li>{line}</li>{/each}
 				</ol>
-			</section>
-			<StepUpForm action="/provedores/novo?tipo={data.preset}" submitLabel={t.form.saveNew} label={title} bind:invalidField>
-				<input type="hidden" name="preset" value={data.preset} />
-				<ProviderFields preset={data.preset} provider={null} slug={data.slug} hasOrg={data.hasOrg} {invalidField} />
-			</StepUpForm>
-		</div>
+			</div>
+		</Panel>
+		<Panel id="provider-form" title={t.form.title}>
+			<div class="panel-in">
+				<StepUpForm action="/provedores/novo?tipo={data.preset}" submitLabel={t.form.saveNew} label={title} bind:invalidField>
+					<input type="hidden" name="preset" value={data.preset} />
+					<ProviderFields preset={data.preset} provider={null} slug={data.slug} hasOrg={data.hasOrg} {invalidField} />
+				</StepUpForm>
+			</div>
+		</Panel>
 	{/key}
 {/if}
 
 <style>
-	.setup {
-		max-width: var(--form-width);
-		--inset: 0;
-	}
 	ol {
-		margin: 0 0 1.5rem;
+		margin: 0;
 		padding-inline-start: 1.25rem;
 		color: var(--ink-1);
 	}

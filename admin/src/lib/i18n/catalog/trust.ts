@@ -12,6 +12,7 @@ export const messages = {
 		fingerprint: 'Impressão digital'
 	},
 	add: 'Aprovar servidor',
+	list: 'Aprovados',
 	emptyTitle: 'Nenhum servidor confiável',
 	emptyDesc: 'Sem confiança, cada vínculo com outro servidor passa pelo operador (LUMI_FEDERATION_OPERATORS).',
 	cols: {
@@ -20,9 +21,7 @@ export const messages = {
 		ceiling: 'Teto',
 		subjects: 'Sujeitos',
 		expires: 'Expira',
-		links: 'Vínculos',
-		state: 'Estado',
-		actions: 'Ações'
+		links: 'Vínculos'
 	},
 	levels: {
 		link: 'vínculos',

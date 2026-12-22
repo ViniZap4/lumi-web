@@ -3,6 +3,7 @@ import type { messages } from './groups.ts';
 
 export default {
 	title: 'Groups',
+	pick: 'Choose a group from the list.',
 	subtitle: 'Groups nest up to 5 levels. A grant to a group reaches its sub-groups unless it says "no inheritance".',
 	noOrg: {
 		title: 'Groups need an organization',

@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AA, ratio } from '../../scripts/contrast.mjs';
-import { LINE_FLOOR, surfacesOf } from '../../scripts/theme.mjs';
+import { AA, luminance, mix, ratio } from '../../scripts/contrast.mjs';
+import { EDGE_FLOOR, FILL, FILL_HOVER, LINE_FLOOR, QUIET, surfacesOf } from '../../scripts/theme.mjs';
 import { themeCss } from './server/theme.ts';
 import { THEME_CSS } from './server/themes.gen.ts';
 import { DEFAULTS, THEME_LIST } from './themes.gen.ts';
@@ -28,8 +28,13 @@ describe('theme contrast (AA)', () => {
 			expect(worst(c[k], s.wash[k]), `${k} on its own wash`).toBeGreaterThanOrEqual(AA);
 			expect(worst(c['ink-1'], s.wash[k]), `text on the ${k} wash`).toBeGreaterThanOrEqual(AA);
 		}
+		for (const under of [c['plane-read'], c['plane-panel']]) {
+			expect(ratio(c['ink-1'], mix(c['ink-1'], under, FILL_HOVER)), 'a button').toBeGreaterThanOrEqual(AA);
+			expect(ratio(c['color-error'], mix(c['ink-1'], under, FILL)), 'a button that takes away').toBeGreaterThanOrEqual(AA);
+		}
+		expect(ratio(c['ink-3'], mix(c['ink-1'], c['plane-read'], QUIET)), 'the hint in a quiet field').toBeGreaterThanOrEqual(AA);
 		for (const k of ['primary', 'error', 'warning']) expect(ratio(c[`on-${k}`], c[`color-${k}`]), `on-${k}`).toBeGreaterThanOrEqual(AA);
-		expect(worst(c['line-field'], [c['plane-read'], c['plane-sunk']]), 'the outline of a field').toBeGreaterThanOrEqual(LINE_FLOOR - 0.05);
+		expect(worst(c['line-field'], [c['plane-read'], c['plane-sunk'], c['plane-panel']]), 'the outline of a field').toBeGreaterThanOrEqual(LINE_FLOOR - 0.05);
 	});
 	it('the page you read is the lighter plane in every theme', () => {
 		for (const [id, css] of Object.entries(THEME_CSS)) {
@@ -37,6 +42,23 @@ describe('theme contrast (AA)', () => {
 			expect(ratio(c['plane-read'], '#000000'), id).toBeGreaterThanOrEqual(ratio(c['plane-sunk'], '#000000'));
 		}
 	});
+});
+
+it('planes that do not tell apart have an edge between them, and only those', () => {
+	for (const [id, css] of Object.entries(THEME_CSS)) {
+		const c = colorsOf(css);
+		for (const [name, plane] of [['panel-edge', 'plane-panel'], ['frame-edge', 'plane-sunk']]) {
+			expect(css, `${id} ${name}`).toContain(`--${name}:${ratio(c[plane], c['plane-read']) < EDGE_FLOOR ? 'var(--hairline-soft)' : 'transparent'}`);
+		}
+	}
+});
+
+it('a panel is never darker than the page, and only a white page has none to climb: its outline is left', () => {
+	for (const [id, css] of Object.entries(THEME_CSS)) {
+		const c = colorsOf(css);
+		if (c['plane-read'] === '#ffffff') expect(c['plane-panel'], id).toBe('#ffffff');
+		else expect(luminance(c['plane-panel']), id).toBeGreaterThan(luminance(c['plane-read']));
+	}
 });
 
 describe('the theme on the page', () => {

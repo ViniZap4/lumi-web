@@ -7,15 +7,16 @@
 	import { shortId } from '../format.ts';
 	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
-	import { type LookupItem, type PersonRow, type Via, allowed, bookOffers, hasMemberWrites, isSoleAdmin, peopleOf, roleChoices, unmanagedReason } from '../members.ts';
+	import { type LookupItem, type PersonRow, type Via, allowed, bookOffers, hasMemberWrites, isSoleAdmin, peopleOf, reachWords, roleChoices, sharedNames, unmanagedReason } from '../members.ts';
 	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import EmptyState from './EmptyState.svelte';
-	import Icon from './Icon.svelte';
 	import Lookup from './Lookup.svelte';
 	import Named from './Named.svelte';
+	import Panel from './Panel.svelte';
 	import RoleButton from './RoleButton.svelte';
 	import RoleDialog from './RoleDialog.svelte';
+	import Row from './Row.svelte';
+	import Rows from './Rows.svelte';
 	import StatePill from './StatePill.svelte';
 
 	type Props = {
@@ -104,11 +105,14 @@
 		const what = n === undefined ? t.what.groupOnly : f.plural(t.what.group, n);
 		return g.noInherit ? `${what}, ${t.what.direct}` : `${what} ${t.what.subgroups}`;
 	}
-	/** Said when the role on the row is not the whole story: none of their own, a ceiling, or a group that gives more. */
-	function effective(p: PersonRow): string | null {
-		const own = p.direct ? levelOf.get(p.direct.id) : null;
-		return p.level && p.level !== own ? fmt(t.effective, { level: t.levels[p.level].toLocaleLowerCase(i.locale) }) : null;
-	}
+	/** What a role lets do, in the one word the rows use; an older server does not say it. */
+	const levelWord = (id: string, name: string) => {
+		const level = levelOf.get(id);
+		return level ? t.levels[level] : name;
+	};
+	const whatOf = (p: PersonRow) => (p.level ? t.levels[p.level] : p.direct ? levelWord(p.direct.id, p.direct.name) : null);
+	const twice = $derived(sharedNames(everyone.map((p) => p.displayName)));
+	const cols = $derived([t.who, t.role, t.kind, t.actions]);
 	const grantFields = (g: Grant): Record<string, string> => ({
 		subject_kind: g.subjectKind,
 		subject_id: g.subjectId ?? '',
@@ -118,95 +122,57 @@
 		it.id === self ? t.picker.block.self : directIds.has(it.id) ? t.picker.block.direct : null;
 </script>
 
-{#snippet headings()}
-	<tr>
-		<th scope="col">{t.who}</th>
-		<th scope="col">{t.role}</th>
-		<th scope="col" class="end">{t.kind}</th>
-		<th scope="col"><span class="sr-only">{t.actions}</span></th>
-	</tr>
-{/snippet}
-
 {#snippet personRow(p: PersonRow)}
 	{@const may = can(p)}
-	{@const now = p.direct || may.set ? effective(p) : null}
-	<tr data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row">
-		<td class="primary">
-			<span class="said"><Disc name={p.displayName || nameOf(p)} off={disabled.has(p.id)} /><a class="row-link" href="/usuarios/{p.id}"><Named name={p.displayName} id={nameOf(p)} person /></a></span>
-			{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
-			{#if !p.owner && writable && isSoleAdmin(p.direct?.id, roles)}<StatePill state="neutral" label={t.pills.soleAdmin} />{/if}
-		</td>
-		<td class="role">
-			{#if may.set}<RoleButton role={p.direct?.name ?? null} onclick={() => { person = p; roleOpen = true; }} />
-			{:else if p.direct}{p.direct.name}
-			{:else if p.level}<span class="muted">{t.levels[p.level]}</span>{/if}
-			{#if now}<span class="muted now">{now}</span>{/if}
-		</td>
-		<td class="end muted">
-			{[p.owner ? t.pills.owner : p.id === self ? t.pills.you : p.direct ? t.what.person : '', p.via.length ? fmt(p.direct ? t.also : t.by, { via: viaText(p) }) : '', p.joinedAt && !p.owner ? fmt(t.what.since, { date: f.formatDate(p.joinedAt) }) : ''].filter(Boolean).join(', ')}
-		</td>
-		<td class="actions">
-			{#if may.remove}
-				<button class="btn small ghost remove" type="button" data-key="d" data-opens-confirm onclick={() => { person = p; removeOpen = true; }}>{t.remove}</button>
-			{/if}
-		</td>
-	</tr>
+	{@const role = () => { person = p; roleOpen = true; }}
+	{@const from = reachWords({ owner: p.owner, direct: p.direct !== null, groups: p.via.flatMap((v) => (v.kind === 'group' ? [viaName(v)] : [])), org: p.via.some((v) => v.kind === 'org'), ceilings: p.ceilings }, t)}
+	<Row label={p.displayName || nameOf(p)} opens data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row" actions={[
+		...(may.set ? [{ label: p.direct ? t.changeRole : t.give, inValue: true, run: role }] : []),
+		...(may.remove ? [{ label: t.remove, key: 'd', danger: true, run: () => { person = p; removeOpen = true; } }] : [])
+	]}>
+		{#snippet icon()}<Disc name={p.displayName || nameOf(p)} off={disabled.has(p.id)} />{/snippet}
+		<a class="row-link" href="/usuarios/{p.id}" title="@{nameOf(p)}">{#if twice.has(p.displayName)}<Named name={p.displayName} id={nameOf(p)} person />{:else}{p.displayName || nameOf(p)}{/if}</a>{#if p.id === self}<StatePill state="neutral" label={t.pills.you} />{/if}
+		{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
+		{#if !p.owner && writable && isSoleAdmin(p.direct?.id, roles)}<StatePill state="neutral" label={t.pills.soleAdmin} />{/if}
+		{#snippet value()}{#if may.set}<RoleButton role={whatOf(p)} give={p.direct === null} onclick={role} />{:else}{whatOf(p) ?? ''}{/if}{/snippet}
+		{#snippet why()}<span class="one" title={[from.full, p.direct ? `${t.role}: ${p.direct.name}` : '', p.joinedAt ? fmt(t.what.since, { date: f.formatDate(p.joinedAt) }) : ''].filter(Boolean).join(' · ')}>{from.short}</span>{/snippet}
+	</Row>
 {/snippet}
 
-<section class="block" aria-labelledby="book-people-title">
-	<div class="card-head">
-		<h2 id="book-people-title">{t.title}</h2>
-		{#if vault.kind !== null}<a href="/acesso?cofre={vault.id}">{t.matrix}</a>{/if}
-	</div>
-	{#if note && (capable || shared)}<div class="banner" role="note"><Icon name={reason ? 'lock' : 'info'} /><p>{note}</p></div>{/if}
-	<div class="table-card">
-		{#if people.length === 0 && !grants?.length}
-			<EmptyState title={t.empty} />
-		{:else}
-			<table class="table">
-				<thead>{@render headings()}</thead>
-				<tbody>
-					{#each people as p (p.id)}{@render personRow(p)}{/each}
-					{#each grants ?? [] as g (g.id)}
-						<tr data-copy={g.id} data-kind="grant" data-testid="grant-row">
-							<td class="primary">
-								<span class="said"><Disc square icon={g.subjectKind === 'org' ? 'org' : 'users'} />{#if g.subjectKind === 'group' && g.subjectId}
-									<a class="row-link" href="/grupos/{g.subjectId}">{grantName(g)}</a>
-								{:else}
-									<span class="row-link">{grantName(g)}</span>
-								{/if}</span>
-							</td>
-							<td class="role">
-								{#if grantable && self !== null && !archived && (g.subjectKind === 'org' || g.subjectId)}
-									<RoleButton role={g.role} onclick={() => { grant = g; grantOpen = true; }} />
-								{:else}{g.role}{/if}
-							</td>
-							<td class="end muted">{grantWhat(g)}</td>
-							<td class="actions">
-								{#if grantable}
-									<button class="btn small ghost remove" type="button" data-key="d" data-opens-confirm onclick={() => { grant = g; ungrantOpen = true; }}>{t.remove}</button>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
-	</div>
+<Panel id="book-people-title" title={t.title} link={vault.kind === null ? undefined : { href: `/acesso?cofre=${vault.id}`, label: t.matrix }}>
+	{#if note && (capable || shared)}<p role="note">{note}</p>{/if}
+	{#if people.length === 0 && !grants?.length}
+		<p>{t.empty}</p>
+	{:else}
+		<Rows {cols} end="actions">
+			{#each people as p (p.id)}{@render personRow(p)}{/each}
+			{#each grants ?? [] as g (g.id)}
+				{@const settable = grantable && self !== null && !archived && (g.subjectKind === 'org' || g.subjectId !== null)}
+				{@const role = () => { grant = g; grantOpen = true; }}
+				{@const group = g.subjectKind === 'group' ? g.subjectId : null}
+				<Row label={grantName(g)} opens={group !== null} data-copy={g.id} data-kind="grant" data-testid="grant-row" actions={[
+					...(settable ? [{ label: t.changeRole, inValue: true, run: role }] : []),
+					...(grantable ? [{ label: t.remove, key: 'd', danger: true, run: () => { grant = g; ungrantOpen = true; } }] : [])
+				]}>
+					{#snippet icon()}<Disc square icon={g.subjectKind === 'org' ? 'org' : 'users'} />{/snippet}
+					{#if group}<a class="row-link" href="/grupos/{group}">{grantName(g)}</a>{:else}{grantName(g)}{/if}
+					{#snippet value()}{#if settable}<RoleButton role={levelWord(g.roleId, g.role)} onclick={role} />{:else}{levelWord(g.roleId, g.role)}{/if}{/snippet}
+					{#snippet why()}<span class="one" title="{t.role}: {g.role}">{grantWhat(g)}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+	{/if}
 	{#if indirect.length > 0}
 		<details class="indirect">
 			<summary>{f.plural(t.indirect, indirect.length)}</summary>
-			<table class="table">
-				<thead class="sr-only">{@render headings()}</thead>
-				<tbody>{#each indirect.slice(0, MAX_INDIRECT) as p (p.id)}{@render personRow(p)}{/each}</tbody>
-			</table>
-			{#if indirect.length > MAX_INDIRECT}<p class="hint"><a href="/acesso?cofre={vault.id}">{t.seeAll}</a></p>{/if}
+			<Rows {cols} end="actions">{#each indirect.slice(0, MAX_INDIRECT) as p (p.id)}{@render personRow(p)}{/each}</Rows>
+			{#if indirect.length > MAX_INDIRECT}<a class="all" href="/acesso?cofre={vault.id}">{t.seeAll}</a>{/if}
 		</details>
 	{/if}
-	{#if grantsFailed}<p class="hint">{t.notes.unavailable}</p>{/if}
-	{#if capable && shared && matrix === null}<p class="hint">{t.notes.reachUnknown}</p>{/if}
-	{#if vault.kind === 'standard' && reason === null}<p class="hint">{t.notes.standardGrants}</p>{/if}
-</section>
+	{#if grantsFailed}<p>{t.notes.unavailable}</p>{/if}
+	{#if capable && shared && matrix === null}<p>{t.notes.reachUnknown}</p>{/if}
+	{#if vault.kind === 'standard' && reason === null}<p>{t.notes.standardGrants}</p>{/if}
+</Panel>
 
 {#if offers.person || offers.grant}
 	{@const access = i.t.vaults.detail.access}
@@ -261,32 +227,18 @@
 {/if}
 
 <style>
-	.end {
-		text-align: right;
-	}
-	.now {
-		margin-left: 0.5rem;
-		font-size: 12px;
-	}
-	@media (min-width: 720px) {
-		.actions {
-			width: 1%;
-		}
-	}
-	.remove {
-		color: var(--ink-3);
-	}
-	.remove:is(:hover, :focus-visible),
-	:global(tr[data-cursor]) .remove {
-		color: var(--color-error);
-	}
-	.indirect {
-		margin: 0 0 1rem;
-	}
 	.indirect summary {
-		padding: 6px var(--inset);
+		padding: 9px var(--inset) 11px;
+		border-top: 1px solid var(--hairline-soft);
 		color: var(--ink-3);
 		cursor: pointer;
+	}
+	.indirect summary:hover {
+		color: var(--ink-1);
+	}
+	.all {
+		display: inline-block;
+		padding: 6px var(--inset) 10px;
 	}
 	.subject {
 		border: 0;

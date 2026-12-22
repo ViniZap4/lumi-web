@@ -19,8 +19,6 @@ export interface Binding {
 	readonly command: string;
 	readonly args?: Readonly<Record<string, unknown>>;
 	readonly contexts: readonly AdminContext[];
-	/** Help group (key of `keys.groups`). */
-	readonly group: 'move' | 'open' | 'go' | 'row' | 'global';
 }
 
 export interface Resolved {
@@ -45,46 +43,92 @@ export interface GotoSection {
 
 /** The binding table; section jumps come from the nav (one source of truth for letters). */
 export function bindings(sections: readonly GotoSection[]): Binding[] {
-	const b = (keys: string[], command: string, group: Binding['group'], contexts: readonly AdminContext[] = ALL, args?: Record<string, unknown>): Binding => ({
+	const b = (keys: string[], command: string, contexts: readonly AdminContext[] = ALL, args?: Record<string, unknown>): Binding => ({
 		keys,
 		command,
-		group,
 		contexts,
 		...(args ? { args } : {})
 	});
 	return [
-		b(['j'], 'cursor.down', 'move', ALL, { n: 1 }),
-		b(['k'], 'cursor.up', 'move', ALL, { n: 1 }),
-		b(['g', 'g'], 'cursor.top', 'move'),
-		b(['G'], 'cursor.bottom', 'move'),
-		b(['<C-f>'], 'scroll.page', 'move', ALL, { n: 1 }),
-		b(['<C-b>'], 'scroll.page', 'move', ALL, { n: -1 }),
-		b(['/'], 'explorer.filter', 'move', LISTS),
-		b(['n'], 'explorer.match.next', 'move', LISTS),
-		b(['N'], 'explorer.match.prev', 'move', LISTS),
-		b(['<CR>'], 'admin.row.open', 'open'),
-		b(['<Esc>'], 'admin.back', 'open'),
-		b(['h'], 'admin.rail.focus', 'open'),
-		b(['l'], 'admin.content.focus', 'open'),
-		b(['<Space>', '<Space>'], 'palette.open', 'global'),
-		b(['<Space>', ';'], 'cmdline.open', 'global'),
-		b(['f'], 'hints.start', 'global'),
-		b(['F'], 'hints.start', 'global'),
-		b(['?'], 'help.open', 'global'),
-		b([','], 'settings.open', 'global'),
-		...sections.map((s) => b(['g', s.key], 'admin.goto', 'go', ALL, { section: s.id })),
-		b(['d'], 'admin.row.delete', 'row'),
-		b(['r'], 'admin.row.reset', 'row'),
-		b(['e'], 'admin.row.enable', 'row'),
-		b(['u'], 'admin.row.unlock', 'row'),
-		b(['y'], 'admin.row.copy', 'row'),
-		b(['x'], 'admin.audit.export', 'row', ['admin.audit']),
-		b(['['], 'admin.tab.prev', 'go'),
-		b([']'], 'admin.tab.next', 'go'),
-		b(['a'], 'admin.page.add', 'row'),
-		b(['m'], 'admin.page.more', 'row')
+		b(['j'], 'cursor.down', ALL, { n: 1 }),
+		b(['k'], 'cursor.up', ALL, { n: 1 }),
+		b(['g', 'g'], 'cursor.top'),
+		b(['G'], 'cursor.bottom'),
+		b(['<C-f>'], 'scroll.page', ALL, { n: 1 }),
+		b(['<C-b>'], 'scroll.page', ALL, { n: -1 }),
+		b(['/'], 'explorer.filter', LISTS),
+		b(['n'], 'explorer.match.next', LISTS),
+		b(['N'], 'explorer.match.prev', LISTS),
+		b(['<CR>'], 'admin.row.open'),
+		b(['<Esc>'], 'admin.back'),
+		b(['h'], 'admin.rail.focus'),
+		b(['l'], 'admin.content.focus'),
+		b(['<Space>', '<Space>'], 'palette.open'),
+		b(['<Space>', ';'], 'cmdline.open'),
+		b(['f'], 'hints.start'),
+		b(['F'], 'hints.start'),
+		b(['?'], 'help.open'),
+		b([','], 'settings.open'),
+		b([RAIL_KEY], 'admin.rail.toggle'),
+		...sections.map((s) => b(['g', s.key], 'admin.goto', ALL, { section: s.id })),
+		b(['d'], 'admin.row.delete'),
+		b(['r'], 'admin.row.reset'),
+		b(['e'], 'admin.row.enable'),
+		b(['u'], 'admin.row.unlock'),
+		b(['y'], 'admin.row.copy'),
+		b(['x'], 'admin.audit.export', ['admin.audit']),
+		b(['['], 'admin.tab.prev'),
+		b([']'], 'admin.tab.next'),
+		b(['a'], 'admin.page.add'),
+		b(['m'], 'admin.page.more')
 	];
 }
+
+/** Opens and collapses the menu at the side. Not in SPEC-KEYMAP yet (keymap.vectors.test.ts, PROPOSED). */
+export const RAIL_KEY = 'b';
+
+export interface HelpLine {
+	/** Key of `keys.help.lines`. */
+	readonly id: 'rows' | 'ends' | 'page' | 'matches' | 'panes' | 'tabs' | 'open' | 'back' | 'filter' | 'palette' | 'hints' | 'add' | 'more' | 'reset' | 'enable' | 'delete' | 'copy' | 'export' | 'settings' | 'rail' | 'help';
+	readonly commands: readonly string[];
+}
+/** The `?` sheet, by what a person wants to do: keys that belong together share a line. The page jumps (`g`) are a list of their own. */
+export const HELP: readonly { readonly id: 'move' | 'find' | 'act' | 'panel'; readonly lines: readonly HelpLine[] }[] = [
+	{
+		id: 'move',
+		lines: [
+			{ id: 'rows', commands: ['cursor.down', 'cursor.up'] },
+			{ id: 'ends', commands: ['cursor.top', 'cursor.bottom'] },
+			{ id: 'page', commands: ['scroll.page'] },
+			{ id: 'panes', commands: ['admin.rail.focus', 'admin.content.focus'] },
+			{ id: 'tabs', commands: ['admin.tab.prev', 'admin.tab.next'] }
+		]
+	},
+	{
+		id: 'find',
+		lines: [
+			{ id: 'open', commands: ['admin.row.open'] },
+			{ id: 'back', commands: ['admin.back'] },
+			{ id: 'filter', commands: ['explorer.filter'] },
+			{ id: 'matches', commands: ['explorer.match.next', 'explorer.match.prev'] },
+			{ id: 'palette', commands: ['palette.open', 'cmdline.open'] },
+			{ id: 'hints', commands: ['hints.start'] }
+		]
+	},
+	{
+		id: 'act',
+		lines: [
+			{ id: 'add', commands: ['admin.page.add'] },
+			{ id: 'more', commands: ['admin.page.more'] },
+			{ id: 'reset', commands: ['admin.row.reset'] },
+			{ id: 'enable', commands: ['admin.row.unlock', 'admin.row.enable'] },
+			{ id: 'delete', commands: ['admin.row.delete'] },
+			{ id: 'copy', commands: ['admin.row.copy'] },
+			{ id: 'export', commands: ['admin.audit.export'] }
+		]
+	},
+	{ id: 'panel', lines: [{ id: 'settings', commands: ['settings.open'] }, { id: 'rail', commands: ['admin.rail.toggle'] }, { id: 'help', commands: ['help.open'] }] }
+];
 
 const NAMED: Record<string, string> = { Enter: '<CR>', Escape: '<Esc>', ' ': '<Space>', Tab: '<Tab>', Backspace: '<BS>' };
 

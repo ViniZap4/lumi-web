@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actions as overviewActions, load as overviewLoad } from '../routes/(painel)/+page.server.ts';
-import { actions as usersActions, load as usersLoad } from '../routes/(painel)/usuarios/+page.server.ts';
+import { actions as usersActions } from '../routes/(painel)/usuarios/+page.server.ts';
+import { load as peopleLoad } from '../routes/(painel)/usuarios/+layout.server.ts';
+import { load as shelfLoad } from '../routes/(painel)/cofres/+layout.server.ts';
+import { load as groupsLoad } from '../routes/(painel)/grupos/+layout.server.ts';
 import { actions as userActions } from '../routes/(painel)/usuarios/[id]/+page.server.ts';
 import { actions as vaultActions, load as vaultLoad } from '../routes/(painel)/cofres/[id]/+page.server.ts';
 import { actions as inviteActions } from '../routes/(painel)/convites/+page.server.ts';
@@ -99,11 +102,36 @@ describe('unlocking from the overview', () => {
 describe('users', () => {
 	it('passes the search and the state filter to the API, and drops unknown states', async () => {
 		const api = fakeApi({ 'GET /users': () => json(empty) });
-		await run(usersLoad, actionEvent({ path: '/usuarios?busca=%20an%20&estado=locked' }));
-		await run(usersLoad, actionEvent({ path: '/usuarios?estado=root' }));
+		const list = { route: { id: '/(painel)/usuarios' } };
+		await run(peopleLoad, { ...actionEvent({ path: '/usuarios?busca=%20an%20&estado=locked' }), ...list });
+		await run(peopleLoad, { ...actionEvent({ path: '/usuarios?estado=root' }), ...list });
 		expect(api.calls[0].url.searchParams.get('q')).toBe('an');
 		expect(api.calls[0].url.searchParams.get('state')).toBe('locked');
 		expect(api.calls[1].url.searchParams.has('state')).toBe(false);
+	});
+
+	it('beside a person the list keeps what it showed, and the search of that page is not its own', async () => {
+		const api = fakeApi({ 'GET /users': () => json(empty) });
+		const beside = { route: { id: '/(painel)/usuarios/[id]' } };
+		const path = `/usuarios/${USER_ID}`;
+		const r = await run(peopleLoad, { ...actionEvent({ path: `${path}?busca=livro&lista=${encodeURIComponent('busca=an&estado=locked&x=1')}` }), ...beside });
+		expect(api.calls[0].url.searchParams.get('q')).toBe('an');
+		expect(api.calls[0].url.searchParams.get('state')).toBe('locked');
+		expect(r.value).toMatchObject({ people: { q: 'an', state: 'locked', query: 'busca=an&estado=locked' } });
+		// Whatever the address carries is checked like the list's own.
+		await run(peopleLoad, { ...actionEvent({ path: `${path}?lista=${encodeURIComponent('estado=root&apos=../x')}` }), ...beside });
+		expect([...api.calls[1].url.searchParams.keys()]).toEqual(['limit']);
+	});
+
+	it('the books keep their search beside a book, and the groups ask for no tree without an organization', async () => {
+		const api = fakeApi({ 'GET /vaults': () => json(empty) });
+		const at = (id: string, path: string) => ({ ...actionEvent({ path }), route: { id } });
+		const beside = await run(shelfLoad, at('/(painel)/cofres/[id]', `/cofres/${VAULT_ID}?busca=x&lista=${encodeURIComponent('busca=di')}`));
+		expect(beside.value).toMatchObject({ shelf: { q: 'di', query: 'busca=di' } });
+		expect(api.calls[0].url.searchParams.get('q')).toBe('di');
+		const none = await run(groupsLoad, actionEvent({ path: '/grupos' }));
+		expect(none.value).toEqual({ groups: { hasOrg: false, tree: [] } });
+		expect(api.calls.map((c) => c.url.pathname)).not.toContain('/admin/v1/groups/tree');
 	});
 
 	it('creates a user with a generated password and returns it once', async () => {

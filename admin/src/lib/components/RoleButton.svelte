@@ -4,13 +4,14 @@
 	import Icon from './Icon.svelte';
 
 	/** `role` is null for someone without a direct one: the control then offers to give it. */
-	type Props = { role: string | null; onclick: () => void };
-	let { role, onclick }: Props = $props();
+	type Props = { role: string | null; /** What it shows came through a group: there is no role of their own to change yet. */ give?: boolean; onclick: () => void };
+	let { role, give = role === null, onclick }: Props = $props();
 	const t = $derived(i18n().t.members);
+	const legend = $derived(give ? t.give : t.changeRole);
 </script>
 
-<button class="role" class:none={role === null} type="button" data-key="r" data-opens-confirm data-legend={role === null ? t.give : t.changeRole} {onclick}>
-	{#if role !== null}<span class="sr-only">{t.changeRole}: </span>{/if}{role ?? t.give}<Icon name="chevronDown" size={12} />
+<button class="role" class:none={role === null} type="button" data-key="r" data-opens-confirm data-legend={legend} {onclick}>
+	{#if role !== null}<span class="sr-only">{legend}:{' '}</span>{/if}{role ?? t.give}<Icon name="chevronDown" size={12} />
 </button>
 
 <style>
@@ -37,13 +38,18 @@
 	}
 	:global(tr[data-cursor]) .role,
 	:global(tr:hover) .role {
-		border-color: var(--hairline);
-		background: var(--plane-sunk);
+		background: var(--fill);
 	}
 	@media (pointer: coarse) {
 		.role {
 			min-height: 36px;
 			border-color: var(--hairline);
+		}
+		:global(.rows) .role {
+			margin-left: 0;
+			padding: 0;
+			border-color: transparent;
+			background: none;
 		}
 	}
 </style>

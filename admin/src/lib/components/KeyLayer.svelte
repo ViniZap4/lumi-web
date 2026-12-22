@@ -5,12 +5,13 @@
 	import HelpSheet from './HelpSheet.svelte';
 	import HintOverlay, { type Hint } from './HintOverlay.svelte';
 	import KeyConfirm from './KeyConfirm.svelte';
-	import Legend, { type LegendItem, type LegendMode } from './Legend.svelte';
+	import Legend, { type LegendMode } from './Legend.svelte';
 	import Palette, { type PaletteItem } from './Palette.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import {
 		PAGE_KEYS,
+		type PaneId,
 		actionLetters,
 		clearFilter,
 		contextOf,
@@ -18,7 +19,10 @@
 		cursorRow,
 		filterRows,
 		findAction,
+		holdPane,
 		moveIndex,
+		onScreen,
+		paneOf,
 		parentPath,
 		rowKind,
 		rowSubject,
@@ -28,8 +32,9 @@
 		textOf
 	} from '#lib/keys/dom.ts';
 	import { collectHintTargets, filterHints, hintLabels } from '#lib/keys/hints.ts';
+	import { type LegendItem, type Letter, type Spot, legendKeys } from '#lib/keys/legend.ts';
 	import { AdminKeymap, bindings, showKeys, type Binding } from '#lib/keys/keymap.ts';
-	import { GOTO, NAV, areaOf, currentItem, isTyping, nextTab, tabsOf } from '#lib/nav.ts';
+	import { GOTO, NAV, currentItem, isTyping, nextTab, tabsOf } from '#lib/nav.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { ui } from '#lib/ui.svelte.ts';
 
@@ -43,7 +48,11 @@
 
 	const table = bindings(GOTO);
 	const km = new AdminKeymap(table);
-	const ctx = $derived(contextOf(page.url.pathname));
+	/** Which of a list and the page beside it has the keys; a page alone is always the page. */
+	let pane = $state<PaneId>('page');
+	const detail = $derived(contextOf(page.url.pathname) === 'admin.detail');
+	/** In the list beside a page the keys are a list's: `/`, `n` and `N` too. */
+	const ctx = $derived(detail && pane === 'list' ? 'admin.list' : contextOf(page.url.pathname));
 	$effect(() => {
 		km.context = ctx;
 		km.reset();
@@ -51,7 +60,6 @@
 	});
 
 	let pending = $state<string | null>(null);
-	let helpOpen = $state(false);
 	let hintState = $state<{ mode: 'click' | 'focus'; targets: HTMLElement[]; labels: string[]; typed: string; rects: { top: number; left: number }[] } | null>(null);
 	let filter = $state<{ q: string; shown: number; total: number } | null>(null);
 	let filterInput: HTMLInputElement | undefined = $state();
@@ -60,8 +68,11 @@
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The action keys of this screen, each with what its control says. */
-	let letters = $state<{ key: string; label: string }[]>([]);
-	let hasRows = $state(false);
+	let letters = $state<Letter[]>([]);
+	/** Where the keyboard is and what the row under the cursor answers to, for the bottom line. */
+	let spot = $state<Omit<Spot, 'letters' | 'detail'>>({ zone: 'page', rows: false, enter: null, search: false });
+	/** What a page opened over itself. */
+	let over = $state<'confirm' | 'menu' | null>(null);
 
 	const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const labelOf = (b: Binding): string => (b.command === 'admin.goto' ? `${k.cmd['admin.goto']} ${t.nav.items[b.args?.section as keyof typeof t.nav.items]}` : k.cmd[b.command as keyof typeof k.cmd]);
@@ -85,22 +96,21 @@
 	/** The lamp under the cursor's row: it glides along a list and simply appears when it lands somewhere else. */
 	let litIn: Element | null = null;
 	function light(row: HTMLElement | null) {
-		const lamp = document.querySelector<HTMLElement>('#conteudo > .lamp');
-		const main = lamp?.parentElement;
-		if (!lamp || !main) return;
-		if (!row) {
-			litIn = null;
-			return void lamp.removeAttribute('data-on');
-		}
+		const home = row?.closest<HTMLElement>('[data-pane="list"]') ?? document.getElementById('conteudo');
+		const lamp = Array.from(home?.children ?? []).find((el): el is HTMLElement => el.matches('[data-lamp]'));
+		for (const other of document.querySelectorAll('[data-lamp][data-on]')) if (!row || other !== lamp) other.removeAttribute('data-on');
+		if (!row || !home || !lamp) return void (litIn = null);
 		const list = row.parentElement;
-		const [r, m] = [row.getBoundingClientRect(), main.getBoundingClientRect()];
-		const top = offsetIn(row, main);
+		const [r, m] = [row.getBoundingClientRect(), home.getBoundingClientRect()];
+		const top = offsetIn(row, home);
 		lamp.dataset.on = list === litIn ? 'glide' : 'jump';
 		litIn = list;
-		const box = row.closest<HTMLElement>('.table-scroll')?.getBoundingClientRect() ?? r;
-		lamp.style.width = `${box.width}px`;
+		const box = r;
+		// In a panel the lamp keeps clear of the rounded edge.
+		const gap = row.closest('.panel') ? 6 : 0;
+		lamp.style.width = `${box.width - 2 * gap}px`;
 		lamp.style.height = `${row.offsetHeight}px`;
-		lamp.style.transform = `translate(${box.left - m.left}px, ${top}px)`;
+		lamp.style.transform = `translate(${box.left - m.left + gap}px, ${top}px)`;
 	}
 	/** Layout position, whatever an entrance animation is doing to the page. */
 	function offsetIn(el: HTMLElement, main: HTMLElement): number {
@@ -125,17 +135,79 @@
 			lost = null;
 		}
 		light(cursorRow());
-		hasRows = rows.length > 0;
 		letters = actionLetters(document, row).map((key) => {
 			const el = findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el;
-			return { key, label: el?.dataset.legend ?? textOf(el) };
+			return { key, label: el?.dataset.legend ?? textOf(el), row: !!el && !!row?.contains(el) };
 		});
+		look();
+	}
+	/** Reads the page for the bottom line: after every change of the cursor, the focus or the page. */
+	function look() {
+		const el = document.activeElement;
+		const main = document.getElementById('conteudo');
+		const opens = cursorRow() && rowLink(cursorRow());
+		spot = {
+			zone: el?.closest('[data-rail-nav]') ? 'rail' : !el || !main?.contains(el) || !isTyping(el) ? 'page' : el.matches('input[type="search"]') ? 'search' : el.matches('[data-part] input[type="radio"]') ? 'choice' : 'field',
+			rows: rowsOf().length > 0,
+			enter: !opens ? null : opens.getAttribute('aria-expanded') === 'true' ? 'close' : 'open',
+			search: ctx !== 'admin.detail' && (searchInput() !== null || rowsOf().length > 0)
+		};
+		over = main?.querySelector('dialog.confirm[open]') ? 'confirm' : main?.querySelector('dialog.more[open], details.menu[open]') ? 'menu' : null;
 	}
 	/** A list opens with the cursor on its first row; a detail page opens on the page itself, whose keys come first. */
-	function start() {
-		at = ctx === 'admin.detail' ? null : 0;
+	function start(from?: string) {
+		hold(detail ? 'page' : 'list');
+		// Back in a list, the cursor is on what was open.
+		at = detail ? null : Math.max(0, from ? rowsOf().findIndex((r) => pathOf(rowLink(r)) === from) : 0);
 		kind = lost = null;
 		refresh();
+	}
+	const pathOf = (el: HTMLElement | null | undefined) => (el instanceof HTMLAnchorElement ? el.pathname : null);
+
+	// ---- a list and the page beside it ----
+	function hold(id: PaneId) {
+		pane = id;
+		holdPane(id);
+	}
+	/** The keys go to the other pane: in the list to a row of it, the open one if none is given; in the page to the page itself. */
+	function enter(id: PaneId, row?: HTMLElement | null) {
+		setCursor(document, null);
+		hold(id);
+		const rows = rowsOf();
+		at = id === 'page' ? null : Math.max(0, rows.findIndex((r) => (row ? r === row : r.querySelector('[aria-current]') !== null)));
+		kind = lost = null;
+		refresh();
+	}
+	const listBeside = () => detail && onScreen(paneOf('list'));
+	function toList() {
+		enter('list');
+		paneOf('list')?.focus({ preventScroll: true });
+		cursorRow()?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+	}
+	function toPage() {
+		if (detail && pane === 'list') enter('page');
+		document.getElementById('conteudo')?.focus();
+	}
+	/** `h` and `l` walk what is side by side: the menu, the list, the page. */
+	function left() {
+		if (pane === 'page' && !inRail() && listBeside()) toList();
+		else focusRail();
+	}
+	function right() {
+		if (inRail() && pane === 'list' && listBeside()) toList();
+		else toPage();
+	}
+	/** Tab and the pointer move between the panes too. */
+	function followFocus(e: FocusEvent) {
+		const to = (e.target as Element | null)?.closest<HTMLElement>('[data-pane]');
+		const id = to?.dataset.pane as PaneId | undefined;
+		if (detail && id && id !== pane) enter(id, (e.target as Element).closest<HTMLElement>('tbody tr'));
+		look();
+	}
+	/** What a pane scrolls in: the list beside a page has a scroll of its own. */
+	function scroller(): HTMLElement | Window {
+		const el = pane === 'list' ? paneOf('list') : null;
+		return el && getComputedStyle(el).overflowY === 'auto' ? el : window;
 	}
 	onMount(() => {
 		start();
@@ -145,8 +217,8 @@
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(refresh);
 		});
-		// `open`: a folded list of rows opened or closed.
-		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open'] });
+		// `open`: a folded list, a menu or a dialog opened or closed; `aria-expanded`: a row opened in place.
+		if (main) obs.observe(main, { childList: true, subtree: true, attributeFilter: ['open', 'aria-expanded'] });
 		const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => light(cursorRow())) : null;
 		if (main) size?.observe(main);
 		return () => {
@@ -156,12 +228,13 @@
 			clearTimeout(noticeTimer);
 		};
 	});
-	afterNavigate(() => {
+	afterNavigate((nav) => {
 		setCursor(document, null);
 		clearFilter(document);
 		filter = null;
 		hintState = null;
-		void tick().then(start);
+		const from = nav.from?.url.pathname;
+		void tick().then(() => start(from));
 	});
 
 	// ---- cursor ----
@@ -185,7 +258,7 @@
 		if (on >= 0) return rail[moveIndex(on, delta, rail.length)].focus();
 		const rows = rowsOf();
 		if (!rows.length) release();
-		if (!rows.length) return void window.scrollBy({ top: delta * 48, behavior: 'auto' });
+		if (!rows.length) return void scroller().scrollBy({ top: delta * 48, behavior: 'auto' });
 		const cur = cursorRow();
 		const from = cur ? rows.indexOf(cur) : null;
 		land(rows[moveIndex(from === -1 ? null : from, delta, rows.length)]);
@@ -337,17 +410,27 @@
 		h.typed = typed;
 	}
 
-	// ---- appearance and account ----
+	// ---- the frame ----
 	function openSettings() {
-		const box = Array.from(document.querySelectorAll<HTMLDetailsElement>('details.look')).find((d) => d.offsetParent !== null);
+		const box = document.querySelector<HTMLDetailsElement>('#settings');
 		if (!box) return;
 		box.open = true;
 		box.querySelector<HTMLSelectElement>('select[name="tema"]')?.focus();
 	}
+	function toggleRail() {
+		const button = Array.from(document.querySelectorAll<HTMLElement>('[data-rail-toggle]')).find(onScreen);
+		if (button) button.click();
+		else say(fmt(k.notice.none, { action: k.cmd['admin.rail.toggle'] }));
+	}
 
 	function back() {
+		if (inRail()) return right();
 		if (filter) return closeFilter(true);
-		const up = parentPath(page.url.pathname);
+		// What is open in place closes first, wherever the cursor went since.
+		const opened = document.querySelector<HTMLElement>('#conteudo tbody [data-open][aria-expanded="true"]');
+		if (opened) return opened.click();
+		// The page's own way up keeps what its list was showing.
+		const up = parentPath(page.url.pathname) && (document.querySelector('#conteudo a[data-up]')?.getAttribute('href') ?? parentPath(page.url.pathname));
 		if (up) return void goto(up);
 		if (cursorRow()) {
 			setCursor(document, null);
@@ -355,13 +438,14 @@
 			refresh();
 		}
 	}
+	const rowLink = (row: HTMLElement | null) => row?.querySelector<HTMLElement>('[data-open]') ?? row?.querySelector<HTMLElement>('a[href], summary');
 	function openRow() {
-		const row = cursorRow();
-		const link = row?.querySelector<HTMLElement>('[data-open]') ?? row?.querySelector<HTMLElement>('a[href], summary');
+		const link = rowLink(cursorRow());
 		if (link) link.click();
 		else say(lost ? gone() : k.notice.noRows);
 	}
-	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a, .bottom a')).filter((a) => a.offsetParent !== null);
+	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-rail-nav] a')).filter(onScreen);
+	const inRail = () => !!document.activeElement?.closest('[data-rail-nav]');
 	function focusRail() {
 		const rail = railLinks();
 		(rail.find((a) => a.hasAttribute('aria-current')) ?? rail[0])?.focus();
@@ -380,14 +464,15 @@
 			case 'cursor.up': return move(-n);
 			case 'cursor.top': return edge(false);
 			case 'cursor.bottom': return edge(true);
-			case 'scroll.page': return void window.scrollBy({ top: n * window.innerHeight * 0.85, behavior: reduceMotion() ? 'auto' : 'smooth' });
+			case 'scroll.page': return void scroller().scrollBy({ top: n * window.innerHeight * 0.85, behavior: reduceMotion() ? 'auto' : 'smooth' });
 			case 'explorer.filter': return openFilter();
 			case 'explorer.match.next': return step(1);
 			case 'explorer.match.prev': return step(-1);
 			case 'admin.row.open': return openRow();
 			case 'admin.back': return back();
-			case 'admin.rail.focus': return focusRail();
-			case 'admin.content.focus': return void document.getElementById('conteudo')?.focus();
+			case 'admin.rail.focus': return left();
+			case 'admin.content.focus': return right();
+			case 'admin.rail.toggle': return toggleRail();
 			case 'admin.goto': {
 				const to = NAV.find((x) => x.id === args?.section);
 				if (to && currentItem(page.url.pathname)?.id !== to.id) void goto(to.href);
@@ -396,7 +481,7 @@
 			case 'palette.open':
 			case 'cmdline.open': return void (ui.palette = true);
 			case 'hints.start': return startHints(key === 'F' ? 'focus' : 'click');
-			case 'help.open': return void (helpOpen = true);
+			case 'help.open': return void (ui.help = true);
 			case 'settings.open': return openSettings();
 			case 'admin.row.delete': return act('d', k.cmd['admin.row.delete']);
 			case 'admin.row.reset': return act('r', k.cmd['admin.row.reset']);
@@ -442,25 +527,21 @@
 		if (hintState) return [{ keys: 'a-z', label: lg.hintMode }, { keys: 'Esc', label: lg.hintCancel }];
 		if (pending === 'g') return gotoItems.map((b) => ({ keys: b.keys[1], label: t.nav.items[b.args?.section as keyof typeof t.nav.items] }));
 		if (pending === 'Space') return [{ keys: 'Space', label: lg.palette }];
-		const out: LegendItem[] = [];
-		if (hasRows) out.push({ keys: 'j k', label: lg.move }, { keys: '/', label: lg.filter }, { keys: 'Enter', label: lg.open });
-		for (const l of letters) out.push({ keys: l.key, label: l.label.toLocaleLowerCase(L.locale) });
-		out.push({ keys: 'h l', label: lg.panes });
-		if (tabs.length > 1) out.push({ keys: '[ ]', label: lg.tabs });
-		if (ctx === 'admin.detail') out.push({ keys: 'Esc', label: lg.back });
-		out.push({ keys: 'g', label: lg.go }, { keys: 'f', label: lg.hints }, { keys: 'Space Space', label: lg.palette });
-		return out;
+		if (over === 'confirm') return [{ keys: 'Enter', label: lg.confirm }, { keys: 'Esc', label: lg.cancel }];
+		if (over === 'menu') return [{ keys: 'j k', label: lg.move }, { keys: 'Enter', label: lg.open }, { keys: 'Esc', label: lg.close }];
+		return legendKeys({ ...spot, letters, detail: ctx === 'admin.detail' }, lg, L.locale);
 	});
 
+	/** Only what the keys are doing: where you are is the page's and the menu's to say. */
 	const mode = $derived.by((): LegendMode | undefined => {
 		const lg = k.legend;
-		if (confirmOpen) return { label: lg.modeConfirm, tone: 'sure' };
+		if (confirmOpen || over === 'confirm') return { label: lg.modeConfirm, tone: 'sure' };
 		if (hintState) return { label: lg.modeHints, tone: 'keys' };
 		if (pending) return { label: pending, tone: 'keys' };
 		if (ui.palette) return { label: lg.modeCommands, tone: 'filter' };
 		if (filter) return { label: lg.modeFilter, tone: 'filter' };
-		const area = areaOf(page.url.pathname);
-		return area ? { label: t.nav.sections[area.id] } : undefined;
+		if (over === 'menu') return { label: lg.modeMenu, tone: 'filter' };
+		return spot.zone === 'search' ? { label: lg.modeFilter, tone: 'filter' } : undefined;
 	});
 
 	const paletteItems = $derived.by((): PaletteItem[] => {
@@ -490,9 +571,10 @@
 </script>
 
 <svelte:window {onkeydown} />
-<svelte:document {onclickcapture} />
+<!-- Leaving a field for nothing has no focusin of its own. -->
+<svelte:document {onclickcapture} onfocusin={followFocus} onfocusout={(e) => e.relatedTarget === null && queueMicrotask(look)} />
 
-<Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} version={page.data.version} />
+<Legend {items} more={{ keys: '?', label: k.legend.help }} label={k.legend.label} {mode} {notice} />
 
 {#if hintState}<HintOverlay {hints} typed={hintState.typed} />{/if}
 
@@ -528,7 +610,7 @@
 	</div>
 {/if}
 
-<HelpSheet bind:open={helpOpen} rows={visible} {labelOf} />
+<HelpSheet bind:open={ui.help} rows={visible} pageOf={(b) => t.nav.items[b.args?.section as keyof typeof t.nav.items]} />
 <Palette bind:open={ui.palette} items={paletteItems} />
 {#if confirmReq}
 	<KeyConfirm
@@ -556,9 +638,9 @@
 		flex: 1;
 		min-height: 32px;
 		padding: 0 0.6rem;
-		border: 1px solid var(--hairline);
+		border: 1px solid transparent;
 		border-radius: var(--radius);
-		background: var(--plane-sunk);
+		background: var(--field-quiet);
 		color: var(--ink-1);
 		font: inherit;
 	}

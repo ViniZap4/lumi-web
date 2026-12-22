@@ -8,6 +8,7 @@ export const messages = {
 		org: 'Da organização'
 	},
 	title: 'Livros',
+	pick: 'Escolha um livro na lista.',
 	subtitle: 'Os livros hospedados aqui, com dono, membros, tamanho e a última mudança. O conteúdo das notas não aparece.',
 	deleted: 'Livro “{name}” apagado.',
 	searchLabel: 'Buscar livros',
@@ -24,16 +25,10 @@ export const messages = {
 	badges: { mirror: 'espelho', publish: 'publicado' },
 	cols: {
 		vault: 'Livro',
-		owner: 'Dono',
-		members: 'Membros',
-		notes: 'Notas',
-		size: 'Tamanho (CRDT)',
-		sizeShort: 'Tamanho',
 		lastChange: 'Última mudança',
 		federation: 'Federação'
 	},
 	pagerLabel: 'Páginas de livros',
-	orderHint: 'Em ordem de identificador. As barras comparam os livros desta página.',
 	detail: {
 		access: {
 			title: 'Acesso e tipo',
@@ -86,10 +81,11 @@ export const messages = {
 		owner: 'dono',
 		more: 'O que dá para fazer com {name}',
 		responsible: 'Responsável:',
-		state: '{notes}, {size}{change}. Criado em {date}.',
-		changed: ', mudou {when}',
-		readOnly: 'Somente leitura.',
-		federated: 'Federado, {role}.',
+		ofGroup: 'Do grupo',
+		state: '{notes} · {size}{change} · criado em {date}',
+		changed: ' · mudou {when}',
+		readOnly: 'somente leitura',
+		federated: 'federado, {role}',
 		deleteBtn: 'Apagar livro',
 		facts: {
 			notes: 'Notas',
@@ -118,9 +114,9 @@ export const messages = {
 			uses: 'Usos',
 			expires: 'Expira',
 			actions: 'Ações',
-			hashTitle: 'Identificador (hash), não o link',
 			by: 'por {user}',
-			usesOf: '{used} de {max}',
+			until: 'expira {when}',
+			usesOf: '{used} de {max} usos',
 			revoke: 'Revogar'
 		},
 		federations: {

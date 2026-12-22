@@ -25,10 +25,28 @@ export default {
 	a11y: {
 		skip: 'Skip to content',
 		sections: 'Sections',
-		commands: 'Search and commands'
+		commands: 'Search or go to'
 	},
 	appearance: {
-		open: 'Appearance and account'
+		open: 'Appearance and language'
+	},
+	account: {
+		open: 'Account of {name}',
+		mine: 'My account',
+		keys: 'Keys'
+	},
+	rail: {
+		open: 'Open menu',
+		close: 'Collapse menu'
+	},
+	server: {
+		title: 'Server',
+		silent: 'no answer',
+		state: 'State',
+		on: 'up',
+		version: 'Version',
+		up: 'Up for',
+		db: 'Database'
 	},
 	action: {
 		retry: 'Try again',

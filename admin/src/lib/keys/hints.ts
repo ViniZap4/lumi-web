@@ -34,7 +34,7 @@ export function filterHints(labels: readonly string[], typed: string): { live: n
 }
 
 export const HINT_SELECTOR =
-	'#conteudo a[href], #conteudo button:not(:disabled), #conteudo input:not(:disabled):not([type="hidden"]), #conteudo select:not(:disabled), #conteudo summary, .rail a[href], .rail summary, .bottom a[href], .topbar button, .topbar summary, details.look[open] .pop :is(select, button), .toolbar a[href], [role="tab"]';
+	'#conteudo a[href], #conteudo button:not(:disabled), #conteudo input:not(:disabled):not([type="hidden"]), #conteudo select:not(:disabled), #conteudo summary, [data-frame] :is(a[href], button, summary, select), .toolbar a[href], [role="tab"]';
 
 /** Visible, on-screen things to label. The rail or the phone's bars, whichever is hidden, are skipped by their own visibility. */
 export function collectHintTargets(root: ParentNode = document, viewport = { w: window.innerWidth, h: window.innerHeight }): HTMLElement[] {
@@ -42,6 +42,9 @@ export function collectHintTargets(root: ParentNode = document, viewport = { w: 
 	const seen = new Set<HTMLElement>();
 	for (const el of Array.from(root.querySelectorAll<HTMLElement>(HINT_SELECTOR))) {
 		if (seen.has(el) || el.closest('[data-hint-skip], [aria-hidden="true"], [inert]')) continue;
+		// What a closed menu holds may still have a size.
+		const shut = el.closest('details:not([open])');
+		if (shut && el.parentElement !== shut) continue;
 		const r = el.getBoundingClientRect();
 		if (r.width < 2 || r.height < 2) continue;
 		if (r.bottom < 0 || r.right < 0 || r.top > viewport.h || r.left > viewport.w) continue;

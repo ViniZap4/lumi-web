@@ -6,6 +6,7 @@ export default {
 	books: { zero: 'no books', one: '{n} book', other: '{n} books' },
 	neverIn: 'never signed in',
 	subtitle: 'Who can sign in to this server. Passwords and note contents never show up here.',
+	pick: 'Choose a person from the list.',
 	newUser: 'New person',
 	deleted: 'Account "{name}" deleted.',
 	searchLabel: 'Search people',
@@ -26,15 +27,9 @@ export default {
 	},
 	cols: {
 		user: 'Person',
-		state: 'State',
-		lastSeen: 'Last seen',
-		sessions: 'Sessions',
-		vaults: 'Books',
-		failures: 'Failures',
-		since: 'Since'
+		lastSeen: 'Last seen'
 	},
 	serverAdmin: 'server admin',
-	ownerOf: '{n} as owner',
 	pagerLabel: 'People pages',
 	create: {
 		title: 'New person',
@@ -62,18 +57,24 @@ export default {
 		},
 		groups: {
 			title: 'Groups',
+			group: 'Group',
+			role: 'Role',
 			empty: 'In no groups.'
 		},
 		pageTitle: '{name} · People',
 		about: {
-			seen: 'Last seen {when}.',
-			login: 'Last sign-in {when}.',
-			never: 'Never signed in.',
-			sessions: { one: '{n} session.', other: '{n} sessions.' },
-			open: { one: '{n} open', other: '{n} open' },
-			failures: { one: '{n} failed sign-in in a row.', other: '{n} failed sign-ins in a row.' },
-			since: 'Account from {date}.',
-			admin: 'Server administrator.'
+			seen: 'last seen {when}',
+			never: 'never signed in',
+			open: { one: '{n} open', other: '{n} open' }
+		},
+		account: {
+			title: 'Account',
+			login: 'Last sign-in',
+			failures: 'Failed sign-ins in a row',
+			admin: 'Server administrator',
+			yes: 'yes',
+			no: 'no',
+			since: 'Since'
 		},
 		notFound: 'Person not found: it may already have been deleted.',
 		resetPassword: 'Reset password',
@@ -109,7 +110,8 @@ export default {
 		},
 		disabledBanner: 'Account disabled {since}: it cannot sign in and no session is valid.',
 		disabledSince: 'since {date}',
-		lockedBanner: 'Locked until {until} after {failures} in a row. Unlock it if it was the person themselves.',
+		lockedBanner: 'Locked until {until}, after {failures} in a row.',
+		lockedAdvice: 'Unlock it if it was the person themselves.',
 		wrongPasswords: {
 			one: '{n} wrong password',
 			other: '{n} wrong passwords'
@@ -117,24 +119,23 @@ export default {
 		sessions: {
 			title: 'Sessions',
 			openIn: 'Open in Sessions',
-			emptyTitle: 'No active sessions',
 			emptyDesc: 'The person is not signed in on any device.',
 			client: 'Client',
 			lastUsed: 'Last used',
 			expires: 'Expires',
 			actions: 'Actions',
 			since: 'since {date}',
+			until: 'expires {date}',
 			end: 'End',
 			more: 'Showing the 200 most recent.'
 		},
 		vaults: {
 			title: 'Books',
-			emptyTitle: 'No books',
 			emptyDesc: 'Neither owner nor member of any book.',
 			vault: 'Book',
 			role: 'Role',
 			notes: 'Notes',
-			crdt: 'CRDT',
+			count: { zero: 'no notes', one: '{n} note', other: '{n} notes' },
 			owner: 'owner',
 			member: 'member'
 		},

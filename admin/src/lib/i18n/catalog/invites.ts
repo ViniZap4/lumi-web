@@ -20,7 +20,6 @@ export const messages = {
 		created: 'Criado',
 		actions: 'Ações'
 	},
-	hashTitle: 'Identificador (hash), não o link',
 	usesOf: '{used} de {max}',
 	revoke: 'Revogar',
 	pagerLabel: 'Páginas de convites',

@@ -20,6 +20,8 @@ export const messages = {
 		state: 'Estado',
 		actions: 'Ações'
 	},
+	list: 'Configurados',
+	services: 'Serviços',
 	secretSet: 'salvo',
 	secretUnset: 'não salvo',
 	secretUnreadable: 'ilegível',

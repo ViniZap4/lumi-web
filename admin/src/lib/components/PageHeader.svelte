@@ -9,25 +9,24 @@
 		subtitle?: string;
 		/** The list a detail page belongs to; several for a nested one. */
 		back?: { href: string; label: string } | readonly { href: string; label: string }[];
-		/** Keep the actions over a form column, not at the edge of the page. */
-		narrow?: boolean;
-		/** The front door (overview): the large title over the glow. */
+		/** The front door (overview): the large title in the theme's colours. */
 		front?: boolean;
 		/** What stands beside the title: a person's disc. */
 		lead?: Snippet;
+		/** Under the title, at most one of them filled. */
 		actions?: Snippet;
 		meta?: Snippet;
 	};
-	let { title, id, subtitle, back, narrow = false, front = false, lead, actions, meta }: Props = $props();
+	let { title, id, subtitle, back, front = false, lead, actions, meta }: Props = $props();
 	const trail = $derived(back === undefined ? [] : 'href' in back ? [back] : back);
 	const uid = $props.id();
 </script>
 
-<header class="page-header" class:narrow class:front data-front={front ? '' : undefined}>
+<header class="page-header" class:front>
 	{#if trail.length}
-		<nav class="back" aria-labelledby="{uid}-t">
+		<nav class="back" class:deep={trail.length > 1} aria-labelledby="{uid}-t">
 			<span aria-hidden="true">‹</span>
-			{#each trail as b, n (b.href)}{#if n}<span aria-hidden="true">/</span>{/if}<a href={b.href}>{b.label}</a>{/each}
+			{#each trail as b, n (b.href)}{#if n}<span aria-hidden="true">/</span>{/if}<a href={b.href} data-up={n ? undefined : ''}>{b.label}</a>{/each}
 		</nav>
 	{/if}
 	<div class="line">
@@ -36,17 +35,14 @@
 			<h1 id="{uid}-t">{title}</h1>
 			{#if id || subtitle}<p class="subtitle">{#if id}<span class="mono">{id}</span>{#if subtitle}{' · '}{/if}{/if}{subtitle ?? ''}</p>{/if}
 			{@render meta?.()}
+			{#if actions}<div class="actions">{@render actions()}</div>{/if}
 		</div>
-		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 </header>
 
 <style>
 	.page-header {
-		margin: 0 0 26px;
-	}
-	.narrow {
-		max-width: var(--form-width);
+		margin: 0 0 24px;
 	}
 	.back {
 		display: flex;
@@ -61,34 +57,33 @@
 		text-decoration: none;
 	}
 	.back a:hover {
-		color: var(--accent);
+		color: var(--ink-1);
 	}
 	.line {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 10px 14px;
+		gap: 16px;
 	}
 	.words {
-		flex: 1 1 15rem;
+		flex: 1;
 		min-width: 0;
 	}
 	h1 {
 		margin: 0;
-		font-size: 28px;
-		line-height: 1.15;
+		font-size: 24px;
+		line-height: 1.2;
 		font-weight: 680;
-		letter-spacing: -0.028em;
+		letter-spacing: -0.022em;
 		overflow-wrap: anywhere;
 	}
 	.front {
-		margin: 26px 0 36px;
+		margin: 4px 0 28px;
 	}
 	.front h1 {
 		width: fit-content;
 		max-width: 100%;
 		padding-bottom: 3px;
-		font-size: 40px;
+		font-size: 34px;
 		line-height: 1.1;
 		font-weight: 700;
 		background: linear-gradient(90deg, var(--ink-1), var(--color-accent));
@@ -110,18 +105,31 @@
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
+		gap: 8px;
 		align-items: center;
+		margin-top: 14px;
+	}
+	.actions:empty {
+		display: none;
+	}
+	/* The list is right there; what is above a nested thing is not. */
+	@media (min-width: 900px) {
+		:global([data-pane='page']) .back:not(.deep) {
+			display: none;
+		}
 	}
 	@media (max-width: 899px) {
 		h1 {
-			font-size: 24px;
+			font-size: 22px;
 		}
 		.front {
-			margin: 14px 0 28px;
+			margin: 8px 0 22px;
 		}
 		.front h1 {
-			font-size: 32px;
+			font-size: 28px;
+		}
+		.actions :global(.btn) {
+			min-height: 40px;
 		}
 	}
 </style>

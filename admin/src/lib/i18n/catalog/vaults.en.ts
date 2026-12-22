@@ -9,6 +9,7 @@ export default {
 		org: 'Organization'
 	},
 	title: 'Books',
+	pick: 'Choose a book from the list.',
 	subtitle: 'The books hosted here, with owner, members, size and last change. Note contents are not shown.',
 	deleted: 'Book "{name}" deleted.',
 	searchLabel: 'Search books',
@@ -25,16 +26,10 @@ export default {
 	badges: { mirror: 'mirror', publish: 'published' },
 	cols: {
 		vault: 'Book',
-		owner: 'Owner',
-		members: 'Members',
-		notes: 'Notes',
-		size: 'Size (CRDT)',
-		sizeShort: 'Size',
 		lastChange: 'Last change',
 		federation: 'Federation'
 	},
 	pagerLabel: 'Book pages',
-	orderHint: 'In identifier order. The bars compare the books on this page.',
 	detail: {
 		access: {
 			title: 'Access and kind',
@@ -87,10 +82,11 @@ export default {
 		owner: 'owner',
 		more: 'What can be done with {name}',
 		responsible: 'Owner:',
-		state: '{notes}, {size}{change}. Created on {date}.',
-		changed: ', changed {when}',
-		readOnly: 'Read-only.',
-		federated: 'Federated, {role}.',
+		ofGroup: 'From the group',
+		state: '{notes} · {size}{change} · created on {date}',
+		changed: ' · changed {when}',
+		readOnly: 'read-only',
+		federated: 'federated, {role}',
 		deleteBtn: 'Delete book',
 		facts: {
 			notes: 'Notes',
@@ -119,9 +115,9 @@ export default {
 			uses: 'Uses',
 			expires: 'Expires',
 			actions: 'Actions',
-			hashTitle: 'Identifier (hash), not the link',
 			by: 'by {user}',
-			usesOf: '{used} of {max}',
+			until: 'expires {when}',
+			usesOf: '{used} of {max} uses',
 			revoke: 'Revoke'
 		},
 		federations: {

@@ -4,8 +4,10 @@ import type { messages } from './sessions.ts';
 export default {
 	title: 'Sessions',
 	subtitle: 'Unexpired sessions, newest first.',
-	showAll: 'Show all',
-	onlyOf: 'Only the sessions of {name}.',
+	open: 'Open',
+	anyone: 'Everyone',
+	used: 'used {when}',
+	until: 'expires on {date}',
 	emptyTitle: 'No active sessions',
 	emptyDesc: 'Nobody is signed in right now.',
 	cols: {

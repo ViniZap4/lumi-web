@@ -10,7 +10,7 @@ export default {
 	},
 	server: 'The whole server',
 	inOrg: 'change it in Organization',
-	value: 'Value',
+	now: 'now',
 	source: {
 		panel: 'Set in the panel',
 		env: 'From the server\'s configuration'
@@ -33,8 +33,19 @@ export default {
 			disabled: 'Off (SSO only)'
 		}
 	},
+	about: {
+		registration: {
+			open: 'Anyone with the address creates an account.',
+			'invite-only': 'Only people with an invite get in, or people the administrators create here.'
+		},
+		password_login: {
+			enabled: 'A username and password work for everyone, beside SSO.',
+			admin_only: 'Everyone else signs in through SSO only.',
+			disabled: 'Everyone signs in through SSO only.'
+		}
+	},
 	help: {
-		registration: 'Applies right away, without a server restart.',
+		registration: 'Who can create an account on this server. Applies right away, without a restart.',
 		registrationIsOpen: 'Anyone with the address can create an account.',
 		passwordLogin: 'To turn it off, sign in through SSO and have another administrator with SSO.',
 		ssoTtl: 'Set in the server\'s configuration.',
@@ -63,6 +74,7 @@ export default {
 		}
 	},
 	change: 'Change',
+	close: 'Close',
 	editTitle: 'Change {policy}',
 	openSignup: 'Open account creation',
 	save: 'Save',

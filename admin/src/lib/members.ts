@@ -2,6 +2,8 @@
 // what comes out of here, and never offer an action the contract refuses. The server stays the authority.
 import type { AdminVault, ReachLevel, UnmanagedReason, UserBook, VaultMember, VaultRole } from './admin.ts';
 import type { MatrixRow } from './enterprise.ts';
+import { fmt } from './i18n/format.ts';
+import type { Bundle } from './i18n/index.ts';
 import { isMirror } from './folders.ts';
 
 /** Why this book takes no member writes; null when it does. */
@@ -40,6 +42,7 @@ export interface PersonRow {
 	/** null when the matrix could not be read. */
 	readonly level: ReachLevel | null;
 	readonly via: readonly Via[];
+	readonly ceilings: readonly string[];
 }
 
 /** Direct members first (the server's order), then who only comes in through a group or the organization. */
@@ -60,7 +63,8 @@ export function peopleOf(
 			direct: m.role,
 			joinedAt: m.joinedAt,
 			level: matrix === null ? null : (r?.level ?? 'none'),
-			via: indirectVia(r?.via ?? [])
+			via: indirectVia(r?.via ?? []),
+			ceilings: r?.ceilings ?? []
 		};
 	});
 	const indirect = [...rows.values()].map((r): PersonRow => ({
@@ -71,7 +75,8 @@ export function peopleOf(
 		direct: null,
 		joinedAt: null,
 		level: r.level,
-		via: indirectVia(r.via)
+		via: indirectVia(r.via),
+		ceilings: r.ceilings
 	}));
 	indirect.sort((a, b) => (a.username ?? a.id).localeCompare(b.username ?? b.id));
 	return [...direct, ...indirect];
@@ -156,4 +161,35 @@ export function bookOffers(b: {
 /** Whether the session may give a person access to one more book: not itself, and not a disabled account. */
 export function mayGive(self: string | null, user: { readonly id: string; readonly state: string }): boolean {
 	return self !== null && self !== user.id && user.state !== 'disabled';
+}
+
+export interface Reach {
+	readonly owner: boolean;
+	readonly direct: boolean;
+	/** The names of the groups it comes through. */
+	readonly groups: readonly string[];
+	readonly org: boolean;
+	readonly ceilings: readonly string[];
+}
+
+/**
+ * Where an access comes from, for a row that already says what it allows: one short line, and everything (`full`) for
+ * its title. What holds it back comes first, since then the source does not explain the result.
+ */
+export function reachWords(r: Reach, t: Bundle['members']): { short: string; full: string } {
+	const from = [
+		...(r.owner ? [t.pills.owner] : r.direct ? [t.directly] : []),
+		...r.groups.map((via) => fmt(t.by, { via })),
+		...(r.org ? [t.byOrg] : [])
+	];
+	const limits = r.ceilings.map((c) => (t.limits as Record<string, string>)[c] ?? c);
+	const held = limits.length ? fmt(t.ceilings, { list: limits.join(', ') }) : '';
+	const [a = '', b = ''] = from;
+	const short = held ? fmt(t.ceilings, { list: limits[0] }) : from.length > 2 ? fmt(t.more, { a, n: from.length - 1 }) : b ? fmt(t.both, { a, b }) : a;
+	return { short, full: [...from, held].filter(Boolean).join(' · ') };
+}
+
+/** The names more than one row has: only those need their identifier beside them. */
+export function sharedNames(names: readonly string[]): ReadonlySet<string> {
+	return new Set(names.filter((n, i) => n && names.indexOf(n) !== i));
 }

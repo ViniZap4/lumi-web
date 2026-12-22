@@ -4,6 +4,7 @@ import type { messages } from './federations.ts';
 export default {
 	title: 'Federations',
 	subtitle: 'Links between this server\'s books and other lumi servers. The role is this server\'s: origin keeps the book, follower mirrors it.',
+	list: 'Links',
 	showAll: 'Show all',
 	activeNote: { one: '{n} active link on this page.', other: '{n} active links on this page.' },
 	pendingNote: '"Pending" counts the control changes the follower has not confirmed yet.',
@@ -18,18 +19,10 @@ export default {
 	filterAll: 'All',
 	paused: 'paused',
 	cols: {
-		mode: 'Mode',
-		lag: 'Lag',
 		contact: 'Last contact',
-		vault: 'Book',
-		peer: 'Peer',
-		role: 'Role',
-		state: 'State',
 		acked: 'Acked seq.',
 		pending: 'Pending',
-		jurisdiction: 'Jurisdiction',
-		created: 'Created',
-		actions: 'Actions'
+		created: 'Created'
 	},
 	revoke: 'Revoke',
 	pause: 'Pause',

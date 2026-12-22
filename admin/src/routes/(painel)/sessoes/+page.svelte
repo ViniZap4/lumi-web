@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Disc from '#lib/components/Disc.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FilterMenu from '#lib/components/FilterMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
-	import { parts } from '#lib/i18n/slots.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import type { PageProps } from './$types';
 
@@ -17,63 +19,37 @@
 	let target = $state<{ id: string; username: string } | null>(null);
 	let open = $state(false);
 	const filteredName = $derived(data.user ? (data.items[0]?.username ?? null) : null);
-	const now = Date.now();
 </script>
 
 <svelte:head>
 	<title>{t.title} · {i.t.common.brand.pageTitle}</title>
 </svelte:head>
 
-<PageHeader title={t.title} subtitle={t.subtitle}>
-	{#snippet actions()}
-		{#if data.user}<a class="btn ghost" href="/sessoes">{t.showAll}</a>{/if}
-	{/snippet}
-</PageHeader>
+<PageHeader title={t.title} subtitle={t.subtitle} />
 
 {#if data.user}
-	<p class="muted">{#each parts(t.onlyOf) as part, k (k)}{#if 'text' in part}{part.text}{:else}<a href="/usuarios/{data.user}">{filteredName ?? shortId(data.user)}</a>{/if}{/each}</p>
+	<div class="toolbar">
+		<FilterMenu label={t.cols.user} options={[{ label: t.anyone, href: '/sessoes', on: false }, { label: filteredName ?? shortId(data.user), href: `/sessoes?usuario=${data.user}`, on: true }]} />
+	</div>
 {/if}
 
-<div class="table-card">
+<Panel id="sessions-open" title={t.open} count={data.items.length ? `${data.items.length}${data.next ? '+' : ''}` : undefined}>
 	{#if data.items.length === 0}
-		<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
+		<p>{t.emptyTitle}. {t.emptyDesc}</p>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.cols.user}</th>
-						<th scope="col">{t.cols.client}</th>
-						<th scope="col">{t.cols.created}</th>
-						<th scope="col">{t.cols.lastUsed}</th>
-						<th scope="col">{t.cols.expires}</th>
-						<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.items as s (s.id)}
-						{@const idle = now - Date.parse(s.lastUsedAt) > 7 * 24 * 3600_000}
-						<tr data-copy={s.id}>
-							<td class="primary">
-								<span class="said"><Disc name={s.username} /><a class="row-link" href="/usuarios/{s.userId}">{s.username}</a></span>
-							</td>
-							<td data-label={t.cols.client}>{t.clients[s.client]}</td>
-							<td data-label={t.cols.created} title={f.formatDateTime(s.createdAt)}>{f.formatDate(s.createdAt)}</td>
-							<td data-label={t.cols.lastUsed} title={f.formatDateTime(s.lastUsedAt)} class:muted={idle}>{f.formatRelative(s.lastUsedAt)}</td>
-							<td data-label={t.cols.expires} title={f.formatDateTime(s.expiresAt)}>{f.formatRelative(s.expiresAt)}</td>
-							<td class="actions">
-								<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => { target = { id: s.id, username: s.username }; open = true; }}>
-									{t.end}
-								</button>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<Rows cols={[t.cols.user, t.cols.client, t.cols.lastUsed, t.cols.actions]} end="actions">
+			{#each data.items as s (s.id)}
+				<Row label={s.username} opens data-copy={s.id} actions={[{ label: t.end, key: 'd', danger: true, run: () => { target = { id: s.id, username: s.username }; open = true; } }]}>
+					{#snippet icon()}<Disc name={s.username} />{/snippet}
+					<a class="row-link" href="/usuarios/{s.userId}">{s.username}</a>
+					{#snippet value()}{t.clients[s.client]}{/snippet}
+					{#snippet why()}<span title={f.formatDateTime(s.lastUsedAt)}>{fmt(t.used, { when: f.formatRelative(s.lastUsedAt) })}</span> · <span title={f.formatDateTime(s.expiresAt)}>{fmt(t.until, { date: f.formatDate(s.expiresAt) })}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
 	{/if}
-</div>
-<Pager next={data.next} label={t.pagerLabel} />
+	<Pager next={data.next} label={t.pagerLabel} />
+</Panel>
 
 {#if target}
 	<ConfirmDialog bind:open title={fmt(t.dialog.title, { name: target.username })} action="?/revoke"

@@ -8,6 +8,8 @@ export default {
 	unavailableDesc: 'The webhook layer is off (LUMI_WEBHOOKS_ENABLED).',
 	emptyTitle: 'No integrations',
 	emptyDesc: 'Book admins create integrations in Book settings → Integrations.',
+	list: 'Integrations',
+	deliveries: 'Deliveries',
 	filterLabel: 'State',
 	filterAll: 'All',
 	stats: {
@@ -19,14 +21,11 @@ export default {
 		oldest: 'Oldest queued'
 	},
 	cols: {
-		destination: 'Receiver',
 		book: 'Book',
 		types: 'Events',
-		state: 'State',
 		lastOk: 'Last delivery',
 		rate: 'Success 24 h',
-		queue: 'Queue / failed',
-		actions: 'Actions'
+		queue: 'Queue / failed'
 	},
 	states: { active: 'active', paused: 'paused', disabled: 'disabled' },
 	reasons: {

@@ -77,13 +77,13 @@ describe('book: people and groups', () => {
 	it('lists groups, members and who only comes in through a group, each with its reach', () => {
 		const rows = book();
 		expect(grantRow().textContent).toContain('Engenharia');
-		expect(grantRow().textContent).toContain('grupo, 2 pessoas, só membros diretos');
+		expect(grantRow().textContent).toContain('2 pessoas, só diretos');
 		expect([...document.querySelectorAll('tbody')][0].querySelector('tr')).toBe(rows[OWNER]);
 		expect(rows[OWNER].textContent).toContain('dono');
 		expect(rows[ME].textContent).toContain('você');
-		expect(rows[BIA].textContent).toContain('também por Engenharia');
+		expect(rows[BIA].textContent).toContain('direto e por Engenharia');
 		expect(rows[CAIO].textContent).toContain('caio');
-		expect(rows[CAIO].textContent).toContain('por Engenharia, toda a organização');
+		expect(rows[CAIO].textContent).toContain('por Engenharia e pela organização');
 		expect(offered).toEqual({ person: true, grant: true, join: false });
 	});
 
@@ -123,9 +123,8 @@ describe('book: people and groups', () => {
 
 	it('who comes in through a group shows how far, also beside the control that gives a role', () => {
 		const rows = book();
-		const cell = rows[CAIO].querySelector('.role')!;
-		expect(cell.querySelector('button')).not.toBeNull();
-		expect(cell.textContent).toContain(pt.members.levels.edit.toLowerCase());
+		expect(rows[CAIO].querySelector('td.value button')).not.toBeNull();
+		expect(rows[CAIO].querySelector('td.value')!.textContent).toContain(pt.members.levels.edit);
 		expect(document.querySelectorAll('.indirect th[scope="col"]')).toHaveLength(4);
 	});
 	it('says that a grant also reaches the subgroups, and that one reaching yourself is announced', () => {
@@ -294,11 +293,45 @@ describe('person: books they reach', () => {
 			raw(4, { managed: false, managed_reason: 'mirror' }), raw(5, { ceilings: ['archived'], level: 'read' })
 		]);
 		expect(rows.map(labels)).toEqual([['Mudar papel', 'Remover'], ['Dar papel'], [], [], ['Remover']]);
-		expect(rows[1].textContent).toContain('herdado de Engenharia');
-		expect(rows[1].textContent).toContain('toda a organização');
-		expect(rows[3].textContent).toContain('Espelho de outro servidor');
+		expect(rows[1].textContent).toContain('por Engenharia e pela organização');
+		expect(rows[3].querySelector('[title*="Espelho de outro servidor"]')).not.toBeNull();
 		expect(rows[4].textContent).toContain('limitado: arquivado');
 		expect(document.querySelector('.pager a')!.getAttribute('href')).toContain('apos=c2');
+	});
+
+	it('says what the person can do in the end, never a role that contradicts it, and the source in one short line', () => {
+		const many = [...viaGroup, { ...viaGroup[0], group: { id: id(0), slug: 'ops', name: 'Operações' } }];
+		const rows = render([raw(1, { direct: { id: READER, name: 'Viewer' }, org: { role: { id: EDITOR, name: 'Editor' } } }), raw(2, { groups: many }), raw(3, { level: 'read', ceilings: ['read_only_book', 'mirror'] })]);
+		const cell = (r: Element, c: string) => r.querySelector(`td.${c}`)!.textContent!.trim();
+		expect(cell(rows[0], 'value')).toBe('Mudar papel: Edita');
+		expect(rows.map((r) => cell(r, 'why'))).toEqual(['direto e pela organização', 'direto e mais 2', 'limitado: só leitura']);
+		expect(rows[0].textContent).not.toContain('Viewer');
+		expect(rows[0].querySelector('td.why [title]')!.getAttribute('title')).toContain('Papel: Viewer');
+	});
+	it('shows the identifier of a book only when another has the same name', () => {
+		const named = (n: number, name: string) => raw(n, { vault: { id: id(n), slug: `b${n}`, name, kind: 'group' } });
+		const rows = render([named(1, 'Atas'), named(2, 'Atas'), named(3, 'Diário')]);
+		expect(rows.map((r) => r.querySelector('.row-link')!.textContent)).toEqual(['Atas b1', 'Atas b2', 'Diário']);
+	});
+
+	it('without a pointer to hover, a row has its actions by name behind "…", and `m` stays the page\'s', () => {
+		vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+		const rows = render([raw(1), raw(2, { direct: null, groups: viaGroup }), raw(3, { owner: true })]);
+		const more = (r: Element) => r.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+		expect(more(rows[0])!.getAttribute('aria-label')).toBe('Ações de b1');
+		expect(rows.map((r) => [...r.querySelectorAll('[role="menuitem"]')].map(textOf))).toEqual([['Mudar papel', 'Remover'], ['Dar papel'], []]);
+		expect(more(rows[2])).toBeNull();
+		expect(document.querySelector('tbody [data-key~="m"]')).toBeNull();
+	});
+
+	it('the whole row opens the book, but not a click on a control in it', () => {
+		const row = render([raw(1)])[0];
+		const opened = vi.fn((e: Event) => e.preventDefault());
+		row.querySelector('a[href^="/cofres/"]')!.addEventListener('click', opened);
+		row.querySelector<HTMLElement>('td.why')!.click();
+		expect(opened).toHaveBeenCalledTimes(1);
+		press(row, 'Remover');
+		expect(opened).toHaveBeenCalledTimes(1);
 	});
 
 	it('one\'s own account: only leaving; a disabled one: no adding; a token: nothing', () => {

@@ -2,6 +2,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { pt } from '#lib/i18n/index.ts';
+import { HELP, bindings } from '#lib/keys/keymap.ts';
+import { GOTO } from '#lib/nav.ts';
 
 const nav = vi.hoisted(() => ({ goto: vi.fn(), navigating: { to: null as null | { url: URL } }, page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, afterNavigate: () => {} }));
@@ -53,7 +55,6 @@ describe('tabs', () => {
 		expect(nav.goto).toHaveBeenLastCalledWith('/grupos');
 		press('[');
 		expect(nav.goto).toHaveBeenLastCalledWith('/sessoes');
-		expect(legend()).toContain('abas');
 	});
 	it('a quick second press counts from the page on its way', () => {
 		open('/usuarios', '');
@@ -67,6 +68,153 @@ describe('tabs', () => {
 		press(']');
 		expect(nav.goto).not.toHaveBeenCalled();
 		expect(legend()).toContain(pt.keys.notice.oneTab);
+	});
+});
+
+describe('a list and the page it opened', () => {
+	const row = (id: string, more = '') => `<tr id="${id}"><td><a href="/usuarios/${id}"${more}>${id}</a></td></tr>`;
+	const SPLIT = `<section data-pane="list" tabindex="-1"><button id="new" data-key="a" data-opens-confirm>Nova</button><input id="who" type="search"><table><tbody>${row('ana')}${row('bia', ' aria-current="page"')}${row('caio')}</tbody></table></section>
+		<div data-pane="page"><button id="give" data-key="a" data-opens-confirm>Dar acesso</button><button id="off" data-key="d" data-opens-confirm>Desativar</button><input id="books" type="search"><table><tbody><tr id="book"><td>livro</td></tr></tbody></table></div>`;
+	const split = (path: string) => {
+		open(path, SPLIT);
+		document.body.insertAdjacentHTML('beforeend', '<nav data-rail-nav><a id="menu" href="#m" aria-current="page">Pessoas</a></nav>');
+	};
+	const cursor = () => document.querySelector('[data-cursor]')?.id;
+	beforeEach(() => Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body }));
+	afterEach(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent'));
+
+	it('the page has the keys when it opens; h and l walk menu, list, page', () => {
+		split('/usuarios/bia');
+		expect(cursor()).toBeUndefined();
+		press('h');
+		expect(cursor()).toBe('bia');
+		press('h');
+		expect(document.activeElement!.id).toBe('menu');
+		press('l');
+		expect(cursor()).toBe('bia');
+		press('j');
+		expect(cursor()).toBe('caio');
+		press('l');
+		expect(cursor()).toBeUndefined();
+		expect(document.activeElement!.id).toBe('conteudo');
+		press('j');
+		expect(cursor()).toBe('book');
+	});
+	it('no key of the list reaches the person open beside it', () => {
+		split('/usuarios/bia');
+		press('a', 'd');
+		expect(clicked.mock.calls.flat()).toEqual(['give', 'off']);
+		clicked.mockReset();
+		press('h', 'd', 'a');
+		expect(clicked.mock.calls.flat()).toEqual(['new']);
+	});
+	it('/ looks in the list only from the list', () => {
+		split('/usuarios/bia');
+		press('/');
+		expect(document.activeElement!.id).not.toBe('who');
+		press('h', '/');
+		expect(document.activeElement!.id).toBe('who');
+	});
+	it('the focus moves the keys along: Tab or a click into the other pane', () => {
+		split('/usuarios/bia');
+		document.querySelector<HTMLElement>('#caio a')!.focus();
+		flushSync();
+		expect(cursor()).toBe('caio');
+		document.getElementById('give')!.focus();
+		flushSync();
+		expect(cursor()).toBeUndefined();
+		press('d');
+		expect(clicked).toHaveBeenLastCalledWith('off');
+	});
+	it('the list alone has the keys', () => {
+		split('/usuarios');
+		expect(cursor()).toBe('ana');
+		press('a');
+		expect(clicked.mock.calls.flat()).toEqual(['new']);
+	});
+	it('Esc in the menu returns to the page and goes nowhere', () => {
+		split('/usuarios');
+		press('h');
+		expect(document.activeElement!.id).toBe('menu');
+		press('Escape');
+		expect(document.activeElement!.id).toBe('conteudo');
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+	it('Esc goes up by the page\'s own link, which keeps the search of the list', () => {
+		open('/usuarios/bia', '<a data-up href="/usuarios?busca=b">Pessoas</a>');
+		press('Escape');
+		expect(nav.goto).toHaveBeenLastCalledWith('/usuarios?busca=b');
+	});
+});
+
+it('b presses the button of the menu that is on screen, never from a field, and says so when there is none', () => {
+	open('/sessoes', `<input id="q" type="search">${ROWS}`);
+	press('b');
+	expect(legend()).toContain(pt.keys.cmd['admin.rail.toggle']);
+	const pressed: string[] = [];
+	for (const id of ['fold', 'unfold']) {
+		const b = document.createElement('button');
+		b.dataset.railToggle = '';
+		b.addEventListener('click', () => pressed.push(id));
+		Object.defineProperty(b, 'offsetParent', { get: () => (id === 'unfold' ? document.body : null) });
+		document.body.append(b);
+	}
+	press('b');
+	expect(pressed).toEqual(['unfold']);
+	document.getElementById('q')!.focus();
+	press('b');
+	expect(pressed).toEqual(['unfold']);
+});
+
+describe('the bottom line', () => {
+	const keys = () => [...document.querySelectorAll('.legend li b')].map((b) => b.textContent);
+	it('says at most four keys, the row\'s own first, and `?` after them; no pill for where you are', () => {
+		open('/sessoes', `<input type="search"><button data-key="a" data-opens-confirm>Novo</button><button data-key="m" data-opens-confirm>Mais</button>${ROWS}`);
+		expect(keys()).toEqual(['j k', 'Enter', 'd', 'a']);
+		expect(document.querySelector('.legend .help')!.textContent).toContain(pt.keys.legend.help);
+		expect(document.querySelector('.legend .pill')).toBeNull();
+		press('j');
+		// The second row opens nothing and has no key of its own.
+		expect(keys()).toEqual(['j k', 'a', '/', 'm']);
+	});
+	it('follows the focus into a search field and back', async () => {
+		open('/sessoes', `<input id="q" type="search">${ROWS}`);
+		document.getElementById('q')!.focus();
+		flushSync();
+		expect(keys()).toEqual(['Enter', 'Esc']);
+		expect(document.querySelector('.legend .pill')!.textContent).toBe(pt.keys.legend.modeFilter);
+		press('Escape');
+		expect(keys()).toEqual(['j k', 'Enter', 'd', '/']);
+	});
+	it('a row open in place: Enter and Esc close it, and Esc does so before going anywhere', async () => {
+		open('/auditoria', '<table><tbody><tr><td><button id="line" data-open aria-expanded="true">um</button></td></tr><tr data-part><td>detalhe</td></tr></tbody></table>');
+		expect(legend()).toContain(pt.keys.legend.close);
+		press('Escape');
+		expect(clicked).toHaveBeenLastCalledWith('line');
+		expect(document.querySelector('[data-cursor]')).not.toBeNull();
+	});
+	it('says so while a menu or a confirm of the page is open', async () => {
+		open('/usuarios', '<details class="menu"><summary>Todas</summary></details><dialog class="confirm"></dialog>');
+		document.querySelector('details')!.open = true;
+		await vi.waitFor(() => expect(document.querySelector('.legend .pill')?.textContent).toBe(pt.keys.legend.modeMenu));
+		document.querySelector('dialog')!.setAttribute('open', '');
+		await vi.waitFor(() => expect(document.querySelector('.legend .pill')?.textContent).toBe(pt.keys.legend.modeConfirm));
+	});
+});
+
+describe('the `?` sheet', () => {
+	it('lists every key of the screen by purpose, and each page with its letter', () => {
+		const table = bindings(GOTO);
+		const said = HELP.flatMap((g) => g.lines.flatMap((l) => l.commands));
+		expect(new Set(said).size).toBe(said.length);
+		expect(new Set(table.map((b) => b.command))).toEqual(new Set([...said, 'admin.goto']));
+		open('/sessoes', ROWS);
+		press('?');
+		const sheet = document.querySelector('dialog.help')!;
+		expect([...sheet.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([...HELP.map((g) => pt.keys.groups[g.id]), pt.keys.groups.go]);
+		expect(sheet.querySelectorAll('.jumps dt')).toHaveLength(GOTO.length);
+		// Exporting is the audit log's alone.
+		expect(sheet.textContent).not.toContain(pt.keys.help.lines.export);
 	});
 });
 
@@ -167,17 +315,15 @@ describe('row and page keys', () => {
 	});
 });
 
-it(', opens appearance and account and lands on the theme', () => {
-	Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body });
+it(', opens the appearance menu and lands on the theme', () => {
 	open('/sessoes', ROWS);
 	const box = document.createElement('details');
-	box.className = 'look';
+	box.id = 'settings';
 	box.innerHTML = '<summary>x</summary><select name="tema"></select>';
 	document.body.append(box);
 	press(',');
 	expect(box.open).toBe(true);
 	expect((document.activeElement as HTMLSelectElement).name).toBe('tema');
-	Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
 });
 
 it('a tap on a data-confirm="tap" control asks like its key, and runs once only after yes', async () => {

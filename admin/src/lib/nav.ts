@@ -17,7 +17,16 @@ export interface NavItem {
 export type Feature = 'trust' | 'webhooks';
 export type Features = Readonly<Record<Feature, boolean>>;
 
-/** One entry of the rail; its pages are the tabs above the title. */
+/** What the top bar says of the server. */
+export interface ServerState {
+	readonly version: string;
+	readonly startedAt: string;
+	readonly dbLatencyMs: number;
+	/** When it was asked (ms): the time it has been up is told as of then. */
+	readonly at: number;
+}
+
+/** One entry of the rail; its pages are in the top bar. */
 export interface NavSection {
 	/** Key of the title in the `nav.sections` catalog. */
 	readonly id: keyof Bundle['nav']['sections'];

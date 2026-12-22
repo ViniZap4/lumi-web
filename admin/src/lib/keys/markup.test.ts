@@ -30,11 +30,12 @@ describe('data-key controls', () => {
 			for (const body of src.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? []) expect(body, path).not.toMatch(/data-key="[^"]*\b[am]\b/);
 		}
 	});
-	it('every section with a table is labelled: the cursor tells its rows from the next section by that', () => {
+	it('rows are always in a named section: the cursor tells them from the next section by that', () => {
+		expect(pages['/src/lib/components/Panel.svelte']).toMatch(/<section [^>]*aria-labelledby=\{id\}/);
 		for (const [path, src] of Object.entries(pages)) {
-			for (const s of src.match(/<section\b[\s\S]*?<\/section>/g) ?? []) {
-				if (s.includes('<table')) expect(s.slice(0, s.indexOf('>')), path).toMatch(/aria-labelledby=/);
-			}
+			const tags = src.match(/<(?:Panel|section)\b[^>]*/g) ?? [];
+			for (const tag of tags) expect(tag, path).toMatch(/ id=|aria-labelledby=|aria-label=/);
+			if (path.startsWith('/src/routes/') && /<Rows\b|<table\b/.test(src)) expect(tags.length, path).toBeGreaterThan(0);
 		}
 	});
 	it('opens-confirm controls only open a dialog (no form submit)', () => {

@@ -15,6 +15,7 @@ export const load: LayoutServerLoad = async (event) => {
 		theme: themeOf(cookies.get(THEME_COOKIE)),
 		token: locals.session
 			? {
+					id: locals.session.meta.userId ?? null,
 					name: locals.session.meta.name,
 					expiresAt: locals.session.meta.expiresAt,
 					kind: locals.session.meta.kind ?? 'token',
@@ -23,7 +24,8 @@ export const load: LayoutServerLoad = async (event) => {
 				}
 			: null,
 		insecure: url.protocol === 'http:' && !isLocalHost(url.hostname),
-		version: info.version,
+		server: info.server,
+		org: info.org,
 		features: info.features
 	};
 };

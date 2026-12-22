@@ -9,7 +9,7 @@ export const messages = {
 	},
 	server: 'Todo o servidor',
 	inOrg: 'mudar em Organização',
-	value: 'Valor',
+	now: 'agora',
 	source: {
 		panel: 'Definido no painel',
 		env: 'Da configuração do servidor'
@@ -32,8 +32,19 @@ export const messages = {
 			disabled: 'Desligado (só SSO)'
 		}
 	},
+	about: {
+		registration: {
+			open: 'Qualquer pessoa com o endereço cria uma conta.',
+			'invite-only': 'Só entra quem recebeu um convite, ou quem a administração criar aqui.'
+		},
+		password_login: {
+			enabled: 'Usuário e senha valem para todos, ao lado do SSO.',
+			admin_only: 'Os outros entram só por SSO.',
+			disabled: 'Todos entram só por SSO.'
+		}
+	},
 	help: {
-		registration: 'Vale na hora, sem reiniciar o servidor.',
+		registration: 'Quem pode criar uma conta neste servidor. Vale na hora, sem reiniciar.',
 		registrationIsOpen: 'Qualquer pessoa com o endereço pode criar conta.',
 		passwordLogin: 'Para desligar, entre por SSO e tenha outra pessoa administradora com SSO.',
 		ssoTtl: 'Vem da configuração do servidor.',
@@ -62,6 +73,7 @@ export const messages = {
 		}
 	},
 	change: 'Mudar',
+	close: 'Fechar',
 	editTitle: 'Mudar {policy}',
 	openSignup: 'Abrir a criação de contas',
 	save: 'Salvar',

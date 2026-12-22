@@ -10,6 +10,7 @@ export const messages = {
 	},
 	more: {
 		open: 'Mais',
+		row: 'Ações de {name}',
 		move: 'mover',
 		pick: 'escolher',
 		back: 'voltar'

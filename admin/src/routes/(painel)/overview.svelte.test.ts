@@ -33,6 +33,14 @@ it('says so when nothing is pending', () => {
 	expect(document.querySelector('table')).toBeNull();
 });
 
+it('counts what there is, and says the failed sign-ins of the day in words', () => {
+	const text = render({ sessions: 1, login_failures_24h: 3 });
+	expect(text).toContain('1 sessão');
+	expect(text).toContain('3 falhas de login nas últimas 24 h.');
+	expect([...document.querySelectorAll('section')].map((s) => document.getElementById(s.getAttribute('aria-labelledby')!)!.textContent)).toEqual(['Pede atenção', 'Servidor', 'Mudanças de acesso']);
+	expect(document.querySelector('section section')).toBeNull();
+});
+
 it('names each locked account and links to the person', () => {
 	const text = render({ users_locked: 3 }, { locked: [{ id: 'u3', name: 'Sílvio Prado', failedLogins: 6 }] });
 	expect(text).toContain('A conta de Sílvio Prado está bloqueada depois de 6 senhas erradas');
@@ -67,10 +75,9 @@ it('says how far back it looked when older rows were left unread', () => {
 	expect(render({}, { scanned: 300 })).toContain('Nenhuma mudança de acesso nos últimos 300 registros da auditoria.');
 });
 
-it('carries the name of the organization, and the page is a front door', () => {
+it('carries the name of the organization', () => {
 	render({}, { name: 'Casa Aurora' });
 	expect(document.querySelector('h1')!.textContent).toBe('Casa Aurora');
-	expect(document.querySelector('[data-front]')).not.toBeNull();
 });
 
 it('a new server says what to do first', () => {

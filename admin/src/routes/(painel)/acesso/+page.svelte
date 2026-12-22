@@ -1,7 +1,8 @@
 <script lang="ts">
-	import Named from '#lib/components/Named.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -53,11 +54,9 @@
 </PageHeader>
 
 {#if !data.hasOrg}
-	<div class="table-card">
-		<EmptyState title={i.t.groups.noOrg.title} description={t.noOrg}>
-			<a class="btn small" href="/organizacao">{i.t.groups.noOrg.link}</a>
-		</EmptyState>
-	</div>
+	<EmptyState title={i.t.groups.noOrg.title} description={t.noOrg}>
+		<a class="btn small" href="/organizacao">{i.t.groups.noOrg.link}</a>
+	</EmptyState>
 {:else}
 	<div class="pickers">
 		<form method="GET" class="pick">
@@ -88,45 +87,46 @@
 
 	<p class="hint">{t.note}</p>
 
-	<div class="table-card">
-		{#if !current}
-			<EmptyState title={t.empty.pickTitle} description={t.empty.pickDesc} />
-		{:else if data.rows.length === 0}
-			<EmptyState title={fmt(t.empty.noneTitle, { name: current.label })} description={t.empty.noneDesc} />
-		{:else}
-			<div class="table-scroll">
-				<table class="table">
-					<caption class="sr-only">{fmt(t.caption, { name: current.label, count: f.plural(t.count, data.rows.length) })}</caption>
-					<thead>
-						<tr>
-							<th scope="col">{t.cols.user}</th>
-							<th scope="col">{t.cols.vault}</th>
-							<th scope="col">{t.cols.level}</th>
-							<th scope="col">{t.cols.via}</th>
-							<th scope="col">{t.cols.ceilings}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.rows as r (r.user + r.vault)}
-							{@const u = users.get(r.user)}
-							{@const v = vaults.get(r.vault)}
-							<tr data-copy={r.vault}>
-								<td class="primary"><a class="row-link" href="/acesso?usuario={r.user}">{#if u}<Named name={u.name} id={u.username} person />{:else}{shortId(r.user)}{/if}</a></td>
-								<td data-label={t.cols.vault}>
-									<a href="/cofres/{r.vault}">{v?.name || v?.slug || shortId(r.vault)}</a>
-									{#if v?.kind && v.kind !== 'standard'}<span class="muted"> · {i.t.vaults.kinds[v.kind as 'personal' | 'group' | 'org']}</span>{/if}
-								</td>
-								<td data-label={t.cols.level}><span class="level {r.level}">{t.levels[r.level]}</span></td>
-								<td data-label={t.cols.via}>{r.via.map(via).join(' · ') || '—'}</td>
-								<td data-label={t.cols.ceilings} class="muted">{r.ceilings.map(ceiling).join(' · ') || '—'}</td>
+	{#if !current}
+		<EmptyState title={t.empty.pickTitle} description={t.empty.pickDesc} />
+	{:else}
+		<div data-wide>
+			<Panel id="access-matrix" title={current.label} count={data.rows.length ? f.plural(t.count, data.rows.length) : undefined}>
+				{#if data.rows.length === 0}
+					<p>{fmt(t.empty.noneTitle, { name: current.label })}. {t.empty.noneDesc}</p>
+				{:else}
+					<table class="rows matrix">
+						<caption class="sr-only">{fmt(t.caption, { name: current.label, count: f.plural(t.count, data.rows.length) })}</caption>
+						<thead>
+							<tr>
+								<th scope="col">{t.cols.user}</th>
+								<th scope="col">{t.cols.vault}</th>
+								<th scope="col">{t.cols.level}</th>
+								<th scope="col">{t.cols.via}</th>
+								<th scope="col">{t.cols.ceilings}</th>
 							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-			<p class="hint">{f.plural(t.count, data.rows.length)}</p>
-		{/if}
-	</div>
+						</thead>
+						<tbody>
+							{#each data.rows as r (r.user + r.vault)}
+								{@const u = users.get(r.user)}
+								{@const v = vaults.get(r.vault)}
+								<tr data-copy={r.vault}>
+									<td class="primary who"><a class="row-link" href="/acesso?usuario={r.user}">{#if u}<Named name={u.name} id={u.username} person />{:else}{shortId(r.user)}{/if}</a></td>
+									<td class="book">
+										<a href="/cofres/{r.vault}">{v?.name || v?.slug || shortId(r.vault)}</a>
+										{#if v?.kind && v.kind !== 'standard'}<span class="muted"> · {i.t.vaults.kinds[v.kind as 'personal' | 'group' | 'org']}</span>{/if}
+									</td>
+									<td class="at"><span class="level {r.level}">{t.levels[r.level]}</span></td>
+									<td class="via">{r.via.map(via).join(' · ') || '—'}</td>
+									<td class="cut">{r.ceilings.map(ceiling).join(' · ')}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				{/if}
+			</Panel>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -150,6 +150,55 @@
 	}
 	.pick select {
 		min-width: 0;
+	}
+	/* Five columns of their own: who, the book, and why they reach it. */
+	.matrix :is(.via, .cut) {
+		color: var(--ink-3);
+	}
+	.matrix .who {
+		font-weight: 550;
+	}
+	.matrix th {
+		height: auto;
+		padding: 0 6px 4px;
+		text-align: left;
+		font-size: 11.5px;
+		font-weight: 450;
+		line-height: inherit;
+		color: var(--ink-3);
+	}
+	.matrix th:first-child {
+		padding-left: var(--inset);
+	}
+	@media (min-width: 720px) {
+		.matrix .who {
+			width: 24%;
+		}
+		.matrix .at {
+			width: 104px;
+		}
+	}
+	@media (max-width: 719px) {
+		.matrix tbody tr:not([hidden]) {
+			grid-template: 'who at' auto 'book book' auto 'via via' auto 'cut cut' auto / minmax(0, 1fr) auto;
+		}
+		.who {
+			grid-area: who;
+		}
+		.at {
+			grid-area: at;
+		}
+		.book {
+			grid-area: book;
+		}
+		.via {
+			grid-area: via;
+			font-size: 12px;
+		}
+		.cut {
+			grid-area: cut;
+			font-size: 12px;
+		}
 	}
 	.level {
 		font-weight: 650;

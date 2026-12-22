@@ -1,11 +1,16 @@
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Disc from '#lib/components/Disc.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Facts from '#lib/components/Facts.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import StatePill from '#lib/components/StatePill.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import RoleButton from '#lib/components/RoleButton.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import { ORG_ROLES, type OrgMember, type OrgRole } from '#lib/enterprise.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -28,7 +33,6 @@
 		nextRole = m.role;
 		roleOpen = true;
 	}
-	const roleTone = (r: OrgRole) => (r === 'owner' || r === 'admin' ? 'admin' : r === 'guest' ? 'locked' : 'neutral');
 </script>
 
 <svelte:head>
@@ -41,7 +45,7 @@
 			<button class="btn" type="button" onclick={() => (editing = true)}>{t.edit.open}</button>
 			<button class="btn danger" type="button" onclick={() => (deleting = true)}>{t.remove.open}</button>
 		{:else}
-			<button class="btn primary" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}>{t.create.open} <kbd aria-hidden="true">a</kbd></button>
+			<button class="btn primary" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}>{t.create.open}</button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -51,61 +55,39 @@
 {/if}
 
 {#if !data.org}
-	<div class="table-card">
-		<EmptyState title={t.none.title} description={t.none.desc} />
-	</div>
+	<EmptyState title={t.none.title} description={t.none.desc} />
 {:else}
-	<div class="facts-grid">
-		<div class="fact"><span class="k">{t.facts.name}</span><span class="v">{data.org.name}</span></div>
-		<div class="fact"><span class="k">{t.facts.slug}</span><span class="v mono">{data.org.slug}</span></div>
-		<div class="fact"><span class="k">{t.facts.defaultRole}</span><span class="v">{t.roles[data.org.defaultRole]}</span></div>
-		<div class="fact"><span class="k">{t.facts.retention}</span><span class="v">{f.plural(t.days, data.org.auditRetentionDays)}</span></div>
-		<div class="fact"><span class="k">{t.facts.created}</span><span class="v">{f.formatDate(data.org.createdAt)}</span></div>
-	</div>
+	<Panel id="org-about" title={t.about}>
+		<Facts items={[
+			{ label: t.facts.name, value: data.org.name },
+			{ label: t.facts.slug, value: data.org.slug },
+			{ label: t.facts.defaultRole, value: t.roles[data.org.defaultRole] },
+			{ label: t.facts.retention, value: f.plural(t.days, data.org.auditRetentionDays) },
+			{ label: t.facts.created, value: f.formatDate(data.org.createdAt) }
+		]} />
+	</Panel>
 
-	<section class="block" aria-labelledby="org-members">
-		<div class="card-head"><h2 id="org-members">{t.members.title}</h2><p class="muted">{t.members.desc}</p></div>
-		<div class="toolbar">
-			<form method="GET" class="grow" role="search">
-				<label class="sr-only" for="busca">{t.members.search}</label>
-				<input id="busca" name="busca" type="search" placeholder={t.members.search} value={data.q} maxlength="64"
-					autocomplete="off" spellcheck="false" />
-			</form>
-		</div>
-		<div class="table-card">
-			{#if data.members.length === 0}
-				<EmptyState title={t.members.empty} />
-			{:else}
-				<div class="table-scroll">
-					<table class="table">
-						<thead>
-							<tr>
-								<th scope="col">{t.members.user}</th>
-								<th scope="col">{t.members.role}</th>
-								<th scope="col"><span class="sr-only">{t.members.actions}</span></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.members as m (m.userId)}
-								<tr data-copy={m.userId}>
-									<td class="primary">
-										<a class="row-link" href="/usuarios/{m.userId}">
-											<Named name={m.displayName} id={m.username} person />
-										</a>
-									</td>
-									<td data-label={t.members.role}><StatePill state={roleTone(m.role)} label={t.roles[m.role]} /></td>
-									<td class="actions">
-										<button class="btn small" type="button" data-key="r" data-opens-confirm onclick={() => pickRole(m)}>{t.role.open}</button>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-		</div>
+	<Panel id="org-members" title={t.members.title} count={data.members.length ? `${data.members.length}${data.next ? '+' : ''}` : undefined}>
+		<p>{t.members.desc}</p>
+		<form method="GET" class="find" role="search">
+			<label class="sr-only" for="busca">{t.members.search}</label>
+			<input id="busca" name="busca" type="search" placeholder={t.members.search} value={data.q} maxlength="64" autocomplete="off" spellcheck="false" />
+		</form>
+		{#if data.members.length === 0}
+			<p>{t.members.empty}</p>
+		{:else}
+			<Rows cols={[t.members.user, t.members.role, '', t.members.actions]} end="actions">
+				{#each data.members as m (m.userId)}
+					<Row label={m.displayName || m.username} opens data-copy={m.userId} actions={[{ label: t.role.open, inValue: true, run: () => pickRole(m) }]}>
+						{#snippet icon()}<Disc name={m.displayName || m.username} />{/snippet}
+						<a class="row-link" href="/usuarios/{m.userId}"><Named name={m.displayName} id={m.username} person /></a>
+						{#snippet value()}<RoleButton role={t.roles[m.role]} onclick={() => pickRole(m)} />{/snippet}
+					</Row>
+				{/each}
+			</Rows>
+		{/if}
 		<Pager next={data.next} label={t.members.pager} />
-	</section>
+	</Panel>
 {/if}
 
 <ConfirmDialog bind:open={creating} title={t.create.title} action="?/create" confirmLabel={t.create.confirm}>

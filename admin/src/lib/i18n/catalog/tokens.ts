@@ -4,6 +4,7 @@ export const messages = {
 	title: 'Tokens e sessões de administração',
 	subtitle: 'Quem pode usar este painel e a API de admin: tokens criados no terminal e sessões abertas com usuário e senha. Aqui dá para ver o uso e revogar.',
 	pageTitle: 'Tokens',
+	list: 'Quem tem acesso',
 	emptyTitle: 'Nenhum token',
 	cols: {
 		name: 'Nome',

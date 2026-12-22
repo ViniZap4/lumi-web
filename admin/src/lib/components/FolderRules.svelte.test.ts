@@ -54,9 +54,9 @@ describe('FolderRules', () => {
 		expect(rows[0].textContent).toContain('financeiro/');
 		expect(rows[0].textContent).toContain('ana');
 		expect(rows[0].textContent).toContain('escrita');
-		expect(rows[0].textContent).toContain('Financeiro');
+		expect(rows[0].textContent).toContain('grupo Financeiro: leitura');
 		expect(rows[0].textContent).toContain('Organização');
-		expect(rows[0].querySelector('td.num')?.textContent).toBe('7');
+		expect(rows[0].querySelector('td.value')?.textContent).toBe('7 notas');
 		expect(rows[1].textContent).toContain('Só o dono');
 		expect(body.querySelector(`a[href="/grupos/${GROUP}"]`)).not.toBeNull();
 		expect(body.querySelectorAll('button, form')).toHaveLength(0);

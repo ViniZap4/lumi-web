@@ -11,6 +11,7 @@ export default {
 	},
 	more: {
 		open: 'More',
+		row: 'Actions for {name}',
 		move: 'move',
 		pick: 'choose',
 		back: 'back'

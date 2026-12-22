@@ -26,9 +26,31 @@ export function parentPath(pathname: string): string | null {
 	return parts.length > 1 ? `/${parts.slice(0, -1).join('/')}` : null;
 }
 
+/** What a row opened in place, in a table row of its own: it belongs to the row above and is none for the cursor. */
+const PART = 'tr[data-part]';
+
+/**
+ * A list and the page it opened, side by side (Split.svelte). The keys are in one of them; the other is marked idle, and
+ * then no key reaches its rows or its actions: `d` in the list must not disable the person who is open beside it.
+ */
+export type PaneId = 'list' | 'page';
+const IDLE = '[data-idle]';
+const busy = (el: Element) => el.closest(IDLE) === null;
+
+export function paneOf(id: PaneId, root: ParentNode = document): HTMLElement | null {
+	return root.querySelector<HTMLElement>(`${MAIN} [data-pane="${id}"]`);
+}
+export function holdPane(id: PaneId, root: ParentNode = document): void {
+	for (const p of Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} [data-pane]`))) p.toggleAttribute('data-idle', p.dataset.pane !== id);
+}
+/** On screen, whatever hides it: a width, a closed menu. */
+export function onScreen(el: HTMLElement | null | undefined): el is HTMLElement {
+	return !!el && (typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.offsetParent !== null);
+}
+
 /** Table rows of the page content that are on screen (not filtered out). */
 export function rowsOf(root: ParentNode = document): HTMLElement[] {
-	return Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`)).filter((r) => !r.hidden && !folded(r));
+	return Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`)).filter((r) => !r.hidden && busy(r) && !r.matches(PART) && !folded(r));
 }
 /** A row inside a closed <details> is not on screen: no cursor, no key reaches it. */
 const folded = (r: HTMLElement) => r.closest('details:not([open])') !== null;
@@ -74,7 +96,7 @@ export function moveIndex(from: number | null, delta: number, length: number): n
 export function findAction(root: ParentNode, row: HTMLElement | null, letter: string): FoundAction | null {
 	const sel = `[data-key~="${letter}"]`;
 	const inRow = row ? Array.from(row.querySelectorAll<HTMLElement>(sel)) : [];
-	const page = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr') && (!row || el.hasAttribute('data-safe')));
+	const page = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} ${sel}`)).filter((el) => !el.closest('tbody tr') && busy(el) && (!row || el.hasAttribute('data-safe')));
 	for (const el of [...inRow, ...page]) {
 		if ((el as HTMLButtonElement).disabled) continue;
 		if (el.hasAttribute('data-confirm')) return { el, mode: 'confirm' };
@@ -120,13 +142,15 @@ export function copyValue(row: HTMLElement | null, pathname: string): string | n
 
 /** Show only the rows whose text contains every word of `q` (case-insensitive). Returns the counts. */
 export function filterRows(root: ParentNode, q: string): { shown: number; total: number } {
-	const rows = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`));
+	const rows = Array.from(root.querySelectorAll<HTMLElement>(`${MAIN} tbody tr`)).filter((r) => busy(r) && !r.matches(PART));
 	const words = q.toLowerCase().split(/\s+/).filter(Boolean);
 	let shown = 0;
 	for (const r of rows) {
 		const text = (r.textContent ?? '').toLowerCase();
 		r.hidden = !words.every((w) => text.includes(w));
 		if (!r.hidden) shown++;
+		const part = r.nextElementSibling as HTMLElement | null;
+		if (part?.matches(PART)) part.hidden = r.hidden;
 	}
 	return { shown, total: rows.length };
 }
@@ -137,5 +161,5 @@ export function clearFilter(root: ParentNode): void {
 
 /** The page's own server-side search field, when it has one (`/` focuses it instead of the local filter). */
 export function searchInput(root: ParentNode = document): HTMLInputElement | null {
-	return root.querySelector<HTMLInputElement>(`${MAIN} input[type="search"]`);
+	return Array.from(root.querySelectorAll<HTMLInputElement>(`${MAIN} input[type="search"]`)).find(busy) ?? null;
 }

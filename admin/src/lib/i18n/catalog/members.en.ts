@@ -14,16 +14,14 @@ export default {
 	changeRole: 'Change role',
 	give: 'Give role',
 	remove: 'Remove',
-	effective: 'in effect: {level}',
 	what: {
-		person: 'person',
 		since: 'since {date}',
 		group: {
-			one: 'group, {n} person',
-			other: 'group, {n} people'
+			one: '{n} person',
+			other: '{n} people'
 		},
 		groupOnly: 'group',
-		direct: 'direct members only',
+		direct: 'direct only',
 		subgroups: 'and subgroups',
 		noGuests: 'except guests'
 	},
@@ -39,8 +37,13 @@ export default {
 		read: 'Reads',
 		none: 'No access'
 	},
-	also: 'also through {via}',
+	byOrg: 'through the organization',
+	both: '{a} and {b}',
+	more: '{a} and {n} more',
+	/** What holds a reach back, in a word or two. */
+	limits: { archived: 'archived', read_only_book: 'read only', mirror: 'mirror', agent: 'agent' },
 	by: 'through {via}',
+	directly: 'direct',
 	inherited: 'inherited from {name}',
 	ceilings: 'limited: {list}',
 	seeAll: 'See everyone in the matrix',
@@ -141,7 +144,6 @@ export default {
 		error: 'Could not read this person\'s books right now.',
 		direct: 'Direct role',
 		via: 'Also through',
-		level: 'In effect',
 		pager: 'Pages of this person\'s books'
 	},
 	org: 'the whole organization'

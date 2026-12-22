@@ -53,6 +53,20 @@ describe('rows, cursor and filter', () => {
 		clearFilter(document);
 		expect(rowsOf()).toHaveLength(3);
 	});
+	it('what a row opened in place follows that row, and is none for the cursor or the count', () => {
+		page('<table><tbody><tr id="a"><td>ana</td></tr><tr id="p" data-part><td>opções</td></tr><tr id="b"><td>bruno</td></tr></tbody></table>');
+		const ids = () => rowsOf().map((r) => r.id);
+		const part = document.getElementById('p')!;
+		expect(ids()).toEqual(['a', 'b']);
+		expect(filterRows(document, 'bruno')).toEqual({ shown: 1, total: 2 });
+		expect(part.hidden).toBe(true);
+		expect(filterRows(document, 'ana')).toEqual({ shown: 1, total: 2 });
+		expect(part.hidden).toBe(false);
+		filterRows(document, 'bruno');
+		clearFilter(document);
+		expect(part.hidden).toBe(false);
+		expect(ids()).toEqual(['a', 'b']);
+	});
 	it('finds the server search field and falls back to the page id on detail pages', () => {
 		page(`<form><input type="search"></form>`);
 		expect(searchInput()).not.toBeNull();

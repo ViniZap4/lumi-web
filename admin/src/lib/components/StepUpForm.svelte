@@ -13,11 +13,17 @@
 		submitLabel: string;
 		label: string;
 		children: Snippet;
+		/** Nothing to send yet, e.g. the choice is the current one. */
+		ready?: boolean;
+		/** It exposes or takes away. */
+		danger?: boolean;
+		/** Not the page's main button: another form of it has that. */
+		quiet?: boolean;
 		/** The field a refusal is about (its `name`); the form marks it and moves the focus there. */
 		invalidField?: string | null;
 		onsuccess?: (data: Record<string, unknown> | undefined) => void;
 	};
-	let { action, submitLabel, label, children, invalidField = $bindable(null), onsuccess }: Props = $props();
+	let { action, submitLabel, label, children, ready = true, danger = false, quiet = false, invalidField = $bindable(null), onsuccess }: Props = $props();
 
 	const i = i18n();
 	const uid = $props.id();
@@ -82,7 +88,7 @@
 	aria-label={label}
 	use:enhance={(input) => {
 		// `disabled` on the focused button would drop the focus on the page body, so a second press is refused here.
-		if (pending) return input.cancel();
+		if (pending || !ready) return input.cancel();
 		return withToastSubmit(input);
 	}}
 >
@@ -90,7 +96,7 @@
 	{#if stepUp}<StepUpFields bind:password bind:code {needsCode} />{/if}
 	{#if error}<p class="error" role="alert" id="{uid}-error">{error}</p>{/if}
 	<div class="row">
-		<button bind:this={submit} class="btn primary" type="submit" aria-disabled={pending} aria-busy={pending}>
+		<button bind:this={submit} class="btn {danger ? 'danger solid' : quiet ? '' : 'primary'}" type="submit" disabled={!ready} aria-disabled={pending} aria-busy={pending}>
 			{pending ? i.t.common.action.pending : submitLabel}
 		</button>
 		{#if reauth}<button type="submit" class="btn" formaction="/sair" formnovalidate onclick={emptySecrets}>{i.t.components.confirm.reauth}</button>{/if}

@@ -7,6 +7,8 @@ export const messages = {
 	unavailableDesc: 'A camada de webhooks não está ligada (LUMI_WEBHOOKS_ENABLED).',
 	emptyTitle: 'Nenhuma integração',
 	emptyDesc: 'Quem administra um livro cria integrações em Configurações do livro → Integrações.',
+	list: 'Integrações',
+	deliveries: 'Entregas',
 	filterLabel: 'Estado',
 	filterAll: 'Todos',
 	stats: {
@@ -18,14 +20,11 @@ export const messages = {
 		oldest: 'Mais antiga na fila'
 	},
 	cols: {
-		destination: 'Destino',
 		book: 'Livro',
 		types: 'Eventos',
-		state: 'Estado',
 		lastOk: 'Última entrega',
 		rate: 'Sucesso 24 h',
-		queue: 'Fila / falhas',
-		actions: 'Ações'
+		queue: 'Fila / falhas'
 	},
 	states: { active: 'ativa', paused: 'pausada', disabled: 'desativada' },
 	reasons: {

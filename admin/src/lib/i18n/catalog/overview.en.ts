@@ -5,6 +5,7 @@ export default {
 	title: 'Overview',
 	noAnswer: 'No answer since {time}: these numbers may be old.',
 	up: 'up for {uptime}',
+	db: 'database in {ms}',
 	fresh: {
 		title: 'Server ready',
 		body: 'You are the only one here. Create the first account, or turn on the sign-in people already use.',
@@ -28,15 +29,24 @@ export default {
 			other: 'The account of {name} is locked after {n} wrong passwords'
 		},
 		lockedMore: { one: '{n} more account locked', other: '{n} more accounts locked' },
-		unlock: 'unlock',
-		viewAccounts: 'view accounts',
+		unlock: 'Unlock',
+		viewAccounts: 'View accounts',
 		failures: '{n} failed sign-ins in the last 24 h: someone may be guessing passwords.',
-		viewFailures: 'view failures',
+		viewFailures: 'View failures',
 		slowDb: 'The database is slow: {ms} for a trivial query.'
 	},
-	people: { one: '{n} active person', other: '{n} active people' },
-	books: { one: '{n} book', other: '{n} books' },
-	notes: { one: '{n} note', other: '{n} notes' },
+	server: 'Server',
+	figures: {
+		people: { one: 'active person', other: 'active people' },
+		books: { one: 'book', other: 'books' },
+		notes: { one: 'note', other: 'notes' },
+		sessions: { one: 'session', other: 'sessions' }
+	},
+	failures: {
+		zero: 'No failed sign-in in the last 24 h.',
+		one: '{n} failed sign-in in the last 24 h.',
+		other: '{n} failed sign-ins in the last 24 h.'
+	},
 	attention: 'Needs attention',
 	nothing: 'Nothing pending.',
 	changes: {

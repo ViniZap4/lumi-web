@@ -17,7 +17,7 @@
 </script>
 
 <!-- Decoration: the name is always beside it in words. -->
-<span class="disc {tone ?? ''}" class:square class:off class:big aria-hidden="true">{#if icon}<Icon name={icon} size={big ? 22 : 14} />{:else}{initials(name)}{/if}</span>
+<span class="disc {tone ?? ''}" class:square class:off class:big aria-hidden="true">{#if icon}<Icon name={icon} size={big ? 22 : 16} />{:else}{initials(name)}{/if}</span>
 
 <style>
 	.disc {
@@ -27,8 +27,7 @@
 		width: 24px;
 		height: 24px;
 		border-radius: 50%;
-		background: var(--surface-2);
-		color: var(--ink-2);
+		color: var(--ink-3);
 		font-size: 9.5px;
 		font-weight: 650;
 		letter-spacing: 0.01em;
@@ -37,23 +36,32 @@
 	.square {
 		border-radius: 7px;
 	}
+	/* Alone at the head of a page it is a sign; in a row it is only a letter or an icon. */
 	.big {
-		width: 48px;
-		height: 48px;
-		font-size: 16px;
+		background: var(--surface-2);
+		color: var(--ink-2);
+		width: 44px;
+		height: 44px;
+		font-size: 15px;
 	}
 	.big.square {
 		border-radius: 12px;
 	}
-	.warn {
+	.big.warn {
 		background: var(--warn-soft);
+	}
+	.warn,
+	.big.warn {
 		color: var(--color-warning);
 	}
-	.err {
+	.big.err {
 		background: var(--err-soft);
+	}
+	.err,
+	.big.err {
 		color: var(--color-error);
 	}
-	.off {
+	.big.off {
 		background: none;
 		box-shadow: inset 0 0 0 1px var(--hairline);
 		color: var(--ink-3);

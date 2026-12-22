@@ -9,6 +9,12 @@ export const FLOOR = 4.6;
 export const LINE_FLOOR = 3.05;
 /** The strongest wash of a tone behind text: the lamp, a notice, a chip, the glow of the front door. */
 export const WASH = 17;
+/** How much text there is in a button, at rest and under the pointer, and in a quiet field (theme.css). */
+export const FILL = 9;
+export const FILL_HOVER = 14;
+export const QUIET = 6;
+/** Two planes closer than this do not tell apart: an edge does (ADMIN-DESIGN §14). */
+export const EDGE_FLOOR = 1.08;
 
 /**
  * The page you read sits on the lighter plane and the navigation in the well, in light themes too (ADMIN-DESIGN §3).
@@ -18,7 +24,7 @@ export const planesOf = (t) => (luminance(t.background) >= luminance(t.overlay) 
 
 /** Every opaque colour text may sit on: the planes, a raised fill, and a wash of each tone over the planes. */
 export function surfacesOf(c) {
-	const planes = [c['plane-read'], c['plane-sunk'], c['plane-list']];
+	const planes = [c['plane-read'], c['plane-sunk'], c['plane-list'], c['plane-panel']];
 	const tones = ['color-primary', 'color-secondary', 'color-accent', 'color-error', 'color-warning', 'color-success'];
 	return { planes: [...planes, c['surface-1'], c['surface-2']], lamp: planes.map((p) => mix(c['color-primary'], p, WASH)), wash: Object.fromEntries(tones.map((k) => [k, planes.map((p) => mix(c[k], p, WASH))])) };
 }
@@ -29,12 +35,15 @@ export function derive(t) {
 	const dark = luminance(t.text) > luminance(t.background);
 	const [read, sunk] = planesOf(t);
 	const list = mix(read, sunk, 45);
+	// One step above the page: a panel lifts off it in both modes (ADMIN-DESIGN §12).
+	const panel = dark ? mix(t.text, read, 5) : '#ffffff';
+	const planes = [read, sunk, list, panel];
 	const to = dark ? '#ffffff' : '#000000';
 	// Washes are cut from the corrected tone, and the correction depends on the wash: settle in a few rounds.
 	const tone = (hex, extra = []) => {
 		let c = hex;
 		for (let n = 0; n < 6; n++) {
-			const next = ensure(c, [...base(), ...extra, ...[read, sunk, list].map((p) => mix(c, p, WASH))], to, FLOOR);
+			const next = ensure(c, [...base(), ...extra, ...planes.map((p) => mix(c, p, WASH))], to, FLOOR);
 			if (next === c) break;
 			c = next;
 		}
@@ -42,7 +51,7 @@ export function derive(t) {
 	};
 	let text = t.text;
 	let primary = t.primary;
-	const base = () => [read, sunk, list, mix(text, read, 7), ...[read, sunk, list].map((p) => mix(primary, p, WASH))];
+	const base = () => [...planes, mix(text, read, 7), mix(text, panel, FILL), ...planes.map((p) => mix(primary, p, WASH))];
 	for (let n = 0; n < 4; n++) {
 		primary = tone(t.primary);
 		text = ensure(t.text, base(), to, FLOOR);
@@ -52,7 +61,7 @@ export function derive(t) {
 	const error = tone(t.error);
 	const warning = tone(t.warning);
 	const success = tone(t.success);
-	const all = [...base(), ...[secondary, accent, error, warning, success].flatMap((c) => [read, sunk, list].map((p) => mix(c, p, WASH)))];
+	const all = [...base(), mix(text, panel, FILL_HOVER), ...[secondary, accent, error, warning, success].flatMap((c) => planes.map((p) => mix(c, p, WASH)))];
 	text = ensure(text, all, to, FLOOR);
 	// The quieter inks stay off the coloured notices, where only `ink-1` and the tone itself are used.
 	const ink = (pct) => {
@@ -65,16 +74,19 @@ export function derive(t) {
 	const line = (() => {
 		for (let p = 0; p <= 100; p += 2) {
 			const c = mix(text, t.border, p);
-			if (Math.min(ratio(c, read), ratio(c, sunk)) >= LINE_FLOOR) return c;
+			if (Math.min(ratio(c, read), ratio(c, sunk), ratio(c, panel)) >= LINE_FLOOR) return c;
 		}
 		return text;
 	})();
+	const edge = (a, b) => (ratio(a, b) < EDGE_FLOOR ? 'var(--hairline-soft)' : 'transparent');
 	return {
 		dark,
+		edges: { 'panel-edge': edge(panel, read), 'frame-edge': edge(sunk, read) },
 		colors: {
 			'plane-read': read,
 			'plane-sunk': sunk,
 			'plane-list': list,
+			'plane-panel': panel,
 			'surface-1': mix(text, read, 3.5),
 			'surface-2': mix(text, read, 7),
 			'ink-1': text,
@@ -101,9 +113,9 @@ export function derive(t) {
 }
 
 /** The declarations of one theme, ready for a rule. */
-export function css({ dark, colors }) {
+export function css({ dark, colors, edges }) {
 	const shadow = dark ? '--shadow-rgb:4 6 14;--shadow-a:.5;color-scheme:dark' : '--shadow-rgb:40 48 80;--shadow-a:.22;color-scheme:light';
-	return `${Object.entries(colors).map(([k, v]) => `--${k}:${v}`).join(';')};${shadow}`;
+	return `${Object.entries({ ...colors, ...edges }).map(([k, v]) => `--${k}:${v}`).join(';')};${shadow}`;
 }
 
 // ---- sources -----------------------------------------------------------------------

@@ -4,8 +4,12 @@
 	// secret, payload or note id ever reaches this page.
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Facts from '#lib/components/Facts.svelte';
+	import FilterMenu from '#lib/components/FilterMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import StatCard from '#lib/components/StatCard.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
@@ -32,7 +36,14 @@
 	const typed = $derived(action === 'delete' || action === 'disable');
 	const titles = $derived({ pause: t.dialog.pauseTitle, resume: t.dialog.resumeTitle, disable: t.dialog.disableTitle, delete: t.dialog.deleteTitle });
 	const bodies = $derived({ pause: t.dialog.pauseBody, resume: t.dialog.resumeBody, disable: t.dialog.disableBody, delete: t.dialog.deleteBody });
-	const sub = (k: string) => (data.available ? (data.stats?.subscriptions[k] ?? 0) : 0);
+	const statuses = ['active', 'paused', 'disabled'] as const;
+	const filters = $derived([
+		{ label: t.filterAll, href: '/webhooks', on: !data.available || !data.status },
+		...statuses.map((s) => {
+			const n = data.available ? data.stats?.subscriptions[s] : undefined;
+			return { label: n === undefined ? t.stats[s] : `${t.stats[s]} (${f.formatInt(n)})`, href: `/webhooks?estado=${s}`, on: data.available && data.status === s };
+		})
+	]);
 	const del = (k: string) => (data.available ? (data.stats?.deliveries[k] ?? 0) : 0);
 </script>
 
@@ -43,77 +54,42 @@
 <PageHeader title={t.title} subtitle={t.subtitle} />
 
 {#if !data.available}
-	<div class="table-card"><EmptyState title={t.unavailableTitle} description={t.unavailableDesc} /></div>
+	<EmptyState title={t.unavailableTitle} description={t.unavailableDesc} />
 {:else}
+	<div class="toolbar"><FilterMenu label={t.filterLabel} options={filters} /></div>
+
 	{#if data.stats}
-		<div class="wh-stats">
-			<StatCard label={t.stats.active} icon="check" value={f.formatInt(sub('active'))} href="?estado=active" />
-			<StatCard label={t.stats.paused} icon="clock" value={f.formatInt(sub('paused'))} href="?estado=paused" />
-			<StatCard label={t.stats.disabled} icon="ban" value={f.formatInt(sub('disabled'))} href="?estado=disabled"
-				tone={sub('disabled') > 0 ? 'warn' : 'neutral'} />
-			<StatCard label={t.stats.pending} icon="activity" value={f.formatInt(del('pending'))}
-				hint={data.stats.oldestPendingSeconds > 0 ? `${t.stats.oldest}: ${f.formatDuration(data.stats.oldestPendingSeconds * 1000)}` : undefined} />
-			<StatCard label={t.stats.dead} icon="alert" value={f.formatInt(del('dead'))} tone={del('dead') > 0 ? 'alert' : 'neutral'} />
-		</div>
-	{/if}
-	{#if data.status}
-		<p class="muted filter">{t.filterLabel}: {t.states[data.status]} · <a href="/webhooks">{t.filterAll}</a></p>
+		<Panel id="webhook-deliveries" title={t.deliveries}>
+			<Facts items={[
+				{ label: t.stats.pending, value: f.formatInt(del('pending')) },
+				...(data.stats.oldestPendingSeconds > 0 ? [{ label: t.stats.oldest, value: f.formatDuration(data.stats.oldestPendingSeconds * 1000) }] : []),
+				{ label: t.stats.dead, value: f.formatInt(del('dead')), warn: del('dead') > 0 }
+			]} />
+		</Panel>
 	{/if}
 
-	<div class="table-card">
+	<Panel id="webhook-list" title={t.list} count={data.items.length || undefined}>
 		{#if data.items.length === 0}
-			<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
+			<p>{t.emptyTitle}. {t.emptyDesc}</p>
 		{:else}
-			<div class="table-scroll">
-				<table class="table">
-					<thead>
-						<tr>
-							<th scope="col">{t.cols.destination}</th>
-							<th scope="col">{t.cols.book}</th>
-							<th scope="col">{t.cols.types}</th>
-							<th scope="col">{t.cols.state}</th>
-							<th scope="col">{t.cols.lastOk}</th>
-							<th scope="col" class="num">{t.cols.rate}</th>
-							<th scope="col" class="num">{t.cols.queue}</th>
-							<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.items as w (w.id)}
-							{@const book = w.vaultId ? data.books[w.vaultId] : undefined}
-							{@const rate = pct(w.successRate24h)}
-							<tr data-copy={w.id} class:dim={w.status !== 'active'} data-testid="webhook-row">
-								<td class="primary">
-									<span>
-										<span class="mono">{w.urlMasked}</span>
-										<span class="sub muted">{fmt(t.owner, { id: shortId(w.ownerId) })}</span>
-									</span>
-								</td>
-								<td data-label={t.cols.book}>
-									{#if book?.name}{book.name}{:else if book}<span class="mono">@{book.owner} · {shortId(w.vaultId ?? '')}</span>{:else}<span class="mono muted">{w.vaultId ? shortId(w.vaultId) : '—'}</span>{/if}
-								</td>
-								<td data-label={t.cols.types} class="mono small">{w.types.join(', ')}</td>
-								<td data-label={t.cols.state}>
-									<StatePill state={pill(w.status)} label={t.states[w.status]} />
-									{#if w.disabledReason}<span class="sub warn" data-testid="webhook-reason">{reason(w.disabledReason)}</span>{/if}
-									{#if w.failingSince && w.status === 'active'}<span class="sub warn">{fmt(t.failingSince, { when: f.formatRelative(w.failingSince) })}</span>{/if}
-								</td>
-								<td data-label={t.cols.lastOk} title={w.lastSuccessAt ? f.formatDateTime(w.lastSuccessAt) : ''}>{w.lastSuccessAt ? f.formatRelative(w.lastSuccessAt) : t.never}</td>
-								<td data-label={t.cols.rate} class="num">{rate === null ? '—' : `${rate}%`}</td>
-								<td data-label={t.cols.queue} class="num">{f.formatInt(w.pending)} / <span class:warn={w.dead > 0}>{f.formatInt(w.dead)}</span></td>
-								<td class="actions">
-									{#each actionsFor(w.status) as a (a)}
-										<button class="btn small" class:danger={a === 'disable'} type="button" data-opens-confirm onclick={() => ask(w, a)}>{t.actions[a]}</button>
-									{/each}
-									<button class="btn small danger" type="button" data-key="d" data-opens-confirm onclick={() => ask(w, 'delete')}>{t.actions.delete}</button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			<Rows shape="say">
+				{#each data.items as w (w.id)}
+					{@const book = w.vaultId ? data.books[w.vaultId] : undefined}
+					{@const rate = pct(w.successRate24h)}
+					<Row label={w.host} data-copy={w.id} data-testid="webhook-row" actions={[
+						...actionsFor(w.status).map((a) => ({ label: t.actions[a], danger: a === 'disable', run: () => ask(w, a) })),
+						{ label: t.actions.delete, key: 'd', danger: true, run: () => ask(w, 'delete') }
+					]}>
+						<strong class="mono">{w.urlMasked}</strong><StatePill state={pill(w.status)} label={t.states[w.status]} />
+						{#if w.disabledReason}<span class="sub line warn" data-testid="webhook-reason">{reason(w.disabledReason)}</span>{/if}
+						{#if w.failingSince && w.status === 'active'}<span class="sub line warn">{fmt(t.failingSince, { when: f.formatRelative(w.failingSince) })}</span>{/if}
+						<span class="sub line">{t.cols.book}: {#if book?.name}{book.name}{:else if book}<span class="mono">@{book.owner} · {shortId(w.vaultId ?? '')}</span>{:else}<span class="mono">{w.vaultId ? shortId(w.vaultId) : '—'}</span>{/if} · {fmt(t.owner, { id: shortId(w.ownerId) })} · {t.cols.types}: <span class="mono">{w.types.join(', ')}</span></span>
+						<span class="sub line"><span title={w.lastSuccessAt ? f.formatDateTime(w.lastSuccessAt) : undefined}>{t.cols.lastOk}: {w.lastSuccessAt ? f.formatRelative(w.lastSuccessAt) : t.never}</span> · {t.cols.rate}: {rate === null ? '—' : `${rate}%`} · {t.cols.queue}: {f.formatInt(w.pending)} / <span class:warn={w.dead > 0}>{f.formatInt(w.dead)}</span></span>
+					</Row>
+				{/each}
+			</Rows>
 		{/if}
-	</div>
+	</Panel>
 
 	{#if target}
 		{#key `${target.id}:${action}`}
@@ -126,20 +102,7 @@
 {/if}
 
 <style>
-	.wh-stats {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-		gap: 0.75rem;
-		margin-bottom: 1rem;
-	}
-	.filter {
-		margin: 0 0 0.6rem;
-		font-size: 0.85rem;
-	}
 	.warn {
 		color: var(--color-warning);
-	}
-	.small {
-		font-size: 0.8rem;
 	}
 </style>

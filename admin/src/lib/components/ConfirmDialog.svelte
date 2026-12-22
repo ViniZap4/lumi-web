@@ -4,6 +4,7 @@
 	import { withToast } from '../enhance.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import { confirmed } from '../rules.ts';
+	import Effects, { type Effect } from './Effects.svelte';
 	import StepUpFields from './StepUpFields.svelte';
 
 	type Props = {
@@ -19,7 +20,7 @@
 		/** Extra gate from the caller, e.g. an acknowledgement checkbox inside `children`. */
 		ready?: boolean;
 		/** What happens on confirm, one line each: `warn` for the one that exposes or takes away. */
-		effects?: readonly (string | { readonly warn: string })[];
+		effects?: readonly Effect[];
 		children?: Snippet;
 		onfailure?: (message: string, data: Record<string, unknown> | undefined) => void;
 		onsuccess?: (data: Record<string, unknown> | undefined) => void;
@@ -142,15 +143,7 @@
 				<input type="hidden" {name} {value} />
 			{/each}
 			{@render children?.()}
-			{#if effects.length}
-				<!-- The live region is around the list, and the list says it is one: without bullets some browsers forget. -->
-				<div role={live ? 'status' : undefined}>
-					<!-- svelte-ignore a11y_no_redundant_roles -->
-					<ul class="effects" role="list">
-						{#each effects as e (typeof e === 'string' ? e : e.warn)}<li class:warn={typeof e !== 'string'}>{typeof e === 'string' ? e : e.warn}</li>{/each}
-					</ul>
-				</div>
-			{/if}
+			<Effects items={effects} {live} />
 			{#if requireText}
 				<div class="field">
 					<label for="{uid}-confirm">
@@ -222,18 +215,6 @@
 	}
 	.body {
 		color: var(--ink-1);
-	}
-	.effects {
-		margin: 0 0 0.9rem;
-		padding: 0 0 0 0.9rem;
-		border-left: 2px solid var(--hairline);
-		list-style: none;
-	}
-	.effects li {
-		padding: 2px 0;
-	}
-	.effects .warn {
-		color: var(--color-warning);
 	}
 	.target {
 		color: var(--ink-1);

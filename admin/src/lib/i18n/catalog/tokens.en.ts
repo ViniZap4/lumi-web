@@ -5,6 +5,7 @@ export default {
 	title: 'Admin tokens and sessions',
 	subtitle: 'Who can use this panel and the admin API: tokens created in the terminal and sessions opened with username and password. Here you can see usage and revoke.',
 	pageTitle: 'Tokens',
+	list: 'Who has access',
 	emptyTitle: 'No tokens',
 	cols: {
 		name: 'Name',

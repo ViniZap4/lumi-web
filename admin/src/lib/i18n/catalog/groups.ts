@@ -2,6 +2,7 @@
 
 export const messages = {
 	title: 'Grupos',
+	pick: 'Escolha um grupo na lista.',
 	subtitle: 'Grupos aninham até 5 níveis. Uma concessão a um grupo alcança os subgrupos, a não ser que diga "sem herança".',
 	noOrg: {
 		title: 'Grupos precisam de uma organização',

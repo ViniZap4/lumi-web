@@ -24,10 +24,28 @@ export const messages = {
 	a11y: {
 		skip: 'Pular para o conteúdo',
 		sections: 'Seções',
-		commands: 'Buscar e comandos'
+		commands: 'Buscar ou ir para'
 	},
 	appearance: {
-		open: 'Aparência e conta'
+		open: 'Aparência e idioma'
+	},
+	account: {
+		open: 'Conta de {name}',
+		mine: 'Minha conta',
+		keys: 'Teclas'
+	},
+	rail: {
+		open: 'Abrir menu',
+		close: 'Recolher menu'
+	},
+	server: {
+		title: 'Servidor',
+		silent: 'sem resposta',
+		state: 'Estado',
+		on: 'no ar',
+		version: 'Versão',
+		up: 'No ar há',
+		db: 'Banco'
 	},
 	action: {
 		retry: 'Tentar de novo',

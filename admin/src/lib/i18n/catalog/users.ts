@@ -5,6 +5,7 @@ export const messages = {
 	books: { zero: 'nenhum livro', one: '{n} livro', other: '{n} livros' },
 	neverIn: 'nunca entrou',
 	subtitle: 'Quem pode entrar neste servidor. Senhas e o conteúdo das notas nunca aparecem aqui.',
+	pick: 'Escolha uma pessoa na lista.',
 	newUser: 'Nova pessoa',
 	deleted: 'Conta “{name}” apagada.',
 	searchLabel: 'Buscar pessoas',
@@ -25,15 +26,9 @@ export const messages = {
 	},
 	cols: {
 		user: 'Pessoa',
-		state: 'Estado',
-		lastSeen: 'Último acesso',
-		sessions: 'Sessões',
-		vaults: 'Livros',
-		failures: 'Falhas',
-		since: 'Desde'
+		lastSeen: 'Último acesso'
 	},
 	serverAdmin: 'admin do servidor',
-	ownerOf: '{n} como dono',
 	pagerLabel: 'Páginas de pessoas',
 	create: {
 		title: 'Nova pessoa',
@@ -61,18 +56,24 @@ export const messages = {
 		},
 		groups: {
 			title: 'Grupos',
+			group: 'Grupo',
+			role: 'Papel',
 			empty: 'Em nenhum grupo.'
 		},
 		pageTitle: '{name} · Pessoas',
 		about: {
-			seen: 'Último acesso {when}.',
-			login: 'Último login {when}.',
-			never: 'Nunca entrou.',
-			sessions: { one: '{n} sessão.', other: '{n} sessões.' },
-			open: { one: '{n} aberta', other: '{n} abertas' },
-			failures: { one: '{n} falha de login seguida.', other: '{n} falhas de login seguidas.' },
-			since: 'Conta de {date}.',
-			admin: 'Administra o servidor.'
+			seen: 'último acesso {when}',
+			never: 'nunca entrou',
+			open: { one: '{n} aberta', other: '{n} abertas' }
+		},
+		account: {
+			title: 'Conta',
+			login: 'Último login',
+			failures: 'Falhas de login seguidas',
+			admin: 'Administra o servidor',
+			yes: 'sim',
+			no: 'não',
+			since: 'Desde'
 		},
 		notFound: 'Pessoa não encontrada: talvez já tenha sido apagada.',
 		resetPassword: 'Redefinir senha',
@@ -108,7 +109,8 @@ export const messages = {
 		},
 		disabledBanner: 'Conta desativada {since}: não entra e nenhuma sessão vale.',
 		disabledSince: 'desde {date}',
-		lockedBanner: 'Bloqueada até {until} depois de {failures} seguidas. Desbloqueie se foi a própria pessoa.',
+		lockedBanner: 'Bloqueada até {until}, depois de {failures} seguidas.',
+		lockedAdvice: 'Desbloqueie se foi a própria pessoa.',
 		wrongPasswords: {
 			one: '{n} senha errada',
 			other: '{n} senhas erradas'
@@ -116,24 +118,23 @@ export const messages = {
 		sessions: {
 			title: 'Sessões',
 			openIn: 'Abrir em Sessões',
-			emptyTitle: 'Nenhuma sessão ativa',
 			emptyDesc: 'A pessoa não está conectada em nenhum aparelho.',
 			client: 'Cliente',
 			lastUsed: 'Último uso',
 			expires: 'Expira',
 			actions: 'Ações',
 			since: 'desde {date}',
+			until: 'expira em {date}',
 			end: 'Encerrar',
 			more: 'Mostrando as 200 mais recentes.'
 		},
 		vaults: {
 			title: 'Livros',
-			emptyTitle: 'Sem livros',
 			emptyDesc: 'Não é dono nem membro de nenhum livro.',
 			vault: 'Livro',
 			role: 'Papel',
 			notes: 'Notas',
-			crdt: 'CRDT',
+			count: { zero: 'nenhuma nota', one: '{n} nota', other: '{n} notas' },
 			owner: 'dono',
 			member: 'membro'
 		},

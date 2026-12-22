@@ -17,9 +17,9 @@
 	<ol class="feed">
 		{#each rows as e (e.id)}
 			<li>
+				<time datetime={e.createdAt} title={f.formatDateTime(e.createdAt)}>{f.formatLogWhen(e.createdAt)}</time>
 				<AuditDisc row={e} {names} />
 				<p><Sentence words={sentenceOf(e, names, i.t)} /></p>
-				<time datetime={e.createdAt} title={f.formatDateTime(e.createdAt)}>{f.formatLogWhen(e.createdAt)}</time>
 			</li>
 		{/each}
 	</ol>
@@ -38,9 +38,10 @@
 	li {
 		display: flex;
 		align-items: center;
-		gap: 11px;
-		min-height: 38px;
-		padding: 5px var(--inset);
+		gap: 12px;
+		min-height: 40px;
+		margin-inline: var(--inset);
+		padding: 4px 0;
 	}
 	p {
 		flex: 1;
@@ -49,7 +50,22 @@
 	}
 	time {
 		flex: none;
+		min-width: 104px;
 		color: var(--ink-3);
 		font-variant-numeric: tabular-nums;
+	}
+	@media (max-width: 719px) {
+		li {
+			display: grid;
+			grid-template-columns: 24px minmax(0, 1fr);
+			gap: 0 12px;
+		}
+		p {
+			grid-area: 1 / 2;
+		}
+		time {
+			grid-area: 2 / 2;
+			font-size: 12px;
+		}
 	}
 </style>

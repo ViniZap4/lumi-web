@@ -13,16 +13,14 @@ export const messages = {
 	changeRole: 'Mudar papel',
 	give: 'Dar papel',
 	remove: 'Remover',
-	effective: 'vale: {level}',
 	what: {
-		person: 'pessoa',
 		since: 'desde {date}',
 		group: {
-			one: 'grupo, {n} pessoa',
-			other: 'grupo, {n} pessoas'
+			one: '{n} pessoa',
+			other: '{n} pessoas'
 		},
 		groupOnly: 'grupo',
-		direct: 'só membros diretos',
+		direct: 'só diretos',
 		subgroups: 'e subgrupos',
 		noGuests: 'menos convidados'
 	},
@@ -38,8 +36,13 @@ export const messages = {
 		read: 'Lê',
 		none: 'Sem acesso'
 	},
-	also: 'também por {via}',
+	byOrg: 'pela organização',
+	both: '{a} e {b}',
+	more: '{a} e mais {n}',
+	/** What holds a reach back, in a word or two. */
+	limits: { archived: 'arquivado', read_only_book: 'só leitura', mirror: 'espelho', agent: 'agente' },
 	by: 'por {via}',
+	directly: 'direto',
 	inherited: 'herdado de {name}',
 	ceilings: 'limitado: {list}',
 	seeAll: 'Ver todos na matriz',
@@ -140,7 +143,6 @@ export const messages = {
 		error: 'Não deu para ler os livros desta pessoa agora.',
 		direct: 'Papel direto',
 		via: 'Também por',
-		level: 'Vale',
 		pager: 'Páginas de livros desta pessoa'
 	},
 	org: 'toda a organização'

@@ -1,4 +1,4 @@
-import type { Features } from '../nav.ts';
+import type { Features, ServerState } from '../nav.ts';
 import { addressOf, clientFor, type Context } from './api.ts';
 
 /** How long a probe answer is kept per panel session: a server upgrade shows up within a minute. */
@@ -9,8 +9,10 @@ const NONE: Features = { trust: false, webhooks: false };
 /** What the frame of every page shows besides the page: which pages exist, who is signed in and what answers. */
 export interface PanelInfo {
 	readonly features: Features;
-	/** The server's version; null while it does not answer. */
-	readonly version: string | null;
+	/** Null while it does not answer. */
+	readonly server: ServerState | null;
+	/** The organization's name; null on a server without one. */
+	readonly org: string | null;
 	/** The signed-in person's name. */
 	readonly name: string | null;
 }
@@ -23,19 +25,20 @@ const cache = new Map<string, { at: number; info: PanelInfo }>();
  */
 export async function panelInfo(event: Pick<Context, 'locals' | 'getClientAddress'>, now: () => number = Date.now): Promise<PanelInfo> {
 	const session = event.locals.session;
-	if (!session) return { features: NONE, version: null, name: null };
+	if (!session) return { features: NONE, server: null, org: null, name: null };
 	const hit = cache.get(session.id);
 	if (hit && now() - hit.at < TTL_MS) return hit.info;
 	const api = clientFor(session.token, addressOf(event));
 	const { userId } = session.meta;
-	const [trust, webhooks, version, name] = await Promise.all([
+	const [trust, webhooks, server, org, name] = await Promise.all([
 		api.optional('/trusted-servers', () => true).then((v) => v === true, () => false),
 		// Mounted only while the server runs the webhook layer (SPEC-EVENTS §11).
 		api.optional('/webhooks/stats', () => true).then((v) => v === true, () => false),
-		api.status().then((s) => s.version || null, () => null),
+		api.status().then((s): ServerState => ({ version: s.version, startedAt: s.startedAt, dbLatencyMs: s.dbLatencyMs, at: now() }), () => null),
+		api.org().then((o) => o?.name || null, () => null),
 		userId ? api.user(userId).then((u) => u.displayName || null, () => null) : null
 	]);
-	const info: PanelInfo = { features: { trust, webhooks }, version, name };
+	const info: PanelInfo = { features: { trust, webhooks }, server, org, name };
 	if (cache.size >= MAX_ENTRIES) cache.clear();
 	cache.set(session.id, { at: now(), info });
 	return info;

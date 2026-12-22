@@ -14,10 +14,13 @@
 	// The page's "Mais" list: what a person rarely does here, out of the header. A modal <dialog>, so it owns the
 	// keyboard while it is open; each item keeps its own confirm and, on the page, its own key (SPEC-KEYMAP §4.6).
 	import { tick } from 'svelte';
+	import { fmt } from '../i18n/format.ts';
 	import { i18n } from '../i18n/use.ts';
+	import Icon from './Icon.svelte';
 
-	type Props = { items: readonly MoreItem[]; label: string };
-	let { items, label }: Props = $props();
+	/** `row`: the "…" of one row; its keys belong to the row's own controls, and `m` to the page. */
+	type Props = { items: readonly MoreItem[]; label: string; row?: boolean };
+	let { items, label, row = false }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.components.more);
@@ -25,16 +28,19 @@
 	let opener = $state<HTMLButtonElement>();
 	let dialog = $state<HTMLDialogElement>();
 	let open = $state(false);
-	let place = $state({ top: 0, right: 0 });
+	let place = $state({ top: 0, left: 0 });
 
 	const buttons = () => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
 
 	function show() {
 		const r = opener!.getBoundingClientRect();
 		const width = document.documentElement.clientWidth;
-		place = { top: Math.max(8, r.bottom + 6), right: Math.max(8, Math.min(width - r.right, width - 268)) };
+		place = { top: r.bottom + 6, left: Math.max(8, Math.min(r.left, width - 268)) };
 		open = true;
 		dialog?.showModal();
+		// Under a row at the foot of the window the list opens upwards, clear of the edge.
+		const height = dialog?.offsetHeight ?? 0;
+		place.top = Math.max(8, Math.min(place.top, window.innerHeight - height - 8));
 		buttons()[0]?.focus();
 	}
 	function hide() {
@@ -75,23 +81,40 @@
 	{#if it.key}<kbd aria-hidden="true">{it.key}</kbd>{/if}
 {/snippet}
 
-<button class="btn ghost" type="button" data-key="m" data-opens-confirm bind:this={opener} aria-haspopup="menu" aria-expanded={open} onclick={show}>{t.open} <kbd aria-hidden="true">m</kbd></button>
-<dialog bind:this={dialog} class="more" aria-labelledby="{uid}-t" style:top="{place.top}px" style:right="{place.right}px" {onkeydown}
+{#if row}
+	<button class="dots" type="button" data-opens-confirm bind:this={opener} aria-haspopup="menu" aria-expanded={open} aria-label={fmt(t.row, { name: label })} onclick={show}><Icon name="dots" /></button>
+{:else}
+	<button class="btn" type="button" data-key="m" data-opens-confirm bind:this={opener} aria-haspopup="menu" aria-expanded={open} onclick={show}>{t.open} <Icon name="chevronDown" size={12} /></button>
+{/if}
+<dialog bind:this={dialog} class="more" aria-labelledby="{uid}-t" style:top="{place.top}px" style:left="{place.left}px" {onkeydown}
 	oncancel={(e) => { e.preventDefault(); hide(); }} onclick={(e) => { if (e.target === dialog) hide(); }}>
 	<p class="head" id="{uid}-t">{label}</p>
 	<div role="menu" aria-labelledby="{uid}-t">
 		{#each items as it, n (it.label)}
 			{#if it.danger && n > 0 && !items[n - 1].danger}<hr />{/if}
-			<button type="button" role="menuitem" tabindex="-1" class:danger={it.danger} data-key={it.key} data-opens-confirm data-legend={it.label} onclick={() => pick(it)}>{@render face(it)}</button>
+			<button type="button" role="menuitem" tabindex="-1" class:danger={it.danger} data-key={row ? undefined : it.key} data-opens-confirm data-legend={it.label} onclick={() => pick(it)}>{@render face(it)}</button>
 		{/each}
 	</div>
 	<p class="foot" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd> {t.move} <kbd>Enter</kbd> {t.pick} <kbd>Esc</kbd> {t.back}</p>
 </dialog>
 
 <style>
+	.dots {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		margin-right: -6px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius);
+		background: none;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
 	.more {
 		position: fixed;
-		left: auto;
+		right: auto;
 		bottom: auto;
 		width: 260px;
 		max-height: calc(100vh - 6rem);

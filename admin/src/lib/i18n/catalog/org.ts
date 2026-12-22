@@ -8,6 +8,7 @@ export const messages = {
 		title: 'Sem organização',
 		desc: 'Criar a organização é a escolha que liga grupos, livros de grupo e da organização. Todas as contas ativas viram membros.'
 	},
+	about: 'Sobre',
 	facts: {
 		name: 'Nome',
 		slug: 'Identificador',

@@ -4,6 +4,7 @@ export const messages = {
 	title: 'Visão geral',
 	noAnswer: 'Sem resposta desde {time}: estes números podem estar velhos.',
 	up: 'no ar há {uptime}',
+	db: 'banco em {ms}',
 	fresh: {
 		title: 'Servidor pronto',
 		body: 'Só você está aqui. Crie a primeira conta, ou ligue o login que as pessoas já usam.',
@@ -27,15 +28,25 @@ export const messages = {
 			other: 'A conta de {name} está bloqueada depois de {n} senhas erradas'
 		},
 		lockedMore: { one: 'Mais {n} conta bloqueada', other: 'Mais {n} contas bloqueadas' },
-		unlock: 'desbloquear',
-		viewAccounts: 'ver contas',
+		unlock: 'Desbloquear',
+		viewAccounts: 'Ver contas',
 		failures: '{n} falhas de login nas últimas 24 h: pode ser alguém tentando adivinhar senhas.',
-		viewFailures: 'ver falhas',
+		viewFailures: 'Ver falhas',
 		slowDb: 'O banco está lento: {ms} para uma consulta trivial.'
 	},
-	people: { one: '{n} pessoa ativa', other: '{n} pessoas ativas' },
-	books: { one: '{n} livro', other: '{n} livros' },
-	notes: { one: '{n} nota', other: '{n} notas' },
+	server: 'Servidor',
+	/** Under a number. */
+	figures: {
+		people: { one: 'pessoa ativa', other: 'pessoas ativas' },
+		books: { one: 'livro', other: 'livros' },
+		notes: { one: 'nota', other: 'notas' },
+		sessions: { one: 'sessão', other: 'sessões' }
+	},
+	failures: {
+		zero: 'Nenhuma falha de login nas últimas 24 h.',
+		one: '{n} falha de login nas últimas 24 h.',
+		other: '{n} falhas de login nas últimas 24 h.'
+	},
 	attention: 'Pede atenção',
 	nothing: 'Nada pendente.',
 	changes: {

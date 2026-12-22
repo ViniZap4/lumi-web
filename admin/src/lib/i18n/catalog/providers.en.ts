@@ -20,6 +20,8 @@ export default {
 		state: 'State',
 		actions: 'Actions'
 	},
+	list: 'Configured',
+	services: 'Services',
 	secretSet: 'saved',
 	secretUnset: 'not saved',
 	secretUnreadable: 'unreadable',

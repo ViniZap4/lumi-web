@@ -7,19 +7,23 @@
 		/** The query parameter that carries the cursor. */
 		param?: string;
 		label: string;
+		/** A list beside another page: its own address and what it carries, in place of the page's. */
+		at?: { path: string; query: string };
 	};
 
-	let { next, param = 'apos', label }: Props = $props();
+	let { next, param = 'apos', label, at }: Props = $props();
 
 	const i = i18n();
-	const paged = $derived(page.url.searchParams.has(param));
+	const path = $derived(at?.path ?? page.url.pathname);
+	const params = $derived(at ? new URLSearchParams(at.query) : page.url.searchParams);
+	const paged = $derived(params.has(param));
 
 	function href(cursor: string | null): string {
-		const q = new URLSearchParams([...page.url.searchParams]);
+		const q = new URLSearchParams([...params]);
 		q.delete(param);
 		if (cursor !== null) q.set(param, cursor);
 		const s = q.toString();
-		return s ? `${page.url.pathname}?${s}` : page.url.pathname;
+		return s ? `${path}?${s}` : path;
 	}
 </script>
 
@@ -40,6 +44,10 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		margin: 0 0 1rem;
+	}
+	:global(.panel) .pager {
+		margin: 0;
+		padding: 8px var(--inset) 10px;
 	}
 	.next {
 		margin-left: auto;

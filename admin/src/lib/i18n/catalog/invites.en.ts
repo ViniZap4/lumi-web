@@ -21,7 +21,6 @@ export default {
 		created: 'Created',
 		actions: 'Actions'
 	},
-	hashTitle: 'Identifier (hash), not the link',
 	usesOf: '{used} of {max}',
 	revoke: 'Revoke',
 	pagerLabel: 'Invite pages',

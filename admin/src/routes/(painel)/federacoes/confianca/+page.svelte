@@ -3,14 +3,18 @@
 	// typed address, re-pin by typed key and fingerprint; an unverified pending key is shown, never offered for a pin.
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Facts from '#lib/components/Facts.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import TrustFields from '#lib/components/TrustFields.svelte';
 	import TrustHealth from '#lib/components/TrustHealth.svelte';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
-	import { fingerprintShape, healthOf, hostOf, normalizeKey, type Trust } from '#lib/trust.ts';
+	import { fingerprintShape, hostOf, normalizeKey, type Trust } from '#lib/trust.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -55,88 +59,57 @@
 <PageHeader title={t.title} subtitle={t.subtitle}>
 	{#snippet actions()}
 		{#if data.available}
-			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={openApprove}>{t.add} <kbd aria-hidden="true">a</kbd></button>
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={openApprove}>{t.add}</button>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 {#if !data.available}
-	<div class="table-card"><EmptyState title={t.unavailableTitle} description={t.unavailableDesc} /></div>
+	<EmptyState title={t.unavailableTitle} description={t.unavailableDesc} />
 {:else}
-	<section class="block" aria-labelledby="trust-self-title">
-		<h2 id="trust-self-title">{t.self.title}</h2>
-		<div class="facts-grid">
-			{#if data.self.url}<div class="fact"><span class="k">{t.self.url}</span><span class="v mono">{data.self.url}</span></div>{/if}
-			<div class="fact"><span class="k">{t.self.fingerprint}</span><span class="v mono fp">{data.self.fingerprint}</span></div>
-		</div>
-		<p class="muted hint">{t.self.hint}</p>
-	</section>
+	<Panel id="trust-self-title" title={t.self.title}>
+		<Facts items={[...(data.self.url ? [{ label: t.self.url, value: data.self.url, mono: true }] : []), { label: t.self.fingerprint, value: data.self.fingerprint, mono: true }]} />
+		<p>{t.self.hint}</p>
+	</Panel>
 
-	<div class="table-card">
+	<Panel id="trust-list" title={t.list} count={data.trusts.length || undefined}>
 		{#if data.trusts.length === 0}
-			<EmptyState title={t.emptyTitle} description={t.emptyDesc} />
+			<p>{t.emptyTitle}. {t.emptyDesc}</p>
 		{:else}
-			<div class="table-scroll">
-				<table class="table">
-					<thead>
-						<tr>
-							<th scope="col">{t.cols.server}</th>
-							<th scope="col">{t.cols.level}</th>
-							<th scope="col">{t.cols.ceiling}</th>
-							<th scope="col">{t.cols.subjects}</th>
-							<th scope="col">{t.cols.expires}</th>
-							<th scope="col" class="num">{t.cols.links}</th>
-							<th scope="col">{t.cols.state}</th>
-							<th scope="col"><span class="sr-only">{t.cols.actions}</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each data.trusts as tr (tr.id)}
-							{@const live = tr.status !== 'revoked'}
-							<tr data-copy={tr.id} class:dim={!live}>
-								<td class="primary">
-									<span>
-										{tr.orgName || hostOf(tr.url)}
-										<span class="sub mono">{tr.url}</span>
-										<span class="sub mono fp">{tr.fingerprint}</span>
-										{#if tr.previousFingerprint && tr.previousUntil}
-											<span class="sub">{fmt(t.previousKey, { when: f.formatDate(tr.previousUntil), fp: tr.previousFingerprint })}</span>
-										{/if}
-										{#if tr.linksKeyMismatch > 0}
-											<span class="sub warn">{f.plural(t.keyMismatch, tr.linksKeyMismatch)}</span>
-										{/if}
-									</span>
-									{#if tr.pendingFingerprint && live}
-										<div class="banner alert pending" role="note">
-											<Icon name="alert" />
-											<div>
-												<p><strong>{t.pending.label}</strong> <span class="mono">{tr.pendingFingerprint}</span></p>
-												<p>{fmt(t.pending.body, { when: tr.pendingAt ? f.formatDateTime(tr.pendingAt) : '—' })}</p>
-											</div>
-										</div>
-									{/if}
-								</td>
-								<td data-label={t.cols.level}>{t.levels[tr.level]}</td>
-								<td data-label={t.cols.ceiling} class="mono small">{tr.ceiling ? tr.ceiling.join(', ') || '—' : t.noCeiling}</td>
-								<td data-label={t.cols.subjects} class="mono small">{tr.allowedSubjects ? tr.allowedSubjects.join(', ') || '—' : t.allSubjects}</td>
-								<td data-label={t.cols.expires} title={tr.expiresAt ? f.formatDateTime(tr.expiresAt) : ''}>{tr.expiresAt ? f.formatDate(tr.expiresAt) : t.never}</td>
-								<td data-label={t.cols.links} class="num">{f.formatInt(tr.links)}</td>
-								<td data-label={t.cols.state}><StatePill state={pill(tr.status)} label={t.states[tr.status]} /></td>
-								<td class="actions">
-									{#if live}
-										<button class="btn small" type="button" onclick={() => { target = tr; editOpen = true; }}>{t.edit}</button>
-										<button class="btn small" type="button" onclick={() => openRepin(tr)}>{t.repin}</button>
-										<button class="btn small danger" type="button" data-key="d" data-opens-confirm
-											onclick={() => { target = tr; revokeOpen = true; }}>{t.revoke}</button>
-									{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			<Rows shape="say">
+				{#each data.trusts as tr (tr.id)}
+					{@const live = tr.status !== 'revoked'}
+					<Row label={tr.orgName || hostOf(tr.url)} data-copy={tr.id} actions={live ? [
+						{ label: t.edit, run: () => { target = tr; editOpen = true; } },
+						{ label: t.repin, run: () => openRepin(tr) },
+						{ label: t.revoke, key: 'd', danger: true, run: () => { target = tr; revokeOpen = true; } }
+					] : []}>
+						{#snippet icon()}<span class="glyph"><Icon name="server" /></span>{/snippet}
+						<strong>{tr.orgName || hostOf(tr.url)}</strong><StatePill state={pill(tr.status)} label={t.states[tr.status]} />
+						<span class="sub line mono">{tr.url}</span>
+						<span class="sub line mono fp">{tr.fingerprint}</span>
+						<span class="sub line">{t.cols.level}: {t.levels[tr.level]} · {t.cols.links}: {f.formatInt(tr.links)} · <span title={tr.expiresAt ? f.formatDateTime(tr.expiresAt) : undefined}>{t.cols.expires}: {tr.expiresAt ? f.formatDate(tr.expiresAt) : t.never}</span></span>
+						<span class="sub line">{t.cols.ceiling}: {#if tr.ceiling}<span class="mono">{tr.ceiling.join(', ') || '—'}</span>{:else}{t.noCeiling}{/if} · {t.cols.subjects}: {#if tr.allowedSubjects}<span class="mono">{tr.allowedSubjects.join(', ') || '—'}</span>{:else}{t.allSubjects}{/if}</span>
+						{#if tr.previousFingerprint && tr.previousUntil}
+							<span class="sub line">{fmt(t.previousKey, { when: f.formatDate(tr.previousUntil), fp: tr.previousFingerprint })}</span>
+						{/if}
+						{#if tr.linksKeyMismatch > 0}
+							<span class="sub line warn">{f.plural(t.keyMismatch, tr.linksKeyMismatch)}</span>
+						{/if}
+						{#if tr.pendingFingerprint && live}
+							<div class="banner alert pending" role="note">
+								<Icon name="alert" />
+								<div>
+									<p><strong>{t.pending.label}</strong> <span class="mono">{tr.pendingFingerprint}</span></p>
+									<p>{fmt(t.pending.body, { when: tr.pendingAt ? f.formatDateTime(tr.pendingAt) : '—' })}</p>
+								</div>
+							</div>
+						{/if}
+					</Row>
+				{/each}
+			</Rows>
 		{/if}
-	</div>
+	</Panel>
 
 	<TrustHealth rows={data.health} books={data.books} />
 
@@ -192,10 +165,6 @@
 {/if}
 
 <style>
-	.hint {
-		margin: 0.4rem 0 0;
-		font-size: 0.85rem;
-	}
 	.fp {
 		letter-spacing: 0.04em;
 	}
@@ -205,8 +174,5 @@
 	}
 	.warn {
 		color: var(--color-warning);
-	}
-	.small {
-		font-size: 0.8rem;
 	}
 </style>

@@ -4,10 +4,10 @@ import { handle } from './hooks.server.ts';
 import { isPublic } from '#lib/server/guard.ts';
 import { sessions } from '#lib/server/sessions.ts';
 
-function event(url: string, cookie?: string, theme?: string): RequestEvent {
+function event(url: string, cookie?: string, theme?: string, rail?: string): RequestEvent {
 	return {
 		url: new URL(url),
-		cookies: { get: (name: string) => (name === 'lumi_admin' ? cookie : name === 'lumi_admin_theme' ? theme : undefined) },
+		cookies: { get: (name: string) => (name === 'lumi_admin' ? cookie : name === 'lumi_admin_theme' ? theme : name === 'lumi_admin_rail' ? rail : undefined) },
 		locals: {}
 	} as unknown as RequestEvent;
 }
@@ -62,6 +62,17 @@ describe('auth guard', () => {
 		for (const [cookie, want] of [['light', 'light'], ['dracula', 'dracula'], ['"><script>', 'auto'], [undefined, 'auto']] as const) {
 			const res = await handle({ event: event('http://localhost/', s.id, cookie), resolve: resolve as never });
 			expect(await res.text()).toBe(`<html data-theme="${want}">`);
+		}
+		sessions.delete(s.id);
+	});
+
+	it('puts the state of the menu on <html>, so nothing moves while the page loads; only a known one', async () => {
+		const s = sessions.create('lpa_x', { id: 't', name: 'painel', expiresAt: Number.MAX_SAFE_INTEGER });
+		const html = '<html data-rail="%lumi.rail%">';
+		const resolve = async (_e: unknown, opts?: { transformPageChunk?: (i: { html: string; done: boolean }) => string }) => new Response(opts?.transformPageChunk?.({ html, done: true }) ?? html);
+		for (const [cookie, want] of [['open', 'open'], ['compact', 'compact'], ['"><script>', 'auto'], [undefined, 'auto']] as const) {
+			const res = await handle({ event: event('http://localhost/', s.id, undefined, cookie), resolve: resolve as never });
+			expect(await res.text()).toBe(`<html data-rail="${want}">`);
 		}
 		sessions.delete(s.id);
 	});

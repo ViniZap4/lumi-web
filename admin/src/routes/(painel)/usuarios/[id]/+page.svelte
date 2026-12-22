@@ -3,12 +3,15 @@
 	import AuditFeed from '#lib/components/AuditFeed.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Disc from '#lib/components/Disc.svelte';
-	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Facts from '#lib/components/Facts.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Named from '#lib/components/Named.svelte';
 	import MoreMenu, { type MoreItem } from '#lib/components/MoreMenu.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Panel from '#lib/components/Panel.svelte';
 	import PasswordChoice from '#lib/components/PasswordChoice.svelte';
+	import Row from '#lib/components/Row.svelte';
+	import Rows from '#lib/components/Rows.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import StatePill from '#lib/components/StatePill.svelte';
 	import UserBooks from '#lib/components/UserBooks.svelte';
@@ -17,6 +20,7 @@
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
 	import { mayGive } from '#lib/members.ts';
+	import { withQuery } from '#lib/panes.ts';
 	import { passwordReady } from '#lib/rules.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
@@ -53,6 +57,11 @@
 	);
 	const vaultsToDelete = $derived(soleVaults ?? (user.ownedVaults > 0 ? owned : []));
 	const lockedNow = $derived(user.state === 'locked');
+	/** Only the time while it is still today. */
+	const until = $derived.by(() => {
+		const at = user.lockedUntil;
+		return at && f.formatDate(at) === f.formatDate(new Date().toISOString()) ? f.formatShortClock(new Date(at)) : f.formatDateTime(at);
+	});
 
 	$effect(() => {
 		if (!passwordOpen) {
@@ -71,16 +80,13 @@
 	let giveOpen = $state(false);
 	/** One's own role is never one's own to give; a disabled account takes no more access. */
 	const canGive = $derived(data.books !== null && data.books !== 'failed' && mayGive(data.self, user));
-	const about = $derived(
-		[
-			user.lastSeenAt ? fmt(t.about.seen, { when: f.formatRelative(user.lastSeenAt) }) : t.about.never,
-			...(user.lastLoginAt ? [fmt(t.about.login, { when: f.formatRelative(user.lastLoginAt) })] : []),
-			f.plural(t.about.sessions, user.sessions),
-			fmt(t.about.since, { date: f.formatDate(user.createdAt) }),
-			...(user.failedLogins > 0 ? [f.plural(t.about.failures, user.failedLogins)] : []),
-			...(user.serverAdmin ? [t.about.admin] : [])
-		].join(' ')
-	);
+	const about = $derived(user.lastSeenAt ? fmt(t.about.seen, { when: f.formatRelative(user.lastSeenAt) }) : t.about.never);
+	const account = $derived([
+		{ label: t.account.login, value: f.formatRelative(user.lastLoginAt) },
+		...(user.failedLogins > 0 ? [{ label: t.account.failures, value: f.formatInt(user.failedLogins) }] : []),
+		{ label: t.account.admin, value: user.serverAdmin ? t.account.yes : t.account.no },
+		{ label: t.account.since, value: f.formatDate(user.createdAt) }
+	]);
 	const more = $derived.by((): MoreItem[] => [
 		{ label: t.resetPassword, key: 'r', run: () => (passwordOpen = true) },
 		...(user.failedLogins > 0 && !lockedNow ? [{ label: t.unlock, key: 'u', run: () => (unlockOpen = true) }] : []),
@@ -101,130 +107,104 @@
 </svelte:head>
 
 <PageHeader title={user.displayName || user.username} id={user.displayName ? `@${user.username}` : undefined}
-	back={{ href: '/usuarios', label: i.t.users.title }}
+	back={{ href: withQuery('/usuarios', data.people.query), label: i.t.users.title }}
 	subtitle={about}>
 	{#snippet lead()}
 		{#if lockedNow}<Disc big icon="lock" tone="warn" />{:else}<Disc big name={user.displayName || user.username} off={user.state === 'disabled'} />{/if}
 	{/snippet}
 	{#snippet actions()}
+		{#if user.state === 'disabled'}
+			<form method="POST" action="?/enable" use:enhance={track('enable')}>
+				<button class="btn primary" type="submit" data-key="e" data-confirm="tap" disabled={busy === 'enable'}>{t.enable}</button>
+			</form>
+		{:else if lockedNow}
+			<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
+				<button class="btn primary" type="submit" data-key="u" data-confirm="tap" disabled={busy === 'unlock'}>{t.unlock}</button>
+			</form>
+		{/if}
 		{#if canGive}
-			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{i.t.members.giveAccess} <kbd aria-hidden="true">a</kbd></button>
+			<button class="btn" type="button" data-key="a" data-opens-confirm onclick={() => (giveOpen = true)}>{i.t.members.giveAccess}</button>
 		{/if}
 		<MoreMenu label={user.displayName || user.username} items={more} />
 	{/snippet}
 </PageHeader>
 
 {#if user.state === 'disabled'}
-	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p>
-		<form method="POST" action="?/enable" use:enhance={track('enable')}>
-			<button class="btn small" type="submit" data-key="e" data-confirm="tap" disabled={busy === 'enable'}>{t.enable} <kbd aria-hidden="true">e</kbd></button>
-		</form>
-	</div>
+	<div class="banner alert"><Icon name="ban" /><p>{fmt(t.disabledBanner, { since: user.disabledAt ? fmt(t.disabledSince, { date: f.formatDateTime(user.disabledAt) }) : '' })}</p></div>
 {:else if lockedNow}
-	<div class="banner warn"><Icon name="lock" /><p>{fmt(t.lockedBanner, { until: f.formatDateTime(user.lockedUntil), failures: f.plural(t.wrongPasswords, user.failedLogins) })}</p>
-		<form method="POST" action="?/unlock" use:enhance={track('unlock')}>
-			<button class="btn small" type="submit" data-key="u" data-confirm="tap" disabled={busy === 'unlock'}>{t.unlock} <kbd aria-hidden="true">u</kbd></button>
-		</form>
-	</div>
+	<div class="banner warn"><Icon name="lock" /><div><p><strong>{fmt(t.lockedBanner, { until, failures: f.plural(t.wrongPasswords, user.failedLogins) })}</strong></p><p>{t.lockedAdvice}</p></div></div>
 {/if}
 
 {#if data.books === 'failed'}
 	<div class="banner warn" role="alert"><Icon name="alert" /><p>{i.t.members.person.error}</p></div>
 {:else if data.books}
-	<UserBooks {user} books={data.books} q={data.q} self={data.self} bind:addOpen={giveOpen} />
+	<UserBooks {user} books={data.books} q={data.q} self={data.self} bind:addOpen={giveOpen} list={data.people.query} />
+{:else}
+	<Panel id="user-vaults" title={t.vaults.title} count={`${data.vaults.length}${data.vaultsMore ? '+' : ''}`}>
+		{#if data.vaults.length === 0}
+			<p>{t.vaults.emptyDesc}</p>
+		{:else}
+			<Rows cols={[t.vaults.vault, t.vaults.role, t.vaults.notes]} end="arrow">
+				{#each data.vaults as v (v.id)}
+					<Row opens data-copy={v.id}>
+						{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
+						<a class="row-link" href="/cofres/{v.id}"><Named name={v.name} id={v.slug} /></a>
+						{#snippet value()}{#if v.owner.id === user.id}<StatePill state="owner" label={t.vaults.owner} />{:else}{t.vaults.member}{/if}{/snippet}
+						{#snippet why()}{f.plural(t.vaults.count, v.notes)}{/snippet}
+					</Row>
+				{/each}
+			</Rows>
+		{/if}
+	</Panel>
 {/if}
 
 {#if data.groups}
-	<section class="block" aria-labelledby="user-groups">
-		<h2 id="user-groups">{t.groups.title}</h2>
+	<Panel id="user-groups" title={t.groups.title} count={data.groups.length || undefined}>
 		{#if data.groups.length === 0}
-			<p class="muted">{t.groups.empty}</p>
+			<p>{t.groups.empty}</p>
 		{:else}
-			<table class="table">
-				<tbody>
-					{#each data.groups as g (g.id)}
-						<tr data-copy={g.id}><td class="primary"><a class="row-link" href="/grupos/{g.id}">{g.name}</a></td><td class="muted end">{i.t.groups.roles[g.myRole]}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<Rows cols={[t.groups.group, t.groups.role]} end="arrow">
+				{#each data.groups as g (g.id)}
+					<Row opens data-copy={g.id}>
+						{#snippet icon()}<span class="glyph"><Icon name="users" /></span>{/snippet}
+						<a class="row-link" href="/grupos/{g.id}">{g.name}</a>
+						{#snippet value()}{i.t.groups.roles[g.myRole]}{/snippet}
+					</Row>
+				{/each}
+			</Rows>
 		{/if}
-	</section>
+	</Panel>
 {/if}
 
-<div class="grid-2">
-	<div>
-		<section class="block" aria-labelledby="user-sessions">
-			<div class="card-head">
-				<h2 id="user-sessions">{t.sessions.title}</h2>
-				{#if data.sessions.length > 0}<a href="/sessoes?usuario={user.id}">{t.sessions.openIn}</a>{/if}
-			</div>
-			<div class="table-card">
-				{#if data.sessions.length === 0}
-					<EmptyState title={t.sessions.emptyTitle} description={t.sessions.emptyDesc} />
-				{:else}
-					<table class="table">
-						<thead>
-							<tr><th scope="col">{t.sessions.client}</th><th scope="col">{t.sessions.lastUsed}</th><th scope="col">{t.sessions.expires}</th><th scope="col"><span class="sr-only">{t.sessions.actions}</span></th></tr>
-						</thead>
-						<tbody>
-							{#each data.sessions as s (s.id)}
-								<tr>
-									<td class="primary" title={s.id}>{i.t.sessions.clients[s.client]} <span class="sub">{fmt(t.sessions.since, { date: f.formatDate(s.createdAt) })}</span></td>
-									<td data-label={t.sessions.lastUsed} title={f.formatDateTime(s.lastUsedAt)}>{f.formatRelative(s.lastUsedAt)}</td>
-									<td data-label={t.sessions.expires}>{f.formatDate(s.expiresAt)}</td>
-									<td class="actions">
-										<button class="btn small danger" type="button" data-key="d" data-opens-confirm 
-											onclick={() => { revoking = { id: s.id, label: shortId(s.id) }; revokeOpen = true; }}>{t.sessions.end}</button>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-			{#if data.sessionsMore}<p class="hint">{t.sessions.more}</p>{/if}
-		</section>
+<Panel id="user-sessions" title={t.sessions.title} count={data.sessions.length || undefined} link={data.sessions.length ? { href: `/sessoes?usuario=${user.id}`, label: t.sessions.openIn } : undefined}>
+	{#if data.sessions.length === 0}
+		<p>{t.sessions.emptyDesc}</p>
+	{:else}
+		<Rows cols={[t.sessions.client, t.sessions.lastUsed, t.sessions.expires, t.sessions.actions]} end="actions">
+			{#each data.sessions as s (s.id)}
+				<Row label={i.t.sessions.clients[s.client]} actions={[{ label: t.sessions.end, key: 'd', danger: true, run: () => { revoking = { id: s.id, label: shortId(s.id) }; revokeOpen = true; } }]}>
+					{#snippet icon()}<span class="glyph"><Icon name="device" /></span>{/snippet}
+					<span title={s.id}>{i.t.sessions.clients[s.client]}</span>
+					{#snippet value()}<span title={f.formatDateTime(s.lastUsedAt)}>{f.formatRelative(s.lastUsedAt)}</span>{/snippet}
+					{#snippet why()}<span title={fmt(t.sessions.since, { date: f.formatDate(s.createdAt) })}>{fmt(t.sessions.until, { date: f.formatDate(s.expiresAt) })}</span>{/snippet}
+				</Row>
+			{/each}
+		</Rows>
+		{#if data.sessionsMore}<p>{t.sessions.more}</p>{/if}
+	{/if}
+</Panel>
 
-		{#if data.books === null}
-		<section class="block" aria-labelledby="user-vaults">
-			<h2 id="user-vaults">{t.vaults.title}</h2>
-			<div class="table-card">
-				{#if data.vaults.length === 0}
-					<EmptyState title={t.vaults.emptyTitle} description={t.vaults.emptyDesc} />
-				{:else}
-					<table class="table">
-						<thead>
-							<tr><th scope="col">{t.vaults.vault}</th><th scope="col">{t.vaults.role}</th><th scope="col" class="num">{t.vaults.notes}</th><th scope="col" class="num">{t.vaults.crdt}</th></tr>
-						</thead>
-						<tbody>
-							{#each data.vaults as v (v.id)}
-								<tr>
-									<td class="primary"><a class="row-link" href="/cofres/{v.id}"><Named name={v.name} id={v.slug} /></a></td>
-									<td data-label={t.vaults.role}>{#if v.owner.id === user.id}<StatePill state="owner" label={t.vaults.owner} />{:else}{t.vaults.member}{/if}</td>
-									<td data-label={t.vaults.notes} class="num">{f.formatInt(v.notes)}</td>
-									<td data-label={t.vaults.crdt} class="num">{f.formatBytes(v.crdtBytes)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{/if}
-			</div>
-		</section>
-		{/if}
-	</div>
+<Panel id="user-account" title={t.account.title}>
+	<Facts items={account} />
+</Panel>
 
-	<section class="card">
-		<div class="card-head">
-			<h2>{t.activity.title}</h2>
-			<a href="/auditoria?usuario={user.id}">{t.activity.openIn}</a>
-		</div>
-		{#if data.activity === null}
-			<p class="muted">{t.activity.unavailable}</p>
-		{:else}
-			<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
-		{/if}
-	</section>
-</div>
+<Panel id="user-activity" title={t.activity.title} link={{ href: `/auditoria?usuario=${user.id}`, label: t.activity.openIn }}>
+	{#if data.activity === null}
+		<p>{t.activity.unavailable}</p>
+	{:else}
+		<AuditFeed rows={data.activity.rows} names={data.activity.names} empty={t.activity.empty} />
+	{/if}
+</Panel>
 
 <ConfirmDialog bind:open={passwordOpen} title={fmt(t.password.title, { name: user.username })} action="?/password"
 	confirmLabel={t.password.confirm} ready={passwordReady(mode, password, repeat)} quiet
@@ -306,12 +286,6 @@
 </ConfirmDialog>
 
 <style>
-	.end {
-		text-align: right;
-	}
-	.banner form {
-		margin-left: auto;
-	}
 	.vaults {
 		margin: 0.5rem 0;
 		padding-left: 1.2rem;

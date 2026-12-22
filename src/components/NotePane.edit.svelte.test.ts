@@ -23,9 +23,10 @@ vi.mock('../lib/note-content.ts', async (importOriginal) => {
     })),
   };
 });
-vi.mock('./NoteEditor.svelte', () => ({ default: () => {} }));
+vi.mock('./NoteEditor.svelte', () => ({ default: () => ({ focus() {} }) }));
 
 import NotePane from './NotePane.svelte';
+import { notes } from '../lib/notes.svelte.ts';
 import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
 import type { EditorSession } from '../lib/editor-session.svelte.ts';
 import type { PaneLeaf } from '../lib/pane-tree.ts';
@@ -91,5 +92,52 @@ describe('NotePane: note switch while the editor loads', () => {
     void cmp.enterEdit();
     await settle();
     expect(acquireEditorSession).toHaveBeenLastCalledWith('v1', 'b');
+  });
+});
+
+describe('NotePane: the note is hidden and shown again', () => {
+  it('"sem acesso" stays while the note is out of the list, then the pane reads it again by itself', async () => {
+    const row = { id: 'a', vault_id: 'v1', path: 'a.md', title: 'A', created_at: '', updated_at: '2026-01-01T00:00:00Z' };
+    const session = $state({ vaultID: 'v1', noteID: 'a', scope: null, editable: true, frozen: false, accessLost: false, stopped: false, lastError: 'sem acesso', isDestroyed: false });
+    vi.mocked(acquireEditorSession).mockResolvedValue(session as unknown as EditorSession);
+    vi.spyOn(editorPool, 'release').mockImplementation(() => {});
+    notes.vaultID = 'v1';
+    notes.list = [row];
+    target = document.createElement('div');
+    document.body.appendChild(target);
+    cmp = mount(NotePane, { target, props: {
+      leaf: { kind: 'leaf', id: 'L2', note: 'a', view: null } as PaneLeaf,
+      vaultID: 'v1', active: true,
+      onfocus: noop, onclose: noop, onfollow: noop, onlink: noop, onhover: noop, onexplore: noop,
+      onwin: noop, onpane: () => false, onpanepending: noop, onvimstate: noop, onstate: noop, onview: noop,
+    } });
+    await settle();
+    await cmp.enterEdit();
+    await settle();
+    expect(cmp.isEditing()).toBe(true);
+
+    session.editable = false;
+    session.accessLost = true;
+    await settle();
+    // The row is still in the list when the socket closes: not "back".
+    expect(cmp.isEditing()).toBe(true);
+    expect(target.textContent).toContain('sem acesso');
+    notes.list = [];
+    await settle();
+    expect(cmp.isEditing()).toBe(true);
+    expect(target.textContent).not.toContain('body of a');
+
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+    notes.list = [{ ...row }];
+    await settle();
+    expect(document.activeElement).toBe(elsewhere); // focus is not taken
+    elsewhere.remove();
+    expect(cmp.isEditing()).toBe(false);
+    expect(target.textContent).not.toContain('sem acesso');
+    expect(target.textContent).toContain('body of a');
+    notes.list = [];
+    notes.vaultID = null;
   });
 });

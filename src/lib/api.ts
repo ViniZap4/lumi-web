@@ -106,6 +106,8 @@ export interface RequestOpts {
   /** Skip the token header (public endpoints: login, invite accept,
    *  /api/info). */
   anonymous?: boolean;
+  /** The answer started, and again for each part of its body. */
+  onBytes?: () => void;
 }
 
 /** The `client` kind this app declares at sign-in (SPEC-OPS §10.5). */
@@ -262,6 +264,7 @@ export class ApiClient {
       throw err;
     }
 
+    opts.onBytes?.();
     if (res.status === 204) {
       report('ok');
       return undefined as T;
@@ -273,8 +276,19 @@ export class ApiClient {
     let malformed = false;
     const ct = res.headers.get('content-type') ?? '';
     if (ct.includes('application/json')) {
+      let text: string | null = null;
+      if (opts.onBytes && res.body) {
+        try {
+          text = await readText(res.body, opts.onBytes);
+        } catch (e) {
+          if (isAbortError(e)) throw e;
+          const err = new ApiError(0, { error: 'network_error', detail: e instanceof Error ? e.message : 'network error' });
+          report('network', err);
+          throw err;
+        }
+      }
       try {
-        payload = await res.json();
+        payload = text == null ? await res.json() : JSON.parse(text);
       } catch {
         malformed = true;
       }
@@ -534,7 +548,9 @@ export class ApiClient {
 
   // ---- notes -----------------------------------------------------------------
 
-  listNotes(
+  /** One page. A page after the first that fails on the network is asked for
+   *  again by itself: the ones already read are not read twice. */
+  async listNotes(
     vaultID: string,
     opts: ListNotesOpts = {},
   ): Promise<{ notes: NoteSummary[]; limit: number; offset: number }> {
@@ -542,7 +558,15 @@ export class ApiClient {
     if (opts.limit != null) qs.set('limit', String(opts.limit));
     if (opts.offset != null) qs.set('offset', String(opts.offset));
     const q = qs.toString();
-    return listInTime((signal) => this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal }), opts.signal);
+    for (let tries = 1; ; tries++) {
+      try {
+        return await listInTime((signal, onBytes) => this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal, onBytes }), opts.signal);
+      } catch (e) {
+        if (!opts.offset || tries >= PAGE_TRIES || !isNetworkError(e) || opts.signal?.aborted) throw e;
+      }
+      await new Promise((r) => setTimeout(r, tries * 500));
+      if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    }
   }
 
   getNote(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteSummary> {
@@ -825,17 +849,38 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
   }
 }
 
-/** A list page that never answers is a network error after ANSWER_MS: a
- *  caller's own abort (`outer`) stays an abort. */
-async function listInTime<T>(run: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal): Promise<T> {
+/** Times a list page after the first is asked for. */
+export const PAGE_TRIES = 3;
+
+async function readText(body: ReadableStream<Uint8Array>, onBytes: () => void): Promise<string> {
+  const reader = body.getReader();
+  const utf8 = new TextDecoder();
+  let out = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return out + utf8.decode();
+    onBytes();
+    out += utf8.decode(value, { stream: true });
+  }
+}
+
+/** A list page is a network error once ANSWER_MS pass without a byte of it
+ *  (a slow one that still arrives is not): a caller's own abort (`outer`)
+ *  stays an abort. */
+async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => Promise<T>, outer?: AbortSignal): Promise<T> {
   const stop = new AbortController();
   const cut = () => stop.abort();
   if (outer?.aborted) cut();
   outer?.addEventListener('abort', cut);
   let late = false;
-  const timer = setTimeout(() => ((late = true), cut()), ANSWER_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ((late = true), cut()), ANSWER_MS);
+  };
+  wait();
   try {
-    return await run(stop.signal);
+    return await run(stop.signal, wait);
   } catch (e) {
     throw late ? new ApiError(0, { error: 'network_error', detail: 'timeout' }) : e;
   } finally {

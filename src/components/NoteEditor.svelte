@@ -156,6 +156,7 @@
   const keysC = new Compartment();
   const langC = new Compartment();
   const helperC = new Compartment();
+  const frozenC = new Compartment();
   // HTML highlighting inside markdown loads only once a note holds HTML
   // (lib/markdown-lang.ts keeps lang-html out of the editor chunk).
   let htmlWanted = false;
@@ -271,6 +272,12 @@
         helperC.reconfigure(helperExt(s)),
       ],
     });
+  });
+
+  // Paste, drop and vim ask the state, not the session.
+  $effect(() => {
+    const frozen = !!session.frozen;
+    view?.dispatch({ effects: frozenC.reconfigure(EditorState.readOnly.of(frozen)) });
   });
 
   function mountEditor(): void {
@@ -452,6 +459,7 @@
         : [
             // The session ended (the note is gone): the text stays, read-only.
             freezeWhen(() => !!session.frozen),
+            frozenC.of(EditorState.readOnly.of(!!session.frozen)),
             yUndoExtension(session.undoManager),
             // yCollab minus its presence and undo: presence is drawn and
             // published by remotePresence (mode-shaped carets), undo is

@@ -3,7 +3,9 @@
 // Undo through the real NoteEditor (its extension order, keymaps, vim
 // plugin, link helper) over a real EditorSession on the fake server.
 
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+vi.mock('../lib/attachments/upload-run.ts', async (orig) => ({ ...(await orig<object>()), uploadAt: vi.fn(async () => {}) }));
+import { uploadAt } from '../lib/attachments/upload-run.ts';
 import { loadTasks } from '../lib/live-preview.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import NoteEditor from './NoteEditor.svelte';
@@ -162,5 +164,16 @@ describe('NoteEditor undo', () => {
     expect(t.text()).toBe('two\n');
     expect(t.session.ytext.toString()).toBe('two\n');
     expect(document.querySelector('[data-readonly="true"]')).not.toBeNull();
+    // A file dropped or pasted is not uploaded either.
+    expect(t.view.state.readOnly).toBe(true);
+    const upload = vi.mocked(uploadAt);
+    const files = [new File(['x'], 'a.png', { type: 'image/png' })];
+    for (const [type, prop] of [['paste', 'clipboardData'], ['drop', 'dataTransfer']] as const) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, prop, { value: { files, items: [], types: ['Files'], getData: () => '' } });
+      t.view.contentDOM.dispatchEvent(ev);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(upload).not.toHaveBeenCalled();
   });
 });

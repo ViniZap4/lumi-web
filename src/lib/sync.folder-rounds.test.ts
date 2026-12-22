@@ -160,6 +160,16 @@ describe('a folder resync and other refreshes', () => {
     expect(onFullList.mock.calls.map((c) => c[2]?.rules)).toEqual([true]);
   });
 
+  it('a closed book listed after an earlier failure owes nothing more', async () => {
+    await notes.openVault(null);
+    client.listNotes.mockRejectedValueOnce(new ApiError(0, { error: 'network_error' }));
+    await sync.onEvent('k', EV);
+    await sync.onEvent('k', EV);
+    onFullList.mockClear();
+    await notes.openVault('v1');
+    expect(onFullList.mock.calls.map((c) => c[2]?.rules)).toEqual([false]);
+  });
+
   it('a resync ends only its own token', () => {
     const one = noteAccess.beginResync('v1');
     const two = noteAccess.beginResync('v1');

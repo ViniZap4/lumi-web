@@ -582,12 +582,17 @@ export class SyncCoordinator {
   /** A book that is not open: list it once so replicas of notes that
    *  are no longer visible go now, not when it is next opened (§8.8). */
   private async dropHiddenReplicas(key: string, vaultID: string): Promise<string[] | null> {
+    // Paid by this list. A rule change that comes meanwhile owes its own.
+    const owed = noteAccess.takeOwed(vaultID);
     try {
       const client = this.accounts.client(key);
       const { listAll, askOnce, readNote } = await import('./note-loss.ts');
       const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
       // Bound to another account meanwhile: this list says nothing of its replicas.
-      if (!this.boundBook(key, vaultID)) return null;
+      if (!this.boundBook(key, vaultID)) {
+        if (owed) noteAccess.owe(vaultID);
+        return null;
+      }
       const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
       const live = await this.offline.onFullList(vaultID, all, { ask, rules: true });
       const ids = [...all, ...live].map((n) => n.id);

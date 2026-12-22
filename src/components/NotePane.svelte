@@ -152,7 +152,7 @@
     const v = p.vaultID;
     const n = p.leaf.note;
     void bound; // a reader follows the book's account too
-    if (editing || isCanvas) return;
+    if (editing || isCanvas || lost) return; // back in the list: a new one
     const l = untrack(() => bookReaderLive(v, n));
     live = l;
     return () => {
@@ -254,6 +254,17 @@
     });
   });
 
+  // Access lost under the editor, and the note is listed again: back to
+  // reading. The list may still hold the row when the socket closes, so it
+  // must have left first.
+  let away = false;
+  $effect(() => {
+    const listed = !!meta;
+    if (!session?.accessLost) away = false;
+    else if (!listed) away = true;
+    else if (away) untrack(() => leaveEdit(!!root?.contains(document.activeElement)));
+  });
+
   /** Generation of the editor load: exitEdit / a note switch / unmount
    *  make a load in flight stale (its session is released, never kept). */
   let editSeq = 0;
@@ -290,6 +301,11 @@
   }
 
   export function exitEdit(): void {
+    leaveEdit(true);
+  }
+
+  /** `focus`: the reader takes it (never from another pane). */
+  function leaveEdit(focus: boolean): void {
     editSeq++;
     sourceLine = null;
     const s = session;
@@ -300,7 +316,7 @@
     editing = false;
     editError = null;
     if (s) editorPool.release(s);
-    void tick().then(() => scroller?.focus({ preventScroll: true }));
+    if (focus) void tick().then(() => scroller?.focus({ preventScroll: true }));
   }
 
   /** The live session this pane edits (promotion hand-off). */

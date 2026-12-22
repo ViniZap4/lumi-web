@@ -84,6 +84,7 @@ const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a s
   'lumi.v2.settings': 'preference',
   'lumi.v2.theme': 'preference',
   'lumi.v2.theme-cache': 'preference', // colours of the chosen themes
+  'lumi.v2.theme-file.': 'preference', // one theme added from a file, per id
   'lumi.v2.toc-collapsed': 'preference',
   'lumi.v2.zen': 'preference',
   'lumi.window': 'preference',

@@ -12,10 +12,10 @@ export const messages = {
   inactive: '— não está ativo no modo atual',
   darkList: 'Temas escuros',
   lightList: 'Temas claros',
+  own: 'Seus temas',
   filter: 'Filtrar temas',
   none: 'Nenhum tema encontrado.',
   found: { one: '{n} tema encontrado.', other: '{n} temas encontrados.' },
-  missing: '{id} não está neste aparelho.',
   /** html */
   footer: '<kbd>/</kbd> filtrar · <kbd>j</kbd><kbd>k</kbd> mover · <kbd>⏎</kbd> aplicar · <kbd>Esc</kbd> fecha — as mudanças valem na hora',
 };

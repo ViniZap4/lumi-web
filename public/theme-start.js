@@ -13,7 +13,9 @@
   var chosen = read('lumi.v2.theme');
   var kept = read('lumi.v2.theme-cache');
   var dark = chosen.mode === 'dark' || (chosen.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  var colors = (kept.rev === '640f0c4c' && kept.themes && kept.themes[dark ? chosen.darkName : chosen.lightName]) || '';
+  var id = dark ? chosen.darkName : chosen.lightName;
+  var own = id && read('lumi.v2.theme-file.' + id).resolved;
+  var colors = (own && own.colors) || (kept.rev === '640f0c4c' && kept.themes && kept.themes[id]) || '';
   var root = document.documentElement.style;
   root.setProperty('--color-background', typeof colors === 'string' && /^[0-9a-f]{168}$/.test(colors) ? '#' + colors.slice(0, 6) : dark ? '#1a1b26' : '#e1e2e7');
   root.setProperty('color-scheme', dark ? 'dark' : 'light');

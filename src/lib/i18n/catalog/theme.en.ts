@@ -11,9 +11,9 @@ export default {
   inactive: '— not active in current mode',
   darkList: 'Dark themes',
   lightList: 'Light themes',
+  own: 'Your themes',
   filter: 'Filter themes',
   none: 'No theme found.',
   found: { one: '{n} theme found.', other: '{n} themes found.' },
-  missing: '{id} is not on this device.',
   footer: '<kbd>/</kbd> filter · <kbd>j</kbd><kbd>k</kbd> move · <kbd>⏎</kbd> apply · <kbd>Esc</kbd> closes — changes apply instantly',
 } satisfies Catalog<typeof messages>;

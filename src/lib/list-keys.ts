@@ -173,12 +173,13 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement | null): boolean {
   const first = els[0];
   const last = els[els.length - 1];
   const a = root.ownerDocument.activeElement;
-  if (e.shiftKey && (a === first || a === root || !root.contains(a))) {
+  // Before the first stop or after the last one: a row of a roving list is
+  // not a Tab stop itself.
+  if (e.shiftKey && (a === first || a === root || !root.contains(a) || (a && first.compareDocumentPosition(a) & 2))) {
     e.preventDefault();
     last.focus();
     return true;
   }
-  // After the last stop: a row of a roving list is not a Tab stop itself.
   if (!e.shiftKey && (a === last || !root.contains(a) || (a && last.compareDocumentPosition(a) & 4))) {
     e.preventDefault();
     first.focus();

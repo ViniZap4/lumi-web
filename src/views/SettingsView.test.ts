@@ -5,6 +5,7 @@ import SettingsView from './SettingsView.svelte';
 import { editorSettings } from '../lib/editor-settings.svelte.ts';
 import { theme } from '../lib/theme.svelte.ts';
 import { findBuiltin } from '../lib/themes/catalogue.ts';
+import { ownThemes } from '../lib/themes/own.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 
 let target: HTMLElement;
@@ -176,6 +177,115 @@ describe('SettingsView', () => {
     await settle();
     expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({});
     localStorage.removeItem(KEY);
+  });
+
+  it('undo after a reset never replaces a newer theme pick', async () => {
+    const KEY = 'lumi.v2.theme';
+    const picked = () => JSON.parse(localStorage.getItem(KEY)!).darkName;
+    theme.choose('dark', findBuiltin('nord')!);
+    uiState.openSettingsArg('appearance.theme-dark');
+    cmp = mount(SettingsView, { target });
+    await waitFor(() => target.querySelector('[data-row="appearance.theme-dark"].cursor'), 'the row');
+    const reset = async () => {
+      key('R');
+      await settle();
+      key('y');
+      await settle();
+      expect(picked()).toBeUndefined();
+    };
+    await reset();
+    // Picked in the list: one more step, undone first.
+    const swatch = [...target.querySelectorAll<HTMLElement>('.swatch')].find((b) => b.textContent!.includes('Dracula'))!;
+    swatch.click();
+    await settle();
+    expect(picked()).toBe('dracula');
+    key('u');
+    await settle();
+    expect(picked()).toBeUndefined();
+    key('u');
+    await settle();
+    expect(picked()).toBe('nord');
+    // Picked somewhere else: the undo of the reset is dropped.
+    await reset();
+    theme.choose('dark', findBuiltin('dracula')!);
+    key('u');
+    await settle();
+    expect(picked()).toBe('dracula');
+    localStorage.removeItem(KEY);
+  });
+
+  describe('themes by file', () => {
+    const FILE = 'lumi.v2.theme-file.';
+    const serra = 'lumi-theme: 1\nid: serra\nname: Serra\ncolors:\n  background: "#101820"\n  text: "#f0f0f0"\n  primary: "#ff7a6b"\n';
+    // jsdom's File has no arrayBuffer.
+    const file = (name: string, text: string) => Object.assign(new File([text], name), { arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+    const open = async () => {
+      uiState.openSettingsArg('appearance.theme-dark');
+      cmp = mount(SettingsView, { target });
+      await waitFor(() => target.querySelector('[data-testid="own-themes"]'), 'the block');
+      await settle();
+    };
+    const drop = async (...files: File[]) => {
+      const e = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files } });
+      target.querySelector('.theme-files')!.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(true);
+      await waitFor(() => target.querySelectorAll('[data-testid="theme-pending"]').length >= files.length || null, 'the files');
+      await settle();
+    };
+    const focused = () => document.activeElement?.textContent;
+    const press = (k: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const status = () => target.querySelector('.own-notice [role="status"]')!.textContent;
+    afterEach(() => {
+      for (const t of [...ownThemes.list]) ownThemes.remove(t.id);
+      localStorage.clear();
+    });
+
+    it('a dropped file is shown first, kept on an answer, and never applied by itself; the focus follows', async () => {
+      await open();
+      await drop(file('serra.yaml', serra), file('bad.yaml', serra.replace('"#f0f0f0"', 'red;} body{')));
+      expect(localStorage.getItem(FILE + 'serra')).toBeNull();
+      expect(focused()).toBe('Adicionar');
+      expect(target.querySelector('[role="alert"]')!.textContent).toMatch(/bad\.yaml.*Linha 6: "red;} body{" não é uma cor para text/);
+      (document.activeElement as HTMLElement).click();
+      await settle();
+      expect(localStorage.getItem(FILE + 'serra')).not.toBeNull();
+      expect(localStorage.getItem('lumi.v2.theme')).toBeNull();
+      expect(status()).toContain('Serra foi adicionado');
+      expect(focused()).toBe('Dispensar');
+      (document.activeElement as HTMLElement).click();
+      await settle();
+      expect(focused()).toBe('Adicionar tema…');
+      expect(target.querySelector('.swatches .sw-name')!.textContent).toBe('Serra');
+      // The same id again: a new name, or theirs replaced when they say so.
+      await drop(file('serra.yaml', serra));
+      expect(target.querySelector('[data-testid="theme-pending"]')!.textContent).toContain('vai ser salvo como serra-2');
+      expect([...target.querySelectorAll('.pending button')].map((b) => b.textContent)).toEqual(['Adicionar', 'Substituir o seu', 'Descartar']);
+    });
+
+    it('j/k walk the list, one Tab stop; a removal can be undone from where the focus is', async () => {
+      ownThemes.put('serra', serra);
+      ownThemes.put('vale', serra.replace('Serra', 'Vale'));
+      await open();
+      const acts = [...target.querySelectorAll<HTMLElement>('.own-act')];
+      expect(acts.map((b) => b.getAttribute('aria-label'))).toEqual(['Exportar Serra', 'Remover Serra', 'Exportar Vale', 'Remover Vale']);
+      expect(acts.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
+      acts[0].focus();
+      press('j');
+      await settle();
+      expect(document.activeElement).toBe(acts[1]);
+      expect(acts.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
+      press('Enter');
+      await settle();
+      expect(localStorage.getItem(FILE + 'serra')).toBeNull();
+      expect(focused()).toBe('Desfazer');
+      (document.activeElement as HTMLElement).click();
+      await settle();
+      expect(localStorage.getItem(FILE + 'serra')).not.toBeNull();
+      expect(document.activeElement!.getAttribute('aria-label')).toBe('Remover Serra');
+      press('Escape');
+      await settle();
+      expect(target.querySelector('.own-list')!.contains(document.activeElement)).toBe(false);
+    });
   });
 
   it('a deep link opens the row; an unknown one opens the screen with a notice', async () => {

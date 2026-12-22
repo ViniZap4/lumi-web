@@ -28,7 +28,7 @@ export const SETTINGS_INDEX: Record<string, [SettingsSection, string]> = {
   mappings: ['vim', 'mappings mapeamentos map noremap keys teclas remap'],
   vimrc: ['vim', 'vimrc .vimrc config leader mapleader set map nnoremap'],
   themeMode: ['appearance', 'tema theme modo mode dark escuro light claro auto automático automatico system sistema colour color cor'],
-  themes: ['appearance', 'tema theme dark escuro light claro tokyo catppuccin dracula obsidian palette paleta'],
+  themes: ['appearance', 'tema theme dark escuro light claro tokyo catppuccin dracula obsidian palette paleta arquivo file importar import adicionar add exportar export iterm alacritty base16 vscode'],
   legend: ['appearance', 'legenda de comandos command legend bottom bar barra hints dicas which-key keys teclas'],
   kindTones: ['appearance', 'cores por tipo colours colors by kind ícones icones icons issues pastas folders tipo type tom tone'],
   linkKindIcons: ['appearance', 'ícones nos links internos icons internal links tipo kind destino target wikilink'],

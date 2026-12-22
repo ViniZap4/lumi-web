@@ -1,6 +1,7 @@
 // The built-in themes, for the picker and for a start on a theme that is not
 // kept on this device yet. Lazy: 73 themes do not belong in the first load.
 import { locale } from '../i18n/core.svelte.ts';
+import tt from '../i18n/catalog/theme.ts';
 import type { PackedTheme, ThemeSlot } from '../themes.ts';
 import { BUILTINS, FAMILIES } from './catalogue.gen.ts';
 
@@ -36,15 +37,18 @@ export const textOf = (t: Text): string => t[locale() === 'en' ? 'en' : 'pt-BR']
 
 const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-/** The themes of one appearance by family, in the picker's order. A query
+/** The themes of one appearance by family, in the picker's order; the
+ *  person's own (`mine`) first, in place of a built-in with their id. A query
  *  matches both names, the id, the search words and the family, ignoring
  *  case and accents (§8.0). */
-export function themeFamilies(slot: ThemeSlot, query = ''): { id: string; label: string; themes: Builtin[] }[] {
+export function themeFamilies(slot: ThemeSlot, query = '', mine: readonly Builtin[] = []): { id: string; label: string; themes: Builtin[] }[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  return FAMILIES.map((f) => ({
+  const ids = new Set(mine.map((t) => t.id));
+  const all = [...mine, ...BUILTINS.filter((t) => !ids.has(t.id))];
+  return [{ id: 'own', name: { 'pt-BR': tt.own, en: tt.own } }, ...FAMILIES].map((f) => ({
     id: f.id,
     label: textOf(f.name),
-    themes: BUILTINS.filter((t) => {
+    themes: all.filter((t) => {
       if (t.family !== f.id || t.dark !== (slot === 'dark')) return false;
       if (!words.length) return true;
       const text = fold([t.id, t.name['pt-BR'], t.name.en, f.name['pt-BR'], f.name.en, ...(t.search ?? [])].join(' '));

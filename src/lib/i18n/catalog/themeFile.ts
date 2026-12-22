@@ -1,0 +1,73 @@
+// pt-BR source catalog: themes by file. The groups by code are the texts of
+// SPEC-THEMES §3.3 and §9.1 (spec/vectors/themes/messages.json).
+import { namespace } from '../core.svelte.ts';
+
+export const messages = {
+  title: 'Seus temas',
+  desc: 'Escolha um arquivo ou solte aqui: tema do lumi, iTerm, Alacritty, base16, base24 ou VS Code. O arquivo fica só neste navegador e nada é enviado.',
+  add: 'Adicionar tema…',
+  /** One read theme, waiting for an answer. */
+  pending: 'Para adicionar',
+  dark: 'Escuro',
+  light: 'Claro',
+  by: 'por {author}',
+  willBe: 'Já existe um tema com o id {id}. Este vai ser salvo como {free}.',
+  keep: 'Adicionar',
+  replace: 'Substituir o seu',
+  discard: 'Descartar',
+  dismiss: 'Dispensar',
+  failed: 'Não foi possível usar {file}',
+  sources: 'De onde veio cada cor',
+  warned: { one: '{n} aviso', other: '{n} avisos' },
+  list: 'Temas adicionados',
+  tabOnly: 'Só nesta aba',
+  broken: 'Não dá para usar este tema',
+  export: 'Exportar',
+  exportOf: 'Exportar {name}',
+  remove: 'Remover',
+  removeOf: 'Remover {name}',
+  undo: 'Desfazer',
+  added: '{name} foi adicionado. Escolha nas listas abaixo.',
+  replaced: '{name} foi substituído.',
+  removed: '{name} foi removido.',
+  back: '{name} voltou.',
+  exported: '{file} foi exportado.',
+  unsaved: '{name} não foi salvo: o navegador está sem espaço ou bloqueia o armazenamento. Ele vale só nesta aba.',
+  full: 'Cabem até {max} temas. Remova um para adicionar outro.',
+  errors: {
+    too_large: 'O arquivo passa de 8 KB.',
+    not_text: 'O arquivo não é texto UTF-8.',
+    unreadable: 'Não foi possível ler o arquivo.',
+    syntax: 'Linha {line}: o lumi não conseguiu ler esta linha.',
+    version: 'Este tema precisa de um lumi mais novo (formato {value}).',
+    missing_key: 'Falta "{key}".',
+    duplicate_key: 'Linha {line}: "{key}" aparece duas vezes.',
+    bad_color: 'Linha {line}: "{value}" não é uma cor para {key}. Use #rrggbb.',
+    bad_name: 'Linha {line}: o nome precisa ter de 1 a 40 caracteres, sem caracteres de controle.',
+    bad_id: 'Linha {line}: o id só aceita a a z, 0 a 9 e "-", até 40 caracteres.',
+    bad_value: 'Linha {line}: "{value}" não serve para {key}.',
+    extends_unknown: 'Linha {line}: este lumi não tem o tema "{value}".',
+    text_unreadable: 'Não dá para ler o texto sobre este fundo ({ratio}:1).',
+  },
+  warnings: {
+    contrast: '{key} tinha pouco contraste ({ratio}:1). O lumi usa {to} no lugar de {value}.',
+    surface: '{key} deixava as cores sobre ele difíceis de ler. O lumi usa {to} no lugar de {value}.',
+    unknown_key: 'Linha {line}: o lumi não conhece "{key}" e pulou.',
+    bad_value: 'Linha {line}: "{value}" não serve para {key}. O lumi pulou.',
+    bad_color: 'Linha {line}: "{value}" não serve para {key}. O lumi pulou.',
+    legacy_format: 'Este arquivo usa o formato antigo do terminal. Ele continua funcionando.',
+  },
+  notices: {
+    shadowed: '{file} tem o mesmo id e é usado no lugar deste.',
+    replaces: 'Substitui o {name} do lumi.',
+    missing: '{id} não está neste aparelho.',
+  },
+  import: {
+    import_too_large: 'O arquivo passa de 1 MB.',
+    import_unsupported: 'O lumi não reconhece este arquivo de tema.',
+    import_invalid: 'Este arquivo {format} está danificado ou incompleto.',
+    import_include: 'Este tema guarda as cores em outro arquivo ({value}). Importe aquele.',
+  },
+};
+
+export default namespace('themeFile', messages);

@@ -16,6 +16,11 @@ const STORAGE_KEY = 'lumi.v2.theme';
 /** The colours of the chosen built-ins: `{rev, themes: {id: colours | null}}`,
  *  null when no theme has that id. */
 const CACHE_KEY = 'lumi.v2.theme-cache';
+/** A theme by file, one entry each: `{v, src, resolved: {colors}, derive, rev}`
+ *  (themes/own.svelte.ts writes them; SPEC-THEMES §8.4). */
+export const FILE_KEY = 'lumi.v2.theme-file.';
+/** Grows when the same file gives other colours: entries are resolved again. */
+export const DERIVE = 1;
 
 const SLOTS_OF_CHOICE: readonly ThemeSlot[] = ['dark', 'light'];
 const FIELD = { dark: 'darkName', light: 'lightName' } as const;
@@ -89,6 +94,11 @@ class ThemeStore {
     lightName: this.chosen.lightName ?? DEFAULT_PAIR.light.id,
   });
   active = $state.raw<Theme>(unpack(DEFAULT_PAIR.dark.id, DEFAULT_PAIR.dark.colors));
+  /** The ids of `known` that come from a file: never cached, never looked up
+   *  in the catalogue. */
+  private own = new Set<string>();
+  /** A file in use was resolved by another version, or its entry is damaged. */
+  private stale = false;
   private query: MediaQueryList | null = null;
 
   /** Applies the theme in use. A promise when its colours have to load: it
@@ -107,6 +117,8 @@ class ThemeStore {
       window.addEventListener('storage', this.fromOtherTab);
     }
     const loaded = this.refresh();
+    // After the first paint; the lists do it for every file when they open.
+    if (this.stale) setTimeout(() => void import('./themes/own.svelte.ts').then((m) => m.ownThemes.load(true)).catch(() => {}), WAIT_MS);
     if (!loaded) return;
     let timer: ReturnType<typeof setTimeout>;
     const late = new Promise<void>((done) => {
@@ -121,6 +133,15 @@ class ThemeStore {
   /** Draws the theme in use, now when its colours are here. A promise when
    *  they have to load; until then the page keeps what it has. */
   private refresh(): Promise<void> | void {
+    // A file wins over a built-in with its id (§8.1).
+    for (const k of SLOTS_OF_CHOICE) {
+      const id = this.settings[FIELD[k]];
+      const e = read(FILE_KEY + id);
+      const colors = (e.resolved as { colors?: unknown } | undefined)?.colors;
+      const ok = typeof colors === 'string' && PACKED.test(colors);
+      if (e.src && (!ok || e.derive !== DERIVE || e.rev !== REV)) this.stale = true;
+      if (ok) this.know(id, colors);
+    }
     const missing = SLOTS_OF_CHOICE.filter((k) => !this.known.has(this.settings[FIELD[k]]));
     const wait = missing.includes(this.slot);
     if (!wait) this.apply();
@@ -128,17 +149,34 @@ class ThemeStore {
     if (wait) return loaded;
   }
 
+  private know(id: string, colors: string): void {
+    this.own.add(id);
+    this.known = new Map([...this.known, [id, colors]]);
+  }
+
+  /** The file with this id was saved, changed or removed; all of them without
+   *  an id. `colors`: it could not be saved, and applies to this tab. */
+  reload(id?: string, colors?: string): void {
+    const gone = id === undefined ? this.own : new Set([id]);
+    this.known = new Map([...this.known].filter(([x]) => !gone.has(x)));
+    for (const x of [...gone]) this.own.delete(x);
+    if (id !== undefined && colors) this.know(id, colors);
+    void this.refresh();
+  }
+
   private fromOtherTab = (e: StorageEvent): void => {
+    if (e.key?.startsWith(FILE_KEY)) return this.reload(e.key.slice(FILE_KEY.length));
     if (e.key !== STORAGE_KEY && e.key !== null) return;
     this.chosen = { ...stored(), ...this.unsaved };
-    void this.refresh();
+    if (e.key) void this.refresh();
+    else this.reload();
   };
 
   /** Looks the chosen ids up in the catalogue and keeps their colours. */
   private async load(): Promise<void> {
     try {
       const { findBuiltin } = await import('./themes/catalogue.ts');
-      const now = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]);
+      const now = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]).filter((id) => !this.own.has(id));
       this.known = new Map([...this.known, ...now.map((x) => [x, findBuiltin(x)?.colors ?? null] as const)]);
       this.keep();
     } catch {
@@ -198,7 +236,7 @@ class ThemeStore {
 
   /** Keeps the two in use; the default pair is in the code. */
   private keep(): void {
-    const ids = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]).filter((id) => id !== DEFAULT_PAIR.dark.id && id !== DEFAULT_PAIR.light.id);
+    const ids = SLOTS_OF_CHOICE.map((k) => this.settings[FIELD[k]]).filter((id) => id !== DEFAULT_PAIR.dark.id && id !== DEFAULT_PAIR.light.id && !this.own.has(id));
     write(CACHE_KEY, { rev: REV, themes: Object.fromEntries(ids.map((id) => [id, this.known.get(id)])) });
   }
 

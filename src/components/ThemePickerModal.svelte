@@ -1,5 +1,6 @@
 <script lang="ts">
   import tt from '../lib/i18n/catalog/theme.ts';
+  import tf from '../lib/i18n/catalog/themeFile.ts';
   // ThemePickerModal — opens off uiState.themePickerOpen. Three
   // sections: mode (dark/light/auto), the dark-theme list, and the
   // light-theme list. Clicking a row calls into the ThemeStore which
@@ -16,6 +17,7 @@
   import { fmt, plural } from '../lib/i18n/core.svelte.ts';
   import { findBuiltin, swatchOf, textOf, themeFamilies } from '../lib/themes/catalogue.ts';
   import { theme } from '../lib/theme.svelte.ts';
+  import { ownThemes } from '../lib/themes/own.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import type { ThemeSlot } from '../lib/themes.ts';
   import type { ThemeMode } from '../lib/types.ts';
@@ -33,7 +35,8 @@
   let panelEl = $state<HTMLElement | null>(null);
   let filterEl = $state<HTMLInputElement | null>(null);
   let query = $state('');
-  const found = $derived([...themeFamilies('dark', query), ...themeFamilies('light', query)].reduce((n, f) => n + f.themes.length, 0));
+  const lists = $derived({ dark: themeFamilies('dark', query, ownThemes.choices), light: themeFamilies('light', query, ownThemes.choices) });
+  const found = $derived([...lists.dark, ...lists.light].reduce((n, f) => n + f.themes.length, 0));
   const chord = newChord();
   const restoreFocus = captureFocus();
 
@@ -64,6 +67,7 @@
   }
 
   onMount(() => {
+    ownThemes.load(true);
     window.addEventListener('keydown', handleKey);
     // Start on the theme that is live right now.
     void tick().then(() => {
@@ -146,9 +150,9 @@
 </div>
 
 {#snippet list(slot: ThemeSlot, title: string, label: string, stored: string, live: boolean)}
-  {@const chosen = findBuiltin(stored)?.id}
+  {@const chosen = ownThemes.choices.some((x) => x.id === stored) ? stored : findBuiltin(stored)?.id}
   {@const missing = theme.missing(slot)}
-  {@const families = themeFamilies(slot, query)}
+  {@const families = lists[slot]}
   <!-- One Tab stop per list: the chosen theme, else the first; j/k walk. -->
   {@const stop = families.some((f) => f.themes.some((x) => x.id === chosen)) ? chosen : families[0]?.themes[0].id}
   <section class="row" class:dim={!live}>
@@ -156,7 +160,7 @@
       {title}
       {#if !live}<span class="hint">{tt.inactive}</span>{/if}
     </h3>
-    {#if missing}<p class="hint missing" data-testid="theme-missing">{fmt(tt.missing, { id: missing.slice(0, 40) })}</p>{/if}
+    {#if missing}<p class="hint missing" data-testid="theme-missing">{fmt(tf.notices.missing, { id: missing.slice(0, 40) })}</p>{/if}
     <div class="theme-list" role="listbox" aria-label={label}>
       {#each families as f (f.id)}
         <div role="group" aria-label={f.label}>

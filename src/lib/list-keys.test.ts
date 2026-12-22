@@ -130,6 +130,20 @@ describe('DOM helpers', () => {
     expect(trapTab(new KeyboardEvent('keydown', { key: 'Escape' }), r)).toBe(false);
   });
 
+  it('trapTab from a list row that is no Tab stop, before the first stop or after the last', () => {
+    document.body.innerHTML = '<div id="r"><button id="a" tabindex="-1">a</button><button id="x">x</button><button id="y">y</button><button id="b" tabindex="-1">b</button></div>';
+    const r = document.getElementById('r')!;
+    const press = (from: string, shiftKey: boolean) => {
+      document.getElementById(from)!.focus();
+      return [trapTab(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true }), r), document.activeElement!.id];
+    };
+    expect(press('a', true)).toEqual([true, 'y']);
+    expect(press('b', false)).toEqual([true, 'x']);
+    expect(press('a', false)[0]).toBe(false);
+    expect(press('b', true)[0]).toBe(false);
+    expect(press('y', true)[0]).toBe(false);
+  });
+
   it('rovingKey moves focus, clicks on Enter, closes on Esc/q', () => {
     document.body.innerHTML = '<div id="r"><button class="it" id="i0">0</button><button class="it" id="i1">1</button><button class="it" id="i2">2</button><input id="t"></div>';
     const r = document.getElementById('r')!;

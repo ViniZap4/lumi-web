@@ -27,6 +27,8 @@
   import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
   import { coverView } from '../lib/settings/frame.ts';
   import { openCmdline, openLeader } from '../lib/cmdline.ts';
+  import { theme } from '../lib/theme.svelte.ts';
+  import type { PackedTheme, ThemeSlot } from '../lib/themes.ts';
   import { locale, fmt, plural } from '../lib/i18n/core.svelte.ts';
   import { scrollBehavior, motionAllowed } from '../lib/motion.ts';
   import t from '../lib/i18n/catalog/settings.ts';
@@ -246,10 +248,30 @@
     return true;
   }
 
+  /** A theme can also be picked outside this screen: a step that no longer
+   *  starts from what is set would replace that newer pick. */
+  const outdated = (g: Group, from: 'before' | 'after'): boolean =>
+    g.items.length > 0 &&
+    g.items.every((it) => {
+      const b = ROW.has(it.id) ? bridgeOf(ROW.get(it.id)!) : null;
+      return !!b?.clear && !equalValues(b.get(), it[from]);
+    });
+
+  function pickTheme(slot: ThemeSlot, x: PackedTheme): void {
+    const before = theme.choice(slot);
+    theme.choose(slot, x);
+    const after = theme.choice(slot);
+    ver++;
+    if (before === after) return;
+    undoStack = [...undoStack, { items: [{ id: `appearance.theme-${slot}`, before, after }] }];
+    redoStack = [];
+  }
+
   function undo(): void {
     const g = undoStack.at(-1);
     if (!g) return say(sc.nothingToUndo);
     undoStack = undoStack.slice(0, -1);
+    if (outdated(g, 'after')) return undo();
     for (const it of [...g.items].reverse()) {
       const r = ROW.get(it.id);
       if (r) write(r, it.before, false);
@@ -261,6 +283,7 @@
     const g = redoStack.at(-1);
     if (!g) return say(sc.nothingToRedo);
     redoStack = redoStack.slice(0, -1);
+    if (outdated(g, 'before')) return redo();
     for (const it of g.items) {
       const r = ROW.get(it.id);
       if (r) write(r, it.after, false);
@@ -688,6 +711,8 @@
     if (inPage && bookPage?.tabKey(e)) return e.stopPropagation();
     if (tgt?.closest?.('.detail') || isTextTarget(tgt)) {
       // A rich editor is focused: its keys are its own; Esc hands the keyboard back.
+      const ownList = tgt?.closest<HTMLElement>('.own-list');
+      if (ownList && rovingKey(e, ownList, '.own-act, summary', null, { chord: themeChord, halfPage: 8 })) return e.stopPropagation();
       const themes = tgt?.closest<HTMLElement>('.themes');
       if (themes && rovingKey(e, themes, '.swatch', null, { chord: themeChord, halfPage: 8 })) return e.stopPropagation();
       if (themes && isTextTarget(tgt) && (e.key === 'ArrowDown' || e.key === 'Enter')) {
@@ -972,7 +997,7 @@
       <!-- Rich editors that are not a single value (themes, vim, keys, offline, accounts, AI). -->
       {#each visibleDetails.filter((d) => !matchIds || !d.asks) as d (d.key)}
         <div class="detail" data-detail={d.key} data-testid={`detail-${d.key}`}>
-          {#if d.key === 'themes'}<AppearanceSection show={showFor('themes')} />
+          {#if d.key === 'themes'}<AppearanceSection show={showFor('themes')} onpick={pickTheme} />
           {:else if d.key === 'vim' && VimSection.current}<VimSection.current show={showFor('vim')} />
           {:else if d.key === 'readable'}<EditorSection show={showFor('readable')} />
           {:else if d.key === 'keymap'}<KeysSection show={showFor('keymap')} />

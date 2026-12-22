@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { unpack } from './themes.ts';
 import { BUILTINS } from './themes/catalogue.ts';
-import { uiInkVars } from './prose-palette.ts';
+import { proseVars, uiInkVars } from './prose-palette.ts';
 
 const themes = Object.fromEntries(BUILTINS.map((t) => [t.id, unpack(t.id, t.colors)]));
 const themeOrder = BUILTINS.map((t) => t.id);
@@ -60,8 +60,8 @@ describe('prose token contrast', () => {
     it(`${name}: quotes, inline code and code blocks stay legible`, () => {
       const t = themes[name];
       const body = contrast(t.text, t.background);
-      const dim = contrast(mix(t.text, t.background, 0.82), t.background);
-      expect(dim).toBeGreaterThanOrEqual(3);
+      const dim = contrast(proseVars(t)['--md-dim'], t.background);
+      expect(dim).toBeGreaterThanOrEqual(4.5);
       // A theme with contrast to spare may lose more, well above AA.
       expect(dim).toBeGreaterThanOrEqual(Math.min(6, body * 0.6));
       const pill = contrast(t.text, mix(t.text, t.background, 0.07));

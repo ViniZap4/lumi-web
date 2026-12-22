@@ -263,6 +263,7 @@ export class Workspace {
       return;
     }
     if (this.edit.mode && (!pn.multi || pn.activeLeafId === pn.primaryLeaf)) this.edit.exit();
+    this.nav?.settle();
     pn.setLeafApp(pn.multi ? pn.activeLeafId : pn.primaryLeaf, app);
     if (this.pane !== 'note') {
       void this.fill(withViewTransition(async () => {
@@ -906,6 +907,7 @@ export class Workspace {
     const vault = o.vault ?? vaults.selectedID;
     const foreign = this.panes.isForeignVault(vault);
     if (where !== 'current') {
+      this.nav?.settle(); // the split copies the history: up to date
       if (o.closeFx) this.explorer.fx = null;
       void this.panes.splitWith(where === 'vsplit' ? 'row' : 'col', id, leaf, false, foreign ? vault : null).then(() => {
         if (o.tab) this.panes.setLeafTab(this.panes.activeLeafId, o.tab);
@@ -914,6 +916,7 @@ export class Workspace {
     }
     if (this.panes.multi && leaf !== this.panes.primaryLeaf && this.panes.state) {
       if (o.closeFx) this.explorer.fx = null;
+      if (o.history !== false) this.nav?.leaving(leaf, vault, id, o.tab);
       this.panes.setLeafNote(leaf, id, foreign ? vault : null);
       if (o.tab) this.panes.setLeafTab(leaf, o.tab);
       return;
@@ -927,6 +930,7 @@ export class Workspace {
       books.setActive(b.id);
       return;
     }
+    if (o.history !== false) this.nav?.leaving(this.panes.primaryLeaf, vault, id, o.tab);
     // The primary pane: an app view (calendar) gives way to the note,
     // and the note view opens on the asked tab (else its default).
     this.panes.showNoteInPrimary(id, o.tab ?? null);

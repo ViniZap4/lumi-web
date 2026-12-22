@@ -13,6 +13,8 @@ import { kinds } from '../../lib/kind-index.svelte.ts';
 import { NavHistory, type NavEntry } from '../../lib/nav/history.ts';
 import { NavKeymap } from '../../lib/nav/nav-keys.ts';
 import { navGuard } from '../../lib/nav/guard.ts';
+import { appNav } from '../../lib/nav/app-nav.svelte.ts';
+import { uiState } from '../../lib/uistate.svelte.ts';
 import { modeOf, modeStep, scrollFraction, scrollTopFor } from '../../lib/nav/restore.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { findLeaf, type PaneApp } from '../../lib/pane-tree.ts';
@@ -63,6 +65,10 @@ export function clearNavStorage(): void {
 export class NavController {
   private hist = new Map<string, NavHistory<NavData>>();
   private restoring = new Map<string, { key: string; at: number }>();
+  /** Panes on their way to a note just opened: a view transition swaps the
+   *  page a moment later. `from`: the entry they still show until then. */
+  private going = new Map<string, { from: string | null; to: NavItem }>();
+  private seeded = false;
   private lastActive: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -162,7 +168,7 @@ export class NavController {
     // Mouse buttons 4 / 5 (back / forward) over a pane.
     const onMouse = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
-      if (ws.cmd.overlayOpen()) return;
+      if (uiState.settings || ws.cmd.overlayOpen()) return;
       e.preventDefault();
       if (e.type === 'mouseup') this.move(e.button === 3 ? -1 : 1, this.leafAt(e));
     };
@@ -173,9 +179,12 @@ export class NavController {
       const g = (e.state as { lumiNav?: number } | null)?.lumiNav;
       if (g === 1 || !guarded) return;
       navGuard.until = performance.now() + 400;
-      if (g === 0) this.move(-1);
-      else if (g === 2) this.move(1);
-      else return;
+      if (g !== 0 && g !== 2) return;
+      const dir = g === 0 ? -1 : 1;
+      // Under the settings no pane moves: the app history does, and it asks
+      // first about edits not saved.
+      if (uiState.settings) appNav().move(dir);
+      else this.move(dir);
       history.go(g === 0 ? 1 : -1);
     };
     try {
@@ -242,8 +251,11 @@ export class NavController {
       tab = this.ws.soloTab;
       app = this.ws.soloApp;
     } else return null;
-    if (!note) return null;
-    const own = vault === home ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
+    return note ? this.item(id, vault, note, tab, app) : null;
+  }
+
+  private item(id: string, vault: string, note: string, tab: string | null, app: PaneApp | null): NavItem {
+    const own = vault === vaults.selectedID ? notes.list.find((n) => n.id === note) : foreignNotes.get(vault).list.find((n) => n.id === note);
     const title = own?.title || own?.path?.split('/').pop() || note;
     // A v2 project's view is state of its entry, not an address: a view
     // change updates the entry (SPEC-NAVEGACAO-PROJETOS §5, D2).
@@ -317,6 +329,43 @@ export class NavController {
     }, SETTLE_MS);
   }
 
+  /** Pane `id` is about to show another note: what it shows (or was on its
+   *  way to) is an entry first, however briefly it was there (§1.1). */
+  leaving(id: string, vault: string | null, note: string, tab: string | null = null): void {
+    this.settle();
+    this.arrive(id);
+    // A new navigation: the pane no longer waits for the last H / L.
+    this.restoring.delete(id);
+    if (vault) this.going.set(id, { from: this.snapshot(id)?.key ?? null, to: this.item(id, vault, note, tab, null) });
+  }
+
+  /** The note pane `id` is on its way to counts as already there. */
+  private arrive(id: string): void {
+    const g = this.going.get(id);
+    if (!g) return;
+    this.going.delete(id);
+    let h = this.hist.get(id);
+    if (!h) this.hist.set(id, (h = new NavHistory<NavData>()));
+    h.push(g.to);
+    this.save(id, h);
+  }
+
+  /** The first history of the primary pane: what a reload kept, then the
+   *  notes opened before this chunk arrived (the shell's own list). */
+  private start(id: string, snap: NavItem): NavHistory<NavData> {
+    const { back, fwd, current } = this.ws.noteHistory;
+    const primary = id === this.ws.panes.primaryLeaf;
+    const first = primary && !this.seeded && !!current;
+    if (primary) this.seeded = true;
+    if (!first) return this.load(id, snap) ?? new NavHistory<NavData>();
+    const vault = vaults.selectedID!;
+    const seen = [...back, current, ...[...fwd].reverse()].map((n) => (n === snap.data!.note ? snap : this.item(id, vault, n, null, null)));
+    const h = this.load(id, seen[0]!) ?? new NavHistory<NavData>();
+    for (const e of seen) h.push(e);
+    h.index -= fwd.length;
+    return h;
+  }
+
   /** Record what every pane shows now (also called before a move so a
    *  navigation made a moment ago is already an entry). */
   settle(): void {
@@ -325,7 +374,7 @@ export class NavController {
       this.timer = null;
     }
     const ids = this.leafIds();
-    for (const id of [...this.hist.keys()]) if (!ids.includes(id)) this.hist.delete(id);
+    for (const id of [...this.hist.keys()]) if (!ids.includes(id)) this.forget(id);
     const pn = this.ws.panes;
     const active = pn.activeLeafId;
     for (const id of ids) {
@@ -334,7 +383,7 @@ export class NavController {
       let h = this.hist.get(id);
       if (!h) {
         const src = this.lastActive && this.lastActive !== id ? this.hist.get(this.lastActive) : null;
-        h = src ? src.copyForSplit() : (this.load(id, snap) ?? new NavHistory<NavData>());
+        h = src ? src.copyForSplit() : this.start(id, snap);
         this.hist.set(id, h);
       }
       const r = this.restoring.get(id);
@@ -342,6 +391,10 @@ export class NavController {
         if (r.key === snap.key || Date.now() - r.at > 1500) this.restoring.delete(id);
         else continue;
       }
+      // Not there yet: still the page it leaves.
+      const g = this.going.get(id);
+      if (g && (snap.key === g.from || snap.key === h.current?.key) && snap.data!.note !== g.to.data!.note) continue;
+      this.going.delete(id);
       h.push(snap);
       this.save(id, h);
     }
@@ -379,12 +432,14 @@ export class NavController {
   forget(id: string): void {
     this.hist.delete(id);
     this.restoring.delete(id);
+    this.going.delete(id);
   }
 
   /** Sign-out / vault.revoked: nothing of that account stays. */
   dropAll(): void {
     this.hist.clear();
     this.restoring.clear();
+    this.going.clear();
     clearNavStorage();
     this.version++;
   }
@@ -425,6 +480,7 @@ export class NavController {
     this.settle();
     // Leaving: the entry keeps where the reader is and its mode.
     this.capture(id);
+    this.arrive(id);
     const h = this.hist.get(id);
     if (!h) return this.edge(dir < 0 ? 'start' : 'end');
     const r = dir < 0 ? h.back(this.isStale) : h.forward(this.isStale);
@@ -438,6 +494,7 @@ export class NavController {
   goto(i: number, id: string = this.ws.panes.activeLeafId): void {
     this.settle();
     this.capture(id);
+    this.arrive(id);
     const h = this.hist.get(id);
     if (!h || i < 0 || i >= h.entries.length || i === h.index) return;
     h.index = i;

@@ -128,8 +128,10 @@ export function recentNotes<T extends Pick<NoteSummary, 'id' | 'updated_at'>>(li
 /** Notes opened in this pane, for `H` / `L` (back / forward). Capped,
  *  de-duplicated against the current entry, pruned of deleted notes. */
 export class NoteHistory {
-  private back: string[] = [];
-  private fwd: string[] = [];
+  /** Oldest first; `fwd` has the nearest note last. The pane history
+   *  (views/vault/nav.svelte.ts) starts from them once its chunk is in. */
+  back: string[] = [];
+  fwd: string[] = [];
   current: string | null = null;
 
   constructor(private cap = 50) {}

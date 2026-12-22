@@ -33,6 +33,8 @@ import { books } from '../lib/books.svelte.ts';
 import { federation } from '../lib/federation.svelte.ts';
 import { uiState } from '../lib/uistate.svelte.ts';
 import { appNav } from '../lib/nav/app-nav.svelte.ts';
+import { NavHistory } from '../lib/nav/history.ts';
+import { NavController } from './vault/nav.svelte.ts';
 import { bookVisit } from '../lib/settings/visit.svelte.ts';
 import { vaults } from '../lib/vaults.svelte.ts';
 import { vaultMembers } from '../lib/vaultmembers.svelte.ts';
@@ -73,6 +75,22 @@ function editStatus(): void {
   name.value = 'Pronto';
   name.dispatchEvent(new Event('input', { bubbles: true }));
   name.dispatchEvent(new Event('change', { bubbles: true }));
+}
+/** The pane history of the book shell underneath: a note of `from`, the
+ *  book one came from, then one of the open book. */
+function paneNav(from: string) {
+  const openIn = vi.fn((_note: string, _where: string, _leaf: string, o: { vault: string }) => books.setActive(o.vault));
+  const nav = new NavController({
+    panes: { primaryLeaf: 'L1', activeLeafId: 'L1', state: null, leafList: [], info: {}, refs: {}, setLeafApp: vi.fn() },
+    edit: { mode: false }, pane: 'note', soloApp: null, soloTab: null,
+    noteHistory: { back: [], fwd: [], current: null },
+    readerEl: () => null, cmd: { overlayOpen: () => false }, openIn,
+  } as never);
+  const h = new NavHistory();
+  for (const [vault, note] of [[from, 'a'], ['v1', 'b']]) h.push({ key: `${vault}/${note}`, title: note!, data: { vault, note, tab: null, app: null } } as never);
+  (nav as unknown as { hist: Map<string, unknown> }).hist.set('L1', h);
+  nav.install();
+  return { nav, openIn };
 }
 async function open(link: string): Promise<void> {
   if (cmp) unmount(cmp); // closed before, opened again
@@ -868,6 +886,57 @@ describe('leaving a tab with edits not saved', () => {
       nav.drop();
     }
   });
+
+  it("the browser's Back and Forward ask too, and never move the pane underneath", async () => {
+    books.addCreated({ id: 'v0', name: 'Receitas', slug: 'receitas', created_by: 'u1', created_at: '', owner_user_id: 'u1' }, 'https://lumi.work.com#ana');
+    const app = appNav();
+    app.drop();
+    for (const kind of ['home', 'settings', 'books'] as const) app.hist.push({ key: kind, title: kind, data: { kind, ref: 'book:tasks' } });
+    app.hist.index = 1;
+    const { nav, openIn } = paneNav('v0');
+    const go = vi.spyOn(history, 'go').mockImplementation(() => {});
+    const active = books.activeID;
+    try {
+      for (const [lumiNav, bounce] of [[0, 1], [2, -1]]) {
+        q('#vs-tab-tasks')!.focus();
+        window.dispatchEvent(new PopStateEvent('popstate', { state: { lumiNav } }));
+        await settle();
+        expect(openIn).not.toHaveBeenCalled();
+        expect(books.activeID).toBe(active);
+        expect(ask()).not.toBeNull();
+        expect(go).toHaveBeenLastCalledWith(bounce);
+        await key('n');
+        expect(ask()).toBeNull();
+        expect(edited()).toBe(true);
+        expect(app.hist.current?.key).toBe('settings');
+      }
+    } finally {
+      nav.destroy();
+      app.drop();
+      go.mockRestore();
+    }
+  });
+});
+
+it('one press of the mouse back button leaves the settings and moves no pane', async () => {
+  await open('book:people');
+  const app = appNav();
+  app.drop();
+  const id = books.activeID!;
+  for (const e of [{ key: 'home', title: '', data: { kind: 'home' } }, { key: 'book:' + id, title: '', data: { kind: 'book', ref: id } }, { key: 'settings', title: '', data: { kind: 'settings', ref: 'book:people' } }] as const) app.hist.push(e);
+  app.install();
+  const { nav, openIn } = paneNav('v0');
+  try {
+    for (const type of ['mouseup', 'auxclick']) window.dispatchEvent(new MouseEvent(type, { button: 3, cancelable: true }));
+    await settle();
+    expect(uiState.settings).toBeNull();
+    expect(app.hist.current?.key).toBe('book:' + id);
+    expect(openIn).not.toHaveBeenCalled();
+  } finally {
+    nav.destroy();
+    app.destroy();
+    app.drop();
+  }
 });
 
 it('an invite link just created is asked about until it is copied; changing tab keeps it', async () => {

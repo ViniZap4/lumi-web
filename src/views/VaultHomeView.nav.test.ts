@@ -10,7 +10,7 @@
 // keep working.
 
 import { rememberedCursor, forgetCursor } from '../lib/home/home-cursor.ts';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 // Book settings (folder rules) never reach the network in tests.
@@ -97,17 +97,35 @@ async function waitFor<T>(fn: () => T | null | undefined | false, label: string,
   throw new Error(`timed out waiting for ${label}`);
 }
 
+function send(key: string, init: KeyboardEventInit = {}): void {
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  (document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(ev);
+}
+
+/** Separate key presses, the view settled after each. */
 async function press(...keys: string[]): Promise<void> {
   for (const key of keys) {
-    const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-    (document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(ev);
+    send(key);
     await settle();
   }
 }
 
+/** One chord (`g h`): its keys back to back. A chord expires, so settling
+ *  in between would lose it on a slow machine. */
+async function chord(...keys: string[]): Promise<void> {
+  for (const key of keys) send(key);
+  await settle();
+}
+
 async function ctrl(key: string): Promise<void> {
-  const ev = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
-  (document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(ev);
+  send(key, { ctrlKey: true });
+  await settle();
+}
+
+/** `Ctrl-w` then `key`, one chord. */
+async function win(key: string): Promise<void> {
+  send('w', { ctrlKey: true });
+  send(key);
   await settle();
 }
 
@@ -130,16 +148,29 @@ async function mountView(): Promise<void> {
 async function openThroughExplorer(...path: string[]): Promise<void> {
   if (!fx()) await press('-');
   await waitFor(fx, 'explorer');
-  await press('g', 'h');
+  await chord('g', 'h');
   for (const name of path) {
     const i = fxRows().indexOf(name);
     expect(i, `row ${name} in ${fxRows().join(',')}`).toBeGreaterThanOrEqual(0);
-    await press('g', 'g');
+    await chord('g', 'g');
     for (let k = 0; k < i; k++) await press('j');
     await press('l');
   }
   await waitFor(() => !fx() && notes.content, 'note open');
 }
+
+// The lazy chunks these tests wait for, compiled before any of them starts:
+// the waits below then cover the app alone, not the machine's compile time.
+beforeAll(async () => {
+  await Promise.all([
+    import('../components/FloatingExplorer.svelte'),
+    import('../components/CommandPalette.svelte'),
+    import('../components/HelpOverlay.svelte'),
+    import('../components/AccountChip.svelte'),
+    import('../components/NotePane.svelte'),
+    import('./vault/nav.svelte.ts'),
+  ]);
+}, 120_000);
 
 beforeEach(async () => {
   try { localStorage.clear(); } catch { /* none */ }
@@ -388,8 +419,7 @@ describe('the floating explorer is the only navigation', () => {
   it(':q and Ctrl-w q on the only pane close into the explorer too', async () => {
     await mountView();
     await openThroughExplorer('Two');
-    await ctrl('w');
-    await press('q');
+    await win('q');
     await waitFor(() => fx() && fxCursor() === 'Two', 'explorer after Ctrl-w q');
     expect(notes.selectedID).toBeNull();
   });
@@ -499,7 +529,7 @@ describe('books float too', () => {
     await mountView();
     await openThroughExplorer('One');
     forgetCursor();
-    await press('g', 'b');
+    await chord('g', 'b');
     expect(books.homeOpen).toBe(true);
     expect(fx()).toBeNull();
     expect(homeKey()).toBe('b:v1');
@@ -510,7 +540,8 @@ describe('books float too', () => {
     await mountView();
     await waitFor(fx, 'explorer');
     forgetCursor();
-    await press('g', 'h', 'h');
+    await chord('g', 'h');
+    await press('h');
     expect(books.homeOpen).toBe(true);
     expect(homeKey()).toBe('b:v1');
     expect(books.activeID).toBe('v1');
@@ -622,21 +653,29 @@ describe('note splits (SPEC-PARTE2 §3)', () => {
   it('Ctrl-w v splits the note, Ctrl-w l/h move between panes, Ctrl-w q closes', async () => {
     await mountView();
     await openThroughExplorer('Two');
-    await ctrl('w');
-    await press('v');
+    await win('v');
     await waitFor(() => panes().length === 1 && target.querySelector('[data-testid="pane-host"]'), 'split');
     expect(target.querySelector('[data-testid="primary-pane"]')).not.toBeNull();
     await waitFor(() => panes()[0].querySelector('.md-body')?.textContent?.includes('body of two'), 'pane body');
-    await ctrl('w');
-    await press('h');
+    await win('h');
     expect(target.querySelector('[data-testid="primary-pane"]')!.contains(document.activeElement)).toBe(true);
-    await ctrl('w');
-    await press('l');
+    await win('l');
     expect(panes()[0].contains(document.activeElement)).toBe(true);
-    await ctrl('w');
-    await press('q');
+    await win('q');
     await waitFor(() => panes().length === 0, 'closed');
     expect(target.querySelector('[data-testid="pane-host"]')).toBeNull();
+  });
+
+  it('Ctrl-w h right after a split stays: the late focus of the new pane does not pull it back', async () => {
+    await mountView();
+    await openThroughExplorer('Two');
+    await win('v');
+    await waitFor(() => panes().length === 1 && panes()[0].contains(document.activeElement), 'split');
+    await win('h');
+    const left = () => target.querySelector('[data-testid="primary-pane"]')!.contains(document.activeElement);
+    await waitFor(left, 'the left pane');
+    await new Promise((r) => setTimeout(r, 600)); // past the 450 ms refocus
+    expect(left()).toBe(true);
   });
 
   it('Ctrl-v in the explorer opens in a vertical split; the layout is remembered per book', async () => {
@@ -659,15 +698,13 @@ describe('pane zoom, click-to-focus and mouse splits (SPEC-PARTE2 §3)', () => {
   async function twoPanes(): Promise<void> {
     await mountView();
     await openThroughExplorer('Two');
-    await ctrl('w');
-    await press('v');
+    await win('v');
     await waitFor(() => panes().length === 1, 'split');
   }
 
   it('Ctrl-w z zooms the focused pane (others hidden, not closed) and back; badges show', async () => {
     await twoPanes();
-    await ctrl('w');
-    await press('z');
+    await win('z');
     const primary = target.querySelector('[data-testid="primary-pane"]')!;
     await waitFor(() => cellHidden(primary), 'primary hidden');
     expect(panes().length).toBe(1);
@@ -677,8 +714,7 @@ describe('pane zoom, click-to-focus and mouse splits (SPEC-PARTE2 §3)', () => {
     expect((panes()[0].closest('.pane-cell') as HTMLElement).style.flex).toMatch(/^1 1 0(px)?$/);
     expect(target.querySelector('[data-testid="status-zoom"]')).not.toBeNull();
     expect(target.querySelector('[data-testid="pane-divider"]')).toBeNull();
-    await ctrl('w');
-    await press('z');
+    await win('z');
     await waitFor(() => !cellHidden(primary), 'restored');
     expect(target.querySelector('[data-testid="status-zoom"]')).toBeNull();
     expect(target.querySelector('[data-testid="pane-divider"]')).not.toBeNull();
@@ -689,8 +725,7 @@ describe('pane zoom, click-to-focus and mouse splits (SPEC-PARTE2 §3)', () => {
     (panes()[0].querySelector('[data-testid="pane-zoom"]') as HTMLButtonElement).click();
     await settle();
     expect(target.querySelector('[data-testid="status-zoom"]')).not.toBeNull();
-    await ctrl('w');
-    await press('h');
+    await win('h');
     expect(target.querySelector('[data-testid="status-zoom"]')).toBeNull();
     expect(target.querySelector('[data-testid="primary-pane"]')!.contains(document.activeElement)).toBe(true);
     panes()[0].querySelector('.pane-bar')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -700,8 +735,7 @@ describe('pane zoom, click-to-focus and mouse splits (SPEC-PARTE2 §3)', () => {
 
   it('the first click in an unfocused pane focuses it and still performs the click', async () => {
     await twoPanes();
-    await ctrl('w');
-    await press('h');
+    await win('h');
     const pane = panes()[0];
     expect(pane.classList.contains('active')).toBe(false);
     const edit = pane.querySelector<HTMLButtonElement>('.pane-btn')!;
@@ -743,19 +777,23 @@ describe('a 10k-note book', () => {
       many.push(i < 8000 ? note(`r${i}`, `r${i}.md`, `Root note ${i}`) : note(`f${i}`, `dir${i % 20}/f${i}.md`, `Note ${i}`));
     }
     serve(many);
-    const t0 = performance.now();
+    // CPU time of this process, not the clock: other work on the machine
+    // does not count.
+    const { process } = globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } };
+    const cpu = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+    const t0 = cpu();
     cmp = mount(VaultHomeView, { target });
-    await waitFor(() => notes.list.length === 10_000 && !notes.loadingList, 'all pages');
+    await waitFor(() => notes.list.length === 10_000 && !notes.loadingList, 'all pages', 15_000);
     await waitFor(() => fxRows().length > 0, 'rows');
-    const mountMs = performance.now() - t0;
+    const mountMs = cpu() - t0;
 
     const lb = target.querySelector<HTMLElement>('[data-testid="col-fx-cur"]')!;
     expect(lb.querySelector('[role="option"]')!.getAttribute('aria-setsize')).toBe('8020');
     expect(fxRows().length).toBeLessThan(100);
 
-    const t1 = performance.now();
+    const t1 = cpu();
     await press('G');
-    const jumpMs = performance.now() - t1;
+    const jumpMs = cpu() - t1;
     expect(lb.getAttribute('aria-activedescendant')).toBe('fx-cur-8019');
     expect(document.getElementById('fx-cur-8019')).not.toBeNull();
     for (let i = 0; i < 20; i++) await press('k');
@@ -764,5 +802,5 @@ describe('a 10k-note book', () => {
     // Smoke bounds against O(n²) regressions, not a benchmark.
     expect(mountMs).toBeLessThan(5000);
     expect(jumpMs).toBeLessThan(1000);
-  });
+  }, 120_000); // the bounds are CPU time; the clock is only a safety net
 });

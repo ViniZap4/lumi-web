@@ -93,6 +93,9 @@ export class PanesController {
   noteDragging = $state(false);
   prevPane: PaneId | null = null;
   private prevLeaf: string | null = null;
+  /** Counts the moves a person makes (keys, clicks, splits): a new pane's
+   *  late focus is only for one nobody has left. */
+  private moves = 0;
 
   readonly multi = $derived.by(() => !!this.state && paneCount(this.state) > 1 && this.ws.pane === 'note');
   readonly activeLeafId = $derived(this.state?.active ?? this.primaryLeaf);
@@ -264,6 +267,7 @@ export class PanesController {
 
   /** First click/tap in a pane (lib/pane-click): focus it. */
   activate(leaf: string): void {
+    this.moves++;
     if (this.state && this.state.active !== leaf && findLeaf(this.state.root, leaf)) this.state = focusLeafState(this.state, leaf);
     if (leaf !== this.primaryLeaf && this.multi) this.focusedPane = 'leaf';
   }
@@ -341,6 +345,7 @@ export class PanesController {
    *  note panes, h/j/k/l follow the pane tree's geometry; the editor |
    *  preview pair of the primary pane moves inside first. */
   navigate = (dir: PaneDir): boolean => {
+    this.moves++;
     // Moving to another pane unzooms first (tmux).
     if (this.zoomed) void this.setZoom(null, false);
     if (this.multi && this.state) return this.navigateTree(dir);
@@ -508,6 +513,7 @@ export class PanesController {
     const firsts = new Map<string, DOMRect>();
     for (const x of this.leafEls()) firsts.set(x.dataset.leaf!, x.getBoundingClientRect());
     this.state = next;
+    const mine = ++this.moves;
     await tick();
     const el = this.leafElement(next.active);
     // The new pane UNFOLDS from the divider it shares with its sibling
@@ -530,6 +536,7 @@ export class PanesController {
     // The other panes re-mount inside the split (a board / canvas takes
     // focus when it mounts, after its lazy chunk): the new pane keeps it.
     setTimeout(() => {
+      if (this.moves !== mine) return;
       const el = this.leafElement(next.active);
       if (this.state?.active !== next.active && this.state && findLeaf(this.state.root, next.active)) this.state = focusLeafState(this.state, next.active);
       if (el && !el.contains(document.activeElement)) this.refs[next.active]?.focus();

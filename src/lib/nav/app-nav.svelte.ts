@@ -84,6 +84,8 @@ export class AppNav {
     const onMouse = (e: MouseEvent) => {
       if ((e.button !== 3 && e.button !== 4) || this.context() == null) return;
       e.preventDefault();
+      // One press, one move: the pane under the settings hears it too.
+      e.stopImmediatePropagation();
       if (e.type === 'mouseup') this.move(e.button === 3 ? -1 : 1);
     };
     window.addEventListener('mouseup', onMouse, true);

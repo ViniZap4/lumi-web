@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
+import { NoteHistory } from '../../lib/book-home.ts';
 import { NavController } from './nav.svelte.ts';
 
 function stub() {
@@ -21,6 +22,7 @@ function stub() {
     panes: { primaryLeaf: 'L1', activeLeafId: 'L1', state: null, leafList: [], info: {}, refs: {}, setLeafApp: vi.fn() },
     edit,
     pane: 'note',
+    noteHistory: new NoteHistory(),
     soloApp: null,
     soloTab: null,
     readerEl: () => reader,

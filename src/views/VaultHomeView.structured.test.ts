@@ -5,7 +5,7 @@
 // reach the server doc as CRDT updates (no /diff), and Source opens
 // the regular editor.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 vi.mock('y-websocket', async () => {
@@ -72,6 +72,17 @@ function findButton(text: string): HTMLButtonElement | undefined {
     (b) => b.textContent?.trim() === text,
   ) as HTMLButtonElement | undefined;
 }
+
+// Compiled up front: the waits below cover the app, not the compiler.
+beforeAll(async () => {
+  await Promise.all([
+    import('../components/StructuredPaneView.svelte'),
+    import('../components/kanban/KanbanBoard.svelte'),
+    import('../components/canvas/CanvasView.svelte'),
+    import('../components/NoteEditor.svelte'),
+    import('../components/FloatingExplorer.svelte'),
+  ]);
+}, 120_000);
 
 beforeEach(async () => {
   // No "last opened note" carried over between tests.

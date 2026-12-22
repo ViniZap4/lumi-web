@@ -2,7 +2,7 @@
 // waits for the list (`notes.idle`) waits for ever.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { ApiClient, ANSWER_MS, PAGE_TRIES, isAbortError, isNetworkError } from './api.ts';
+import { ApiClient, ANSWER_MS, PAGE_MS, PAGE_TRIES, isAbortError, isNetworkError } from './api.ts';
 
 const hung = (_u: unknown, init?: RequestInit) =>
   new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
@@ -46,8 +46,8 @@ describe('listNotes', () => {
 
   it('a page that keeps arriving is not cut, however long it takes', async () => {
     vi.useFakeTimers();
-    const p = using(slow(BODY, 40, ANSWER_MS / 2)).listNotes('v1');
-    await vi.advanceTimersByTimeAsync(ANSWER_MS * 25);
+    const p = using(slow(BODY, 15, ANSWER_MS / 2)).listNotes('v1');
+    await vi.advanceTimersByTimeAsync(ANSWER_MS * 8);
     expect((await p).notes[0].title).toBe('Ação é');
   });
 
@@ -83,6 +83,19 @@ describe('listNotes', () => {
       expect(isNetworkError(await p)).toBe(true);
       expect(down).toHaveBeenCalledTimes(times);
     }
+  });
+
+  it('a page that trickles for ever ends after PAGE_MS and is not asked for again', async () => {
+    vi.useFakeTimers();
+    let ended = false;
+    const f = vi.fn(slow('x'.repeat(1000), 1000, 10_000));
+    const p = using(f).listNotes('v1', { offset: 200 }).catch((e: unknown) => ((ended = true), e));
+    await vi.advanceTimersByTimeAsync(PAGE_MS - 1);
+    expect(ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(isNetworkError(await p)).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 
   it('a page whose caller left is not asked for again', async () => {

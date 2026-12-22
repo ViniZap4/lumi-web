@@ -20,7 +20,7 @@
   import { crossBookTranscludeHost } from '../lib/transclusion/cross-book-host.ts';
   import { onFilesChanged } from '../lib/attachments/host.ts';
   import { books } from '../lib/books.svelte.ts';
-  import { loadNote, peekNote } from '../lib/note-content.ts';
+  import { forgetNote, loadNote, peekNote } from '../lib/note-content.ts';
   import { renderBlocks, startsWithTitle, createDocRenderCache } from '../lib/markdown.ts';
   import { applyChanges, statusToast, taskStatusChanges, type StatusChange } from '../lib/task-status-edit.ts';
   import { dirOf } from '../lib/notetree.ts';
@@ -258,6 +258,16 @@
   // reading. The list may still hold the row when the socket closes, so it
   // must have left first.
   let away = false;
+  // What was read before goes, so coming back always asks the server.
+  $effect(() => {
+    if (!session?.accessLost) return;
+    untrack(() => {
+      seq++; // a read on its way is not kept either
+      loading = false;
+      content = null;
+      forgetNote(p.vaultID, p.leaf.note);
+    });
+  });
   $effect(() => {
     const listed = !!meta;
     if (!session?.accessLost) away = false;
@@ -316,6 +326,7 @@
     editing = false;
     editError = null;
     if (s) editorPool.release(s);
+    if (s?.accessLost && !content && !loading) void load(p.vaultID, p.leaf.note);
     if (focus) void tick().then(() => scroller?.focus({ preventScroll: true }));
   }
 

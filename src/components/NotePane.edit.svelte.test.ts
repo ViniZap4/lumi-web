@@ -17,6 +17,7 @@ vi.mock('../lib/note-content.ts', async (importOriginal) => {
   return {
     ...actual,
     peekNote: vi.fn(() => null),
+    forgetNote: vi.fn(),
     loadNote: vi.fn(async (vid: string, id: string) => ({
       content: { id, vault_id: vid, path: `${id}.md`, frontmatter: {}, body: `# ${id}\n\nbody of ${id}\n` },
       stale: false,
@@ -27,6 +28,7 @@ vi.mock('./NoteEditor.svelte', () => ({ default: () => ({ focus() {} }) }));
 
 import NotePane from './NotePane.svelte';
 import { notes } from '../lib/notes.svelte.ts';
+import { forgetNote, loadNote } from '../lib/note-content.ts';
 import { acquireEditorSession, editorPool } from '../lib/editor-boot.ts';
 import type { EditorSession } from '../lib/editor-session.svelte.ts';
 import type { PaneLeaf } from '../lib/pane-tree.ts';
@@ -95,6 +97,8 @@ describe('NotePane: note switch while the editor loads', () => {
   });
 });
 
+const forget = vi.mocked(forgetNote);
+
 describe('NotePane: the note is hidden and shown again', () => {
   it('"sem acesso" stays while the note is out of the list, then the pane reads it again by itself', async () => {
     const row = { id: 'a', vault_id: 'v1', path: 'a.md', title: 'A', created_at: '', updated_at: '2026-01-01T00:00:00Z' };
@@ -122,6 +126,10 @@ describe('NotePane: the note is hidden and shown again', () => {
     // The row is still in the list when the socket closes: not "back".
     expect(cmp.isEditing()).toBe(true);
     expect(target.textContent).toContain('sem acesso');
+    expect(forget).toHaveBeenCalledWith('v1', 'a');
+    // What the pane had must not come back: only what the server says now.
+    let answer!: () => void;
+    vi.mocked(loadNote).mockImplementation((vid, id) => new Promise((r) => (answer = () => r({ content: { id, vault_id: vid, path: 'a.md', frontmatter: {}, body: 'read again' }, stale: false }))));
     notes.list = [];
     await settle();
     expect(cmp.isEditing()).toBe(true);
@@ -136,7 +144,10 @@ describe('NotePane: the note is hidden and shown again', () => {
     elsewhere.remove();
     expect(cmp.isEditing()).toBe(false);
     expect(target.textContent).not.toContain('sem acesso');
-    expect(target.textContent).toContain('body of a');
+    expect(target.textContent).not.toContain('body of a');
+    answer();
+    await settle();
+    expect(target.textContent).toContain('read again');
     notes.list = [];
     notes.vaultID = null;
   });

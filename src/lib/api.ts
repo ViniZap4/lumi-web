@@ -558,11 +558,13 @@ export class ApiClient {
     if (opts.limit != null) qs.set('limit', String(opts.limit));
     if (opts.offset != null) qs.set('offset', String(opts.offset));
     const q = qs.toString();
+    type Page = { notes: NoteSummary[]; limit: number; offset: number };
+    const end = Date.now() + PAGE_MS;
     for (let tries = 1; ; tries++) {
       try {
-        return await listInTime((signal, onBytes) => this.request(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal, onBytes }), opts.signal);
+        return await listInTime((signal, onBytes) => this.request<Page>(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal, onBytes }), end, opts.signal);
       } catch (e) {
-        if (!opts.offset || tries >= PAGE_TRIES || !isNetworkError(e) || opts.signal?.aborted) throw e;
+        if (!opts.offset || tries >= PAGE_TRIES || !isNetworkError(e) || Date.now() >= end || opts.signal?.aborted) throw e;
       }
       await new Promise((r) => setTimeout(r, tries * 500));
       if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
@@ -851,6 +853,8 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
 
 /** Times a list page after the first is asked for. */
 export const PAGE_TRIES = 3;
+/** The longest a page may take, all its tries together. */
+export const PAGE_MS = 300_000;
 
 async function readText(body: ReadableStream<Uint8Array>, onBytes: () => void): Promise<string> {
   const reader = body.getReader();
@@ -865,9 +869,9 @@ async function readText(body: ReadableStream<Uint8Array>, onBytes: () => void): 
 }
 
 /** A list page is a network error once ANSWER_MS pass without a byte of it
- *  (a slow one that still arrives is not): a caller's own abort (`outer`)
- *  stays an abort. */
-async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => Promise<T>, outer?: AbortSignal): Promise<T> {
+ *  (a slow one that still arrives is not), or at `end` whatever arrives: a
+ *  caller's own abort (`outer`) stays an abort. */
+async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => Promise<T>, end: number, outer?: AbortSignal): Promise<T> {
   const stop = new AbortController();
   const cut = () => stop.abort();
   if (outer?.aborted) cut();
@@ -876,7 +880,7 @@ async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => ((late = true), cut()), ANSWER_MS);
+    timer = setTimeout(() => ((late = true), cut()), Math.min(ANSWER_MS, end - Date.now()));
   };
   wait();
   try {

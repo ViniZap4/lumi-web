@@ -41,6 +41,11 @@ export function forgetNotes(): void {
   cache.clear();
 }
 
+/** The next read of this note asks the server. */
+export function forgetNote(vaultID: string, noteID: string): void {
+  for (const k of [...cache.keys()]) if (k.startsWith(`${vaultID}\u0000${noteID}\u0000`)) cache.delete(k);
+}
+
 /** Load a note body; throws an Error with a user-facing message. */
 export async function loadNote(vaultID: string, noteID: string, signal?: AbortSignal): Promise<LoadedNote> {
   const k = cacheKey(vaultID, noteID);

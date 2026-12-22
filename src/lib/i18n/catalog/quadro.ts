@@ -91,6 +91,7 @@ export const messages = {
     pending: 'Comentário pendente: será enviado ao reconectar.',
     failed: 'Não foi possível comentar.',
     refused: { one: 'Um comentário escrito offline não foi aceito. Ele está em Conversas.', other: '{n} comentários escritos offline não foram aceitos. Eles estão em Conversas.' },
+    moved: 'Não enviado: este livro passou para outra conta. O texto continua aqui.',
     copied: 'Comentário copiado.',
     notCopied: 'Não foi possível copiar.',
     readOnly: 'Este livro é somente leitura.',

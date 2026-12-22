@@ -349,6 +349,11 @@ export class OfflineCoordinator {
     return items;
   }
 
+  /** Comments written while the account's server did not answer go now. */
+  sendWaiting(a: AccountLike): void {
+    void convLocal().then((m) => m.sendWaiting(this.scopeOfAccount(a))).catch((e) => console.warn('offline: comments not sent', e));
+  }
+
   /** The account is (back) on this device: its scope may persist again. */
   allowAccount(a: AccountLike): void {
     this.store.allowScope(this.scopeOfAccount(a));

@@ -81,9 +81,8 @@
   const alone = (p: PendingComment): boolean => !p.args.re || !threads.some((t) => t.root === p.args.re);
   const elsewhere = $derived.by(() => (void rev, void bump, scope == null ? [] : pendingIn(scope, vaultID).filter((p) => p.error && p.note !== noteID)));
   async function retry(p: PendingComment, note: string): Promise<void> {
-    const n = await retryPendingComment(vaultID, note, p.key);
+    await retryPendingComment(vaultID, note, p.key);
     bump++;
-    if (n) onchanged?.();
     refocus();
   }
   function discard(p: PendingComment, note: string): void {

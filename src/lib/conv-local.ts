@@ -142,6 +142,11 @@ export function pendingIn(scope: string | null, vault?: string): (PendingComment
     .flatMap(([v, n]) => pendingOf(scope, v, n).map((p) => ({ ...p, vault: v, note: n })));
 }
 
+/** The account's server answers again: what waited goes, from any note. */
+export async function sendWaiting(scope: string): Promise<void> {
+  if (pendingIn(scope).some((p) => !p.error)) await (await import('./projects2/comments-client.ts')).flushAccountComments(scope);
+}
+
 /** First-wave text with no account (drafts, the global Pendente queue):
  *  offered in an export, never sent. */
 function legacyItems(): ConvItem[] {

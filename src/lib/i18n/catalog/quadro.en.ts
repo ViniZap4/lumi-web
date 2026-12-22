@@ -89,6 +89,7 @@ export default {
     pending: 'Comment pending: it will be sent when you reconnect.',
     failed: 'Could not comment.',
     refused: { one: 'A comment written offline was not accepted. It is in Conversations.', other: '{n} comments written offline were not accepted. They are in Conversations.' },
+    moved: 'Not sent: this book is another account’s now. The text is still here.',
     copied: 'Comment copied.',
     notCopied: 'Could not copy.',
     readOnly: 'This book is read-only.',

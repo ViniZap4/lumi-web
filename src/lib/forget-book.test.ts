@@ -88,6 +88,7 @@ const NAMES: Record<string, 'book' | 'unsent' | 'list' | 'preference' | 'not a s
   'lumi.v2.zen': 'preference',
   'lumi.window': 'preference',
   'lumi.workspace': 'not a storage key',
+  'lumi:comments': 'not a storage key',
   'lumi:conv': 'not a storage key',
   'lumi:daily': 'not a storage key',
   'lumi:init-from-file': 'not a storage key',

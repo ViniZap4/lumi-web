@@ -306,6 +306,8 @@ export class SyncCoordinator {
     };
     if (prev.last === next.last && prev.nonTransientFailures === next.nonTransientFailures) return;
     this.health = { ...this.health, [key]: next };
+    const a = this.accounts.get(key);
+    if (o === 'ok' && a?.user_id) this.offline.sendWaiting(a);
     if (o !== 'ok') {
       const b = this.books.active;
       if (b && this.books.accountKeyOf(b) === key) this.logError(b.id, next.reason ?? o);

@@ -28,8 +28,11 @@ export function pendingFor(vault: string, note: string): PendingComment[] {
 
 export type CommentWrite = { ok: true; changeset?: string; result?: unknown } | { ok: false; offline?: boolean; pending?: boolean; message?: string };
 
-/** One `comment.*` op on a note, through the executor. */
+/** One `comment.*` op on a note, through the executor. It is written by the
+ *  account that holds the book as it leaves: kept for later only while that
+ *  is still so, or another account would send it as its own. */
 export async function commentOp(vault: string, note: string, op: string, args: Record<string, unknown>, key = ulid()): Promise<CommentWrite> {
+  const scope = scopeOf(vault);
   try {
     const r = await ops(vault, [{ op, note, args }], { key });
     const res = r.results[0];
@@ -38,7 +41,8 @@ export async function commentOp(vault: string, note: string, op: string, args: R
   } catch (e) {
     if (isNetworkError(e)) {
       if (op === 'comment.add' || op === 'comment.reply') {
-        addPending(scopeOf(vault), vault, note, { key, op, args: args as PendingComment['args'], at: Date.now() });
+        if (scopeOf(vault) !== scope) return { ok: false, offline: true, message: tq.comments.moved };
+        addPending(scope, vault, note, { key, op, args: args as PendingComment['args'], at: Date.now() });
         return { ok: false, offline: true, pending: true };
       }
       return { ok: false, offline: true };
@@ -47,46 +51,56 @@ export async function commentOp(vault: string, note: string, op: string, args: R
   }
 }
 
-const flushing = new Set<string>();
+const flushing = new Map<string, Promise<number>>();
 /** Sends the Pendente comments of one book's account, oldest first, each
  *  with its own key. Only entries kept under the scope that holds the book
  *  now: another account's (or a signed-out one's) are never sent. One goes
  *  away only when the server took it; one it refused stays with the reason
  *  (the sheet offers to try again, copy or discard); any other answer stops
  *  here and the rest waits for the next flush. */
-export async function flushPendingComments(vault: string): Promise<number> {
+export function flushPendingComments(vault: string): Promise<number> {
   const scope = scopeOf(vault);
+  if (scope == null) return Promise.resolve(0);
   const run = `${scope}|${vault}`;
-  if (scope == null || flushing.has(run)) return 0;
-  flushing.add(run);
+  // One at a time: whoever asks meanwhile gets the same answer.
+  const now = flushing.get(run) ?? sendAll(scope, vault).finally(() => flushing.delete(run));
+  flushing.set(run, now);
+  return now;
+}
+
+/** Every book of an account, whatever is on screen (lib/sync.svelte.ts: its
+ *  server answers again). */
+export async function flushAccountComments(scope: string): Promise<void> {
+  for (const vault of new Set(pendingIn(scope).map((p) => p.vault))) if (scopeOf(vault) === scope) await flushPendingComments(vault);
+}
+
+async function sendAll(scope: string, vault: string): Promise<number> {
   let sent = 0;
   let turned = 0;
-  try {
-    for (const p of pendingIn(scope, vault).sort((a, b) => a.at - b.at)) {
-      if (scopeOf(vault) !== scope) break;
-      // Asked again: another tab may have sent it, or someone discarded it.
-      if (!pendingOf(scope, vault, p.note).some((x) => x.key === p.key && !x.error)) continue;
-      let error: string;
-      try {
-        const r = (await ops(vault, [{ op: p.op, note: p.note, args: p.args }], { key: p.key })).results[0];
-        if (r?.ok) {
-          dropPending(scope, vault, p.note, p.key);
-          sent++;
-          continue;
-        }
-        if (!refusedCode(r?.error?.code)) break;
-        error = serverText(r?.error?.message_pt, tq.comments.failed);
-      } catch (e) {
-        if (!refused(e)) break;
-        error = serverText((e as ApiError).body.message_pt, tq.comments.failed);
+  for (const p of pendingIn(scope, vault).sort((a, b) => a.at - b.at)) {
+    if (scopeOf(vault) !== scope) break;
+    // Asked again: another tab may have sent it, or someone discarded it.
+    if (!pendingOf(scope, vault, p.note).some((x) => x.key === p.key && !x.error)) continue;
+    let error: string;
+    try {
+      const r = (await ops(vault, [{ op: p.op, note: p.note, args: p.args }], { key: p.key })).results[0];
+      if (r?.ok) {
+        dropPending(scope, vault, p.note, p.key);
+        sent++;
+        continue;
       }
-      failPending(scope, vault, p.note, p.key, error);
-      turned++;
+      if (!refusedCode(r?.error?.code)) break;
+      error = serverText(r?.error?.message_pt, tq.comments.failed);
+    } catch (e) {
+      if (!refused(e)) break;
+      error = serverText((e as ApiError).body.message_pt, tq.comments.failed);
     }
-  } finally {
-    flushing.delete(run);
+    failPending(scope, vault, p.note, p.key, error);
+    turned++;
   }
   if (turned) toasts.push(plural(tq.comments.refused, turned), 'warn');
+  // An open conversation line reads the list again.
+  if (sent || turned) window.dispatchEvent(new CustomEvent('lumi:comments', { detail: { vault, sent } }));
   return sent;
 }
 

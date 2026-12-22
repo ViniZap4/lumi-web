@@ -16,7 +16,9 @@ import '../../lib/forget-book.ts';
 import { accounts } from '../../lib/accounts.svelte.ts';
 import { books } from '../../lib/books.svelte.ts';
 import { addPending, pendingOf } from '../../lib/conv-local.ts';
+import { offline } from '../../lib/offline.svelte.ts';
 import { scopeKey } from '../../lib/offline-store.ts';
+import { SyncCoordinator } from '../../lib/sync.svelte.ts';
 import { ApiError } from '../../lib/types.ts';
 
 const EP = Element.prototype as any;
@@ -78,6 +80,46 @@ describe('comments written offline', () => {
     window.dispatchEvent(new Event('online')); // once: nothing is left to send
     await settle();
     expect(bodies()).toEqual(['um', 'dois', 'três']);
+  });
+
+  it('M1: written on one note, it goes on reconnect with another note open, or none', async () => {
+    const sync = new SyncCoordinator({ headless: true, feedFactory: () => ({ start() {}, stop() {}, retryNow() {} }) as never });
+    sync.start();
+    try {
+      for (const next of ['n2', null]) {
+        net.ops.mockReset().mockRejectedValue(new ApiError(0, { error: 'network_error' }));
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+        await accounts.client(ANA).me().catch(() => {});
+        await open('n1');
+        expect(stored()).toHaveLength(next ? 3 : 1);
+        unmount(cmp!);
+        cmp = null;
+        root.remove();
+        if (next) await open(next); // another note in front, then none
+        net.ops.mockReset().mockResolvedValue({ results: [{ ok: true, result: {} }] });
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { headers: { 'content-type': 'application/json' } })));
+        await accounts.client(ANA).me(); // any answer of its server
+        await vi.waitFor(() => expect(stored()).toEqual([]));
+        expect(bodies()).toEqual(next ? ['um', 'dois', 'três'] : ['de novo']);
+        if (cmp) unmount(cmp);
+        cmp = null;
+        root.remove();
+        addPending(SA, 'v1', 'n1', { key: 'k9', op: 'comment.add', args: { body: 'de novo' }, at: 9 });
+      }
+    } finally {
+      sync.stop();
+      accounts.setHooks({}); // the sign-out below would wipe in the next test
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('M1: the line in front hears that its comments went', async () => {
+    net.ops.mockRejectedValue(new ApiError(503, { error: 'unknown' }));
+    await open();
+    expect(q('conv-line')!.textContent).toContain('3 pendentes');
+    net.ops.mockReset().mockResolvedValue({ results: [{ ok: true, result: {} }] });
+    offline.sendWaiting(accounts.get(ANA)!);
+    await vi.waitFor(() => expect(q('conv-line')!.textContent).not.toContain('pendente'));
   });
 
   it('while the server says "not now" it asks again by itself', async () => {

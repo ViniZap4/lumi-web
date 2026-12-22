@@ -16,7 +16,7 @@ vi.mock('../api.ts', () => ({
 }));
 vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) => holder[v] ?? null } }));
 
-import { flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
+import { commentOp, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
 import { addPending, dropPending, wipeConvScope } from '../conv-local.ts';
 import { ApiError } from '../types.ts';
 import { toasts } from '../toasts.svelte.ts';
@@ -92,6 +92,23 @@ describe('Pendente comments and accounts', () => {
     expect(sent).toHaveLength(2);
     expect(await retryPendingComment('v1', 'n1', 'k2')).toBe(1);
     expect(left()).toEqual([]);
+  });
+
+  it('N1: the book passes to another account while the comment is on its way: not kept, not sent as that account', async () => {
+    holder = { v1: A };
+    answer = () => ((holder = { v1: B }), new Error('offline'));
+    const r = await commentOp('v1', 'n1', 'comment.add', { body: 'de A' });
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining('outra conta') });
+    expect(r).not.toHaveProperty('pending');
+    expect(localStorage.length).toBe(0); // under neither account
+    answer = () => null;
+    expect(await flushPendingComments('v1')).toBe(0);
+    expect(sent).toEqual([]);
+    // The same account still there: kept, with the key it went out with.
+    holder = { v1: A };
+    answer = () => new Error('offline');
+    expect(await commentOp('v1', 'n1', 'comment.add', { body: 'de A' }, 'k9')).toMatchObject({ pending: true });
+    expect(pendingFor('v1', 'n1').map((p) => p.key)).toEqual(['k9']);
   });
 
   it('H1: what another tab sent or its author discarded meanwhile is not sent', async () => {

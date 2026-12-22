@@ -195,8 +195,8 @@
     return () => sc.removeEventListener('scroll', check);
   });
 
-  // Pendente comments go out through this book's account only: when the
-  // note opens, the connection is back, the account signed in again, and
+  // Pendente comments go out through this book's account only (whatever
+  // is on screen: lib/sync.svelte.ts). From here too: when the note opens, the connection is back, the account signed in again, and
   // every 30 s while the server says "not now".
   const signedIn = $derived.by(() => {
     const b = books.bookForVault(vaultID);
@@ -208,9 +208,8 @@
     clearTimeout(again);
     if (!waiting || !signedIn || navigator.onLine === false) return;
     void import('../../lib/projects2/comments-client.ts').then(async (m) => {
-      const n = await m.flushPendingComments(vaultID);
+      await m.flushPendingComments(vaultID);
       rev++;
-      if (n) onchanged?.();
       clearTimeout(again);
       if (root) again = setTimeout(flush, 30_000);
     });
@@ -227,10 +226,18 @@
     };
     root?.addEventListener('lumi:conv', onConv);
     window.addEventListener('online', flush);
+    const onSent = (e: Event) => {
+      const d = (e as CustomEvent<{ vault: string; sent: number }>).detail;
+      if (d.vault !== vaultID) return;
+      rev++;
+      if (d.sent) onchanged?.();
+    };
+    window.addEventListener('lumi:comments', onSent);
     if (!(vaultID in taskStatuses.prefs)) void taskStatuses.load(vaultID);
     return () => {
       root?.removeEventListener('lumi:conv', onConv);
       window.removeEventListener('online', flush);
+      window.removeEventListener('lumi:comments', onSent);
       clearTimeout(again);
     };
   });

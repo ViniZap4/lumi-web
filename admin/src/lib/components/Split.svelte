@@ -3,6 +3,8 @@
 	// beside it change; on a phone one of the two is on screen. The keyboard layer moves between them by `data-pane`.
 	import type { Snippet } from 'svelte';
 	import { navigating, page } from '$app/state';
+	import { i18n } from '#lib/i18n/use.ts';
+	import EmptyState from './EmptyState.svelte';
 	import Lamp from './Lamp.svelte';
 	import LoadingState from './LoadingState.svelte';
 
@@ -12,13 +14,16 @@
 		id: string;
 		title: string;
 		count?: string;
+		/** The list could not be read; the page beside it stands on its own. */
+		failed?: boolean;
 		/** Beside the title: the button of `a`. */
 		action?: Snippet;
 		list: Snippet;
 		/** The page beside it: what is open, or what the list's own page says while nothing is. */
 		children: Snippet;
 	};
-	let { root, id, title, count, action, list, children }: Props = $props();
+	let { root, id, title, count, failed = false, action, list, children }: Props = $props();
+	const t = $derived(i18n().t.common.error);
 	const open = $derived(page.url.pathname !== root);
 	const to = $derived(navigating.to?.url.pathname);
 	const going = $derived(to !== undefined && to !== page.url.pathname);
@@ -33,7 +38,11 @@
 			{#if count}<span class="count">{count}</span>{/if}
 			{@render action?.()}
 		</div>
-		{@render list()}
+		{#if failed}
+			<div role="status"><EmptyState title={t.list}><a class="btn small" href={page.url.pathname + page.url.search} data-sveltekit-reload>{t.retry}</a></EmptyState></div>
+		{:else}
+			{@render list()}
+		{/if}
 	</section>
 	<div class="beside" data-pane="page">
 		{#if going}

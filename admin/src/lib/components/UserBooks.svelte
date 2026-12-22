@@ -95,14 +95,15 @@
 				{@const may = can(b)}
 				{@const from = reachWords({ owner: b.owner, direct: b.direct !== null, groups: b.groups.map((g) => g.group.name), org: b.org !== null, ceilings: b.ceilings }, t)}
 				{@const role = () => { book = b; void loadRoles(b.vault.id); roleOpen = true; }}
-				<Row label={b.vault.name || b.vault.slug} opens data-copy={b.vault.id} data-testid="user-book-row" actions={[
+				{@const about = [from.full, b.direct ? `${t.role}: ${b.direct.name}` : '', b.unmanaged ? t.notes[b.unmanaged] : ''].filter(Boolean).join(' · ')}
+				<Row label={b.vault.name || b.vault.slug} {about} opens data-copy={b.vault.id} data-testid="user-book-row" actions={[
 					...(may.set ? [{ label: b.direct ? t.changeRole : t.give, inValue: true, run: role }] : []),
 					...(may.remove ? [{ label: t.remove, key: 'd', danger: true, run: () => { book = b; removeOpen = true; } }] : [])
 				]}>
 					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
 					<a class="row-link" href="/cofres/{b.vault.id}" title={b.vault.slug}>{#if twice.has(b.vault.name)}<Named name={b.vault.name} id={b.vault.slug} />{:else}{b.vault.name || b.vault.slug}{/if}</a>
 					{#snippet value()}{#if may.set}<RoleButton role={t.levels[b.level]} give={b.direct === null} onclick={role} />{:else}{t.levels[b.level]}{/if}{/snippet}
-					{#snippet why()}<span class="one" title={[from.full, b.direct ? `${t.role}: ${b.direct.name}` : '', b.unmanaged ? t.notes[b.unmanaged] : ''].filter(Boolean).join(' · ')}>{from.short}</span>{/snippet}
+					{#snippet why()}<span class="one" title={about}>{from.short}</span>{/snippet}
 				</Row>
 			{/each}
 		</Rows>

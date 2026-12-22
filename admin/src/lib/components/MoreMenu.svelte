@@ -18,9 +18,9 @@
 	import { i18n } from '../i18n/use.ts';
 	import Icon from './Icon.svelte';
 
-	/** `row`: the "…" of one row; its keys belong to the row's own controls, and `m` to the page. */
-	type Props = { items: readonly MoreItem[]; label: string; row?: boolean };
-	let { items, label, row = false }: Props = $props();
+	/** `about`: what the row's titles say, in text for whoever has no pointer. `row`: the "…" of one row; its keys belong to the row's own controls, and `m` to the page. */
+	type Props = { items: readonly MoreItem[]; label: string; about?: string; row?: boolean };
+	let { items, label, about = '', row = false }: Props = $props();
 
 	const i = i18n();
 	const t = $derived(i.t.components.more);
@@ -82,19 +82,20 @@
 {/snippet}
 
 {#if row}
-	<button class="dots" type="button" data-opens-confirm bind:this={opener} aria-haspopup="menu" aria-expanded={open} aria-label={fmt(t.row, { name: label })} onclick={show}><Icon name="dots" /></button>
+	<button class="dots" type="button" data-opens-confirm bind:this={opener} aria-haspopup={items.length > 0 ? 'menu' : 'dialog'} aria-expanded={open} aria-label={fmt(items.length > 0 ? t.row : t.about, { name: label })} onclick={show}><Icon name="dots" /></button>
 {:else}
 	<button class="btn" type="button" data-key="m" data-opens-confirm bind:this={opener} aria-haspopup="menu" aria-expanded={open} onclick={show}>{t.open} <Icon name="chevronDown" size={12} /></button>
 {/if}
-<dialog bind:this={dialog} class="more" aria-labelledby="{uid}-t" style:top="{place.top}px" style:left="{place.left}px" {onkeydown}
+<dialog bind:this={dialog} class="more" aria-labelledby="{uid}-t" aria-describedby={about ? `${uid}-a` : undefined} style:top="{place.top}px" style:left="{place.left}px" {onkeydown}
 	oncancel={(e) => { e.preventDefault(); hide(); }} onclick={(e) => { if (e.target === dialog) hide(); }}>
 	<p class="head" id="{uid}-t">{label}</p>
-	<div role="menu" aria-labelledby="{uid}-t">
+	{#if about}<p class="about" id="{uid}-a">{about}</p>{/if}
+	{#if items.length > 0}<div role="menu" aria-labelledby="{uid}-t">
 		{#each items as it, n (it.label)}
 			{#if it.danger && n > 0 && !items[n - 1].danger}<hr />{/if}
 			<button type="button" role="menuitem" tabindex="-1" class:danger={it.danger} data-key={row ? undefined : it.key} data-opens-confirm data-legend={it.label} onclick={() => pick(it)}>{@render face(it)}</button>
 		{/each}
-	</div>
+	</div>{/if}
 	<p class="foot" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd> {t.move} <kbd>Enter</kbd> {t.pick} <kbd>Esc</kbd> {t.back}</p>
 </dialog>
 
@@ -136,6 +137,14 @@
 		padding: 6px 8px;
 		font-size: 12px;
 		color: var(--ink-3);
+	}
+	.about {
+		margin: 0;
+		padding: 0 8px 8px;
+		font-size: 13px;
+		color: var(--ink-2);
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.foot {
 		display: flex;

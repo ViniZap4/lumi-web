@@ -21,7 +21,7 @@ export const messages = {
 	pagerLabel: 'Páginas de tokens',
 	create: {
 		title: 'Criar ou trocar um token',
-		body: 'Tokens são criados {strong}: a API lista e revoga, mas nunca cria, então um token vazado não gera outros. No servidor de casa (ZimaOS):',
+		body: 'Tokens são criados {strong}: a API lista e revoga, mas nunca cria, então um token vazado não gera outros. No servidor:',
 		strong: 'só no terminal',
 		cmd: 'docker compose -p lumi-prod exec server /lumi-server token create <nome> [--ttl 30d]',
 		hint: 'O token sai uma única vez no stdout. Validade padrão de 30 dias (de 1 minuto a 1 ano; {a}, {b} ou {c}). Para trocar: crie o novo, entre com ele e revogue o antigo aqui.'

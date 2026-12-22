@@ -84,6 +84,7 @@ export default {
 		unavailable: 'API unavailable',
 		generic: 'Something went wrong',
 		unknown: 'Unknown error.',
+		list: 'Could not read the list.',
 		back: 'Back to overview',
 		retry: 'Try again'
 	},

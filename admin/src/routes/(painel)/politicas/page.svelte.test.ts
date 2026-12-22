@@ -2,9 +2,34 @@
 // and only rows the server really has.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
-import Page from './+page.svelte';
 import { decodePolicies } from '#lib/enterprise.ts';
 import { rowsOf } from '#lib/keys/dom.ts';
+
+/** What left the page, and the way to answer it: Kit's own `enhance` needs a running app to take an answer. */
+const wire = vi.hoisted(() => ({ sent: [] as string[], answer: async () => {} }));
+vi.mock('$app/forms', () => ({
+	enhance: (form: HTMLFormElement, submit: (i: { cancel: () => void }) => undefined | ((r: unknown) => Promise<void>)) => {
+		form.addEventListener('submit', (e) => {
+			if (e.defaultPrevented) return;
+			e.preventDefault();
+			let cancelled = false;
+			const body = String(new URLSearchParams(new FormData(form) as never));
+			const done = submit({ cancel: () => (cancelled = true) });
+			if (cancelled) return;
+			wire.sent.push(body);
+			wire.answer = async () => done?.({ result: { type: 'success', status: 200, data: { ok: true } }, update: async () => {} });
+		});
+	}
+}));
+const { default: Page } = await import('./+page.svelte');
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+	this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+	this.removeAttribute('open');
+	this.dispatchEvent(new Event('close'));
+};
 
 const OLD = { password_login: 'enabled', sso_session_ttl: '12h0m0s' };
 const EXPOSURE = 'Qualquer pessoa que alcance o endereço deste servidor vai poder criar uma conta';
@@ -14,6 +39,7 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	document.body.innerHTML = '';
+	wire.sent.length = 0;
 });
 
 function render(raw: Record<string, unknown> | null) {
@@ -77,7 +103,7 @@ describe('/politicas page', () => {
 		expect(rowsOf()).toEqual(rows);
 		// Only one at a time.
 		await open(rows[1]);
-		expect(document.querySelectorAll('form')).toHaveLength(1);
+		expect(document.querySelectorAll('form[action]')).toHaveLength(1);
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 	});
 
@@ -96,6 +122,96 @@ describe('/politicas page', () => {
 		press(submit, 'Escape');
 		expect(document.querySelector('form')).toBeNull();
 		expect(document.activeElement).toBe(rows[0].querySelector('button'));
+	});
+
+	describe('sending', () => {
+		const settle = async () => {
+			await new Promise((r) => setTimeout(r, 0));
+			flushSync();
+		};
+		const asking = () => document.querySelector<HTMLDialogElement>('dialog.keyconfirm[open]');
+		const CASES = [
+			['registration', 'open', 0],
+			['password_login', 'admin_only', 1],
+			['password_login', 'disabled', 1]
+		] as const;
+
+		it('a held Enter does nothing, on the choice and on the button', async () => {
+			const { form, submit } = await open(render({ ...OLD, registration: 'open', registration_source: 'panel' })[0]);
+			choose(form, 'invite-only');
+			const radio = form.querySelector<HTMLInputElement>('input:checked')!;
+			radio.focus();
+			for (const el of [radio, submit]) {
+				const e = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+				el.dispatchEvent(e);
+				expect(e.defaultPrevented).toBe(true);
+			}
+			expect(document.activeElement).toBe(radio);
+			await settle();
+			expect(wire.sent).toEqual([]);
+		});
+
+		it.each(CASES)('%s to %s asks first, on Cancel, and a second Enter takes it back', async (key, value, at) => {
+			const { form, submit } = await open(render({ ...OLD, registration: 'invite-only', registration_source: 'env' })[at]);
+			choose(form, value);
+			submit.focus();
+			submit.click();
+			await settle();
+			expect(asking()).not.toBeNull();
+			expect((document.activeElement as HTMLElement).hasAttribute('data-cancel')).toBe(true);
+			(document.activeElement as HTMLElement).click();
+			await settle();
+			expect(asking()).toBeNull();
+			expect(wire.sent).toEqual([]);
+			// And the confirmed path: one request, with the choice.
+			submit.click();
+			await settle();
+			press(asking()!, 'y');
+			await settle();
+			submit.click();
+			await settle();
+			expect(asking()).toBeNull();
+			expect(wire.sent).toEqual([`key=${key}&value=${value}`]);
+		});
+
+		it('Esc in the question leaves the policy open', async () => {
+			const { form, submit } = await open(render(OLD)[0]);
+			choose(form, 'disabled');
+			submit.click();
+			await settle();
+			press(document.activeElement!, 'Escape');
+			expect(document.querySelector('form[action="?/set"]')).toBe(form);
+		});
+
+		it('closing sign-up goes at once', async () => {
+			const { form, submit } = await open(render({ ...OLD, registration: 'open', registration_source: 'panel' })[0]);
+			choose(form, 'invite-only');
+			submit.click();
+			await settle();
+			expect(asking()).toBeNull();
+			expect(wire.sent).toEqual(['key=registration&value=invite-only']);
+		});
+
+		it('a save that ends after another policy was opened leaves that one open', async () => {
+			const rows = render({ ...OLD, registration: 'open', registration_source: 'panel' });
+			const { form, submit } = await open(rows[0]);
+			choose(form, 'invite-only');
+			submit.click();
+			await settle();
+			await open(rows[1]);
+			await wire.answer();
+			await settle();
+			expect(rows[1].querySelector('button')!.getAttribute('aria-expanded')).toBe('true');
+			// Its own save does close it.
+			choose(document.querySelector('form[action]')!, 'disabled');
+			document.querySelector<HTMLButtonElement>('form[action] button[type=submit]')!.click();
+			await settle();
+			press(asking()!, 'y');
+			await settle();
+			await wire.answer();
+			await settle();
+			expect(rows[1].querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+		});
 	});
 
 	it('opening names the exposure before it can be confirmed', async () => {

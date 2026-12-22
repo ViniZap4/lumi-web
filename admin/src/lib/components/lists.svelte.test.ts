@@ -50,6 +50,15 @@ describe('the list of books', () => {
 	const other = vault({ id: id(2), slug: 'receitas', name: 'Receitas', federation: { role: 'home', active_links: 1, mode: 'mirror', publish: false } });
 	const shelf = (over = {}) => ({ shelf: { items: [vault(), other].map(decodeVault), next: null, q: '', query: '', ...over } });
 
+	it('one that could not be read says so in its pane, and the open book stays', () => {
+		show(Books, `/cofres/${VAULT_ID}`, shelf({ items: [], failed: true }));
+		const pane = main.querySelector('[data-pane="list"]')!;
+		expect(pane.textContent).toContain(pt.common.error.list);
+		expect(pane.textContent).not.toContain(pt.vaults.emptyTitle);
+		expect(pane.querySelector('a')!.getAttribute('href')).toBe(`/cofres/${VAULT_ID}`);
+		expect(main.querySelector('#beside')).not.toBeNull();
+	});
+
 	it('is the page itself on its own address, and a section beside an open book', () => {
 		show(Books, '/cofres', shelf());
 		expect(main.querySelector('h1')?.textContent).toBe(pt.vaults.title);

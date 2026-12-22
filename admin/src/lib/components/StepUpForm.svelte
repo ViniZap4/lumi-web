@@ -6,6 +6,7 @@
 	import { enhance } from '$app/forms';
 	import { withToast } from '../enhance.ts';
 	import { i18n } from '#lib/i18n/use.ts';
+	import KeyConfirm from './KeyConfirm.svelte';
 	import StepUpFields from './StepUpFields.svelte';
 
 	type Props = {
@@ -17,13 +18,15 @@
 		ready?: boolean;
 		/** It exposes or takes away. */
 		danger?: boolean;
+		/** Asked before anything goes, once for each `subject`: the server does not always ask for a password. */
+		confirm?: { action: string; subject: string } | null;
 		/** Not the page's main button: another form of it has that. */
 		quiet?: boolean;
 		/** The field a refusal is about (its `name`); the form marks it and moves the focus there. */
 		invalidField?: string | null;
 		onsuccess?: (data: Record<string, unknown> | undefined) => void;
 	};
-	let { action, submitLabel, label, children, ready = true, danger = false, quiet = false, invalidField = $bindable(null), onsuccess }: Props = $props();
+	let { action, submitLabel, label, children, ready = true, danger = false, confirm = null, quiet = false, invalidField = $bindable(null), onsuccess }: Props = $props();
 
 	const i = i18n();
 	const uid = $props.id();
@@ -36,12 +39,16 @@
 	let password = $state('');
 	let code = $state('');
 	let reauth = $state(false);
+	let asking = $state(false);
+	/** What the person said yes to; another choice asks again. */
+	let agreed: string | null = null;
 
 	const withToastSubmit = withToast({
 		pending: (on) => (pending = on),
 		reset: false,
-		// The message is beside the button. A refusal about a field may be off screen there, so it is a toast as well.
-		inline: (data) => typeof data?.field !== 'string',
+		// The message is beside the button. A refusal about a field may be off screen there, so it is a toast as well,
+		// and so is one that comes after the form was closed.
+		inline: (data) => !!form && typeof data?.field !== 'string',
 		success: (data) => void saved(data),
 		failure: (message, data) => void refused(message, data)
 	});
@@ -52,6 +59,7 @@
 
 	async function saved(data: Record<string, unknown> | undefined) {
 		error = '';
+		agreed = null;
 		stepUp = needsCode = reauth = false;
 		password = code = '';
 		invalidField = null;
@@ -63,6 +71,7 @@
 
 	async function refused(message: string, data: Record<string, unknown> | undefined) {
 		error = message;
+		if (data?.stepUp !== true) agreed = null;
 		reauth = data?.reauth === true || data?.sessionRequired === true;
 		invalidField = typeof data?.field === 'string' ? data.field : null;
 		if (data?.stepUp === true) {
@@ -79,16 +88,26 @@
 			el?.focus();
 		} else submit?.focus();
 	}
+	/** Enter held down is one press: it never sends, nor sends again. */
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+	}
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
 	bind:this={form}
 	method="POST"
 	{action}
 	aria-label={label}
+	{onkeydown}
 	use:enhance={(input) => {
 		// `disabled` on the focused button would drop the focus on the page body, so a second press is refused here.
 		if (pending || !ready) return input.cancel();
+		if (confirm && agreed !== confirm.subject) {
+			asking = true;
+			return input.cancel();
+		}
 		return withToastSubmit(input);
 	}}
 >
@@ -102,6 +121,10 @@
 		{#if reauth}<button type="submit" class="btn" formaction="/sair" formnovalidate onclick={emptySecrets}>{i.t.components.confirm.reauth}</button>{/if}
 	</div>
 </form>
+{#if confirm}
+	<KeyConfirm bind:open={asking} action={confirm.action} subject={confirm.subject} danger
+		onconfirm={() => { agreed = confirm.subject; form?.requestSubmit(); }} />
+{/if}
 
 <style>
 	.error {

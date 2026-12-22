@@ -17,7 +17,7 @@
 	let creating = $state(false);
 </script>
 
-<Split root="/grupos" id="group-list" title={t.title} count={rows.length ? f.formatInt(rows.length) : undefined}>
+<Split root="/grupos" id="group-list" title={t.title} failed={data.groups.failed} count={rows.length ? f.formatInt(rows.length) : undefined}>
 	{#snippet action()}
 		{#if data.groups.hasOrg}
 			<button class="btn small" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}><Icon name="plus" size={14} />{t.create.open}</button>

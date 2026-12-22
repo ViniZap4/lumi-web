@@ -66,7 +66,7 @@
 	const filtered = $derived(!!people.q || !!people.state);
 </script>
 
-<Split root="/usuarios" id="people-list" title={t.title} count={filtered || people.query ? undefined : `${people.items.length}${people.next ? '+' : ''}`}>
+<Split root="/usuarios" id="people-list" title={t.title} failed={people.failed} count={people.failed || filtered || people.query ? undefined : `${people.items.length}${people.next ? '+' : ''}`}>
 	{#snippet action()}
 		<button class="btn small" type="button" data-key="a" data-opens-confirm onclick={() => (creating = true)}><Icon name="plus" size={14} />{t.newUser}</button>
 	{/snippet}

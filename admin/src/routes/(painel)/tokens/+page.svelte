@@ -35,7 +35,8 @@
 		<Rows cols={[t.cols.name, t.cols.state, t.cols.lastUsed, t.cols.actions]} end="actions">
 			{#each data.items as tk (tk.id)}
 				{@const soon = tk.state === 'active' && daysUntil(tk.expiresAt) < 7}
-				<Row label={credentialLabel(tk)} data-copy={tk.id} title="{t.cols.created}: {f.formatDate(tk.createdAt)} · {tk.id}"
+				{@const about = `${t.cols.created}: ${f.formatDate(tk.createdAt)} · ${tk.id}`}
+				<Row label={credentialLabel(tk)} {about} data-copy={tk.id} title={about}
 					actions={tk.state === 'active' ? [{ label: t.revoke, key: 'd', danger: true, run: () => { target = tk; open = true; } }] : []}>
 					{#snippet icon()}<span class="glyph"><Icon name={tk.kind === 'session' ? 'user' : 'key'} /></span>{/snippet}
 					{tk.kind === 'session' ? (tk.user?.username ?? '—') : tk.name} <span class="sub">{tk.kind === 'session' ? t.session : t.token}{#if tk.current}{' · '}{t.thisPanel}{/if}</span>

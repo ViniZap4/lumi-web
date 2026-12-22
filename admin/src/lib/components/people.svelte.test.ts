@@ -54,11 +54,11 @@ const grantRow = () => document.querySelector('[data-testid="grant-row"]')!;
 /** What the page header would offer for the last book mounted. */
 let offered: ReturnType<typeof bookOffers>;
 
-function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: string | null; disabled?: string[]; ceilings?: string[]; grants?: boolean; give?: boolean } = {}) {
+function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: string | null; disabled?: string[]; ceilings?: string[]; grants?: boolean; give?: boolean; matrix?: null } = {}) {
 	const { members, roles } = decodeMembers({ members: [member(OWNER, ADMIN, true), member(ME), member(BIA)], roles: o.roles ?? ROLES });
 	const v = decodeVault(vault({ id: VAULT, kind: 'group', ...o.vault }));
 	const self = o.self === undefined ? ME : o.self;
-	const matrix = [matrixRow(OWNER, ['owner']), matrixRow(ME, ['direct']), matrixRow(BIA, ['direct', 'group:eng'], o.ceilings), matrixRow(CAIO, ['group:eng', 'org'])];
+	const matrix = o.matrix === null ? null : [matrixRow(OWNER, ['owner']), matrixRow(ME, ['direct']), matrixRow(BIA, ['direct', 'group:eng'], o.ceilings), matrixRow(CAIO, ['group:eng', 'org'])];
 	offered = bookOffers({ vault: v, members, roles, matrix, self });
 	app = mount(BookPeople, {
 		target: document.body,
@@ -74,6 +74,21 @@ function book(o: { vault?: Record<string, unknown>; roles?: unknown[]; self?: st
 }
 
 describe('book: people and groups', () => {
+	const values = (rows: Record<string, Element>) => [OWNER, ME, BIA].map((u) => rows[u].querySelector('td.value')!.textContent!.replace(/^Mudar papel:\s*/, '').trim());
+	const anyLevel = new RegExp(Object.values(pt.members.levels).join('|'));
+
+	it.each(['group', 'org', 'standard'])('without the matrix a %s book shows roles, never a level, and says it is missing', (kind) => {
+		const rows = book({ vault: { kind }, matrix: null });
+		expect(values(rows)).toEqual(['x', 'x', 'x']);
+		expect(grantRow().querySelector('td.value')!.textContent).not.toMatch(anyLevel);
+		expect(document.body.textContent).toContain(pt.members.notes.reachUnknown);
+	});
+	it('on a personal book, where the matrix is not asked for, a member who is not the owner has a role and no level', () => {
+		const rows = book({ vault: { kind: 'personal' }, matrix: null, grants: false });
+		expect(values(rows)).toEqual(['x', 'x', 'x']);
+		expect(document.body.textContent).not.toContain(pt.members.notes.reachUnknown);
+	});
+
 	it('lists groups, members and who only comes in through a group, each with its reach', () => {
 		const rows = book();
 		expect(grantRow().textContent).toContain('Engenharia');
@@ -321,6 +336,9 @@ describe('person: books they reach', () => {
 		expect(more(rows[0])!.getAttribute('aria-label')).toBe('Ações de b1');
 		expect(rows.map((r) => [...r.querySelectorAll('[role="menuitem"]')].map(textOf))).toEqual([['Mudar papel', 'Remover'], ['Dar papel'], []]);
 		expect(more(rows[2])).toBeNull();
+		// What the titles say is in the same list as text, also on a row with nothing to do.
+		expect(rows[0].querySelector('dialog .about')!.textContent).toBe('direto · Papel: Editor');
+		expect(rows[2].querySelector('button[aria-haspopup="dialog"]')!.getAttribute('aria-label')).toBe('Detalhes de b3');
 		expect(document.querySelector('tbody [data-key~="m"]')).toBeNull();
 	});
 

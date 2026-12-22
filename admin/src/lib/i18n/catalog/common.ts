@@ -83,6 +83,7 @@ export const messages = {
 		unavailable: 'API indisponível',
 		generic: 'Algo deu errado',
 		unknown: 'Erro desconhecido.',
+		list: 'Não deu para ler a lista.',
 		back: 'Voltar à visão geral',
 		retry: 'Tentar de novo'
 	},

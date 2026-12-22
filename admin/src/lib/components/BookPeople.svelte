@@ -27,7 +27,7 @@
 		grants: readonly Grant[] | null;
 		grantsFailed?: boolean;
 		groups: readonly Group[];
-		/** null when it was not or could not be read. */
+		/** null when it could not be read, and on a personal book, where it is not asked for. */
 		matrix: readonly MatrixRow[] | null;
 		/** Usernames for people who are not direct members. */
 		names: ReadonlyMap<string, string>;
@@ -105,12 +105,12 @@
 		const what = n === undefined ? t.what.groupOnly : f.plural(t.what.group, n);
 		return g.noInherit ? `${what}, ${t.what.direct}` : `${what} ${t.what.subgroups}`;
 	}
-	/** What a role lets do, in the one word the rows use; an older server does not say it. */
+	/** What a role lets do, in the one word the rows use; without the matrix every row says the role instead. */
 	const levelWord = (id: string, name: string) => {
 		const level = levelOf.get(id);
-		return level ? t.levels[level] : name;
+		return level && matrix !== null ? t.levels[level] : name;
 	};
-	const whatOf = (p: PersonRow) => (p.level ? t.levels[p.level] : p.direct ? levelWord(p.direct.id, p.direct.name) : null);
+	const whatOf = (p: PersonRow) => (p.level ? t.levels[p.level] : (p.direct?.name ?? null));
 	const twice = $derived(sharedNames(everyone.map((p) => p.displayName)));
 	const cols = $derived([t.who, t.role, t.kind, t.actions]);
 	const grantFields = (g: Grant): Record<string, string> => ({
@@ -126,7 +126,8 @@
 	{@const may = can(p)}
 	{@const role = () => { person = p; roleOpen = true; }}
 	{@const from = reachWords({ owner: p.owner, direct: p.direct !== null, groups: p.via.flatMap((v) => (v.kind === 'group' ? [viaName(v)] : [])), org: p.via.some((v) => v.kind === 'org'), ceilings: p.ceilings }, t)}
-	<Row label={p.displayName || nameOf(p)} opens data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row" actions={[
+	{@const about = [from.full, p.direct ? `${t.role}: ${p.direct.name}` : '', p.joinedAt ? fmt(t.what.since, { date: f.formatDate(p.joinedAt) }) : ''].filter(Boolean).join(' · ')}
+	<Row label={p.displayName || nameOf(p)} {about} opens data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row" actions={[
 		...(may.set ? [{ label: p.direct ? t.changeRole : t.give, inValue: true, run: role }] : []),
 		...(may.remove ? [{ label: t.remove, key: 'd', danger: true, run: () => { person = p; removeOpen = true; } }] : [])
 	]}>
@@ -135,7 +136,7 @@
 		{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
 		{#if !p.owner && writable && isSoleAdmin(p.direct?.id, roles)}<StatePill state="neutral" label={t.pills.soleAdmin} />{/if}
 		{#snippet value()}{#if may.set}<RoleButton role={whatOf(p)} give={p.direct === null} onclick={role} />{:else}{whatOf(p) ?? ''}{/if}{/snippet}
-		{#snippet why()}<span class="one" title={[from.full, p.direct ? `${t.role}: ${p.direct.name}` : '', p.joinedAt ? fmt(t.what.since, { date: f.formatDate(p.joinedAt) }) : ''].filter(Boolean).join(' · ')}>{from.short}</span>{/snippet}
+		{#snippet why()}<span class="one" title={about}>{from.short}</span>{/snippet}
 	</Row>
 {/snippet}
 
@@ -150,7 +151,7 @@
 				{@const settable = grantable && self !== null && !archived && (g.subjectKind === 'org' || g.subjectId !== null)}
 				{@const role = () => { grant = g; grantOpen = true; }}
 				{@const group = g.subjectKind === 'group' ? g.subjectId : null}
-				<Row label={grantName(g)} opens={group !== null} data-copy={g.id} data-kind="grant" data-testid="grant-row" actions={[
+				<Row label={grantName(g)} about="{t.role}: {g.role}" opens={group !== null} data-copy={g.id} data-kind="grant" data-testid="grant-row" actions={[
 					...(settable ? [{ label: t.changeRole, inValue: true, run: role }] : []),
 					...(grantable ? [{ label: t.remove, key: 'd', danger: true, run: () => { grant = g; ungrantOpen = true; } }] : [])
 				]}>
@@ -170,7 +171,7 @@
 		</details>
 	{/if}
 	{#if grantsFailed}<p>{t.notes.unavailable}</p>{/if}
-	{#if capable && shared && matrix === null}<p>{t.notes.reachUnknown}</p>{/if}
+	{#if capable && vault.kind !== 'personal' && matrix === null}<p>{t.notes.reachUnknown}</p>{/if}
 	{#if vault.kind === 'standard' && reason === null}<p>{t.notes.standardGrants}</p>{/if}
 </Panel>
 

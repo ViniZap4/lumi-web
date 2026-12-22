@@ -63,8 +63,20 @@
 		}
 		return out;
 	});
-	/** The line open in place: one at a time. */
-	let opened = $state<number | null>(null);
+	/** The line open in place: one at a time. The address can name it, which is how it opens without JavaScript. */
+	let opened = $state<number | null>(Number(page.url.searchParams.get('linha')) || null);
+	function lineHref(id: number, isOpen: boolean): string {
+		const q = new URLSearchParams(page.url.search);
+		q.delete('linha');
+		if (!isOpen) q.set('linha', String(id));
+		return `/auditoria?${q}${isOpen ? '' : `#line-${id}`}`;
+	}
+	function toggle(e: MouseEvent, id: number, isOpen: boolean) {
+		// With a modifier it is a link like any other.
+		if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		opened = isOpen ? null : id;
+	}
 	/** A page can start or end in the middle of a day: the count then says there is more, or stays out. */
 	const countOf = (n: number, at: number) => (at === 0 && page.url.searchParams.has('antes') ? undefined : at === days.length - 1 && data.next ? `${n}+` : n);
 	const payloadText = (p: unknown) => (p === null || p === undefined || JSON.stringify(p) === '{}' ? '' : JSON.stringify(p, null, 2));
@@ -165,7 +177,7 @@
 					<Row opens data-copy={String(e.id)} data-kind="audit">
 						{#snippet when()}<time class="clock" datetime={e.createdAt}>{f.formatLogClock(e.createdAt)}</time>{/snippet}
 						{#snippet icon()}<AuditDisc row={e} names={data.names} />{/snippet}
-						<button class="row-open" type="button" data-open aria-expanded={isOpen} aria-controls={isOpen ? `line-${e.id}` : undefined} onclick={() => (opened = isOpen ? null : e.id)}><Sentence words={sentenceOf(e, data.names, i.t)} plain /></button>
+						<a class="row-link row-open" href={lineHref(e.id, isOpen)} data-open aria-expanded={isOpen} aria-controls={isOpen ? `line-${e.id}` : undefined} onclick={(ev) => toggle(ev, e.id, isOpen)}><Sentence words={sentenceOf(e, data.names, i.t)} plain /></a>
 					</Row>
 					{#if isOpen}
 						<tr data-part>
@@ -238,6 +250,7 @@
 		color: var(--ink-3);
 	}
 	.detail {
+		scroll-margin-top: 130px;
 		margin-left: 35px;
 	}
 	dl {

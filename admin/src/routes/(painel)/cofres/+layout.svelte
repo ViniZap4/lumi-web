@@ -20,7 +20,7 @@
 	const deleted = $derived(typeof page.data.deleted === 'string' ? page.data.deleted : null);
 </script>
 
-<Split root="/cofres" id="book-list" title={t.title} count={shelf.query ? undefined : `${shelf.items.length}${shelf.next ? '+' : ''}`}>
+<Split root="/cofres" id="book-list" title={t.title} failed={shelf.failed} count={shelf.failed || shelf.query ? undefined : `${shelf.items.length}${shelf.next ? '+' : ''}`}>
 	{#snippet list()}
 		{#if deleted}
 			<div class="banner ok" role="status"><Icon name="check" /><p>{fmt(t.deleted, { name: deleted })}</p></div>

@@ -23,6 +23,8 @@
 	type Props = Omit<HTMLAttributes<HTMLTableRowElement>, 'children' | 'class' | 'onclick'> & {
 		/** What the row is called, on top of its "…" list. */
 		label?: string;
+		/** What its titles say, shown in the "…" list: a phone has no hover. */
+		about?: string;
 		when?: Snippet;
 		icon?: Snippet;
 		children: Snippet;
@@ -34,9 +36,10 @@
 		/** The whole row leads where its main link does. */
 		opens?: boolean;
 	};
-	let { label = '', when, icon, children, value, why, end, actions = [], opens = false, ...rest }: Props = $props();
+	let { label = '', about = '', when, icon, children, value, why, end, actions = [], opens = false, ...rest }: Props = $props();
 
 	const rows = rowsContext();
+	const dots = $derived(rows.compact && (actions.length > 0 || about !== ''));
 	const shown = $derived(actions.filter((a) => !a.inValue));
 
 	function open(e: MouseEvent & { currentTarget: HTMLElement }) {
@@ -54,5 +57,5 @@
 	{#if rows.shape === 'log'}<td class="when">{@render when?.()}</td>{/if}
 	<td class="primary"><div class="said">{@render icon?.()}<div class="row-name">{@render children()}</div></div></td>
 	{#if rows.shape === 'grid'}<td class="value">{@render value?.()}</td><td class="why">{@render why?.()}</td>{/if}
-	<td class="end">{#if end || actions.length > 0 || opens}<div class="tail">{@render end?.()}{#each shown as a (a.label)}<button class="btn small ghost act" class:danger={a.danger} type="button" data-key={a.key} data-opens-confirm onclick={a.run}>{a.label}</button>{/each}{#if rows.compact && actions.length > 0}<MoreMenu row {label} items={actions} />{/if}{#if opens}<Icon name="chevron" size={12} />{/if}</div>{/if}</td>
+	<td class="end">{#if end || actions.length > 0 || opens || dots}<div class="tail">{@render end?.()}{#each shown as a (a.label)}<button class="btn small ghost act" class:danger={a.danger} type="button" data-key={a.key} data-opens-confirm onclick={a.run}>{a.label}</button>{/each}{#if dots}<MoreMenu row {label} {about} items={actions} />{/if}{#if opens}<Icon name="chevron" size={12} />{/if}</div>{/if}</td>
 </tr>

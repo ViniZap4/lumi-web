@@ -22,7 +22,7 @@ export default {
 	pagerLabel: 'Token pages',
 	create: {
 		title: 'Create or replace a token',
-		body: 'Tokens are created {strong}: the API lists and revokes but never creates, so a leaked token cannot mint others. On the home server (ZimaOS):',
+		body: 'Tokens are created {strong}: the API lists and revokes but never creates, so a leaked token cannot mint others. On the server:',
 		strong: 'only in the terminal',
 		cmd: 'docker compose -p lumi-prod exec server /lumi-server token create <name> [--ttl 30d]',
 		hint: 'The token is printed once on stdout. Default lifetime of 30 days (from 1 minute to 1 year; {a}, {b} or {c}). To replace: create the new one, sign in with it and revoke the old one here.'

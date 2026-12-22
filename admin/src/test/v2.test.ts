@@ -129,9 +129,21 @@ describe('users', () => {
 		const beside = await run(shelfLoad, at('/(painel)/cofres/[id]', `/cofres/${VAULT_ID}?busca=x&lista=${encodeURIComponent('busca=di')}`));
 		expect(beside.value).toMatchObject({ shelf: { q: 'di', query: 'busca=di' } });
 		expect(api.calls[0].url.searchParams.get('q')).toBe('di');
-		const none = await run(groupsLoad, actionEvent({ path: '/grupos' }));
-		expect(none.value).toEqual({ groups: { hasOrg: false, tree: [] } });
+		const none = await run(groupsLoad, at('/(painel)/grupos', '/grupos'));
+		expect(none.value).toEqual({ groups: { hasOrg: false, tree: [], failed: false } });
 		expect(api.calls.map((c) => c.url.pathname)).not.toContain('/admin/v1/groups/tree');
+	});
+
+	it('a list that fails takes down its own page, never the one open beside it', async () => {
+		const down = () => json({ error: 'internal' }, 500);
+		fakeApi({ 'GET /users': down, 'GET /vaults': down, 'GET /org': down });
+		const lists = [[peopleLoad, 'usuarios', 'people'], [shelfLoad, 'cofres', 'shelf'], [groupsLoad, 'grupos', 'groups']] as const;
+		for (const [load, area, key] of lists) {
+			const at = (id: string, path: string) => ({ ...actionEvent({ path }), route: { id } });
+			expect((await run(load, at(`/(painel)/${area}`, `/${area}`))).error).toBeDefined();
+			const beside = await run(load, at(`/(painel)/${area}/[id]`, `/${area}/${USER_ID}`));
+			expect(beside.value).toMatchObject({ [key]: { failed: true } });
+		}
 	});
 
 	it('creates a user with a generated password and returns it once', async () => {

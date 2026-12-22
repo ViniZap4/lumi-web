@@ -58,6 +58,8 @@
 	/** The arrows are the browser's. `j` and `k` do the same; Enter goes on to the button, it never sends from a choice. */
 	function onkeydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+		// The question in front of the form has its own keys.
+		if ((e.target as Element).closest('dialog')) return;
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			return close();
@@ -97,7 +99,9 @@
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div class="in" id="pol-{key}" bind:this={form} {onkeydown}>
 					<StepUpForm action="?/set" label={fmt(t.editTitle, { policy: name(key) })} submitLabel={opening ? t.openSignup : t.save}
-						ready={changed} danger={key === 'password_login' || opening} onsuccess={close}>
+						ready={changed} danger={key === 'password_login' || opening}
+						confirm={key === 'password_login' || opening ? { action: opening ? t.openSignup : t.save, subject: `${name(key)}: ${label(key, value)}` } : null}
+						onsuccess={() => { if (editing === key) close(); }}>
 						<input type="hidden" name="key" value={key} />
 						<p class="help">{help}</p>
 						<fieldset>

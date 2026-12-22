@@ -47,7 +47,8 @@
 	{:else}
 		<Rows cols={[t.cols.vault, t.cols.role, t.cols.state, t.cols.actions]} end="actions">
 			{#each data.items as i (i.id)}
-				<Row label={i.vault.name || i.vault.slug} opens data-copy={i.id} title="{t.cols.created}: {f.formatDate(i.createdAt)}"
+				{@const about = `${t.cols.created}: ${f.formatDate(i.createdAt)}`}
+				<Row label={i.vault.name || i.vault.slug} {about} opens data-copy={i.id} title={about}
 					actions={i.state === 'active' ? [{ label: t.revoke, key: 'd', danger: true, run: () => { target = i; open = true; } }] : []}>
 					{#snippet icon()}<span class="glyph"><Icon name="book" /></span>{/snippet}
 					<a class="row-link" href="/cofres/{i.vault.id}"><Named name={i.vault.name} id={i.vault.slug} /></a>{#if i.emailHint}<span class="sub line">{i.emailHint}</span>{/if}

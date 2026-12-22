@@ -11,6 +11,7 @@ export const messages = {
 	more: {
 		open: 'Mais',
 		row: 'Ações de {name}',
+		about: 'Detalhes de {name}',
 		move: 'mover',
 		pick: 'escolher',
 		back: 'voltar'

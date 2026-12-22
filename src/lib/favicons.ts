@@ -10,6 +10,7 @@
 // data: blob:). With no open book (the anonymous public reader), or
 // with "Mostrar ícones de sites nos links" off, the globe stays.
 
+import { dropFollowed } from './account-traces.ts';
 import { vaultForElement } from './attachments/host.ts';
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -38,11 +39,17 @@ export function faviconHost(href: string | null | undefined): string | null {
 }
 
 let enabled = true;
+let loadMod: Promise<typeof import('./favicons-load.ts')> | null = null;
 
 /** "Mostrar ícones de sites nos links" (default on). Off: every link
- *  shows the globe (loaded icons hide via `:root[data-no-favicons]`). */
+ *  shows the globe (loaded icons hide via `:root[data-no-favicons]`), and
+ *  the lists of followed sites are erased. */
 export function setLinkFavicons(on: boolean): void {
   enabled = on;
+  if (!on) {
+    dropFollowed();
+    if (loadMod) void loadMod.then((m) => m.forgetIcons()).catch(() => undefined);
+  }
   if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-no-favicons', !on);
 }
 
@@ -52,8 +59,6 @@ export function linkFaviconsEnabled(): boolean {
 
 /** Elements waiting for an icon. */
 export const FAV_PENDING = '[data-fav]:not([data-fav-state])';
-
-let loadMod: Promise<typeof import('./favicons-load.ts')> | null = null;
 
 /** Fill the site icons under `root` (and `root` itself) from the open
  *  book's server, for the sites followed before. No-op without a book or with the setting off. */

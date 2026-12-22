@@ -18,7 +18,7 @@ import { ACTIVE_BOOK_KEY, books } from './books.svelte.ts';
 import { accountKey, type Book } from './books-model.ts';
 import { forgetSeen } from './conv-local.ts';
 import { conversations } from './home/conversations.svelte.ts';
-import { FOLLOWED_KEY } from './favicons-followed.ts';
+import { FOLLOWED_KEY } from './account-traces.ts';
 import { clearRecents, forgetRecents, readRecents, RECENTS_KEY, sweepRecents } from './home/recents.ts';
 import { APP_NAV_KEY, pruneStored, pruneStoredApp } from './nav/listed.ts';
 import { offlineStore, scopeKey } from './offline-store.ts';

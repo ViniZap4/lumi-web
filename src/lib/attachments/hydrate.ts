@@ -57,14 +57,18 @@ async function one(el: HTMLElement, store: FileStore, vaultID: string | null, no
   }
 }
 
+/** Attributes a chip keeps for the element it stands for. */
+const KEPT = ['alt', 'title', 'aria-label', 'width', 'height', 'loading', 'decoding', 'preload', 'data-zoom'];
+
 function apply(el: HTMLElement, url: string, path: string): void {
   let target = el;
   if (el.classList.contains('md-file-missing')) {
     // A chip from an earlier pass: put the original element back.
-    const tag = el.dataset.lumiTag ?? 'img';
+    const tag = /^(?:a|video|audio|source)$/.test(el.dataset.lumiTag ?? '') ? el.dataset.lumiTag! : 'img';
     const fresh = el.ownerDocument.createElement(tag);
     for (const a of Array.from(el.attributes)) {
-      if (a.name.startsWith('data-lumi-orig-')) fresh.setAttribute(a.name.slice('data-lumi-orig-'.length), a.value);
+      const name = a.name.startsWith('data-lumi-orig-') ? a.name.slice('data-lumi-orig-'.length) : '';
+      if (KEPT.includes(name)) fresh.setAttribute(name, a.value);
     }
     if (el.dataset.lumiClass) fresh.className = el.dataset.lumiClass;
     fresh.dataset.lumiSrc = el.dataset.lumiSrc ?? '';
@@ -103,7 +107,7 @@ function missing(el: HTMLElement, raw: string, why: string): void {
   chip.dataset.lumiState = 'missing';
   chip.dataset.lumiTag = el.tagName.toLowerCase();
   if (el.className) chip.dataset.lumiClass = el.className;
-  for (const a of ['alt', 'title', 'aria-label', 'width', 'height', 'loading', 'decoding', 'preload', 'data-zoom']) {
+  for (const a of KEPT) {
     const v = el.getAttribute(a);
     if (v != null) chip.setAttribute('data-lumi-orig-' + a, v);
   }

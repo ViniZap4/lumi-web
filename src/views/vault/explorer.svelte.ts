@@ -277,6 +277,7 @@ export class ExplorerController {
   private async createByRule(n: MillerNav, vid: string, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
     const L = await import('../../lib/templates/templates.ts');
     const cfg = await L.templateConfig(vid);
+    this.stillIn(vid, t.flash.newBookChanged);
     if (!L.folderHasRule(cfg, folder)) return false;
     const path = (folder ? folder + '/' : '') + title + (kind === 'canvas' ? '.canvas' : '');
     const c = await this.sent(L, L.createNote(vid, { path, ...(kind === 'canvas' ? { kind: 'canvas' as const } : kind === 'kanban' ? { kind: 'board' as const } : {}) }));

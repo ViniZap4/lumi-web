@@ -519,8 +519,10 @@ export class Workspace {
         const b = books.bookForVault(vid);
         if (!b) return;
         const key = books.accountKeyOf(b);
-        const remember = accounts.get(key)?.remember ?? false;
-        void import('../../lib/home/recents.ts').then((m) => m.recordRecent(key, { vault: vid, note: n.id, title: n.title, kind }, m.recentsStore(remember)));
+        void import('../../lib/home/recents.ts').then((m) => {
+          const a = accounts.get(key); // it may have signed out meanwhile
+          if (a && !books.isGone(vid)) m.recordRecent(key, { vault: vid, note: n.id, title: n.title, kind }, m.recentsStore(a.remember));
+        });
       });
     });
 

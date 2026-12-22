@@ -128,8 +128,8 @@ describe('GroupGrants', () => {
     afterEach(() => setLocale('pt-BR'));
 
     it.each([
-      ['pt-BR', ['Grupo de outra organização', 'Outro grupo', 'Grupo de outra organização', 'Grupo de outra organização']],
-      ['en', ['Group of another organization', 'Another group', 'Group of another organization', 'Grupo de outra organização']],
+      ['pt-BR', ['Grupo de outra organização', 'Outro grupo', 'Engenharia', 'Grupo de outra organização']],
+      ['en', ['Group of another organization', 'Another group', 'Engenharia', 'Grupo de outra organização']],
     ] as const)('are named in %s; a real group of that name keeps it', async (lang, want) => {
       await setLocale(lang);
       api.listGrants.mockResolvedValue([
@@ -140,6 +140,9 @@ describe('GroupGrants', () => {
       ]);
       await render(false);
       expect(names()).toEqual(want);
+      // A real name (a server admin gets it) carries the mark; the others say it already.
+      const marks = [...target.querySelectorAll('[data-testid="grant-row"]')].map((r) => r.querySelector('[data-testid="grant-other-org"]')?.textContent);
+      expect(marks).toEqual([undefined, undefined, lang === 'en' ? 'Another organization' : 'Outra organização', undefined]);
     });
 
     it.each([

@@ -2,6 +2,7 @@
   // Settings → Editor: editing mode, split preview, fonts, widths.
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
   import { FONT_SIZE_MIN, FONT_SIZE_MAX, TAB_SIZES, type EditorSettings, type LinkFormat, type ReadingWidth } from '../../lib/editor-settings.ts';
+  import { setLinkFavicons } from '../../lib/favicons.ts';
   import { effectiveSettings } from '../../lib/vim-config.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import OverriddenBadge from './OverriddenBadge.svelte';
@@ -75,7 +76,7 @@
   {#if show('linkFavicons')}
     <label class="row">
       <div class="row-text"><span class="row-title">{te.favicons.title}</span><span class="row-desc">{te.favicons.desc}</span></div>
-      <input type="checkbox" class="ui-switch" checked={s.linkFavicons} onchange={(e) => editorSettings.update({ linkFavicons: checked(e) })} data-testid="link-favicons-toggle" />
+      <input type="checkbox" class="ui-switch" checked={s.linkFavicons} onchange={(e) => { editorSettings.update({ linkFavicons: checked(e) }); setLinkFavicons(checked(e)); }} data-testid="link-favicons-toggle" />
     </label>
   {/if}
   {#if show('openIn')}

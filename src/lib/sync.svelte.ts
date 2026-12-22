@@ -18,6 +18,7 @@
 // /api/info every few minutes and switches over by itself once the
 // server gains the endpoint.
 
+import { dropOtherTraces } from './account-traces.ts';
 import { noteAccess } from './note-access.svelte.ts';
 import { conversations } from './home/conversations.svelte.ts';
 import { filesChanged } from './attachments/host.ts';
@@ -141,6 +142,7 @@ export class SyncCoordinator {
     this.accounts.setHooks({
       onAdded: (k) => {
         const a = this.accounts.get(k);
+        if (a) dropOtherTraces(k, a.remember);
         if (a?.user_id) this.offline.allowAccount(a);
         this.restartFeed(k);
       },

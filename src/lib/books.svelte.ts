@@ -36,6 +36,7 @@ import t from './i18n/catalog/booksShell.ts';
 import { errorMessage } from './error-message.ts';
 import { vaults } from './vaults.svelte.ts';
 import type { Vault, VaultAccess } from './types.ts';
+import { dropTraces } from './account-traces.ts';
 import { setClientResolver, type ApiClient } from './api.ts';
 
 export const ACTIVE_BOOK_KEY = 'lumi.activeBook';
@@ -599,6 +600,7 @@ export class BooksStore {
 
   /** Account removed from this device: its books go too (§LGPD). */
   removeAccount(key: string): void {
+    dropTraces(key); // now: the tab may close before the rest loads
     this.sources.delete(key);
     if (this.bookless === key) this.bookless = null;
     if (this.previousAccount === key) this.previousAccount = null;
@@ -644,6 +646,7 @@ export class BooksStore {
   /** `session.ended`: its books stay listed, to sign in again; what was
    *  read of them here goes. An expired session (401) never comes here. */
   endAccount(key: string): void {
+    dropTraces(key);
     const cleaning = this.forget(this.list.filter((b) => this.accountKeyOf(b) === key)).catch(() => {});
     this.ended = { ...this.ended, [key]: cleaning };
   }

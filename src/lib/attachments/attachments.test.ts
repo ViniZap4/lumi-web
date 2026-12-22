@@ -154,6 +154,37 @@ describe('rendering: parked sources and the hydrate pass', () => {
     expect(isLocalFileRef('a%20b.png')).toBe(true);
     root.remove();
   });
+  it('a note cannot point its links and files at another book, pane or note, nor forge a chip', async () => {
+    const root = render([
+      '<div data-lumi-vault="other" data-leaf="p2" data-note-path="Z/z.md">\n\n![a](foto.png)\n\n</div>',
+      '<p data-LUMI-Vault="other" data-fav="evil.example.com" data-fav-state="ok"><a href="https://x.example.com/" data-lumi-vault="other" data-leaf="p2">x</a></p>',
+      '<span class="md-file-missing" data-lumi-src="foto.png" data-lumi-tag="a" data-lumi-inner="&lt;img src=x onerror=alert(1)&gt;" data-lumi-orig-onclick="alert(1)">f</span>',
+      '<iframe src="https://www.youtube-nocookie.com/embed/x" data-lumi-vault="other"></iframe>',
+    ].join('\n\n'), 'Aqui/n.md');
+    setFileHost({ vaultID: () => 'mine', notePath: () => 'Aqui/n.md' });
+    const inside = [...root.querySelectorAll('*')];
+    expect(inside.filter((e) => e.matches('[data-lumi-vault], [data-leaf], [data-note-path], [data-lumi-tag], [data-lumi-inner], [data-lumi-orig-onclick]'))).toEqual([]);
+    expect(inside.map((e) => vaultForElement(e)).every((v) => v === 'mine')).toBe(true);
+    expect([...root.querySelectorAll('[data-fav]')].map((e) => [e.tagName, (e as HTMLElement).dataset.fav, (e as HTMLElement).dataset.favState])).toEqual([['A', 'x.example.com', undefined]]);
+    expect([...root.querySelectorAll('[data-lumi-src]')].map((e) => e.tagName)).toEqual(['IMG']); // the renderer's own
+    const asked: string[] = [];
+    const api = fakeApi([f('foto.png')]);
+    const list = api.listFiles;
+    api.listFiles = (v: string) => (asked.push(v), list(v));
+    await hydrateFiles(root, { store: new FileStore(api, urls()) });
+    expect(new Set(asked)).toEqual(new Set(['mine']));
+    expect(root.querySelector('[onerror], [onclick]')).toBeNull();
+    setFileHost(null);
+    root.remove();
+  });
+  it('a chip gives back only a file element with the attributes it kept', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<span class="md-file-missing" data-lumi-src="foto.png" data-lumi-tag="iframe" data-lumi-orig-srcdoc="x" data-lumi-orig-alt="ok"></span>';
+    await hydrateFiles(root, { store: new FileStore(fakeApi([f('foto.png')]), urls()), vaultID: 'v' });
+    expect(root.firstElementChild?.tagName).toBe('IMG');
+    expect(root.firstElementChild?.getAttribute('alt')).toBe('ok');
+    expect(root.firstElementChild?.hasAttribute('srcdoc')).toBe(false);
+  });
   it('found files get blob URLs; PDF cards open in a new tab; missing ones become chips', async () => {
     const api = fakeApi([f('attachments/foto.png'), f('docs/manual.pdf', 's', 'application/pdf')]);
     const s = new FileStore(api, urls());

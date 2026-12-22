@@ -93,6 +93,15 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
 // (video poster, audio/source src, srcset) pointing elsewhere are
 // dropped. The allow-listed embed iframes above are the one exception.
 const SRCSET_REMOTE = /(?:^|,)\s*(?:https?:)?\/\//i;
+/** Attributes the app itself writes on rendered content and trusts: which
+ *  book, pane or note an element belongs to, a book file's state, a site's
+ *  icon. Written in a note they would point its links and files at another
+ *  account's book, or have hydrate.ts rebuild an element of its choice. */
+const APP_DATA = /^data-(?:lumi|fav|leaf$|note-path$)/i;
+DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+  if (APP_DATA.test(data.attrName)) data.keepAttr = false;
+});
+
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const el = node as Element;
   if (typeof el.getAttribute !== 'function') return;
@@ -136,11 +145,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 // Site icons (favicons.ts): an external http(s) link with text gets
 // `data-fav="<host>"`, which CSS draws as a 14 px globe before the text
 // until the lazy pass swaps in the site's icon from the account's own
-// server. Never on embed cards, inside code, or around images only;
-// whatever the note wrote in these attributes is dropped first.
+// server. Never on embed cards, inside code, or around images only.
 function markExternalLink(el: Element): void {
-  el.removeAttribute('data-fav');
-  el.removeAttribute('data-fav-state');
   if (el.classList.contains('md-embed-link') || el.classList.contains('md-embed-file') || el.closest('code, pre, .md-code')) return;
   const host = faviconHost(el.getAttribute('href'));
   if (!host || !(el.textContent ?? '').trim()) return;

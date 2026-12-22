@@ -11,10 +11,11 @@
 // it when a note opens, sign-out when an account leaves), never eager.
 
 import type { NoteViewKind } from '../note-kind.ts';
+import { RECENTS_KEY } from '../account-traces.ts';
 import { forgetCursor } from './home-cursor.ts';
 
 /** Storage key prefix; the account key (`<server_url>#<username>`) follows. */
-export const RECENTS_KEY = 'lumi.recents.v1:';
+export { RECENTS_KEY };
 /** Entries kept per account (the home shows the newest 12 overall). */
 export const RECENTS_CAP = 30;
 /** Entries the home shows. */

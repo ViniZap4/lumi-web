@@ -6,18 +6,18 @@
 //
 // Exact host names, newest first, at most FOLLOWED_CAP. Per account, never
 // sent anywhere. A "don't remember me" account keeps them in the tab. Gone
-// at sign-out and when the server ends the session (forget-book.ts).
+// at sign-out, when the server ends the session and when site icons are
+// turned off (account-traces.ts).
 
+import { FOLLOWED_KEY } from './account-traces.ts';
 import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { faviconHost } from './favicons.ts';
 
-/** Storage key prefix; the account key (`<server_url>#<username>`) follows. */
-export const FOLLOWED_KEY = 'lumi.followed.v1:';
 export const FOLLOWED_CAP = 256;
 
 /** The account a book is read with here; null once the book is gone. */
-function accountOf(vaultID: string): string | null {
+export function accountOf(vaultID: string): string | null {
   const b = books.bookForVault(vaultID);
   return b && !books.isGone(vaultID) ? books.accountKeyOf(b) : null;
 }

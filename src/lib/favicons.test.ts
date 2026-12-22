@@ -10,7 +10,8 @@ import { accounts } from './accounts.svelte.ts';
 import { filesIn } from './attachments/action.ts';
 import { books } from './books.svelte.ts';
 import { faviconHost, setLinkFavicons, hydrateFavicons, linkFollowed, watchFollowed } from './favicons.ts';
-import { FOLLOWED_CAP, FOLLOWED_KEY, followedHosts, rememberFollowed } from './favicons-followed.ts';
+import { FOLLOWED_KEY, RECENTS_KEY } from './account-traces.ts';
+import { FOLLOWED_CAP, followedHosts, rememberFollowed } from './favicons-followed.ts';
 import { forgetAccount, sweepBoot } from './forget-book.ts';
 import { memoryLiveText } from './live-text.ts';
 import { livePreview } from './live-preview.ts';
@@ -135,6 +136,9 @@ describe('favicon loader', () => {
 
 describe('a note never makes the server contact a site', () => {
   let icons: string[] = [];
+  /** The same, as sent. */
+  let urls: string[] = [];
+  let asked: (url: string) => Response | null = () => null;
   let stop = () => {};
   const LINK = '[a](https://note-1.example.com/x) and [b](https://b.example.com/)';
   const shown = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>('[data-fav]')).map((e) => [e.dataset.fav, e.dataset.favState ?? 'globe']);
@@ -151,10 +155,17 @@ describe('a note never makes the server contact a site', () => {
     await signIn('ana', true, 'v1', 'v2');
     await signIn('bia', false, 'v3');
     icons = [];
+    urls = [];
+    asked = () => null;
     // The real client of each account: only the network is replaced.
     vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
       const url = String(u instanceof Request ? u.url : u);
-      if (url.includes('/api/favicons/')) icons.push(url.split('/api/favicons/')[1]);
+      if (url.includes('/api/favicons/')) {
+        urls.push(url.split('/api/favicons/')[1]);
+        icons.push(urls.at(-1)!.split('?')[0]);
+        const no = asked(url);
+        if (no) return no;
+      }
       return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } });
     }));
     setFileHost({ vaultID: () => 'v1', notePath: () => 'n.md' });
@@ -265,7 +276,7 @@ describe('a note never makes the server contact a site', () => {
     expect([...followedHosts('v3')]).toEqual([]);
     const d = reader(LINK, 'v3');
     await wait();
-    expect(icons).toEqual([]);
+    expect(urls).toEqual(['b.example.com?followed=1']); // the click's own
     expect(shown(d).map((x) => x[1])).toEqual(['globe', 'globe']);
   });
 
@@ -310,6 +321,63 @@ describe('a note never makes the server contact a site', () => {
     await wait();
     expect(icons).toEqual([]);
     expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    sync.stop();
+  });
+
+  it('only the click may make the server fetch: drawing never sends followed=1', async () => {
+    let cached = false;
+    asked = (u) => {
+      if (u.includes('followed=1')) cached = true;
+      return cached ? null : new Response('{}', { status: 404 });
+    };
+    rememberFollowed('v1', 'b.example.com'); // followed long ago: the server's copy is gone
+    const d = reader(LINK);
+    await vi.waitFor(() => expect(shown(d)[1]).toEqual(['b.example.com', 'none']));
+    expect(urls).toEqual(['b.example.com']);
+    linkFollowed('https://b.example.com/', d);
+    await vi.waitFor(() => expect(shown(d)[1]).toEqual(['b.example.com', 'ok']));
+    expect(urls).toEqual(['b.example.com', 'b.example.com?followed=1']);
+    // Drawn again, and clicked again while its icon is here: nothing more.
+    reader(LINK, 'v2');
+    linkFollowed('https://b.example.com/', 'v2');
+    await wait();
+    expect(urls).toHaveLength(2);
+  });
+
+  it('turning the setting off erases every list; on again starts from the globe', async () => {
+    const d = reader(LINK);
+    linkFollowed('https://b.example.com/', d);
+    rememberFollowed('v3', 'b.example.com');
+    await vi.waitFor(() => expect(shown(d)[1][1]).toBe('ok'));
+    setLinkFavicons(false);
+    expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    expect(followedHosts('v3').size).toBe(0);
+    await wait();
+    setLinkFavicons(true);
+    hydrateFavicons(d);
+    await wait();
+    expect(shown(d).map((x) => x[1])).toEqual(['globe', 'globe']);
+    expect(icons).toEqual(['b.example.com']);
+  });
+
+  it('a sign-out takes the sites and the recents at once, before any lazy chunk', () => {
+    rememberFollowed('v1', 'b.example.com');
+    localStorage.setItem(RECENTS_KEY + ANA, '[]');
+    localStorage.setItem(RECENTS_KEY + ANA + '2', '[]');
+    books.removeAccount(ANA);
+    expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    expect(localStorage.getItem(RECENTS_KEY + ANA)).toBeNull();
+    expect(localStorage.getItem(RECENTS_KEY + ANA + '2')).toBe('[]');
+  });
+
+  it('signing in again without "remember me" leaves neither list on disk', async () => {
+    const sync = new SyncCoordinator({ headless: true, feedFactory: () => ({ start() {}, stop() {}, retry() {} }) as never });
+    sync.start();
+    rememberFollowed('v1', 'b.example.com');
+    localStorage.setItem(RECENTS_KEY + ANA, '[]');
+    await signIn('ana', false);
+    expect(localStorage.getItem(FOLLOWED_KEY + ANA)).toBeNull();
+    expect(localStorage.getItem(RECENTS_KEY + ANA)).toBeNull();
     sync.stop();
   });
 

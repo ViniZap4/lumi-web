@@ -190,6 +190,22 @@ describe('creating in a folder', () => {
     expect(sent.every((s) => op(s).args.path.startsWith('Secreto/'))).toBe(true);
   });
 
+  it('the book changes while its folder rules are read: nothing is made, and it says so', async () => {
+    setTemplateConfig('v1', { folder: 'Modelos', rules: [{ folder: 'Secreto', template: 'm.md' }] } as never);
+    const L = await import('../../lib/templates/templates.ts');
+    const cfg = await L.templateConfig('v1');
+    expect(L.folderHasRule(cfg, 'Secreto')).toBe(true);
+    const slow = Promise.withResolvers<typeof cfg>();
+    const read = vi.spyOn(L, 'templateConfig').mockReturnValue(slow.promise);
+    const p = create();
+    p.catch(() => {});
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    notes.vaultID = vaults.selectedID = 'v2';
+    slow.resolve(cfg);
+    await expect(p).rejects.toThrow('O livro mudou');
+    expect(sent).toEqual([]);
+  });
+
   it('a note yanked in another book is not pasted, nor read', async () => {
     const read = vi.spyOn(books.clientForVault('v1')!, 'getNoteContent');
     await expect(paste({ vault_id: 'v2' })).rejects.toThrow('outro livro');

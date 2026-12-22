@@ -8,7 +8,7 @@
 
 import { vaultClient } from './api.ts';
 import { vaultForElement } from './attachments/host.ts';
-import { followedHosts, rememberFollowed } from './favicons-followed.ts';
+import { accountOf, followedHosts, rememberFollowed } from './favicons-followed.ts';
 import { FAV_PENDING, linkFaviconsEnabled } from './favicons.ts';
 
 export const FAVICON_LRU = 256;
@@ -16,11 +16,14 @@ const MAX_INFLIGHT = 4;
 const PAUSE_MS = 60_000;
 const IMAGE_TYPES = /^image\/(png|x-icon|vnd\.microsoft\.icon|gif|webp|jpeg)$/i;
 
-export type FaviconFetch = (vaultID: string, host: string) => Promise<Response>;
+export type FaviconFetch = (vaultID: string, host: string, followed: boolean) => Promise<Response>;
 
-const defaultFetch: FaviconFetch = async (vaultID, host) => (await vaultClient(vaultID)).raw(`/api/favicons/${encodeURIComponent(host)}`);
+// Without `followed=1` the server answers from its cache only; with it, it
+// may contact the site. Sent at the click itself, never when drawing.
+const defaultFetch: FaviconFetch = async (vaultID, host, followed) =>
+  (await vaultClient(vaultID)).raw(`/api/favicons/${encodeURIComponent(host)}${followed ? '?followed=1' : ''}`);
 
-// key = vault + host → blob: URL (null = none). Map order = recency.
+// key = account + host → blob: URL (null = none). Map order = recency.
 const cache = new Map<string, Promise<string | null>>();
 let pausedUntil = 0;
 let inflight = 0;
@@ -46,20 +49,23 @@ function remember(key: string, p: Promise<string | null>): void {
   }
 }
 
-/** The icon of `host` as a blob: URL, or null (globe). */
-export function faviconURL(vaultID: string, host: string, fetchIcon: FaviconFetch = defaultFetch): Promise<string | null> {
-  const key = vaultID + '\u0000' + host;
-  const hit = cache.get(key);
+const keyOf = (vaultID: string, host: string): string => (accountOf(vaultID) ?? vaultID) + '\u0000' + host;
+
+/** The icon of `host` as a blob: URL, or null (globe). `followed`: the
+ *  person just opened a link there, so "no icon" and a pause are not final. */
+export function faviconURL(vaultID: string, host: string, fetchIcon: FaviconFetch = defaultFetch, followed = false): Promise<string | null> {
+  const key = keyOf(vaultID, host);
+  const hit = followed ? undefined : cache.get(key);
   if (hit) {
     cache.delete(key);
     cache.set(key, hit);
     return hit;
   }
-  if (Date.now() < pausedUntil) return Promise.resolve(null);
+  if (!followed && Date.now() < pausedUntil) return Promise.resolve(null);
   let failed = false;
   const p = slot(async () => {
-    if (Date.now() < pausedUntil) throw new Error('paused');
-    const res = await fetchIcon(vaultID, host);
+    if (!followed && Date.now() < pausedUntil) throw new Error('paused');
+    const res = await fetchIcon(vaultID, host, followed);
     if (res.status === 404) return null;
     if (!res.ok) {
       const after = Number(res.headers.get('Retry-After'));
@@ -104,12 +110,26 @@ export async function fillFavicons(root: ParentNode, vaultID: string, fetchIcon?
 
 /** A link to `host` was followed in this book: the links on screen that
  *  go there, in any book of the account, get its icon. */
-export function siteFollowed(vaultID: string, host: string): void {
-  if (!rememberFollowed(vaultID, host)) return;
-  for (const el of document.querySelectorAll<HTMLElement>(FAV_PENDING)) {
-    const vault = el.dataset.fav === host ? vaultForElement(el) : null;
-    if (vault) void fillFavicons(el, vault);
+export async function siteFollowed(vaultID: string, host: string): Promise<void> {
+  if (!linkFaviconsEnabled() || !rememberFollowed(vaultID, host)) return;
+  // One already here is kept; "none" is asked for again.
+  if (!(await cache.get(keyOf(vaultID, host))) && !(await faviconURL(vaultID, host, defaultFetch, true))) return;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-fav]')) {
+    const vault = el.dataset.fav === host && el.dataset.favState !== 'ok' ? vaultForElement(el) : null;
+    if (!vault) continue;
+    delete el.dataset.favState;
+    void fillFavicons(el, vault);
   }
+}
+
+/** Site icons were turned off: what is drawn and kept goes too, so turning
+ *  them on again starts from the globe. */
+export function forgetIcons(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-fav-state]')) {
+    delete el.dataset.favState;
+    el.style.removeProperty('--fav');
+  }
+  clearFaviconCache();
 }
 
 /** Revoke every blob: URL (sign-out, book closed) and forget failures. */

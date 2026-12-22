@@ -55,8 +55,13 @@
     if (!roles.some((r) => r.id === pickRole)) pickRole = roles.find((r) => r.name === 'Editor')?.id ?? roles[0]?.id ?? '';
   });
 
+  /** A server admin gets the real name of another organization's group:
+   *  the name, and the mark beside it. */
+  const named = (g: BookGrant): boolean => g.subject_kind === 'group' && !!g.other_org && !!g.subject_id && !!g.group?.name;
+
   function nameOf(g: BookGrant): string {
     if (g.subject_kind === 'org') return g.other_org ? tb.groups.foreignOrg : tb.groups.org;
+    if (named(g)) return g.group!.name;
     // `other_org` says it; a server without the field only gives a masked
     // group no id and a fixed pt-BR name (§22.2 rule 1).
     if (g.other_org || (g.subject_kind === 'group' && !g.subject_id && g.group?.name === MASKED_GROUP)) return tb.groups.foreignGroup;
@@ -109,7 +114,7 @@
             <div class="row-main">
               <div class="name">{nameOf(g)}</div>
               <div class="meta">
-                {#if g.group?.slug}{g.group.slug} · {/if}<span class="badge">{g.role}</span>{#if g.no_inherit} · {tb.groups.noInherit}{/if}
+                {#if g.group?.slug}{g.group.slug} · {/if}<span class="badge">{g.role}</span>{#if g.no_inherit} · {tb.groups.noInherit}{/if}{#if named(g)} · <span class="badge" data-testid="grant-other-org">{tb.groups.foreignOrg}</span>{/if}
               </div>
             </div>
             {#if canManage}

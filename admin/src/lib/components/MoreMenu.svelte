@@ -5,10 +5,8 @@
 		/** The letter that runs it from the page and from the open list. */
 		readonly key?: string;
 		readonly danger?: boolean;
-		/** Opens the page's own dialog. */
-		readonly run?: () => void;
-		/** A harmless form action, sent as it is. */
-		readonly action?: string;
+		/** Opens the page's own dialog: nothing runs from the list without one. */
+		readonly run: () => void;
 	}
 </script>
 
@@ -16,8 +14,6 @@
 	// The page's "Mais" list: what a person rarely does here, out of the header. A modal <dialog>, so it owns the
 	// keyboard while it is open; each item keeps its own confirm and, on the page, its own key (SPEC-KEYMAP §4.6).
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
-	import { withToast } from '../enhance.ts';
 	import { i18n } from '../i18n/use.ts';
 
 	type Props = { items: readonly MoreItem[]; label: string };
@@ -30,7 +26,6 @@
 	let dialog = $state<HTMLDialogElement>();
 	let open = $state(false);
 	let place = $state({ top: 0, right: 0 });
-	let pending = $state(false);
 
 	const buttons = () => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
 
@@ -51,7 +46,6 @@
 	/** Also reached with the list closed, when the item's own key is pressed on the page. */
 	async function pick(it: MoreItem) {
 		hide();
-		if (!it.run) return;
 		await tick();
 		it.run();
 	}
@@ -88,13 +82,7 @@
 	<div role="menu" aria-labelledby="{uid}-t">
 		{#each items as it, n (it.label)}
 			{#if it.danger && n > 0 && !items[n - 1].danger}<hr />{/if}
-			{#if it.action}
-				<form method="POST" action={it.action} use:enhance={withToast({ pending: (on) => (pending = on) })}>
-					<button type="submit" role="menuitem" tabindex="-1" data-key={it.key} data-confirm disabled={pending} onclick={() => pick(it)}>{@render face(it)}</button>
-				</form>
-			{:else}
-				<button type="button" role="menuitem" tabindex="-1" class:danger={it.danger} data-key={it.key} data-opens-confirm data-legend={it.label} onclick={() => pick(it)}>{@render face(it)}</button>
-			{/if}
+			<button type="button" role="menuitem" tabindex="-1" class:danger={it.danger} data-key={it.key} data-opens-confirm data-legend={it.label} onclick={() => pick(it)}>{@render face(it)}</button>
 		{/each}
 	</div>
 	<p class="foot" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd> {t.move} <kbd>Enter</kbd> {t.pick} <kbd>Esc</kbd> {t.back}</p>

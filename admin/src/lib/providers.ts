@@ -239,7 +239,7 @@ const VENDORS: Partial<Record<Preset, string>> = { microsoft: 'entra', google: '
  * A submitted form as the body of POST (`current` null) or PATCH. On an edit, `config` starts from the stored object and
  * only the keys this form shows change (§9.1: PATCH replaces it whole). A blank secret is left out: unchanged.
  */
-export function parseProvider(get: (name: string) => string, preset: Preset, current: RawConfig | null): Parsed {
+export function parseProvider(get: (name: string) => string, preset: Preset, current: RawConfig | null, savedIssuer = ''): Parsed {
 	const creating = current === null;
 	const val = (n: string) => get(n).trim();
 	const on = (n: string) => get(n) === 'on';
@@ -276,7 +276,7 @@ export function parseProvider(get: (name: string) => string, preset: Preset, cur
 		if (ENTRA_HOST.test(issuer) && issuer.toLowerCase().includes(PERSONAL_TENANT)) return bad('issuer_personal');
 		body.issuer = issuer;
 		// Pointed at someone else's address, it is no longer that vendor: its rules must not be read into the new one.
-		if ((config.vendor === 'entra' && !ENTRA_HOST.test(issuer)) || (config.vendor === 'google' && issuer !== GOOGLE_ISSUER)) {
+		if (issuer !== savedIssuer && ((config.vendor === 'entra' && !ENTRA_HOST.test(issuer)) || (config.vendor === 'google' && issuer !== GOOGLE_ISSUER))) {
 			config.vendor = 'generic';
 			// The server forces this one for Entra; elsewhere it names a claim that no token carries, and every login fails.
 			if (config.stable_subject === 'entra_oid') delete config.stable_subject;

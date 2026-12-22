@@ -34,6 +34,7 @@ export default {
 	},
 	feed: {
 		user: 'person {id}',
+		by: 'by',
 		vault: 'book {id}'
 	},
 	shell: {

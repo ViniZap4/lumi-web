@@ -52,6 +52,35 @@ describe('overview', () => {
 		expect(data.changes).toBeNull();
 		expect(data.books).toEqual([]);
 	});
+
+	it('names who a change happened to and who made it, also when a panel session did', async () => {
+		const [ANA, BIA, SESSION] = [1, 2, 3].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+		const base = { 'GET /status': () => json(status()), 'GET /vaults': () => json(empty) };
+		const token = { id: SESSION, name: 'session', state: 'active', created_at: '2026-11-01T10:00:00Z', last_used_at: null, expires_at: '2099-01-01T00:00:00Z', revoked_at: null, current: true, kind: 'session', user: { id: ANA, username: 'ana' } };
+		fakeApi({
+			...base,
+			'GET /audit': () => json({ entries: [
+				entry(3, { action: 'admin.user.disable', user_id: BIA, payload: { actor: 'admin', token_id: SESSION, token_name: 'session', username: 'bia' } }),
+				entry(2, { action: 'member.remove', user_id: ANA, payload: { actor: 'admin', token_id: SESSION, via: 'admin', member_user_id: BIA } })
+			], more: false, next: null }),
+			'GET /users': () => json({ items: [user({ id: ANA, username: 'ana', display_name: 'Ana' }), user({ id: BIA, username: 'bia', display_name: '' })], more: false, next: null }),
+			'GET /tokens': () => json({ items: [token], more: false, next: null })
+		});
+		const r = await run(overviewLoad, actionEvent({ path: '/' }));
+		expect(r.value).toMatchObject({ changes: [{ subject: BIA, by: ANA }, { subject: BIA, by: ANA }], people: [[ANA, 'Ana'], [BIA, 'bia']], scanned: null });
+	});
+
+	it('looks past the newest rows for access changes, three pages at most', async () => {
+		let page = 0;
+		const api = fakeApi({
+			'GET /status': () => json(status()),
+			'GET /users': () => json(empty), 'GET /vaults': () => json(empty), 'GET /tokens': () => json(empty),
+			'GET /audit': () => json({ entries: [entry(100 - ++page * 10, page === 2 ? { action: 'policy.set' } : {})], more: true, next: 'x' })
+		});
+		const r = await run(overviewLoad, actionEvent({ path: '/' }));
+		expect(r.value).toMatchObject({ changes: [{ action: 'policy.set' }], scanned: 3 });
+		expect(api.calls.filter((c) => c.url.pathname.endsWith('/audit')).map((c) => c.url.searchParams.get('before'))).toEqual([null, '90', '80']);
+	});
 });
 
 describe('users', () => {

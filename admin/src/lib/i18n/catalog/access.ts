@@ -18,7 +18,7 @@ export const messages = {
 		noneTitle: 'Nenhum acesso para {name}',
 		noneDesc: 'Nenhuma participação, concessão ou regra dá acesso aqui.'
 	},
-	caption: 'Acesso de {name}: {n} linhas',
+	caption: 'Acesso de {name}: {count}',
 	count: { one: '{n} linha', other: '{n} linhas' },
 	cols: {
 		user: 'Pessoa',

@@ -89,7 +89,7 @@
 								</td>
 								<td data-label={t.members.role}><StatePill state={tone(m.role)} label={roles[m.role]} /></td>
 								<td data-label={t.members.source}>
-									{#if m.idp}<span class="badge" title={t.members.idpTitle}>{fmt(t.members.idp, { provider: m.idp })}</span>{/if}
+									{#if m.idp}<span class="badge" title={t.members.idpTitle}>{t.members.idp}</span>{/if}
 									{#if m.manual}<span class="muted">{t.members.manual}</span>{/if}
 								</td>
 								<td data-label={t.members.added} class="muted">{f.formatDate(m.addedAt)}</td>

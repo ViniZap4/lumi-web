@@ -18,7 +18,7 @@ export function actionTone(action: string): ActionTone {
 	return 'neutral';
 }
 
-const ACCESS = /^(member|grant|role|group|org|idp|policy|folder\.rule|invite)\.|^admin\.(user\.(create|disable|enable|delete|server_admin)|token\.|vault\.delete|invite\.revoke)|^vault\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$/;
+const ACCESS = /^(member|grant|role|group|org|idp|policy|folder\.rule|invite)\.|^federation\.trust\.|^auth\.mfa\.reset$|^admin\.(user\.(create|disable|enable|delete|server_admin|password|identity_prelink)|token\.|vault\.delete|invite\.revoke)|^vault\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$/;
 
 /** The rows that change who gets in or what they may do, for the overview; sign-ins and note work stay in the audit log. */
 export function accessChanges(entries: readonly AuditEntry[]): AuditEntry[] {
@@ -51,11 +51,37 @@ function payloadOf(e: Pick<AuditEntry, 'payload'>): Record<string, unknown> {
 		: {};
 }
 
-/** Who did it: the admin token's name for admin.* rows, else the username the row carries (if any). */
+export interface Parties {
+	/** The person it happened to. */
+	readonly subject: string | null;
+	/** The person who did it, when that is someone else. */
+	readonly actor: string | null;
+	/** The panel session or token that did it, when the row names no person. */
+	readonly token: string | null;
+}
+
+/** Rows whose `user_id` is the person it happened to: about oneself, or written by the admin API about an account. */
+const ABOUT = /^(auth|user|consent|admin)\.|^(member\.add|invite\.accept)$/;
+const BY_ADMIN = /^admin\.|^auth\.mfa\.reset$/;
+
+/**
+ * Who a row is about and who did it. The server uses `user_id` both ways: an `admin.*` row keeps the affected account
+ * there and the panel session in `token_id`; most other rows keep the person who acted, and the affected one is in the
+ * payload. `payload.actor` tells nothing: member and group changes made in the panel carry "admin" too.
+ */
+export function partiesOf(e: Pick<AuditEntry, 'action' | 'userId' | 'payload'>): Parties {
+	const p = payloadOf(e);
+	const id = (k: string) => (typeof p[k] === 'string' && isUUID(p[k]) ? (p[k] as string).toLowerCase() : null);
+	const named = id('member_user_id') ?? id('user_id') ?? id('user') ?? id('owner_new');
+	const subject = named ?? (ABOUT.test(e.action) ? e.userId : null);
+	return { subject, actor: subject === e.userId ? null : e.userId, token: named === null && BY_ADMIN.test(e.action) ? id('token_id') : null };
+}
+
+/** The credential behind an admin.* row; a password session has no name of its own. */
 export function actorOf(e: Pick<AuditEntry, 'action' | 'payload'>, t: Bundle = pt): string {
 	const p = payloadOf(e);
 	if (e.action.startsWith('admin.')) {
-		return typeof p.token_name === 'string' ? fmt(t.auditLabels.actor.adminNamed, { name: p.token_name }) : t.auditLabels.actor.admin;
+		return typeof p.token_name === 'string' && p.token_name !== 'session' ? fmt(t.auditLabels.actor.adminNamed, { name: p.token_name }) : t.auditLabels.actor.admin;
 	}
 	return '';
 }

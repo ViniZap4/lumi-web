@@ -182,7 +182,7 @@ export const messages = {
 		fail: 'falhou',
 		skipped: 'não verificado',
 		codes: {
-			unreachable: 'O provedor não respondeu, ou só redirecionou para outro endereço, o que o lumi não segue. Confira o endereço e se o servidor tem saída para ele.',
+			unreachable: 'O provedor não respondeu, ou só redirecionou para outro endereço, o que o lumi não segue. Confira o endereço, o certificado e se o servidor tem saída para ele.',
 			address_blocked: 'O endereço aponta para uma rede bloqueada. Para um provedor na rede interna, quem opera o servidor libera a faixa em LUMI_SSO_ALLOWED_CIDRS.',
 			issuer_mismatch: 'O provedor anuncia outro emissor. Copie o dele exatamente, com a barra final se houver.',
 			invalid_document: 'O endereço respondeu algo que não é a configuração de um provedor OIDC.',

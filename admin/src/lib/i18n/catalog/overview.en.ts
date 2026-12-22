@@ -38,6 +38,11 @@ export default {
 		title: 'Access changes',
 		all: 'Audit log',
 		unavailable: 'Audit log unavailable right now.',
-		empty: 'No recent change.'
+		by: 'by {name}',
+		empty: 'No access change on record.',
+		emptyRecent: {
+			one: 'No access change in the latest audit entry.',
+			other: 'No access change in the latest {n} audit entries.'
+		}
 	}
 } satisfies Catalog<typeof messages>;

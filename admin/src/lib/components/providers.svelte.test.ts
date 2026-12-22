@@ -92,6 +92,12 @@ describe('ProviderFields', () => {
 		expect(document.querySelector('.kept')!.textContent).toContain('0f0e0d0c-0b0a-4908-8706-050403020100');
 		expect(input('drop_restrictions').checked).toBe(false);
 	});
+	it('starting values are defaults, so a re-render never writes over what was typed', () => {
+		show(ProviderFields, { preset: 'microsoft', provider: decodeProvider(raw({ config: { vendor: 'entra', trust_idp_mfa: true } })), hasOrg: true, invalidField: null });
+		expect(input('tenant').defaultValue).toBe('0f0e0d0c-0b0a-4908-8706-050403020100');
+		expect(input('client_id').defaultValue).toBe('app-1');
+		expect(input('trust_idp_mfa').defaultChecked).toBe(true);
+	});
 	it('says that guests of the directory get in too', () => {
 		expect(t.form.tenantHint).toContain('convidados');
 	});

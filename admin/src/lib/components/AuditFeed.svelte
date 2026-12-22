@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { AuditEntry } from '../admin.ts';
-	import { actionLabel, actionTone, actorOf, targetOf } from '../audit.ts';
+	import { actionLabel, actionTone, actorOf, partiesOf, targetOf } from '../audit.ts';
 	import { shortId } from '../format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -18,6 +18,7 @@
 		{#each entries as e (e.id)}
 			{@const actor = actorOf(e, i.t)}
 			{@const target = targetOf(e)}
+			{@const who = partiesOf(e)}
 			<li class={actionTone(e.action)}>
 				<span class="dot" aria-hidden="true"></span>
 				<div class="body">
@@ -28,8 +29,9 @@
 					<p class="meta">
 						<time datetime={e.createdAt} title={f.formatDateTime(e.createdAt)}>{f.formatRelative(e.createdAt)}</time>
 						{#if actor}<span>· {actor}</span>{/if}
-						{#if e.userId}<a href="/usuarios/{e.userId}">{fmt(i.t.components.feed.user, { id: shortId(e.userId) })}</a>{/if}
+						{#if who.subject}<a href="/usuarios/{who.subject}">{fmt(i.t.components.feed.user, { id: shortId(who.subject) })}</a>{/if}
 						{#if e.vaultId}<a href="/cofres/{e.vaultId}">{fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })}</a>{/if}
+						{#if who.actor}<span class="by">{i.t.components.feed.by} <a href="/usuarios/{who.actor}">{fmt(i.t.components.feed.user, { id: shortId(who.actor) })}</a></span>{/if}
 						{#if e.ip}<span class="mono">{e.ip}</span>{/if}
 					</p>
 				</div>
@@ -52,7 +54,7 @@
 		position: relative;
 		display: flex;
 		gap: 0.75rem;
-		padding: 0.55rem 0;
+		padding: 0.55rem 10px;
 	}
 	li + li {
 		border-top: 1px solid var(--color-separator);

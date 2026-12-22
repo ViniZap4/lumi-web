@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { decodeMembers, decodeUser, decodeUserBooks, decodeVault } from '#lib/admin.ts';
 import { cursorRow, findAction, rowsOf, setCursor, textOf } from '#lib/keys/dom.ts';
+import { pt } from '#lib/i18n/index.ts';
 import { bookOffers, mayGive, roleChoices } from '#lib/members.ts';
 import { user, vault } from '../../test/fake-api.ts';
 
@@ -120,6 +121,22 @@ describe('book: people and groups', () => {
 		expect(d.querySelector('[name=subject_id]')).toBeNull();
 	});
 
+	it('who comes in through a group shows how far, also beside the control that gives a role', () => {
+		const rows = book();
+		const cell = rows[CAIO].querySelector('.role')!;
+		expect(cell.querySelector('button')).not.toBeNull();
+		expect(cell.textContent).toContain(pt.members.levels.edit.toLowerCase());
+		expect(document.querySelectorAll('.indirect th[scope="col"]')).toHaveLength(4);
+	});
+	it('says that a grant also reaches the subgroups, and that one reaching yourself is announced', () => {
+		book();
+		expect(grantRow().textContent).not.toContain(pt.members.what.subgroups);
+		press(grantRow(), pt.members.changeRole);
+		const list = openDialog().querySelector('ul.effects')!;
+		expect(list.textContent).toContain(pt.members.dialog.groupEffect.self);
+		expect(list.getAttribute('role')).toBe('list');
+		expect(list.children[0].tagName).toBe('LI');
+	});
 	it('offers nothing on the owner, only leaving on oneself, both on the rest', () => {
 		const rows = book();
 		expect(labels(rows[OWNER])).toEqual([]);

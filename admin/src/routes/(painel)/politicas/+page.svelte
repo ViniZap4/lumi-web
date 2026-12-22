@@ -28,6 +28,7 @@
 		if (opening) return [{ warn: t.effects.opening.exposed }, t.effects.opening.internet, t.effects.opening.password];
 		if (editing === 'registration') return Object.values(t.effects.closing);
 		if (value === 'enabled') return Object.values(t.effects.passwordOn);
+		if (value === 'admin_only') return [{ warn: t.effects.adminOnly }, t.effects.passwordOff.sso, t.effects.passwordOff.password];
 		return [{ warn: t.effects.passwordOff.who }, t.effects.passwordOff.sso, t.effects.passwordOff.password];
 	});
 

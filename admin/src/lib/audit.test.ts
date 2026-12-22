@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessChanges, csvCell, csvRow, filterQuery, filtersOf } from './audit.ts';
+import { accessChanges, csvCell, csvRow, filterQuery, filtersOf, partiesOf } from './audit.ts';
 import { passwordProblem } from './rules.ts';
 import { generatePassword } from './server/password.ts';
 import { backTo, themeOf } from './theme.ts';
@@ -93,7 +93,41 @@ describe('theme', () => {
 describe('accessChanges', () => {
 	it('keeps who gets in and what they may do, not sign-ins or note work', () => {
 		const e = (action: string) => ({ id: 1, createdAt: '', action, userId: null, vaultId: null, ip: null, userAgent: null, payload: {} });
-		const all = ['auth.login', 'member.add', 'note.create', 'grant.delete', 'admin.user.disable', 'admin.audit.export', 'vault.create', 'vault.kind_change', 'policy.set', 'org.member_role', 'admin.user.password'];
-		expect(accessChanges(all.map(e)).map((x) => x.action)).toEqual(['member.add', 'grant.delete', 'admin.user.disable', 'vault.kind_change', 'policy.set', 'org.member_role']);
+		const all = ['auth.login', 'member.add', 'note.create', 'grant.delete', 'admin.user.disable', 'admin.audit.export', 'vault.create', 'vault.kind_change', 'policy.set', 'org.member_role', 'admin.user.password', 'auth.mfa.reset', 'admin.user.identity_prelink', 'federation.trust.revoke', 'federation.pause'];
+		expect(accessChanges(all.map(e)).map((x) => x.action)).toEqual(['member.add', 'grant.delete', 'admin.user.disable', 'vault.kind_change', 'policy.set', 'org.member_role', 'admin.user.password', 'auth.mfa.reset', 'admin.user.identity_prelink', 'federation.trust.revoke']);
+	});
+});
+
+describe('partiesOf: the server uses user_id both ways', () => {
+	const [ANA, BIA, TOKEN] = [1, 2, 3].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+	const row = (action: string, userId: string | null, payload: unknown) => partiesOf({ action, userId, payload });
+	it('a member, group or organization row keeps who did it there, and the person in the payload', () => {
+		for (const action of ['member.add', 'member.role_change', 'member.remove']) {
+			expect(row(action, ANA, { member_user_id: BIA }), action).toMatchObject({ subject: BIA, actor: ANA });
+		}
+		expect(row('group.member_add', ANA, { group_id: TOKEN, user_id: BIA })).toMatchObject({ subject: BIA, actor: ANA });
+		expect(row('org.member_role', ANA, { user_id: BIA, old: 'member', new: 'admin' })).toMatchObject({ subject: BIA, actor: ANA });
+		expect(row('admin.user.identity_prelink', ANA, { user: BIA, provider: 'x' })).toMatchObject({ subject: BIA, actor: ANA });
+	});
+	it('the same when it was done in the panel, whose rows say "actor": "admin" as well', () => {
+		const panel = { actor: 'admin', token_id: TOKEN };
+		expect(row('member.remove', ANA, { ...panel, via: 'admin', role: 'Viewer', member_user_id: BIA })).toEqual({ subject: BIA, actor: ANA, token: null });
+		expect(row('group.member_add', ANA, { ...panel, role: 'member', user_id: BIA, group_id: TOKEN })).toEqual({ subject: BIA, actor: ANA, token: null });
+		expect(row('grant.create', ANA, { ...panel, role: 'Viewer', subject_id: TOKEN, subject_kind: 'group' })).toEqual({ subject: null, actor: ANA, token: null });
+	});
+	it('a grant or a policy has nobody it happened to, only who did it', () => {
+		expect(row('grant.create', ANA, { subject_kind: 'group', subject_id: TOKEN })).toMatchObject({ subject: null, actor: ANA });
+		expect(row('policy.set', ANA, { key: 'registration' })).toMatchObject({ subject: null, actor: ANA });
+	});
+	it('an admin.* row keeps the target there and names the panel session that acted', () => {
+		expect(row('admin.user.disable', BIA, { actor: 'admin', token_id: TOKEN, token_name: 'session', username: 'bia' })).toEqual({ subject: BIA, actor: null, token: TOKEN });
+	});
+	it('a second factor reset keeps its target there too', () => {
+		expect(row('auth.mfa.reset', BIA, { actor: 'admin', token_id: TOKEN, factors: 1 })).toEqual({ subject: BIA, actor: null, token: TOKEN });
+	});
+	it('what a person does to oneself has no second name', () => {
+		expect(row('auth.login', ANA, null)).toEqual({ subject: ANA, actor: null, token: null });
+		expect(row('member.add', ANA, { via: 'invite' })).toMatchObject({ subject: ANA, actor: null });
+		expect(row('member.remove', ANA, { member_user_id: ANA })).toMatchObject({ subject: ANA, actor: null });
 	});
 });

@@ -23,6 +23,7 @@ export const messages = {
 		},
 		groupOnly: 'grupo',
 		direct: 'só membros diretos',
+		subgroups: 'e subgrupos',
 		noGuests: 'menos convidados'
 	},
 	everyone: 'Toda a organização',
@@ -104,6 +105,7 @@ export const messages = {
 		},
 		groupEffect: {
 			when: 'Vale em até 5 s para todos que o grupo ou a organização alcança.',
+			self: 'Se alcançar você, os admins do livro são avisados.',
 			password: 'Papéis que gerenciam o livro pedem sua senha.'
 		}
 	},

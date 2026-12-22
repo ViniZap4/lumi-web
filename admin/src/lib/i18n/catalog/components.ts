@@ -33,6 +33,7 @@ export const messages = {
 	},
 	feed: {
 		user: 'pessoa {id}',
+		by: 'por',
 		vault: 'livro {id}'
 	},
 	shell: {

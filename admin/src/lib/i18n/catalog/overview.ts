@@ -37,6 +37,11 @@ export const messages = {
 		title: 'Mudanças de acesso',
 		all: 'Auditoria',
 		unavailable: 'Auditoria indisponível agora.',
-		empty: 'Nenhuma mudança recente.'
+		by: 'por {name}',
+		empty: 'Nenhuma mudança de acesso registrada.',
+		emptyRecent: {
+			one: 'Nenhuma mudança de acesso no último registro da auditoria.',
+			other: 'Nenhuma mudança de acesso nos últimos {n} registros da auditoria.'
+		}
 	}
 };

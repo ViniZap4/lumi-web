@@ -11,7 +11,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 	this.removeAttribute('open');
 };
 
-const runs = { reset: vi.fn(), wipe: vi.fn() };
+const runs = { reset: vi.fn(), unlock: vi.fn(), wipe: vi.fn() };
 let app: Record<string, unknown>;
 let outside = vi.fn();
 beforeEach(() => {
@@ -24,7 +24,7 @@ beforeEach(() => {
 			label: 'Ana',
 			items: [
 				{ label: 'Redefinir senha', key: 'r', run: runs.reset },
-				{ label: 'Desbloquear', key: 'u', action: '?/unlock' },
+				{ label: 'Desbloquear', key: 'u', run: runs.unlock },
 				{ label: 'Desativar', key: 'd', danger: true, run: runs.wipe }
 			]
 		}
@@ -77,8 +77,8 @@ it('an item closes the list first, so its dialog gives the focus back to the but
 	expect(runs.wipe).toHaveBeenCalledOnce();
 });
 
-it('with the list closed the page finds each item by its key; a direct action is asked first', async () => {
-	expect(findAction(document, null, 'u')?.mode).toBe('confirm');
+it('with the list closed the page finds each item by its key, and every item opens a dialog', async () => {
+	expect(findAction(document, null, 'u')?.mode).toBe('opens');
 	const reset = findAction(document, null, 'r')!;
 	expect(reset.mode).toBe('opens');
 	reset.el.click();

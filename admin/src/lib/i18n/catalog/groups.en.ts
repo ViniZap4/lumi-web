@@ -83,7 +83,7 @@ export default {
 			source: 'Source',
 			added: 'Since',
 			actions: 'Actions',
-			idp: 'via {provider}',
+			idp: 'by identity provider',
 			idpTitle: 'Managed by the identity provider: the next sign-in may redo this membership.',
 			manual: 'manual',
 			changeRole: 'Role',

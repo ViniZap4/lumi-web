@@ -3,7 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pager from '#lib/components/Pager.svelte';
-	import { actionFilters, actionLabel, actionTone, actorOf, invalidLabel, targetOf } from '#lib/audit.ts';
+	import { actionFilters, actionLabel, actionTone, actorOf, invalidLabel, partiesOf, targetOf } from '#lib/audit.ts';
 	import { shortId } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import { parts } from '#lib/i18n/slots.ts';
@@ -119,6 +119,7 @@
 					{#each data.entries as e (e.id)}
 						{@const actor = actorOf(e, i.t)}
 						{@const target = targetOf(e)}
+						{@const who = partiesOf(e)}
 						<tr>
 							<td data-label={t.cols.when} class="nowrap" title={f.formatDateTime(e.createdAt)}>
 								{f.formatDateTime(e.createdAt)}<span class="sub">{f.formatRelative(e.createdAt)}</span>
@@ -131,8 +132,9 @@
 							<td data-label={t.cols.who} class="wide">
 								{#if actor}<span class="actor">{actor}</span>{/if}
 								{#if target}<span class="mono target">{target}</span>{/if}
-								{#if e.userId}<a href="/usuarios/{e.userId}" title={e.userId}>{fmt(i.t.components.feed.user, { id: shortId(e.userId) })}</a>{/if}
+								{#if who.subject}<a href="/usuarios/{who.subject}" title={who.subject}>{fmt(i.t.components.feed.user, { id: shortId(who.subject) })}</a>{/if}
 								{#if e.vaultId}<a href="/cofres/{e.vaultId}" title={e.vaultId}>{fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })}</a>{/if}
+								{#if who.actor}<span class="by">{i.t.components.feed.by} <a href="/usuarios/{who.actor}" title={who.actor}>{fmt(i.t.components.feed.user, { id: shortId(who.actor) })}</a></span>{/if}
 								{#if !actor && !target && !e.userId && !e.vaultId}<span class="muted">—</span>{/if}
 							</td>
 							<td data-label={t.cols.ip} class="mono">{e.ip ?? '—'}</td>

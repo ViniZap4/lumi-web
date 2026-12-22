@@ -51,6 +51,7 @@ export default {
 			invites: 'People with an invite can still create an account.',
 			now: 'Applies right away.'
 		},
+		adminOnly: 'Only server administrators keep signing in with a password; everyone else needs SSO.',
 		passwordOff: {
 			who: 'People without SSO can no longer sign in.',
 			sso: 'You must have signed in through SSO, and another administrator must have SSO too.',

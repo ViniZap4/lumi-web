@@ -19,7 +19,7 @@ export default {
 		noneTitle: 'No access for {name}',
 		noneDesc: 'No membership, grant or rule gives access here.'
 	},
-	caption: 'Access of {name}: {n} rows',
+	caption: 'Access of {name}: {count}',
 	count: { one: '{n} row', other: '{n} rows' },
 	cols: {
 		user: 'Person',

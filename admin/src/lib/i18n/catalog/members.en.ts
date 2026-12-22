@@ -24,6 +24,7 @@ export default {
 		},
 		groupOnly: 'group',
 		direct: 'direct members only',
+		subgroups: 'and subgroups',
 		noGuests: 'except guests'
 	},
 	everyone: 'The whole organization',
@@ -105,6 +106,7 @@ export default {
 		},
 		groupEffect: {
 			when: 'Applies within 5 s to everyone the group or the organization reaches.',
+			self: 'If it reaches you, the book\'s admins are told.',
 			password: 'Roles that manage the book ask for your password.'
 		}
 	},

@@ -95,7 +95,7 @@
 		{:else}
 			<div class="table-scroll">
 				<table class="table">
-					<caption class="sr-only">{fmt(t.caption, { name: current.label, n: data.rows.length })}</caption>
+					<caption class="sr-only">{fmt(t.caption, { name: current.label, count: f.plural(t.count, data.rows.length) })}</caption>
 					<thead>
 						<tr>
 							<th scope="col">{t.cols.user}</th>

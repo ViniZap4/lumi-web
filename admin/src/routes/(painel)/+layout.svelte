@@ -288,19 +288,24 @@
 	}
 	.account {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
 		align-items: baseline;
-		gap: 8px;
+		gap: 0 8px;
 		padding: 8px 8px 0;
 		min-width: 0;
 		font-size: 12px;
 	}
 	.who {
+		min-width: 3ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.account small {
-		flex: 1;
+		order: 1;
+		width: 100%;
+		white-space: nowrap;
 		font-size: 11px;
 		color: var(--color-text-dim);
 	}
@@ -308,6 +313,7 @@
 		color: var(--color-warning);
 	}
 	.logout {
+		white-space: nowrap;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -416,7 +422,7 @@
 			backdrop-filter: blur(8px);
 		}
 		main {
-			padding: 8px 8px 5rem;
+			padding: 8px 10px 5rem;
 		}
 		.tabs {
 			margin: 0 0 1rem;

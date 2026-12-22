@@ -34,6 +34,7 @@
 	let logoutOpen = $state(false);
 	let mfaOpen = $state(false);
 	let adminOpen = $state(false);
+	let unlockOpen = $state(false);
 	let revoking = $state<{ id: string; label: string } | null>(null);
 	let revokeOpen = $state(false);
 	let busy = $state<string | null>(null);
@@ -72,6 +73,7 @@
 	const about = $derived(
 		[
 			user.lastSeenAt ? fmt(t.about.seen, { when: f.formatRelative(user.lastSeenAt) }) : t.about.never,
+			...(user.lastLoginAt ? [fmt(t.about.login, { when: f.formatRelative(user.lastLoginAt) })] : []),
 			f.plural(t.about.sessions, user.sessions),
 			fmt(t.about.since, { date: f.formatDate(user.createdAt) }),
 			...(user.failedLogins > 0 ? [f.plural(t.about.failures, user.failedLogins)] : []),
@@ -80,7 +82,7 @@
 	);
 	const more = $derived.by((): MoreItem[] => [
 		{ label: t.resetPassword, key: 'r', run: () => (passwordOpen = true) },
-		...(user.failedLogins > 0 && !lockedNow && user.state !== 'disabled' ? [{ label: t.unlock, key: 'u', action: '?/unlock' }] : []),
+		...(user.failedLogins > 0 && !lockedNow ? [{ label: t.unlock, key: 'u', run: () => (unlockOpen = true) }] : []),
 		...(user.sessions > 0 ? [{ label: t.endSessions, hint: f.plural(t.about.open, user.sessions), run: () => (logoutOpen = true) }] : []),
 		{ label: t.mfa.open, run: () => (mfaOpen = true) },
 		{ label: user.serverAdmin ? t.removeAdmin : t.makeAdmin, run: () => (adminOpen = true) },
@@ -257,6 +259,10 @@
 	{:else}
 		<p>{t.admin.makeBody}</p>
 	{/if}
+</ConfirmDialog>
+
+<ConfirmDialog bind:open={unlockOpen} title={fmt(t.unlockDialog.title, { name: user.username })} action="?/unlock" confirmLabel={t.unlock}>
+	<p>{f.plural(t.unlockDialog.body, user.failedLogins)}</p>
 </ConfirmDialog>
 
 <ConfirmDialog bind:open={disableOpen} title={fmt(t.disableDialog.title, { name: user.username })} action="?/disable" confirmLabel={t.disableDialog.confirm} danger>

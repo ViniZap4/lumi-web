@@ -93,6 +93,7 @@ export default {
 		copied: 'Id copied.',
 		copyFailed: 'Could not copy the id.',
 		oneTab: 'This area has a single page.',
+		pickRow: 'That row is gone. Pick another with j or k.',
 		noRows: 'This screen has no rows.'
 	}
 } satisfies Catalog<typeof messages>;

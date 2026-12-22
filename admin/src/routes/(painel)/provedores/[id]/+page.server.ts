@@ -37,7 +37,7 @@ export const actions: Actions = {
 			api.optional(`/providers/${id}`, (raw) => ({ provider: decodeProvider(raw), config: decodeRawConfig(raw) }))
 		);
 		if (!now) return invalid(t.invalid);
-		const parsed = parseProvider((n) => field(data, n), now.provider.preset, now.config);
+		const parsed = parseProvider((n) => field(data, n), now.provider.preset, now.config, now.provider.issuer);
 		if (!parsed.ok) return invalid(t.fields[parsed.field], { field: inputFor(parsed.field) });
 		return privileged(
 			event,

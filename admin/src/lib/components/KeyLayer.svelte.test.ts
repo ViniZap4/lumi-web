@@ -111,6 +111,35 @@ describe('row and page keys', () => {
 		expect(clicked).not.toHaveBeenCalled();
 		expect(nav.goto).not.toHaveBeenCalled();
 	});
+	it('d y d y never goes from the last person to a group, nor to the page', async () => {
+		const row = (id: string, kind: string) => `<tr id="${id}" data-kind="${kind}"><td>${id}</td><td><button id="x-${id}" data-key="d" data-opens-confirm>Remover</button></td></tr>`;
+		open('/cofres/abc', `${PAGE}<table><tbody>${row('ana', 'person')}${row('bia', 'person')}${row('eng', 'grant')}</tbody></table>`);
+		press('j', 'j', 'd');
+		document.getElementById('bia')!.remove();
+		await vi.waitFor(() => expect(document.querySelector('[data-cursor]')?.id).toBe('ana'));
+		press('d');
+		document.getElementById('ana')!.remove();
+		await vi.waitFor(() => expect(legend()).not.toContain('remover'));
+		expect(document.querySelector('[data-cursor]')).toBeNull();
+		press('d');
+		expect(clicked.mock.calls.flat()).toEqual(['x-bia', 'x-ana']);
+		expect(legend()).toContain(pt.keys.notice.pickRow);
+		press('a');
+		expect(clicked).toHaveBeenLastCalledWith('add');
+		press('j', 'd');
+		expect(clicked).toHaveBeenLastCalledWith('x-eng');
+	});
+	it('after the only row goes away, the page answers again once the person moves', async () => {
+		window.scrollBy = vi.fn() as never;
+		open('/provedores/abc', `${PAGE}<table><tbody><tr id="only"><td>um</td><td><button id="x" data-key="d" data-opens-confirm>Tirar</button></td></tr></tbody></table>`);
+		press('j', 'd');
+		document.getElementById('only')!.remove();
+		await vi.waitFor(() => expect(legend()).not.toContain('tirar'));
+		press('d');
+		expect(clicked.mock.calls.flat()).toEqual(['x']);
+		press('j', 'd');
+		expect(clicked).toHaveBeenLastCalledWith('wipe');
+	});
 	it('the cursor stays on the neighbour when its row goes away', async () => {
 		open('/sessoes', ROWS);
 		press('j');

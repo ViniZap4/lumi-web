@@ -90,8 +90,10 @@
 			code = '';
 			reauth = false;
 			dialog.showModal();
-		} else if (!open && dialog.open) {
-			dialog.close();
+		} else if (!open) {
+			// A closed dialog keeps no password in the page.
+			password = code = '';
+			if (dialog.open) dialog.close();
 		}
 	});
 </script>
@@ -141,9 +143,13 @@
 			{/each}
 			{@render children?.()}
 			{#if effects.length}
-				<ul class="effects" role={live ? 'status' : undefined}>
-					{#each effects as e (e)}<li class:warn={typeof e !== 'string'}>{typeof e === 'string' ? e : e.warn}</li>{/each}
-				</ul>
+				<!-- The live region is around the list, and the list says it is one: without bullets some browsers forget. -->
+				<div role={live ? 'status' : undefined}>
+					<!-- svelte-ignore a11y_no_redundant_roles -->
+					<ul class="effects" role="list">
+						{#each effects as e (typeof e === 'string' ? e : e.warn)}<li class:warn={typeof e !== 'string'}>{typeof e === 'string' ? e : e.warn}</li>{/each}
+					</ul>
+				</div>
 			{/if}
 			{#if requireText}
 				<div class="field">

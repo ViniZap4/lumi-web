@@ -18,7 +18,7 @@ function render(over: Record<string, unknown>, data: Record<string, unknown> = {
 	const s = decodeStatus({ ...status(), ...calm, ...over });
 	app = mount(Page, {
 		target: document.body,
-		props: { data: { status: { ...s, token: { ...s.token, kind: 'session' } }, changes: [], people: [], books: [], locked: [], fetchedAt: Date.now(), ...data } as never, params: {} as never, form: null as never }
+		props: { data: { status: { ...s, token: { ...s.token, kind: 'session' } }, changes: [], scanned: null, people: [], books: [], locked: [], fetchedAt: Date.now(), ...data } as never, params: {} as never, form: null as never }
 	});
 	flushSync();
 	return document.body.textContent!.replace(/\s+/g, ' ');
@@ -27,7 +27,7 @@ function render(over: Record<string, unknown>, data: Record<string, unknown> = {
 it('says so when nothing is pending', () => {
 	const text = render({});
 	expect(text).toContain('Nada pendente.');
-	expect(text).toContain('Nenhuma mudança recente.');
+	expect(text).toContain('Nenhuma mudança de acesso registrada.');
 	expect(text).toContain('2 pessoas ativas');
 	expect(document.querySelector('table')).toBeNull();
 });
@@ -40,7 +40,21 @@ it('names each locked account and links to the person', () => {
 });
 
 it('names the person and the book of an access change', () => {
-	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u2', vaultId: 'v1', ip: null, userAgent: null, payload: {} };
-	const text = render({}, { changes: [row], people: [['u2', 'Tomás Reis']], books: [['v1', 'Cardápios']] });
-	expect(text).toContain('Membro adicionado Cardápios Tomás Reis');
+	const row = { id: 9, createdAt: new Date().toISOString(), action: 'member.add', userId: 'u2', vaultId: 'v1', ip: null, userAgent: null, payload: {}, subject: 'u2', by: 'u1' };
+	const text = render({}, { changes: [row], people: [['u1', 'Ana Lima'], ['u2', 'Tomás Reis']], books: [['v1', 'Cardápios']] });
+	expect(text).toContain('Membro adicionado Cardápios Tomás Reis por Ana Lima');
+	expect(document.querySelector('a[href="/usuarios/u2"]')!.textContent).toBe('Tomás Reis');
+	expect(document.querySelector('a[href="/usuarios/u1"]')).toBeNull();
+});
+
+it('lists two locked accounts with the same name and count', () => {
+	const text = render({ users_locked: 2 }, { locked: [{ id: 'a', name: 'Ana Lima (@ana)', failedLogins: 6 }, { id: 'b', name: 'Ana Lima (@ana.l)', failedLogins: 6 }] });
+	expect(text).toContain('@ana)');
+	expect(text).toContain('@ana.l)');
+	const same = render({ users_locked: 2 }, { locked: [{ id: 'a', name: 'Ana', failedLogins: 6 }, { id: 'b', name: 'Ana', failedLogins: 6 }] });
+	expect(same.match(/A conta de Ana está/g)!.length).toBeGreaterThanOrEqual(2);
+});
+
+it('says how far back it looked when older rows were left unread', () => {
+	expect(render({}, { scanned: 300 })).toContain('Nenhuma mudança de acesso nos últimos 300 registros da auditoria.');
 });

@@ -92,6 +92,11 @@ describe('providers: presets', () => {
 		expect(config({ drop_restrictions: 'on' })).toEqual({ vendor: 'generic', jit: true });
 		expect(config({ issuer: 'https://login.microsoftonline.us/x/v2.0' })).toMatchObject({ vendor: 'entra', stable_subject: 'entra_oid' });
 	});
+	it('saving without touching the issuer never changes the vendor', () => {
+		const issuer = 'https://login.example-cloud.com/x/v2.0';
+		const r = parseProvider(getter({ name: 'X', client_id: 'c', issuer }), 'oidc', { vendor: 'entra', allowed_tenants: [TENANT], stable_subject: 'entra_oid' }, issuer);
+		expect(r.ok && r.body.config).toMatchObject({ vendor: 'entra', stable_subject: 'entra_oid' });
+	});
 	it('knows the public e-mail domains, and only whole names', () => {
 		expect(publicMail('GMAIL.com, @hotmail.com; outlook.com yahoo.com.br icloud.com')).toHaveLength(5);
 		expect(publicMail('exemplo.com, notgmail.com, gmail.com.exemplo.org')).toEqual([]);

@@ -18,36 +18,37 @@
 	const uptime = $derived(f.formatDuration(data.fetchedAt - Date.parse(s.startedAt)));
 	const people = $derived(new Map(data.people));
 	const books = $derived(new Map(data.books));
+	const nameOf = (id: string) => people.get(id) ?? fmt(i.t.components.feed.user, { id: shortId(id) });
 	const summary = $derived(
 		`${fmt(t.summary, { people: f.plural(t.people, s.users - s.usersDisabled), books: f.plural(t.books, s.vaults), notes: f.plural(t.notes, s.notes) })} ${fmt(t.server, { uptime, ms: f.formatMs(s.dbLatencyMs) })}`
 	);
 
-	type Alert = { tone: 'alert' | 'warn' | 'neutral'; text: string; href?: string; cta?: string };
+	type Alert = { id: string; tone: 'alert' | 'warn' | 'neutral'; text: string; href?: string; cta?: string };
 	const alerts = $derived.by(() => {
 		const out: Alert[] = [];
 		if (s.schemaDirty) {
-			out.push({ tone: 'alert', text: fmt(t.alerts.dirty, { version: s.schemaVersion }) });
+			out.push({ id: 'schema', tone: 'alert', text: fmt(t.alerts.dirty, { version: s.schemaVersion }) });
 		} else if (s.pendingMigrations > 0) {
-			out.push({ tone: 'warn', text: f.plural(t.alerts.pending, s.pendingMigrations, { version: s.schemaVersion }) });
+			out.push({ id: 'schema', tone: 'warn', text: f.plural(t.alerts.pending, s.pendingMigrations, { version: s.schemaVersion }) });
 		} else if (s.pendingMigrations < 0) {
-			out.push({ tone: 'warn', text: t.alerts.pendingUnknown });
+			out.push({ id: 'schema', tone: 'warn', text: t.alerts.pendingUnknown });
 		}
 		// A password session lasts at most 12 h by design: only terminal tokens get the "renew it" alert.
 		if (s.token.kind === 'token' && days < 7) {
-			out.push({ tone: days < 1 ? 'alert' : 'warn', text: fmt(t.alerts.tokenExpires, { name: s.token.name, when: f.formatRelative(s.token.expiresAt) }), href: '/tokens', cta: i.t.nav.items.tokens });
+			out.push({ id: 'token', tone: days < 1 ? 'alert' : 'warn', text: fmt(t.alerts.tokenExpires, { name: s.token.name, when: f.formatRelative(s.token.expiresAt) }), href: '/tokens', cta: i.t.nav.items.tokens });
 		}
 		for (const u of data.locked) {
-			out.push({ tone: 'neutral', text: f.plural(t.alerts.lockedOne, u.failedLogins, { name: u.name }), href: `/usuarios/${u.id}`, cta: t.alerts.viewPerson });
+			out.push({ id: u.id, tone: 'neutral', text: f.plural(t.alerts.lockedOne, u.failedLogins, { name: u.name }), href: `/usuarios/${u.id}`, cta: t.alerts.viewPerson });
 		}
 		const more = s.usersLocked - data.locked.length;
 		if (more > 0) {
-			out.push({ tone: 'neutral', text: f.plural(data.locked.length ? t.alerts.lockedMore : t.alerts.locked, more), href: '/usuarios?estado=locked', cta: t.alerts.viewAccounts });
+			out.push({ id: 'locked', tone: 'neutral', text: f.plural(data.locked.length ? t.alerts.lockedMore : t.alerts.locked, more), href: '/usuarios?estado=locked', cta: t.alerts.viewAccounts });
 		}
 		if (s.loginFailures24h >= 20) {
-			out.push({ tone: 'alert', text: fmt(t.alerts.failures, { n: f.formatInt(s.loginFailures24h) }), href: '/auditoria?acao=auth.login_failed', cta: t.alerts.viewFailures });
+			out.push({ id: 'failures', tone: 'alert', text: fmt(t.alerts.failures, { n: f.formatInt(s.loginFailures24h) }), href: '/auditoria?acao=auth.login_failed', cta: t.alerts.viewFailures });
 		}
 		if (s.dbLatencyMs >= 250) {
-			out.push({ tone: 'warn', text: fmt(t.alerts.slowDb, { ms: f.formatMs(s.dbLatencyMs) }) });
+			out.push({ id: 'db', tone: 'warn', text: fmt(t.alerts.slowDb, { ms: f.formatMs(s.dbLatencyMs) }) });
 		}
 		return out;
 	});
@@ -94,7 +95,7 @@
 	{:else}
 		<table class="table">
 			<tbody>
-				{#each alerts as a (a.text)}
+				{#each alerts as a (a.id)}
 					<tr>
 						<td class="wide {a.tone}">{#if a.href}<a class="row-link" href={a.href}>{a.text}</a>{:else}{a.text}{/if}</td>
 						<td class="end muted">{a.cta ?? ''}</td>
@@ -113,20 +114,21 @@
 	{#if data.changes === null}
 		<p class="muted">{t.changes.unavailable}</p>
 	{:else if data.changes.length === 0}
-		<p class="muted">{t.changes.empty}</p>
+		<p class="muted">{data.scanned === null ? t.changes.empty : f.plural(t.changes.emptyRecent, data.scanned)}</p>
 	{:else}
 		<table class="table">
 			<tbody>
 				{#each data.changes as e (e.id)}
-					{@const who = e.userId ? (people.get(e.userId) ?? fmt(i.t.components.feed.user, { id: shortId(e.userId) })) : ''}
 					{@const book = e.vaultId ? (books.get(e.vaultId) ?? fmt(i.t.components.feed.vault, { id: shortId(e.vaultId) })) : ''}
-					{@const extra = [targetOf(e), actorOf(e, i.t)].filter(Boolean).join(', ')}
+					{@const extra = e.subject ? '' : targetOf(e)}
+					{@const by = e.by ? nameOf(e.by) : actorOf(e, i.t)}
 					<tr data-copy={String(e.id)}>
 						<td class="wide">
 							<strong>{actionLabel(e.action, i.t)}</strong>
 							{#if e.vaultId}<a href="/cofres/{e.vaultId}">{book}</a>{/if}
-							{#if e.userId}<a href="/usuarios/{e.userId}">{who}</a>{/if}
+							{#if e.subject}<a href="/usuarios/{e.subject}">{nameOf(e.subject)}</a>{/if}
 							{#if extra}<span class="muted">{extra}</span>{/if}
+							{#if by}<span class="muted">{fmt(t.changes.by, { name: by })}</span>{/if}
 						</td>
 						<td class="end muted" title={f.formatDateTime(e.createdAt)}>{f.formatRelative(e.createdAt)}</td>
 					</tr>

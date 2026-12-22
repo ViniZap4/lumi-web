@@ -50,6 +50,7 @@ export const messages = {
 			invites: 'Quem tem um convite continua criando conta.',
 			now: 'Vale na hora.'
 		},
+		adminOnly: 'Só administradores do servidor continuam entrando com senha; os outros, só por SSO.',
 		passwordOff: {
 			who: 'Quem não tem SSO deixa de entrar.',
 			sso: 'Você precisa ter entrado por SSO, e outra pessoa administradora também precisa ter SSO.',

@@ -20,6 +20,7 @@
 		findAction,
 		moveIndex,
 		parentPath,
+		rowKind,
 		rowSubject,
 		rowsOf,
 		searchInput,
@@ -73,13 +74,30 @@
 		noticeTimer = setTimeout(() => (notice = ''), 2800);
 	}
 
-	/** Where the cursor is, so a row that goes away (revoked, removed) leaves it on its neighbour. */
+	/** Where the cursor is, so a row that goes away (revoked, removed) leaves it on a neighbour of the same kind. */
 	let at: number | null = null;
+	let kind: string | null = null;
+	/**
+	 * The row under the cursor went away and no neighbour is like it: a repeated `d` must not reach a group's access or
+	 * the page's own delete. Row keys then see this empty row, until the person moves.
+	 */
+	let lost: HTMLElement | null = null;
 	function refresh() {
 		const rows = rowsOf();
-		if (at !== null && rows.length && !cursorRow()) setCursor(document, rows[Math.min(at, rows.length - 1)]);
-		const row = cursorRow();
-		if (row) at = rows.indexOf(row);
+		if (at !== null && !cursorRow()) {
+			const next = kind === null ? rows[Math.min(at, rows.length - 1)] : [rows[at], rows[at - 1]].find((r) => r && rowKind(r) === kind);
+			setCursor(document, next ?? null);
+			if (!next && kind !== null) {
+				lost = document.createElement('tr');
+				at = null;
+			}
+		}
+		const row = cursorRow() ?? lost;
+		if (row && row !== lost) {
+			at = rows.indexOf(row);
+			kind = rowKind(row);
+			lost = null;
+		}
 		hasRows = rows.length > 0;
 		letters = actionLetters(document, row).map((key) => {
 			const el = findAction(document, (PAGE_KEYS as readonly string[]).includes(key) ? null : row, key)?.el;
@@ -89,6 +107,7 @@
 	/** A list opens with the cursor on its first row; a detail page opens on the page itself, whose keys come first. */
 	function start() {
 		at = ctx === 'admin.detail' ? null : 0;
+		kind = lost = null;
 		refresh();
 	}
 	onMount(() => {
@@ -127,6 +146,11 @@
 		const on = rail.indexOf(document.activeElement as HTMLElement);
 		if (on >= 0) return rail[moveIndex(on, delta, rail.length)].focus();
 		const rows = rowsOf();
+		if (!rows.length && lost) {
+			// The last row went away: moving gives the keys back to the page.
+			lost = kind = null;
+			refresh();
+		}
 		if (!rows.length) return void window.scrollBy({ top: delta * 48, behavior: 'auto' });
 		const cur = cursorRow();
 		const from = cur ? rows.indexOf(cur) : null;
@@ -177,9 +201,9 @@
 		confirmOpen = true;
 	}
 	/** Row or page action by letter. Control kinds: asks first (`data-confirm`), opens the page's dialog, or is read-only. */
-	function act(letter: string, name: string, row = cursorRow()) {
+	function act(letter: string, name: string, row = cursorRow() ?? lost) {
 		const found = findAction(document, row, letter);
-		if (!found) return say(fmt(k.notice.none, { action: name }));
+		if (!found) return say(row && row === lost ? k.notice.pickRow : fmt(k.notice.none, { action: name }));
 		// The dialog gives the focus back to where it was: make that the page, not the document body.
 		if (document.activeElement === document.body) document.getElementById('conteudo')?.focus({ preventScroll: true });
 		if (found.mode === 'confirm') ask(found.el);
@@ -250,7 +274,7 @@
 		if (up) return void goto(up);
 		if (cursorRow()) {
 			setCursor(document, null);
-			at = null;
+			at = kind = null;
 			refresh();
 		}
 	}
@@ -258,7 +282,7 @@
 		const row = cursorRow();
 		const link = row?.querySelector<HTMLElement>('a[href]');
 		if (link) link.click();
-		else say(k.notice.noRows);
+		else say(lost ? k.notice.pickRow : k.notice.noRows);
 	}
 	const railLinks = () => Array.from(document.querySelectorAll<HTMLElement>('.rail nav a')).filter((a) => a.offsetParent !== null);
 	function focusRail() {

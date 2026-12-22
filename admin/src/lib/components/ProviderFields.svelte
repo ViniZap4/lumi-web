@@ -13,11 +13,15 @@
 	const t = $derived(i.t.providers.form);
 	const f = $derived(i.f);
 	const uid = $props.id();
+	// `defaultValue`, never `value`: on a page that was loaded whole, the first re-render writes `value` back over what
+	// was typed (a refusal would empty the form).
 	// The form owns what is typed from here on; a save refreshes the page data with the same values.
 	// svelte-ignore state_referenced_locally
 	let name = $state(p ? p.name : preset === 'oidc' ? '' : i.t.providers.presets[preset].name);
 	// svelte-ignore state_referenced_locally
 	let jit = $state(p?.jit ?? false);
+	// svelte-ignore state_referenced_locally
+	let role = $state(p?.role ?? 'member');
 	// svelte-ignore state_referenced_locally
 	let domains = $state((p?.domains ?? []).join(', '));
 	const open = $derived(publicMail(domains));
@@ -42,7 +46,7 @@
 {#snippet text(id: string, label: string, value: string, hint: string, o: { required?: boolean; mono?: boolean; max?: number; type?: 'text' | 'url' } = {})}
 	<div class="field">
 		<label for="{uid}-{id}">{label}</label>
-		<input id="{uid}-{id}" name={id} type="text" class:mono={o.mono} {value} required={o.required} maxlength={o.max ?? 2048}
+		<input id="{uid}-{id}" name={id} type="text" class:mono={o.mono} defaultValue={value} required={o.required} maxlength={o.max ?? 2048}
 			inputmode={o.type === 'url' ? 'url' : undefined} autocomplete="off" autocapitalize="off" spellcheck="false"
 			aria-describedby="{uid}-{id}-hint" aria-invalid={invalidField === id ? 'true' : undefined} />
 		<span class="hint" id="{uid}-{id}-hint">{hint}</span>
@@ -61,7 +65,7 @@
 
 {#snippet check(id: string, label: string, checked: boolean, hint: string)}
 	<label class="check field">
-		<input type="checkbox" name={id} {checked} aria-describedby="{uid}-{id}-hint" />
+		<input type="checkbox" name={id} defaultChecked={checked} aria-describedby="{uid}-{id}-hint" />
 		<span>{label}<span class="hint" id="{uid}-{id}-hint">{hint}</span></span>
 	</label>
 {/snippet}
@@ -84,7 +88,7 @@
 
 <div class="field">
 	<label for="{uid}-client">{preset === 'microsoft' ? t.clientIdMicrosoft : t.clientId}</label>
-	<input id="{uid}-client" name="client_id" type="text" class="mono" value={p?.clientId ?? ''} required maxlength="512" autocomplete="off"
+	<input id="{uid}-client" name="client_id" type="text" class="mono" defaultValue={p?.clientId ?? ''} required maxlength="512" autocomplete="off"
 		autocapitalize="off" spellcheck="false" aria-invalid={invalidField === 'client_id' ? 'true' : undefined} />
 </div>
 <div class="field" bind:this={secretBox}>
@@ -127,7 +131,7 @@
 {#if jit && hasOrg}
 	<div class="field">
 		<label for="{uid}-role">{t.role}</label>
-		<select id="{uid}-role" name="role" value={p?.role ?? 'member'} aria-describedby="{uid}-role-hint">
+		<select id="{uid}-role" name="role" bind:value={role} aria-describedby="{uid}-role-hint">
 			<option value="member">{t.roles.member}</option>
 			<option value="guest">{t.roles.guest}</option>
 		</select>

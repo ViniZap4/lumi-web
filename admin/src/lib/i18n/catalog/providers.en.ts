@@ -182,7 +182,7 @@ export default {
 		fail: 'failed',
 		skipped: 'not checked',
 		codes: {
-			unreachable: 'The provider did not answer, or only redirected to another address, which lumi does not follow. Check the address and whether the server can reach it.',
+			unreachable: 'The provider did not answer, or only redirected to another address, which lumi does not follow. Check the address, its certificate and whether the server can reach it.',
 			address_blocked: 'The address points to a blocked network. For a provider on the internal network, whoever runs the server allows its range in LUMI_SSO_ALLOWED_CIDRS.',
 			issuer_mismatch: 'The provider announces another issuer. Copy it exactly, with the trailing slash if there is one.',
 			invalid_document: 'The address answered something that is not an OIDC provider configuration.',

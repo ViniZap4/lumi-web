@@ -101,12 +101,12 @@
 		if (g.subjectKind === 'org') return t.what.noGuests;
 		const n = groups.find((x) => x.id === g.subjectId)?.members;
 		const what = n === undefined ? t.what.groupOnly : f.plural(t.what.group, n);
-		return g.noInherit ? `${what}, ${t.what.direct}` : what;
+		return g.noInherit ? `${what}, ${t.what.direct}` : `${what} ${t.what.subgroups}`;
 	}
-	/** Said only when it is not what the direct role alone gives: a ceiling, or a group that gives more. */
+	/** Said when the role on the row is not the whole story: none of their own, a ceiling, or a group that gives more. */
 	function effective(p: PersonRow): string | null {
 		const own = p.direct ? levelOf.get(p.direct.id) : null;
-		return p.level && own && p.level !== own ? fmt(t.effective, { level: t.levels[p.level].toLocaleLowerCase(i.locale) }) : null;
+		return p.level && p.level !== own ? fmt(t.effective, { level: t.levels[p.level].toLocaleLowerCase(i.locale) }) : null;
 	}
 	const grantFields = (g: Grant): Record<string, string> => ({
 		subject_kind: g.subjectKind,
@@ -117,10 +117,19 @@
 		it.id === self ? t.picker.block.self : directIds.has(it.id) ? t.picker.block.direct : null;
 </script>
 
+{#snippet headings()}
+	<tr>
+		<th scope="col">{t.who}</th>
+		<th scope="col">{t.role}</th>
+		<th scope="col" class="end">{t.kind}</th>
+		<th scope="col"><span class="sr-only">{t.actions}</span></th>
+	</tr>
+{/snippet}
+
 {#snippet personRow(p: PersonRow)}
 	{@const may = can(p)}
-	{@const now = effective(p)}
-	<tr data-copy={p.id} data-testid="person-row">
+	{@const now = p.direct || may.set ? effective(p) : null}
+	<tr data-copy={p.id} data-kind={p.direct ? 'person' : 'indirect'} data-testid="person-row">
 		<td class="primary">
 			<a class="row-link" href="/usuarios/{p.id}"><Named name={p.displayName} id={nameOf(p)} person /></a>
 			{#if disabled.has(p.id)}<StatePill state="disabled" label={t.pills.disabled} />{/if}
@@ -154,18 +163,11 @@
 			<EmptyState title={t.empty} />
 		{:else}
 			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{t.who}</th>
-						<th scope="col">{t.role}</th>
-						<th scope="col" class="end">{t.kind}</th>
-						<th scope="col"><span class="sr-only">{t.actions}</span></th>
-					</tr>
-				</thead>
+				<thead>{@render headings()}</thead>
 				<tbody>
 					{#each people as p (p.id)}{@render personRow(p)}{/each}
 					{#each grants ?? [] as g (g.id)}
-						<tr data-copy={g.id} data-testid="grant-row">
+						<tr data-copy={g.id} data-kind="grant" data-testid="grant-row">
 							<td class="primary">
 								{#if g.subjectKind === 'group' && g.subjectId}
 									<a class="row-link" href="/grupos/{g.subjectId}">{grantName(g)}</a>
@@ -194,6 +196,7 @@
 		<details class="indirect">
 			<summary>{f.plural(t.indirect, indirect.length)}</summary>
 			<table class="table">
+				<thead class="sr-only">{@render headings()}</thead>
 				<tbody>{#each indirect.slice(0, MAX_INDIRECT) as p (p.id)}{@render personRow(p)}{/each}</tbody>
 			</table>
 			{#if indirect.length > MAX_INDIRECT}<p class="hint"><a href="/acesso?cofre={vault.id}">{t.seeAll}</a></p>{/if}

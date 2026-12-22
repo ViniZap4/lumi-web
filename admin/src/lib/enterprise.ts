@@ -71,7 +71,8 @@ export interface GroupMember {
 	readonly role: GroupRole;
 	readonly manual: boolean;
 	/** The identity provider that manages this membership (SPEC-ENTERPRISE §10.4), or null. */
-	readonly idp: string | null;
+	/** The membership comes from a group mapped in an identity provider; the server does not say which. */
+	readonly idp: boolean;
 	readonly addedAt: string;
 }
 
@@ -240,14 +241,13 @@ export function decodeTree(raw: unknown): GroupNode[] {
 
 export function decodeGroupMember(raw: unknown): GroupMember {
 	const o = object(raw);
-	const idp = o.idp;
 	return {
 		userId: uuid(o.user_id),
 		username: str(o.username),
 		displayName: strOr(o.display_name, ''),
 		role: oneOf(o.role, GROUP_ROLES),
 		manual: o.manual === undefined ? true : bool(o.manual),
-		idp: idp === null || idp === undefined || idp === '' ? null : str(idp),
+		idp: o.idp === undefined ? false : bool(o.idp),
 		addedAt: str(o.added_at)
 	};
 }

@@ -64,6 +64,7 @@ export const messages = {
 		pageTitle: '{name} · Pessoas',
 		about: {
 			seen: 'Último acesso {when}.',
+			login: 'Último login {when}.',
 			never: 'Nunca entrou.',
 			sessions: { one: '{n} sessão.', other: '{n} sessões.' },
 			open: { one: '{n} aberta', other: '{n} abertas' },
@@ -74,6 +75,13 @@ export const messages = {
 		notFound: 'Pessoa não encontrada: talvez já tenha sido apagada.',
 		resetPassword: 'Redefinir senha',
 		unlock: 'Desbloquear',
+		unlockDialog: {
+			title: 'Desbloquear {name}?',
+			body: {
+				one: 'Zera {n} falha de login. A senha não muda.',
+				other: 'Zera {n} falhas de login. A senha não muda.'
+			}
+		},
 		removeAdmin: 'Tirar admin do servidor',
 		makeAdmin: 'Tornar admin do servidor',
 		endSessions: 'Encerrar sessões',

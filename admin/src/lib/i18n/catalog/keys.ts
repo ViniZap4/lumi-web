@@ -90,6 +90,7 @@ export const messages = {
 		copied: 'Id copiado.',
 		copyFailed: 'Não deu para copiar o id.',
 		oneTab: 'Esta área tem uma página só.',
+		pickRow: 'A linha saiu. Escolha outra com j ou k.',
 		noRows: 'Esta tela não tem linhas.'
 	}
 };

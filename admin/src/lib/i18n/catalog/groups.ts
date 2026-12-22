@@ -82,7 +82,7 @@ export const messages = {
 			source: 'Origem',
 			added: 'Desde',
 			actions: 'Ações',
-			idp: 'via {provider}',
+			idp: 'pelo provedor de identidade',
 			idpTitle: 'Gerido pelo provedor de identidade: o próximo login pode refazer esta participação.',
 			manual: 'manual',
 			changeRole: 'Papel',

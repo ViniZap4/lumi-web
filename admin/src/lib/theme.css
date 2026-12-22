@@ -331,12 +331,13 @@ input[aria-invalid='true'] {
 .card {
 	margin-bottom: 1.6rem;
 }
-.card > h2,
+.card > :is(h2, p:not(.banner)),
 section.block > :is(h2, p:not(.banner), .hint, .row, .toolbar),
 .card-head {
 	padding-left: var(--inset, 10px);
 }
 .card-head {
+	padding-right: var(--inset, 10px);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
@@ -357,6 +358,12 @@ section.block > h2 {
 }
 .card-head a:hover {
 	text-decoration: underline;
+}
+
+/* Text in a section lines up with the page title; the rows' own padding, where the cursor shows, hangs outside. */
+section:is(.block, .card),
+.table-card:not(section .table-card) {
+	margin-inline: calc(-1 * var(--inset, 10px));
 }
 
 /* tables: hairline rows, no box; below 720 px a row is two lines (what it is, then its values) */
@@ -531,7 +538,7 @@ table.table {
 .grid-2 {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-	gap: 1rem;
+	gap: 1rem 36px;
 	align-items: start;
 }
 dl.facts {

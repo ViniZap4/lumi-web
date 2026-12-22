@@ -65,6 +65,7 @@ export default {
 		pageTitle: '{name} · People',
 		about: {
 			seen: 'Last seen {when}.',
+			login: 'Last sign-in {when}.',
 			never: 'Never signed in.',
 			sessions: { one: '{n} session.', other: '{n} sessions.' },
 			open: { one: '{n} open', other: '{n} open' },
@@ -75,6 +76,13 @@ export default {
 		notFound: 'Person not found: it may already have been deleted.',
 		resetPassword: 'Reset password',
 		unlock: 'Unlock',
+		unlockDialog: {
+			title: 'Unlock {name}?',
+			body: {
+				one: 'Clears {n} failed sign-in. The password does not change.',
+				other: 'Clears {n} failed sign-ins. The password does not change.'
+			}
+		},
 		removeAdmin: 'Remove server admin',
 		makeAdmin: 'Make server admin',
 		endSessions: 'End sessions',

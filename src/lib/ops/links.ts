@@ -109,6 +109,18 @@ export class LinkIndex {
     return '/' + name;
   }
 
+  /** The shortest suffix of `target` a wikilink can hold that resolves to it
+   *  without ambiguity, for a path with no full form (`![[x]]` for `C#/x.md`). */
+  safeWikiSuffix(from: string, target: string): string | null {
+    const segs = linkName(target).split('/');
+    for (let k = segs.length - 1; k >= 0 && wikiSafe(segs[k]); k--) {
+      const cand = segs.slice(k).join('/');
+      const r = this.resolve(from, cand);
+      if (r && !r.ambiguous && r.path === target) return cand;
+    }
+    return null;
+  }
+
   /** `[[shortest#frag|alias]]` (alias omitted when empty or equal). */
   wikiLink(from: string, target: string, alias: string, frag: string, hasFrag: boolean): string | null {
     const t = this.shortestWikiTarget(from, target);
@@ -214,6 +226,8 @@ export interface LinkRef {
   hasFrag: boolean;
   alias: string;
   hasAlias: boolean;
+  /** The first separator is `\|`: a link in a table cell. */
+  cell: boolean;
   targetStart: number;
   targetEnd: number;
   label: string;
@@ -224,7 +238,7 @@ export interface LinkRef {
 }
 
 const blank = (): LinkRef => ({
-  start: 0, end: 0, wiki: false, embed: false, target: '', frag: '', hasFrag: false, alias: '', hasAlias: false,
+  start: 0, end: 0, wiki: false, embed: false, target: '', frag: '', hasFrag: false, alias: '', hasAlias: false, cell: false,
   targetStart: 0, targetEnd: 0, label: '', dest: '', destStart: 0, destEnd: 0, angle: false,
 });
 
@@ -341,6 +355,11 @@ function parseWiki(t: string, s: number, i: number, end: number, embed: boolean)
     tp = inner.slice(0, b);
     l.alias = inner.slice(b + 1);
     l.hasAlias = true;
+    if (tp.endsWith('\\')) {
+      // `[[x\|alias]]`: the table's escape, not the target's.
+      tp = tp.slice(0, -1);
+      l.cell = true;
+    }
   }
   let tEnd = tp.length;
   const h = tp.indexOf('#');
@@ -743,28 +762,32 @@ export function planNoteMove(inp: Inp, raw: unknown, ctx: PlanCtx, kindOfPath: (
     const n = inp.notes[np];
     const [vs, nodes] = np === from ? [ownViews, ownNodes] : [views, new Map([[from, to]])];
     let es: Edit[] = [];
+    let lost = 0;
     let refs: ReturnType<MoveRefs> = null;
     if (np.toLowerCase().endsWith('.canvas')) es = canvasFileRewrites(n.text, nodes);
     else if (isMarkdownNote(np)) {
-      es = moveRewrites(n.text, bodyStart(n.text, ctx), np, mapPath(np), from, vs, newIx);
+      ({ es, lost } = moveRewrites(n.text, bodyStart(n.text, ctx), np, mapPath(np), from, vs, newIx));
       refs = refsOf?.(np, mapPath(np), from, vs, mapPath) ?? null;
       if (refs) es = [...refs.edits, ...es];
     }
     const c = es.length + (refs?.refs ?? 0);
     if (own && np !== from && !before.has(np)) {
-      if (c > 0) left.push({ note: np, count: c });
+      if (c + lost > 0) left.push({ note: np, count: c + lost });
       continue;
     }
+    if (lost > 0) left.push({ note: mapPath(np), count: lost });
     const meta = refs?.meta ? { meta: refs.meta, cur: refs.cur } : {};
     if (np === from) steps.push({ note: from, moveTo: to, kind: kindOfPath(from, n.text), text: n.text, edits: es, ...meta });
     else if (c > 0) steps.push({ note: np, text: n.text, edits: es, ...meta });
     if (c > 0) rewritten.push({ note: mapPath(np), count: c });
   }
-  return { steps, result: { from, to, rewritten, ...(own ? { left } : {}) } };
+  return { steps, result: { from, to, rewritten, ...(own || left.length ? { left } : {}) } };
 }
 
-function moveRewrites(text: string, start: number, oldPath: string, newPath: string, moved: string, views: readonly MoveView[], newIx: LinkIndex): Edit[] {
+/** `lost`: the note transclusions that nothing can write to the new path. */
+function moveRewrites(text: string, start: number, oldPath: string, newPath: string, moved: string, views: readonly MoveView[], newIx: LinkIndex): { es: Edit[]; lost: number } {
   const es: Edit[] = [];
+  let lost = 0;
   /** Where a link pointed, in the first view that knows, and points after. */
   const find = (path: (ix: LinkIndex) => string | null | undefined): { before: string; want: string } | null => {
     for (const v of views) {
@@ -780,15 +803,22 @@ function moveRewrites(text: string, start: number, oldPath: string, newPath: str
       if (want == null) continue;
       const after = newIx.resolve(newPath, l.target);
       if (after && after.path === want) continue;
-      const t = l.embed ? newIx.fullWikiTarget(newPath, want) : newIx.shortestWikiTarget(newPath, want);
-      if (t == null) continue;
-      const e = diffEdit(text, l.targetStart, l.targetEnd, t);
+      let t = l.embed ? newIx.fullWikiTarget(newPath, want) : newIx.shortestWikiTarget(newPath, want);
+      const md = t == null ? wikiAsMarkdown(l, newPath, want) : null;
+      t ??= md ?? newIx.safeWikiSuffix(newPath, want);
+      if (t == null) {
+        lost++;
+        continue;
+      }
+      const e = md == null ? diffEdit(text, l.targetStart, l.targetEnd, t) : diffEdit(text, l.start, l.end, t);
       if (e) es.push(e);
       continue;
     }
     if (!isInternalDest(l.dest)) continue;
     const hit = find((ix) => ix.resolveMarkdown(oldPath, l.dest));
-    if (!hit || (oldPath !== moved && hit.before !== moved)) continue;
+    if (!hit) continue;
+    // Between two notes that stay: only when the moved one took the name it reads.
+    if (oldPath !== moved && hit.before !== moved && newIx.resolveMarkdown(oldPath, l.dest) === hit.want) continue;
     const want = hit.want;
     const { p, frag: rawFrag, hasFrag } = mdDestParts(l.dest);
     const np = trimSpace(unescapeMD(p)).startsWith('/') ? '/' + want : relLinkPath(newPath, want);
@@ -805,7 +835,49 @@ function moveRewrites(text: string, start: number, oldPath: string, newPath: str
     const e = diffEdit(text, l.destStart, l.destEnd, d);
     if (e) es.push(e);
   }
-  return es;
+  return { es, lost };
+}
+
+/** The files an `![](…)` embeds like `![[…]]` does (SPEC-LFM §3.7). */
+const MEDIA_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|heic|heif|tiff|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|flac|pdf)$/i;
+const SIZE_RE = /^[0-9]+%?(x[0-9]+%?)?$/;
+const ALIGN_RE = /^(left|center|right)$/i;
+
+/** An embed's fields after the target (SPEC-LFM §3.14): the alias, and its
+ *  size and alignment as written. */
+function embedFields(rest: string): { alias: string; params: string[] } {
+  const fs: string[] = [];
+  // `\|` does not separate.
+  for (const f of rest.split('|')) {
+    if (fs.at(-1)?.endsWith('\\')) fs[fs.length - 1] += '|' + f;
+    else fs.push(f);
+  }
+  let k = fs.length;
+  let size = false;
+  let align = false;
+  for (; k > 0; k--) {
+    const f = fs[k - 1].replace(/^[ \t]+|[ \t]+$/g, '');
+    if (!size && SIZE_RE.test(f)) size = true;
+    else if (!align && ALIGN_RE.test(f)) align = true;
+    else break;
+  }
+  return { alias: trimSpace(fs.slice(0, k).join('|')), params: fs.slice(k) };
+}
+
+/** A wikilink or a media embed as a markdown link or image to `target`, with
+ *  the text it shows (the alias, else the target as written) and an embed's
+ *  size and alignment. null: a note transclusion, which markdown lacks. */
+function wikiAsMarkdown(l: LinkRef, from: string, target: string): string | null {
+  if (l.embed && !MEDIA_RE.test(target)) return null;
+  // In a table cell every `\|` is a plain `|` to the link.
+  const rest = l.cell ? l.alias.replaceAll('\\|', '|') : l.alias;
+  const { alias, params } = l.embed && l.hasAlias ? embedFields(rest) : { alias: trimSpace(rest), params: [] };
+  // `\|` is a literal `|`: an image needs it escaped (a plain one would start
+  // a size), a link's label does not.
+  const text = (alias || l.target).split('\\|').map(markdownLabel).join(l.embed ? '\\|' : '|');
+  let label = [text, ...params].join('|');
+  if (l.cell) label = label.replaceAll('|', '\\|');
+  return (l.embed ? '!' : '') + '[' + label + '](' + markdownDest(from, target, l.frag, l.hasFrag) + ')';
 }
 
 /** Percent-encodes a path's UTF-8 bytes like Go's encodeDestPath. */
@@ -813,7 +885,7 @@ function encodeDestPath(p: string): string {
   const bytes = new TextEncoder().encode(p);
   let out = '';
   for (const c of bytes) {
-    if (c <= 0x20 || c >= 0x7f || '()%<>#?\\`'.includes(String.fromCharCode(c))) out += '%' + c.toString(16).toUpperCase().padStart(2, '0');
+    if (c <= 0x20 || c >= 0x7f || '()%<>#?\\`|'.includes(String.fromCharCode(c))) out += '%' + c.toString(16).toUpperCase().padStart(2, '0');
     else out += String.fromCharCode(c);
   }
   return out;

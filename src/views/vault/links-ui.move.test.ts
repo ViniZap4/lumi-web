@@ -40,7 +40,7 @@ vi.mock('../../lib/api.ts', async (orig) => ({
     return {
       changeset_id: dry || noChangeset ? undefined : `cs${runs.length}`,
       partial: calls.some(bad),
-      results: calls.slice(short === (dry ? 'dry' : 'write') ? 1 : 0).map((c) => bad(c) ? { ok: false, op: 'note.move', error: { code: 'conflict', message_pt: 'Já existe uma nota nesse caminho.' } } : ({ ok: true, result: { from: c.args.path, to: c.args.to, rewritten: rewritten[c.args.path] ?? [], ...(relink === 'own' ? { left: left[c.args.path] ?? [] } : {}) } })),
+      results: calls.slice(short === (dry ? 'dry' : 'write') ? 1 : 0).map((c) => bad(c) ? { ok: false, op: 'note.move', error: { code: 'conflict', message_pt: 'Já existe uma nota nesse caminho.' } } : ({ ok: true, result: { from: c.args.path, to: c.args.to, rewritten: rewritten[c.args.path] ?? [], ...(relink === 'own' || left[c.args.path] ? { left: left[c.args.path] ?? [] } : {}) } })),
     };
   },
   revertChangeset: async (_v: string, id: string) => (undone.push(id), { results: [{ ok: true }], partial: false }),
@@ -103,6 +103,24 @@ describe('no link in another note', () => {
     rewritten = { 'p/a.md': [{ note: 'q/a.md', count: 1 }, { note: 'p/b.md', count: 1 }], 'p/b.md': [{ note: 'q/b.md', count: 1 }, { note: 'q/a.md', count: 1 }] };
     expect(await moveWithLinks(ws(), 'v', [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')], 'x')).toBe('done');
     expect(asked).toEqual([]);
+  });
+});
+
+describe('transclusions that nothing can write to the new path', () => {
+  it('every link followed but those: said with the rest, however many notes move', async () => {
+    rewritten = { 'x.md': [{ note: 'c.md', count: 2 }] };
+    left = { 'x.md': [{ note: 'c.md', count: 1 }, { note: 'y.md', count: 1 }] };
+    answers = ['rewrite'];
+    // y.md moves later in the request: its own move does not bring those back.
+    expect(await moveWithLinks(ws(), 'v', [move('x.md', 'x [1].md'), move('y.md', 'z.md')], 'x')).toBe('done');
+    expect(writes()).toEqual([{ dry: false, n: 2 }]);
+    expect(toasts.list.at(-1)!.text).toBe('2 notas movidas · 2 links atualizados · 2 links em 2 notas ainda apontam para o caminho antigo');
+  });
+  it('a move in part says them too', async () => {
+    left = { 'x.md': [{ note: 'c.md', count: 1 }] };
+    fails = new Set(['y.md']);
+    expect(await moveWithLinks(ws(), 'v', [move('x.md', 'x [1].md'), move('y.md', 'z.md')], 'x')).toBe('cancel');
+    expect(toasts.list.at(-1)!.text).toBe('1 de 2 notas movidas. Já existe uma nota nesse caminho. 1 link em 1 nota ainda aponta para o caminho antigo.');
   });
 });
 

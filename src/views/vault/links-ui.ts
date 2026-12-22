@@ -212,7 +212,7 @@ export async function moveWithLinks(ws: Workspace, vid: string, moves: Array<{ n
   }
   if (!done) return 'cancel';
   const { changesetID } = done;
-  const left = own && done.left.links ? plural(tl.move.left, done.left.links, { notes: plural(tc.count.notes, done.left.notes) }) : '';
+  const left = done.left.links ? plural(tl.move.left, done.left.links, { notes: plural(tc.count.notes, done.left.notes) }) : '';
   const undo = (text: string, tone: 'info' | 'warn', ms?: number) =>
     changesetID ? offerUndo(vid, changesetID, text, () => void notes.refresh(), tone, ms) : ws.flash(text, tone);
   if (done.failed) {
@@ -222,6 +222,6 @@ export async function moveWithLinks(ws: Workspace, vid: string, moves: Array<{ n
     return 'cancel';
   }
   const links = plan.counts.links;
-  undo([plural(tl.move.moved, moves.length), own ? left : links ? plural(tl.move.updated, links) : ''].filter(Boolean).join(' · '), 'info');
+  undo([plural(tl.move.moved, moves.length), !own && links ? plural(tl.move.updated, links) : '', left].filter(Boolean).join(' · '), 'info');
   return 'done';
 }

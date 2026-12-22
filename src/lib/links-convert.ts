@@ -48,7 +48,8 @@ export interface MovePreview {
   to: string;
   /** Links rewritten, per note (the moved note's own links included). */
   rewritten: Array<{ note: string; count: number }>;
-  /** With relink own: the links left in other notes. */
+  /** With relink own: the links left in other notes. With either: the
+   *  transclusions that no wikilink can write to the new path. */
   left?: Array<{ note: string; count: number }>;
 }
 
@@ -195,7 +196,7 @@ export interface MoveOutcome {
   moved: number;
   /** The first failure (null: all moved). */
   failed: ApiError | null;
-  /** With own: the links that would have followed, and stayed. */
+  /** The links that would have followed, and stayed. */
   left: { links: number; notes: number };
 }
 
@@ -209,12 +210,13 @@ export function relinkUnsupported(e: unknown): boolean {
   return e instanceof ApiError && e.status === 422 && e.code === 'invalid_args' && JSON.stringify(e.body.details?.errors ?? '').includes('relink');
 }
 
-/** The links `own` left pointing at the old paths. A note the same request
- *  moved later had them fixed by its own move. */
-function leftBehind(p: MovePreview[]): { links: number; notes: number } {
+/** The links left pointing at the old paths. With `own`, a note the same
+ *  request moved later had them fixed by its own move; without, these are
+ *  transclusions that nothing can write, and no move fixes them. */
+function leftBehind(p: MovePreview[], own: boolean): { links: number; notes: number } {
   return moveCounts(p.map((m, i) => {
     const later = new Set(p.slice(i + 1).map((x) => x.from));
-    return { rewritten: (m.left ?? []).filter((r) => !later.has(r.note)) };
+    return { rewritten: (m.left ?? []).filter((r) => !own || !later.has(r.note)) };
   }));
 }
 
@@ -241,7 +243,7 @@ export async function planMoves(vaultID: string, moves: Array<{ path: string; to
       const ok = r.results.filter((x) => x.ok).map((x) => x.result as MovePreview);
       const bad = r.results.find((x) => !x.ok);
       if (bad && !ok.length && !r.changeset_id) throw failure(bad.error);
-      return { changesetID: r.changeset_id, moved: ok.length, failed: bad ? failure(bad.error) : null, left: leftBehind(ok) };
+      return { changesetID: r.changeset_id, moved: ok.length, failed: bad ? failure(bad.error) : null, left: leftBehind(ok, relink === 'own') };
     },
   };
 }

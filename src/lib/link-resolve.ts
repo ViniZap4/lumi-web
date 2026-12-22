@@ -111,12 +111,13 @@ export function resolveLinkDetail<T extends PathItem>(items: readonly T[], fromP
 }
 
 /** A path as it is written in a markdown destination (SPEC-OPS §7.8
- *  "Escaping"): a `#` or `?` would cut it, a `%XX` would be decoded and a
- *  backtick can start code, so when it holds one, or replaces a destination
- *  that was encoded, every `%`, `#`, `?` and backtick is escaped. Any other
+ *  "Escaping"): a `#` or `?` would cut it, a `%XX` would be decoded, a
+ *  backtick can start code and a `|` ends a table cell, so when it holds one,
+ *  or replaces a destination that was encoded, every `%`, `#`, `?`, `|` and
+ *  backtick is escaped. Any other
  *  path stays (`100%.png` too), but for the `./` of notScheme. */
 export function escapeDestPath(p: string, wasEncoded = false): string {
-  return notScheme(wasEncoded || /[#?`]|%[0-9a-f]{2}/i.test(p) ? p.replace(/[%#?`]/g, (c) => encodeURIComponent(c)) : p);
+  return notScheme(wasEncoded || /[#?`|]|%[0-9a-f]{2}/i.test(p) ? p.replace(/[%#?`|]/g, (c) => encodeURIComponent(c)) : p);
 }
 
 /** `./` before a relative path whose first segment reads as a URL scheme

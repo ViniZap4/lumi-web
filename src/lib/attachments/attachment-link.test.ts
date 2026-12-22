@@ -39,7 +39,7 @@ describe('LUMI-337: how a file is written', () => {
       ['attachments/100%.png', 'n.md', '![100%.png](attachments/100%.png)'],
       ['attachments/n#1.png', 'n.md', '![n#1.png](attachments/n%231.png)'],
       ['attachments/o quê?.png', 'n.md', '![o quê?.png](<attachments/o quê%3F.png>)'],
-      ['attachments/a|400.png', 'n.md', '![a 400.png](attachments/a|400.png)'],
+      ['attachments/a|400.png', 'n.md', '![a 400.png](attachments/a%7C400.png)'],
       ['attachments/[x].png', 'n.md', '![\\[x\\].png](attachments/[x].png)'],
       ['nota/x.mp4', 'nota/n.md', '![x.mp4](x.mp4)'],
       // The note's path is not known: from the book's root.

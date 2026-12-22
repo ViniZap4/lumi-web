@@ -9,15 +9,24 @@ const said: string[] = [];
 const at: string[] = [];
 const book = { selectedID: 'v' };
 /** Runs as the server answers the call of that name. */
-let during: Partial<Record<'read' | 'create', () => void>> = {};
+let during: Partial<Record<'read' | 'create' | 'rules', () => void>> = {};
 vi.mock('../../lib/api.ts', async (orig) => ({ ...(await orig<object>()), getNoteContent: async () => (during.read?.(), { body, frontmatter: '' }), updateNote: async (v: string, _id: string, p: { path: string }) => (at.push(`${v}:${p.path}`), { id: 'c', path: p.path }) }));
 vi.mock('../../lib/attachments/store.ts', async (orig) => ({ ...(await orig<object>()), fileStore: () => ({ files: () => files() }) }));
 vi.mock('../../lib/vaults.svelte.ts', async (orig) => ({ ...(await orig<object>()), vaults: book }));
+let rule = false;
+vi.mock('../../lib/templates/templates.ts', () => ({
+  templateConfig: async () => (during.rules?.(), {}),
+  folderHasRule: () => rule,
+  createNote: async (v: string) => (at.push(`rule ${v}`), { id: 'r', path: 'P/r.md' }),
+  opMessage: () => 'x',
+}));
 const src = { id: 's', path: 'P/n.md', title: 'N' };
 vi.mock('../../lib/notes.svelte.ts', async (orig) => ({
   ...(await orig<object>()),
   notes: {
     list: [src, { id: 'o', path: 'P/outra.md', title: 'Outra' }],
+    refresh: async () => {},
+    select: async (id: string) => void at.push(`select ${id}`),
     create: async (i: { body?: string }) => (made.push(i.body ?? ''), during.create?.(), { id: 'c', path: 'c.md' }),
     patch: async (_id: string, p: { path: string }) => (at.push(`${book.selectedID}:${p.path}`), { id: 'c', path: p.path }),
   },
@@ -71,5 +80,41 @@ describe('a copy in another folder', () => {
     during.create = () => void (book.selectedID = 'w');
     await paste('Q/r');
     expect(at).toEqual(['v:Q/r/c.md']);
+  });
+});
+
+describe('another book is opened while a move or a new note waits', () => {
+  const links = (how: string) => ({ moveWithLinks: async (v: string) => (at.push(`ask ${v}`), (book.selectedID = 'w'), how) });
+  const nav = { dir: 'P', extraDirs: new Set(), current: {}, reveal: () => {}, removeFolder: () => {}, goTo: () => {} } as never;
+  const make = (how = 'fallback') => new ExplorerController({ structuralOffline: false, flash: (m: string) => void said.push(m), links: links(how) } as never);
+  beforeEach(() => {
+    made.length = said.length = at.length = 0;
+    book.selectedID = 'v';
+    during = {};
+    rule = false;
+  });
+  it('dragged onto a folder: the plain rename goes to its own book', async () => {
+    await make().ops.move!('n:s', { kind: 'folder', path: 'Q' } as never);
+    expect(at).toEqual(['ask v', 'v:Q/n.md']);
+  });
+  it('renamed: the same', async () => {
+    await make().runPlan({ kind: 'rename', entry: { kind: 'note', note: src } } as never, { kind: 'note', path: 'Q/x.md' } as never, nav);
+    expect(at).toEqual(['ask v', 'v:Q/x.md']);
+  });
+  it('a folder: every note of it', async () => {
+    await make().runPlan({ kind: 'rename' } as never, { kind: 'folder', from: 'P', to: 'Q' } as never, nav);
+    expect(at).toEqual(['ask v', 'v:Q/n.md', 'v:Q/outra.md']);
+  });
+  it('a new note: not made in the other book, and it says so', async () => {
+    during.rules = () => void (book.selectedID = 'w');
+    await expect(make().runPlan({ kind: 'new' } as never, { kind: 'note', title: 'X', folder: 'P' } as never, nav)).rejects.toThrow('O livro mudou: a nota não foi criada.');
+    expect(made).toEqual([]);
+    expect(said).toEqual(['O livro mudou: a nota não foi criada.']);
+  });
+  it('a new note by a folder rule, made in its book: not opened in the other', async () => {
+    rule = true;
+    during.rules = () => void (book.selectedID = 'w');
+    await make().runPlan({ kind: 'new' } as never, { kind: 'note', title: 'X', folder: 'P' } as never, nav);
+    expect(at).toEqual(['rule v']);
   });
 });

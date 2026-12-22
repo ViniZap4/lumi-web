@@ -104,7 +104,7 @@
     {:else if dialog.kind === 'moveAll'}
       <h2 id="links-dlg-title">{d.moveAllTitle}</h2>
       <p class="scope mono">{dialog.label}</p>
-      <p class="hint" data-testid="links-move-all">{dialog.tooMany ? d.moveAllMany : d.moveAllOld} {fmt(d.moveAllAsk, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</p>
+      <p class="hint" data-testid="links-move-all">{d.moveAllOld} {fmt(d.moveAllAsk, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</p>
     {:else}
       <h2 id="links-dlg-title">{fmt(d.moveTitle, { links: plural(d.links, dialog.links), notes: plural(tc.count.notes, dialog.notes) })}</h2>
       <p class="scope mono">{dialog.label}</p>

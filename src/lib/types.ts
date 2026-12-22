@@ -364,7 +364,8 @@ export class ApiError extends Error {
   code: string;
   detail?: string;
   capability?: string;
-  /** Seconds until a retry can succeed (423 account_locked). */
+  /** Seconds until a retry can succeed (423 account_locked, or the
+   *  `Retry-After` of a 429). */
   retryAfter?: number;
   /** It answers a request sent again: the first one may have run, with its
    *  answer lost (api.ts `retrying`). */

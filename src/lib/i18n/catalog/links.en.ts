@@ -40,7 +40,6 @@ export default {
     moveOnly: 'Move only',
     moveAllTitle: 'Move only isn\'t possible here',
     moveAllOld: 'This server can\'t keep the note\'s own images and links without updating the ones in other notes too.',
-    moveAllMany: 'There are too many notes at once to keep their images and links without updating the ones in other notes too.',
     moveAllAsk: 'You can move and update {links} in {notes}, or cancel.',
   },
   convert: {
@@ -82,7 +81,15 @@ export default {
       one: '{n} link in {notes} still points to the old path',
       other: '{n} links in {notes} still point to the old path',
     },
-    partly: '{done} of {total} notes moved.',
+    partly: '{done} of {total} notes moved. {why}',
+    broken: 'The move stopped halfway. {why}',
+    leftFailed: 'Links in the notes that did not move may point to the old place.',
+    unknown: 'The server did not confirm the move: it may have been made. Check before you repeat it.',
+    tooMany: 'That is {n} notes, and the limit is {max} at once. Move them in smaller parts.',
+    waiting: {
+      one: 'The server asked for a pause: the move goes on in {n} second.',
+      other: 'The server asked for a pause: the move goes on in {n} seconds.',
+    },
   },
   copy: {
     unnamed: 'This note has no name for the link yet',

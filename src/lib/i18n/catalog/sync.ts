@@ -118,6 +118,15 @@ export const messages = {
   undo: {
     action: 'Desfazer',
     failed: 'Não foi possível desfazer.',
+    partly: 'Desfeito só em parte: {done} de {total} notas voltaram. {why}',
+    already: 'Já estava desfeito.',
+  },
+  busy: {
+    retryIn: {
+      one: 'Muitas operações seguidas. Tente de novo em {n} segundo.',
+      other: 'Muitas operações seguidas. Tente de novo em {n} segundos.',
+    },
+    retryMinute: 'Muitas operações seguidas. Tente de novo em um minuto.',
   },
 };
 

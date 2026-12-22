@@ -98,6 +98,7 @@ export const messages = {
     moving: 'movendo {done}/{total}…',
     movedNotes: { one: '{n} nota movida para {to}/', other: '{n} notas movidas para {to}/' },
     createFailed: 'Não foi possível criar a nota.',
+    newBookChanged: 'O livro mudou: a nota não foi criada.',
     pasteBookChanged: 'O livro mudou: a nota não foi colada.',
     pasteNoFiles: 'Não foi possível ler os arquivos do livro: confira as imagens da cópia.',
   },

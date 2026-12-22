@@ -10,10 +10,10 @@ afterEach(() => {
   if (cmp) void unmount(cmp);
   cmp = null;
 });
-function open(tooMany: boolean) {
+function open() {
   const resolve = vi.fn();
   const onclose = vi.fn();
-  cmp = mount(LinksDialog, { target: document.body, props: { dialog: { kind: 'moveAll', label: 'a.md → b/a.md', links: 2, notes: 1, tooMany, busy: false, error: null, resolve }, onclose } });
+  cmp = mount(LinksDialog, { target: document.body, props: { dialog: { kind: 'moveAll', label: 'a.md → b/a.md', links: 2, notes: 1, busy: false, error: null, resolve }, onclose } });
   flushSync();
   return { resolve, onclose };
 }
@@ -21,7 +21,7 @@ const enter = (el: Element) => el.dispatchEvent(new KeyboardEvent('keydown', { k
 
 describe('the choice left when "Só mover" is not possible', () => {
   it('says why, and starts on "Cancelar"', () => {
-    const { resolve } = open(false);
+    const { resolve } = open();
     expect(document.querySelector('[data-testid="links-move-all"]')!.textContent).toBe('Este servidor não consegue manter as imagens e os links da própria nota sem atualizar também os das outras. Dá para mover e atualizar 2 links em 1 nota, ou cancelar.');
     expect(document.activeElement?.textContent).toBe('Cancelar');
     enter(document.activeElement!);
@@ -29,9 +29,8 @@ describe('the choice left when "Só mover" is not possible', () => {
     document.querySelector<HTMLElement>('[data-testid="links-confirm"]')!.click();
     expect(resolve).toHaveBeenCalledWith('rewrite');
   });
-  it('too many notes: another reason; Esc cancels', () => {
-    const { onclose, resolve } = open(true);
-    expect(document.querySelector('[data-testid="links-move-all"]')!.textContent).toContain('notas demais');
+  it('Esc cancels', () => {
+    const { onclose, resolve } = open();
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(onclose).toHaveBeenCalledOnce();
     expect(resolve).not.toHaveBeenCalled();

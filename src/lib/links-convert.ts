@@ -19,9 +19,9 @@ import type { EditorSession } from './editor-session.svelte.ts';
 import { runMulti } from './ops/run.ts';
 import { scanLinks } from './ops/links.ts';
 import { markdownNoteLink } from './link-format.ts';
-import type { OpResultWire, OpsResponse } from './ops-wire.ts';
+import type { OpErrorWire, OpResultWire, OpsResponse } from './ops-wire.ts';
 import type { MultiOutput } from './ops/plan.ts';
-import { fmt, locale } from './i18n/core.svelte.ts';
+import { locale } from './i18n/core.svelte.ts';
 import tl from './i18n/catalog/links.ts';
 
 export interface SkippedLink {
@@ -180,12 +180,23 @@ export interface MovePlan {
   counts: { links: number; notes: number };
   /** Of these, the ones in notes that stay. */
   others: { links: number; notes: number };
-  /** Write the moves (+ rewrites), one changeset per request. `own`: only
-   *  the moved notes' own links (`left`: the others that would follow). */
-  apply(relink?: 'own'): Promise<{ changesets: string[]; left: { links: number; notes: number } }>;
+  /** Write the moves (+ rewrites) as one changeset. `own`: only the moved
+   *  notes' own links. */
+  apply(relink?: 'own'): Promise<MoveOutcome>;
 }
 
-/** Ops in one request (SPEC-OPS §10). */
+/** The server moves note by note: some can fail with the others written. */
+export interface MoveOutcome {
+  changesetID?: string;
+  moved: number;
+  /** The first failure (null: all moved). */
+  failed: OpErrorWire | null;
+  /** With own: the links that would have followed, and stayed. */
+  left: { links: number; notes: number };
+}
+
+/** Notes one request moves (SPEC-OPS §10). Never in parts: the server also
+ *  limits operations per minute, and links between them would break. */
 export const MAX_OPS = 100;
 
 /** A server older than registry 1.14.0 refuses `relink`: nothing moved.
@@ -195,7 +206,7 @@ export function relinkUnsupported(e: unknown): boolean {
 }
 
 /** The links `own` left pointing at the old paths. A note the same request
- *  moves later has them fixed by its own move. */
+ *  moved later had them fixed by its own move. */
 function leftBehind(p: MovePreview[]): { links: number; notes: number } {
   return moveCounts(p.map((m, i) => {
     const later = new Set(p.slice(i + 1).map((x) => x.from));
@@ -203,37 +214,25 @@ function leftBehind(p: MovePreview[]): { links: number; notes: number } {
   }));
 }
 
-/** Dry-runs `note.move` for each `{path, to}`: one request, one changeset,
- *  or as many as the notes need. */
+/** Dry-runs `note.move` for each `{path, to}` (one request, one changeset). */
 export async function planMoves(vaultID: string, moves: Array<{ path: string; to: string }>): Promise<MovePlan> {
-  const run = async (relink: 'own' | undefined, dryRun: boolean): Promise<{ previews: MovePreview[]; changesets: string[] }> => {
-    const calls = moves.map((m) => ({ op: 'note.move', args: { path: m.path, to: m.to, ...(relink ? { relink } : {}) } }));
-    // Links between notes moved with own only hold inside one request.
-    if (relink && calls.length > MAX_OPS) throw new Error('relink own takes one request');
-    const previews: MovePreview[] = [];
-    const changesets: string[] = [];
-    try {
-      for (let i = 0; i < calls.length; i += MAX_OPS) {
-        const r = await runOps(vaultID, calls.slice(i, i + MAX_OPS), dryRun ? { dryRun } : {});
-        const bad = r.results.find((x) => !x.ok);
-        if (bad) throw new ApiError(422, { error: bad.error?.code ?? 'failed', message_pt: bad.error?.message_pt ?? tl.convert.moveFailed } as never);
-        previews.push(...r.results.map((x) => x.result as MovePreview));
-        if (r.changeset_id) changesets.push(r.changeset_id);
-      }
-    } catch (e) {
-      if (dryRun || !previews.length) throw e;
-      throw new Error(`${fmt(tl.move.partly, { done: previews.length, total: calls.length })} ${opsErrorText(e, tl.convert.moveFailed)}`);
-    }
-    return { previews, changesets };
-  };
-  const { previews } = await run(undefined, true);
+  const calls = (relink?: 'own') => moves.map((m) => ({ op: 'note.move', args: { path: m.path, to: m.to, ...(relink ? { relink } : {}) } }));
+  const failure = (e: OpErrorWire | undefined) => new ApiError(422, { error: e?.code ?? 'failed', message_pt: e?.message_pt ?? tl.convert.moveFailed } as never);
+  const dry = await runOps(vaultID, calls(), { dryRun: true });
+  const previews = dry.results.map((res) => {
+    if (!res.ok) throw failure(res.error);
+    return res.result as MovePreview;
+  });
   return {
     moves: previews,
     counts: moveCounts(previews),
     others: otherNotes(previews),
     apply: async (relink) => {
-      const r = await run(relink, false);
-      return { changesets: r.changesets, left: leftBehind(r.previews) };
+      const r = await runOps(vaultID, calls(relink));
+      const ok = r.results.filter((x) => x.ok).map((x) => x.result as MovePreview);
+      const bad = r.results.find((x) => !x.ok);
+      if (bad && !ok.length && !r.changeset_id) throw failure(bad.error);
+      return { changesetID: r.changeset_id, moved: ok.length, failed: bad ? (bad.error ?? { code: 'failed', message_pt: '' }) : null, left: leftBehind(ok) };
     },
   };
 }

@@ -1,7 +1,7 @@
 // "Só mover" is about links in OTHER notes: the moved notes' own links (their
 // images) always keep working, or the person is told (SPEC-OPS §7.8). Run
 // against a server that knows `relink` and one that does not.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/types.ts';
 
 type Count = { note: string; count: number };
@@ -9,8 +9,14 @@ type Call = { args: { path: string; to: string; relink?: string } };
 let rewritten: Record<string, Count[]> = {}; // by the path a note leaves
 let left: Record<string, Count[]> = {};
 let knowsRelink = true;
-let failAt = Infinity; // the write that fails
-let failure = () => new ApiError(500, { error: 'internal' } as never);
+let missing = false; // a server without the executor
+/** Failures to answer with, one per request, before the server runs it. */
+let first: Array<ApiError | null> = [];
+/** Notes whose move fails inside a request that runs (207). */
+let fails = new Set<string>();
+/** The write runs, and what it left behind has a changeset or not. */
+let noChangeset = false;
+const busy = (s?: number) => Object.assign(new ApiError(429, { error: 'rate_limited' } as never), s == null ? {} : { retryAfter: s });
 const runs: Array<{ dry: boolean; relink?: string; n: number }> = [];
 const said: string[] = [];
 const undone: string[] = [];
@@ -22,16 +28,19 @@ vi.mock('../../lib/api.ts', async (orig) => ({
     runs.push({ dry, ...(relink ? { relink } : {}), n: calls.length });
     if (calls.length > 100) throw new ApiError(422, { error: 'invalid_args' } as never);
     if (relink && !knowsRelink) throw new ApiError(422, { error: 'invalid_args', details: { errors: [{ op: 0, path: '/relink', message: 'unknown property' }] }, results: [] } as never);
-    if (!dry && runs.filter((r) => !r.dry).length === failAt) throw failure();
+    if (missing) throw new ApiError(404, { error: 'not_found' } as never);
+    const no = first.shift();
+    if (no) throw no;
+    const bad = (c: Call) => !dry && fails.has(c.args.path);
     return {
-      changeset_id: dry ? undefined : `cs${runs.length}`,
-      results: calls.map((c) => ({ ok: true, result: { from: c.args.path, to: c.args.to, rewritten: rewritten[c.args.path] ?? [], ...(relink === 'own' ? { left: left[c.args.path] ?? [] } : {}) } })),
-      partial: false,
+      changeset_id: dry || noChangeset ? undefined : `cs${runs.length}`,
+      partial: calls.some(bad),
+      results: calls.map((c) => bad(c) ? { ok: false, op: 'note.move', error: { code: 'conflict', message_pt: 'Já existe uma nota nesse caminho.' } } : ({ ok: true, result: { from: c.args.path, to: c.args.to, rewritten: rewritten[c.args.path] ?? [], ...(relink === 'own' ? { left: left[c.args.path] ?? [] } : {}) } })),
     };
   },
   revertChangeset: async (_v: string, id: string) => (undone.push(id), { results: [{ ok: true }], partial: false }),
 }));
-vi.mock('../../lib/vaults.svelte.ts', async (orig) => ({ ...(await orig<object>()), vaults: { selectedID: 'v' } }));
+vi.mock('../../lib/vaults.svelte.ts', async (orig) => ({ ...(await orig<object>()), vaults: { selectedID: 'outro' } }));
 vi.mock('../../lib/notes.svelte.ts', async (orig) => ({ ...(await orig<object>()), notes: { list: [], refresh: async () => {} } }));
 
 const { moveWithLinks } = await import('./links-ui.ts');
@@ -69,20 +78,22 @@ beforeEach(() => {
   left = {};
   answers = [];
   knowsRelink = true;
-  failAt = Infinity;
+  first = [];
+  missing = noChangeset = false;
+  fails = new Set();
   toasts.list = [];
 });
 
 describe('no link in another note', () => {
   it('no question, through note.move, without relink', async () => {
     rewritten = { 'a.md': [{ note: 'b/a.md', count: 3 }] };
-    expect(await moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).toBe('done');
+    expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('done');
     expect(asked).toEqual([]);
     expect(runs).toEqual([{ dry: true, n: 1 }, { dry: false, n: 1 }]);
   });
   it('a folder whose notes link to each other: no question either', async () => {
     rewritten = { 'p/a.md': [{ note: 'q/a.md', count: 1 }, { note: 'p/b.md', count: 1 }], 'p/b.md': [{ note: 'q/b.md', count: 1 }, { note: 'q/a.md', count: 1 }] };
-    expect(await moveWithLinks(ws(), [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')], 'x')).toBe('done');
+    expect(await moveWithLinks(ws(), 'v', [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')], 'x')).toBe('done');
     expect(asked).toEqual([]);
   });
 });
@@ -94,7 +105,7 @@ describe('"Só mover"', () => {
     answers = ['skip'];
   });
   it('asks about the links of other notes, sends own, and says what was left', async () => {
-    expect(await moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).toBe('done');
+    expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('done');
     expect(asked).toEqual([{ kind: 'move', links: 2, notes: 1 }]);
     expect(writes()).toEqual([{ dry: false, relink: 'own', n: 1 }]);
     expect(toasts.list.at(-1)!.text).toBe('Nota movida · 2 links em 1 nota ainda apontam para o caminho antigo');
@@ -102,7 +113,7 @@ describe('"Só mover"', () => {
   it('a folder: one request; links of a note that moves later in it are not left', async () => {
     rewritten = { 'p/a.md': [{ note: 'q/a.md', count: 1 }, { note: 'p/b.md', count: 1 }, { note: 'c.md', count: 1 }], 'p/b.md': [{ note: 'q/b.md', count: 1 }] };
     left = { 'p/a.md': [{ note: 'p/b.md', count: 1 }, { note: 'c.md', count: 1 }], 'p/b.md': [] };
-    expect(await moveWithLinks(ws(), [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')], 'x')).toBe('done');
+    expect(await moveWithLinks(ws(), 'v', [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')], 'x')).toBe('done');
     expect(writes()).toEqual([{ dry: false, relink: 'own', n: 2 }]);
     expect(toasts.list.at(-1)!.text).toBe('2 notas movidas · 1 link em 1 nota ainda aponta para o caminho antigo');
   });
@@ -111,51 +122,111 @@ describe('"Só mover"', () => {
     beforeEach(() => void (knowsRelink = false));
     it('says so and offers every link or nothing; cancelled, nothing else is sent', async () => {
       answers = ['skip', 'cancel'];
-      expect(await moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).toBe('cancel');
+      expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('cancel');
       expect(asked.map((a) => a.kind)).toEqual(['move', 'moveAll']);
       expect(writes()).toEqual([{ dry: false, relink: 'own', n: 1 }]);
     });
     it('every link, when the person says so', async () => {
       answers = ['skip', 'rewrite'];
-      expect(await moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).toBe('done');
+      expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('done');
       expect(writes()).toEqual([{ dry: false, relink: 'own', n: 1 }, { dry: false, n: 1 }]);
     });
     it('the moved note has no link of its own: the plain rename is the same', async () => {
       rewritten = { 'a.md': [{ note: 'c.md', count: 2 }] };
-      expect(await moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).toBe('fallback');
+      expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('fallback');
       expect(asked.map((a) => a.kind)).toEqual(['move']);
     });
-    it.each([
-      ['a server error', 500, { error: 'internal' }],
-      ['another bad argument', 422, { error: 'invalid_args', details: { errors: [{ op: 0, path: '/to', message: 'invalid path' }] } }],
-    ])('%s is not taken for it', async (_n, status, body) => {
+    it('another bad argument is not taken for it', async () => {
       knowsRelink = true;
-      failAt = 1;
-      failure = () => new ApiError(status, body as never);
-      await expect(moveWithLinks(ws(), [move('a.md', 'b/a.md')], 'x')).rejects.toThrow();
+      first = [null, new ApiError(422, { error: 'invalid_args', details: { errors: [{ op: 0, path: '/to', message: 'invalid path' }] } } as never)];
+      await expect(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).rejects.toThrow('Não foi possível mover a nota.');
       expect(asked.map((a) => a.kind)).toEqual(['move']);
     });
   });
 });
 
-describe('more notes than one request takes', () => {
-  beforeEach(() => void (rewritten = { 'p/0.md': [{ note: 'q/0.md', count: 1 }, { note: 'c.md', count: 1 }] }));
-  it('every link: in parts, and "Desfazer" undoes them all, the last first', async () => {
-    answers = ['rewrite'];
-    expect(await moveWithLinks(ws(), many(230), 'x')).toBe('done');
-    expect(runs.map((r) => [r.dry, r.n])).toEqual([[true, 100], [true, 100], [true, 30], [false, 100], [false, 100], [false, 30]]);
-    toasts.list.at(-1)!.action!.run();
-    await vi.waitFor(() => expect(undone).toEqual(['cs6', 'cs5', 'cs4']));
+describe('a request that runs only in part (207)', () => {
+  const two = [move('p/a.md', 'q/a.md'), move('p/b.md', 'q/b.md')];
+  it('says how many moved and why, and "Desfazer" undoes those; the caller does nothing more', async () => {
+    fails = new Set(['p/b.md']);
+    expect(await moveWithLinks(ws(), 'v', two, 'x')).toBe('cancel');
+    const last = toasts.list.at(-1)!;
+    expect(last).toMatchObject({ text: '1 de 2 notas movidas. Já existe uma nota nesse caminho.', tone: 'warn' });
+    last.action!.run();
+    await vi.waitFor(() => expect(undone).toEqual(['cs2']));
   });
-  it('only the own links: never in parts; it says so', async () => {
-    answers = ['skip', 'cancel'];
-    expect(await moveWithLinks(ws(), many(101), 'x')).toBe('cancel');
-    expect(asked.map((a) => a.kind)).toEqual(['move', 'moveAll']);
+  it('one note, stopped half way: what was written can be undone', async () => {
+    fails = new Set(['a.md']);
+    expect(await moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).toBe('cancel');
+    expect(toasts.list.at(-1)!.text).toBe('A mudança parou no meio. Já existe uma nota nesse caminho.');
+    expect(toasts.list.at(-1)!.action).toBeTruthy();
+  });
+  it('nothing was written: an error, nothing to undo', async () => {
+    fails = new Set(['a.md']);
+    noChangeset = true;
+    await expect(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).rejects.toThrow('Já existe uma nota nesse caminho.');
+    expect(toasts.list).toEqual([]);
+  });
+  it('"Só mover": counts the links of a note that did not move after all, and says so', async () => {
+    rewritten = { 'p/a.md': [{ note: 'c.md', count: 1 }] };
+    left = { 'p/a.md': [{ note: 'p/b.md', count: 2 }, { note: 'c.md', count: 1 }] };
+    fails = new Set(['p/b.md']);
+    answers = ['skip'];
+    expect(await moveWithLinks(ws(), 'v', two, 'x')).toBe('cancel');
+    expect(toasts.list.at(-1)!.text).toBe('1 de 2 notas movidas. Já existe uma nota nesse caminho. 3 links em 2 notas ainda apontam para o caminho antigo. Links das notas que não foram movidas podem apontar para o lugar antigo.');
+  });
+});
+
+describe('no answer to the write', () => {
+  it.each([['no connection', 0, 'network_error'], ['a server error', 500, 'internal'], ['a proxy', 504, 'unknown']])('%s: says it is not known', async (_n, status, error) => {
+    first = [null, new ApiError(status, { error } as never)];
+    await expect(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x')).rejects.toThrow('O servidor não confirmou a mudança: ela pode ter sido feita. Confira antes de repetir.');
+    expect(writes()).toHaveLength(1);
+  });
+});
+
+describe('too many operations a minute', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const go = async (p: Promise<unknown>, ms: number) => {
+    const r = p.then((v) => ({ v }), (e: Error) => ({ e: e.message }));
+    await vi.advanceTimersByTimeAsync(ms);
+    return r;
+  };
+  it('a short pause is waited for once, in the dry run and in the write', async () => {
+    first = [busy(3), null, busy(40)];
+    expect(await go(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x'), 43_100)).toEqual({ v: 'done' });
+    expect(runs.map((r) => r.dry)).toEqual([true, true, false, false]);
+    expect(said).toContain('O servidor pediu uma pausa: a mudança continua em 40 segundos.');
+  });
+  it('a long one, or a second one, says when to try again', async () => {
+    first = [busy(45)];
+    expect(await go(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x'), 100)).toEqual({ e: 'Muitas operações seguidas. Tente de novo em 45 segundos.' });
+    expect(runs).toHaveLength(1);
+    runs.length = 0;
+    first = [null, busy(5), busy(5)];
+    expect(await go(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x'), 6000)).toEqual({ e: 'Muitas operações seguidas. Tente de novo em 5 segundos.' });
+    expect(runs).toHaveLength(3);
+  });
+  it('without a time from the server: in a minute', async () => {
+    first = [busy()];
+    expect(await go(moveWithLinks(ws(), 'v', [move('a.md', 'b/a.md')], 'x'), 100)).toEqual({ e: 'Muitas operações seguidas. Tente de novo em um minuto.' });
+  });
+});
+
+describe('more notes than the server moves at once', () => {
+  it('refused, with how many there are and the limit; nothing is written', async () => {
+    await expect(moveWithLinks(ws(), 'v', many(101), 'x')).rejects.toThrow('São 101 notas, e o limite é mover 100 de uma vez. Mova em partes menores.');
+    expect(asked).toEqual([]);
     expect(writes()).toEqual([]);
+    expect(runs).toEqual([{ dry: true, n: 1 }]);
   });
-  it('a part fails: says how many went', async () => {
-    answers = ['rewrite'];
-    failAt = 2;
-    await expect(moveWithLinks(ws(), many(150), 'x')).rejects.toThrow('100 de 150 notas movidas');
+  it('100 go in one request', async () => {
+    expect(await moveWithLinks(ws(), 'v', many(100), 'x')).toBe('done');
+    expect(runs).toEqual([{ dry: true, n: 100 }, { dry: false, n: 100 }]);
+  });
+  it('a server without the executor moves them one by one, as before', async () => {
+    missing = true;
+    expect(await moveWithLinks(ws(), 'v', many(101), 'x')).toBe('fallback');
   });
 });

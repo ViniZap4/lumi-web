@@ -49,8 +49,6 @@ export type LinksDialog =
       label: string;
       links: number;
       notes: number;
-      /** Too many notes for one request; else the server is older. */
-      tooMany: boolean;
       busy: boolean;
       error: string | null;
       resolve: (choice: 'rewrite' | null) => void;
@@ -84,8 +82,8 @@ export class LinksController {
   }
 
   /** Rename / move through note.move (see links-ui.ts). */
-  async moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
-    return (await loadUI()).moveWithLinks(this.ws, moves, label);
+  async moveWithLinks(vid: string, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
+    return (await loadUI()).moveWithLinks(this.ws, vid, moves, label);
   }
 
   /** `:links convert [book]`. */
@@ -120,11 +118,11 @@ export class LinksController {
     });
   }
 
-  /** "Só mover" is not possible here: every link, or nothing. */
-  confirmMoveAll(label: string, counts: { links: number; notes: number }, tooMany: boolean): Promise<boolean> {
+  /** "Só mover" is not possible on this server: every link, or nothing. */
+  confirmMoveAll(label: string, counts: { links: number; notes: number }): Promise<boolean> {
     return new Promise((resolve) => {
       this.dialog = {
-        kind: 'moveAll', label, links: counts.links, notes: counts.notes, tooMany, busy: false, error: null,
+        kind: 'moveAll', label, links: counts.links, notes: counts.notes, busy: false, error: null,
         resolve: (c) => {
           this.dialog = null;
           resolve(c === 'rewrite');

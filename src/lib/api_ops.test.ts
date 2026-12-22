@@ -86,6 +86,13 @@ describe('POST /api/vaults/:vault/ops', () => {
     expect(err.body.results).toHaveLength(1);
   });
 
+  it('429: the pause the server asks for is on the error', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429, headers: { 'content-type': 'application/json', 'Retry-After': '40' } }));
+    const err = await api.createClient(BASE).ops('v1', { idempotency_key: 'K4', ops: [toggle] }, { backoffMs: 1 }).catch((e) => e);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(err.retryAfter).toBe(40);
+  });
+
   it('a 207 is partial, with per-op error objects', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(207, {

@@ -187,11 +187,12 @@
   }
 
   /** Leaving the field means its address: not when the window itself lost
-   *  the focus, nor on the way out. */
+   *  the focus, nor on the way out (some browsers blur a field as it is
+   *  removed, before this view knows it is closing). */
   function onServerBlur(e: FocusEvent): void {
     if (!serverInput.trim() || !document.hasFocus()) return;
     if (cancelBtn && e.relatedTarget === cancelBtn) return;
-    void runProbe();
+    queueMicrotask(() => alive && void runProbe());
   }
 
   /** The server refused a signup, or said so (`known`) before it was sent. */

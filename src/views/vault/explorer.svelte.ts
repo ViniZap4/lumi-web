@@ -174,25 +174,21 @@ export class ExplorerController {
       let unread = false;
       const from = normalizePath(src.note.path || src.note.id + '.md');
       if (view !== 'canvas' && dirOf(from) !== n.dir && body.includes('](')) ({ body, unread } = await (await import('./links-ui.ts')).relinkCopy(vid, body, from, n.dir));
-      // `create` writes in the open book. The explorer closed with the old
-      // one, so a notice says it too.
-      if (vaults.selectedID !== vid) {
-        this.ws.flash(t.flash.pasteBookChanged, 'warn');
-        throw new Error(t.flash.pasteBookChanged);
-      }
+      this.stillIn(vid, t.flash.pasteBookChanged);
       await this.createNoteIn(n, copyTitle(src.note.title ?? src.name, taken), n.dir, body, kind, kanbanFormatOf(c.frontmatter) ?? 'board');
       if (unread) this.ws.flash(t.flash.pasteNoFiles, 'warn');
     },
     move: async (key, folder) => {
+      const vid = vaults.selectedID;
       const note = notes.list.find((n) => 'n:' + n.id === key);
-      if (!note) return null;
+      if (!note || !vid) return null;
       const file = normalizePath(note.path || note.id + '.md').split('/').pop()!;
       const path = `${folder.path}/${file}`;
       if (normalizePath(note.path) === path) return null;
-      const how = await this.moveWithLinks([{ note, to: path }], `${normalizePath(note.path)} → ${path}`);
+      const how = await this.moveWithLinks(vid, [{ note, to: path }], `${normalizePath(note.path)} → ${path}`);
       if (how === 'cancel') return null;
       if (how === 'done') return fmt(t.flash.movedFile, { file, folder: folder.path });
-      const updated = await notes.patch(note.id, { path });
+      const updated = await this.patchIn(vid, note.id, { path });
       return updated ? fmt(t.flash.movedFile, { file, folder: folder.path }) : null;
     },
     copyLink: (e) => this.ws.copyLinkTo(e, this.ws.pane === 'note' ? (notes.selected?.path ?? '') : ''),
@@ -204,13 +200,15 @@ export class ExplorerController {
   async runPlan(p: FxPrompt, plan: FxPlan, n: MillerNav): Promise<void> {
     if (plan.kind === 'error') throw new Error(plan.message);
     if (plan.kind === 'none') return;
+    const vid = vaults.selectedID;
+    if (!vid) return;
     try {
       if (plan.kind === 'folder' && 'path' in plan) {
         n.addFolder(plan.path);
         n.goTo(plan.path);
         this.ws.flash(fmt(t.flash.folderCreated, { path: plan.path }));
       } else if (plan.kind === 'folder') {
-        await this.moveFolder(plan.from, plan.to, n);
+        await this.moveFolder(vid, plan.from, plan.to, n);
       } else if (plan.kind === 'note' && 'folder' in plan) {
         await this.createNoteIn(n, plan.title, plan.folder, '', plan.noteKind, undefined, true);
       } else if (plan.kind === 'note' && p.kind === 'rename' && p.entry.kind === 'note') {
@@ -222,12 +220,12 @@ export class ExplorerController {
           // note.move: the file moves and every link to it is rewritten in
           // one changeset (links contract §4); "Só mover" / an older
           // server falls back to the plain PATCH.
-          const how = await this.moveWithLinks([{ note, to: plan.path }], `${normalizePath(note.path)} → ${plan.path}`);
+          const how = await this.moveWithLinks(vid, [{ note, to: plan.path }], `${normalizePath(note.path)} → ${plan.path}`);
           if (how === 'cancel') return;
           if (how === 'done') moved = true;
           else input.path = plan.path;
         }
-        const updated = input.title || input.path ? await notes.patch(note.id, input) : (notes.list.find((x) => x.id === note.id) ?? null);
+        const updated = input.title || input.path ? await this.patchIn(vid, note.id, input) : (notes.list.find((x) => x.id === note.id) ?? null);
         if (updated && plan.path) {
           n.reveal(updated.id);
           if (!moved) this.ws.flash(fmt(t.flash.movedTo, { path: updated.path }));
@@ -238,32 +236,42 @@ export class ExplorerController {
     }
   }
 
+  /** `create` writes in the open book: it must still be `vid`. The explorer
+   *  closed with the old one, so a notice says it too. */
+  private stillIn(vid: string, text: string): void {
+    if (vaults.selectedID === vid) return;
+    this.ws.flash(text, 'warn');
+    throw new Error(text);
+  }
+
+  /** PATCH a note of the book `vid`, open or not by now. */
+  private patchIn(vid: string, id: string, input: { title?: string; path?: string }): Promise<NoteSummary | null> {
+    return vaults.selectedID === vid ? notes.patch(id, input) : api.updateNote(vid, id, input);
+  }
+
   /** POST (always at the book root), then PATCH the path into `folder`. */
   private async createNoteIn(n: MillerNav, title: string, folder: string, body = '', kind?: NewNoteKind, format?: KanbanFormat, fresh = false): Promise<void> {
     // A folder with a rule (SPEC-TEMPLATES §3): `note.create` on the
     // executor, which names, fills and shapes the note. Copies (paste)
     // keep their bytes: never through a rule.
-    if (fresh && (await this.createByRule(n, title, folder, kind))) return;
-    // A new (empty) canvas opens in Edit: Reading would show nothing to do.
     const vid = vaults.selectedID;
+    if (!vid) return;
+    if (fresh && (await this.createByRule(vid, n, title, folder, kind))) return;
+    this.stillIn(vid, t.flash.newBookChanged);
+    // A new (empty) canvas opens in Edit: Reading would show nothing to do.
     const created = await notes.create(noteCreateInput(title, body, kind, format), fresh && kind === 'canvas' ? (c, vid) => freshStructured.mark(vid, c.id) : undefined);
     if (!created) return;
     let final = created;
     if (folder) {
       const file = normalizePath(created.path || created.id + '.md').split('/').pop()!;
-      const path = `${folder}/${file}`;
-      // Another book was opened meanwhile: the note stays in its own.
-      if (vid && vaults.selectedID !== vid) return void (await api.updateNote(vid, created.id, { path }));
-      final = (await notes.patch(created.id, { path })) ?? created;
+      final = (await this.patchIn(vid, created.id, { path: `${folder}/${file}` })) ?? created;
       n.removeFolder(folder); // real now
     }
     n.reveal(final.id);
   }
 
   /** true when `folder` has a rule and note.create made the note. */
-  private async createByRule(n: MillerNav, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
-    const vid = vaults.selectedID;
-    if (!vid) return false;
+  private async createByRule(vid: string, n: MillerNav, title: string, folder: string, kind?: NewNoteKind): Promise<boolean> {
     const L = await import('../../lib/templates/templates.ts');
     const cfg = await L.templateConfig(vid);
     if (!L.folderHasRule(cfg, folder)) return false;
@@ -274,7 +282,10 @@ export class ExplorerController {
     } catch (e) {
       throw new Error(L.opMessage(e, t.flash.createFailed));
     }
+    // Another book was opened meanwhile: the note is in its own.
+    if (vaults.selectedID !== vid) return true;
     await notes.refresh();
+    if (vaults.selectedID !== vid) return true;
     const id = c.id ?? notes.list.find((x) => x.path === c.path)?.id ?? null;
     if (folder) n.removeFolder(folder);
     if (c.rule != null) this.ws.flash(fmt(t.flash.folderRule, { path: c.path, rule: c.rule || t.flash.ruleRoot }));
@@ -287,53 +298,51 @@ export class ExplorerController {
 
   /** Folder styles follow a folder move / delete (SPEC-CORES-TIPOS §7.4).
    *  The chunk loads only when an entry names the folder. */
-  private followStyles(from: string, to: string | null): void {
-    const vid = vaults.selectedID;
+  private followStyles(from: string, to: string | null, vid = vaults.selectedID): void {
     if (!vid || !folderStylesTouched(kinds.folders(vid), from)) return;
     void import('../../lib/folder-styles.ts').then((m) => m.followFolderMove(vid, from, to));
   }
 
-  private async moveFolder(from: string, to: string, ex: MillerNav): Promise<void> {
+  private async moveFolder(vid: string, from: string, to: string, ex: MillerNav): Promise<void> {
     if (ex.extraDirs.has(from) && !notes.list.some((n) => movedPath(n.path, from, to))) {
       ex.removeFolder(from);
       ex.addFolder(to);
       ex.goTo(dirOf(to), 'd:' + to);
-      this.followStyles(from, to);
+      this.followStyles(from, to, vid);
       return;
     }
     // A restricted folder on, under or around it (SPEC-ENTERPRISE §8.8): the
     // server moves its notes and rules in one step; an older server (404)
     // keeps the per-note moves below. Lazy chunk.
-    const vid = vaults.selectedID;
-    const client = vid ? books.clientForVault(vid) : null;
-    const r = vid && client && kinds.book(vid).restricted?.length ? await (await import('../../lib/folder-rules.ts')).renameRestricted(client, vid, from, to) : -1;
-    if (r >= 0) {
-      ex.goTo(dirOf(to), 'd:' + to);
-      this.followStyles(from, to);
-      this.ws.flash(plural(t.flash.movedNotes, r, { to }));
-      return;
-    }
     const moves = notes.list
       .map((n) => ({ n, path: movedPath(n.path || n.id + '.md', from, to) }))
       .filter((m): m is { n: (typeof notes.list)[number]; path: string } => m.path != null);
-    const how = moves.length ? await this.moveWithLinks(moves.map((m) => ({ note: m.n, to: m.path })), `${from}/ → ${to}/`) : 'fallback';
+    const client = books.clientForVault(vid);
+    const r = client && kinds.book(vid).restricted?.length ? await (await import('../../lib/folder-rules.ts')).renameRestricted(client, vid, from, to) : -1;
+    if (r >= 0) {
+      ex.goTo(dirOf(to), 'd:' + to);
+      this.followStyles(from, to, vid);
+      this.ws.flash(plural(t.flash.movedNotes, r, { to }));
+      return;
+    }
+    const how = moves.length ? await this.moveWithLinks(vid, moves.map((m) => ({ note: m.n, to: m.path })), `${from}/ → ${to}/`) : 'fallback';
     if (how === 'cancel') return;
     if (how === 'done') {
       ex.goTo(dirOf(to), 'd:' + to);
-      this.followStyles(from, to);
+      this.followStyles(from, to, vid);
       return;
     }
     let done = 0;
     for (const m of moves) {
       this.ws.flash(fmt(t.flash.moving, { done: ++done, total: moves.length }));
-      await notes.patch(m.n.id, { path: m.path });
+      await this.patchIn(vid, m.n.id, { path: m.path });
     }
     ex.goTo(dirOf(to), 'd:' + to);
-    this.followStyles(from, to);
+    this.followStyles(from, to, vid);
     this.ws.flash(plural(t.flash.movedNotes, moves.length, { to }));
   }
 
-  private moveWithLinks(moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
-    return this.ws.links.moveWithLinks(moves, label);
+  private moveWithLinks(vid: string, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
+    return this.ws.links.moveWithLinks(vid, moves, label);
   }
 }

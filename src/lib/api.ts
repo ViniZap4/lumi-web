@@ -284,6 +284,8 @@ export class ApiClient {
       const errBody: ServerError =
         (payload as ServerError | null) ?? { error: 'unknown', detail: res.statusText };
       const err = new ApiError(res.status, errBody);
+      const wait = res.headers.get('Retry-After');
+      if (err.retryAfter == null && wait && /^\d+$/.test(wait)) err.retryAfter = Number(wait);
       if (isAuthFailure(err)) {
         report('auth', err);
         // Only react to auth failures of requests that actually carried

@@ -235,6 +235,27 @@ describe('a server URL that changes', () => {
 });
 
 describe('leaving the server field without meaning its address', () => {
+  it('closed by Esc: a browser that blurs a field as it is removed asks nothing', async () => {
+    await open({});
+    fill('lumi-server-url', 'https://b.wor');
+    calls = [];
+    const field = $('#lumi-server-url')!;
+    field.focus();
+    const root = target.firstElementChild as HTMLElement;
+    const blurred = vi.fn();
+    const remove = root.remove.bind(root);
+    root.remove = () => {
+      field.dispatchEvent(new FocusEvent('blur'));
+      blurred();
+      remove();
+    };
+    void unmount(cmp!);
+    cmp = null;
+    await settle(DEBOUNCE);
+    expect(blurred).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+  });
+
   const blur = (init: FocusEventInit = {}) => $('#lumi-server-url')!.dispatchEvent(new FocusEvent('blur', init));
 
   it('the window itself lost the focus: nothing is asked; leaving the field later asks', async () => {

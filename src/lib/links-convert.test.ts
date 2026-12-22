@@ -55,7 +55,7 @@ describe('single-link targets and move counts', () => {
     expect(p.counts).toEqual({ links: 3, notes: 2 });
     expect(p.others).toEqual({ links: 2, notes: 1 });
     expect(moveCounts([{ rewritten: [{ note: 'x', count: 1 }] }, { rewritten: [{ note: 'x', count: 2 }] }])).toEqual({ links: 3, notes: 1 });
-    expect((await p.apply()).changesets).toEqual(['cs1']);
+    expect(await p.apply()).toMatchObject({ changesetID: 'cs1', moved: 1, failed: null });
   });
 });
 

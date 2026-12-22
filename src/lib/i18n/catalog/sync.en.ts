@@ -116,5 +116,14 @@ export default {
   undo: {
     action: 'Undo',
     failed: 'Could not undo.',
+    partly: 'Only partly undone: {done} of {total} notes went back. {why}',
+    already: 'It was already undone.',
+  },
+  busy: {
+    retryIn: {
+      one: 'Too many operations in a row. Try again in {n} second.',
+      other: 'Too many operations in a row. Try again in {n} seconds.',
+    },
+    retryMinute: 'Too many operations in a row. Try again in a minute.',
   },
 } satisfies Catalog<typeof messages>;

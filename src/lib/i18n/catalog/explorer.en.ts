@@ -97,6 +97,7 @@ export default {
     moving: 'moving {done}/{total}…',
     movedNotes: { one: 'moved {n} note to {to}/', other: 'moved {n} notes to {to}/' },
     createFailed: "Couldn't create the note.",
+    newBookChanged: 'The book changed: the note was not created.',
     pasteBookChanged: 'The book changed: the note was not pasted.',
     pasteNoFiles: "Couldn't read the book's files: check the images in the copy.",
   },

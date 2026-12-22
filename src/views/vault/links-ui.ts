@@ -8,9 +8,10 @@ import { notes } from '../../lib/notes.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import { editHeadless, editorPool } from '../../lib/editor-boot.ts';
 import { getNoteContent } from '../../lib/api.ts';
-import { offerUndo } from '../../lib/headless-undo.ts';
+import { busyText, offerUndo, paced } from '../../lib/headless-undo.ts';
+import { neverRan } from '../../lib/refusal.ts';
 import * as m from '../../lib/links-convert.ts';
-import type { NoteSummary } from '../../lib/types.ts';
+import { ApiError, type NoteSummary } from '../../lib/types.ts';
 import type { Workspace } from './workspace.svelte.ts';
 import { skipReason } from './links-copy.ts';
 import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
@@ -135,55 +136,73 @@ export async function relinkCopy(vid: string, body: string, from: string, dir: s
   };
 }
 
+/** The pause the write of a move waits for (seconds): its dry run and the
+ *  write count apart in the server's limit, so a big folder always meets one,
+ *  and starting over would only ask for another. */
+const WRITE_PAUSE_S = 60;
+/** A part that failed takes longer to read. */
+const PARTLY_MS = 20_000;
+
 /**
- * Move notes through `note.move` (links contract §4): a dry run counts
- * the links to rewrite, "Atualizar N links em M notas" asks about the
- * ones in OTHER notes (default on; none: no question), then ONE changeset
- * moves and rewrites, with "Desfazer". "Só mover" leaves those alone and
- * still rewrites the moved notes' own (relink own, SPEC-OPS §7.8). When it
- * cannot (an older server, more notes than one request takes), that is said
- * and the choice is every link or nothing.
+ * Move notes of the book `vid` through `note.move` (links contract §4): a
+ * dry run counts the links to rewrite, "Atualizar N links em M notas" asks
+ * about the ones in OTHER notes (default on; none: no question), then ONE
+ * changeset moves and rewrites, with "Desfazer". "Só mover" leaves those
+ * alone and still rewrites the moved notes' own (relink own, SPEC-OPS §7.8);
+ * an older server cannot, which is said, and the choice is every link or
+ * nothing.
  * `fallback`: the caller does the plain PATCH (a server without the op, or
- * "Só mover" with no own link to keep); `cancel`: nothing happens.
+ * "Só mover" with no own link to keep); `cancel`: the caller does nothing
+ * more (nothing moved, or a part did and that was said).
  */
-export async function moveWithLinks(ws: Workspace, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
-  const vid = vaults.selectedID;
-  if (!vid) return 'fallback';
+export async function moveWithLinks(ws: Workspace, vid: string, moves: Array<{ note: NoteSummary; to: string }>, label: string): Promise<'done' | 'fallback' | 'cancel'> {
+  const failed = (e: unknown) => new Error(busyText(e) ?? m.opsErrorText(e, tl.convert.moveNoteFailed));
+  const paths = moves.map((x) => ({ path: m.notePath(x.note), to: x.to }));
+  const many = moves.length > m.MAX_OPS;
   let plan: Awaited<ReturnType<typeof m.planMoves>>;
   try {
-    plan = await m.planMoves(vid, moves.map((x) => ({ path: m.notePath(x.note), to: x.to })));
+    // Too many: one is asked about, to know whether the server has the op.
+    plan = await paced(() => m.planMoves(vid, many ? paths.slice(0, 1) : paths));
   } catch (e) {
     if (m.moveUnsupported(e)) return 'fallback';
-    throw new Error(m.opsErrorText(e, tl.convert.moveNoteFailed));
+    if (!many) throw failed(e);
   }
+  if (many) throw new Error(fmt(tl.move.tooMany, { n: moves.length, max: m.MAX_OPS }));
+  plan = plan!;
   const choice = await ws.links.confirmMove(label, plan.others);
   if (choice === null) return 'cancel';
-  let done: Awaited<ReturnType<typeof plan.apply>> | null = null;
-  if (choice === 'skip') {
-    const tooMany = moves.length > m.MAX_OPS;
-    if (!tooMany) {
-      try {
-        done = await plan.apply('own');
-      } catch (e) {
-        if (!m.relinkUnsupported(e)) throw new Error(m.opsErrorText(e, tl.convert.moveNoteFailed));
-      }
+
+  const write = async (relink?: 'own'): Promise<m.MoveOutcome> => {
+    try {
+      return await paced(() => plan.apply(relink), WRITE_PAUSE_S, (s) => ws.flash(plural(tl.move.waiting, s), 'info'));
+    } catch (e) {
+      if (relink && m.relinkUnsupported(e)) throw e;
+      throw neverRan(e) ? failed(e) : new Error(tl.move.unknown);
+    } finally {
+      void notes.refresh();
     }
-    if (!done) {
-      if (plan.counts.links === plan.others.links) return 'fallback';
-      if (!(await ws.links.confirmMoveAll(label, plan.others, tooMany))) return 'cancel';
-    }
-  }
-  const own = !!done;
+  };
+  let own = choice === 'skip';
+  let done: m.MoveOutcome;
   try {
-    done ??= await plan.apply();
-  } finally {
-    await notes.refresh();
+    done = await write(own ? 'own' : undefined);
+  } catch (e) {
+    if (!m.relinkUnsupported(e)) throw e;
+    if (plan.counts.links === plan.others.links) return 'fallback';
+    if (!(await ws.links.confirmMoveAll(label, plan.others))) return 'cancel';
+    own = false;
+    done = await write();
   }
-  const links = own ? done.left.links : plan.counts.links;
-  const what = plural(tl.move.moved, moves.length);
-  const more = own ? plural(tl.move.left, links, { notes: plural(tc.count.notes, done.left.notes) }) : plural(tl.move.updated, links);
-  const text = links ? `${what} · ${more}` : what;
-  if (done.changesets.length) offerUndo(vid, done.changesets, text, () => void notes.refresh());
-  else ws.flash(text);
+  const left = own && done.left.links ? plural(tl.move.left, done.left.links, { notes: plural(tc.count.notes, done.left.notes) }) : '';
+  const undo = (text: string, tone: 'info' | 'warn', ms?: number) =>
+    done.changesetID ? offerUndo(vid, done.changesetID, text, () => void notes.refresh(), tone, ms) : ws.flash(text, tone);
+  if (done.failed) {
+    const why = m.opsErrorText(new ApiError(422, { error: done.failed.code, message_pt: done.failed.message_pt } as never), tl.convert.moveFailed);
+    const what = done.moved ? fmt(tl.move.partly, { done: done.moved, total: moves.length, why }) : fmt(tl.move.broken, { why });
+    undo([what, left && `${left}.`, own && tl.move.leftFailed].filter(Boolean).join(' '), 'warn', PARTLY_MS);
+    return 'cancel';
+  }
+  const links = plan.counts.links;
+  undo([plural(tl.move.moved, moves.length), own ? left : links ? plural(tl.move.updated, links) : ''].filter(Boolean).join(' · '), 'info');
   return 'done';
 }

@@ -6,9 +6,8 @@
 // Every write goes through the executor (frontmatter is outside the CRDT:
 // SPEC-PROJECTS-V2 §6.1). Lazy chunk only.
 
-import { toasts } from '../toasts.svelte.ts';
+import { toasts, UNDO_TOAST_MS } from '../toasts.svelte.ts';
 import { inTime } from '../api.ts';
-import { revertOutcome, UNDO_TOAST_MS } from '../headless-undo.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import type { OpCallWire } from '../ops-wire.ts';
 import { parseCaptureLabels, type IssueRegistry } from '../ops/projects2-parse.ts';
@@ -26,29 +25,8 @@ import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
 import { placeRank, sortRows } from './rows.ts';
+import type { Journal, Press, UndoLog, UndoSteps } from './undo-steps.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
-
-/** A press of `u` or `Ctrl-r` waits this long for the step before it. */
-const STEP_WAIT_MS = 1000;
-
-/** One write of a view, which waits for it up to `ANSWER_MS`. */
-const send = (vaultID: string, calls: OpCallWire[]) => inTime((signal) => write(vaultID, calls, undefined, false, { signal }));
-
-/** Says why a step did nothing, or not all of it. */
-const no = (text: string, tone: 'info' | 'warn' = 'warn', ms?: number): false => (toasts.push(text, tone, ms), false);
-const said = (e: unknown): false => no((e as Error).message || t.err.failed);
-
-interface Journal {
-  changeset: string;
-  calls: OpCallWire[];
-  label: string;
-  /** One gesture over several requests (a paged `cycle.close`): the group's key and
-   *  the earlier changesets, oldest first; undo reverts newest first. */
-  group?: string;
-  earlier?: string[];
-  /** Some of it went back only in part. */
-  partly?: boolean;
-}
 
 export interface MutateOpts {
   calls: OpCallWire[];
@@ -99,17 +77,19 @@ export class ProjectsStore2 {
   /** The last `rule_warnings` an `issue.create` reported (SPEC-PROJECTS-V2 §3.6). */
   ruleWarnings = $state.raw<string[]>([]);
 
-  private journal: Journal[] = [];
-  private redone: Journal[] = [];
-  /** The entry being undone: no page joins it meanwhile. */
-  private undoing: Journal | null = null;
-  /** Undo and redo run one at a time; whether the last one did all of it. */
-  private steps: Promise<boolean> = Promise.resolve(true);
-  private stepping = 0;
-  /** When the step now running began. */
-  private began = 0;
-  /** Writes with no answer yet (`mutate`), and whether each was saved. */
-  private writing = new Set<Promise<boolean>>();
+  /** What `u` and `Ctrl-r` go over (undo-steps.ts, lazy). */
+  private readonly log: UndoLog = {
+    vaultID: () => this.vaultID,
+    scope: () => this.scope,
+    journal: [],
+    redone: [],
+    undoing: null,
+    writing: new Set(),
+    begun: 0,
+    reload: () => void this.reload(),
+    offer: (...a) => this.offer(...a),
+  };
+  private steps: Promise<UndoSteps> | null = null;
   private ctl: AbortController | null = null;
   private flushing: Promise<void> | null = null;
   private closed = false;
@@ -279,12 +259,13 @@ export class ProjectsStore2 {
 
   /** One request, one changeset: optimistic paint first, the old rows back on failure. */
   async mutate(o: MutateOpts): Promise<boolean> {
+    this.log.begun++;
     const p = this.writeOne(o);
-    this.writing.add(p);
+    this.log.writing.add(p);
     try {
       return await p;
     } finally {
-      this.writing.delete(p);
+      this.log.writing.delete(p);
     }
   }
 
@@ -292,20 +273,20 @@ export class ProjectsStore2 {
     const before = this.rows;
     if (o.optimistic) this.setRows(sortRows(o.optimistic(before)));
     try {
-      const r = await send(this.vaultID, o.calls);
+      const r = await inTime((signal) => write(this.vaultID, o.calls, undefined, false, { signal }));
       if (o.onResult) {
         let rows = this.rows;
         for (const x of r.results) rows = o.onResult(x.result, rows);
         this.setRows(sortRows(rows));
       }
-      const top = this.journal[this.journal.length - 1];
-      if (r.changeset && o.group && top?.group === o.group && top !== this.undoing) {
+      const top = this.log.journal[this.log.journal.length - 1];
+      if (r.changeset && o.group && top?.group === o.group && top !== this.log.undoing) {
         (top.earlier ??= []).push(top.changeset);
         top.changeset = r.changeset;
       } else if (r.changeset) {
         const j: Journal = { changeset: r.changeset, calls: o.calls, label: o.label, ...(o.group ? { group: o.group } : {}) };
-        this.journal.push(j);
-        this.redone = [];
+        this.log.journal.push(j);
+        this.log.redone = [];
         this.offer(j, o.label);
       } else toasts.push(o.label);
       void this.reload();
@@ -313,133 +294,35 @@ export class ProjectsStore2 {
     } catch (e) {
       this.setRows(before);
       if ((e as P2Error).code === UNANSWERED) void this.reload();
-      return said(e);
+      toasts.push((e as Error).message || t.err.failed, 'warn');
+      return false;
     }
   }
 
   /** A toast with "Desfazer" for `j`, and only while it is the newest. */
   private offer(j: Journal, text: string, tone: 'info' | 'warn' = 'info', ms = UNDO_TOAST_MS): void {
-    const run = (): Promise<void> =>
-      this.step(async () => {
-        const why = this.journal.includes(j) ? this.overtaken(j) : t.undo.nothing;
-        return why ? no(why) : this.undoTop();
-      });
-    toasts.push(text, tone, ms, { label: t.undo.action, run: () => void run() });
+    toasts.push(text, tone, ms, { label: t.undo.action, run: () => void this.press(j) });
   }
 
-  /** Why `j` cannot be undone now: the server puts the old values back
-   *  without looking, over what was written since. */
-  private overtaken(j: Journal): string | null {
-    return this.writing.size || this.journal[this.journal.length - 1] !== j ? t.undo.newer : null;
-  }
-
-  /** Runs `f` after the undo or redo before it and the writes on their way.
-   *  A press that waited for the step before it, or that step not done whole,
-   *  adds nothing: the person has not seen what it did. */
-  private async step(f: () => Promise<boolean>): Promise<void> {
-    const at = Date.now();
-    const as = this.scope;
-    const behind = this.stepping > 0;
-    if (behind && at - this.began > STEP_WAIT_MS) return void toasts.push(t.undo.waiting, 'info');
-    this.stepping++;
-    const run = async (whole: boolean): Promise<boolean> => {
-      if (behind && (!whole || Date.now() - at > STEP_WAIT_MS)) return false;
-      this.began = Date.now();
-      const saved = await Promise.all(this.writing);
-      const why = this.scope !== as ? t.err.failed : saved.includes(false) ? t.undo.unsaved : null;
-      return why ? no(why) : f();
-    };
-    if (!behind) this.began = at;
-    this.steps = this.steps.then(run).catch(() => false).finally(() => this.stepping--);
-    await this.steps;
+  /** What was going on at the press is noted now, before the chunk loads. */
+  private press(what: Press['what']): Promise<void> {
+    const { writing, begun } = this.log;
+    const p: Press = { what, at: Date.now(), scope: this.scope, writing: [...writing], begun };
+    this.steps ??= import('./undo-steps.ts').then((m) => new m.UndoSteps(this.log));
+    return this.steps.then((s) => s.press(p), () => {
+      this.steps = null;
+      toasts.push(t.err.failed, 'warn');
+    });
   }
 
   /** `u`: reverts the last changeset of this view. */
   undo(): Promise<void> {
-    return this.step(() => this.undoTop());
+    return this.press('undo');
   }
 
-  /** The entry keeps its place, with what is still applied, until all of it
-   *  went back. */
-  private async undoTop(): Promise<boolean> {
-    const j = this.journal[this.journal.length - 1];
-    if (!j) return no(t.undo.nothing, 'info');
-    this.undoing = j;
-    try {
-      return await this.revertEntry(j);
-    } finally {
-      this.undoing = null;
-      void this.reload();
-    }
-  }
-
-  /** true: all of it went back. */
-  private async revertEntry(j: Journal): Promise<boolean> {
-    const why = () => this.overtaken(j);
-    for (;;) {
-      const stop = why();
-      if (stop) return no(stop);
-      const r = await revertOutcome(this.vaultID, j.changeset, why);
-      if (r.how === 'none') {
-        if (!r.again) return no(r.text);
-        this.offer(j, r.text, 'warn', r.again);
-        return false;
-      }
-      // Newest first.
-      const older = j.earlier?.pop();
-      if (older) j.changeset = older;
-      const newest = !why();
-      if (!older) this.journal = this.journal.filter((x) => x !== j);
-      if (r.how === 'part') {
-        // Not whole any more: it does not run again (`Ctrl-r`).
-        j.partly = true;
-        return no(r.text, 'warn', UNDO_TOAST_MS);
-      }
-      if (older) continue;
-      if (j.partly) return toasts.push(t.undo.rest), true;
-      // Run again over a newer write, it would replace that one.
-      if (newest) this.redone.push(j);
-      toasts.push(fmt(t.undo.undone, { what: j.label }));
-      return true;
-    }
-  }
-
-  /** `Ctrl-r`: re-applies the last undone write (a fresh request). */
+  /** `Ctrl-r`: runs the last undone write again. */
   redo(): Promise<void> {
-    return this.step(() => this.redoTop());
-  }
-
-  private async redoTop(): Promise<boolean> {
-    const j = this.redone.pop();
-    if (!j) return no(t.undo.nothingRedo, 'info');
-    const as = this.scope;
-    const done: string[] = [];
-    const applied = () => this.journal.push({ ...j, changeset: done[done.length - 1], earlier: done.slice(0, -1) });
-    try {
-      const r = await send(this.vaultID, j.calls);
-      if (r.changeset) done.push(r.changeset);
-      // A paged group re-runs its pages (`next` → `after`).
-      let next = j.group ? (r.results[0]?.result as { next?: string } | undefined)?.next : undefined;
-      for (let i = 0; next && i < 40; i++) {
-        // The next page would go as whoever holds the book now.
-        if (this.scope !== as) throw new Error(t.err.failed);
-        const calls = j.calls.map((c) => ({ ...c, args: { ...(c.args as object), after: next } }));
-        const p = await send(this.vaultID, calls);
-        if (p.changeset) done.push(p.changeset);
-        next = (p.results[0]?.result as { next?: string } | undefined)?.next;
-      }
-      if (done.length) applied();
-      toasts.push(fmt(t.undo.redone, { what: j.label }));
-      return true;
-    } catch (e) {
-      // What did apply is one `u` away; undone, it can run again whole. Not
-      // confirmed, it is not sent twice.
-      if (done.length) applied();
-      else if ((e as P2Error).code !== UNANSWERED) this.redone.push(j);
-      return said(e);
-    } finally {
-      void this.reload();
-    }
+    return this.press('redo');
   }
 
   // ---- field edits (optimistic) ---------------------------------------------
@@ -607,8 +490,9 @@ export class ProjectsStore2 {
       this.mark([res.path]);
     }
     if (r.changeset) {
-      this.journal.push({ changeset: r.changeset, calls: [{ op: 'issue.create', args: b.args }], label: t.store.created });
-      this.redone = [];
+      this.log.begun++;
+      this.log.journal.push({ changeset: r.changeset, calls: [{ op: 'issue.create', args: b.args }], label: t.store.created });
+      this.log.redone = [];
     }
     toasts.push(res?.key ? fmt(t.store.createdKey, { key: res.key }) : t.store.created);
     void this.reload();

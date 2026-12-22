@@ -2,9 +2,9 @@
 // (`issue.list` paged, `project.list`, `roadmap.read`) and the writes. Every
 // write is one request = one changeset = one "Desfazer". Lazy chunk only.
 
-import { isAbortError, isNetworkError, ops } from '../api.ts';
+import { isNetworkError, ops } from '../api.ts';
 import { ApiError } from '../types.ts';
-import { refused, refusedCode } from '../refusal.ts';
+import { neverRan, refused, refusedCode } from '../refusal.ts';
 import type { OpCallWire, OpResultWire } from '../ops-wire.ts';
 import { editorSettings } from '../editor-settings.svelte.ts';
 import { serverText } from '../dates/server-text.ts';
@@ -130,7 +130,7 @@ export function readProjectStatus(vaultID: string, project: string, signal?: Abo
   return one<ProjectStatus2>(vaultID, { op: 'project.status', args: { project } }, signal);
 }
 
-/** `code` of a write with no answer in time: it may have run. */
+/** `code` of a write whose answer was lost: it may have run. */
 export const UNANSWERED = 'unanswered';
 
 export interface WriteOk {
@@ -152,7 +152,8 @@ export async function write(vaultID: string, calls: OpCallWire[], key?: string, 
     if (res.results.length !== calls.length) throw new P2Error('empty', t.err.failed);
     return { results: res.results, changeset: res.changeset_id };
   } catch (e) {
-    if (isAbortError(e)) throw new P2Error(UNANSWERED, t.err.unconfirmed, false, false, e);
+    // With a key the caller sends it again, and needs the reason of a refusal.
+    if (!dryRun && !(e instanceof P2Error) && !neverRan(e) && !(key && refused(e))) throw new P2Error(UNANSWERED, t.err.unconfirmed, isNetworkError(e), false, e);
     return fail(e);
   }
 }

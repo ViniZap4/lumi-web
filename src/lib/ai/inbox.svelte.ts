@@ -21,8 +21,8 @@ import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { foreignNotes } from '../foreign-notes.svelte.ts';
 import { vaults } from '../vaults.svelte.ts';
-import { toasts, type ToastAction } from '../toasts.svelte.ts';
-import { undoChangeset, UNDO_TOAST_MS } from '../headless-undo.ts';
+import { toasts, UNDO_TOAST_MS, type ToastAction } from '../toasts.svelte.ts';
+import { undoChangeset } from '../headless-undo.ts';
 import { decideConfirmation, listConfirmations, listTokens } from './api.ts';
 
 export interface ConfirmItem {

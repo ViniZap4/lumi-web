@@ -8,7 +8,7 @@
 import { inTime, revertChangeset } from './api.ts';
 import { neverRan } from './refusal.ts';
 import { ApiError } from './types.ts';
-import { toasts, type ToastTone } from './toasts.svelte.ts';
+import { toasts, UNDO_TOAST_MS, type ToastTone } from './toasts.svelte.ts';
 import type { OpResultWire } from './ops-wire.ts';
 import t from './i18n/catalog/sync.ts';
 import te from './i18n/catalog/errors.ts';
@@ -19,9 +19,6 @@ function serverMessage(e: { message?: string; message_pt?: string } | null | und
   if (!e) return null;
   return (locale() === 'pt-BR' ? e.message_pt : e.message) ?? e.message_pt ?? null;
 }
-
-/** Toast lifetime with an undo button (longer than a plain info toast). */
-export const UNDO_TOAST_MS = 8000;
 
 /**
  * Shows `text` with a "Desfazer" button that reverts `changesetID` on

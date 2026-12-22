@@ -216,6 +216,12 @@ describe('journal groups', () => {
     const { write } = await vi.importActual<typeof import('./p2api.ts')>('./p2api.ts');
     return write(v, c, k, d, o);
   };
+  const LOST = 'O servidor não confirmou a alteração: ela pode ter sido feita. Confira antes de repetir.';
+  /** The real `write` over an answer like that. */
+  const throwLost = async (e: Error): Promise<unknown> => {
+    api.ops.mockRejectedValueOnce(e);
+    return hangs('v', [] as never, 'k');
+  };
   const NOT_SAVED = 'A alteração anterior falhou ou não foi confirmada: nada foi desfeito nem refeito.';
   const WAITING = 'Ainda esperando o servidor pelo passo anterior.';
   describe('a server that does not answer', () => {
@@ -237,7 +243,7 @@ describe('journal groups', () => {
       await vi.advanceTimersByTimeAsync(25_000);
       expect(await w).toBe(false);
       await Promise.all(us);
-      expect(texts()).toContain('O servidor não confirmou a alteração: ela pode ter sido feita. Confira antes de repetir.');
+      expect(texts()).toContain(LOST);
       expect(texts().filter((x) => x === NOT_SAVED)).toHaveLength(1);
       expect(reverted()).toEqual([]);
       await s.undo();
@@ -287,20 +293,77 @@ describe('journal groups', () => {
       await s.redo();
       expect(api.write).not.toHaveBeenCalled();
     });
-    it('running it again: u works after the limit, and Ctrl-r does not send it twice', async () => {
+    const keys = () => api.write.mock.calls.map((c) => c[2]);
+    const lostBy: Array<[string, (...a: never[]) => Promise<unknown>]> = [
+      ['no answer in time', hangs as never],
+      ['no connection', async () => throwLost(new ApiError(0, { error: 'network_error' } as never))],
+      ['a server error', async () => throwLost(new ApiError(502, { error: 'unknown' } as never))],
+      ['a refusal of what was sent again', async () => throwLost(Object.assign(new ApiError(404, { error: 'not_found' } as never), { replay: true }))],
+      ['an answer cut short', async () => throwLost(new ApiError(200, { error: 'invalid_json' } as never))],
+    ];
+    it.each(lostBy)('running it again, %s: Ctrl-r sends the same request, never a second one', async (name, lose) => {
       const s = new ProjectsStore2('v', 'P.md', 'me');
       await set(s, 'A');
       await set(s, 'B');
       await s.undo();
       api.write.mockClear();
-      api.write.mockImplementationOnce(hangs);
+      api.write.mockImplementationOnce(lose);
       const r = s.redo();
-      await vi.advanceTimersByTimeAsync(30_000);
+      if (name === 'no answer in time') await vi.advanceTimersByTimeAsync(30_000);
       await r;
+      expect(texts().at(-1)).toBe(LOST);
       await s.redo();
-      expect(api.write).toHaveBeenCalledTimes(1);
+      expect(keys()[0]).toBeTruthy();
+      expect(keys()).toEqual([keys()[0], keys()[0]]);
+      // It is one step of the journal again; another time is another write.
       await s.undo();
-      expect(reverted()).toEqual(['cs2', 'cs1']);
+      await s.redo();
+      expect(keys()[2]).toBeTruthy();
+      expect(keys()[2]).not.toBe(keys()[0]);
+    });
+    it('running it again, refused: another write the next time', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'A');
+      await s.undo();
+      api.write.mockClear();
+      api.write.mockImplementationOnce(async () => throwLost(new ApiError(403, { error: 'forbidden' } as never)));
+      await s.redo();
+      await s.redo();
+      expect(new Set(keys()).size).toBe(2);
+    });
+    it('a lost one is forgotten when the server forgets its key, and when something older is undone', async () => {
+      for (const older of [false, true]) {
+        const s = new ProjectsStore2('v', 'P.md', 'me');
+        await set(s, 'A');
+        await set(s, 'B');
+        await s.undo();
+        api.write.mockImplementationOnce(lostBy[1][1] as never);
+        await s.redo();
+        if (older) await s.undo();
+        else await vi.advanceTimersByTimeAsync(23 * 3600_000 + 1000);
+        api.write.mockClear();
+        await s.redo();
+        if (older) expect(api.write.mock.calls.map((c) => c[1][0].args.set.status)).toEqual(['A']);
+        else expect(api.write).not.toHaveBeenCalled();
+        api.write.mockClear();
+        await s.redo();
+        expect(api.write).not.toHaveBeenCalled();
+      }
+    });
+    it('a write with no connection: it may have been made', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      api.write.mockImplementationOnce(lostBy[1][1] as never);
+      expect(await set(s, 'B')).toBe(false);
+      expect(texts().at(-1)).toBe(LOST);
+    });
+    it('what is written between u and its turn: nothing undone', async () => {
+      const s = new ProjectsStore2('v', 'P.md', 'me');
+      await set(s, 'B');
+      const u = s.undo();
+      await set(s, 'C');
+      await u;
+      expect(reverted()).toEqual([]);
+      expect(texts()).toContain(NEWER);
     });
     it('the book changed account while u waited: nothing is sent', async () => {
       let who = 'conta-a';

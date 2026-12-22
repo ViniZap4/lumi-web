@@ -29,6 +29,9 @@ export const MAX_TOASTS = 3;
 /** Default lifetime per tone (ms). */
 export const TOAST_MS: Record<ToastTone, number> = { info: 3500, warn: 4500, error: 6000 };
 
+/** With an undo button: longer than a plain one. */
+export const UNDO_TOAST_MS = 8000;
+
 class Toasts {
   list = $state<Toast[]>([]);
   private timers = new Map<number, ReturnType<typeof setTimeout>>();

@@ -49,6 +49,7 @@
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
+  import { changedBy, commonPick } from '../../lib/pick-current.ts';
   import LabelSuggest from './LabelSuggest.svelte';
   import { knownLabels } from '../../lib/projects2/labels.ts';
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
@@ -1018,14 +1019,16 @@
 
   // ---- picker -------------------------------------------------------------------------------
 
-  const pickerItems = $derived.by((): { title: string; items: PickItem[]; multi?: boolean; checked?: string[]; current?: string; empty?: string } | null => {
+  const pickerItems = $derived.by((): { title: string; items: PickItem[]; multi?: boolean; checked?: string[]; current?: string | null; empty?: string } | null => {
     if (!picker || !reg) return null;
     const r0 = picker.rows[0];
+    // Several issues with different values have no current one.
+    const current = picker.kind === 'projects' ? undefined : commonPick(picker.rows, picker.kind, reg, store.rows);
     switch (picker.kind) {
       case 'status':
-        return { title: t.picker.status, items: reg.statuses.map((s) => ({ id: s.id, label: s.name, cat: s.category })), current: reg.status(r0.status)?.id };
+        return { title: t.picker.status, items: reg.statuses.map((s) => ({ id: s.id, label: s.name, cat: s.category })), current };
       case 'type':
-        return { title: t.picker.type, items: [...reg.types].sort((a, b) => a.level - b.level).map((x) => ({ id: x.id, label: x.name, hint: 'L' + x.level })), current: reg.type(r0.type)?.id };
+        return { title: t.picker.type, items: [...reg.types].sort((a, b) => a.level - b.level).map((x) => ({ id: x.id, label: x.name, hint: 'L' + x.level })), current };
       case 'projects':
         return { title: t.picker.projects, multi: true, items: store.projectChoices().map((x) => ({ id: x.path, label: x.title })), checked: r0.projects };
       case 'parent': {
@@ -1034,12 +1037,12 @@
         const items = store.rows
           .filter((x) => !bad.has(x.path) && reg.level(x.type).level < lvl && x.category !== 'canceled')
           .map((x) => ({ id: x.key || x.path, label: `${x.key} ${x.title}`, hint: reg.type(x.type)?.name ?? x.type }));
-        return { title: t.picker.parent, items, empty: t.picker.noParents };
+        return { title: t.picker.parent, items, current, empty: t.picker.noParents };
       }
       case 'cycle':
-        return { title: t.picker.cycle, items: [{ id: '', label: t.picker.noCycle }, ...store.cycleChoices().map((c) => ({ id: c.path, label: c.title, hint: c.start ? `${c.start} → ${c.end ?? ''}` : '' }))], current: r0.cycle ?? '' };
+        return { title: t.picker.cycle, items: [{ id: '', label: t.picker.noCycle }, ...store.cycleChoices().map((c) => ({ id: c.path, label: c.title, hint: c.start ? `${c.start} → ${c.end ?? ''}` : '' }))], current };
       case 'release':
-        return { title: t.picker.release, items: [{ id: '', label: t.picker.noRelease }, ...store.releaseChoices().map((c) => ({ id: c.path, label: c.title, hint: c.due ?? '' }))], current: r0.release ?? '' };
+        return { title: t.picker.release, items: [{ id: '', label: t.picker.noRelease }, ...store.releaseChoices().map((c) => ({ id: c.path, label: c.title, hint: c.due ?? '' }))], current };
     }
   });
 
@@ -1081,7 +1084,10 @@
     const pk = picker;
     if (!pk) return;
     closePicker();
-    const rows = pk.rows;
+    if (pk.kind === 'projects' || !reg) return;
+    // The value they have already: nothing to write.
+    const rows = changedBy(pk.rows, pk.kind, id, reg, store.rows);
+    if (!rows.length) return;
     const val = id === '' ? null : id;
     switch (pk.kind) {
       case 'status':

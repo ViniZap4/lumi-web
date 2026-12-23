@@ -58,6 +58,7 @@
   import { kinds } from '../../lib/kind-index.svelte.ts';
   import type { PanelRow as _PR } from '../panel/PanelDoc.svelte';
   import type { PropSuggestion } from '../props/PropEditor.svelte';
+  import { pickId } from '../../lib/pick-current.ts';
   import IssueLinks, { type LinkBox } from './IssueLinks.svelte';
   import { IssueLinksMax, canonicalLinkURL, issueLinkRows, linkItemURL, linkTitleReason } from '../../lib/ops/issue-links.ts';
 
@@ -404,6 +405,8 @@
   const edValue = $derived.by((): unknown => {
     const f = edField;
     if (!f) return null;
+    // Status and type as the list has them (an alias reads as its entry).
+    if (f.builtin && row && reg && (f.id === 'status' || f.id === 'type')) return pickId(row, f.id, reg, store.rows) || f.value;
     if (f.desc.type === 'person') {
       const l = asList(f.value).map((x) => x.replace(/^@/, ''));
       return f.desc.multi ? l : (l[0] ?? null);

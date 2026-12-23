@@ -77,6 +77,80 @@ describe('PropEditor', () => {
     expect(oncommit).toHaveBeenCalledWith('Globex');
   });
 
+  const TYPES = ['epic', 'story', 'bug'].map((id) => ({ id, label: id }));
+  const type_ = { type: 'select', source: 'builtin', options: ['epic', 'story', 'bug'] } as PropDesc;
+  const cursor = () => document.querySelector('.pe-opt.sel .pe-l')?.textContent ?? null;
+
+  it('A-106: the list opens on the current value, and Enter there closes it without a write', async () => {
+    const { input, oncommit, oncancel } = await open(type_, 'bug', { items: TYPES });
+    expect(cursor()).toBe('bug');
+    key(input, 'Enter');
+    expect(oncommit).not.toHaveBeenCalled();
+    expect(oncancel).toHaveBeenCalledTimes(1);
+    key(input, 'ArrowUp');
+    key(input, 'Enter');
+    expect(oncommit).toHaveBeenCalledWith('story');
+  });
+
+  it('A-106: with no value no row is chosen by itself; an arrow or a filter chooses one', async () => {
+    const { input, oncommit, oncancel } = await open(type_, null, { items: TYPES });
+    expect(cursor()).toBe(null);
+    key(input, 'Enter');
+    key(input, 'Tab');
+    expect(oncommit).not.toHaveBeenCalled();
+    expect(oncancel).not.toHaveBeenCalled();
+    type(input, 'st');
+    expect(cursor()).toBe('story');
+    type(input, '');
+    await settle();
+    expect(cursor()).toBe(null);
+    key(input, 'ArrowDown');
+    key(input, 'Enter');
+    expect(oncommit).toHaveBeenCalledWith('epic');
+  });
+
+  it('A-106: "none" is the current row of an empty value that has one', async () => {
+    const { input, oncommit, oncancel } = await open(type_, null, { items: [{ id: '', label: 'nenhum' }, ...TYPES] });
+    expect(cursor()).toBe('nenhum');
+    key(input, 'Enter');
+    expect(oncommit).not.toHaveBeenCalled();
+    expect(oncancel).toHaveBeenCalled();
+  });
+
+  it('A-106: a current value far down a long list is in it, and people who come late do not lose it', async () => {
+    const { input, oncommit } = await open({ type: 'person', source: 'builtin' }, 'p70', { items: Array.from({ length: 90 }, (_, i) => ({ id: 'p' + i, label: 'p' + i })) });
+    expect(cursor()).toBe('@p70');
+    key(input, 'Enter');
+    expect(oncommit).not.toHaveBeenCalled();
+  });
+
+  it('A-106: a pointer that lies still under the list chooses nothing', async () => {
+    await open(type_, 'bug', { items: TYPES });
+    const row = document.querySelector('.pe-opt')!;
+    const at = (type: string, x: number) => (row.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { movementX: x, movementY: 0 })), flushSync());
+    at('pointerenter', 0);
+    at('pointermove', 0);
+    expect(cursor()).toBe('bug');
+    at('pointermove', 3);
+    expect(cursor()).toBe('epic');
+  });
+
+  it('A-106: Enter, Enter writes no date and no list that nobody changed', async () => {
+    let o = await open({ type: 'date', source: 'builtin' }, null);
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+    unmount(cmp!);
+    o = await open({ type: 'datetime', source: 'known' }, '2026-12-16T09:00:00-03:00');
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+    expect(o.oncancel).toHaveBeenCalled();
+    unmount(cmp!);
+    o = await open({ type: 'tags', source: 'builtin' }, ['web'], { items: TAGS, allowNew: true });
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+    expect(o.oncancel).toHaveBeenCalled();
+  });
+
   it('keys never reach the panel behind the popover', async () => {
     const outer = vi.fn();
     document.addEventListener('keydown', outer);

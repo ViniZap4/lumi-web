@@ -6,6 +6,7 @@
   import { onMount, tick } from 'svelte';
   import { foldStatus } from '@lumi/lfm/status';
   import { motionAllowed } from '../../lib/motion.ts';
+  import { moved, startAt } from '../../lib/pick-current.ts';
   import t from '../../lib/i18n/catalog/projects2.ts';
 
   export interface PickItem {
@@ -23,8 +24,10 @@
     /** Multi-pick: `checked` starts the set, `onconfirm` gets it on ⏎. */
     multi?: boolean;
     checked?: readonly string[];
-    /** The id that is current (single pick): the cursor starts on it. */
-    current?: string;
+    /** The id that is current (single pick): the cursor starts on it; null:
+     *  there is none, and no row is chosen by itself. Left out: a list of
+     *  things to open or add, it starts on the first row. */
+    current?: string | null;
     empty?: string;
     onpick?: (id: string) => void;
     onconfirm?: (ids: string[]) => void;
@@ -45,15 +48,21 @@
 
   onMount(() => {
     on = new Set(checked);
-    const i = items.findIndex((x) => x.id === current);
-    if (i >= 0) at = i;
+    at = home();
     input?.focus();
+    void tick().then(show);
   });
+
+  function home(): number {
+    if (multi) return Math.max(0, items.findIndex((x) => checked.includes(x.id)));
+    return current === undefined ? 0 : startAt(items, current);
+  }
+  const show = (): void => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
 
   function move(d: number): void {
     if (!shown.length) return;
     at = Math.max(0, Math.min(shown.length - 1, at + d));
-    void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }));
+    void tick().then(show);
   }
 
   function toggle(id: string): void {
@@ -98,10 +107,10 @@
     <span class="pk-t">{title}</span>
     <span class="pk-h">{multi ? t.picker.hintMulti : t.picker.hint}</span>
   </header>
-  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (at = 0)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
+  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (at = q ? 0 : home())} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
   <div class="pk-list" bind:this={list} role="listbox" aria-multiselectable={multi}>
     {#each shown as it, i (it.id)}
-      <button type="button" role="option" class="pk-it" class:sel={i === at} class:off={it.disabled} aria-selected={i === at} onpointerenter={() => (at = i)} onclick={() => choose(i)} tabindex="-1">
+      <button type="button" role="option" class="pk-it" class:sel={i === at} class:off={it.disabled} aria-selected={i === at} onpointermove={(e) => moved(e) && (at = i)} onclick={() => choose(i)} tabindex="-1">
         {#if multi}<span class="pk-box" class:on={on.has(it.id)} aria-hidden="true">{on.has(it.id) ? '✓' : ''}</span>{/if}
         {#if it.cat}<span class="pk-dot" data-cat={it.cat} aria-hidden="true"></span>{/if}
         <span class="pk-l">{it.label}</span>

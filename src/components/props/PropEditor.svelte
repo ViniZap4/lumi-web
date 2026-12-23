@@ -28,6 +28,7 @@
   import { motionAllowed } from '../../lib/motion.ts';
   import { toneText } from '../../lib/tones.ts';
   import { portal } from '../../lib/portal.ts';
+  import { moved, startAt } from '../../lib/pick-current.ts';
   import { asList, type PropDesc } from '../../lib/props/types.ts';
   import NoteIcon from '../NoteIcon.svelte';
   import PropDate from './PropDate.svelte';
@@ -62,6 +63,8 @@
   let list = $state<HTMLElement | null>(null);
   let q = $state('');
   let at = $state(0);
+  /** The keyboard, the pointer or a filter moved the cursor: it isn't put back. */
+  let steered = $state(false);
   let chips = $state<string[]>([]);
   let error = $state('');
   let shake = $state(false);
@@ -114,7 +117,10 @@
     const taken = new Set(chips);
     const pool = items.filter((x) => !multi || !taken.has(x.id));
     const query = q.trim();
-    if (!query) return pool.slice(0, 50);
+    if (!query) {
+      const i = multi ? -1 : startAt(pool, now);
+      return i < 50 ? pool.slice(0, 50) : [pool[i], ...pool.slice(0, 49)];
+    }
     const scored: { s: PropSuggestion; n: number }[] = [];
     for (const s of pool) {
       const n = Math.max(fuzzyScore(query, s.label) ?? -Infinity, (fuzzyScore(query, s.hint ?? '') ?? -Infinity) - 2, (fuzzyScore(query, s.id) ?? -Infinity) - 1);
@@ -132,10 +138,25 @@
   /** Rows: the suggestions, then "Criar …" for a free value. */
   const rows = $derived<(PropSuggestion & { create?: boolean })[]>(fresh ? [...shown, { id: fresh, label: fmt(t.create, { v: fresh }), create: true }] : shown);
 
+  // The cursor opens on the current value, on no row without one (the
+  // suggestions may come later: members, notes).
+  const now = $derived(String((Array.isArray(value) ? value[0] : value) ?? ''));
+  $effect(() => {
+    if (kind !== 'combo' || multi || steered) return;
+    at = startAt(rows, now);
+    void tick().then(show);
+  });
+  const show = (): void => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  function steer(i: number): void {
+    steered = true;
+    at = i;
+  }
+
   function move(d: number): void {
     if (!rows.length) return;
+    steered = true;
     at = Math.max(0, Math.min(rows.length - 1, at + d));
-    void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }));
+    void tick().then(show);
   }
 
   function bad(msg: string): void {
@@ -157,7 +178,9 @@
       at = 0;
       return true;
     }
-    oncommit(r.id === '' ? null : r.id);
+    // The value it has already: nothing to write.
+    if (r.id === now && !(Array.isArray(value) && value.length > 1)) oncancel();
+    else oncommit(r.id === '' ? null : r.id);
     return true;
   }
 
@@ -178,7 +201,8 @@
       e.preventDefault();
       if (!multi) return void take(at);
       if (q.trim() && !take(at)) return;
-      oncommit(chips);
+      if (chips.join('\n') === asList(value).join('\n')) oncancel();
+      else oncommit(chips);
     }
   }
 
@@ -207,6 +231,8 @@
       oncancel();
       return;
     }
+    // The date box has used it (and may have closed the editor).
+    if (e.defaultPrevented) return;
     if (kind === 'combo') comboKey(e);
     else if (kind === 'text' && e.target === input) textKey(e);
   }
@@ -234,7 +260,7 @@
 >
   <div class="pe-head"><span>{label}</span><span class="pe-type">{t.types[desc.type]}</span></div>
   {#if kind === 'date'}
-    <PropDate {value} {today} time={desc.type === 'datetime'} oncommit={(v) => oncommit(v)} onerror={bad} bind:input />
+    <PropDate {value} {today} time={desc.type === 'datetime'} oncommit={(v) => (v === value ? oncancel() : oncommit(v))} onerror={bad} bind:input />
   {:else if kind === 'text'}
     <input bind:this={input} bind:value={q} class="pe-in" type="text" inputmode={desc.type === 'number' ? 'decimal' : undefined} aria-label={label} placeholder={placeholder ?? (desc.type === 'number' ? t.number : t.text)} autocomplete="off" spellcheck="false" oninput={() => (error = '')} />
   {:else}
@@ -246,15 +272,15 @@
           <button type="button" tabindex="-1" aria-label={t.clear} onclick={() => (chips = chips.filter((x) => x !== c))}>×</button>
         </span>
       {/each}
-      <input bind:this={input} bind:value={q} class="pe-in bare" type="text" role="combobox" aria-expanded="true" aria-controls="pe-list" aria-autocomplete="list" aria-label={label} placeholder={placeholder ?? t.filter} autocomplete="off" spellcheck="false" oninput={() => ((at = 0), (error = ''))} />
+      <input bind:this={input} bind:value={q} class="pe-in bare" type="text" role="combobox" aria-expanded="true" aria-controls="pe-list" aria-autocomplete="list" aria-label={label} placeholder={placeholder ?? t.filter} autocomplete="off" spellcheck="false" oninput={() => ((steered = q !== ''), (at = 0), (error = ''))} />
     </div>
     <div class="pe-list" id="pe-list" bind:this={list} role="listbox" aria-multiselectable={multi}>
       {#each rows as r, i (r.create ? '\u0000' + r.id : r.id)}
-        <button type="button" role="option" class="pe-opt" class:sel={i === at} class:create={r.create} aria-selected={i === at} tabindex="-1" onpointerenter={() => (at = i)} onclick={() => { if (take(i) && multi) input?.focus(); }}>
+        <button type="button" role="option" class="pe-opt" class:sel={i === at} class:create={r.create} aria-selected={i === at} tabindex="-1" onpointermove={(e) => moved(e) && steer(i)} onclick={() => { if (take(i) && multi) input?.focus(); }}>
           {#if r.icon}<NoteIcon kind={r.icon} size={13} tone={r.tone ?? null} />{:else if swatch(r)}<span class="pe-dot" style="--tone: {swatch(r)}" aria-hidden="true"></span>{/if}
           <span class="pe-l">{desc.type === 'tags' && !r.create ? '#' : desc.type === 'person' && !r.create && r.id ? '@' : ''}{r.label}</span>
           {#if r.hint}<span class="pe-h">{r.hint}</span>{/if}
-          {#if !multi && r.id !== '' && r.id === (Array.isArray(value) ? value[0] : value)}<span class="pe-cur" aria-hidden="true">●</span>{/if}
+          {#if !multi && r.id !== '' && r.id === now}<span class="pe-cur" aria-hidden="true">●</span>{/if}
         </button>
       {:else}
         <p class="pe-empty">{t.noMatch}</p>

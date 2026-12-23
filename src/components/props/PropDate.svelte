@@ -39,6 +39,8 @@
   }
 
   function pick(d: string): void {
+    // The day it has already: the value as it is, with its time.
+    if (d === d0) return oncommit(value as string);
     oncommit(time && hm0 ? `${d}T${hm0}` : d);
   }
 
@@ -59,7 +61,8 @@
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (!text.trim()) return pick(cur);
+    // Nothing typed and no day chosen: Enter doesn't make today the date.
+    if (!text.trim()) return d0 || cur !== today ? pick(cur) : undefined;
     const v = parseDateInput(text, today, time);
     if (!v) return onerror(t.badDate);
     oncommit(v);
@@ -94,7 +97,7 @@
     data-testid="prop-date-input"
   />
   <p class="pdt-prev" aria-live="polite">
-    {#if text.trim()}{#if preview}→ {dayLabel(today, preview.slice(0, 10))}{preview.length > 10 ? ' ' + preview.slice(11) : ''} <span>{preview.slice(0, 10)}</span>{:else}<span class="bad">{t.badDate}</span>{/if}{:else}{dayLabel(today, cur)} <span>{cur}</span>{/if}
+    {#if text.trim()}{#if preview}→ {dayLabel(today, preview.slice(0, 10))}{preview.length > 10 ? ' ' + preview.slice(11) : ''} <span>{preview.slice(0, 10)}</span>{:else}<span class="bad">{t.badDate}</span>{/if}{:else if d0 || inGrid || cur !== today}{dayLabel(today, cur)} <span>{cur}</span>{:else}&nbsp;{/if}
   </p>
   <div class="pdt-bar">
     <button type="button" tabindex="-1" class="pdt-nav" aria-label={t.prevMonth} onclick={() => (cur = clampMonth(cur, -1))}>‹</button>

@@ -11,6 +11,7 @@ import {
   type ReplicaKey,
   type ReplicaRecord,
 } from './offline-store.ts';
+import { sweepOrphans, unsentScopes } from './offline-sweep.ts';
 import { checkLineage } from './lineage.ts';
 import { OfflineCoordinator, bundleMarkdown, exportFilename } from './offline.svelte.ts';
 
@@ -152,13 +153,13 @@ describe('wipes (LGPD)', () => {
     await put(key('mine'));
     await put(key('mine-dirty'), { dirty: true });
     await store.addConflict({ scope: scopeKey(B, 'copies'), vaultID: 'v1', noteID: 'c', text: 'x', reason: 'deleted' } as never);
-    expect([...(await store.unsentScopes())].sort()).toEqual([scopeKey(A, 'ua'), scopeKey(B, 'copies'), scopeKey(B, 'gone')].sort());
+    expect([...(await unsentScopes(store))].sort()).toEqual([scopeKey(A, 'ua'), scopeKey(B, 'copies'), scopeKey(B, 'gone')].sort());
     now += 10 * ORPHAN_DIRTY_RETENTION_MS; // the age of the edit counts for nothing
-    await store.sweepOrphans(new Set([scopeKey(A, 'ua')]));
+    await sweepOrphans(store, new Set([scopeKey(A, 'ua')]));
     expect((await store.listReplicas()).map((r) => r.noteID).sort()).toEqual(['dirty', 'mine', 'mine-dirty']);
     expect(await store.getCache(scopeKey(B, 'gone'), 'vaults')).toBeNull();
     // Over for one account, not for the other; a known one is never over.
-    await store.sweepOrphans(new Set([scopeKey(A, 'ua')]), new Set([scopeKey(B, 'gone'), scopeKey(A, 'ua')]));
+    await sweepOrphans(store, new Set([scopeKey(A, 'ua')]), new Set([scopeKey(B, 'gone'), scopeKey(A, 'ua')]));
     expect((await store.listReplicas()).map((r) => r.noteID).sort()).toEqual(['mine', 'mine-dirty']);
     expect(await store.listConflicts(scopeKey(B, 'copies'))).toHaveLength(1);
   });

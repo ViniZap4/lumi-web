@@ -6,6 +6,7 @@
 
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wipeAll } from '../test/wipe-all.ts';
 import * as Y from 'yjs';
 
 vi.mock('./editor-session.svelte.ts', async (original) => {
@@ -92,7 +93,7 @@ beforeEach(async () => {
   down = false;
   tickets.length = 0;
   fakeServer.reset();
-  await offline.store.wipeAll();
+  await wipeAll(offline.store);
   offline.dirty = {};
 });
 afterEach(() => {

@@ -19,6 +19,8 @@
 // server gains the endpoint.
 
 import { dropOtherTraces } from './account-traces.ts';
+import { scopeKey } from './offline-store.ts';
+import { sessionWorks, startWipe } from './wipe-debt.ts';
 import { noteAccess } from './note-access.svelte.ts';
 import { conversations } from './home/conversations.svelte.ts';
 import { filesChanged } from './attachments/host.ts';
@@ -158,7 +160,8 @@ export class SyncCoordinator {
         this.restartFeed(k);
       },
       onNeedsLogin: (k) => this.stopFeed(k, 'auth_dead', t.reason.needsLogin),
-      onRemoved: (k, acct) => {
+      onRemoving: (a) => (a.user_id ? startWipe(scopeKey(a.server_url, a.user_id), undefined, 'signed_out') : undefined),
+      onRemoved: (k, acct, mark) => {
         this.stopFeed(k);
         this.forgetAccount(k);
         for (const b of this.books.list) if (this.books.accountKeyOf(b) === k) noteAccess.forget(b.vault_id);
@@ -166,7 +169,7 @@ export class SyncCoordinator {
         forgetPropSources();
         // LGPD: the account's replicas, caches and conflict copies leave
         // the device with it (the sign-out UI offered the export first).
-        if (acct?.user_id) void this.offline.wipeAccount(acct, 'signed_out');
+        if (acct?.user_id) void this.offline.wipeAccount(acct, 'signed_out', mark);
       },
       onOutcome: (k, o, e) => this.setHealth(k, o, e),
     });
@@ -327,7 +330,7 @@ export class SyncCoordinator {
     return !this.offline.browserOnline || this.health[key]?.last === 'network';
   }
 
-  private cu(bookID: string): CatchUpInput {
+  cu(bookID: string): CatchUpInput {
     return this.catchUp[bookID] ?? idleCatchUp();
   }
 
@@ -385,7 +388,7 @@ export class SyncCoordinator {
   }
 
   /** Book bound to THIS account for `vaultID`, else null. */
-  private boundBook(key: string, vaultID: string): Book | null {
+  boundBook(key: string, vaultID: string): Book | null {
     const b = this.books.bookForVault(vaultID);
     return b && this.books.accountKeyOf(b) === key ? b : null;
   }
@@ -396,6 +399,7 @@ export class SyncCoordinator {
     switch (ev.type) {
       case 'hello': {
         const listed = new Set(ev.vaults.map((v) => v.vault_id));
+        this.works(key, [...listed]);
         let unknown = false;
         for (const v of ev.vaults) {
           const b = this.boundBook(key, v.vault_id);
@@ -434,6 +438,7 @@ export class SyncCoordinator {
         if (b) {
           this.books.setCanEdit(ev.vault_id, ev.can_edit, ev.role, ev.access);
           this.books.clearRevoked(ev.vault_id);
+          this.works(key, [ev.vault_id]);
         } else if (!this.books.bookForVault(ev.vault_id)) {
           await this.books.refreshAccount(key, true);
         }
@@ -470,13 +475,13 @@ export class SyncCoordinator {
             // one that is not open.
             const now = this.notes.vaultID === ev.vault_id
               ? (this.notes.list ?? []).map((n) => n.id)
-              : await this.dropHiddenReplicas(key, ev.vault_id);
+              : await this.listClosed(key, ev.vault_id, true);
             if (now && this.boundBook(key, ev.vault_id)) {
               await fr.then((m) => m.afterResync(client, key, ev.vault_id, before, now, cursor)).catch(() => noteAccess.settle(ev.vault_id, before, now));
             }
           } else {
             filesChanged(ev.vault_id);
-            await this.dropHiddenReplicas(key, ev.vault_id);
+            await this.listClosed(key, ev.vault_id, true);
           }
         }
         try {
@@ -526,6 +531,13 @@ export class SyncCoordinator {
     }
   }
 
+  /** This session works and reads these books (again): a wipe that did not
+   *  end must not take what is written from here on. */
+  private works(key: string, books: string[]): void {
+    const a = this.accounts.get(key);
+    if (a?.user_id) sessionWorks(scopeKey(a.server_url, a.user_id), books);
+  }
+
   private setHead(b: Book, seq: number): void {
     const cur = this.cu(b.id);
     if (seq === cur.head) return;
@@ -554,6 +566,7 @@ export class SyncCoordinator {
     this.running.add(b.id);
     this.catchUp = { ...this.catchUp, [b.id]: { ...cur, state: 'running' } };
     let cursor = cur.cursor;
+    const asked = Date.now();
     try {
       const client = this.accounts.client(key);
       /** Served in this round: only these stop being withheld. */
@@ -579,7 +592,7 @@ export class SyncCoordinator {
       }
       if (!this.boundBook(key, b.vault_id)) return;
       this.finishCatchUp(b.id, cursor);
-      if (this.notes.vaultID === b.vault_id) void this.offline.onSeen(b.vault_id, this.servedIDs(), cursor, false, served).catch(() => {});
+      if (this.notes.vaultID === b.vault_id) void this.offline.onSeen(b.vault_id, this.servedIDs(), cursor, false, served, asked).catch(() => {});
     } catch (e) {
       if (e instanceof ApiError && e.status === 410) {
         // resync_required: head first, then the full list (§3.5).
@@ -609,43 +622,19 @@ export class SyncCoordinator {
     }
   }
 
-  /** A book that is not open: list it once so replicas of notes that
-   *  are no longer visible go now, not when it is next opened (§8.8). */
-  private dropHiddenReplicas(key: string, vaultID: string): Promise<string[] | null> {
-    return this.listClosed(key, vaultID, true);
-  }
-
-  /** `rules`: because the folder rules changed; else a restored server. */
+  /** A book that is not open: list it once so replicas of notes that are no
+   *  longer visible go now, not when it is next opened (§8.8). `rules`:
+   *  because the folder rules changed; else a restored server. */
   private async listClosed(key: string, vaultID: string, rules: boolean): Promise<string[] | null> {
     // Paid by this list. A rule change that comes meanwhile owes its own.
     const owed = noteAccess.takeOwed(vaultID);
     rules ||= owed;
+    const o = { rules, owed };
     try {
-      const client = this.accounts.client(key);
-      const bound = this.boundBook(key, vaultID);
-      const at = bound ? this.cu(bound.id).cursor : 0;
-      const since = Date.now();
-      const { listAll, askOnce, readNote } = await import('./note-loss.ts');
-      const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
-      // Bound to another account meanwhile: this list says nothing of its replicas.
-      if (!this.boundBook(key, vaultID)) {
-        if (owed) noteAccess.owe(vaultID);
-        return null;
-      }
-      const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
-      const was = rules ? [] : ((await this.offline.loadNotesCache(vaultID).catch(() => null))?.list ?? []);
-      if (!this.boundBook(key, vaultID)) {
-        if (owed) noteAccess.owe(vaultID);
-        return null;
-      }
-      const live = await this.offline.onFullList(vaultID, all, { ask, rules, at, since, was: (id) => was.find((n) => n.id === id) });
-      const ids = [...all, ...live].map((n) => n.id);
-      if (!rules) return ids;
-      await (await import('./folder-rules.ts')).forgetRecentsOf(key, vaultID, ids);
-      return ids;
+      return await (await import('./folder-rules.ts')).listClosed(this, this.accounts.client(key), this.offline, key, vaultID, o);
     } catch {
       // Offline or refused: the next full list (book open) does it.
-      if (rules) noteAccess.owe(vaultID);
+      if (o.rules) noteAccess.owe(vaultID);
       return null;
     }
   }

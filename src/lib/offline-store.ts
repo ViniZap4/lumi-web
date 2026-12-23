@@ -45,7 +45,6 @@
 // supplied by lib/replica.ts from the lazily-loaded editor chunk.
 
 import type { LackingNote, UnsureNote } from './note-loss.ts';
-import { serverAllowed } from './fixed-server.ts';
 
 export const OFFLINE_DB = 'lumi-offline';
 const OFFLINE_DB_VERSION = 1;
@@ -192,19 +191,42 @@ export function maxSV(a: Record<string, number>, b: Record<string, number>): Rec
 
 type StoreName = 'replicas' | 'cache' | 'conflicts';
 
-function req<T>(r: IDBRequest<T>): Promise<T> {
+export function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
 
-function done(tx: IDBTransaction): Promise<void> {
+export function done(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
   });
+}
+
+/** Every key that starts with `prefix`. The parts of a key are URI-encoded, so
+ *  no account's `scope|` starts another's. */
+export const under = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+
+/** Deletes by key, in one transaction, without reading a value. */
+export async function eraseKeys(db: IDBDatabase, rows: Partial<Record<string, (string | IDBKeyRange)[]>>): Promise<void> {
+  const tx = db.transaction(Object.keys(rows), 'readwrite');
+  for (const [store, keys] of Object.entries(rows)) for (const k of keys!) tx.objectStore(store).delete(k);
+  await done(tx);
+}
+
+/** What a wipe is told, and what it tells. */
+export interface Wipe {
+  /** False: signed in again since, so nothing more is erased. */
+  still?: () => boolean;
+  /** Gets the notes (`withheldKey`) whose text went and may not be offered. */
+  withheld?: Set<string>;
+  /** The stored text could not be read, so none was offered. */
+  unread?: boolean;
+  /** Nothing is left; null: called off (`still`), so nothing was erased. */
+  erased?: boolean | null;
 }
 
 export interface CacheEntry<T> {
@@ -219,7 +241,9 @@ export interface OfflineStoreOptions {
 }
 
 export class OfflineStore {
-  private dbp: Promise<IDBDatabase> | null;
+  private dbp: Promise<IDBDatabase> | null = null;
+  /** The database is there and did not open: what it holds is not known. */
+  broken = false;
   readonly attached = new Map<string, Set<AttachedReplica>>();
   readonly maxBytes: number;
   readonly maxReplicas: number;
@@ -230,14 +254,20 @@ export class OfflineStore {
   private wiped = new Set<string>();
   private listeners = new Set<(scope: string, vaultID: string | null) => void>();
 
-  constructor(factory: IDBFactory | null, opts: OfflineStoreOptions = {}, name = OFFLINE_DB) {
+  constructor(private factory: IDBFactory | null, opts: OfflineStoreOptions = {}, private name = OFFLINE_DB) {
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.maxReplicas = opts.maxReplicas ?? DEFAULT_MAX_REPLICAS;
     this.now = opts.now ?? Date.now;
-    this.dbp = factory ? open(factory, name) : null;
+    this.connect();
+  }
+
+  private connect(): void {
+    this.broken = false;
+    this.dbp = this.factory ? open(this.factory, this.name) : null;
     // A failed open (private mode, disabled storage) degrades to "no
     // offline persistence", never to an error in the UI.
     this.dbp?.catch(() => {
+      this.broken = true;
       this.dbp = null;
     });
   }
@@ -359,30 +389,10 @@ export class OfflineStore {
     this.emit(scopeKey(k.origin, k.userID), k.vaultID);
   }
 
-  /** Deletes the row unless it holds unsent edits, in one transaction (an
-   *  edit stored a moment ago is seen). True: nothing is stored any more. */
-  deleteClean(k: ReplicaKey): Promise<boolean> {
-    return this.deleteIf(k, (r) => !r.dirty);
-  }
-
-  /** The same for a row `may` lets go. */
-  async deleteIf(k: ReplicaKey, may: (r: ReplicaRecord) => boolean): Promise<boolean> {
-    const db = await this.db();
-    if (!db) return true;
-    const tx = db.transaction('replicas', 'readwrite');
-    const os = tx.objectStore('replicas');
-    const rec = (await req(os.get(replicaID(k)))) as ReplicaRecord | undefined;
-    const goes = !rec || may(rec);
-    if (rec && goes) os.delete(replicaID(k));
-    await done(tx);
-    if (rec && goes) this.emit(scopeKey(k.origin, k.userID), k.vaultID);
-    return goes;
-  }
-
   async listReplicas(scope?: string, vaultID?: string): Promise<ReplicaRecord[]> {
     const db = await this.db();
     if (!db) return [];
-    const all = (await req(db.transaction('replicas').objectStore('replicas').getAll())) as ReplicaRecord[];
+    const all = (await req(db.transaction('replicas').objectStore('replicas').getAll(scope == null ? null : under(`${scope}|`)))) as ReplicaRecord[];
     return all.filter((r) => (scope == null || r.scope === scope) && (vaultID == null || r.vaultID === vaultID));
   }
 
@@ -400,24 +410,16 @@ export class OfflineStore {
    *  explains nothing. `clamp`: a server restored from a backup counts again
    *  from there. */
   async markSeen(scope: string, vaultID: string, notes: Iterable<string>, seq: number, clamp = false): Promise<void> {
-    if (this.wiped.has(scope) || !(seq > 0)) return;
-    const db = await this.db();
-    if (!db) return;
-    const id = cacheID(scope, `seen:${vaultID}`);
-    const tx = db.transaction('cache', 'readwrite');
-    const os = tx.objectStore('cache');
-    const get = os.get(id);
-    get.onsuccess = () => {
-      const was = ((get.result as { value?: Record<string, number> } | undefined)?.value ?? {}) as Record<string, number>;
+    if (!(seq > 0)) return;
+    await this.updateCache<Record<string, number>>(scope, `seen:${vaultID}`, (was) => {
       const value = { ...was };
       let changed = false;
       for (const n of notes) {
         const next = clamp ? seq : Math.max(value[n] ?? 0, seq);
         if (next !== value[n]) changed = !!(value[n] = next);
       }
-      if (changed) os.put({ id, scope, at: this.now(), value });
-    };
-    await done(tx);
+      return changed ? value : was;
+    });
   }
 
   async seen(scope: string, vaultID: string): Promise<Record<string, number>> {
@@ -428,29 +430,31 @@ export class OfflineStore {
   /** Notes the server refuses and nothing explains (CRDT-CLIENT-PROTOCOL
    *  §12.6.1): their stored text is not shown, copied, exported or sent. Kept
    *  apart from the replica, which other tabs write. Listed again: `back`.
-   *  Either way the server answered: none of them is `unsure` any more. */
-  async markWithheld(scope: string, vaultID: string, add: Iterable<string>, back: Iterable<string> = []): Promise<boolean> {
-    if (this.wiped.has(scope)) return false;
-    const db = await this.db();
-    if (!db) return false;
+   *  Either way the server answered: none of them is `unsure` any more.
+   *  `asOf`: when it was asked; a folder rule changed since gives none back. */
+  async markWithheld(scope: string, vaultID: string, add: Iterable<string>, back: Iterable<string> = [], asOf = Infinity): Promise<boolean> {
     const id = cacheID(scope, `${WITHHELD}${vaultID}`);
-    const tx = db.transaction('cache', 'readwrite');
-    const os = tx.objectStore('cache');
     let changed = false;
-    const get = os.get(id);
-    get.onsuccess = () => {
-      const was = withheldIn(get.result);
-      const now = new Set(was);
-      for (const n of back) now.delete(n);
-      for (const n of add) now.add(n);
-      changed = now.size !== was.length || was.some((n) => !now.has(n));
-      if (!changed) return;
-      if (now.size) os.put({ id, scope, at: this.now(), value: [...now] });
-      else os.delete(id);
-    };
-    const known = new Set([...add, ...back]);
-    this.editUnsure(os, scope, vaultID, (was) => was.filter((n) => !known.has(n.noteID)));
-    await done(tx);
+    let given = new Set(back);
+    const held = new Set(add);
+    await this.editCache(scope, (os) => {
+      const debt = os.get(cacheID(scope, `rules:${vaultID}`));
+      debt.onsuccess = () => {
+        if ((debtIn(debt.result)?.at ?? -1) >= asOf) given = new Set();
+      };
+      const get = os.get(id);
+      get.onsuccess = () => {
+        const was = withheldIn(get.result);
+        const now = new Set(was);
+        for (const n of given) now.delete(n);
+        for (const n of held) now.add(n);
+        changed = now.size !== was.length || was.some((n) => !now.has(n));
+        if (!changed) return;
+        if (now.size) os.put({ id, scope, at: this.now(), value: [...now] });
+        else os.delete(id);
+      };
+      this.editUnsure(os, scope, vaultID, (was) => was.filter((n) => !held.has(n.noteID) && !given.has(n.noteID)));
+    });
     if (changed) this.emit(scope, vaultID);
     return changed;
   }
@@ -471,32 +475,10 @@ export class OfflineStore {
     };
   }
 
-  /** One withheld for a reason stays so. */
-  async markUnsure(scope: string, vaultID: string, notes: readonly UnsureNote[]): Promise<void> {
-    if (!notes.length || this.wiped.has(scope)) return;
-    const db = await this.db();
-    if (!db) return;
-    const id = cacheID(scope, `${WITHHELD}${vaultID}`);
-    const tx = db.transaction('cache', 'readwrite');
-    const os = tx.objectStore('cache');
-    const get = os.get(id);
-    const debt = os.get(cacheID(scope, `rules:${vaultID}`));
-    debt.onsuccess = () => {
-      const held = new Set(withheldIn(get.result));
-      this.editUnsure(os, scope, vaultID, (was) => {
-        const now = new Map(was.map((n) => [n.noteID, n]));
-        for (const n of notes) {
-          const old = now.get(n.noteID);
-          // A list from before a rule change that ends after it.
-          if (debtIn(debt.result) || (held.has(n.noteID) && !old)) continue;
-          now.set(n.noteID, { ...n, ...old, ...((n.behind || old?.behind) && { behind: true }), ...((n.asked || old?.asked) && { asked: true }) });
-        }
-        return [...now.values()];
-      });
-      os.put({ id, scope, at: this.now(), value: [...new Set([...held, ...notes.map((n) => n.noteID)])] });
-    };
-    await done(tx);
-    this.emit(scope, vaultID);
+  /** The folder rules changed: the next list is owed to the rule. Here and not
+   *  with the rest (note-loss-store.ts), which may not load. */
+  async oweRules(scope: string, vaultID: string): Promise<void> {
+    await this.updateCache<RulesDebt>(scope, `rules:${vaultID}`, (was) => ({ at: Date.now(), asked: was?.asked ?? [] }));
   }
 
   async unsure(scope: string, vaultID: string): Promise<Map<string, UnsureNote>> {
@@ -530,43 +512,9 @@ export class OfflineStore {
     return (await this.listReplicas(scope, vaultID)).filter((r) => r.dirty);
   }
 
-  /**
-   * LRU eviction: drop CLEAN replicas, least recently opened first,
-   * until both caps hold. Never drops a dirty replica or one that is
-   * open right now (`attached`). Returns the evicted ids.
-   */
+  /** Keeps the replicas under their caps. */
   async evict(): Promise<string[]> {
-    const db = await this.db();
-    if (!db) return [];
-    // Copies held for other servers (fixed-server build) are never dropped.
-    const all = (await this.listReplicas()).filter((r) => serverAllowed(decodeURIComponent(r.scope.split('|')[0])));
-    let bytes = all.reduce((s, r) => s + r.bytes, 0);
-    let count = all.length;
-    if (bytes <= this.maxBytes && count <= this.maxReplicas) return [];
-    const victims = all
-      .filter((r) => !r.dirty && !this.attached.has(r.id))
-      .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
-    const out: string[] = [];
-    for (const v of victims) {
-      if (bytes <= this.maxBytes && count <= this.maxReplicas) break;
-      out.push(v.id);
-      bytes -= v.bytes;
-      count--;
-    }
-    if (!out.length) return out;
-    const tx = db.transaction('replicas', 'readwrite');
-    const os = tx.objectStore('replicas');
-    // Re-check inside the transaction: a concurrent write may have made
-    // a victim dirty since we listed it.
-    for (const id of out) {
-      const g = os.get(id);
-      g.onsuccess = () => {
-        const r = g.result as ReplicaRecord | undefined;
-        if (r && !r.dirty) os.delete(id);
-      };
-    }
-    await done(tx);
-    return out;
+    return (await import('./offline-evict.ts')).evict(this);
   }
 
   // ---- live writers --------------------------------------------------------------
@@ -589,20 +537,6 @@ export class OfflineStore {
     };
   }
 
-  /** Unsent text of the live writers of a scope: what was typed a moment
-   *  ago, or never stored (no IndexedDB), is not in `replicas`. */
-  attachedUnsent(scope: string): RescuedText[] {
-    const out: RescuedText[] = [];
-    for (const [id, set] of this.attached) {
-      if (!id.startsWith(scope + '|')) continue;
-      for (const a of set) {
-        const r = a.peek?.();
-        if (r) out.push(r);
-      }
-    }
-    return out;
-  }
-
   private killAttached(match: (id: string) => boolean): RescuedText[] {
     const out: RescuedText[] = [];
     for (const [id, set] of [...this.attached]) {
@@ -620,8 +554,8 @@ export class OfflineStore {
 
   /** What a wipe may offer for export: never what the server withholds, and
    *  nothing when that cannot be read. It never throws: a wipe that cannot
-   *  read still erases. `kept`: how many notes it may not offer. */
-  private async offered(scope: string, vaultID: string | undefined, live: RescuedText[], kept?: (notes: number) => void): Promise<RescuedText[]> {
+   *  read still erases. */
+  private async offered(scope: string, vaultID: string | undefined, live: RescuedText[], w: Wipe): Promise<RescuedText[]> {
     try {
       const withheld = await this.withheld(scope, vaultID);
       const items = [...live];
@@ -629,12 +563,48 @@ export class OfflineStore {
         if (!live.some((x) => x.vaultID === r.vaultID && x.noteID === r.noteID)) items.push({ vaultID: r.vaultID, noteID: r.noteID, text: r.text });
       }
       for (const c of await this.listConflicts(scope, vaultID)) items.push({ vaultID: c.vaultID, noteID: c.noteID, title: c.title, text: c.text });
-      kept?.(new Set(items.map(withheldKey).filter((k) => withheld.has(k))).size);
-      return items.filter((i) => !withheld.has(withheldKey(i)));
+      return items.filter((i) => {
+        const k = withheldKey(i);
+        if (withheld.has(k)) w.withheld?.add(k);
+        return !withheld.has(k);
+      });
     } catch (e) {
       console.warn('offline: unsent text not offered, its rows could not be read', e);
+      w.unread = true;
       return [];
     }
+  }
+
+  /** Every row of an account, or of one of its books, by key: a row that
+   *  cannot be read, its own or another account's, stops nothing. True: gone;
+   *  null: called off, nothing was erased. Without `still`, for an account that
+   *  signed in again before its wipe ended: one write, issued before any of its
+   *  own; if it fails the rows stay, and are its again. */
+  async erase(scope: string, vaultID?: string, still?: () => boolean): Promise<boolean | null> {
+    const own = vaultID == null ? `${scope}|` : `${scope}|${encodeURIComponent(vaultID)}|`;
+    const held = cacheID(scope, WITHHELD + (vaultID ?? ''));
+    // All the cache rows but which notes are withheld.
+    const lists = vaultID == null ? [IDBKeyRange.bound(own, held, false, true), IDBKeyRange.bound(`${held}\uffff`, `${own}\uffff`)] : ['notes', 'seen', 'lacking', 'unsure', 'rules'].map((c) => cacheID(scope, `${c}:${vaultID}`));
+    const rows = { replicas: [under(own)], conflicts: [under(own)], cache: [...lists, vaultID == null ? under(held) : held] };
+    const run = async (r: Partial<typeof rows>): Promise<boolean | null> => {
+      try {
+        const db = await this.db();
+        if (!db) return !this.broken;
+        // In the step that starts the write: signed in again meanwhile, what
+        // is stored is not this wipe's any more.
+        if (still && !still()) return null;
+        await eraseKeys(db, r);
+        return true;
+      } catch (e) {
+        console.warn('offline: not erased', e);
+        return false;
+      }
+    };
+    const all = await run(rows);
+    if (all !== false || !still) return all;
+    // What can go goes. A text that stays keeps its mark.
+    for (const r of [{ replicas: rows.replicas }, { conflicts: rows.conflicts }, { cache: lists }]) await run(r);
+    return false;
   }
 
   /**
@@ -642,67 +612,30 @@ export class OfflineStore {
    * the text of every replica that still had unsent edits — the caller
    * offers it for export; it is NOT written anywhere.
    */
-  async wipeScope(scope: string, kept?: (notes: number) => void): Promise<RescuedText[]> {
+  async wipeScope(scope: string, w: Wipe = {}): Promise<RescuedText[]> {
     this.wiped.add(scope);
-    const rescued = this.killAttached((id) => id.startsWith(scope + '|'));
-    const db = await this.db();
-    if (!db) return rescued;
-    const out = await this.offered(scope, undefined, rescued, kept);
-    await this.deleteWhere(db, (row: { scope?: string; id: string }) => row.scope === scope || row.id.startsWith(scope + '|'));
-    this.emit(scope, null);
-    return out;
+    return this.wipe(scope, undefined, w);
   }
 
   /** Remove one book of one account (vault.revoked). */
-  async wipeVault(scope: string, vaultID: string): Promise<RescuedText[]> {
-    const prefix = `${scope}|${encodeURIComponent(vaultID)}|`;
-    const rescued = this.killAttached((id) => id.startsWith(prefix));
+  async wipeVault(scope: string, vaultID: string, w: Wipe = {}): Promise<RescuedText[]> {
+    return this.wipe(scope, vaultID, w);
+  }
+
+  private async wipe(scope: string, vaultID: string | undefined, w: Wipe): Promise<RescuedText[]> {
+    const own = vaultID == null ? `${scope}|` : `${scope}|${encodeURIComponent(vaultID)}|`;
+    const live = this.killAttached((id) => id.startsWith(own));
+    if (this.broken) this.connect(); // it may open now
     const db = await this.db();
-    if (!db) return rescued;
-    const out = await this.offered(scope, vaultID, rescued);
-    const caches = ['notes', 'seen', 'lacking', 'withheld', 'unsure', 'rules'].map((c) => cacheID(scope, `${c}:${vaultID}`));
-    await this.deleteWhere(
-      db,
-      (row: { scope?: string; vaultID?: string; id: string }) =>
-        (row.scope === scope && row.vaultID === vaultID) || caches.includes(row.id),
-    );
-    this.emit(scope, vaultID);
+    if (!db) {
+      w.unread = this.broken;
+      w.erased = !this.broken;
+      return live;
+    }
+    const out = await this.offered(scope, vaultID, live, w);
+    w.erased = await this.erase(scope, vaultID, w.still ?? (() => true));
+    this.emit(scope, vaultID ?? null);
     return out;
-  }
-
-  /**
-   * Boot sweep: drop rows of accounts no longer on this device. Clean
-   * replicas and caches go at once; dirty replicas and conflict copies
-   * wait for the account until its time is `over`: ORPHAN_DIRTY_RETENTION_MS
-   * from the first start without it (conv-local.ts `sweepConvLocal`), never
-   * from the last edit, which another tab may still be waiting to send.
-   */
-  async sweepOrphans(knownScopes: ReadonlySet<string>, over: ReadonlySet<string> = new Set()): Promise<number> {
-    const db = await this.db();
-    if (!db) return 0;
-    return this.deleteWhere(db, (row: any) => {
-      const scope: string = row.scope ?? String(row.id).split('|').slice(0, 2).join('|');
-      if (knownScopes.has(scope)) return false;
-      // Which of the waiting notes may not be read waits with them.
-      const waits = row.dirty === true || row.reason || String(row.id).startsWith(cacheID(scope, WITHHELD));
-      return waits ? over.has(scope) : true; // `reason`: a conflict copy
-    });
-  }
-
-  /** The accounts with unsent notes or conflict copies here. */
-  async unsentScopes(): Promise<Set<string>> {
-    const db = await this.db();
-    const out = new Set<string>();
-    if (db) await this.deleteWhere(db, (r) => ((r.dirty === true || r.reason) && out.add(r.scope), false));
-    return out;
-  }
-
-  /** Drop everything (tests, "erase this device"). */
-  async wipeAll(): Promise<void> {
-    this.killAttached(() => true);
-    const db = await this.db();
-    if (!db) return;
-    await this.deleteWhere(db, () => true);
   }
 
   async deleteWhere(db: IDBDatabase, pred: (row: any) => boolean): Promise<number> {
@@ -729,17 +662,12 @@ export class OfflineStore {
   // ---- caches ------------------------------------------------------------------------
 
   async putCache<T>(scope: string, name: string, value: T): Promise<void> {
-    if (this.wiped.has(scope)) return;
-    const db = await this.db();
-    if (!db) return;
-    const tx = db.transaction('cache', 'readwrite');
-    tx.objectStore('cache').put({ id: cacheID(scope, name), scope, at: this.now(), value });
-    await done(tx);
+    await this.editCache(scope, (os) => os.put({ id: cacheID(scope, name), scope, at: this.now(), value }));
   }
 
   /** Several cache rows of an account, read and written in one transaction.
    *  False: there is no storage, or the account left. */
-  async editCache(scope: string, run: (os: IDBObjectStore) => void): Promise<boolean> {
+  async editCache(scope: string, run: (os: IDBObjectStore) => unknown): Promise<boolean> {
     const db = this.wiped.has(scope) ? null : await this.db();
     if (!db) return false;
     const tx = db.transaction('cache', 'readwrite');
@@ -751,20 +679,17 @@ export class OfflineStore {
   /** Reads and writes one cache value in one transaction (other tabs write
    *  it too). null: nothing is kept. Returns what is there now. */
   async updateCache<T>(scope: string, name: string, next: (was: T | null) => T | null): Promise<T | null> {
-    const db = this.wiped.has(scope) ? null : await this.db();
-    if (!db) return null;
     const id = cacheID(scope, name);
-    const tx = db.transaction('cache', 'readwrite');
-    const os = tx.objectStore('cache');
     let now: T | null = null;
-    const get = os.get(id);
-    get.onsuccess = () => {
-      const was = (get.result as { value: T } | undefined)?.value ?? null;
-      now = next(was);
-      if (now === null) os.delete(id);
-      else if (now !== was) os.put({ id, scope, at: this.now(), value: now });
-    };
-    await done(tx);
+    await this.editCache(scope, (os) => {
+      const get = os.get(id);
+      get.onsuccess = () => {
+        const was = (get.result as { value: T } | undefined)?.value ?? null;
+        now = next(was);
+        if (now === null) os.delete(id);
+        else if (now !== was) os.put({ id, scope, at: this.now(), value: now });
+      };
+    });
     return now;
   }
 
@@ -797,7 +722,7 @@ export class OfflineStore {
   async listConflicts(scope: string, vaultID?: string, noteID?: string): Promise<ConflictCopy[]> {
     const db = await this.db();
     if (!db) return [];
-    const all = (await req(db.transaction('conflicts').objectStore('conflicts').getAll())) as ConflictCopy[];
+    const all = (await req(db.transaction('conflicts').objectStore('conflicts').getAll(under(`${scope}|`)))) as ConflictCopy[];
     return all
       .filter((c) => c.scope === scope && (vaultID == null || c.vaultID === vaultID) && (noteID == null || c.noteID === noteID))
       .sort((a, b) => b.at - a.at);
@@ -838,7 +763,8 @@ function defaultFactory(): IDBFactory | null {
   try {
     return typeof indexedDB !== 'undefined' && indexedDB ? indexedDB : null;
   } catch {
-    return null;
+    // Blocked, not missing: it may hold text from before.
+    return { open: () => { throw new Error('indexeddb blocked'); } } as unknown as IDBFactory;
   }
 }
 

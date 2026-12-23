@@ -12,7 +12,7 @@
 // offline coordinator imports. Without IndexedDB (private windows, tests)
 // positions simply do not persist.
 
-import { replicaID, scopeKey, type ReplicaKey } from '../offline-store.ts';
+import { eraseKeys, replicaID, scopeKey, under, type ReplicaKey } from '../offline-store.ts';
 import type { Anchor } from './model.ts';
 
 export const READING_DB = 'lumi-reading';
@@ -97,12 +97,22 @@ export class PositionStore {
 
   /** Every row of an account (sign-out, session.ended). */
   async wipeScope(scope: string): Promise<void> {
-    await this.deleteWhere((r) => r.scope === scope);
+    await this.erase(`${scope}|`);
   }
 
   /** Every row of one book (vault.revoked). */
   async wipeVault(scope: string, vaultID: string): Promise<void> {
-    await this.deleteWhere((r) => r.scope === scope && r.vaultID === vaultID);
+    await this.erase(`${scope}|${encodeURIComponent(vaultID)}|`);
+  }
+
+  /** By key, reading no row. Throws when it did not happen. */
+  private async erase(prefix: string): Promise<void> {
+    const db = await this.open();
+    if (db) await eraseKeys(db, { [STORE]: [under(prefix)] });
+    else if (this.factory) {
+      this.db = null; // tried again next time
+      throw new Error('indexeddb did not open');
+    }
   }
 
   /** Boot sweep: rows of accounts that left the device (the local scope stays). */

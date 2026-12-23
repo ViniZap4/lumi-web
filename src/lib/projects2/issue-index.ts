@@ -135,7 +135,7 @@ export async function syncIssueIndex(vaultID: string, reg: IssueRegistry, notes:
 
   const rebuild = async (): Promise<Row[]> => {
     mem.delete(vaultID);
-    if (scope) await issueIndex.wipeVault(scope, vaultID);
+    if (scope) await issueIndex.wipeVault(scope, vaultID).catch(() => {});
     mem.set(vaultID, { head: null, schema: null, rows: new Map() });
     return syncIssueIndex(vaultID, reg, notes, signal);
   };

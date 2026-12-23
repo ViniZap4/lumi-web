@@ -9,7 +9,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { parseComments, type Comment } from '../../lib/ops/comments.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
-  import { commentOp, retryPendingComment, type PendingComment } from '../../lib/projects2/comments-client.ts';
+  import { commentOp, retryPendingComment, unverifiedIn, type PendingComment } from '../../lib/projects2/comments-client.ts';
   import { draftOf, dropPending, pendingIn, pendingOf, saveDraft, wipes } from '../../lib/conv-local.ts';
   import { going, stuck } from '../../lib/send-waiting.ts';
   import { ulid } from '../../lib/ops-wire.ts';
@@ -385,10 +385,7 @@
   onMount(() => {
     if (untrack(() => compose)) startCompose(re);
     else void tick().then(() => el?.focus({ preventScroll: true }));
-    void commentOp(vaultID, noteID, 'comment.list', {}).then((r) => {
-      const ts = r.ok ? ((r.result as { threads?: { comments?: { id: string; verified?: boolean }[] }[] } | null)?.threads ?? []) : [];
-      unverified = new Set(ts.flatMap((t) => t.comments ?? []).filter((c) => c.verified === false).map((c) => c.id));
-    });
+    void unverifiedIn(vaultID, noteID).then((ids) => (unverified = ids));
     const save = () => persist(true);
     const vis = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', vis);

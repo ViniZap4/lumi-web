@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
-import { addPending, claim, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConvScope, wipeConvVault } from './conv-local.ts';
+import { addPending, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConv } from './conv-local.ts';
+import { claim } from './unowned.ts';
 
 const A = 'https%3A%2F%2Fa|u1';
 const B = 'https%3A%2F%2Fb|u2';
@@ -29,7 +30,7 @@ describe('conversation drafts, read markers and Pendente (per device and account
     expect(localStorage.length).toBe(0);
     expect(draftOf(null, 'v1', 'n1').text).toBe('oi');
     expect(pendingIn(null).map((p) => p.key)).toEqual(['k1']);
-    wipeConvScope(A);
+    wipeConv(A);
     expect(draftOf(null, 'v1', 'n1').text).toBe('');
   });
   it('Pendente belongs to its account: another one never sees it', () => {
@@ -46,10 +47,10 @@ describe('conversation drafts, read markers and Pendente (per device and account
     saveDraft(B, 'v1', 'n1', { text: 'c', re: null });
     localStorage.setItem('lumi.comments.pending', JSON.stringify([{ key: 'old', vault: 'v1', note: 'n1', op: 'comment.add', args: { body: 'sem conta' } }]));
     expect(convDrafts(A).map((d) => d.text).sort()).toEqual(['a', 'b', 'p', 'sem conta']);
-    wipeConvVault(A, 'v1');
+    wipeConv(A, 'v1');
     expect(seenOf(A, 'v1', 'n1')).toBeNull();
     expect(draftOf(A, 'v2', 'n1').text).toBe('b');
-    wipeConvScope(A);
+    wipeConv(A);
     expect(draftOf(A, 'v2', 'n1').text).toBe('');
     expect(pendingIn(A)).toEqual([]);
     expect(localStorage.getItem('lumi.comments.pending')).toBeNull();
@@ -93,9 +94,9 @@ describe('conversation drafts, read markers and Pendente (per device and account
     set.mockRestore();
     expect(pendingIn(A).map((p) => p.key)).toEqual(['k1']);
     expect(pendingIn(B)).toEqual([]);
-    wipeConvScope(B);
+    wipeConv(B);
     expect(pendingIn(A)).toHaveLength(1);
-    wipeConvScope(A);
+    wipeConv(A);
     expect(pendingIn(A)).toEqual([]);
     expect(tabText.size).toBe(0);
   });

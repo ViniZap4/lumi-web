@@ -7,6 +7,7 @@
 
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { wipeAll } from '../test/wipe-all.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 vi.mock('y-websocket', async () => {
@@ -120,7 +121,7 @@ afterEach(async () => {
   cmp = null;
   target.remove();
   await notes.openVault(null);
-  await offline.store.wipeAll();
+  await wipeAll(offline.store);
   books.clear();
   for (const a of [...accounts.list]) await accounts.forget(a.key);
   vaults.clear();

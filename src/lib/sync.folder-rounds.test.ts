@@ -36,7 +36,7 @@ function deferred<T>() {
 let bound = 'k';
 let sync: SyncCoordinator;
 let flash: ReturnType<typeof vi.fn>;
-const onFullList = vi.fn(async (_v: string, _l: NoteSummary[], _o?: { rules?: boolean }) => [] as NoteSummary[]);
+const onFullList = vi.fn(async (_v: string, _l: NoteSummary[], _o?: { rules?: boolean; ruled?: () => void }) => [] as NoteSummary[]);
 const client = {
   listNotes: vi.fn(async () => page('a')),
   getNote: vi.fn(async () => { throw new ApiError(404, { error: 'not_found' }); }),
@@ -71,7 +71,7 @@ beforeEach(async () => {
     headless: true, notes,
     accounts: { client: () => client, list: [], get: () => null } as never,
     books: { bookForVault: () => book, accountKeyOf: () => bound, list: [book], applyVaultUpdate: () => {} } as never,
-    offline: { onFoldersChanged: async () => {}, onFullList } as never,
+    offline: { onFoldersChanged: async () => {}, onFullList, loadNotesCache: async () => null } as never,
   });
 });
 afterEach(async () => {
@@ -191,6 +191,28 @@ describe('a folder resync and other refreshes', () => {
     expect(onFullList.mock.calls.at(-1)).toMatchObject(['v1', [{ id: 'a' }], { rules: true }]);
     expect(forgetRecents).toHaveBeenCalledWith('k', 'v1', ['a']);
     expect(noteAccess.isLost('v1', 'pane')).toBe(true);
+  });
+
+  it('W3: the rule is only remembered by the device (page loaded again): the open book\'s recents are cleaned', async () => {
+    notes.onOwedRules = sync.onOwedRules;
+    vi.mocked(api.listNotes).mockResolvedValue(page('a'));
+    onFullList.mockImplementationOnce(async (_v, _l, o) => (o?.ruled?.(), []));
+    await notes.refresh();
+    await vi.waitFor(() => expect(forgetRecents).toHaveBeenCalledWith('k', 'v1', expect.arrayContaining(['a'])));
+    expect(forgetRecents.mock.calls.at(-1)![2]).not.toContain('pane');
+    expect(noteAccess.isLost('v1', 'pane')).toBe(true);
+    // An ordinary list cleans nothing.
+    forgetRecents.mockClear();
+    await notes.refresh();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(forgetRecents).not.toHaveBeenCalled();
+  });
+
+  it('W3: the same for a book that is not open', async () => {
+    await notes.openVault(null);
+    onFullList.mockImplementationOnce(async (_v, _l, o) => (o?.ruled?.(), []));
+    await (sync as unknown as { listClosed(k: string, v: string, r: boolean): Promise<unknown> }).listClosed('k', 'v1', false);
+    expect(forgetRecents).toHaveBeenCalledWith('k', 'v1', ['a']);
   });
 
   it('bound to another account while the closed book was listed: no replica is touched', async () => {

@@ -8,7 +8,7 @@
 // entry chunk can import the wipes lazily. Without IndexedDB (private
 // windows, tests) the index just does not persist.
 
-import { scopeKey } from '../offline-store.ts';
+import { eraseKeys, scopeKey, under } from '../offline-store.ts';
 import type { Row } from './types.ts';
 
 export const INDEX_DB = 'lumi-index';
@@ -69,6 +69,8 @@ export class IssueIndexStore {
     }));
   }
 
+  /** Ids need no escaping here: a book's is a UUID the server makes, and the
+   *  row's comes last. */
   private rid(scope: string, vaultID: string, id: string): string {
     return `${scope}|${vaultID}|${id}`;
   }
@@ -99,7 +101,7 @@ export class IssueIndexStore {
   async apply(scope: string, vaultID: string, d: { rows: readonly Row[]; removed?: readonly string[]; head: number | string | null; schema?: number | string | null; replace?: boolean }): Promise<void> {
     const db = await this.open();
     if (!db) return;
-    if (d.replace) await this.wipeVault(scope, vaultID);
+    if (d.replace) await this.wipeVault(scope, vaultID).catch(() => {});
     await new Promise<void>((resolve) => {
       try {
         const tx = db.transaction(STORE, 'readwrite');
@@ -116,17 +118,27 @@ export class IssueIndexStore {
 
   /** Every record of an account (sign-out, session.ended, account removal). */
   async wipeScope(scope: string): Promise<void> {
-    await this.deleteWhere((r) => r.scope === scope);
+    await this.erase(`${scope}|`);
   }
 
   /** Every record of one book (vault.revoked). */
   async wipeVault(scope: string, vaultID: string): Promise<void> {
-    await this.deleteWhere((r) => r.scope === scope && r.vaultID === vaultID);
+    await this.erase(`${scope}|${vaultID}|`);
   }
 
   /** The account may not read these notes (now). */
   async dropNotes(scope: string, vaultID: string, noteIDs: readonly string[]): Promise<void> {
     await this.deleteWhere((r) => r.scope === scope && r.vaultID === vaultID && !!r.row?.id && noteIDs.includes(r.row.id));
+  }
+
+  /** By key, reading no row. Throws when it did not happen. */
+  private async erase(prefix: string): Promise<void> {
+    const db = await this.open();
+    if (db) await eraseKeys(db, { [STORE]: [under(prefix)] });
+    else if (this.factory) {
+      this.db = null; // tried again next time
+      throw new Error('indexeddb did not open');
+    }
   }
 
   /** Boot sweep: records of accounts that left the device. */

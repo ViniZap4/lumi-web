@@ -9,6 +9,7 @@
 // deterministic on every Node version.
 
 import { afterEach } from 'vitest';
+import { IDBKeyRange as FakeKeyRange } from 'fake-indexeddb';
 import { unclassified } from './storage-keys.ts';
 
 /** Keys written with a name nobody classified. */
@@ -61,6 +62,10 @@ if (typeof (globalThis as any).ResizeObserver === 'undefined') {
     disconnect(): void {}
   };
 }
+
+// Many suites hand the stores a fake IDBFactory of their own; the browser's
+// key ranges are global.
+globalThis.IDBKeyRange ??= FakeKeyRange as unknown as typeof IDBKeyRange;
 
 // i18n: existing suites assert pt-BR copy. jsdom reports `en-US`, so
 // pin the browser language to pt-BR; "Automático" then resolves to

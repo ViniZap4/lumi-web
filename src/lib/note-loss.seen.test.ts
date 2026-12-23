@@ -2,12 +2,12 @@
 // device saw of a note says why it is gone; and a server restored from a
 // backup takes nothing from the device.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { reallyGone } from './note-merge.ts';
-import { rulesOwed } from './note-loss-store.ts';
+import { markUnsure, payRules, rulesOwed } from './note-loss-store.ts';
 import type { ReadAccess, Tombstone } from './note-loss.ts';
 import { ApiError, type NoteSummary } from './types.ts';
 
@@ -208,6 +208,86 @@ describe('a server restored from a backup', () => {
     expect(off.lacks.map((l) => l.noteID)).toEqual(['unsent']);
     await off.wipeAccount({ server_url: SERVER, user_id: 'u1' }, 'signed_out');
     expect([off.lacks, await store.seen(SCOPE, 'v1'), await off.lackingIDs(SCOPE, 'v1')]).toEqual([[], {}, []]);
+  });
+});
+
+describe('a round gives a withheld note back only when it may', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const held = async () => [...(await store.withheld(SCOPE, 'v1'))];
+  const since = 1_000;
+  beforeEach(async () => {
+    await put('n1', true);
+    await put('n2', true);
+    await store.markWithheld(SCOPE, 'v1', ['n1']);
+    off.cursorOf = () => 5;
+  });
+
+  it('listed in a round that ran to its end: back', async () => {
+    await off.onFullList('v1', [row('n1'), row('n2')], { since });
+    expect(await held()).toEqual([]);
+  });
+
+  it('W5: a round that was cut gives nothing back, listed or answered', async () => {
+    const ask = async (id: string) => (id === 'n1' ? { access: 'unknown' as const, cut: true } : { access: 'yes' as const, note: row(id) });
+    await store.markWithheld(SCOPE, 'v1', ['n2', 'n3']);
+    await put('n3', true);
+    await off.onFullList('v1', [row('n3')], { since, ask });
+    expect((await held()).sort()).toEqual(['v1|n1', 'v1|n2', 'v1|n3']);
+  });
+
+  it.each([['with a note missing', ['n1']], ['with none missing', ['n1', 'n2']]])('W5: a rule newer than the list keeps it withheld (%s)', async (_n, listed) => {
+    await store.oweRules(SCOPE, 'v1'); // now: long after `since`
+    await off.onFullList('v1', listed.map(row), { since });
+    expect(await held()).toContain('v1|n1');
+    // A list asked for after it does give it back.
+    await off.onFullList('v1', [row('n1'), row('n2')], { since: Date.now() + 1000 });
+    expect(await held()).toEqual([]);
+  });
+
+  it('F9: a catch-up asked for before a rule gives nothing back; one asked for after it does', async () => {
+    await store.oweRules(SCOPE, 'v1');
+    await off.onSeen('v1', ['n1'], 5, false, ['n1'], since);
+    expect(await held()).toEqual(['v1|n1']);
+    await off.onSeen('v1', ['n1'], 5, false, ['n1'], Date.now() + 1000);
+    expect(await held()).toEqual([]);
+  });
+
+  it('W5: also a rule that comes while the round asks', async () => {
+    const at = Date.now();
+    const ask = async () => {
+      await store.oweRules(SCOPE, 'v1');
+      return { access: 'yes' as const, note: row('n2') };
+    };
+    await off.onFullList('v1', [row('n1')], { since: at, ask });
+    expect(await held()).toEqual(['v1|n1']);
+  });
+});
+
+describe('the rule change is written down before anything can fail', () => {
+  it('W2: the lazy part does not load: the next list is owed to the rule all the same', async () => {
+    vi.resetModules();
+    vi.doMock('./note-loss.ts', () => { throw new Error('chunk'); });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { OfflineCoordinator: Fresh } = await import('./offline.svelte.ts');
+      const o = new Fresh((off as unknown as { deps: object }).deps);
+      await o.onFoldersChanged('v1').catch(() => {});
+      expect(await rulesOwed(store, SCOPE, 'v1')).toMatchObject({ asked: [] });
+    } finally {
+      vi.doUnmock('./note-loss.ts');
+      vi.resetModules();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('W3: a list says when it was judged under a rule only the device remembered', async () => {
+    const ruled = vi.fn();
+    await off.onFullList('v1', [], { since: 1, ruled });
+    expect(ruled).not.toHaveBeenCalled();
+    await store.oweRules(SCOPE, 'v1');
+    await off.onFullList('v1', [], { since: Date.now() + 1000, ruled });
+    expect(ruled).toHaveBeenCalledTimes(1);
+    await payRules(store, SCOPE, 'v1', Date.now() + 1000);
   });
 });
 
@@ -415,9 +495,16 @@ describe('T24: what a restored server hides is never offered', () => {
     it('R1: also one an older list writes down after the change', async () => {
       await failed();
       await off.onFoldersChanged('v1');
-      await store.markUnsure(SCOPE, 'v1', [{ noteID: 'n1', title: 'n1', behind: true }]);
+      await markUnsure(store, SCOPE, 'v1', [{ noteID: 'n1', title: 'n1', behind: true }]);
       await off.lacking(SCOPE, 'v1', [{ noteID: 'n2', title: 'n2' }]);
       expect([(await store.unsure(SCOPE, 'v1')).size, off.lacks, [...(await store.withheld(SCOPE))].sort()]).toEqual([0, [], ['v1|n1', 'v1|n2']]);
+    });
+
+    it('one refused since is not named, though its row is still here', async () => {
+      await store.putCache(SCOPE, 'lacking:v1', [{ noteID: 'n1', title: 'segredo' }, { noteID: 'n2', title: 'n2' }]);
+      await store.markWithheld(SCOPE, 'v1', ['n1']);
+      await off.setLacks(SCOPE, 'v1', (was) => was);
+      expect(off.lacks.map((l) => l.title)).toEqual(['n2']);
     });
 
     it('and the account losing its access to the book', async () => {

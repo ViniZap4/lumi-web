@@ -29,6 +29,7 @@ import {
 import { moveInGroup } from './home/books-order.ts';
 import { openDurableStore, type DurableStore } from './storage.ts';
 import { offlineStore as defaultOfflineStore, scopeKey, type OfflineStore } from './offline-store.ts';
+import { sessionWorks } from './wipe-debt.ts';
 import { serverLabel } from './serverurl.ts';
 import { accountAt, SERVER_LOCKED, serverAllowed } from './fixed-server.ts';
 import { fmt, plural } from './i18n/core.svelte.ts';
@@ -383,6 +384,7 @@ export class BooksStore {
     const a = this.accounts.get(key);
     if (!a || a.status !== 'ok') return false;
     try {
+      const asked = Date.now();
       const vs = await this.accounts.client(key).listVaults();
       // The account may have left, or its session ended, meanwhile.
       if (this.accounts.get(key)?.status !== 'ok') return false;
@@ -390,6 +392,9 @@ export class BooksStore {
       // Signed in again: read once what the end took away is gone.
       const cleaning = this.ended[key];
       if (cleaning) void cleaning.finally(() => this.ended[key] === cleaning && (this.ended = { ...this.ended, [key]: null }));
+      // Readable (again): a wipe that did not end must not take what is written
+      // from here on.
+      if (a.user_id) sessionWorks(scopeKey(a.server_url, a.user_id), vs.map((v) => v.id), asked);
       if (this.offline && a.user_id) {
         void this.offline.putCache(scopeKey(a.server_url, a.user_id), 'vaults', $state.snapshot(vs)).catch(() => {});
       }

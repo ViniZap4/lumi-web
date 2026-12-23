@@ -36,6 +36,7 @@ export const NAMES: Record<string, 'book' | 'unsent' | 'account' | 'list' | 'pre
   'lumi.followed.v1:': 'account', // the sites whose links were followed, and their icons
   'lumi.account.unkept': 'list', // a hash of one not remembered any more; a day at most
   'lumi.account.left': 'list', // written and removed at once, for the other tabs
+  'lumi.wipe:': 'list', // an account or book whose wipe did not end: gone once it does
   'lumi.ai.accounts.v1': 'list',
   'lumi.sso.pending': 'list',
   'lumi.sso.used:': 'preference', // the sign-in the person used, offered again after signing out

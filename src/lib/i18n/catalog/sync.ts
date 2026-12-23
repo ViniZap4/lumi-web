@@ -62,6 +62,8 @@ export const messages = {
       one: '{n} nota tinha alterações que não chegaram ao servidor; as cópias deste navegador foram apagadas e o texto está só nesta aba.',
       other: '{n} notas tinham alterações que não chegaram ao servidor; as cópias deste navegador foram apagadas e o texto está só nesta aba.',
     },
+    unerased: 'Nem tudo foi apagado deste navegador. O lumi vai tentar de novo; num computador compartilhado, apague também os dados deste site no navegador.',
+    unread: 'Não deu para ler as cópias offline deste navegador: se havia nelas texto não enviado, ele se perdeu.',
     withheld: {
       one: '{n} nota que o servidor não mostra mais tinha texto que não foi enviado: ele foi apagado.',
       other: '{n} notas que o servidor não mostra mais tinham texto que não foi enviado: ele foi apagado.',

@@ -9,7 +9,8 @@ import { createClient, setClientResolver } from '../../lib/api.ts';
 import { books } from '../../lib/books.svelte.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
-import { setTemplateConfig } from '../../lib/templates/templates.ts';
+import { createNote, opMessage, setTemplateConfig } from '../../lib/templates/templates.ts';
+import tt from '../../lib/i18n/catalog/templates.ts';
 import type { NoteSummary } from '../../lib/types.ts';
 import { ExplorerController } from './explorer.svelte.ts';
 
@@ -164,6 +165,36 @@ describe('creating in a folder', () => {
       vi.useRealTimers();
     }
     expect(new Set(sent.map((s) => op(s).args.path)).size).toBe(1);
+  });
+
+  describe('W7: no network', () => {
+    const attempt = async (during: () => void, make: () => Promise<unknown> = create): Promise<unknown> => {
+      vi.useFakeTimers();
+      try {
+        answer = () => {
+          during();
+          throw new TypeError('failed to fetch');
+        };
+        const p = make().then(() => null, (e: unknown) => e);
+        await vi.runAllTimersAsync();
+        return await p;
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('offline before it was sent and all along: nothing left, so it says offline', async () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      expect(opMessage(await attempt(() => {}), 'x')).toBe('Não foi possível falar com o servidor.'); // the explorer's own
+      expect(opMessage(await attempt(() => {}, () => createNote('v1', { path: 'a.md' })), 'x')).toBe(tt.err.offline);
+    });
+
+    it('online, or back meanwhile: the note may be there', async () => {
+      const on = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      expect(opMessage(await attempt(() => {}), 'x')).toContain(LOST);
+      on.mockReturnValue(false);
+      expect(opMessage(await attempt(() => window.dispatchEvent(new Event('online'))), 'x')).toContain(LOST);
+    });
   });
 
   it('by a folder rule, no answer at all: it never says the note was not made', async () => {

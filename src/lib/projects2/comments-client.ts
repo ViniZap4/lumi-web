@@ -176,3 +176,10 @@ export async function retryPendingComment(vault: string, note: string, key: stri
   if (still) toasts.push(still, 'warn');
   return sent;
 }
+
+/** The comments of a note whose author the server's ledger does not confirm. */
+export async function unverifiedIn(vaultID: string, noteID: string): Promise<Set<string>> {
+  const r = await commentOp(vaultID, noteID, 'comment.list', {});
+  const threads = r.ok ? ((r.result as { threads?: { comments?: { id: string; verified?: boolean }[] }[] } | null)?.threads ?? []) : [];
+  return new Set(threads.flatMap((t) => t.comments ?? []).filter((c) => c.verified === false).map((c) => c.id));
+}

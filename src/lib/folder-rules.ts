@@ -15,7 +15,9 @@ import type { ApiClient } from './api.ts';
 import { ApiError } from './types.ts';
 import { kinds } from './kind-index.svelte.ts';
 import { noteAccess } from './note-access.svelte.ts';
-import { findTombstones, verdictOf } from './note-loss.ts';
+import { askOnce, findTombstones, listAll, readNote, verdictOf } from './note-loss.ts';
+import type { OfflineCoordinator } from './offline.svelte.ts';
+import type { SyncCoordinator } from './sync.svelte.ts';
 
 /** Rule prefixes as folder paths: NFC, no leading or trailing slash. */
 export function parseFolderRules(body: unknown): string[] {
@@ -136,6 +138,30 @@ export async function afterResync(client: ApiClient, account: string, vaultID: s
   const keep = new Set(now);
   noteAccess.settle(vaultID, before, now, await deletedDuring(client, vaultID, before.filter((id) => !keep.has(id)), cursor));
   await forgetRecentsOf(account, vaultID, now);
+}
+
+/** The full list of a book that is not open, for its offline replicas: after
+ *  its folder rules changed (§8.8) or its server was restored. `o.rules`: it is judged under a rule (also one found on the way); `o.owed`:
+ *  this list was to pay for one. Throws when it did not come. */
+export async function listClosed(sync: SyncCoordinator, client: ApiClient, offline: OfflineCoordinator, key: string, vaultID: string, o: { rules: boolean; owed: boolean }): Promise<string[] | null> {
+  const bound = sync.boundBook(key, vaultID);
+  const at = bound ? sync.cu(bound.id).cursor : 0;
+  const since = Date.now();
+  /** Bound to another account meanwhile: this list says nothing of its replicas. */
+  const other = (): boolean => {
+    if (sync.boundBook(key, vaultID)) return false;
+    if (o.owed) noteAccess.owe(vaultID);
+    return true;
+  };
+  const all = await listAll((offset) => client.listNotes(vaultID, { limit: 200, offset }));
+  if (other()) return null;
+  const ask = askOnce((id, signal) => readNote(() => client.getNote(vaultID, id, signal)));
+  const was = o.rules ? [] : ((await offline.loadNotesCache(vaultID).catch(() => null))?.list ?? []);
+  if (other()) return null;
+  const live = await offline.onFullList(vaultID, all, { ask, rules: o.rules, at, since, ruled: () => (o.rules = true), was: (id) => was.find((n) => n.id === id) });
+  const ids = [...all, ...live].map((n) => n.id);
+  if (o.rules) await forgetRecentsOf(key, vaultID, ids);
+  return ids;
 }
 
 /** A folder move that touches a restricted folder goes through the atomic

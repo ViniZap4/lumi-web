@@ -224,10 +224,10 @@ describe('signing out with unsent edits', () => {
       const s = await open(store);
       goOffline();
       s.ytext.insert(4, ' typed');
-      const asked = await off.pendingForAccount(ACCOUNT);
+      const asked = (await off.unsentOf(ACCOUNT)).items;
       expect(asked.map((i) => i.text)).toEqual(['base typed']);
       pool.release(s); // the switch away
-      const other = await off.pendingForAccount({ ...ACCOUNT, user_id: 'u2' });
+      const other = (await off.unsentOf({ ...ACCOUNT, user_id: 'u2' })).items;
       expect(other).toEqual([]);
       const items = await off.wipeAccount(ACCOUNT, 'signed_out');
       expect(items.map((i) => i.text)).toEqual(['base typed']);
@@ -393,10 +393,10 @@ describe('M4: text waiting for download belongs to its account', () => {
     const off = new OfflineCoordinator({ store: noStorage() });
     off.rescueUnsent(item('n1', 'ana'), mine);
     off.rescueUnsent(item('n1', 'eva'), scopeKey(ACCOUNT.server_url, 'u2'));
-    expect((await off.pendingForAccount(ACCOUNT)).map((i) => i.text)).toEqual(['ana']);
+    expect(((await off.unsentOf(ACCOUNT)).items).map((i) => i.text)).toEqual(['ana']);
     await off.wipeAccount(ACCOUNT, 'signed_out');
     expect(off.rescues.flatMap((r) => r.items.map((i) => i.text))).toEqual(['eva']);
-    expect((await off.pendingForAccount(other)).map((i) => i.text)).toEqual(['eva']);
+    expect(((await off.unsentOf(other)).items).map((i) => i.text)).toEqual(['eva']);
   });
   it('a book the account may no longer read takes its offers with it', async () => {
     const off = new OfflineCoordinator({ store: noStorage() });

@@ -16,6 +16,7 @@ vi.mock('../../lib/projects2/comments-client.ts', () => ({
   }),
   pendingFor: () => [],
   flushPendingComments: async () => 0,
+  unverifiedIn: async () => new Set(),
   retryPendingComment: async () => 0,
 }));
 vi.mock('../../lib/offline.svelte.ts', () => ({ offline: { scopeForVault: () => 'srv|u1' } }));

@@ -30,8 +30,8 @@ vi.mock('../books.svelte.ts', () => ({ books: { usernameFor: (v: string) => (hol
 vi.mock('../task-statuses.svelte.ts', () => ({ taskStatuses: settings }));
 vi.mock('../offline.svelte.ts', () => ({ offline: { scopeForVault: (v: string) => holder[v] ?? null } }));
 
-import { commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment } from './comments-client.ts';
-import { addPending, dropPending, wipeConvScope } from '../conv-local.ts';
+import { commentOp, flushAccountComments, flushPendingComments, pendingFor, retryPendingComment, unverifiedIn } from './comments-client.ts';
+import { addPending, dropPending, wipeConv } from '../conv-local.ts';
 import { idsOf } from '../conv-ids.ts';
 import { ANSWER_MS } from '../api.ts';
 import { ApiError } from '../types.ts';
@@ -66,9 +66,16 @@ describe('Pendente comments and accounts', () => {
     expect(await flushPendingComments('v1')).toBe(1);
     expect(sent).toEqual([{ vault: 'v1', body: { body: 'de A' } }]);
   });
+  it('names the comments whose author the server does not confirm; none when it does not answer', async () => {
+    holder = { v1: A };
+    listed = () => ({ ok: true, result: { threads: [{ comments: [{ id: 'c1', verified: true }, { id: 'c2', verified: false }] }, { comments: [{ id: 'c3' }] }, {}] } });
+    expect([...(await unverifiedIn('v1', 'n1'))]).toEqual(['c2']);
+    listed = () => ({ ok: false, error: { code: 'not_found' } });
+    expect((await unverifiedIn('v1', 'n1')).size).toBe(0);
+  });
   it('signing A out wipes its Pendente: nothing is left to send', async () => {
     addPending(A, 'v1', 'n1', { key: 'k1', op: 'comment.add', args: { body: 'de A' }, at: Date.now() });
-    wipeConvScope(A);
+    wipeConv(A);
     holder = { v1: A };
     expect(await flushPendingComments('v1')).toBe(0);
     expect(sent).toEqual([]);
@@ -446,7 +453,7 @@ describe('Pendente comments and accounts', () => {
     answer = () => ((holder = {}), new Error('offline'));
     const r = await commentOp('v1', 'n1', 'comment.add', { body: 'de A' });
     expect(r).toMatchObject({ ok: false, message: expect.stringContaining('não está mais com este livro') });
-    wipeConvScope(A); // the sign-out's own
+    wipeConv(A); // the sign-out's own
     expect(localStorage.length).toBe(0);
   });
 
@@ -466,10 +473,10 @@ describe('Pendente comments and accounts', () => {
   });
   it('signed out while it was on its way: the wipe holds', async () => {
     holder = { v1: A };
-    answer = () => (wipeConvScope(A), new Error('offline'));
+    answer = () => (wipeConv(A), new Error('offline'));
     expect(await commentOp('v1', 'n1', 'comment.add', { body: 'x' })).toMatchObject({ ok: false, message: expect.any(String) });
     posted = () => 'c1';
-    answer = () => (wipeConvScope(A), null);
+    answer = () => (wipeConv(A), null);
     await commentOp('v1', 'n1', 'comment.add', { body: 'x' });
     expect(localStorage.length).toBe(0);
   });

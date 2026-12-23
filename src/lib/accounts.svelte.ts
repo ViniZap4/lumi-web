@@ -79,8 +79,11 @@ export const TAB_ACCOUNTS_KEY = 'lumi.tab.accounts.v1';
 export interface AccountHooks {
   onNeedsLogin?: (key: string) => void;
   onOutcome?: (key: string, outcome: RestOutcome, err?: ApiError) => void;
+  /** Before the row goes: what must be known if this tab closes halfway.
+   *  `onRemoved` gets the answer. */
+  onRemoving?: (account: Account) => string | undefined;
   /** `account` = the row as it was right before removal. */
-  onRemoved?: (key: string, account?: Account) => void;
+  onRemoved?: (key: string, account?: Account, mark?: string) => void;
   onAdded?: (key: string) => void;
 }
 
@@ -363,6 +366,7 @@ export class AccountRegistry {
     this.kept.delete(key);
     this.silent.delete(key);
     const removed = this.get(key) ?? undefined;
+    const mark = removed && this.hooks.onRemoving?.(removed);
     this.tokens.delete(key);
     this.clients.delete(key);
     this.list = this.list.filter((a) => a.key !== key);
@@ -382,7 +386,7 @@ export class AccountRegistry {
     } catch {
       // ignore
     }
-    this.hooks.onRemoved?.(key, removed);
+    this.hooks.onRemoved?.(key, removed, mark);
   }
 
   // ---- persistence -------------------------------------------------------------

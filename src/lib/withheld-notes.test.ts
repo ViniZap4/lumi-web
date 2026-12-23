@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
+import { sweepOrphans } from './offline-sweep.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { readRecents, recordRecent } from './home/recents.ts';
 import { issueIndex } from './projects2/index-store.ts';
@@ -116,13 +117,14 @@ describe('a note the server refuses without a reason', () => {
     expect(await off.unsentOf(ACCOUNT)).toEqual({ items: [], unchecked: false, withheld: 1 });
     expect(await off.wipeAccount(ACCOUNT, 'session_ended')).toEqual([]);
     // One line with the count, and no text.
-    expect([off.rescues, await replicas()]).toEqual([[{ id: 1, scope: SCOPE, reason: 'session_ended', items: [], withheld: 1 }], []]);
+    expect([off.rescues, await replicas()]).toEqual([[{ id: 1, scope: SCOPE, reason: 'session_ended', items: [], withheld: 1, unread: false }], []]);
   });
 
   it('nor does a book that was deleted', async () => {
     await refused();
     expect(await off.wipeVault(ACCOUNT, 'v1', 'deleted')).toEqual([]);
-    expect(off.rescues).toEqual([]);
+    // The count is said (W6), and no text.
+    expect(off.rescues).toMatchObject([{ reason: 'revoked', items: [], withheld: 1 }]);
     expect((await store.withheld(SCOPE)).size).toBe(0);
   });
 
@@ -184,7 +186,7 @@ describe('a note the server refuses without a reason', () => {
 
   it('is still withheld after a restart, and for an account that left with unsent text', async () => {
     await refused();
-    await store.sweepOrphans(new Set());
+    await sweepOrphans(store, new Set());
     off = start();
     await off.refreshAllDirty();
     expect([await off.replicaText('v1', 'x'), off.withheldCount('v1'), off.pendingNotes('v1')]).toEqual([null, 1, []]);

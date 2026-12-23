@@ -14,8 +14,6 @@ import { listKeys, readList, writeList } from './pending-list.ts';
 import type { Mark, Waiting } from './send-waiting.ts';
 import { claim, setUnowned, unowned } from './unowned.ts';
 
-export { claim };
-
 export interface Draft {
   text: string;
   /** The thread a reply goes to (null: a new thread). */
@@ -193,14 +191,14 @@ function whose(k: string, prefixes = PREFIXES): [string, string] | null {
 
 /** Removes every draft, marker and Pendente comment whose scope (and
  *  book) match; the first-wave keys go with any account wipe. */
-function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES): void {
+function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES, stored = true): void {
   for (const k of [...listKeys('lumi.'), ...memory.keys()]) {
     const own = whose(k, prefixes);
     // An unknown account's (in memory) goes with any.
     if (!(own ? own[0].startsWith('\u0000') || match(...own) : legacy && (k.startsWith(LEGACY_DRAFT) || k === LEGACY_PENDING))) continue;
     memory.delete(k);
     tabText.delete(k);
-    try {
+    if (stored) try {
       localStorage.removeItem(k);
     } catch {
       /* storage unavailable */
@@ -214,16 +212,14 @@ export const wipes = (scope: string | null, vault: string): number => (wiped.get
 const wiped = new Map<string | null, number>();
 const count = (k: string): void => void wiped.set(k, (wiped.get(k) ?? 0) + 1);
 
-export function wipeConvScope(scope: string): void {
-  count(scope);
-  claim(scope);
-  wipeWhere((s) => s === scope, true);
-  wipeCaptures((s) => s === scope);
-}
-export function wipeConvVault(scope: string, vault: string): void {
-  count(`${scope}|${vault}`);
-  wipeWhere((s, v) => s === scope && v === vault, false);
-  wipeCaptures((s, v) => s === scope && v === vault);
+/** An account's text, or one book's. `stored` false: the account is back in
+ *  another tab, so only what this one has in memory goes. */
+export function wipeConv(scope: string, vault?: string, stored = true): void {
+  const own = (s: string, v: string): boolean => s === scope && (vault == null || v === vault);
+  count(vault == null ? scope : `${scope}|${vault}`);
+  if (vault == null) claim(scope);
+  wipeWhere(own, vault == null, PREFIXES, stored);
+  wipeCaptures(own, stored);
 }
 /** Read markers and ids of gone books: they name notes and hold no text. */
 export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN, IDS]);

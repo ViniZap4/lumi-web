@@ -281,18 +281,30 @@ class NotesStore {
     const have = new Set(all.map((n) => n.id));
     const rows = prev.filter((n) => !have.has(n.id) && n.id !== open).slice(0, MAX_MISSING);
     const first = open ? ask(open).then((a) => this.settleOpen(vaultID, open, a, prev, round)) : null;
+    const settled = (ids: string[]): void => {
+      if (this.missing !== round || noteAccess.resyncing(vaultID)) return;
+      const now = this.list.map((n) => n.id);
+      if (this.onOwedRules) void this.onOwedRules(vaultID, ids, now);
+      else noteAccess.settle(vaultID, ids, now);
+    };
+    let ruled = false;
     void this.offlineHooks
-      ?.onFullList(vaultID, all, { ask, rules, at, since, was: (id) => prev.find((n) => n.id === id) })
-      .then((live) => join(live ?? []))
+      ?.onFullList(vaultID, all, { ask, rules, at, since, ruled: () => (ruled = true), was: (id) => prev.find((n) => n.id === id) })
+      .then(async (live) => {
+        join(live ?? []);
+        // Under a rule only the device remembered: what named the notes goes too.
+        if (!ruled || rules) return;
+        join(await Promise.all(asks));
+        await first;
+        settled(prev.map((n) => n.id));
+      })
       .catch(() => {});
-    const found = await Promise.all(rows.map(async (n) => (await ask(n.id)).note));
+    const asks = rows.map(async (n) => (await ask(n.id)).note);
+    const found = await Promise.all(asks);
     await first;
     join(found);
     round.done = true;
-    if (!rules || this.missing !== round || noteAccess.resyncing(vaultID)) return;
-    const now = this.list.map((n) => n.id);
-    if (this.onOwedRules) void this.onOwedRules(vaultID, before, now);
-    else noteAccess.settle(vaultID, before, now);
+    if (rules) settled(before);
   }
 
   private settleOpen(vaultID: string, id: string, a: NoteAnswer, prev: readonly NoteSummary[], round: MissingRound): void {

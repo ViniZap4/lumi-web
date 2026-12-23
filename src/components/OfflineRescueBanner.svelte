@@ -15,10 +15,17 @@
 </script>
 
 {#if offline.lacks.length > 0 && LackingNotes.current}<LackingNotes.current />{/if}
+<div class="stack">
+{#if offline.unerased.length}
+  <div class="rescue" role="alert" data-testid="wipe-unerased">
+    <span>{t.rescue.unerased}</span>
+    <button type="button" class="link-button" onclick={() => (offline.unerased = [])}>{t.banner.ok}</button>
+  </div>
+{/if}
 {#each offline.offers as r (r.id)}
   <div class="rescue" role="alert" data-testid="offline-rescue">
     <span>
-      {reason(r.reason)}.{#if r.items.length}{' '}{plural(t.rescue.lost, r.items.length)}{/if}{#if r.withheld}{' '}<span data-testid="rescue-withheld">{plural(t.rescue.withheld, r.withheld)}</span>{/if}
+      {reason(r.reason)}.{#if r.items.length}{' '}{plural(t.rescue.lost, r.items.length)}{/if}{#if r.withheld}{' '}<span data-testid="rescue-withheld">{plural(t.rescue.withheld, r.withheld)}</span>{/if}{#if r.unread}{' '}<span data-testid="rescue-unread">{t.rescue.unread}</span>{/if}
     </span>
     <span class="actions">
       {#if r.items.length}<button type="button" class="link-button" onclick={() => downloadText(exportFilename(r.items), bundleMarkdown(r.items))}>{t.rescue.download}</button>{/if}
@@ -26,15 +33,21 @@
     </span>
   </div>
 {/each}
+</div>
 
 <style>
-  .rescue {
+  .stack {
     position: fixed;
     left: 50%;
     bottom: 1rem;
     transform: translateX(-50%);
+    width: max-content;
     max-width: min(40rem, 92vw);
     z-index: 300;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .rescue {
     display: flex;
     gap: 0.75rem;
     align-items: center;

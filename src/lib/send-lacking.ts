@@ -8,9 +8,13 @@
 // repeated after an answer that never came, and by another tab, so a second
 // click does not make a second note. Lazy.
 
+import type { AccountRegistry } from './accounts.svelte.ts';
 import type { ApiClient } from './api.ts';
+import type { BooksStore } from './books.svelte.ts';
+import { deleteIf } from './lacks.ts';
 import { listAll, type LackingNote } from './note-loss.ts';
 import { scopeKey, type OfflineStore, type ReplicaKey } from './offline-store.ts';
+import type { OfflineCoordinator } from './offline.svelte.ts';
 import type { OpsResponse } from './ops-wire.ts';
 import { ulid } from './ops-wire.ts';
 import { MAX_OPS_BYTES, stemOf } from './templates/templates.ts';
@@ -38,6 +42,14 @@ export interface SendHost {
 
 const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 const within = (path: string, folder: string): boolean => path.startsWith(folder + '/');
+
+/** For the account the book is bound to now, if it is still the note's. */
+export async function sendFor(off: OfflineCoordinator, accounts: AccountRegistry, books: BooksStore, l: LackingNote & { scope: string; vaultID: string }, to?: string): Promise<SentAs> {
+  const b = books.bookForVault(l.vaultID);
+  const k = off.keyFor(l.vaultID, l.noteID);
+  if (!b || !k || scopeKey(k.origin, k.userID) !== l.scope) throw new Error('no_account');
+  return sendAsNew(off, accounts.client(books.accountKeyOf(b)), k, l, to);
+}
 
 export async function sendAsNew(h: SendHost, client: ApiClient, k: ReplicaKey, l: LackingNote, to?: string): Promise<SentAs> {
   const { vaultID, noteID } = k;
@@ -87,7 +99,7 @@ export async function sendAsNew(h: SendHost, client: ApiClient, k: ReplicaKey, l
   }
   // Another tab, or an editor, may have written since: that stays.
   await h.store.closed(k);
-  if (h.store.isAttached(k) || !(await h.store.deleteIf(k, (now) => now.text === r.text))) {
+  if (h.store.isAttached(k) || !(await deleteIf(h.store, k, (now) => now.text === r.text))) {
     await mark(({ sending: _, ...w }) => w);
     return { kind: 'newer' };
   }

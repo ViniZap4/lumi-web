@@ -16,6 +16,7 @@ import { ORPHAN_DIRTY_RETENTION_MS } from '../offline-store.ts';
 import { ulid } from '../ops-wire.ts';
 import { listKeys, readList, writeList } from '../pending-list.ts';
 import { going, leaves, type Mark, type Waiting } from '../send-waiting.ts';
+import { tabText } from '../tab-text.ts';
 import { claim } from '../unowned.ts';
 
 export interface PendingCapture extends Waiting {
@@ -137,7 +138,9 @@ export function captureItems(scope: string, vault?: string): CaptureItem[] {
   });
 }
 
-/** Removes the captures that match, after they were offered. */
-export function wipeCaptures(match: (scope: string, vault: string) => boolean): void {
-  for (const k of keys(KEY)) if (match(...whose(k))) write(k, []);
+/** Removes the captures that match, after they were offered; not `stored`:
+ *  only those this tab alone has. */
+export function wipeCaptures(match: (scope: string, vault: string) => boolean, stored = true): void {
+  for (const k of keys(KEY)) if (match(...whose(k))) stored ? write(k, []) : tabText.delete(k);
+  noteQueued();
 }

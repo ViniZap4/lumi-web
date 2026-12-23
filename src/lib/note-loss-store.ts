@@ -5,6 +5,7 @@
 
 import { cacheID, debtIn, unsureIn, withheldIn, WITHHELD, type OfflineStore, type RulesDebt } from './offline-store.ts';
 import type { LackingNote, UnsureNote } from './note-loss.ts';
+import type { OfflineCoordinator } from './offline.svelte.ts';
 
 function rows(os: IDBObjectStore, scope: string, vaultID: string) {
   const id = (name: string): string => cacheID(scope, name + vaultID);
@@ -92,4 +93,36 @@ export async function offerLacks(store: OfflineStore, scope: string, vaultID: st
     });
   });
   store.emit(scope, vaultID);
+}
+
+/** One withheld for a reason stays so. */
+export async function markUnsure(store: OfflineStore, scope: string, vaultID: string, notes: readonly UnsureNote[]): Promise<void> {
+  if (!notes.length) return;
+  const kept = await store.editCache(scope, (os) => {
+    const r = rows(os, scope, vaultID);
+    let held: string[] = [];
+    r.read(WITHHELD, (row) => (held = withheldIn(row)));
+    r.read('rules:', (row) => {
+      store.editUnsure(os, scope, vaultID, (was) => {
+        const now = new Map(was.map((n) => [n.noteID, n]));
+        for (const n of notes) {
+          const old = now.get(n.noteID);
+          // A list from before a rule change that ends after it.
+          if (debtIn(row) || (held.includes(n.noteID) && !old)) continue;
+          now.set(n.noteID, { ...n, ...old, ...((n.behind || old?.behind) && { behind: true }), ...((n.asked || old?.asked) && { asked: true }) });
+        }
+        return [...now.values()];
+      });
+      r.put(WITHHELD, [...new Set([...held, ...notes.map((n) => n.noteID)])]);
+    });
+  });
+  if (kept) store.emit(scope, vaultID);
+}
+
+/** The notes still waiting for an answer: not those the server has again. */
+export async function checkLacks(off: OfflineCoordinator, scope: string, vaultID: string, list: readonly { id: string }[]): Promise<void> {
+  if (!(await off.storedLacks(scope, vaultID)).length && !off.lacks.length) return;
+  const have = new Set(await off.store.replicaNotes(scope, vaultID));
+  for (const n of list) have.delete(n.id);
+  await off.setLacks(scope, vaultID, (was) => was.filter((w) => have.has(w.noteID)));
 }

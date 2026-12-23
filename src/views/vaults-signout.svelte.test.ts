@@ -106,7 +106,7 @@ describe('signing out in the books selector', () => {
 describe('the server ended the session', () => {
   const scope = offline.scopeOfAccount(ANA);
   const wipe = async (...notes: string[]) => {
-    vi.spyOn(offline.store, 'wipeScope').mockImplementation(async (_s, kept) => (kept?.(2), notes.map((n) => note(n))));
+    vi.spyOn(offline.store, 'wipeScope').mockImplementation(async (_s, w) => (w?.withheld?.add('v1|x').add('v1|y'), notes.map((n) => note(n))));
     await offline.wipeAccount(ANA, 'session_ended');
   };
   const banner = () => target.querySelector('[data-testid="offline-rescue"]');
@@ -122,6 +122,33 @@ describe('the server ended the session', () => {
     expect(banner()!.querySelectorAll('button')).toHaveLength(1); // no download
     await press(banner()!.querySelector('button')!);
     expect(banner()).toBeNull();
+  });
+
+  it.each([
+    ['pt-BR', 'Não deu para ler as cópias offline deste navegador: se havia nelas texto não enviado, ele se perdeu.'],
+    ['en', 'This browser’s offline copies could not be read: any unsent text in them is lost.'],
+  ] as const)('W6: erased without being read: one line, and OK (%s)', async (lang, line) => {
+    await setLocale(lang);
+    vi.spyOn(offline.store, 'wipeScope').mockImplementation(async (_s, w) => ((w!.unread = true), []));
+    await offline.wipeAccount(ANA, 'session_ended');
+    await show(OfflineRescueBanner);
+    expect(banner()?.querySelector('[data-testid="rescue-unread"]')?.textContent).toBe(line);
+    expect(banner()!.querySelectorAll('button')).toHaveLength(1);
+    await press(banner()!.querySelector('button')!);
+    expect(banner()).toBeNull();
+  });
+
+  it.each([
+    ['pt-BR', 'Nem tudo foi apagado deste navegador. O lumi vai tentar de novo; num computador compartilhado, apague também os dados deste site no navegador.'],
+    ['en', 'Not everything was erased from this browser. lumi will try again; on a shared computer, also clear this site’s data in the browser.'],
+  ] as const)('F3: not everything was erased: one line, beside the others, and OK (%s)', async (lang, line) => {
+    await setLocale(lang);
+    offline.unerased = ['k'];
+    await show(OfflineRescueBanner);
+    const el = () => target.querySelector('[data-testid="wipe-unerased"]');
+    expect(el()?.querySelector('span')?.textContent).toBe(line);
+    await press(el()!.querySelector('button')!);
+    expect([el(), offline.unerased]).toEqual([null, []]);
   });
 
   it('beside text that may be downloaded; it goes with the account', async () => {
@@ -141,8 +168,8 @@ describe('the server ended the session', () => {
     for (const noteID of ['a', 'b']) await store.saveReplica({ origin: S, userID: 'u-ana', vaultID: 'v1', noteID }, { localClients: [1], merge: () => ({ state: new Uint8Array(4), text: noteID, dirty: true }) });
     await store.markWithheld(scope, 'v1', ['b']);
     expect((await store.withheld(scope)).has(withheldKey(note('b')))).toBe(true);
-    const kept = vi.fn();
-    expect((await store.wipeScope(scope, kept)).map((i) => i.noteID)).toEqual(['a']);
-    expect(kept).toHaveBeenCalledWith(1);
+    const withheld = new Set<string>();
+    expect((await store.wipeScope(scope, { withheld })).map((i) => i.noteID)).toEqual(['a']);
+    expect([...withheld]).toEqual(['v1|b']);
   });
 });

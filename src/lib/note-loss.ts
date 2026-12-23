@@ -12,6 +12,7 @@
 import { ApiError, type ChangesResponse, type NoteSummary } from './types.ts';
 import { mergeByID } from './note-merge.ts';
 import { scopeKey, withheldKey, type OfflineStore, type ReplicaKey } from './offline-store.ts';
+import { deleteIf } from './lacks.ts';
 import { payRules, releaseUnsure, rulesOwed, settleRules } from './note-loss-store.ts';
 
 export type LossReason = 'deleted' | 'hidden' | 'rekeyed';
@@ -46,7 +47,7 @@ export type LossVerdict =
 
 export const COPY: LossVerdict = { kind: 'copy' };
 export const DROP: LossVerdict = { kind: 'drop' };
-export { offerLacks } from './note-loss-store.ts';
+export { checkLacks, markUnsure, offerLacks } from './note-loss-store.ts';
 
 export const KEEP: LossVerdict = { kind: 'keep' };
 export const WITHHOLD: LossVerdict = { kind: 'withhold' };
@@ -499,11 +500,12 @@ export async function onNotesDeleted(h: LossHost, own: ReplicaKey, entries: read
  *  notes alive then. One seen at a higher change asks for the server's head: a
  *  lower one means a restore, and it counts from `seq` too (`clamp`: known
  *  already). `served`: those the server gave just now; only they stop being
- *  withheld, and one still withheld was not seen. */
-export async function onSeen(h: LossHost, own: LossAccount, vaultID: string, ids: Iterable<string>, seq: number, clamp = false, served: Iterable<string> = ids): Promise<void> {
+ *  withheld, and one still withheld was not seen. `asOf`: when the server was
+ *  asked (`markWithheld`). */
+export async function onSeen(h: LossHost, own: LossAccount, vaultID: string, ids: Iterable<string>, seq: number, clamp = false, served: Iterable<string> = ids, asOf?: number): Promise<void> {
   const { scope } = own;
   const have = new Set(await h.store.replicaNotes(scope, vaultID));
-  await h.store.markWithheld(scope, vaultID, [], [...served]);
+  await h.store.markWithheld(scope, vaultID, [], [...served], asOf);
   if (!(seq > 0) || !have.size) return;
   const held = await h.store.withheld(scope, vaultID);
   const notes = [...ids].filter((noteID) => have.has(noteID) && !held.has(withheldKey({ vaultID, noteID })));
@@ -529,6 +531,9 @@ export interface FullListOpts {
   at?: number;
   /** When the list was asked for. */
   since?: number;
+  /** It is judged under a folder rule, also one the caller does not know of
+   *  (owed from before a reload). */
+  ruled?: () => void;
   /** The row a note had before it left the list. */
   was?: (noteID: string) => NoteSummary | undefined;
 }
@@ -560,7 +565,9 @@ export async function onFullList(h: LossHost, account: LossAccount, own: Replica
   // from before a reload.
   const debt = await rulesOwed(h.store, scope, vaultID);
   const rules = o.rules || !!debt;
+  if (rules) o.ruled?.();
   const taken = rules ? await settleRules(h.store, scope, vaultID, false) : [];
+  const asOf = o.since ?? (debt ? debt.at + 1 : Date.now());
   let whole = true;
   /** Every absent note was judged under the rule. */
   const paid = async (): Promise<void> => {
@@ -575,7 +582,7 @@ export async function onFullList(h: LossHost, account: LossAccount, own: Replica
   const copied = new Set((await h.store.listConflicts(scope, vaultID)).filter((c) => c.reason === 'lineage' && !present.has(c.noteID)).map((c) => c.noteID));
   for (const noteID of copied) if (!stored.has(noteID)) absent.push({ noteID, dirty: true, text: '' });
   if (!absent.length) {
-    await onSeen(h, account, vaultID, present, cursor);
+    await onSeen(h, account, vaultID, present, cursor, false, present, asOf);
     await paid();
     return [];
   }
@@ -599,7 +606,7 @@ export async function onFullList(h: LossHost, account: LossAccount, own: Replica
     const k = { ...own, noteID };
     if (h.store.isAttached(k) || copied.has(noteID)) return false;
     await h.store.closed(k);
-    return h.store.deleteClean(k);
+    return deleteIf(h.store, k, (r) => !r.dirty);
   };
   let behind = false;
   const hidden: string[] = [];
@@ -653,9 +660,11 @@ export async function onFullList(h: LossHost, account: LossAccount, own: Replica
       if (refused.includes(id) && h.store.isAttached(k)) h.store.refused(k);
     }
   }
-  if (live.length) await onSeen(h, account, vaultID, live.map((n) => n.id), 0);
-  if (same()) {
-    await onSeen(h, account, vaultID, present, cursor, behind);
+  // A round that was cut gives nothing back: the next one does.
+  const back = live.map((n) => n.id);
+  if (whole && live.length) await onSeen(h, account, vaultID, back, 0, false, back, asOf);
+  if (whole && same()) {
+    await onSeen(h, account, vaultID, present, cursor, behind, present, asOf);
     await paid();
   }
   return live;

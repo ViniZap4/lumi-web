@@ -60,6 +60,8 @@ export default {
       one: '{n} note had changes that never reached the server; this browser’s copies were erased and the text lives only in this tab.',
       other: '{n} notes had changes that never reached the server; this browser’s copies were erased and the text lives only in this tab.',
     },
+    unerased: 'Not everything was erased from this browser. lumi will try again; on a shared computer, also clear this site’s data in the browser.',
+    unread: 'This browser’s offline copies could not be read: any unsent text in them is lost.',
     withheld: {
       one: '{n} note the server no longer shows had text that was not sent: it was erased.',
       other: '{n} notes the server no longer shows had text that was not sent: it was erased.',

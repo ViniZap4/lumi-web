@@ -7,6 +7,7 @@
 
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wipeAll } from '../test/wipe-all.ts';
 import { flushSync } from 'svelte';
 import { accounts } from './accounts.svelte.ts';
 import { AI_BANNER_DISMISS_KEY } from './ai-shell.svelte.ts';
@@ -90,7 +91,7 @@ beforeEach(async () => {
 afterEach(async () => {
   books.clear();
   for (const a of [...accounts.list]) await accounts.forget(a.key);
-  await offlineStore.wipeAll();
+  await wipeAll(offlineStore);
   await new Promise((r) => setTimeout(r, 20));
   vi.restoreAllMocks();
 });

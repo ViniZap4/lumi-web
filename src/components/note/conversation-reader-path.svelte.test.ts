@@ -12,6 +12,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 vi.mock('../../lib/projects2/comments-client.ts', () => ({
   commentOp: vi.fn(async () => ({ ok: true, result: { threads: [] } })),
   flushPendingComments: async () => 0,
+  unverifiedIn: async () => new Set(),
 }));
 vi.mock('../../lib/offline.svelte.ts', () => ({ offline: { scopeForVault: () => 'srv|u1' } }));
 vi.mock('../../lib/props/sources.ts', () => ({ bookMembers: async () => [] }));

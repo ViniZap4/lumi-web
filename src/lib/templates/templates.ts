@@ -125,9 +125,15 @@ export interface NoteCreateArgs {
 
 /** `note.create` on the executor (folder rules apply server-side). */
 export async function createNote(vaultID: string, args: NoteCreateArgs): Promise<Created> {
-  const r = await opsCall(vaultID, [{ op: 'note.create', args }]).catch((e) => {
-    throw e instanceof ApiError && answerLost(e) ? new Error(tt.err.maybeThere) : e;
-  });
+  // Offline before it was sent, and all along: nothing left this browser.
+  let cut = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const back = (): void => void (cut = false);
+  if (cut) globalThis.addEventListener?.('online', back);
+  const r = await opsCall(vaultID, [{ op: 'note.create', args }])
+    .catch((e) => {
+      throw e instanceof ApiError && answerLost(e) && !(cut && isNetworkError(e)) ? new Error(tt.err.maybeThere) : e;
+    })
+    .finally(() => globalThis.removeEventListener?.('online', back));
   const { result, steps } = firstResult(r, tt.err.create);
   const res = result as Omit<Created, 'id'>;
   const st = steps.find((s) => s.create) ?? steps[0];

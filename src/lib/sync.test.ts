@@ -275,10 +275,13 @@ describe('reconcile on hello + catch-up', () => {
     const seen = vi.spyOn(offline, 'onSeen').mockResolvedValue();
     // n1 is a row of the cache, or the open note kept: the server gave no such row.
     notesState = { vaultID: 'va', list: [note('n1', 1), note('n2', 2)], refreshes: 0, stale: true, served: () => ['n2'] };
-    sa.changes.set('va', () => json(200, { notes: [note('n3', 3)], deleted: [], head: 3, more: false }));
+    let answered = 0;
+    sa.changes.set('va', () => ((answered = Date.now()), json(200, { notes: [note('n3', 3)], deleted: [], head: 3, more: false })));
     sa.last.send('hello', HELLO_A);
     await vi.waitFor(() => expect(seen).toHaveBeenCalled());
-    const [vault, ids, seq, clamp, served] = seen.mock.calls[0];
+    const [vault, ids, seq, clamp, served, asOf] = seen.mock.calls[0];
+    // F9: when it was asked, before the answer: a rule newer than that wins.
+    expect(asOf).toBeLessThanOrEqual(answered);
     expect([vault, ids, seq, clamp, [...served!]]).toEqual(['va', ['n2'], 3, false, ['n3']]);
     seen.mockRestore();
   });
@@ -319,6 +322,24 @@ describe('degradation without the feed endpoint', () => {
 });
 
 describe('offline data follows the account (LGPD wipes)', () => {
+  it('W1: a book the account reads again (hello, vault.access, a list) is no longer owed a wipe', async () => {
+    const { startWipe, wipesLeft } = await import('./wipe-debt.ts');
+    const { scopeKey } = await import('./offline-store.ts');
+    const a = accounts.get(`${A}#ana`)!;
+    const scope = scopeKey(a.server_url, a.user_id!);
+    const owed = () => wipesLeft().some((w) => w.scope === scope);
+    startWipe(scope, 'va', null);
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(owed()).toBe(false));
+    startWipe(scope, 'va', null);
+    sa.last.send('vault.access', { vault_id: 'va', can_edit: true, role: 'editor' });
+    await vi.waitFor(() => expect(owed()).toBe(false));
+    startWipe(scope, 'va', null);
+    await new Promise((r) => setTimeout(r, 3));
+    await books.refreshAccount(`${A}#ana`);
+    expect(owed()).toBe(false);
+  });
+
   function withOffline(headless = true) {
     sync.stop();
     const off = {
@@ -515,7 +536,36 @@ describe('offline data follows the account (LGPD wipes)', () => {
   it('sign-out ("Sair de @user neste navegador") wipes the account', async () => {
     const off = withOffline();
     await accounts.signOut(`${B}#bia`);
-    expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: B, user_id: 'u-bia' }), 'signed_out');
+    expect(off.wipeAccount).toHaveBeenCalledWith(expect.objectContaining({ server_url: B, user_id: 'u-bia' }), 'signed_out', expect.stringContaining('lumi.wipe:'));
+  });
+
+  it('F4: its marker is written before the account\'s row goes, and is the one its wipe ends', async () => {
+    localStorage.clear();
+    const { endWipe, wipesLeft } = await import('./wipe-debt.ts');
+    const off = withOffline();
+    const { durable } = (accounts as unknown as { deps: { durable: MemoryStore } }).deps;
+    let then: unknown[] = [];
+    vi.spyOn(durable, 'delete').mockImplementation(async () => void (then = wipesLeft().map((w) => [w.scope, w.say])));
+    await accounts.signOut(`${B}#bia`);
+    expect(then).toEqual([[expect.stringContaining('u-bia'), 'signed_out']]);
+    endWipe((off.wipeAccount.mock.calls as unknown[][])[0][2] as string);
+    expect(wipesLeft()).toEqual([]);
+  });
+
+  it('F5: hello, or a list, says the account works: a wipe its other session left is off, a sign-out is not', async () => {
+    localStorage.clear();
+    const { startWipe, wipesLeft, endWipe } = await import('./wipe-debt.ts');
+    const { scopeKey } = await import('./offline-store.ts');
+    const scope = scopeKey(A, 'u-ana');
+    const out = startWipe(scope, undefined, 'signed_out');
+    startWipe(scope, undefined, 'session_ended');
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(wipesLeft().map((w) => w.say)).toEqual(['signed_out']));
+    startWipe(scope, undefined, 'session_ended');
+    await new Promise((r) => setTimeout(r, 3));
+    await books.refreshAccount(`${A}#ana`);
+    expect(wipesLeft().map((w) => w.key)).toEqual([out]);
+    endWipe(out);
   });
 
   it('persisted replicas with unsent edits make the book "pendente"', () => {

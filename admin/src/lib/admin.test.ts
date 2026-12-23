@@ -84,6 +84,23 @@ describe('AdminClient', () => {
 		expect(a.entries[0].payload).toEqual({ token_name: 'painel' });
 	});
 
+	it('reads the sessions of a trusted backend, and a kind it does not know as "unknown"', async () => {
+		const row = (n: number, client?: string) => ({
+			id: String(n).repeat(64),
+			user_id: USER_ID,
+			username: 'ana',
+			created_at: 'x',
+			last_used_at: 'x',
+			expires_at: 'x',
+			client
+		});
+		fakeApi({
+			'GET /sessions': () => json({ items: [row(1, 'web'), row(2, 'exchange'), row(3, 'watch'), row(4)], more: false, next: null })
+		});
+		const p = await client().sessions({ user: USER_ID, limit: 200 });
+		expect(p.items.map((s) => s.client)).toEqual(['web', 'exchange', 'unknown', 'cli']);
+	});
+
 	it('reports an unreachable API as offline', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
 		await expect(client().status()).rejects.toMatchObject({ kind: 'offline' });

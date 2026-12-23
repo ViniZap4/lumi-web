@@ -46,7 +46,9 @@ export type TokenState = 'active' | 'expired' | 'revoked';
 export type FederationStatus = 'active' | 'revoked' | 'severed';
 export type FederationRole = 'home' | 'follower';
 export type FederationMode = 'replica' | 'mirror';
-export type SessionClient = 'web' | 'tui' | 'apple' | 'cli';
+/** `exchange`: a trusted backend acting for the person (SPEC-ENTERPRISE §9.12). `unknown`: a kind this panel does not know. */
+export const SESSION_CLIENTS = ['web', 'tui', 'apple', 'cli', 'exchange', 'unknown'] as const;
+export type SessionClient = (typeof SESSION_CLIENTS)[number];
 export type InviteState = 'active' | 'expired' | 'revoked' | 'exhausted';
 
 /** "token": an lpa_ token made in the terminal; "session": an lps_ session from a username + password login. */
@@ -603,6 +605,13 @@ export function decodeUser(raw: unknown): AdminUser {
 	};
 }
 
+/** Only a label: a kind added by a newer server must not take the whole page down. */
+function sessionClient(v: unknown): SessionClient {
+	if (v === undefined) return 'cli';
+	const s = str(v);
+	return SESSION_CLIENTS.find((c) => c === s) ?? 'unknown';
+}
+
 function decodeSession(raw: unknown): AdminSession {
 	const o = object(raw);
 	const id = str(o.id);
@@ -614,7 +623,7 @@ function decodeSession(raw: unknown): AdminSession {
 		createdAt: str(o.created_at),
 		lastUsedAt: str(o.last_used_at),
 		expiresAt: str(o.expires_at),
-		client: o.client === undefined ? 'cli' : oneOf(o.client, ['web', 'tui', 'apple', 'cli'] as const)
+		client: sessionClient(o.client)
 	};
 }
 

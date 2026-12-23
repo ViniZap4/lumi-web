@@ -17,7 +17,7 @@ export const messages = {
 		expires: 'Expira',
 		actions: 'Ações'
 	},
-	clients: { web: 'web', tui: 'terminal', apple: 'app Apple', cli: 'linha de comando' },
+	clients: { web: 'web', tui: 'terminal', apple: 'app Apple', cli: 'linha de comando', exchange: 'sistema integrado', unknown: 'outro' },
 	end: 'Encerrar',
 	pagerLabel: 'Páginas de sessões',
 	dialog: {

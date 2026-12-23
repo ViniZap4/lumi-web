@@ -24,13 +24,11 @@ export default {
     flip: 'Switch side',
     openFull: 'Open as a note (Enter)',
     open: 'Open in panel',
-    noIssue: 'No issue selected',
     gone: 'The panel\'s issue was removed',
     hint: 'Tab switches focus · Esc closes · Enter opens the note',
   },
   window: {
     new: 'New tab',
-    newTitle: 'New window (new browser tab)',
     openNote: 'Open note in new tab',
     blocked: 'The browser blocked the new tab',
   },
@@ -41,8 +39,5 @@ export default {
     hintsSplit: 'Hint mode (open beside)',
     newWindow: 'New window (new tab)',
     openNoteWindow: 'Open note in new tab',
-    panelToggle: 'Open in panel',
-    panelLeft: 'Panel on the left',
-    panelRight: 'Panel on the right',
   },
 } satisfies Catalog<typeof messages>;

@@ -5,7 +5,6 @@ import type { messages } from './books.ts';
 export default {
   thisDevice: 'This device',
   open: 'open',
-  recentInBook: 'recent in this book',
   access: {
     mirror: 'mirror',
     comments: 'comments',

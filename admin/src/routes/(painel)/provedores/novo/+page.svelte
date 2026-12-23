@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Panel from '#lib/components/Panel.svelte';
+	import ProviderMark from '#lib/components/ProviderMark.svelte';
 	import ProviderFields from '#lib/components/ProviderFields.svelte';
 	import Row from '#lib/components/Row.svelte';
 	import Rows from '#lib/components/Rows.svelte';
@@ -29,6 +30,7 @@
 		<Rows end="arrow">
 			{#each PRESETS as p (p)}
 				<Row opens>
+					{#snippet icon()}<span class="glyph"><ProviderMark name={p === 'microsoft' || p === 'google' || p === 'github' ? p : 'generic'} /></span>{/snippet}
 					<a class="row-link" href="/provedores/novo?tipo={p}">{t.presets[p].name}</a>
 					{#snippet why()}{t.presets[p].desc}{/snippet}
 				</Row>

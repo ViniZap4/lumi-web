@@ -4,7 +4,9 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import ProviderDialogs from '#lib/components/ProviderDialogs.svelte';
 	import ProviderFields from '#lib/components/ProviderFields.svelte';
+	import ProviderEntry from '#lib/components/ProviderEntry.svelte';
 	import ProviderMappings from '#lib/components/ProviderMappings.svelte';
+	import ProviderMark from '#lib/components/ProviderMark.svelte';
 	import ProviderSetup from '#lib/components/ProviderSetup.svelte';
 	import StepUpForm from '#lib/components/StepUpForm.svelte';
 	import { i18n } from '#lib/i18n/use.ts';
@@ -27,6 +29,7 @@
 
 <PageHeader title={name} id={p.slug !== name.toLowerCase() ? p.slug : undefined} back={{ href: '/provedores', label: t.title }}
 	subtitle={[p.enabled ? t.on : t.off, ...(t.presets[p.preset].name === name ? [] : [t.presets[p.preset].name])].join(' · ')}>
+	{#snippet lead()}<span class="mark-of"><ProviderMark name={p.icon} size={22} /></span>{/snippet}
 	{#snippet actions()}
 		{#if p.enabled}
 			<button class="btn" type="button" data-key="e" data-opens-confirm onclick={() => (toggleOpen = true)}>{t.disable}</button>
@@ -49,8 +52,20 @@
 	</div>
 </Panel>
 
+{#if p.rules}
+	<ProviderEntry provider={p} rules={p.rules} groups={data.groups} />
+{/if}
+
 {#if data.mapping}
 	<ProviderMappings preset={p.preset} rows={data.mapping.rows} groups={data.mapping.groups} />
 {/if}
 
 <ProviderDialogs provider={p} onlySignIn={p.onlySignIn} bind:toggleOpen bind:deleteOpen />
+
+<style>
+	.mark-of {
+		display: grid;
+		place-items: center;
+		height: 29px;
+	}
+</style>

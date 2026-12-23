@@ -6,7 +6,6 @@ import { namespace } from '../core.svelte.ts';
 export const messages = {
   thisDevice: 'Este aparelho',
   open: 'aberto',
-  recentInBook: 'recentes neste livro',
   access: {
     mirror: 'espelho',
     comments: 'comentários',

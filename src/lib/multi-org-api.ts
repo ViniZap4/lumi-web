@@ -16,6 +16,7 @@ import { ApiError, type Federation } from './types.ts';
 export interface FoundProvider {
   id: string;
   display_name: string;
+  icon?: string;
 }
 
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
@@ -47,7 +48,7 @@ async function find(serverUrl: string, body: { domain: string } | { code: string
   }
   return (Array.isArray(r?.providers) ? (r.providers as Partial<FoundProvider>[]) : [])
     .filter((p): p is FoundProvider => typeof p?.id === 'string' && p.id !== '' && typeof p.display_name === 'string' && p.display_name.trim() !== '')
-    .map((p) => ({ id: p.id, display_name: p.display_name }));
+    .map((p) => ({ id: p.id, display_name: p.display_name, ...(typeof p.icon === 'string' ? { icon: p.icon } : {}) }));
 }
 
 /** The providers an address or a domain leads to. */

@@ -3,6 +3,7 @@ import { isUUID } from '#lib/admin.ts';
 import { fmt } from '#lib/i18n/format.ts';
 import { decodeMappings, decodeProvider, decodeRawConfig, decodeTest, inputFor, parseProvider } from '#lib/providers.ts';
 import { act, field, invalid, privileged, read, readOptional } from '#lib/server/api.ts';
+import { others, records, rule, unrule } from '#lib/server/entry-rules.ts';
 import { deleteProvider, findProvider, hasProviderTest, providerFailure, toggleProvider } from '#lib/server/providers.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,19 +15,21 @@ export const load: PageServerLoad = async (event) => {
 		readOptional(event, (api) => hasProviderTest(api, provider.id)),
 		readOptional(event, (api) => api.org())
 	]);
+	const groups = org ? await readOptional(event, async (api) => (await api.groups()).map((g) => ({ id: g.id, name: g.name, slug: g.slug }))) : null;
 	const mapping = org
 		? await readOptional(event, async (api) => {
-				const [rows, groups] = await Promise.all([
-					api.optional(`/providers/${provider.id}/mappings`, decodeMappings),
-					api.groups()
-				]);
-				return rows && { rows, groups: groups.map((g) => ({ id: g.id, name: g.name, slug: g.slug })) };
+				const rows = await api.optional(`/providers/${provider.id}/mappings`, decodeMappings);
+				return rows && groups && { rows, groups };
 			})
 		: null;
-	return { provider, canTest: canTest === true, hasOrg: org !== null, mapping };
+	return { provider, groups, canTest: canTest === true, hasOrg: org !== null, mapping };
 };
 
 export const actions: Actions = {
+	rule,
+	unrule,
+	others,
+	records,
 	save: async (event) => {
 		const t = event.locals.t.providers;
 		const id = event.params.id.toLowerCase();

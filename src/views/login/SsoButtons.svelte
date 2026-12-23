@@ -11,6 +11,9 @@
   import type { SsoProvider } from '../../lib/types.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import ts from '../../lib/i18n/catalog/sso.ts';
+  import ProviderMark from './ProviderMark.svelte';
+  import SsoWaiting from './SsoWaiting.svelte';
+  import { ssoNotice } from '../../lib/sso-notice.svelte.ts';
   const OrgSignIn = lazyComponent(() => import('./OrgSignIn.svelte'));
 
   interface Props {
@@ -36,6 +39,10 @@
     const input = server.trim();
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void load(input), 350);
+  });
+  // The person went on: by password, or by a provider again.
+  $effect(() => {
+    if (disabled) ssoNotice.waiting = false;
   });
   let alive = true;
   onDestroy(() => {
@@ -84,12 +91,13 @@
   }
 </script>
 
+{#if ssoNotice.waiting}<SsoWaiting />{/if}
 {#if providers.length > 0 || (find && loadedFor && OrgSignIn.current)}
   <div class="sso" data-testid="sso-providers" bind:this={box}>
     <span class="sso-or" aria-hidden="true">{ts.sso.or}</span>
     {#each providers as p (p.id)}
       <button class="ui-btn sso-btn" type="button" {disabled} onclick={() => void start(p)} data-provider={p.slug}>
-        {fmt(ts.sso.with, { name: p.display_name })}
+        <ProviderMark of={p} />{fmt(ts.sso.with, { name: p.display_name })}
       </button>
     {/each}
     {#if find && loadedFor && OrgSignIn.current}
@@ -106,5 +114,5 @@
   .sso { display: flex; flex-direction: column; gap: var(--sp-2); }
   .sso-or { align-self: center; color: var(--ink-3); font-size: var(--text-xs); }
   .none { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
-  .sso-btn { width: 100%; justify-content: center; }
+  .sso-btn { width: 100%; justify-content: center; gap: 10px; }
 </style>

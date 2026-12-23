@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { fmt } from '#lib/i18n/format.ts';
 	import AuditDisc from '#lib/components/AuditDisc.svelte';
 	import Disc from '#lib/components/Disc.svelte';
@@ -51,6 +52,8 @@
 		if (s.token.kind === 'token' && days < 7) {
 			out.push({ id: 'token', tone: days < 1 ? 'err' : 'warn', text: fmt(t.alerts.tokenExpires, { name: s.token.name, when: f.formatRelative(s.token.expiresAt) }), href: '/tokens', cta: i.t.nav.items.tokens });
 		}
+		const waiting: number = page.data.requests ?? 0;
+		if (waiting > 0) out.push({ id: 'requests', tone: 'warn', icon: 'entry', text: f.plural(i.t.requests.waiting, waiting), href: '/pedidos', cta: i.t.requests.see });
 		for (const u of data.locked) {
 			out.push({ id: u.id, tone: 'warn', icon: 'lock', text: f.plural(t.alerts.lockedOne, u.failedLogins, { name: '{name}' }), name: u.name, href: `/usuarios/${u.id}`, unlock: u.id });
 		}

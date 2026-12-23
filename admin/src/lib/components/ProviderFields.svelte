@@ -126,7 +126,7 @@
 
 <label class="check field">
 	<input type="checkbox" name="jit" bind:checked={jit} aria-describedby="{uid}-jit-hint" />
-	<span>{t.jit}<span class="hint" id="{uid}-jit-hint">{t.jitHint}</span></span>
+	<span>{t.jit}<span class="hint" id="{uid}-jit-hint">{p?.rules?.items.length ? t.jitRules : t.jitHint}</span></span>
 </label>
 {#if p?.jitUnrestricted}<div class="banner warn"><Icon name="alert" /><p>{t.unrestricted}</p></div>{/if}
 {#if jit && hasOrg}

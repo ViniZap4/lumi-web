@@ -10,6 +10,7 @@ import { confirmSsoPending, describe, redeemSso } from './auth-second.ts';
 import { accounts } from './accounts.svelte.ts';
 import { uiState } from './uistate.svelte.ts';
 import { clearFragment, parseSsoFragment, peekPending, takePending, type PendingSso } from './sso.ts';
+import { ssoNotice } from './sso-notice.svelte.ts';
 import { rememberProvider } from './sso-used.ts';
 
 function used(p: PendingSso): void {
@@ -37,10 +38,21 @@ export async function handleSsoReturn(hash: string, deps: { storage?: Storage } 
   switch (f.kind) {
     case 'linked':
       return true;
-    case 'error':
-      takePending(storage);
+    case 'error': {
+      const mine = takePending(storage);
+      if (f.code === 'sso_request_pending') {
+        // Only for a sign-in that began here: a link alone must not say that a request was sent.
+        if (!mine) {
+          fail('sso_handoff_lost');
+          return true;
+        }
+        ssoNotice.waiting = true;
+        if (accounts.list.length > 0) uiState.openAddServer();
+        return true;
+      }
       fail(f.code);
       return true;
+    }
     case 'pending': {
       const p = peekPending(storage);
       if (!p) {

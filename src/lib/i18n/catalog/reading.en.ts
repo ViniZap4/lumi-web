@@ -3,7 +3,6 @@ import type { messages } from './reading.ts';
 
 export default {
   mode: 'reading',
-  pacerLabel: 'Reading pacer',
   region: 'Paced reading',
   pause: 'Pause',
   resume: 'Resume',

@@ -10,6 +10,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { findByCode, findByDomain, type FoundProvider } from '../../lib/multi-org-api.ts';
   import { forgetProvider, usedProvider } from '../../lib/sso-used.ts';
+  import ProviderMark from './ProviderMark.svelte';
   import { describe } from '../../lib/auth-second.ts';
   import { uiState } from '../../lib/uistate.svelte.ts';
   import { sameServer } from '../../lib/serverurl.ts';
@@ -137,7 +138,7 @@
 <div class="org" onkeydown={onKey} data-testid="org-sign-in">
   {#if used && found.length === 0}
     {@const p = used}
-    <button class="ui-btn wide" type="button" {disabled} data-used={p.id} onclick={(e) => void start(e, p)}>{fmt(ts.sso.with, { name: p.display_name })}</button>
+    <button class="ui-btn wide" type="button" {disabled} data-used={p.id} onclick={(e) => void start(e, p)}><ProviderMark of={p} />{fmt(ts.sso.with, { name: p.display_name })}</button>
     <p class="hint">{ts.org.used} <button type="button" class="ui-link" {disabled} onclick={() => void forget()}>{ts.org.forget}</button></p>
   {/if}
   {#if !open}
@@ -179,14 +180,14 @@
   {#if found.length > 0}
     <p class="said ask" tabindex="-1" bind:this={question} data-testid="org-ask">{ts.org.ask}</p>
     {#each found as p (p.id)}
-      <button class="ui-btn wide" type="button" {disabled} data-found={p.id} onclick={(e) => void start(e, p)}>{fmt(ts.sso.with, { name: p.display_name })}</button>
+      <button class="ui-btn wide" type="button" {disabled} data-found={p.id} onclick={(e) => void start(e, p)}><ProviderMark of={p} />{fmt(ts.sso.with, { name: p.display_name })}</button>
     {/each}
   {/if}
 </div>
 
 <style>
   .org, .find { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .wide { width: 100%; justify-content: center; }
+  .wide { width: 100%; justify-content: center; gap: 10px; }
   .line { display: flex; gap: var(--sp-2); }
   .line .ui-input { flex: 1; min-width: 0; }
   .hint { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }

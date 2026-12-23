@@ -6,6 +6,7 @@
 	import BarMenu from './BarMenu.svelte';
 	import Disc from './Disc.svelte';
 	import Icon from './Icon.svelte';
+	import Waiting from './Waiting.svelte';
 	import { daysUntil } from '#lib/format.ts';
 	import { fmt } from '#lib/i18n/format.ts';
 	import type { LanguagePref } from '#lib/i18n/locale.ts';
@@ -68,7 +69,7 @@
 			{#if pages.length > 1}
 				<nav class="pages" class:deep aria-label={t.nav.sections[area.id]}>
 					{#each pages as p (p.href)}
-						<a href={p.href} aria-current={current?.href === p.href ? 'page' : undefined} aria-keyshortcuts={p.key ? `g ${p.key}` : undefined}>{t.nav.items[p.id]}</a>
+						<a href={p.href} aria-current={current?.href === p.href ? 'page' : undefined} aria-keyshortcuts={p.key ? `g ${p.key}` : undefined}>{t.nav.items[p.id]}{#if p.id === 'requests' && page.data.requests > 0}<Waiting n={page.data.requests} />{/if}</a>
 					{/each}
 				</nav>
 			{:else}

@@ -139,7 +139,7 @@ describe('the top bar', () => {
 	const server = { version: '1.2.3', startedAt: '2026-01-01T00:00:00Z', dbLatencyMs: 2, at: Date.parse('2026-01-03T00:00:00Z') };
 	const bar = (over: Record<string, unknown> = {}) => {
 		for (const app of apps.splice(0)) unmount(app);
-		apps.push(mount(TopBar, { target: document.body, props: { org: 'Casa Aurora', features: { trust: false, webhooks: false }, server, theme: 'auto', langPref: 'auto', token: { id: 'u1', name: 'painel', expiresAt: Date.now() + 3_600_000, kind: 'session', username: 'ana', displayName: 'Ana' }, ...over } as never }));
+		apps.push(mount(TopBar, { target: document.body, props: { org: 'Casa Aurora', features: { trust: false, webhooks: false, requests: false }, server, theme: 'auto', langPref: 'auto', token: { id: 'u1', name: 'painel', expiresAt: Date.now() + 3_600_000, kind: 'session', username: 'ana', displayName: 'Ana' }, ...over } as never }));
 		flushSync();
 	};
 	const openIt = (id: string) => {

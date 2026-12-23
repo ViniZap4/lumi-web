@@ -287,11 +287,9 @@ export const messages = {
     edit: 'Editar',
     on: 'ligado',
     off: 'desligado',
-    stepperHint: 'h/l ajustar · H/L ±10 · Enter ok',
     unknown: 'Configuração desconhecida.',
     noBookOpen: 'Abra um livro para ver as configurações dele.',
     resetRow: 'Restaurar o padrão',
-    resetSection: 'Restaurar a seção',
     drop: {
       edits: 'Descartar as edições que não foram salvas neste livro?',
       token: 'O que está na tela só aparece uma vez. Sair mesmo assim?',

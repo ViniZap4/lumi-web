@@ -1,6 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
+	import ProviderMark from '#lib/components/ProviderMark.svelte';
 	import Named from '#lib/components/Named.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Panel from '#lib/components/Panel.svelte';
@@ -44,7 +44,7 @@
 						{ label: p.enabled ? t.disable : t.enable, key: 'e', run: () => { target = p; toggleOpen = true; } },
 						{ label: t.delete, key: 'd', danger: true, run: () => { target = p; deleteOpen = true; } }
 					]}>
-						{#snippet icon()}<span class="glyph"><Icon name="entry" /></span>{/snippet}
+						{#snippet icon()}<span class="glyph"><ProviderMark name={p.icon} /></span>{/snippet}
 						<a class="row-link" href="/provedores/{p.id}"><Named name={p.name} id={p.slug} /></a>
 						{#snippet value()}<StatePill state={p.enabled ? 'active' : 'off'} label={p.enabled ? t.on : t.off} />{/snippet}
 						{#snippet why()}{t.presets[p.preset].name} · <span class:warn={p.secretUnreadable || !p.secretSet}>{t.cols.secret}: {p.secretUnreadable ? t.secretUnreadable : p.secretSet ? t.secretSet : t.secretUnset}</span>{#if p.issuer}<span class="sub line mono">{p.issuer}</span>{/if}{/snippet}

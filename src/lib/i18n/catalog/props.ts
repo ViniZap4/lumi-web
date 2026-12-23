@@ -12,7 +12,6 @@ export const messages = {
   cantRemove: '{field} não pode ser removida.',
   readOnly: '{field} é somente leitura aqui.',
   updated: '{field} atualizada.',
-  otherProps: 'Outras propriedades',
   filter: 'Filtrar…',
   noMatch: 'Nenhuma sugestão',
   create: 'Criar “{v}”',

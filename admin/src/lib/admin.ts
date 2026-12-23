@@ -4,6 +4,7 @@
  * changed contract fails loudly here instead of rendering garbage.
  */
 
+import { decodeRequests, type RequestPage, type RequestState } from './access-requests.ts';
 import { fmt } from './i18n/format.ts';
 import { type Bundle, pt } from './i18n/index.ts';
 import {
@@ -956,6 +957,11 @@ export class AdminClient {
 
 	async user(id: string): Promise<AdminUser> {
 		return this.#json('GET', `/users/${pathId(id)}`, undefined, decodeUser);
+	}
+
+	/** GET /sso/requests: who signed in with a provider and got no account. 404 on a server without them. */
+	async accessRequests(o: { state?: RequestState; provider?: string; q?: string; cursor?: string; limit?: number } = {}): Promise<RequestPage> {
+		return this.#json('GET', `/sso/requests${query({ state: o.state, provider_id: o.provider, q: o.q, cursor: o.cursor, limit: o.limit })}`, undefined, decodeRequests);
 	}
 
 	async createUser(username: string, password: string, displayName = ''): Promise<AdminUser> {

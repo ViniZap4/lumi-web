@@ -4,6 +4,8 @@
  * The client secret only ever travels from the form to the API: no decoder reads one, and no error carries one.
  */
 
+import { type ProviderMark, providerMark } from './provider-marks.gen.ts';
+
 export const PRESETS = ['microsoft', 'google', 'keycloak', 'authentik', 'github', 'oidc'] as const;
 export type Preset = (typeof PRESETS)[number];
 export const isPreset = (v: unknown): v is Preset => (PRESETS as readonly unknown[]).includes(v);
@@ -37,7 +39,57 @@ export interface ProviderDetail {
 	readonly emailLinking: boolean;
 	readonly trustIdpMfa: boolean;
 	readonly allowAdminLogin: boolean;
+	readonly icon: ProviderMark;
+	/** Whether who gets no account leaves a request; null on a server without them. */
+	readonly accessRequests: boolean | null;
+	/** Who gets in, by domain; null on a server without the rules. */
+	readonly rules: DomainRules | null;
 }
+
+export const RULE_ACTIONS = ['create', 'ask', 'block'] as const;
+export type RuleAction = (typeof RULE_ACTIONS)[number];
+export interface DomainRule {
+	/** ASCII, as the server compares it. */
+	readonly domain: string;
+	readonly action: RuleAction;
+	readonly groups: readonly string[];
+}
+export interface DomainRules {
+	readonly unmatched: 'ask' | 'block';
+	readonly items: readonly DomainRule[];
+}
+/** The server's own caps. */
+export const MAX_RULES = 200;
+export const MAX_RULE_GROUPS = 20;
+
+function decodeRules(v: unknown): DomainRules | null {
+	if (v === undefined || v === null) return null;
+	const o = object(v);
+	// Read as empty, the next save would erase the rules that are there.
+	if (!Array.isArray(o.items)) throw new Error('rules');
+	const items = o.items.map((x): DomainRule => {
+		const r = object(x);
+		const action = RULE_ACTIONS.find((a) => a === r.action);
+		// Shown as anything else, saving would change what it does.
+		if (!action) throw new Error('rule');
+		return { domain: str(r.domain), action, groups: strings(r.group_ids).map((g) => g.toLowerCase()) };
+	});
+	return { unmatched: o.unmatched === 'block' ? 'block' : 'ask', items };
+}
+export const rulesBody = (r: DomainRules) => ({ unmatched: r.unmatched, items: r.items.map((x) => ({ domain: x.domain, action: x.action, group_ids: x.action === 'create' ? x.groups : [] })) });
+
+/** A typed domain in the ASCII form the server compares; null when it is none. `@exemplo.com` is fine, an address or an address bar is not. */
+export function asciiDomain(raw: string): string | null {
+	const d = raw.trim().replace(/^@/, '');
+	if (!d || /[\s/\\?#:%@*]/.test(d)) return null;
+	try {
+		const host = new URL(`https://${d}/`).hostname;
+		return DOMAIN.test(host) && !/^[0-9.]+$/.test(host) ? host : null;
+	} catch {
+		return null;
+	}
+}
+const VENDOR_MARK: Record<string, ProviderMark> = { entra: 'microsoft', google: 'google' };
 
 export interface ProviderMapping {
 	readonly id: string;
@@ -117,7 +169,10 @@ export function decodeProvider(raw: unknown): ProviderDetail {
 		usernameClaim: opt(c.username_claim),
 		emailLinking: c.email_linking === true,
 		trustIdpMfa: c.trust_idp_mfa === true,
-		allowAdminLogin: c.allow_admin_login === true
+		allowAdminLogin: c.allow_admin_login === true,
+		icon: typeof o.icon === 'string' ? providerMark({ icon: o.icon, kind }) : (VENDOR_MARK[opt(c.vendor)] ?? providerMark({ kind })),
+		accessRequests: typeof o.access_requests === 'boolean' ? o.access_requests : null,
+		rules: decodeRules(o.rules)
 	};
 }
 

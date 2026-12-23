@@ -5,6 +5,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from './Icon.svelte';
+	import Waiting from './Waiting.svelte';
 	import { i18n } from '#lib/i18n/use.ts';
 	import { RAIL_KEY } from '#lib/keys/keymap.ts';
 	import { SECTIONS, areaOf, type NavSection } from '#lib/nav.ts';
@@ -16,6 +17,8 @@
 	const here = (s: NavSection) => (area?.id !== s.id ? undefined : page.url.pathname === s.items[0].href ? 'page' : 'true');
 	/** The entries that open a group: the front page, the people and what is theirs, the server and its door. */
 	const FIRST: readonly NavSection['id'][] = ['people', 'entry'];
+	/** Requests that wait, on the entry they are in. */
+	const waiting = $derived<number>(page.data.requests ?? 0);
 	let rail: HTMLElement | undefined = $state();
 </script>
 
@@ -25,7 +28,7 @@
 		{#each SECTIONS as s (s.id)}
 			{@const key = s.items[0].key}
 			<a class:first={FIRST.includes(s.id)} href={s.items[0].href} aria-current={here(s)} aria-keyshortcuts={key ? `g ${key}` : undefined} data-tip={t.nav.sections[s.id]} data-tip-keys={key ? `g ${key}` : undefined}>
-				<Icon name={s.icon} size={18} /><span class="name" data-name>{t.nav.sections[s.id]}</span>{#if key}<kbd aria-hidden="true">g {key}</kbd>{/if}
+				<Icon name={s.icon} size={18} /><span class="name" data-name>{t.nav.sections[s.id]}</span>{#if s.id === 'entry' && waiting > 0}<Waiting n={waiting} />{/if}{#if key}<kbd aria-hidden="true">g {key}</kbd>{/if}
 			</a>
 		{/each}
 	</nav>
@@ -162,6 +165,12 @@
 			height: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
+		}
+		nav a :global(.waiting) {
+			position: absolute;
+			top: 1px;
+			right: 0;
+			margin: 0;
 		}
 		nav:focus-within kbd,
 		.fold {

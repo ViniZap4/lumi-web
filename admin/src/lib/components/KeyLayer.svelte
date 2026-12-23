@@ -204,6 +204,12 @@
 		const to = (e.target as Element | null)?.closest<HTMLElement>('[data-pane]');
 		const id = to?.dataset.pane as PaneId | undefined;
 		if (detail && id && id !== pane) enter(id, (e.target as Element).closest<HTMLElement>('tbody tr'));
+		// A line reached with Tab is the one its letters act on: `d` there must not be the page's.
+		const line = (e.target as Element | null)?.closest('[data-open]')?.closest<HTMLElement>('tbody tr');
+		if (line && line !== cursorRow() && rowsOf().includes(line)) {
+			setCursor(document, line);
+			refresh();
+		}
 		look();
 	}
 	/** What a pane scrolls in: the list beside a page has a scroll of its own. */
@@ -243,6 +249,10 @@
 	function land(row: HTMLElement | undefined) {
 		if (!row) return;
 		setCursor(document, row);
+		// The opener of the line it left would call the cursor back when it gets the focus again (a dialog closed, the
+		// window came back), and Enter would still be its own: the page takes the focus.
+		const on = document.activeElement?.closest('[data-open]')?.closest('tbody tr');
+		if (on && on !== row) document.getElementById('conteudo')?.focus({ preventScroll: true });
 		row.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
 		refresh();
 	}

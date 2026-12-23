@@ -25,13 +25,11 @@ export const messages = {
     flip: 'Trocar de lado',
     openFull: 'Abrir como nota (Enter)',
     open: 'Abrir no painel',
-    noIssue: 'Nenhuma issue selecionada',
     gone: 'A issue do painel foi removida',
     hint: 'Tab alterna o foco · Esc fecha · Enter abre a nota',
   },
   window: {
     new: 'Nova aba',
-    newTitle: 'Nova janela (nova aba do navegador)',
     openNote: 'Abrir nota em nova aba',
     blocked: 'O navegador bloqueou a nova aba',
   },
@@ -42,9 +40,6 @@ export const messages = {
     hintsSplit: 'Modo de dicas (abrir ao lado)',
     newWindow: 'Nova janela (nova aba)',
     openNoteWindow: 'Abrir nota em nova aba',
-    panelToggle: 'Abrir no painel',
-    panelLeft: 'Painel à esquerda',
-    panelRight: 'Painel à direita',
   },
 };
 

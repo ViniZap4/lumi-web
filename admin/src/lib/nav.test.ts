@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GOTO, NAV, SECTIONS, areaOf, currentItem, nextTab, shown, tabsOf } from './nav.ts';
 
-const none = { trust: false, webhooks: false };
-const all = { trust: true, webhooks: true };
+const none = { trust: false, webhooks: false, requests: false };
+const all = { trust: true, webhooks: true, requests: true };
 
 describe('rail (nav)', () => {
 	const trust = NAV.find((n) => n.id === 'trust')!;
@@ -13,7 +13,7 @@ describe('rail (nav)', () => {
 			['people', 'users', 'groups', 'sessions'],
 			['books', 'vaults', 'access', 'invites'],
 			['organization', 'org'],
-			['entry', 'policies', 'providers'],
+			['entry', 'policies', 'providers', 'requests'],
 			['server', 'audit', 'federations', 'trust', 'webhooks', 'tokens']
 		]);
 		for (const s of SECTIONS) expect(shown(s.items[0], null)).toBe(true);

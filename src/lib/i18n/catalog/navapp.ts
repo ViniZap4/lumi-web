@@ -10,12 +10,10 @@ export const messages = {
     book: 'Livro',
   },
   hints: 'dicas',
-  hintsLegend: 'dicas · Esc cancela',
   body: {
     readOnly: 'Este livro é somente leitura.',
     connecting: 'Conectando… o texto abre para edição em instantes.',
   },
-  windowNew: 'Nova janela (nova aba)',
   windowBlocked: 'O navegador bloqueou a nova aba',
 };
 

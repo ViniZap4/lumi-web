@@ -17,6 +17,7 @@ export const load: PageServerLoad = async (event) => {
 			slug: p.slug,
 			name: p.name,
 			preset: p.preset,
+			icon: p.icon,
 			issuer: p.issuer,
 			enabled: p.enabled,
 			secretSet: p.secretSet,

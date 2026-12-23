@@ -3,7 +3,6 @@ import { namespace } from '../core.svelte.ts';
 
 export const messages = {
   mode: 'leitura',
-  pacerLabel: 'Ritmo de leitura',
   region: 'Leitura com ritmo',
   pause: 'Pausar',
   resume: 'Retomar',

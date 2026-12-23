@@ -11,7 +11,6 @@ export default {
   cantRemove: '{field} cannot be removed.',
   readOnly: '{field} is read-only here.',
   updated: '{field} updated.',
-  otherProps: 'Other properties',
   filter: 'Filter…',
   noMatch: 'No suggestions',
   create: 'Create “{v}”',

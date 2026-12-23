@@ -42,7 +42,7 @@ export const SETTINGS_INDEX: Record<string, [SettingsSection, string]> = {
   hoverPreview: ['keys', 'hover passar o mouse link preview prévia previa card cartão cartao popup K peek'],
   storage: ['storage', 'offline storage armazenamento quota cota space espaço espaco persist persistente local copies cópias copias indexeddb'],
   conflicts: ['storage', 'conflict conflito copies cópias copias export exportar download baixar discard descartar'],
-  accounts: ['account', 'account conta sign in servers servidores logout sair entrar'],
+  accounts: ['account', 'account conta sign in servers servidores logout sair entrar sso login externo external provedor provider'],
   aiTokens: ['ai', 'ia ai agentes agents tokens lpk claude code mcp revogar revoke'],
   aiConsents: ['ai', 'ia ai consentimentos consents consent lgpd apagar erase exportar export provedor provider'],
 };

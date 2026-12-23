@@ -27,6 +27,7 @@ const ACCESS = new RegExp(
 		'^federation\\.(trust\\.|(invite|accept|revoke|files_set)$)',
 		'^auth\\.(register|sso\\.(provision|link|unlink)|mfa\\.(reset|remove))$',
 		'^admin\\.(user\\.(create|disable|enable|unlock|delete|server_admin|password|identity_prelink)$|token\\.|federation\\.|vault\\.delete$|invite\\.revoke$)',
+		'^sso\\.request\\.(approve|link|block|unblock|delete)$',
 		'^vault\\.(transfer|owner_auto_transfer|kind_change|read_only|federate)$'
 	].join('|')
 );

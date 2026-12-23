@@ -6,7 +6,7 @@ import { HELP, bindings } from '#lib/keys/keymap.ts';
 import { GOTO } from '#lib/nav.ts';
 import { ui } from '#lib/ui.svelte.ts';
 
-const nav = vi.hoisted(() => ({ goto: vi.fn(), navigating: { to: null as null | { url: URL } }, page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false } } } }));
+const nav = vi.hoisted(() => ({ goto: vi.fn(), navigating: { to: null as null | { url: URL } }, page: { url: new URL('https://x.example/usuarios'), data: { features: { trust: false, webhooks: false, requests: false } } } }));
 vi.mock('$app/navigation', () => ({ goto: nav.goto, afterNavigate: () => {} }));
 vi.mock('$app/state', () => ({ page: nav.page, navigating: nav.navigating }));
 const { default: KeyLayer } = await import('./KeyLayer.svelte');
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 const clicked = vi.fn();
-function open(path: string, html: string, features = { trust: false, webhooks: false }) {
+function open(path: string, html: string, features = { trust: false, webhooks: false, requests: false }) {
 	nav.page.url = new URL(`https://x.example${path}`);
 	nav.page.data.features = features;
 	clicked.mockReset();
@@ -506,5 +506,45 @@ describe('an open dialog', () => {
 			document.body.dispatchEvent(e);
 			expect([e.defaultPrevented, document.activeElement]).toEqual([false, document.body]);
 		}
+	});
+});
+
+describe('a line reached with Tab', () => {
+	it('takes the letters: `d` is of the rule, never "Apagar o provedor"', () => {
+		open('/provedores/x', '<button id="provider" data-key="d" data-opens-confirm>Apagar</button><table><tbody><tr><td><button id="line" data-open>exemplo.com</button><button id="rule" data-key="d" data-opens-confirm>Tirar</button></td></tr></tbody></table>');
+		document.getElementById('line')!.focus();
+		flushSync();
+		press('d');
+		expect(clicked).toHaveBeenCalledExactlyOnceWith('rule');
+	});
+	const LINES = `<table><tbody>${[1, 2, 3].map((n) => `<tr><td><button id="line${n}" data-open>p${n}</button><button id="d${n}" data-key="d" data-opens-confirm>Tirar</button></td></tr>`).join('')}</tbody></table>`;
+	/** What the browser does when a dialog closes or the window comes back: the element that had the focus gets it again. */
+	const leaveAndReturn = () => {
+		const had = document.activeElement as HTMLElement;
+		had.blur();
+		had.focus();
+		flushSync();
+	};
+	it.each(['line1', 'line3'])('once the keys moved on from %s, the focus coming back does not call the cursor back', (from) => {
+		open('/pedidos', LINES);
+		document.getElementById(from)!.focus();
+		flushSync();
+		press(from === 'line1' ? 'j' : 'k');
+		expect(document.activeElement?.id).toBe('conteudo');
+		press('d');
+		leaveAndReturn();
+		press('d');
+		window.dispatchEvent(new Event('blur'));
+		leaveAndReturn();
+		window.dispatchEvent(new Event('focus'));
+		press('d');
+		expect(clicked.mock.calls).toEqual([['d2'], ['d2'], ['d2']]);
+	});
+	it('a key that stays on the line leaves the focus on its opener', () => {
+		open('/pedidos', LINES);
+		document.getElementById('line1')!.focus();
+		flushSync();
+		press('k');
+		expect(document.activeElement?.id).toBe('line1');
 	});
 });

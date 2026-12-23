@@ -14,7 +14,7 @@ export interface NavItem {
 }
 
 /** Server features the rail probes before showing a page. */
-export type Feature = 'trust' | 'webhooks';
+export type Feature = 'trust' | 'webhooks' | 'requests';
 export type Features = Readonly<Record<Feature, boolean>>;
 
 /** What the top bar says of the server. */
@@ -60,7 +60,9 @@ export const SECTIONS: readonly NavSection[] = [
 		icon: 'entry',
 		items: [
 			{ href: '/politicas', id: 'policies', key: 'p' },
-			{ href: '/provedores', id: 'providers', key: 'v' }
+			{ href: '/provedores', id: 'providers', key: 'v' },
+			// Who signed in with a provider and has no account: no `g` key until SPEC-KEYMAP allocates one.
+			{ href: '/pedidos', id: 'requests', feature: 'requests' }
 		]
 	},
 	{

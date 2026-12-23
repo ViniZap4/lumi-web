@@ -176,7 +176,6 @@ export default {
     revokeFed: 'Revoke federation',
     removeTitle: 'Remove {name}?',
     removeFedHint: 'The revocation is authored here and propagated to follower servers; they lose access once their server applies it.',
-    removeHint: 'They lose access to this book immediately. Their notes remain (they were never the only owner of CRDT updates).',
   },
   calendar: {
     daily: 'Daily note',

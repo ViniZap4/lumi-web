@@ -262,9 +262,6 @@ export const messages = {
     edit: 'editar',
     markdown: 'markdown',
     needsServer: 'Este servidor ainda não tem projetos v2.',
-    errEst: 'A estimativa é um número de 0 a 1000.',
-    errDate: 'Use a data AAAA-MM-DD.',
-    errPriority: 'A prioridade é p0, p1, p2 ou p3.',
     progress: '{done} de {leaves}',
   },
 };

@@ -42,7 +42,6 @@ export default {
     dayMonth: '{month} {d}',
     dayMonthYear: '{month} {d}, {y}',
     dayMonthLong: '{month} {d}',
-    fullDate: '{weekday}, {month} {d}, {y}',
     monthYear: '{month} {y}',
   },
   count: {

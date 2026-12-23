@@ -262,11 +262,9 @@ export default {
     edit: 'Edit',
     on: 'on',
     off: 'off',
-    stepperHint: 'h/l adjust · H/L ±10 · Enter ok',
     unknown: 'Unknown setting.',
     noBookOpen: 'Open a book to see its settings.',
     resetRow: 'Reset to default',
-    resetSection: 'Reset the section',
     drop: {
       edits: 'Discard the edits not saved in this book?',
       token: 'What is on screen shows only once. Leave anyway?',

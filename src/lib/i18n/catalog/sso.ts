@@ -18,6 +18,18 @@ export const messages = {
     or: 'ou',
     with: 'Entrar com {name}',
   },
+  waiting: {
+    title: 'Pedido enviado aos administradores.',
+    body: 'Você ainda não tem conta aqui. Tente de novo depois que aceitarem.',
+  },
+  identities: {
+    title: 'Logins externos',
+    since: 'Ligado em {date}',
+    waiting: 'Ligado por um administrador. Confirme só se for seu.',
+    refuse: 'Recusar',
+    done: 'Pronto.',
+    gone: 'Não está mais esperando.',
+  },
   org: {
     open: 'Entrar com minha organização',
     label: 'Domínio ou e-mail da sua organização',

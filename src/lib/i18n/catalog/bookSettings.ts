@@ -182,7 +182,6 @@ export const messages = {
     revokeFed: 'Revogar a federação',
     removeTitle: 'Remover {name}?',
     removeFedHint: 'A revogação é definida aqui e propagada aos servidores seguidores; eles perdem o acesso quando o servidor deles aplicá-la.',
-    removeHint: 'A pessoa perde o acesso a este livro na hora. As notas dela continuam (ela nunca foi a única dona das atualizações do CRDT).',
   },
   calendar: {
     daily: 'Nota do dia',

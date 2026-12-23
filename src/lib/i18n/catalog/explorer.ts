@@ -90,7 +90,6 @@ export const messages = {
     nothingYanked: 'nada copiado — y numa nota primeiro',
     pasted: 'cópia de {name} colada',
     deleted: '{name} apagada',
-    noRecent: 'Nenhuma nota recente em {book}',
     folderCreated: 'pasta {path}/ — crie uma nota nela para mantê-la (a)',
     movedFile: '{file} movida → {folder}/',
     movedTo: 'movida para {path}',

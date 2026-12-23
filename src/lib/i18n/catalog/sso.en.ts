@@ -16,6 +16,18 @@ export default {
     or: 'or',
     with: 'Sign in with {name}',
   },
+  waiting: {
+    title: 'Request sent to the administrators.',
+    body: 'You have no account here yet. Try again once they accept.',
+  },
+  identities: {
+    title: 'External sign-ins',
+    since: 'Linked on {date}',
+    waiting: 'Linked by an administrator. Confirm only if it is yours.',
+    refuse: 'Refuse',
+    done: 'Done.',
+    gone: 'No longer waiting.',
+  },
   org: {
     open: 'Sign in with my organization',
     label: 'Your organization’s domain or e-mail',

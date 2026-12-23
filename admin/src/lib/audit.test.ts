@@ -104,6 +104,7 @@ describe('accessChanges over every action the server writes', () => {
 		auth.register auth.sso.provision auth.sso.link auth.sso.unlink auth.mfa.reset auth.mfa.remove
 		admin.user.create admin.user.delete admin.user.disable admin.user.enable admin.user.identity_prelink admin.user.password admin.user.server_admin admin.user.unlock ai_policy.set
 		admin.token.create admin.token.revoke admin.vault.delete admin.invite.revoke admin.federation.pause admin.federation.resume admin.federation.revoke
+		sso.request.approve sso.request.link sso.request.block sso.request.unblock sso.request.delete
 		vault.transfer vault.owner_auto_transfer vault.kind_change vault.read_only
 	`.trim().split(/\s+/);
 	const OTHER = `

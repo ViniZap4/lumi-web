@@ -1,11 +1,11 @@
 <script lang="ts">
 	// What a thing is, label and value, on the columns of the rows above and below it. Nothing to act on, so no cursor.
-	type Props = { items: readonly { readonly label: string; readonly value: string; readonly mono?: boolean; readonly warn?: boolean }[] };
+	type Props = { items: readonly { readonly label: string; readonly value: string; /** After the value, outside its text direction. */ readonly note?: string; readonly mono?: boolean; readonly warn?: boolean }[] };
 	let { items }: Props = $props();
 </script>
 
 <dl>
-	{#each items as it (it.label)}<div><dt>{it.label}</dt><dd class:mono={it.mono} class:warn={it.warn}>{it.value}</dd></div>{/each}
+	{#each items as it (it.label)}<div><dt>{it.label}</dt><dd class:mono={it.mono} class:warn={it.warn}><bdi>{it.value}</bdi>{#if it.note}{' '}{it.note}{/if}</dd></div>{/each}
 </dl>
 
 <style>

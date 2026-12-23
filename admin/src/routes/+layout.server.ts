@@ -26,6 +26,7 @@ export const load: LayoutServerLoad = async (event) => {
 		insecure: url.protocol === 'http:' && !isLocalHost(url.hostname),
 		server: info.server,
 		org: info.org,
-		features: info.features
+		features: info.features,
+		requests: info.requests
 	};
 };

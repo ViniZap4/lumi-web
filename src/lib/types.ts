@@ -56,6 +56,8 @@ export interface SsoProvider {
   slug: string;
   display_name: string;
   kind: 'oidc' | 'github' | string;
+  /** `microsoft`, `google`, `github` or `generic` (provider-marks.ts); absent on older servers. */
+  icon?: string;
 }
 
 /** A book grant (SPEC-ENTERPRISE §6.1, GET /api/vaults/:vault/grants). */

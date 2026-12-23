@@ -432,11 +432,11 @@ describe('feature probe (the rail hides E6 on older servers)', () => {
 		api = fakeApi({ 'GET /trusted-servers': () => list([]) });
 		expect(await features(ev)).toMatchObject({ trust: true });
 		expect(await features(ev)).toMatchObject({ trust: true });
-		// one probe per feature (trust, webhooks), the server's state and the organization, cached together
-		expect(api.calls).toHaveLength(4);
+		// one probe per feature (trust, webhooks, requests), the server's state and the organization, cached together
+		expect(api.calls).toHaveLength(5);
 		const later = await features(ev, () => Date.now() + 61_000);
 		expect(later).toMatchObject({ trust: true });
-		expect(api.calls).toHaveLength(8);
+		expect(api.calls).toHaveLength(10);
 	});
 
 	it('names the signed-in person and the server, and does without them when it does not answer', async () => {

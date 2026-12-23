@@ -148,7 +148,6 @@ export const messages = {
     props: 'Propriedades',
     tasks: 'Tarefas',
     support: 'Notas de apoio',
-    noSupport: 'Nenhuma nota ligada a este cartão.',
     linkNote: 'Vincular nota existente…',
     newNote: 'Nova nota de apoio…',
     newNotePlaceholder: 'Título da nova nota',
@@ -160,7 +159,6 @@ export const messages = {
     editHint: 'Esc grava e volta à leitura',
     editDesc: 'Editar descrição (e)',
     actionsHead: 'Ações',
-    repeatChip: 'repete',
   },
   chip: {
     today: 'hoje',

@@ -89,7 +89,6 @@ export default {
     nothingYanked: 'nothing yanked — y on a note first',
     pasted: 'pasted a copy of {name}',
     deleted: 'deleted {name}',
-    noRecent: 'No recent note in {book}',
     folderCreated: 'folder {path}/ — create a note in it to keep it (a)',
     movedFile: 'moved {file} → {folder}/',
     movedTo: 'moved to {path}',

@@ -15,6 +15,7 @@ export default {
 		groups: 'Groups',
 		access: 'Access',
 		providers: 'Identity providers',
+		requests: 'Access requests',
 		policies: 'Policies',
 		overview: 'Overview',
 		users: 'People',

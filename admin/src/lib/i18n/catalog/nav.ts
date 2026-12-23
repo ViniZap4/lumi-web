@@ -14,6 +14,7 @@ export const messages = {
 		groups: 'Grupos',
 		access: 'Acesso',
 		providers: 'Provedores',
+		requests: 'Pedidos de acesso',
 		policies: 'Políticas',
 		overview: 'Visão geral',
 		users: 'Pessoas',

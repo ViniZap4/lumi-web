@@ -147,7 +147,6 @@ export default {
     props: 'Properties',
     tasks: 'Tasks',
     support: 'Supporting notes',
-    noSupport: 'No notes linked to this card.',
     linkNote: 'Link an existing note…',
     newNote: 'New supporting note…',
     newNotePlaceholder: 'New note title',
@@ -159,7 +158,6 @@ export default {
     editHint: 'Esc saves and goes back to reading',
     editDesc: 'Edit description (e)',
     actionsHead: 'Actions',
-    repeatChip: 'repeats',
   },
   chip: {
     today: 'today',

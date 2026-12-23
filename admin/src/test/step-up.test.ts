@@ -7,6 +7,7 @@ import { actions as book } from '../routes/(painel)/cofres/[id]/+page.server.ts'
 import { actions as group } from '../routes/(painel)/grupos/[id]/+page.server.ts';
 import { actions as org } from '../routes/(painel)/organizacao/+page.server.ts';
 import { actions as policies } from '../routes/(painel)/politicas/+page.server.ts';
+import { actions as requests } from '../routes/(painel)/pedidos/+page.server.ts';
 import { actions as provider } from '../routes/(painel)/provedores/[id]/+page.server.ts';
 import { actions as providers } from '../routes/(painel)/provedores/+page.server.ts';
 import { actions as newProvider } from '../routes/(painel)/provedores/novo/+page.server.ts';
@@ -20,7 +21,7 @@ const Y = '66666666-6666-4777-8888-999999999999';
 const PW = 'senha-longa-1';
 const ORG = { id: X, name: 'Casa', slug: 'casa', default_role: 'member', audit_retention_days: 365, created_at: 'x' };
 const GROUP = { id: X, slug: 'eng', name: 'Eng', parent_id: null, depth: 1, members: 1, created_at: 'x' };
-const PROVIDER = { id: X, slug: 'gh', display_name: 'GitHub', kind: 'github', issuer: 'https://github.com', client_id: 'c', client_secret_set: true, config: {}, enabled: false };
+const PROVIDER = { id: X, slug: 'gh', display_name: 'GitHub', kind: 'github', issuer: 'https://github.com', client_id: 'c', client_secret_set: true, config: {}, enabled: false, access_requests: true, rules: { unmatched: 'ask', items: [{ id: Y, domain: 'velho.example', action: 'block', group_ids: [] }] } };
 const ROLE = { id: Y, name: 'Admin', capabilities: ['*'] };
 const oidc = { preset: 'google', name: 'Google', client_id: 'c', client_secret: 'k' };
 
@@ -55,7 +56,16 @@ const TABLE: [string, unknown, Record<string, string>, string | null, string][] 
 	['provider delete, list', providers.delete, { provider: X, confirm: 'gh' }, null, `DELETE /providers/${X}`],
 	['provider delete, page', provider.delete, { confirm: 'gh' }, X, `DELETE /providers/${X}`],
 	['mapping add', provider.map, { value: 'acme/eng', group: Y }, X, `PUT /providers/${X}/mappings`],
-	['mapping remove', provider.unmap, { mapping: Y }, X, `DELETE /providers/${X}/mappings/${Y}`]
+	['mapping remove', provider.unmap, { mapping: Y }, X, `DELETE /providers/${X}/mappings/${Y}`],
+	['access rule add', provider.rule, { domain: 'exemplo.com', action: 'ask' }, X, `PATCH /providers/${X}`],
+	['access rule remove', provider.unrule, { domain: 'velho.example' }, X, `PATCH /providers/${X}`],
+	['other domains', provider.others, { value: 'block' }, X, `PATCH /providers/${X}`],
+	['keep requests', provider.records, { value: 'off' }, X, `PATCH /providers/${X}`],
+	['request approve', requests.approve, { request: X, username: 'ana' }, null, `POST /sso/requests/${X}/approve`],
+	['request link', requests.link, { request: X, user: USER_ID }, null, `POST /sso/requests/${X}/link`],
+	['request block', requests.block, { request: X }, null, `POST /sso/requests/${X}/block`],
+	['request unblock', requests.unblock, { request: X }, null, `POST /sso/requests/${X}/unblock`],
+	['request forget', requests.forget, { request: X }, null, `DELETE /sso/requests/${X}`]
 ];
 
 const reads = {
@@ -74,6 +84,7 @@ function answer(write: string): Response {
 	if (write === `PUT /vaults/${VAULT_ID}/grants`) return json({ id: X, subject_kind: 'group', subject_id: X, role_id: Y, role: 'Admin', no_inherit: false, created_at: 'x' });
 	if (write.startsWith(`PUT /vaults/${VAULT_ID}/members`)) return json({ user: { id: USER_ID, username: 'ana' }, display_name: 'Ana', role: ROLE, owner: false, joined_at: '2026-12-01T00:00:00Z' });
 	if (write.endsWith('/providers') || write.startsWith('PATCH /providers')) return json(PROVIDER, 201);
+	if (/\/sso\/requests\/.*\/(approve|link)$/.test(write)) return json({ user: { id: USER_ID, username: 'ana' }, link: { expires_at: '2026-12-29T10:00:00Z' } });
 	return new Response(null, { status: 204 });
 }
 

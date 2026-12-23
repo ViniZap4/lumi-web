@@ -48,7 +48,6 @@ export const messages = {
     /** "12 de novembro" */
     dayMonthLong: '{d} de {month}',
     /** "quarta-feira, 3 de dezembro de 2026" */
-    fullDate: '{weekday}, {d} de {month} de {y}',
     /** "novembro 2026" */
     monthYear: '{month} {y}',
   },

@@ -262,9 +262,6 @@ export default {
     edit: 'edit',
     markdown: 'markdown',
     needsServer: 'This server does not have projects v2 yet.',
-    errEst: 'The estimate is a number from 0 to 1000.',
-    errDate: 'Use the date YYYY-MM-DD.',
-    errPriority: 'The priority is p0, p1, p2 or p3.',
     progress: '{done} of {leaves}',
   },
 } satisfies Catalog<typeof messages>;

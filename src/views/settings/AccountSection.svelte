@@ -14,6 +14,9 @@
   // account when the server answers 404 on the MFA routes.
   const MfaSection = lazyComponent(() => import('./mfa/MfaSection.svelte'));
 
+  // Logins externos (§10.2): also hidden where the server has none.
+  const IdentitiesSection = lazyComponent(() => import('./identities/IdentitiesSection.svelte'));
+
   const { show }: { show: ShowRow } = $props();
   const close = () => uiState.closeSettings();
 </script>
@@ -46,5 +49,6 @@
       </span>
     </div>
     {#if MfaSection.current}<MfaSection.current />{/if}
+    {#if IdentitiesSection.current}<IdentitiesSection.current />{/if}
   {/if}
 </section>

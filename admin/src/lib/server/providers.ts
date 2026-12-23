@@ -27,6 +27,7 @@ export function providerFailure(event: Context) {
 		const status = error.status ?? 502;
 		if (error.kind === 'notFound') return fail(404, { ok: false, message: t.invalid });
 		if (error.kind !== 'conflict' && error.kind !== 'unprocessable' && error.kind !== 'invalid') return undefined;
+		if (code === 'rule_domain_invalid' || code === 'rule_domain_duplicate') return fail(status, { ok: false, message: t.errors[code], field: 'domain' });
 		if (code === 'slug_taken') return fail(status, { ok: false, message: t.errors.slug_taken, field: 'slug' });
 		if (code && code !== 'invalid' && Object.hasOwn(t.errors, code)) {
 			return fail(status, { ok: false, message: t.errors[code as keyof typeof t.errors] });

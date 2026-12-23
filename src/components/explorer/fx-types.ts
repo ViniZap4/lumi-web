@@ -2,7 +2,7 @@
 // the view that runs its file operations.
 
 import type { Entry, FolderEntry, NoteEntry } from '../../lib/notetree.ts';
-import type { CreatePlan, RenamePlan, FolderRenamePlan } from '../../lib/fileops.ts';
+import type { CreatePlan, RenamePlan, FolderRenamePlan } from '../../lib/fileops-plan.ts';
 import type { MillerNav } from '../../lib/miller.svelte.ts';
 
 /** `board`: the create makes a Kanban board (palette "Novo quadro", `Space n k`). */

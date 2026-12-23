@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { planCreate, planRename, planFolderRename, resolvePath, pathError, movedPath, copyTitle } from './fileops.ts';
-import { noteCreateInput } from './fileops.ts';
+import { planCreate, planRename, planFolderRename, resolvePath, pathError } from './fileops-plan.ts';
+import { copyTitle, movedPath, noteCreateInput } from './fileops.ts';
 import { EMPTY_CANVAS, serializeCanvas, parseCanvas, DEFAULT_STYLE } from './canvas/canvas.ts';
 
 describe('resolvePath', () => {

@@ -3,7 +3,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { setLocale } from '../i18n/core.svelte.ts';
 import { homeMenu } from './home-menu.ts';
-import { planCreate, planFolderRename, pathError, copyTitle } from '../fileops.ts';
+import { planCreate, planFolderRename, pathError } from '../fileops-plan.ts';
+import { copyTitle } from '../fileops.ts';
 import { accountLabel } from './home-groups.ts';
 import tb from '../i18n/catalog/books.ts';
 import th from '../i18n/catalog/home.ts';

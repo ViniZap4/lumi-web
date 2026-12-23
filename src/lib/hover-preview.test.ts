@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HoverIntent, HOVER_DELAY_MS, HOVER_HIDE_MS, previewExcerpt, updatedLabel, inTriangle, inGap, inSafeZone } from './hover-preview.ts';
+import { HoverIntent, HOVER_DELAY_MS, HOVER_HIDE_MS, inTriangle, inGap, inSafeZone } from './hover-preview.ts';
+import { previewExcerpt, updatedLabel } from './hover-excerpt.ts';
 import { stripFrontmatter } from '@lumi/lfm/frontmatter';
 import { renderBlocks, blocksToHTML } from './markdown.ts';
 

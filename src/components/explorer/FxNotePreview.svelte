@@ -5,7 +5,7 @@
   import { untrack, onDestroy } from 'svelte';
   import { dirOf } from '../../lib/notetree.ts';
   import { loadNote, peekNote } from '../../lib/note-content.ts';
-  import { previewExcerpt, updatedLabel } from '../../lib/hover-preview.ts';
+  import { previewExcerpt, updatedLabel } from '../../lib/hover-excerpt.ts';
   import { renderBlocks } from '../../lib/markdown.ts';
   import { previewKindFor } from '../../lib/preview/structured-preview.ts';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';

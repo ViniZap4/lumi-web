@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { buildKanban, newBoardBody, parseKanban, serializeKanban, isKanbanText, NEW_BOARD_LANES } from './kanban.ts';
 import { planKanban, type KanbanOp } from './kanban-edits.ts';
 import { applyTextEdits } from '../text-diff.ts';
-import { noteCreateInput, planCreate } from '../fileops.ts';
+import { noteCreateInput } from '../fileops.ts';
+import { planCreate } from '../fileops-plan.ts';
 import { noteViewKind } from '../note-kind.ts';
 
 // The server writes the frontmatter it is given and the body after one

@@ -2,7 +2,7 @@
   // The explorer's create / rename prompt: one line that previews what
   // Enter will do (note in a folder, a new folder, a move) before it runs.
   import { untrack } from 'svelte';
-  import { planCreate, planRename, planFolderRename } from '../../lib/fileops.ts';
+  import { planCreate, planRename, planFolderRename } from '../../lib/fileops-plan.ts';
   import type { FxPrompt, FxPlan } from './fx-types.ts';
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';

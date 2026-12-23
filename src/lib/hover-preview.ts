@@ -13,14 +13,8 @@
 // keys, Esc, pointer down outside, blur, detach, another layer) are
 // methods here; the shell's HoverController maps DOM events to them.
 // Vectors: spec/vectors/hover/lifecycle.cases.json.
-//
-// `previewExcerpt` cuts the note to its first ~40 lines without
-// leaving a code fence open; the card renders the excerpt through the
-// shared renderer (lib/markdown.ts: marked + DOMPurify), never raw.
 
 import type { NoteSummary } from './types.ts';
-import { relTime } from './reltime.ts';
-import { stripFrontmatter } from '@lumi/lfm/frontmatter';
 
 export type HoverTarget =
   /** `anchor`: a heading path / `^id` — the card shows that fragment. */
@@ -43,7 +37,6 @@ export const HOVER_HIDE_MS = 300;
 export const HOVER_HANDOFF_MS = 150;
 /** The anchor moved more than this (scroll): the card closes. */
 export const HOVER_SCROLL_PX = 4;
-export const EXCERPT_LINES = 40;
 
 export interface Timers {
   set(fn: () => void, ms: number): unknown;
@@ -329,29 +322,4 @@ export function inSafeZone(p: Pt, origin: Pt, link: Box, card: Box, pad = 8): bo
   const below = card.top >= origin.y;
   const y = below ? card.top : card.bottom;
   return inTriangle(p, origin, { x: card.left - pad, y }, { x: card.right + pad, y });
-}
-
-/**
- * The first `lines` lines of a note body (frontmatter dropped, leading
- * blank lines skipped). A fence left open at the cut is closed so the
- * rest of the card does not turn into code.
- */
-export function previewExcerpt(body: string, lines = EXCERPT_LINES): { text: string; truncated: boolean } {
-  const all = stripFrontmatter(body ?? '').replace(/^\s*\n/, '').split('\n');
-  const truncated = all.length > lines;
-  const cut = all.slice(0, lines);
-  let fence: string | null = null;
-  for (const l of cut) {
-    const m = /^\s{0,3}(`{3,}|~{3,})/.exec(l);
-    if (!m) continue;
-    if (fence == null) fence = m[1];
-    else if (m[1][0] === fence[0] && m[1].length >= fence.length) fence = null;
-  }
-  if (fence) cut.push(fence);
-  return { text: cut.join('\n').trimEnd(), truncated };
-}
-
-/** Relative "updated" label in pt-BR (`agora`, `há 5 min`, `há 3 dias`, `1 jan`). */
-export function updatedLabel(iso: string | null | undefined, now: number = Date.now()): string {
-  return relTime(iso, now);
 }

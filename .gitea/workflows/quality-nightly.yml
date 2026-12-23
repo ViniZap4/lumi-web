@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.55.1-noble
+      # This runs on the production machine: a memory ceiling and the lowest
+      # processor priority, so that a test can never take lumi down (LUMI-402).
+      options: --memory 3g --memory-swap 3g --cpu-shares 128 --pids-limit 4096
     timeout-minutes: 60
     env:
       GITEA_URL: ${{ vars.LAN_GIT_URL }}
@@ -33,6 +36,13 @@ jobs:
       NPM_CONFIG_FUND: "false"
       NPM_CONFIG_UPDATE_NOTIFIER: "false"
     steps:
+      - name: machine
+        run: |
+          echo "up $(cut -d. -f1 /proc/uptime)s, cores $(nproc), load $(cut -d' ' -f1-3 /proc/loadavg)"
+          grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree)' /proc/meminfo
+          echo "job memory limit: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes)"
+          df -h / | tail -1
+
       - name: checkout
         env:
           TOKEN: ${{ github.token }}

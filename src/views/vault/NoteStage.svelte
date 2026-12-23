@@ -12,9 +12,8 @@
   import { MARKDOWN_VIEW } from '../../lib/note-views.ts';
   import type { PaneLeaf } from '../../lib/pane-tree.ts';
   import PaneTree from '../../components/PaneTree.svelte';
-  import TocRail from '../../components/TocRail.svelte';
   import { lazyComponent } from './lazy.svelte.ts';
-  import { loadPrimaryNote, loadNotePane } from './chunks.ts';
+  import { loadPrimaryNote, loadNotePane, TocRail } from './chunks.ts';
   import { useWorkspace } from './context.ts';
   import t from '../../lib/i18n/catalog/shell.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -110,7 +109,7 @@
     {@render primaryContent()}
     {#if !ed.mode && notes.content && ws.primaryView === MARKDOWN_VIEW && !ws.primaryApp}
       <!-- Wide screens: the empty gutter holds the note's outline. -->
-      <TocRail scrollEl={ws.previewEl ?? null} />
+      {#if TocRail.current}<TocRail.current scrollEl={ws.previewEl ?? null} />{/if}
     {/if}
   {/if}
   {#if pn.dropAt}

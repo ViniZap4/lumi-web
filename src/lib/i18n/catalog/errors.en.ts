@@ -12,6 +12,7 @@ export default {
     session_expired: 'Your session expired. Sign in again.',
     invite_expired: 'This invite expired. Ask for a new one.',
     invite_revoked: 'This invite was revoked.',
+    invite_gone: 'This invite no longer exists. Ask whoever invited you for a new one.',
     invite_exhausted: 'This invite was already used.',
     invite_invalid: 'This invite link is invalid.',
     network_error: 'Could not reach the server.',
@@ -37,4 +38,5 @@ export default {
   locked: 'Account locked — try again in {min} min',
   lockedLater: 'Account locked — try again later.',
   unknown: 'Unknown error.',
+  unmapped: 'Something went wrong. Try again. ({code})',
 } satisfies Catalog<typeof messages>;

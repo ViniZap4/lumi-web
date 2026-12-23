@@ -62,7 +62,7 @@ export default {
     kindBoard: 'board',
     kindCanvas: 'canvas',
     createIn: '{kind} “{title}” in {where}',
-    bookRoot: 'book root',
+    createAtRoot: '{kind} “{title}” in the book root',
     unchanged: 'unchanged',
     titleIs: 'title “{title}”',
     labelCreate: 'New note or folder (end with /)',

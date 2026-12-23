@@ -16,6 +16,7 @@ import { lazyComponent, whenIdle } from './lazy.svelte.ts';
 import { uiState } from '../../lib/uistate.svelte.ts';
 import { Workspace } from './workspace.svelte.ts';
 import { paletteCommands } from './palette-commands.ts';
+import { PreviewKeymap } from '../../lib/preview-keymap.ts';
 import { ApiError, type NoteSummary } from '../../lib/types.ts';
 
 const note = (id: string, path: string, title = id): NoteSummary => ({
@@ -102,9 +103,9 @@ describe('small helpers', () => {
     expect(vimModeLabel('visual', 'blockwise')).toBe('V-Block');
   });
 
-  it('errText prefers the API detail, then the code', () => {
+  it('errText prefers the API detail, then a sentence with the code', () => {
     expect(errText(new ApiError(409, { error: 'conflict', detail: 'taken' }))).toBe('taken');
-    expect(errText(new ApiError(404, { error: 'not_found' }))).toBe('not_found');
+    expect(errText(new ApiError(404, { error: 'not_found' }))).toBe('Algo deu errado. Tente de novo. (not_found)');
     expect(errText(new Error('boom'))).toBe('boom');
   });
 });
@@ -187,6 +188,31 @@ describe('workspace commands', () => {
     ws.cmd.runExLine('Ex');
     expect(open).toHaveBeenCalled();
     expect(ws.cmd.runExLine('set nu')).toBe(false);
+  });
+
+  it('the split preview reads with the keymap its editor brings; a focus change drops the count', () => {
+    const ws = new Workspace();
+    const run = vi.fn(() => true);
+    ws.edit.mode = true;
+    ws.panes.focusedPane = 'split';
+    Object.defineProperty(ws.panes, 'activePane', { value: 'split' });
+    ws.edit.splitRef = { run } as never;
+    const press = (key: string): KeyboardEvent => {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true });
+      ws.cmd.handleKey(e);
+      return e;
+    };
+    press('j'); // no editor yet: nothing to read
+    expect(run).not.toHaveBeenCalled();
+    ws.edit.editorRef = { previewKeys: new PreviewKeymap() } as never;
+    press('3');
+    expect(ws.cmd.previewPending).toBe('3');
+    expect(press('j').defaultPrevented).toBe(true);
+    expect(run).toHaveBeenLastCalledWith({ kind: 'scroll', unit: 'line', n: 3 });
+    press('4');
+    ws.cmd.resetPreviewKeys();
+    press('j');
+    expect(run).toHaveBeenLastCalledWith({ kind: 'scroll', unit: 'line', n: 1 });
   });
 
   it('the overlay check covers every layer the shell opens', () => {

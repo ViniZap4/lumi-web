@@ -7,6 +7,7 @@ import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { tabText } from './tab-text.ts';
+import { hasUnsaved, isSaving } from './unsaved.ts';
 import { notes } from './notes.svelte.ts';
 import { foreignNotes } from './foreign-notes.svelte.ts';
 import { isAuthFailure, isNetworkError, ops as opsCall } from './api.ts';
@@ -50,6 +51,8 @@ export interface PlanOpts {
   headless?: boolean;
   /** Read mode, whatever the role: never sends, keeps no replica. */
   read?: boolean;
+  /** The room only (lib/presence-room.ts): no text, so no replica. */
+  bare?: boolean;
   /** Send as this account, whatever the book is bound to now: its own stored
    *  edits after "Trocar servidor" (lib/offline.svelte.ts `strays`). */
   account?: string;
@@ -88,7 +91,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
   const other = key !== bound;
   const readOnly = !!o.read || (!other && books.isReadOnly(vaultID));
 
-  const rkey = readOnly ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
+  const rkey = readOnly || o.bare ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
   const canRead = async () => (await import('./note-loss.ts')).readAccess(() => own(() => client.getNote(vaultID, noteID)));
   let initial: ReplicaRecord | null = null;
   if (rkey && offline.store.available) {
@@ -446,6 +449,11 @@ if (typeof window !== 'undefined') {
     if (editorPool.losesOnClose || tabText.size || offline.offers.length) e.preventDefault();
   });
 }
+
+/** Nothing typed is open or only in this tab: a reload takes nothing away. */
+export const reloadsClean = (): boolean =>
+  !offline.open.length && !offline.held.length && !editorPool.losesOnClose && !tabText.size && !offline.offers.length && !hasUnsaved() && !isSaving();
+export const page = { reload: (): void => location.reload() };
 
 // The reader of a note this tab edits live follows the session's text
 // on feed changes, without a /content round trip.

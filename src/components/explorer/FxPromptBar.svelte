@@ -44,7 +44,7 @@
       case 'none': return P.unchanged;
       case 'folder': return 'path' in pl ? fmt(P.folder, { path: pl.path }) : fmt(P.moveFolder, { to: pl.to });
       case 'note':
-        if ('folder' in pl) return fmt(P.createIn, { kind: pl.noteKind === 'kanban' ? P.kindBoard : pl.noteKind === 'canvas' ? P.kindCanvas : P.kindNote, title: pl.title, where: pl.folder ? pl.folder + '/' : P.bookRoot });
+        if ('folder' in pl) return fmt(pl.folder ? P.createIn : P.createAtRoot, { kind: pl.noteKind === 'kanban' ? P.kindBoard : pl.noteKind === 'canvas' ? P.kindCanvas : P.kindNote, title: pl.title, where: pl.folder + '/' });
         return [pl.title ? fmt(P.titleIs, { title: pl.title }) : '', pl.path ? `→ ${pl.path}` : ''].filter(Boolean).join(' · ');
     }
     return '';

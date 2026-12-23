@@ -63,7 +63,7 @@ export const messages = {
     kindBoard: 'quadro',
     kindCanvas: 'canvas',
     createIn: '{kind} “{title}” em {where}',
-    bookRoot: 'raiz do livro',
+    createAtRoot: '{kind} “{title}” na raiz do livro',
     unchanged: 'sem mudança',
     titleIs: 'título “{title}”',
     labelCreate: 'Nova nota ou pasta (termine com /)',

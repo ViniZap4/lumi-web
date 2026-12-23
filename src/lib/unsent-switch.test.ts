@@ -507,7 +507,7 @@ it('M2: tabs share a note directly only inside one account', () => {
   class Silent extends EventTarget { readyState = 0; close() {} send() {} }
   const make = (scope: string) => {
     const doc = new Y.Doc();
-    const p = defaultProviderFactory('ws://x', 'n1/sync', doc, { params: {}, scope, WebSocketImpl: Silent as unknown as typeof WebSocket });
+    const p = defaultProviderFactory('ws://x', 'n1/sync', doc, { params: {}, scope, epoch: 'e1', WebSocketImpl: Silent as unknown as typeof WebSocket });
     return { text: doc.getText('content'), destroy: () => p.destroy() };
   };
   const [a, a2, e] = [make('s|u1'), make('s|u1'), make('s|u2')];
@@ -515,4 +515,26 @@ it('M2: tabs share a note directly only inside one account', () => {
   expect(a2.text.toString()).toBe('ana'); // the same account, two tabs
   expect(e.text.toString()).toBe('');
   for (const x of [a, a2, e]) x.destroy();
+});
+
+it('H2: tabs share a note directly only inside one history, and not while it is unknown', () => {
+  class Silent extends EventTarget { readyState = 0; close() {} send() {} }
+  const make = (epoch?: string) => {
+    const doc = new Y.Doc();
+    const p = defaultProviderFactory('ws://x', 'n2/sync', doc, { params: {}, scope: 's|u1', epoch, WebSocketImpl: Silent as unknown as typeof WebSocket });
+    return { p, text: doc.getText('content') };
+  };
+  const old = make('e1'); // left in the background when the id got another note
+  old.text.insert(0, 'old');
+  const [now, fresh, unknown] = [make('e2'), make(), make()];
+  expect([now.text.toString(), fresh.text.toString()]).toEqual(['', '']);
+  now.text.insert(0, 'new');
+  fresh.p.shareAs!('e2'); // the ticket said
+  expect(fresh.text.toString()).toBe('new');
+  fresh.text.insert(3, '!');
+  expect([old, now, fresh, unknown].map((x) => x.text.toString())).toEqual(['old', 'new!', 'new!', '']);
+  fresh.p.shareAs!('e3'); // it leaves the channel it was on
+  now.text.insert(4, '?');
+  expect(fresh.text.toString()).toBe('new!');
+  for (const x of [old, now, fresh, unknown]) x.p.destroy();
 });

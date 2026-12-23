@@ -89,6 +89,9 @@
     position: relative;
     display: inline-flex;
   }
+  @media (max-width: 640px) {
+    .sync-status { position: static; }
+  }
   .indicator {
     background: transparent;
     border: none;

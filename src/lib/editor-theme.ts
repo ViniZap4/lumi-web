@@ -19,8 +19,11 @@ export const EDITOR_THEME = {
   },
   // Centre content (and the gutter beside it): the free space goes
   // to the gutter's left margin and the content's right margin.
+  // A wide block (a table) scrolls inside itself: it never widens the text
+  // past the pane. Only wrapped text shrinks (CodeMirror's own rule).
   '.cm-content': {
     maxWidth: 'var(--editor-measure, none)',
+    minWidth: '0',
     marginInline: 'auto',
     padding: 'var(--editor-pad-top, 40px) 0 40vh',
     caretColor: 'var(--color-primary)',

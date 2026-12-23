@@ -22,6 +22,8 @@
 export type StoreName = 'keys' | 'accounts' | 'books';
 
 export interface DurableStore {
+  /** In memory: gone with the page. */
+  readonly volatile?: boolean;
   get<T>(store: StoreName, key: string): Promise<T | undefined>;
   getAll<T>(store: StoreName): Promise<T[]>;
   put(store: StoreName, key: string, value: unknown): Promise<void>;
@@ -92,6 +94,7 @@ export class IndexedDBStore implements DurableStore {
 /** In-memory store (tests, or browsers where IndexedDB is unavailable —
  *  then nothing survives the tab, which is the safe failure mode). */
 export class MemoryStore implements DurableStore {
+  readonly volatile: boolean = true;
   private data = new Map<StoreName, Map<string, unknown>>();
   private m(s: StoreName): Map<string, unknown> {
     let x = this.data.get(s);

@@ -155,8 +155,10 @@ export default {
   vault: {
     revoked: "You no longer have access to this book.",
     removeFromList: "Remove from the list",
-    signInTo: SERVER_LOCKED ? "Sign in as {server} to sync." : "Sign in to {server} to sync.",
-    signIn: "Sign in",
+    sessionExpired: "Your session has expired.",
+    signInAgain: "Sign in again",
+    unsentHere: "What you wrote is stored on this device.",
+    unsentTabOnly: "What hasn't been sent is only in this tab. Don't close it.",
     noAccess: "You do not have access to this book's notes yet. If it is a federated replica, its home server may not have granted access yet — ask whoever runs it, then refresh.",
     created: "Created: {label}",
   },

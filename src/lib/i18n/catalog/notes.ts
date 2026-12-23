@@ -2,6 +2,7 @@
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
+  taskToast: { done: 'Tarefa concluída.', reopened: 'Tarefa reaberta.', set: 'Tarefa: {status}.' },
   pane: {
     label: 'Painel: {title}',
     noAccess: 'sem acesso',

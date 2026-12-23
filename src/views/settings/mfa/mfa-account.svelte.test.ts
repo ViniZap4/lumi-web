@@ -84,7 +84,7 @@ describe('MfaAccount', () => {
         return { status: 200, body: { id: 'f1', recovery_codes: CODES } };
       });
     await start(api);
-    expect(q('mfa-status')!.textContent).toContain('Desativado');
+    expect(q('mfa-status')!.textContent).toContain('Desligado');
     q('mfa-enrol-start')!.click();
     await settle();
     expect(q('mfa-secret')!.textContent).toBe('JBSW Y3DP EHPK 3PXP ABCD');
@@ -158,7 +158,7 @@ describe('MfaAccount', () => {
     q('mfa-remove-confirm')!.querySelector('button')!.click();
     await settle();
     expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/auth/mfa/factors/f1')).toBe(true);
-    expect(q('mfa-status')!.textContent).toContain('Desativado');
+    expect(q('mfa-status')!.textContent).toContain('Desligado');
     expect(q('mfa-notice')!.textContent).toBe('Fator removido.');
   });
 

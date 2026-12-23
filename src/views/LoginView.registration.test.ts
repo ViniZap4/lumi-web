@@ -168,6 +168,53 @@ describe('with an invite', () => {
   });
 });
 
+describe('the acceptance of the terms', () => {
+  const box = () => $<HTMLInputElement>('.consent input');
+  const accept = () => {
+    fill('lumi-tos', '2026-01');
+    const privacy = $<HTMLInputElement>('#lumi-tos + input')!;
+    privacy.value = '2026-02';
+    privacy.dispatchEvent(new Event('input', { bubbles: true }));
+    box()!.click();
+    flushSync();
+  };
+
+  it('LGPD: an invite asks for it from the start, and the first try sends both versions', async () => {
+    window.history.replaceState({}, '', '/?invite=tok1');
+    let sent: any = null;
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      if (url.endsWith('/accept')) sent = JSON.parse(String(init.body));
+      return real(url, init);
+    });
+    routes[`GET ${A}/api/info`] = info('invite-only');
+    routes[`POST ${A}/api/invites/tok1/accept`] = () => json(410, { error: 'invite_expired' });
+    await open();
+    expect($('.consent')!.textContent!.trim()).toBe('Aceito os Termos de Uso e a Política de Privacidade.');
+    expect(box()!.checked).toBe(false);
+    fill('lumi-username', 'ana');
+    fill('lumi-password', 'long-password');
+    accept();
+    submit();
+    await settle();
+    expect(sent.consent).toMatchObject({ tos_version: '2026-01', privacy_version: '2026-02' });
+    $('#login-tab-signin')!.click();
+    flushSync();
+    expect($('.consent')).toBeNull();
+  });
+
+  it('LGPD: what was accepted for one server is never kept for another', async () => {
+    window.history.replaceState({}, '', '/?invite=tok1');
+    await open({});
+    accept();
+    expect(box()!.checked).toBe(true);
+    fill('lumi-server-url', B);
+    expect(box()!.checked).toBe(false);
+    expect($<HTMLInputElement>('#lumi-tos')!.value).toBe('');
+    expect($<HTMLInputElement>('#lumi-tos + input')!.value).toBe('');
+  });
+});
+
 describe('a server URL that changes', () => {
   /** The person leaves the field: the address is what they meant. */
   const leave = async (url: string) => {

@@ -110,6 +110,11 @@ export class AccountRegistry {
    *  (LUMI-365): never contacted nor listed, and never deleted. */
   held = $state<AccountMeta[]>([]);
 
+  /** Whether the session of a sign-in made here is on this device, so that a
+   *  reload keeps it. Absent: not known (yet). False: this tab's memory only
+   *  (plain http has no WebCrypto; a full or refused storage). */
+  stored = $state.raw<Readonly<Record<string, boolean>>>({});
+
   /** Accounts whose server could not be reached the last time. */
   readonly silent = new Set<string>();
   /** Accounts this tab knows to have a stored row (`gone`). */
@@ -278,6 +283,7 @@ export class AccountRegistry {
     const key = accountKey(meta.server_url, meta.username);
     const prev = this.get(key);
     const full: AccountMeta = { ...meta, added_at: prev?.added_at ?? meta.added_at };
+    this.know(key);
     this.tokens.set(key, token);
     const acct: Account = { ...full, key, status: 'ok', statusReason: null };
     this.list = prev ? this.list.map((a) => (a.key === key ? acct : a)) : [...this.list, acct];
@@ -291,6 +297,7 @@ export class AccountRegistry {
   markNeedsLogin(key: string, reason: string = t.reason.sessionExpired): void {
     const a = this.get(key);
     if (!a) return;
+    this.know(key);
     const had = this.tokens.delete(key);
     if (a.status === 'needs_login' && !had) return;
     this.list = this.list.map((x) => (x.key === key ? { ...x, status: 'needs_login', statusReason: reason } : x));
@@ -404,7 +411,14 @@ export class AccountRegistry {
 
   private tabCache = new Map<string, StoredAccount>();
 
-  private writeTab(): void {
+  private know(key: string, stored?: boolean): void {
+    if (this.stored[key] === stored) return;
+    const { [key]: _, ...rest } = this.stored;
+    this.stored = stored === undefined ? rest : { ...rest, [key]: stored };
+  }
+
+  /** False: the tab's storage did not take it. */
+  private writeTab(): boolean {
     for (const [k, s] of [...this.tabCache]) {
       if (!serverAllowed(s.meta.server_url)) continue; // held
       const a = this.get(k);
@@ -414,8 +428,10 @@ export class AccountRegistry {
       const arr = [...this.tabCache.values()];
       if (arr.length === 0) this.deps.tab?.removeItem(TAB_ACCOUNTS_KEY);
       else this.deps.tab?.setItem(TAB_ACCOUNTS_KEY, JSON.stringify(arr));
+      return !!this.deps.tab;
     } catch {
       // storage full / disabled: the session just won't survive reload
+      return false;
     }
   }
 
@@ -442,12 +458,15 @@ export class AccountRegistry {
       }
     }
     const rec: StoredAccount = { meta, token: sealed };
+    let written = false;
     if (a.remember) {
       this.tabCache.delete(key);
       this.writeTab();
       try {
         // Only a sign-in makes a row: another tab may have signed out.
         await this.deps.durable[signIn ? 'put' : 'update']('accounts', key, rec);
+        // Read back in a transaction of its own: the write is through.
+        written = signIn && (await this.deps.durable.get<StoredAccount>('accounts', key))?.token?.ct === sealed?.ct;
         if (signIn) {
           this.kept.add(key);
           await this.markUnkept(key);
@@ -466,8 +485,10 @@ export class AccountRegistry {
         }
       }
       this.tabCache.set(key, rec);
-      this.writeTab();
+      written = this.writeTab();
     }
+    // The key that opens the token is in the durable store in both cases.
+    if (signIn && token && this.tokens.get(key) === token) this.know(key, written && !!sealed && !this.deps.durable.volatile);
   }
 }
 

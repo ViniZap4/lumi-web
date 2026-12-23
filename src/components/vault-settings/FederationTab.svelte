@@ -4,6 +4,8 @@
   import { federation } from '../../lib/federation.svelte.ts';
   import { federationRowView, waitsForResume } from '../../lib/federation-view.ts';
   import { fmtDate, isFedInviteActive, fedInviteStateLabel, inviteStateText } from './format.ts';
+  import { takeFocus } from './focus.ts';
+  import RoleSelect from './RoleSelect.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { publishConsentText, publishScope } from '../../lib/publish.ts';
@@ -12,6 +14,9 @@
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s, ready = true }: { s: VaultSettingsController; ready?: boolean } = $props();
+
+  /** What is still missing for a new federated member, in words. */
+  const fedMissing = $derived(!s.fedMemberRoleID ? tb.common.roleFirst : !s.fedMemberKey.trim() ? tb.federation.keyFirst : '');
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-federation" aria-labelledby="vs-tab-federation">
@@ -33,11 +38,11 @@
           {@const fv = federationRowView(f)}
           <li tabindex="-1" class="row" class:inactive={f.status !== 'active'} data-testid="federation-row" id="fed-row-{f.id}">
             <div class="row-main">
-              <div class="name">
+              <div class="name addr">{f.peer_url}</div>
+              <div class="chips-line">
                 <span class="badge fed-{f.role}">{fv.role}</span>
                 <span class="badge">{fv.mode}</span>
                 <span class="badge state-{f.status}">{fv.status}</span>
-                {f.peer_url}
               </div>
               {#each fv.lines as line (line)}<div class="meta">{line}</div>{/each}
               <div class="meta">
@@ -72,7 +77,7 @@
         <button class="primary" type="button" onclick={s.openFedInviteForm}>{tb.federation.newInvite}</button>
         {#if s.lastFedInviteToken}
           <div class="created-row">
-            <input class="select" readonly value={s.lastFedInviteToken} />
+            <input class="select" readonly value={s.lastFedInviteToken} aria-label={tb.federation.token} use:takeFocus={true} onfocus={(e) => e.currentTarget.select()} />
             <button class="link" type="button" onclick={() => s.copyFedToken(s.lastFedInviteToken!)}>
               {Date.now() - s.fedTokenCopiedAt < 2000 ? tb.common.copied : tb.common.copy}
             </button>
@@ -80,7 +85,7 @@
         {/if}
       </div>
       {#if s.lastFedInviteToken}
-        <p class="hint token-once">{tb.federation.tokenOnce}</p>
+        <p class="hint token-once" role="status">{tb.federation.tokenOnce}</p>
       {/if}
 
       {#if s.fedInviteOpen}
@@ -90,6 +95,7 @@
             <input
               class="input"
               type="url"
+              use:takeFocus
               placeholder="https://other-server.example"
               bind:value={s.fedInviteServerHint}
               disabled={s.fedInviteSubmitting}
@@ -183,11 +189,7 @@
           </label>
           <label>
             {tb.common.role}
-            <select class="select" bind:value={s.fedMemberRoleID} disabled={s.fedMemberSubmitting}>
-              {#each vaultMembers.roles as r (r.id)}
-                <option value={r.id}>{r.name}</option>
-              {/each}
-            </select>
+            <RoleSelect bind:value={s.fedMemberRoleID} roles={vaultMembers.roles} disabled={s.fedMemberSubmitting} />
           </label>
         </div>
         {#if s.fedMemberError}<div class="error">{s.fedMemberError}</div>{/if}
@@ -195,9 +197,12 @@
           <button
             class="primary"
             type="submit"
-            disabled={s.fedMemberSubmitting || !s.fedMemberKey.trim() || !s.fedMemberRoleID}
+            disabled={s.fedMemberSubmitting}
+            aria-disabled={!!fedMissing}
+            aria-describedby={fedMissing ? 'vs-fed-why' : undefined}
           >{s.fedMemberSubmitting ? '…' : tb.federation.addMember}</button>
         </div>
+        {#if fedMissing}<p class="why" id="vs-fed-why">{fedMissing}</p>{/if}
       </form>
     {/if}
     {#if federation.members.length === 0}

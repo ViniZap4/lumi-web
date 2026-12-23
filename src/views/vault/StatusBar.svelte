@@ -35,7 +35,7 @@
     {/if}
     {#if ws.nav?.notice}<span class="sb-item sb-nav" role="status" data-testid="nav-notice">{ws.nav.notice}</span>{/if}
     {#if ws.panes.zoomed}<button type="button" class="sb-zoom" onclick={() => ws.panes.toggleZoom()} title={t.status.zoomTitle} data-testid="status-zoom">{t.status.zoomed}</button>{/if}
-    {#if !ed.mode}
+    {#if !ed.mode && !ws.locked}
       <span class="sb-item" aria-live="off" title={path}>{plural(tc.count.notes, notes.list.length)}{notes.loadingMore ? '…' : ''}</span>
       {#if notes.stale}<span class="sb-item stale" data-testid="list-stale" title={t.status.staleTitle}>{notes.staleAt ? fmt(t.status.staleListAt, { at: formatDate(notes.staleAt, { dateStyle: 'short', timeStyle: 'medium' }) }) : t.status.staleList}</span>{/if}
       {#if ws.explorer.yanked}<span class="sb-item">{fmt(t.status.yanked, { name: ws.explorer.yanked.name })}</span>{/if}

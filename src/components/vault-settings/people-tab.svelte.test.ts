@@ -61,6 +61,11 @@ describe('PeopleTab', () => {
     flushSync();
     expect(remove).not.toHaveBeenCalled();
     expect(target.querySelector('[role=alert]')).toBeTruthy();
+    // The question replaces the row's controls and the way out has the focus.
+    const row = target.querySelectorAll('[data-testid=person-row]')[1]!;
+    expect(row.querySelector('select')).toBeNull();
+    expect(row.querySelector('[role=alert]')!.textContent).toContain('bia');
+    expect(document.activeElement!.textContent).toBe('Cancelar');
     (target.querySelector('[data-testid=remove-yes]') as HTMLElement).click();
     await new Promise((r) => setTimeout(r, 0));
     flushSync();

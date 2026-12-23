@@ -13,6 +13,7 @@
 
 import type { ApiClient } from './api.ts';
 import { ApiError } from './types.ts';
+import { books } from './books.svelte.ts';
 import { kinds } from './kind-index.svelte.ts';
 import { noteAccess } from './note-access.svelte.ts';
 import { askOnce, findTombstones, listAll, readNote, verdictOf } from './note-loss.ts';
@@ -41,34 +42,100 @@ export function parseFolderRules(body: unknown): string[] {
   return [...out].sort();
 }
 
-const inflight = new Map<string, Promise<void>>();
+/** The reads on their way, by book: the answer depends on who asks, so each
+ *  account's client has its own. */
+interface Reading {
+  client: ApiClient;
+  now: Promise<void>;
+  again?: Promise<void>;
+}
+const inflight = new Map<string, Reading[]>();
 /** vault → whether its server has the folders routes (`GET …/folders`
  *  answered); absent = not known yet. */
 const routes = new Map<string, boolean>();
 export const hasFolderRoutes = (vaultID: string): boolean | undefined => routes.get(vaultID);
 
+/** Books whose rules are known right now, and the account's client that read
+ *  them: the server leaves out what that person cannot see. A read that is on
+ *  its way or that failed takes the book out, though the last rules stay on
+ *  screen. */
+const known = new Map<string, ApiClient>();
+/** Every rule each account was told of since the page was loaded. A folder
+ *  that is renamed has its new rule before the paths here say so, and its old
+ *  one is gone by then. */
+const told = new WeakMap<ApiClient, Map<string, Set<string>>>();
+function toldOf(client: ApiClient, vaultID: string): Set<string> {
+  let byBook = told.get(client);
+  if (!byBook) told.set(client, (byBook = new Map()));
+  let all = byBook.get(vaultID);
+  if (!all) byBook.set(vaultID, (all = new Set()));
+  return all;
+}
+/** The book is read with another account now. */
+const otherAccount = (vaultID: string, client: ApiClient): boolean => (books.clientForVault(vaultID) ?? client) !== client;
+const readers = new Set<(vaultID: string) => void>();
+const tell = (vaultID: string): void => readers.forEach((fn) => fn(vaultID));
+/** `fn` runs when what is known of a book's rules changed. */
+export function onFolderRules(fn: (vaultID: string) => void): () => void {
+  readers.add(fn);
+  return () => void readers.delete(fn);
+}
+
+const fold = (p: string): string => p.normalize('NFC').replace(/^\/+/, '').toLowerCase();
+
+/** May the people in the room of the note at `room` be told of the note at
+ *  `path`? All of them can read what the rules over `room` cover. Any other
+ *  rule over `path` means that some may not, and so do rules that are not
+ *  known now (docs/CRDT-CLIENT-PROTOCOL.md §4.5). A rule that was taken away
+ *  counts until the page is loaded again. */
+export function openToRoom(vaultID: string, room: string, path: string): boolean {
+  const by = known.get(vaultID);
+  if (!by || !rulesKnown(vaultID)) return false;
+  const under = (p: string, x: string) => fold(p).startsWith(fold(x) + '/');
+  return [...toldOf(by, vaultID)].every((x) => !under(path, x) || under(room, x));
+}
+
+export function rulesKnown(vaultID: string): boolean {
+  const by = known.get(vaultID);
+  return !!by && !otherAccount(vaultID, by);
+}
+
 /** Read the book's rules and hand them to the kind index (every folder row
- *  re-renders). Failures leave the last known set. */
+ *  re-renders). Failures leave the last known set. Asked while a read is on
+ *  its way, it reads once more after it: that answer may be older than what
+ *  the caller heard of. */
 export function loadFolderRules(client: ApiClient, vaultID: string): Promise<void> {
-  const cur = inflight.get(vaultID);
-  if (cur) return cur;
-  const p = client
+  const all = inflight.get(vaultID) ?? [];
+  const cur = all.find((r) => r.client === client);
+  if (cur) return (cur.again ??= cur.now.then(() => loadFolderRules(client, vaultID)));
+  if (known.delete(vaultID)) tell(vaultID);
+  const me = { client } as Reading;
+  const read = (has: boolean, rules: string[]) => {
+    // Another account has the book now: this is not what that one may know.
+    if (otherAccount(vaultID, client)) return;
+    routes.set(vaultID, has);
+    kinds.setRestricted(vaultID, rules);
+    const all = toldOf(client, vaultID);
+    for (const r of rules) all.add(r);
+    // One more read is due: what this one says may be old already.
+    if (!me.again) known.set(vaultID, client);
+  };
+  me.now = client
     .request<unknown>(`/api/vaults/${encodeURIComponent(vaultID)}/folders`)
     .then(
-      (body) => {
-        routes.set(vaultID, true);
-        kinds.setRestricted(vaultID, parseFolderRules(body));
-      },
+      (body) => read(true, parseFolderRules(body)),
       (e) => {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501)) {
-          routes.set(vaultID, false);
-          kinds.setRestricted(vaultID, []);
-        }
+        if (e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501)) read(false, []);
       },
     )
-    .finally(() => inflight.delete(vaultID));
-  inflight.set(vaultID, p);
-  return p;
+    .finally(() => {
+      const left = (inflight.get(vaultID) ?? []).filter((r) => r !== me);
+      if (left.length) inflight.set(vaultID, left);
+      else inflight.delete(vaultID);
+      tell(vaultID);
+    });
+  inflight.set(vaultID, [...all, me]);
+  return me.now;
 }
 
 /** Does a move of folder `from` touch a restricted folder: one on or under

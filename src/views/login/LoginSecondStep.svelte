@@ -10,6 +10,7 @@
   import { ApiError } from '../../lib/types.ts';
   import { auth } from '../../lib/auth.svelte.ts';
   import { verifyMfa, type MfaChallenge } from '../../lib/auth-second.ts';
+  import PasswordField from './PasswordField.svelte';
   import t from '../../lib/i18n/catalog/auth.ts';
   import ts from '../../lib/i18n/catalog/sso.ts';
 
@@ -27,6 +28,7 @@
 
   async function onsubmit(v: { username?: string; password?: string; method: 'totp' | 'recovery'; code?: string }): Promise<void> {
     busy = true;
+    let again = '';
     try {
       const key = challenge ? await verifyMfa(challenge, v.method, v.code ?? '') : await (await import('../../lib/sso-return.ts')).finishSsoPending(v);
       ondone(key);
@@ -34,8 +36,11 @@
       // A dead or used token cannot be retried: back to the start.
       // (The SSO factor step ends itself and keeps its message.)
       if (e instanceof ApiError && (e.code === 'mfa_token_invalid' || e.code === 'invalid_mfa_token')) oncancel();
+      // The fields were disabled while sending: back to the one to correct.
+      again = kind === 'sso-link' && !(e instanceof ApiError && e.code.startsWith('mfa_')) ? 'lumi-2-password' : 'lumi-2-code';
     } finally {
       busy = false;
+      if (again) void tick().then(() => document.getElementById(again)?.focus());
     }
   }
 
@@ -77,7 +82,7 @@
     </div>
     <div class="field">
       <label class="ui-label" for="lumi-2-password">{t.login.password}</label>
-      <input id="lumi-2-password" class="ui-input" type="password" autocomplete="current-password" bind:value={password} disabled={busy} required />
+      <PasswordField id="lumi-2-password" autocomplete="current-password" bind:value={password} disabled={busy} />
     </div>
   {/if}
   {#if noCodeMethod}
@@ -107,7 +112,7 @@
     {/if}
   {/if}
   {#if error}<div class="login-error" role="alert">{error}</div>{/if}
-  <button class="ui-btn primary submit" type="submit" disabled={busy || noCodeMethod}>{busy ? '…' : ts.second.confirm}</button>
+  <button class="ui-btn primary submit" type="submit" disabled={busy || noCodeMethod}>{busy ? t.login.signingIn : ts.second.confirm}</button>
   <button class="ui-btn ghost" type="button" onclick={oncancel}>{t.login.cancel}</button>
 </form>
 
@@ -115,6 +120,7 @@
   .second { display: flex; flex-direction: column; gap: var(--sp-3); }
   .lead { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
   .field { display: flex; flex-direction: column; gap: var(--sp-1); }
+  @media (hover: none) and (pointer: coarse) { .submit { height: 44px; } }
   .code { font-family: var(--font-mono); letter-spacing: 0.15em; }
   .switch { align-self: flex-start; }
   .hint { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }

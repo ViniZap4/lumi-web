@@ -223,7 +223,7 @@
           <span class="icon" aria-hidden="true" title={styles[i]?.restricted ? t.row.restricted : undefined} data-restricted={styles[i]?.restricted ? 'true' : undefined}>
             <NoteIcon kind={icons[i]} tone={styles[i]?.tone} dash={!!styles[i]?.unregistered} />
           </span>
-          <span class="name">{names[i] ?? e.name}</span>
+          <span class="name" title={names[i] ?? e.name}>{names[i] ?? e.name}</span>
           {#if e.kind === 'folder'}
             <span class="count" aria-hidden="true">{e.virtual ? t.row.newBadge : e.count}</span>
             <span class="chev" aria-hidden="true">›</span>
@@ -341,19 +341,23 @@
   }
   .chev { flex: none; color: var(--ink-4); font-size: 14px; line-height: 1; margin-left: -2px; transition: transform var(--spring-snappy-ms) var(--spring-snappy), color var(--dur-fade) var(--ease); }
   .row.cursor .chev { color: var(--accent); transform: translateX(2px); }
-  /* Inline actions (Open · Open right · Open below): on the hovered row
-     and the cursor row; they slide in from the right edge. */
+  /* Inline actions (Open · Open right · Open below): under the mouse only,
+     over the end of the row. They take no room from the name; the keys for
+     the same are in the footer. */
   .row-acts {
-    flex: none;
+    position: absolute;
+    right: 4px;
     display: inline-flex;
     gap: 2px;
-    margin-right: -6px;
+    padding-left: 6px;
+    background: var(--surface-1);
+    border-radius: var(--radius-xs);
     opacity: 0;
     transform: translateX(6px);
     pointer-events: none;
     transition: opacity var(--dur-fade) var(--ease), transform var(--spring-snappy-ms) var(--spring-snappy);
   }
-  .row:hover .row-acts, .miller-col.active .row.cursor .row-acts { opacity: 1; transform: none; pointer-events: auto; }
+  .row:hover .row-acts { opacity: 1; transform: none; pointer-events: auto; }
   .row-acts button {
     display: inline-grid;
     place-items: center;

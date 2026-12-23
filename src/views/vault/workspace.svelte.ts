@@ -122,6 +122,9 @@ export class Workspace {
   /** The book was revoked (vault.revoked / gone from the list). */
   readonly activeRevoked = $derived(books.active ? (books.revoked[books.active.id] ?? null) : null);
   readonly activeStatus = $derived(books.active ? sync.statusOf(books.active) : null);
+  /** LGPD: the page says that the account must sign in, or that the book is
+   *  gone. Nothing over it shows the book's titles or text either. */
+  readonly locked = $derived(this.lockedBook(books.active));
   /** Viewer / mirror book: "Edit" opens a read-only live view. */
   readonly readOnlyBook = $derived(!!vaults.selectedID && books.isReadOnly(vaults.selectedID));
   readonly noteConflicts = $derived(offline.conflicts.filter((c) => c.noteID === notes.selectedID));
@@ -644,7 +647,7 @@ export class Workspace {
           : notes.list.find((x) => normalizePath(x.path) === normalizePath(want.path ?? ''));
         if (!n) {
           // The empty-book guard opens the explorer on the book.
-          this.flash(tS.toast.noteNotInBook, 'warn');
+          if (this.activeStatus?.state !== 'needs_login') this.flash(tS.toast.noteNotInBook, 'warn');
           return;
         }
         this.explorer.fx = null;
@@ -665,18 +668,21 @@ export class Workspace {
 
     // The URL follows the book / note (so it can be copied or targeted by
     // `lumi open`); replaceState, so Back is not flooded.
-    $effect(() => {
-      const vid = vaults.selectedID;
-      const id = this.pane === 'note' ? notes.selectedID : null;
-      if (!vid || uiState.pendingNote) return;
-      const tab = id ? this.primaryTab : null;
-      const want = formatDeepLink({ vault: vid, note: id ?? undefined, view: tab ?? undefined });
-      try {
-        if (window.location.hash !== want) window.history.replaceState(window.history.state, '', want);
-      } catch {
-        /* sandboxed */
-      }
-    });
+    $effect(() => this.writeAddress());
+  }
+
+  /** The open note's address, on the browser's current history entry. */
+  writeAddress(): void {
+    const vid = vaults.selectedID;
+    const id = this.pane === 'note' ? notes.selectedID : null;
+    if (!vid || uiState.pendingNote) return;
+    const tab = id ? this.primaryTab : null;
+    const want = formatDeepLink({ vault: vid, note: id ?? undefined, view: tab ?? undefined });
+    try {
+      if (window.location.hash !== want) window.history.replaceState(window.history.state, '', want);
+    } catch {
+      /* sandboxed */
+    }
   }
 
   /** The note a split opened from Início sits beside: the saved
@@ -796,6 +802,20 @@ export class Workspace {
   /** The scrollable reader of the primary pane. */
   readerEl(): HTMLElement | null {
     return this.panes.multi ? this.panes.primaryWrapEl : this.previewEl;
+  }
+
+  private lockedBook(b: typeof books.active | undefined): boolean {
+    return !!b && (b.id in books.revoked || books.isGone(b.vault_id) || sync.statusOf(b).state === 'needs_login');
+  }
+
+  /** The same for a panel or a card, which can show another book's note. */
+  lockedIn(vault: string | null | undefined): boolean {
+    return this.locked || (!!vault && this.lockedBook(books.bookForVault(vault)));
+  }
+
+  /** `locked`: the keyboard on "Entrar de novo" / "Tirar da lista". */
+  focusLocked(): void {
+    this.rootEl?.querySelector<HTMLElement>('[data-locked] button')?.focus({ preventScroll: true });
   }
 
   /** Focus the primary pane's reader (or its structured view). When the

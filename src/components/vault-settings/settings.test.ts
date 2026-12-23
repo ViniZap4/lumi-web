@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { ApiError, type FederationInvite, type Invite, type RemoteMember } from '../../lib/types.ts';
 import { VaultSettingsController } from './settings.svelte.ts';
 import {
-  capsSummary, copyErrorText, fedErrorText, fedInviteStateLabel, fmtDate, inviteStateLabel, isInviteActive,
+  capsLabels, capsSummary, copyErrorText, fedErrorText, fedInviteStateLabel, fmtDate, fmtMoment, inviteStateLabel, isInviteActive,
   memberErrorText, transferErrorText, defaultExpiresAtInputValue,
 } from './format.ts';
 
@@ -44,11 +44,16 @@ describe('format helpers', () => {
   });
 
   it('dates, caps and the default expiry', () => {
-    expect(fmtDate('2026-11-26T10:20:30Z')).toBe('2026-11-26 10:20');
+    // In words and in the person's own time, never ISO.
+    expect(fmtDate('2026-11-26T10:20:30')).toBe('26 de nov. de 2026');
+    expect(fmtMoment('2026-11-26T10:20:30')).toMatch(/^26 de nov\. de 2026,? 10:20$/);
+    expect(fmtDate('nonsense')).toBe('—');
     expect(fmtDate(null)).toBe('—');
     expect(capsSummary([])).toBe('nenhuma permissão');
     expect(capsSummary(['*'])).toBe('todas as permissões');
-    expect(capsSummary(['note.read'])).toBe('note.read');
+    expect(capsSummary(['note.read'])).toBe('Ler notas'); // never the code
+    expect(capsLabels(['note.read', 'note.*'])).toEqual(['Ler notas', 'Criar notas', 'Editar notas', 'Apagar notas', 'Mover notas']);
+    expect(capsLabels(['new.thing'])).toEqual(['new.thing']);
     expect(capsSummary(['a', 'b'])).toBe('2 permissões');
     expect(defaultExpiresAtInputValue()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
   });

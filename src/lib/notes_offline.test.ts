@@ -95,6 +95,6 @@ describe('offline note preview', () => {
     vi.mocked(api.getNoteContent).mockRejectedValue(offlineErr());
     await notes.select('b');
     expect(notes.content).toBeNull();
-    expect(notes.contentError).toMatch(/Offline/);
+    expect(notes.contentError).toMatch(/^Sem conexão\./);
   });
 });

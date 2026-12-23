@@ -52,6 +52,7 @@
   import { liveFrontmatter } from '../lib/live-frontmatter.ts';
   import { PaneKeys, editorPaneRoute, fallsThroughWithoutTarget, vimMidCommand, type PaneDir, type VimModeName, type WinCmd } from '../lib/pane-nav.ts';
   import { linkAt, wikiDetail, type LinkAt, type OpenWhere } from '../lib/link-open.ts';
+  import { PreviewKeymap } from '../lib/preview-keymap.ts';
   import { livePreview, noteLinkHandler, liveTransclusion, liveTaskStatuses, tableGridUndo, wikiCandidates, linkKindIcon, liveRefresh, pickStatusAt, taskMarkerOnLine } from '../lib/live-preview.ts';
   // Link kind icons (SPEC-CORES-TIPOS §8) load after the first paint: the
   // kind tables stay out of the editor chunk; Live rebuilds once on arrival.
@@ -685,6 +686,9 @@
   }
 
   // ---- external control (split preview, clickable legend) ----------------
+
+  /** The split preview's keys: the shell feeds them while the preview has the focus. */
+  export const previewKeys = new PreviewKeymap();
 
   /** The mounted CodeMirror view (split preview scroll sync). */
   export function editorView(): EditorView | null {

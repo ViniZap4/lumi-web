@@ -9,6 +9,7 @@
   // Focus returns to whatever opened the modal.
 
   import { onMount, onDestroy } from 'svelte';
+  import { focusFirst } from '../lib/dialog-focus.svelte.ts';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
   import { accounts } from '../lib/accounts.svelte.ts';
@@ -107,7 +108,6 @@
           {/each}
         </select>
       {/if}
-      <!-- svelte-ignore a11y_autofocus -->
       <input
         class="input"
         type="text"
@@ -115,7 +115,7 @@
         aria-label={t.newBook.name}
         bind:value={name}
         disabled={submitting}
-        autofocus
+        use:focusFirst
         required
       />
       <input

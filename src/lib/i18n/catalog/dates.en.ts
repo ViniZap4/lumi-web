@@ -77,7 +77,7 @@ export default {
     timeRemoved: 'Time removed.',
     remindSet: 'Reminder set.',
     remindRemoved: 'Reminder removed.',
-    taskCreated: 'Task created.',
+    taskCreated: 'Created on {date}.',
     endsAt: 'Ends at {time}.',
     dailyCreated: 'Daily note created.',
     allBooks: 'All books.',

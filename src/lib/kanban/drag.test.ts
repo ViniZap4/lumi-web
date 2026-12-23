@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeVelocity, pickLane, pickSlot, tiltFor, HYSTERESIS, EDGE_MAX_SPEED, MAX_TILT } from './drag.ts';
+import { edgeVelocity, pickLane, pickSlot, pickStacked, tiltFor, HYSTERESIS, EDGE_MAX_SPEED, MAX_TILT } from './drag.ts';
 
 describe('pickSlot', () => {
   const mids = [20, 70, 120];
@@ -50,6 +50,25 @@ describe('pickLane', () => {
     expect(pickLane(spans, 103, 1)).toBe(1);
     // Inside a lane box the lane under the pointer always wins.
     expect(pickLane(spans, 111, 0)).toBe(1);
+  });
+});
+
+describe('pickStacked', () => {
+  const spans = [
+    { left: 0, right: 100, top: 0, bottom: 400 },
+    { left: 110, right: 210, top: 0, bottom: 90 },
+    { left: 110, right: 210, top: 110, bottom: 200 },
+  ];
+  it('picks by y among the lanes over each other', () => {
+    expect(pickStacked(spans, 1, 40)).toBe(1);
+    expect(pickStacked(spans, 1, 150)).toBe(2);
+    expect(pickStacked(spans, 2, 40)).toBe(1);
+    expect(pickStacked(spans, 1, 900)).toBe(2);
+    expect(pickStacked(spans, 1, 106)).toBe(2);
+  });
+  it('leaves a lane that stands alone, and no lane at all', () => {
+    expect(pickStacked(spans, 0, 900)).toBe(0);
+    expect(pickStacked([], -1, 10)).toBe(-1);
   });
 });
 

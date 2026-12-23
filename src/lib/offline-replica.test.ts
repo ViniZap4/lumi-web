@@ -223,6 +223,86 @@ describe('restored replica + y-protocols handshake (server = second Y.Doc)', () 
 });
 
 describe('lineage safety', () => {
+  it.each([['its own epoch', 'e1'], ['no epoch', undefined]])('H1: a stored row with %s keeps its stamp, whatever the list says', async (_n, epoch) => {
+    const d = new Y.Doc();
+    d.getText('content').insert(0, 'abc');
+    await store.saveReplica(KEY, { localClients: [d.clientID], lineage: { epoch, createdAt: CREATED }, merge: () => ({ state: Y.encodeStateAsUpdate(d), text: 'abc', dirty: true }) });
+    const p = new ReplicaPersistence({ store, key: KEY, doc: new Y.Doc(), initial: await store.loadReplica(KEY), lineage: { epoch: 'e2', createdAt: 'later' }, isRemote: () => false, win: null });
+    expect([p.lineage.epoch, p.lineage.createdAt]).toEqual([epoch, CREATED]);
+    await p.close();
+    // Nothing stored: the list's is all there is.
+    const q = new ReplicaPersistence({ store, key: { ...KEY, noteID: 'n2' }, doc: new Y.Doc(), initial: null, lineage: { epoch: 'e2' }, isRemote: () => false, win: null });
+    expect(q.lineage.epoch).toBe('e2');
+    await q.close();
+  });
+
+  describe('M2: a tab with the old note and a tab with the new one, one stored row', () => {
+    const tab = (epoch: string) => {
+      const doc = new Y.Doc();
+      const p = new ReplicaPersistence({ store, key: KEY, doc, initial: null, lineage: { epoch }, isRemote: () => false, win: null });
+      p.activate();
+      return { p, doc, type: async (text: string) => (doc.getText('content').insert(doc.getText('content').length, text), await p.flush()) };
+    };
+    const row = async () => { const r = await store.loadReplica(KEY); return [r?.text, r?.lineage.epoch]; };
+    const copies = async () => (await store.listConflicts('https%3A%2F%2Flumi.work.com|u1')).map((c) => c.text);
+
+    it('the old one does not write into the new row; its text is kept as one copy, also when it closes', async () => {
+      const now = tab('e2');
+      await now.type('new');
+      const old = tab('e1');
+      await old.type('old');
+      expect([await row(), await copies(), old.p.stored]).toEqual([['new', 'e2'], ['old'], true]);
+      old.doc.getText('content').insert(3, ' and more');
+      await old.p.close();
+      expect([await row(), await copies()]).toEqual([['new', 'e2'], ['old and more']]);
+      // The session meets the other history itself: no second copy.
+      await store.addConflict({ scope: 'https%3A%2F%2Flumi.work.com|u1', vaultID: 'v1', noteID: 'n1', text: 'old and more', reason: 'lineage' });
+      expect(await copies()).toEqual(['old and more']);
+      await now.p.close();
+    });
+
+    it('the new one does not erase an old row with unsent text; its own copy goes once the server has it', async () => {
+      const old = tab('e1');
+      await old.type('old');
+      const now = tab('e2');
+      await now.type('new');
+      expect([await row(), await copies()]).toEqual([['old', 'e1'], ['new']]);
+      now.p.acknowledge(Y.decodeStateVector(Y.encodeStateVector(now.doc)));
+      await now.p.flush();
+      expect([await row(), await copies()]).toEqual([['old', 'e1'], []]);
+      await old.p.close();
+      await now.p.close();
+    });
+  });
+
+  it('L1: a stored row without a lineage opens', async () => {
+    const d = new Y.Doc();
+    d.getText('content').insert(0, 'abc');
+    const row = (await store.saveReplica(KEY, { localClients: [d.clientID], merge: () => ({ state: Y.encodeStateAsUpdate(d), text: 'abc', dirty: true }) }))!;
+    const { lineage: _, ...bare } = row;
+    const doc = new Y.Doc();
+    const p = new ReplicaPersistence({ store, key: KEY, doc, initial: bare as typeof row, lineage: { epoch: 'e2' }, isRemote: () => false, win: null });
+    expect([doc.getText('content').toString(), p.lineage, p.unsent]).toEqual(['abc', {}, true]);
+    await p.close();
+  });
+
+  it('L2: only a stored text joins its tabs by epoch at the start; the list may be an old one', async () => {
+    const at: unknown[] = [];
+    const fake = fakeProviderFactory();
+    const start = (initial: Awaited<ReturnType<typeof store.loadReplica>>) =>
+      new EditorSession('v1', 'n1', 'tk', USER, {
+        serverUrl: SERVER,
+        providerFactory: (u, r, d, o) => (at.push(o.epoch ?? null), fake(u, r, d, o)),
+        probeAuth: async () => 'ok',
+        offline: { store, key: KEY, initial, lineage: { epoch: 'e1' }, probe, win: null, confirmDelayMs: 1 },
+      }).destroy();
+    start(null);
+    const d = new Y.Doc();
+    d.getText('content').insert(0, 'abc');
+    start(await store.saveReplica(KEY, { localClients: [d.clientID], lineage: { epoch: 'e1' }, merge: () => ({ state: Y.encodeStateAsUpdate(d), text: 'abc', dirty: true }) }));
+    expect(at).toEqual([null, 'e1']);
+  });
+
   it('note deleted and recreated with the same id → conflict copy, no merge', async () => {
     fakeServer.seed(ROOM, 'old body');
     const s1 = await open({ replica: false });

@@ -6,9 +6,6 @@ export default {
     title: 'Tags',
     suggest: 'Tag suggestions',
     none: 'No tags',
-    edit: 'Tags (#sync #spec)',
-    updated: 'Tags updated.',
-    count: '{n} tags',
   },
   adopt: {
     title: 'Turn into an issue',
@@ -47,8 +44,6 @@ export default {
   },
   rules: {
     title: 'Project rules',
-    button: 'Rules',
-    buttonTitle: 'How issues of this project are born (folder, template, default values)',
     folder: 'Folder',
     folderPh: 'Issues/{{project}}/YYYY/MM',
     folderHelp: 'Folder pattern; {{project}} is the project file name, YYYY and MM the creation date.',
@@ -69,13 +64,10 @@ export default {
     cleared: 'Project rules removed.',
     failed: 'The rules could not be saved.',
     badFolder: 'The folder is a book path, without “..” or hidden segments.',
-    badPriority: 'The priority is p0, p1, p2 or p3.',
     warnings: 'Rule warnings',
     warnTitle: 'Last rule warning: {text}',
     none: 'No rules: issues use the book defaults.',
-    readOnly: 'This book is read-only.',
   },
   folders: {
-    hidden: 'Issues, Ciclos and Releases are hidden here (Settings → Books).',
   },
 } satisfies Catalog<typeof messages>;

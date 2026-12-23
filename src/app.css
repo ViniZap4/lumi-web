@@ -114,6 +114,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   transition: border-color var(--dur-fade) var(--ease), box-shadow var(--spring-snappy-ms) var(--spring-snappy), background var(--dur-fade) var(--ease);
 }
 .ui-input::placeholder { color: var(--ink-4); }
+/* These say how many match and Esc clears them; other search fields keep the
+   browser's button. */
+:is(.fx-filter-input, .filter-input, .search-input, .find-input)::-webkit-search-cancel-button { display: none; }
 .ui-input:hover { border-color: var(--hairline-strong); }
 .ui-input:focus { border-color: var(--accent-line); background: var(--surface-0); box-shadow: 0 0 0 3px var(--accent-soft), 0 0 18px -4px var(--accent-glow); }
 .ui-input:disabled { opacity: 0.6; }

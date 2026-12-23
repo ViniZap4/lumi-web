@@ -1,7 +1,9 @@
 <script lang="ts">
   // Invites: active and past invite links, and the create form.
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
-  import { fmtDate, isInviteActive, inviteStateLabel, inviteStateText } from './format.ts';
+  import { fmtDate, fmtMoment, isInviteActive, inviteStateLabel, inviteStateText } from './format.ts';
+  import { takeFocus } from './focus.ts';
+  import RoleSelect from './RoleSelect.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
@@ -17,24 +19,21 @@
       <button class="primary" type="button" onclick={s.openCreateForm}>{tb.invites.new}</button>
       {#if s.lastCreatedURL}
         <div class="created-row">
-          <input class="select" readonly value={s.lastCreatedURL} />
+          <input class="select" readonly value={s.lastCreatedURL} aria-label={tb.invites.link} data-testid="invite-link" use:takeFocus={true} onfocus={(e) => e.currentTarget.select()} />
           <button class="link" type="button" onclick={() => s.copyURL(s.lastCreatedURL!)}>
-            {Date.now() - s.copiedAt < 2000 ? tb.common.copied : tb.common.copy}
+            {Date.now() - s.copiedAt < 2000 ? tb.common.copied : tb.invites.copyLink}
           </button>
         </div>
       {/if}
     </div>
+    <p class="hint made" aria-live="polite">{s.lastCreatedURL ? tb.invites.made : ''}</p>
 
     {#if s.createOpen}
       <form class="create-form" onsubmit={s.submitInvite}>
         <div class="form-row">
           <label>
             {tb.common.role}
-            <select class="select" bind:value={s.inviteRoleID} disabled={s.inviteSubmitting}>
-              {#each vaultMembers.roles as r (r.id)}
-                <option value={r.id}>{r.name}</option>
-              {/each}
-            </select>
+            <RoleSelect autofocus bind:value={s.inviteRoleID} roles={vaultMembers.roles} disabled={s.inviteSubmitting} />
           </label>
           <label>
             {tb.invites.maxUses}
@@ -69,13 +68,21 @@
         </label>
         {#if s.inviteError}<div class="error">{s.inviteError}</div>{/if}
         <div class="form-actions">
-          <button class="primary" type="submit" disabled={s.inviteSubmitting || !s.inviteRoleID}>
+          <!-- Without a role it stays reachable, so the reason is heard; the handler sends nothing. -->
+          <button
+            class="primary"
+            type="submit"
+            disabled={s.inviteSubmitting}
+            aria-disabled={!s.inviteRoleID}
+            aria-describedby={s.inviteRoleID ? undefined : 'vs-invite-why'}
+          >
             {s.inviteSubmitting ? '…' : tb.invites.create}
           </button>
           <button class="link" type="button" onclick={s.closeCreateForm} disabled={s.inviteSubmitting}>
             {tb.common.cancel}
           </button>
         </div>
+        {#if !s.inviteRoleID}<p class="why" id="vs-invite-why">{tb.common.roleFirst}</p>{/if}
       </form>
     {/if}
 
@@ -92,7 +99,7 @@
                 <span class="badge state-{inviteStateLabel(inv)}">{inviteStateText(inviteStateLabel(inv))}</span>
                 {inv.email_hint || tb.invites.noEmail}
               </div>
-              <div class="meta">
+              <div class="meta" title={fmt(tb.invites.meta, { used: inv.use_count, max: inv.max_uses, expires: fmtMoment(inv.expires_at), created: fmtMoment(inv.created_at) })}>
                 {fmt(tb.invites.meta, { used: inv.use_count, max: inv.max_uses, expires: fmtDate(inv.expires_at), created: fmtDate(inv.created_at) })}
               </div>
             </div>

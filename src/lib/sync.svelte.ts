@@ -452,12 +452,13 @@ export class SyncCoordinator {
         // Folder rules changed (SPEC-ENTERPRISE §8.8): resync the list as
         // for a 410; the full list drops every replica no longer visible.
         if (ev.fields.includes('folders')) {
-          // Storage that fails must not stop the list from being read again.
-          await this.offline.onFoldersChanged(ev.vault_id).catch((e) => console.warn('offline: folder rules', e));
-          // The lock on folder rows follows the new rules (lazy chunk).
+          // The lock on folder rows follows the new rules, and a project's
+          // room is told less at once: not after the storage (lazy chunk).
           const client = this.accounts.client(key);
           const fr = import('./folder-rules.ts');
           void fr.then((m) => m.loadFolderRules(client, ev.vault_id)).catch(() => {});
+          // Storage that fails must not stop the list from being read again.
+          await this.offline.onFoldersChanged(ev.vault_id).catch((e) => console.warn('offline: folder rules', e));
           if (this.notes.vaultID === ev.vault_id) {
             // A note that leaves the list now was hidden by a rule: panes
             // showing it say "sem acesso" (never a title, never a copy).

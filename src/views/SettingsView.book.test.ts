@@ -83,6 +83,7 @@ function editStatus(): void {
 function paneNav(from: string) {
   const openIn = vi.fn((_note: string, _where: string, _leaf: string, o: { vault: string }) => books.setActive(o.vault));
   const nav = new NavController({
+    writeAddress: () => {},
     panes: { primaryLeaf: 'L1', activeLeafId: 'L1', state: null, leafList: [], info: {}, refs: {}, setLeafApp: vi.fn() },
     edit: { mode: false }, pane: 'note', soloApp: null, soloTab: null,
     noteHistory: { back: [], fwd: [], current: null },
@@ -230,11 +231,23 @@ describe('keys in the page', () => {
     await until(() => at().getAttribute('role') === 'tab', 'back in the page');
   });
 
-  it('Tab moves the focus in a page and cycles the scope elsewhere', async () => {
+  it('Tab moves the focus, in a page and in the list: there is one scope', async () => {
     await open('book');
     expect((await key('Tab')).defaultPrevented).toBe(false);
     await key('h');
-    expect((await key('Tab')).defaultPrevented).toBe(true);
+    expect((await key('Tab')).defaultPrevented).toBe(false);
+  });
+
+  it('a form opened from its button has the keyboard; Esc closes it, back to the button', async () => {
+    await open('book:roles');
+    const btn = page()!.querySelector<HTMLElement>('.invite-bar button')!;
+    btn.focus();
+    btn.click();
+    await settle();
+    expect(at().closest('form')).not.toBeNull();
+    await key('Escape');
+    expect(page()!.querySelector('form.create-form')).toBeNull();
+    expect(at()).toBe(btn);
   });
 
   it('Space and Enter press a button of the page; on a tab Space is the leader', async () => {
@@ -494,7 +507,10 @@ describe('one list: this device, the accounts, the books', () => {
     expect(q('[data-testid="settings-drop"]')).not.toBeNull();
     await key('n');
     expect(q('.srow.cursor')).toBe(third);
-    await key('Enter');
+    // The browser presses the focused result (jsdom does not).
+    expect((await key('Enter')).defaultPrevented).toBe(false);
+    at().click();
+    await settle();
     await key('y');
     await until(() => tabOn() === 'vs-tab-tasks', 'the tab');
     expect(books.activeID).toBe(id('v3'));
@@ -653,7 +669,7 @@ describe('moving from a book to another', () => {
     expect(vi.mocked(api.listVaultMembers).mock.lastCall).toEqual(['v1']);
   });
 
-  it('the invite form leaves a role of the first book', async () => {
+  it('the invite form leaves a role of the first book, for none', async () => {
     const api = await import('../lib/api.ts');
     await open('book:people');
     await until(() => rows().length === 3, 'the people');
@@ -662,7 +678,7 @@ describe('moving from a book to another', () => {
     await until(() => rows().length === 3, 'its people');
     [...page()!.querySelectorAll('button')].find((b) => b.textContent!.includes('Novo convite'))!.click();
     await settle();
-    expect(page()!.querySelector<HTMLSelectElement>('form.create-form select')!.value).toBe('R2');
+    expect(page()!.querySelector<HTMLSelectElement>('form.create-form select')!.value).toBe('');
   });
 
   it('looking at a book does not make it the last one opened, nor the one a reload opens', async () => {
@@ -949,8 +965,14 @@ it('an invite link just created is asked about until it is copied; changing tab 
   await until(() => page()!.querySelector('.invite-bar button'), 'the invites');
   page()!.querySelector<HTMLElement>('.invite-bar button')!.click();
   await settle();
+  const role = page()!.querySelector<HTMLSelectElement>('.create-form select')!;
+  role.value = role.options[1]!.value;
+  role.dispatchEvent(new Event('change', { bubbles: true }));
   page()!.querySelector<HTMLFormElement>('.create-form')!.requestSubmit();
   await until(() => page()!.querySelector('.created-row'), 'the link');
+  const link = q('[data-testid="invite-link"]') as HTMLInputElement;
+  expect(document.activeElement).toBe(link); // in view and selected, not back at the tab
+  expect(link.value.slice(link.selectionStart!, link.selectionEnd!)).toBe('https://lumi.work.com/i/tok');
   q('#vs-tab-people')!.focus();
   await key('3');
   expect(q('[data-testid="settings-drop"]')).toBeNull();

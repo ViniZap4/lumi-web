@@ -24,6 +24,7 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
   let pwEl: HTMLInputElement | undefined = $state();
+  let codeEl: HTMLInputElement | undefined = $state();
 
   onMount(() => void tick().then(() => pwEl?.focus()));
 
@@ -49,6 +50,9 @@
       }
     } finally {
       busy = false;
+      // The fields were disabled while sending: back to the one to fill.
+      const next = (): void => (needCode && password ? codeEl : pwEl)?.focus();
+      void tick().then(next);
     }
   }
 </script>
@@ -57,7 +61,7 @@
   <span class="lead">{ts.stepUp.lead}</span>
   <input bind:this={pwEl} class="ui-input" type="password" autocomplete="current-password" aria-label={ts.stepUp.password} placeholder={ts.stepUp.password} bind:value={password} disabled={busy} />
   {#if needCode}
-    <input class="ui-input code" type="text" inputmode={method === 'totp' ? 'numeric' : 'text'} autocomplete="one-time-code" aria-label={method === 'totp' ? ts.second.code : ts.second.recovery} placeholder={method === 'totp' ? ts.second.code : ts.second.recovery} bind:value={code} disabled={busy} />
+    <input bind:this={codeEl} class="ui-input code" type="text" inputmode={method === 'totp' ? 'numeric' : 'text'} autocomplete="one-time-code" aria-label={method === 'totp' ? ts.second.code : ts.second.recovery} placeholder={method === 'totp' ? ts.second.code : ts.second.recovery} bind:value={code} disabled={busy} />
   {/if}
   <button type="submit" class="ui-btn sm" disabled={busy || !password || (needCode && !code)}>{ts.second.confirm}</button>
   <button type="button" class="ui-btn ghost sm" onclick={oncancel}>{ts.stepUp.cancel}</button>

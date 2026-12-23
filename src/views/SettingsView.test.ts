@@ -140,7 +140,7 @@ describe('SettingsView', () => {
     await settle();
     const status = () => target.querySelector('.themes [role="status"]')!;
     expect(status().textContent).toBe('1 tema encontrado.');
-    expect(status().closest('[role="group"]')).toBeNull();
+    expect(status().closest('.swatches')).toBeNull();
     expect([...target.querySelectorAll('.swatches')].map((g) => [g.getAttribute('role'), g.getAttribute('aria-label')])).toEqual([['group', 'Tema escuro: Clássicos']]);
     press('ArrowDown');
     expect(name()).toBe('Nord');

@@ -10,9 +10,14 @@
 //   POST /__ctl/remote?note=<id>&n=<count>&ms=<interval>  remote edits from a
 //        server-side Y client (moves a node), broadcast to every socket.
 //   GET  /__ctl/stats  request counters per route.
+//
+// MOCK_PEOPLE=1: each name that signs in is a person of its own, an op or a
+// text edit moves the vault head (told 250 ms later, as the server coalesces
+// it), and a socket that asks who is there is answered.
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -377,6 +382,7 @@ function docFor(id) {
     for (const c of d.conns) if (c !== origin) c.send(msg);
     const n = notes.get(id);
     if (n) n.body = doc.getText('content').toString();
+    touch(id);
   });
   awareness.on('update', ({ added, updated, removed }, origin) => {
     const changed = added.concat(updated, removed);
@@ -546,10 +552,11 @@ async function loadPlanners() {
   try {
     return await import('../../src/lib/ops/run.ts');
   } catch (e) {
-    if (!/ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|parameter property/.test(String(e))) throw e;
+    if (!/ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|parameter property|ERR_MODULE_NOT_FOUND/.test(String(e))) throw e;
     const { build } = await import('esbuild');
-    const out = path.resolve(here, '../../node_modules/.cache/lumi-mock/run.mjs');
-    await build({ entryPoints: [path.resolve(here, '../../src/lib/ops/run.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumi-mock-')), 'run.mjs');
+    process.on('exit', () => fs.rmSync(path.dirname(out), { recursive: true, force: true }));
+    await build({ entryPoints: [path.resolve(here, '../../src/lib/ops/run.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, conditions: ['lumi-source'], logLevel: 'silent' });
     return await import(out + '?t=' + Date.now());
   }
 }
@@ -641,10 +648,19 @@ async function pmOps(inp) {
     if (planners.isMulti(o.op)) {
       const all = {};
       for (const n of notes.values()) all[n.path] = { text: n.body, kind: kindOf(n), meta: n.frontmatter ?? {} };
-      const r = planners.runMulti(o.op, { notes: all, paths: Object.keys(all) }, o.args, ctx);
+      // The TS planners leave the rank to the server: a plain one is made here.
+      const near = PEOPLE && o.op === 'issue.move' ? (o.args.before ?? o.args.after) : null;
+      const { before: _b, after: _a, ...unranked } = o.args;
+      const r = planners.runMulti(o.op, { notes: all, paths: Object.keys(all) }, near ? unranked : o.args, ctx);
       if (!r.ok) {
         results.push({ ok: false, op: o.op, error: { code: r.error.code, message_pt: r.error.message_pt } });
         continue;
+      }
+      if (near) {
+        const at = (k) => [...notes.values()].find((n) => n.frontmatter?.key === k || n.path === k);
+        const ranks = [...notes.values()].filter((n) => n.frontmatter?.rank && n !== at(o.args.issue)).map((n) => n.frontmatter.rank).sort();
+        const x = at(near).frontmatter.rank;
+        at(o.args.issue).frontmatter.rank = (o.args.after ? x : (ranks[ranks.indexOf(x) - 1] ?? 'a')) + 'V';
       }
       const steps = [];
       if (!inp.dry_run) {
@@ -703,7 +719,21 @@ const vault = { id: VAULT, slug: 'book', name: 'Perf Book', created_by: 'u1', cr
 // MOCK_KINDS: the note DTO `meta` of SPEC-CORES-TIPOS §3.1 (CT3 server).
 const KIND_KEYS = ['lumi', 'type', 'scope', 'lumi-view', 'kanban-plugin', 'overview'];
 const kindMeta = (fm) => { const m = Object.fromEntries(KIND_KEYS.filter((k) => fm?.[k] != null).map((k) => [k, fm[k]])); return Object.keys(m).length ? { meta: m } : {}; };
-const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: NOW, kind: n.kind, crdt_epoch: 'e1', ...(process.env.MOCK_KINDS ? kindMeta(n.frontmatter) : {}), ...(process.env.MOCK_PROPS && Array.isArray(n.frontmatter?.tags) ? { tags: n.frontmatter.tags } : {}) });
+const PEOPLE = !!process.env.MOCK_PEOPLE;
+const feeds = new Set();
+const changed = new Map(); // note id -> {seq, at}
+let headSeq = 1;
+let headTimer = null;
+function touch(id) {
+  if (!PEOPLE) return;
+  changed.set(id, { seq: ++headSeq, at: new Date().toISOString() });
+  headTimer ??= setTimeout(() => {
+    headTimer = null;
+    for (const f of feeds) f.write(`event: vault.head\ndata: ${JSON.stringify({ vault_id: VAULT, seq: headSeq })}\n\n`);
+  }, 250);
+}
+const personOf = (token) => (PEOPLE && token?.startsWith('tok-') ? { id: 'u-' + token.slice(4), username: token.slice(4), display_name: token[4].toUpperCase() + token.slice(5) } : user);
+const summary = (n) => ({ id: n.id, vault_id: VAULT, path: n.path, title: n.title, created_at: NOW, updated_at: changed.get(n.id)?.at ?? NOW, kind: n.kind, crdt_epoch: 'e1', ...(process.env.MOCK_KINDS ? kindMeta(n.frontmatter) : {}), ...(process.env.MOCK_PROPS && Array.isArray(n.frontmatter?.tags) ? { tags: n.frontmatter.tags } : {}) });
 const ADMIN_CAPS = ['vault.read', 'vault.manage', 'note.read', 'note.create', 'note.edit', 'note.delete', 'members.manage', 'roles.manage', 'invites.manage', 'comment'];
 
 function json(res, code, body) {
@@ -762,11 +792,22 @@ const server = http.createServer((req, res) => {
     return json(res, 200, { id: n.id, path: n.path, title: n.title, kind: n.kind, updated_at: NOW, body: n.body });
   }
   if (p === '/api/info') return json(res, 200, { name: 'mock', version: 'mock', protocol: 2, registration: process.env.MOCK_REGISTRATION || 'open' });
+  if (p === '/api/auth/login' && PEOPLE) {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const token = 'tok-' + String(JSON.parse(raw || '{}').username || 'admin').replace(/\W/g, '');
+      json(res, 200, { token, expires_at: '2099-01-01T00:00:00Z', user: personOf(token) });
+    });
+    return;
+  }
   if (p === '/api/auth/login') return json(res, 200, { token: 'tok', expires_at: '2099-01-01T00:00:00Z', user });
   if (p === '/api/auth/logout') return json(res, 204);
   if (p === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
     res.write(': hello\n\n');
+    feeds.add(res);
+    req.on('close', () => feeds.delete(res));
     if (process.env.MOCK_BOOKS) res.write(`event: hello\ndata: ${JSON.stringify({ protocol: 2, user_id: 'u1', vaults: ['v1', 'v2', 'v3', 'v4', 'v5'].map((vault_id) => ({ vault_id, seq: 1, role: 'Admin', can_edit: true })) })}\n\n`);
     // MOCK_QV: two comment.added events (ids only) for "Conversas" in Início.
     if (process.env.MOCK_QV && !process.env.MOCK_BOOKS) res.write(`event: hello\ndata: ${JSON.stringify({ protocol: 2, user_id: 'u1', vaults: [{ vault_id: VAULT, seq: 1, role: 'Admin', can_edit: true }] })}\n\n`);
@@ -793,7 +834,7 @@ const server = http.createServer((req, res) => {
     const d = /^\/api\/ai\/confirmations\/([^/]+)\/(approve|deny)$/.exec(p);
     if (d && req.method === 'POST') return json(res, 200, { id: d[1], status: d[2] === 'approve' ? 'approved' : 'denied' });
   }
-  if (p === '/api/users/me') return json(res, 200, user);
+  if (p === '/api/users/me') return json(res, 200, personOf(req.headers['x-lumi-token'] ?? req.headers.authorization?.replace('Bearer ', '')));
   // MOCK_HOME=1 (Início screenshots): a second book with a small agenda,
   // so Hoje and Livros show more than one book.
   if (process.env.MOCK_HOME) {
@@ -840,6 +881,10 @@ const server = http.createServer((req, res) => {
   if (p === `/api/vaults/${VAULT}`) return json(res, 200, vault);
   if (p === `/api/vaults/${VAULT}/members`) return json(res, 200, { members: [{ vault_id: VAULT, user_id: 'u1', role_id: 'r1', username: 'admin', display_name: 'Admin', role_name: 'Admin', capabilities: ADMIN_CAPS, joined_at: NOW }, ...(process.env.MOCK_PROPS ? ['ana', 'vinizap', 'bruno'].map((u, i) => ({ vault_id: VAULT, user_id: 'u' + (i + 2), role_id: 'r1', username: u, display_name: u[0].toUpperCase() + u.slice(1), role_name: 'Editor', capabilities: ADMIN_CAPS, joined_at: NOW })) : [])] });
   if (p === `/api/vaults/${VAULT}/roles`) return json(res, 200, { roles: [{ id: 'r1', vault_id: VAULT, name: 'Admin', capabilities: ADMIN_CAPS, is_seed: true }] });
+  if (p === `/api/vaults/${VAULT}/changes` && PEOPLE) {
+    const after = Number(u.searchParams.get('after') || 0);
+    return json(res, 200, { notes: [...changed].filter(([, c]) => c.seq > after).map(([id, c]) => ({ ...summary(notes.get(id)), change_seq: c.seq })), deleted: [], head: headSeq, more: false });
+  }
   if (p === `/api/vaults/${VAULT}/changes`) return json(res, 200, { notes: [], deleted: [], head: 1, more: false });
   // Executor (SPEC-OPS §10), only what the board needs headless:
   // `lane.setWip` writes the note's frontmatter `lumi-wip`.
@@ -913,7 +958,7 @@ const server = http.createServer((req, res) => {
   if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST' && process.env.MOCK_PM) {
     let raw = '';
     req.on('data', (c) => (raw += c));
-    req.on('end', () => void pmOps(JSON.parse(raw || '{}')).then((out) => json(res, 200, out), (e) => json(res, 500, { error: 'internal', message: String(e) })));
+    req.on('end', () => void pmOps(JSON.parse(raw || '{}')).then((out) => { for (const r of out.results) for (const st of r.steps ?? []) touch(st.id); json(res, 200, out); }, (e) => json(res, 500, { error: 'internal', message: String(e) })));
     return;
   }
   if (p === `/api/vaults/${VAULT}/ops` && req.method === 'POST' && process.env.MOCK_DATES) {
@@ -1023,6 +1068,10 @@ server.on('upgrade', (req, socket, head) => {
           decoding.readVarString(ad);
         }
         awarenessProtocol.applyAwarenessUpdate(d.awareness, upd, ws);
+      } else if (type === 3 && PEOPLE) {
+        encoding.writeVarUint(enc, 1);
+        encoding.writeVarUint8Array(enc, awarenessProtocol.encodeAwarenessUpdate(d.awareness, [...d.awareness.getStates().keys()]));
+        send(enc);
       }
     });
     // Drop the socket's presence at once (as y-websocket's server does),

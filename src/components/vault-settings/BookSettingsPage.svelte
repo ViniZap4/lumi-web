@@ -26,8 +26,9 @@
   import PeopleTab from './PeopleTab.svelte';
   import RolesTab from './RolesTab.svelte';
   import SharingTab from './SharingTab.svelte';
-  import FederationTab from './FederationTab.svelte';
   import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
+  // Federação loads when opened: the largest tab, and few books have it.
+  const FederationTab = lazyComponent(() => import('./FederationTab.svelte'));
   // The IA tab loads when opened (SPEC-AI §11).
   const AITab = lazyComponent(() => import('./AITab.svelte'));
   // Calendário (SPEC-DATES §5, §6) loads when opened.
@@ -41,6 +42,7 @@
   // Integrações: webhooks and the event log (SPEC-EVENTS §11), lazy;
   // shown only to holders of webhook.manage.
   const IntegrationsTab = lazyComponent(() => import('./IntegrationsTab.svelte'));
+  import { nearestTo } from './focus.ts';
   import SettingsConfirms from './SettingsConfirms.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -83,7 +85,7 @@
       case 'people': return s.ready ? fmt(L.people, { n: vaultMembers.members.length }) : plain(L.people);
       case 'roles': return s.ready ? fmt(L.roles, { n: vaultMembers.roles.length }) : plain(L.roles);
       case 'sharing': return L.sharing;
-      case 'federation': return fedReady ? fmt(L.federation, { n: federation.federations.length }) : plain(L.federation);
+      case 'federation': return fedReady && federation.federations.length ? fmt(L.federation, { n: federation.federations.length }) : plain(L.federation);
       case 'ai': return L.ai;
       case 'calendar': return L.calendar;
       case 'folders': return L.folders;
@@ -99,7 +101,7 @@
   const role = $derived(mine?.role_name ?? books.info[vid]?.role ?? '');
   const seesOnly = $derived(!!mine && !s.canManageVault && !s.canManageMembers && !s.canManageRoles);
   const who = $derived(
-    book ? fmt(role ? tb.page.as : tb.page.asNoRole, { role, user: book.account, server: serverLabel(book.server_url) }) : '',
+    book ? fmt(!role ? tb.page.asNoRole : s.ready && s.canManageVault ? tb.page.manages : tb.page.as, { role, user: book.account, server: serverLabel(book.server_url) }) : '',
   );
 
   let root = $state<HTMLElement | null>(null);
@@ -114,15 +116,31 @@
     void federation.openVault(vid || null);
     if (autofocus) void tick().then(focusTab);
     // An action that removes the control it ran from (a member, an invite)
-    // would leave the keyboard nowhere: it goes back to the tab.
+    // would leave the keyboard nowhere: it goes to what is beside it, else
+    // back to the tab, and the page never scrolls for it.
     const gone = new MutationObserver(() => {
-      if (hadFocus && document.activeElement === document.body) focusTab();
+      if (hadFocus && document.activeElement === document.body) ((opener?.isConnected ? opener : null) ?? nearestTo(near, nearRow, panel()) ?? tabEl())?.focus({ preventScroll: true });
     });
     if (root) gone.observe(root, { childList: true, subtree: true });
     return () => gone.disconnect();
     // The stores are not cleared: other consumers may still render off them.
   });
   let hadFocus = false;
+  // What held the focus last, and which row it was in.
+  let near: HTMLElement[] = [];
+  let nearRow = 0;
+  /** What opened the form that has the focus: closing it goes back there. */
+  let opener: HTMLElement | null = null;
+  function remember(e: FocusEvent): void {
+    hadFocus = true;
+    const form = (e.target as HTMLElement).closest('form');
+    if (!form) opener = null;
+    else if (!near.includes(form)) opener = near[0] ?? null;
+    near = [];
+    for (let el = e.target as HTMLElement | null; el && el !== root; el = el.parentElement) near.push(el);
+    const row = (e.target as HTMLElement).closest('li.row');
+    nearRow = row ? [...(row.parentElement?.children ?? [])].indexOf(row) : 0;
+  }
 
   // ---- confirms ---------------------------------------------------------------
   const confirming = $derived(!!(s.pendingDeleteRole || s.pendingTransfer || s.pendingRevokeFederation || s.pendingRemoveFedMember));
@@ -143,8 +161,9 @@
   const active = (): HTMLElement | null => document.activeElement as HTMLElement | null;
 
   export function focusTab(): void {
-    root?.querySelector<HTMLElement>(`#vs-tab-${tab}`)?.focus();
+    tabEl()?.focus();
   }
+  const tabEl = (): HTMLElement | null => root?.querySelector<HTMLElement>(`#vs-tab-${tab}`) ?? null;
   /** `1`-`9`: the visible tab with that number; past the last, nothing. */
   export function goTab(n: number): void {
     const t = TABS[n - 1];
@@ -159,6 +178,10 @@
     tab = t;
     void tick().then(focusTab);
   }
+  // Narrow, the strip scrolls sideways: the open tab is always in it.
+  $effect(() => {
+    root?.querySelector<HTMLElement>(`#vs-tab-${tab}`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  });
   /** `j` / `k` / `gg` / `G`: the rows of the tab; one without rows scrolls. */
   export function move(n: number): void {
     const list = rows();
@@ -216,7 +239,7 @@
   data-testid="vault-settings"
   role="group"
   aria-labelledby="vs-title"
-  onfocusin={() => (hadFocus = true)}
+  onfocusin={remember}
   onfocusout={(e) => { if (e.relatedTarget) hadFocus = root?.contains(e.relatedTarget as Node) ?? false; }}
 >
   <div class="in" class:wide={tab === 'tasks'}>
@@ -244,7 +267,14 @@
     {#if !s.ready && vaultMembers.loading}
       <div class="placeholder">{tb.modal.loading}</div>
     {:else if vaultMembers.lastError}
-      <div class="error">{vaultMembers.lastError}</div>
+      {#if s.ready}
+        <div class="error" role="alert">{vaultMembers.lastError}</div>
+      {:else if NEEDS_MEMBERS.includes(tab)}
+        <div class="failed" role="alert" data-testid="people-failed">
+          <span title={vaultMembers.lastError}>{tb.modal.loadFailed}</span>
+          <button type="button" class="ui-btn sm" onclick={() => void vaultMembers.openVault(vid || null)}>{tb.modal.retry}</button>
+        </div>
+      {/if}
     {/if}
 
     {#if !s.ready && NEEDS_MEMBERS.includes(tab)}
@@ -256,8 +286,8 @@
       <RolesTab {s} />
     {:else if tab === 'sharing'}
       <SharingTab {s} />
-    {:else if tab === 'federation'}
-      <FederationTab {s} ready={fedReady} />
+    {:else if tab === 'federation' && FederationTab.current}
+      <FederationTab.current {s} ready={fedReady} />
     {:else if tab === 'ai' && AITab.current}
       <AITab.current {s} />
     {:else if tab === 'calendar' && CalendarTab.current}
@@ -296,12 +326,21 @@
     cursor: pointer;
   }
   .tab:hover { background: var(--tint-hover); color: var(--color-text); }
-  .tab.active { background: var(--tint-active); color: var(--color-text); font-weight: 600; }
+  .tab.active { background: var(--tint-hover); color: var(--color-text); font-weight: 600; }
   .tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   @media (max-width: 720px) {
     .in { padding: var(--sp-4) var(--sp-4) 20vh; }
-    .tab { height: 36px; }
+    .tab { flex: none; height: 40px; }
+    .tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin: 0 calc(var(--sp-4) * -1);
+      padding: 0 var(--sp-5) 0 var(--sp-2);
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--sp-6)), transparent);
+    }
   }
+  .failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-4) 0; color: var(--ink-2); font-size: var(--text-sm); }
 
   /* The tab components and their confirm dialogs. */
   .book-page :global {
@@ -363,9 +402,9 @@
     .row.self {
       border-color: var(--color-primary);
     }
-    .row.inactive {
-      opacity: 0.55;
-    }
+    /* Over, but it still says when and what: quiet ink, never faded. */
+    .row.inactive .name { color: var(--ink-3); }
+    .row.inactive .badge { padding: 0; border-color: transparent; background: none; color: var(--ink-3); }
     .row-main {
       display: flex;
       flex-direction: column;
@@ -374,15 +413,13 @@
       flex: 1;
     }
     .name {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
       color: var(--color-text);
       font-weight: 500;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .name.addr { white-space: normal; overflow-wrap: anywhere; }
     .meta {
       color: var(--color-text-dim, var(--color-muted));
       font-size: 0.75rem;
@@ -390,31 +427,35 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .caps-of { white-space: normal; }
+    .caps-of summary { width: max-content; cursor: pointer; }
     .row-actions {
       display: flex;
       gap: 0.5rem;
       align-items: center;
       flex-shrink: 0;
+      max-width: 50%;
     }
 
     .badge {
-      background: var(--color-selected-bg, var(--color-overlay-bg));
+      background: var(--tint-hover);
       border: 1px solid var(--color-border, var(--color-muted));
       border-radius: 999px;
       padding: 0.05rem 0.45rem;
       font-size: 0.7rem;
-      color: var(--color-text-dim, var(--color-muted));
+      color: var(--ink-2);
       text-transform: lowercase;
     }
-    .badge.owner { color: var(--color-primary); border-color: currentColor; }
-    .badge.state-active { color: var(--color-info, var(--color-secondary)); border-color: currentColor; }
-    .badge.state-revoked { color: var(--color-error); border-color: currentColor; }
-    .badge.state-expired { color: var(--color-warning, var(--color-secondary)); border-color: currentColor; }
-    .badge.state-exhausted { color: var(--color-text-dim, var(--color-muted)); }
-    .badge.state-used { color: var(--color-text-dim, var(--color-muted)); }
-    .badge.state-severed { color: var(--color-warning, var(--color-secondary)); border-color: currentColor; }
-    .badge.fed-home { color: var(--color-primary); border-color: currentColor; }
-    .badge.fed-follower { color: var(--color-secondary); border-color: currentColor; }
+    .name .badge { margin-inline: 2px; vertical-align: 1px; }
+    .chips-line { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+    /* The kind shows on the edge; the word stays in readable ink. */
+    .badge.owner { border-color: var(--accent-ink); }
+    .badge.state-active { border-color: var(--color-info, var(--color-secondary)); }
+    .badge.state-revoked { border-color: var(--color-error); }
+    .badge.state-expired { border-color: var(--color-warning, var(--color-secondary)); }
+    .badge.state-severed { border-color: var(--color-warning, var(--color-secondary)); }
+    .badge.fed-home { border-color: var(--color-primary); }
+    .badge.fed-follower { border-color: var(--color-secondary); }
 
     .select, .input {
       padding: 0.32rem 0.5rem;
@@ -426,7 +467,23 @@
       font-size: 0.85rem;
       outline: none;
     }
+    .select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
     .select:focus, .input:focus { border-color: var(--color-secondary); }
+    .select:focus-visible, .input:focus-visible { box-shadow: var(--focus-ring); }
+
+    /* A question in the row: under the name when both don't fit. */
+    .row.asking { flex-wrap: wrap; }
+    .row.asking .row-actions { flex-wrap: wrap; margin-left: auto; }
+    .ask { color: var(--ink-1); font-size: var(--text-sm); }
+    .made:empty { display: none; }
+
+    @media (pointer: coarse) {
+      .link, .primary, .ui-btn, .ui-link { position: relative; }
+      /* The finger's area, not the drawing. */
+      .link::after, .primary::after, .ui-btn::after, .ui-link::after { content: ''; position: absolute; inset: -8px 0; }
+      .select, .input, .ui-input { min-height: 40px; }
+      label.inline, .choice { min-height: 40px; }
+    }
 
     .role-readonly {
       font-size: 0.82rem;
@@ -498,7 +555,11 @@
       cursor: pointer;
     }
     .primary.danger { background: var(--color-error); }
-    .primary:disabled { opacity: 0.5; cursor: progress; }
+    /* Off: neutral, so it can't be taken for a washed-out blue or red one. */
+    .primary:disabled, .primary[aria-disabled='true'] { background: var(--surface-2); color: var(--ink-3); cursor: not-allowed; }
+    /* Off, but reachable: `.why` under it says what is missing. */
+    .ui-btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+    .why { margin: 0; color: var(--ink-3); font-size: var(--text-xs); }
 
     .link {
       background: transparent;
@@ -507,6 +568,7 @@
       font-family: inherit;
       font-size: 0.85rem;
       cursor: pointer;
+      min-height: 24px;
       padding: 0 0.3rem;
     }
     .link:hover { text-decoration: underline; }
@@ -606,5 +668,16 @@
     .fed-mode legend, .fed-publish legend { font-size: var(--text-xs); color: var(--color-text-dim); padding: 0 4px; }
     label.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .consent-text { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--color-warning) 12%, transparent); font-size: var(--text-xs); line-height: 1.5; }
+    /* No room beside the name: under it, and the name in full. */
+    @media (max-width: 640px) {
+      .row { flex-wrap: wrap; }
+      .row-main { flex-basis: 100%; }
+      .row-actions { max-width: 100%; flex-shrink: 1; }
+      .row .name, .row .meta { white-space: normal; overflow-wrap: anywhere; }
+      .link { min-height: 36px; }
+      .form-row, .form-row.two { grid-template-columns: minmax(0, 1fr); }
+      .form-actions { flex-wrap: wrap; }
+      .cap-label { white-space: normal; }
+    }
   }
 </style>

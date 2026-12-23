@@ -81,8 +81,10 @@
   }
   .choices:disabled .choice { cursor: default; }
   .choice.on { background: var(--tint-active); }
+  .choice.on .meta { color: var(--ink-2); }
   .choice input { margin-top: 3px; accent-color: var(--color-primary); }
-  .choice-text { display: flex; flex-direction: column; gap: 2px; }
+  .choice-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .choice-text .meta { white-space: normal; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* :global: copy rendered with {@html} holds <code> too. */
   .body :global(code) { font-family: var(--font-mono); font-size: 0.9em; }

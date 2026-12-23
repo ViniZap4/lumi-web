@@ -36,7 +36,8 @@ export interface SignUpInput extends RegisterInput {
 
 export type ProbeResult =
   | { ok: true; serverUrl: string; info: ServerInfo | null; duplicateOf: string | null; warning: string | null }
-  | { ok: false; error: string };
+  /** `admin`: what only whoever runs the server can act on. */
+  | { ok: false; error: string; admin?: string };
 
 class AuthStore {
   initialising = $state(true);
@@ -110,7 +111,8 @@ class AuthStore {
         const origin = pageOrigin || t.probe.thisPage;
         return {
           ok: false,
-          error: fmt(t.probe.unreachable, { origin }),
+          error: t.probe.unreachable,
+          admin: fmt(t.probe.unreachableAdmin, { origin }),
         };
       }
       return { ok: false, error: describeError(e) };
@@ -164,7 +166,7 @@ class AuthStore {
       );
       return { vaultID: resp.vault.id, accountKey: key };
     } catch (e) {
-      this.lastError = describeError(e);
+      this.lastError = inviteError(e);
       throw e;
     }
   }
@@ -178,7 +180,7 @@ class AuthStore {
       await books.refreshAccount(key);
       return { vaultID: resp.vault.id };
     } catch (e) {
-      this.lastError = describeError(e);
+      this.lastError = inviteError(e);
       throw e;
     }
   }
@@ -231,6 +233,11 @@ function fetchMe(serverUrl: string, token: string): Promise<SessionUser> {
 /** 423 account_locked: "Conta bloqueada — tente de novo em N min" (lib/error-message.ts). */
 export function lockedMessage(retryAfterSeconds: number | undefined): string {
   return lockedMsg(retryAfterSeconds);
+}
+
+/** An invite the server does not know: 404. */
+function inviteError(e: unknown): string {
+  return e instanceof ApiError && e.status === 404 ? te.code.invite_gone : describeError(e);
 }
 
 /** One line for the user: server codes map to localized copy (lib/error-message.ts). */

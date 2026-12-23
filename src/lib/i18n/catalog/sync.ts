@@ -114,7 +114,9 @@ export const messages = {
   },
   note: {
     noneOpen: 'Nenhuma nota aberta',
-    offlineNoCopy: 'Offline — esta nota ainda não foi aberta para edição neste aparelho, então não há cópia local.',
+    offlineNoCopy: 'Sem conexão. Esta nota ainda não tem cópia neste aparelho.',
+    loadFailed: 'Não foi possível abrir esta nota.',
+    retry: 'Tentar de novo',
   },
   lineage: {
     epoch: 'o servidor recomeçou o histórico desta nota',

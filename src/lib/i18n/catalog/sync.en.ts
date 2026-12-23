@@ -112,7 +112,9 @@ export default {
   },
   note: {
     noneOpen: 'No note open',
-    offlineNoCopy: 'Offline — this note was never opened for editing on this device, so there is no local copy.',
+    offlineNoCopy: 'No connection. This note has no copy on this device yet.',
+    loadFailed: "Couldn't open this note.",
+    retry: 'Try again',
   },
   lineage: {
     epoch: 'the server restarted this note’s history',

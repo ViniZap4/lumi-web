@@ -360,10 +360,29 @@ export function loadSettings(storage: KVStorage | null = defaultStorage()): Edit
   }
 }
 
+/** Room for the fields of a newer lumi (characters of JSON). */
+export const UNKNOWN_FIELDS_MAX = 4096;
+
+/** The stored fields this lumi does not know (a newer one wrote them): only
+ *  carried over by a save, never read. Too much of them is not carried. They
+ *  outlive a sign-out: never put what names a book, a note or an account in
+ *  this entry. */
+function unknownFields(storage: KVStorage, known: EditorSettings): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const rest = Object.fromEntries(Object.entries(v).filter(([k]) => !Object.hasOwn(known, k)));
+    return JSON.stringify(rest).length <= UNKNOWN_FIELDS_MAX ? rest : {};
+  } catch {
+    return {};
+  }
+}
+
 export function saveSettings(s: EditorSettings, storage: KVStorage | null = defaultStorage()): void {
   if (!storage) return;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(sanitizeSettings(s)));
+    const known = sanitizeSettings(s);
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...unknownFields(storage, known), ...known }));
   } catch {
     // Quota / private mode: settings just don't persist.
   }

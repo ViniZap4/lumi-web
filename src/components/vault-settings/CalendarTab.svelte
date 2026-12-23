@@ -229,7 +229,7 @@
   .new { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
   .new .ui-input { max-width: 220px; }
   .books { display: flex; flex-wrap: wrap; gap: 4px 10px; flex: 1; }
-  .chk { display: inline-flex; gap: 4px; align-items: center; font-size: var(--text-sm); }
+  .chk { display: inline-flex; min-height: 24px; gap: 6px; align-items: center; font-size: var(--text-sm); }
   .tokens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .tokens .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; border-radius: var(--radius-sm); }
   .tokens .row:hover { background: var(--tint-hover); }

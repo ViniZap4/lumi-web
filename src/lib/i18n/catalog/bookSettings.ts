@@ -7,6 +7,8 @@ import { namespace } from '../core.svelte.ts';
 export const messages = {
   modal: {
     fallbackTitle: 'Livro',
+    loadFailed: 'Não deu para carregar as pessoas deste livro.',
+    retry: 'Tentar de novo',
     tabsLabel: 'Seções das configurações do livro',
     loading: 'Carregando…',
     tabs: {
@@ -25,6 +27,7 @@ export const messages = {
   page: {
     as: SERVER_LOCKED ? 'Você é {role} como @{user}.' : 'Você é {role} como @{user} em {server}.',
     asNoRole: SERVER_LOCKED ? 'Como @{user}.' : 'Como @{user} em {server}.',
+    manages: SERVER_LOCKED ? 'Você é {role} como @{user}.' : 'Você é {role} como @{user} em {server}.',
     seesOnly: 'Quem gerencia o livro muda estes ajustes; aqui você só vê.',
   },
   common: {
@@ -34,6 +37,8 @@ export const messages = {
     remove: 'Remover',
     revoke: 'Revogar',
     role: 'Papel',
+    pickRole: 'Escolha o papel…',
+    roleFirst: 'Escolha um papel para continuar.',
     loading: 'Carregando…',
     save: 'Salvar',
     saving: 'Salvando…',
@@ -73,6 +78,7 @@ export const messages = {
     noInherit: 'sem subgrupos',
     add: 'Dar acesso',
     pick: 'Grupo',
+    pickFirst: 'Escolha a quem dar acesso para continuar.',
     removeAsk: 'Tirar o acesso de {name}?',
     error: 'Não foi possível mudar o acesso do grupo.',
   },
@@ -97,6 +103,9 @@ export const messages = {
     },
   },
   invites: {
+    made: 'Convite criado. Copie agora: o link não aparece de novo.',
+    copyLink: 'Copiar link',
+    link: 'Link do convite',
     noPermission: 'Você não tem permissão para gerenciar os convites deste livro.',
     new: '+ Novo convite',
     maxUses: 'Usos máximos',
@@ -143,6 +152,7 @@ export const messages = {
     warning: 'Convidar outro servidor federa este livro: o servidor do outro operador vai guardar todo o conteúdo deste livro <strong>em texto puro na infraestrutura dele</strong> e mantém a cópia mesmo se você revogar o vínculo depois. Só federe com operadores em quem você confia.',
     newInvite: '+ Novo convite de federação',
     tokenOnce: 'Este token aparece uma vez só — entregue-o ao outro operador por fora. Quem resgatá-lo recebe uma réplica completa, em texto puro, deste livro.',
+    token: 'Token do convite de federação',
     followerURL: 'URL do servidor seguidor (opcional — prende o convite a um servidor)',
     mode: 'Tipo de vínculo',
     replica: 'Réplica (os dois servidores editam)',
@@ -165,6 +175,7 @@ export const messages = {
     members: 'Membros federados',
     membersHint: 'Usuários de servidores federados com um papel neste livro. A participação é definida aqui — no servidor de origem do livro.',
     memberKey: 'Chave do membro',
+    keyFirst: 'Preencha a chave do membro para continuar.',
     addMember: 'Adicionar membro federado',
     noneMembers: 'Nenhum membro federado.',
     joined: 'entrou em {date}',

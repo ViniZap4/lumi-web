@@ -11,6 +11,7 @@
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { codeMessage } from '../../lib/error-message.ts';
   import { MASKED_GROUP } from './format.ts';
+  import RoleSelect from './RoleSelect.svelte';
   import StepUpForm from '../security/StepUpForm.svelte';
 
   interface Props {
@@ -50,9 +51,10 @@
     }
   }
   onMount(() => void load());
-  // Default role of a new grant: Editor, as the server's group books (§5.2).
+  // No role until the person picks one; one that is not this book's goes
+  // back to none, never to another.
   $effect(() => {
-    if (!roles.some((r) => r.id === pickRole)) pickRole = roles.find((r) => r.name === 'Editor')?.id ?? roles[0]?.id ?? '';
+    if (!roles.some((r) => r.id === pickRole)) pickRole = '';
   });
 
   /** A server admin gets the real name of another organization's group:
@@ -86,13 +88,18 @@
     }
   }
 
+  /** What is still missing for a new grant, in words. */
+  const missing = $derived(!pickRole ? tb.common.roleFirst : !pickGroup ? tb.groups.pickFirst : '');
+
   function add(): void {
     const roleID = pickRole;
-    if (!pickGroup || !roleID) return;
+    // A password request holds the grant it was opened for: no other starts.
+    if (missing || busy || stepUp) return;
     const subject = pickGroup;
     void run(async () => {
       await putGrant(vaultID, subject === 'org' ? { subject_kind: 'org', role_id: roleID } : { subject_kind: 'group', subject_id: subject, role_id: roleID });
       pickGroup = '';
+      pickRole = '';
     });
   }
 
@@ -134,16 +141,16 @@
     {/if}
     {#if canManage && (available.length > 0 || !hasOrg)}
       <div class="add">
-        <select class="select" bind:value={pickGroup} aria-label={tb.groups.pick}>
+        <!-- While the password is asked, what it will confirm can't change. -->
+        <select class="select" bind:value={pickGroup} disabled={busy || !!stepUp} aria-label={tb.groups.pick}>
           <option value="">{tb.groups.pick}</option>
           {#if !hasOrg}<option value="org">{tb.groups.org}</option>{/if}
           {#each available as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
         </select>
-        <select class="select" bind:value={pickRole} aria-label={tb.common.role}>
-          {#each roles as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
-        </select>
-        <button type="button" class="ui-btn sm" disabled={!pickGroup || busy} onclick={add}>{tb.groups.add}</button>
+        <RoleSelect bind:value={pickRole} {roles} disabled={busy || !!stepUp} label={tb.common.role} />
+        <button type="button" class="ui-btn sm" disabled={busy || !!stepUp} aria-disabled={!!missing} aria-describedby={missing ? 'vs-group-why' : undefined} onclick={add}>{tb.groups.add}</button>
       </div>
+      {#if missing}<p class="why" id="vs-group-why">{missing}</p>{/if}
     {/if}
     {#if stepUp}
       <StepUpForm send={(b) => stepUpReq(vaultID, b)} ondone={() => { const r = stepUp?.retry; stepUp = null; void r?.(); }} oncancel={() => (stepUp = null)} />

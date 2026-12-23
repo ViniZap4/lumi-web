@@ -340,19 +340,23 @@ export class OfflineStore {
 
   /** Merge-on-write: the stored row and the caller's state are merged
    *  by `w.merge` in the same transaction, so two tabs writing the same
-   *  note never drop each other's edits. Returns the written row. */
+   *  note never drop each other's edits. Returns the written row, or what is
+   *  kept beside the row of another history. */
   async saveReplica(k: ReplicaKey, w: ReplicaWrite): Promise<ReplicaRecord | null> {
     const scope = scopeKey(k.origin, k.userID);
     if (this.wiped.has(scope)) return null;
     const db = await this.db();
     if (!db) return null;
     const id = replicaID(k);
-    const tx = db.transaction('replicas', 'readwrite');
+    const tx = db.transaction(['replicas', 'conflicts'], 'readwrite');
     const os = tx.objectStore('replicas');
     let written: ReplicaRecord | null = null;
     const get = os.get(id);
     get.onsuccess = () => {
-      const stored = (get.result as ReplicaRecord | undefined) ?? null;
+      const row = (get.result as ReplicaRecord | undefined) ?? null;
+      // Another note has the id now: two histories are never one text.
+      const other = !!row?.lineage?.epoch && !!w.lineage?.epoch && row.lineage.epoch !== w.lineage.epoch;
+      const stored = other ? null : row;
       const localClients = Array.from(new Set([...(stored?.localClients ?? []), ...w.localClients]));
       const ackSV = maxSV(stored?.ackSV ?? {}, w.ackSV ?? {});
       const m = w.merge(stored, localClients, ackSV);
@@ -373,7 +377,12 @@ export class OfflineStore {
         updatedAt: t,
         lastOpenedAt: t,
       };
-      os.put(written);
+      if (!other) return void os.put(written);
+      // The row stays. What is unsent here is kept as this session's one copy,
+      // until the server has it.
+      const copy: ConflictCopy = { id: `${id}|${w.lineage!.epoch}|${w.localClients.at(-1)}`, scope, vaultID: k.vaultID, noteID: k.noteID, text: m.text, reason: 'lineage', at: t };
+      if (written.dirty && m.text) tx.objectStore('conflicts').put(copy);
+      else tx.objectStore('conflicts').delete(copy.id);
     };
     await done(tx);
     this.emit(scope, k.vaultID);
@@ -707,6 +716,9 @@ export class OfflineStore {
   async addConflict(c: Omit<ConflictCopy, 'id' | 'at'> & { at?: number }): Promise<ConflictCopy | null> {
     const db = await this.db();
     if (!db) return null;
+    // Kept already by a write that met the other history (`saveReplica`).
+    const same = (await this.listConflicts(c.scope, c.vaultID, c.noteID)).find((x) => x.text === c.text && x.reason === c.reason);
+    if (same) return same;
     const at = c.at ?? this.now();
     const row: ConflictCopy = {
       ...c,

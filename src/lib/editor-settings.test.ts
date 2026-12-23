@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   STORAGE_KEY,
+  UNKNOWN_FIELDS_MAX,
   defaultSettings,
   loadSettings,
   saveSettings,
@@ -55,6 +56,38 @@ describe('persistence', () => {
     };
     expect(loadSettings(bad)).toEqual(defaultSettings());
     expect(() => saveSettings(defaultSettings(), bad)).not.toThrow();
+  });
+  it('an unknown field survives a save, and is never applied', () => {
+    const st = new FakeStorage();
+    st.setItem(STORAGE_KEY, JSON.stringify({ ...defaultSettings(), later: 'rich' }));
+    new EditorSettingsStore(st).update({ fontSize: 18 });
+    const kept = JSON.parse(st.getItem(STORAGE_KEY)!);
+    expect(kept.later).toBe('rich');
+    expect(kept.fontSize).toBe(18);
+    expect(loadSettings(st)).not.toHaveProperty('later');
+  });
+  it('unknown fields are carried only up to a size', () => {
+    const st = new FakeStorage();
+    st.setItem(STORAGE_KEY, JSON.stringify({ later: 'x'.repeat(UNKNOWN_FIELDS_MAX) }));
+    saveSettings(defaultSettings(), st);
+    expect(JSON.parse(st.getItem(STORAGE_KEY)!)).toEqual(defaultSettings());
+  });
+  it('a known field with an invalid stored value is still replaced', () => {
+    const st = new FakeStorage();
+    st.setItem(STORAGE_KEY, JSON.stringify({ tabSize: 'x', language: 7 }));
+    saveSettings(defaultSettings(), st);
+    expect(JSON.parse(st.getItem(STORAGE_KEY)!)).toEqual(defaultSettings());
+  });
+  it.each(['{nope', '["later"]', '"text"', 'null'])('a broken entry (%s) is written over', (raw) => {
+    const st = new FakeStorage();
+    st.setItem(STORAGE_KEY, raw);
+    saveSettings(defaultSettings(), st);
+    expect(JSON.parse(st.getItem(STORAGE_KEY)!)).toEqual(defaultSettings());
+  });
+  it('a read that fails does not stop the write', () => {
+    const setItem = vi.fn();
+    saveSettings(defaultSettings(), { getItem() { throw new Error('denied'); }, setItem });
+    expect(JSON.parse(setItem.mock.calls[0][1])).toEqual(defaultSettings());
   });
   it('corrupt JSON falls back to defaults', () => {
     const st = new FakeStorage();

@@ -80,7 +80,7 @@ export const messages = {
     timeRemoved: 'Horário removido.',
     remindSet: 'Lembrete ajustado.',
     remindRemoved: 'Lembrete removido.',
-    taskCreated: 'Tarefa criada.',
+    taskCreated: 'Criada em {date}.',
     endsAt: 'Termina às {time}.',
     dailyCreated: 'Nota do dia criada.',
     allBooks: 'Todos os livros.',

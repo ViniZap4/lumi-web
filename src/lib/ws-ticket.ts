@@ -180,6 +180,11 @@ export function createTicketSocketClass(
       return this.closed ? 3 : 0;
     }
 
+    /** Bytes that still wait to be sent. */
+    get bufferedAmount(): number {
+      return this.inner?.bufferedAmount ?? 0;
+    }
+
     get binaryType(): BinaryType {
       return this._binaryType;
     }

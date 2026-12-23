@@ -46,6 +46,7 @@
   import type { PaneDir, WinCmd } from '../lib/pane-nav.ts';
   import type { LinkAt, OpenWhere } from '../lib/link-open.ts';
   import type { NoteContent } from '../lib/types.ts';
+  import NoteLoadError from './NoteLoadError.svelte';
   import MarkdownView from './MarkdownView.svelte';
   import ConversationLine from './note/ConversationLine.svelte';
   import NoteMetaProps from './note/NoteMetaPropsLazy.svelte';
@@ -585,7 +586,7 @@
       {#if loading && !content}
         <div class="pane-skel" aria-busy="true" aria-label={t.pane.loading}><span class="skeleton t"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton short"></span></div>
       {:else if error}
-        <div class="pane-error" role="alert">{error}</div>
+        <NoteLoadError detail={error} retry={() => { scroller?.focus(); void load(p.vaultID, p.leaf.note); }} />
       {:else if session?.accessLost}
         <div class="pane-error" role="alert">{session.lastError}</div>
       {:else if lost}

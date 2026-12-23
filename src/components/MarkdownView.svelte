@@ -292,6 +292,8 @@
     }
     const cell = ontableedit ? t.closest<HTMLTableCellElement>('.md-b > .md-table > table th, .md-b > .md-table > table td') : null;
     if (cell && !t.closest('a[href], input, button, .md-grid-menu')) {
+      // A drag selected text of the cell: to copy, not to edit.
+      if (window.getSelection()?.isCollapsed === false) return;
       e.preventDefault();
       void editCell(cell);
       return;

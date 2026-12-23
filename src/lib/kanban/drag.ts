@@ -62,6 +62,19 @@ export function pickLane(spans: readonly Span[], x: number, current: number | nu
   return best;
 }
 
+/** Lanes of a flow board can stand one over the other: of those that share the
+ *  x of lane `at`, the one under y, else the nearest. */
+export function pickStacked(spans: readonly (Span & { top: number; bottom: number })[], at: number, y: number): number {
+  const a = spans[at];
+  if (!a) return at;
+  const dist = (s: { top: number; bottom: number }) => (y < s.top ? s.top - y : y > s.bottom ? y - s.bottom : 0);
+  let best = at;
+  spans.forEach((s, i) => {
+    if (s.left < a.right && s.right > a.left && dist(s) < dist(spans[best]!)) best = i;
+  });
+  return best;
+}
+
 /** Lane-drag slot: how many other lanes' centres lie left of x. */
 export function pickLaneSlot(centres: readonly number[], x: number, current: number | null, hyst = HYSTERESIS): number {
   return pickSlot(centres, x, current, hyst);

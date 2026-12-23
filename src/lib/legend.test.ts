@@ -42,6 +42,11 @@ describe('legendFor', () => {
     expect(keys(legendFor('normal', 'd'))).toContain('dd');
     expect(keys(legendFor('normal', '3'))).toContain('3j');
   });
+  it('normal, leader pending: a map of two modes is one item (each item is a key of the list drawn)', () => {
+    const map = { keys: 'l', rhs: ':link<CR>' };
+    const items = legendFor('normal', '\\', { leader: '\\', leaderMaps: [map, { keys: 'w', rhs: ':w<CR>' }, map] });
+    expect(keys(items)).toEqual(['\\l', '\\w']);
+  });
   it('leader pending lists the leader maps', () => {
     const items = legendFor('normal', ',', { leader: ',', leaderMaps: [{ keys: 'w', rhs: ':w<CR>' }, { keys: 'l', rhs: ':link<CR>' }] });
     expect(items.map((i) => [i.keys, i.label, i.do])).toEqual([[',w', 'salvar', 'ex:w'], [',l', 'inserir link', 'ex:link']]);

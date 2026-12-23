@@ -1,9 +1,10 @@
 // Formatting and error text for the book settings modal (copy in the
 // `bookSettings` catalog).
 
+import { CAPABILITY_CATALOGUE, hasCapability } from '../../lib/capabilities.ts';
 import { ApiError, type FederationInvite, type Invite } from '../../lib/types.ts';
 import tb from '../../lib/i18n/catalog/bookSettings.ts';
-import { fmt } from '../../lib/i18n/core.svelte.ts';
+import { fmt, formatDate } from '../../lib/i18n/core.svelte.ts';
 import { errorMessage } from '../../lib/error-message.ts';
 
 /** The fixed name the server gives a group of another organization in a
@@ -93,7 +94,13 @@ export function isFedInviteActive(i: FederationInvite): boolean {
 
 export function fmtDate(s: string | null | undefined): string {
   if (!s) return '—';
-  return s.replace('T', ' ').slice(0, 16);
+  return formatDate(s, { dateStyle: 'medium' }) || '—';
+}
+
+/** With the hour, for the title of what shows `fmtDate`. */
+export function fmtMoment(s: string | null | undefined): string {
+  if (!s) return '—';
+  return formatDate(s, { dateStyle: 'medium', timeStyle: 'short' }) || '—';
 }
 
 export function isInviteActive(i: Invite): boolean {
@@ -109,9 +116,19 @@ export function inviteStateLabel(i: Invite): InviteState {
   return 'active';
 }
 
+/** What a role allows, in words. A code this client doesn't know (or an
+ *  aggregate like `note.*`) covers what it matches, else shows as it came. */
+export function capsLabels(caps: string[]): string[] {
+  if (caps.includes('*')) return [];
+  return [...new Set(caps.flatMap((c) => {
+    const known = CAPABILITY_CATALOGUE.filter((d) => hasCapability([c], d.id)).map((d) => d.label);
+    return known.length ? known : [c];
+  }))];
+}
+
 export function capsSummary(caps: string[]): string {
   if (caps.length === 0) return tb.caps.none;
   if (caps.includes('*')) return tb.caps.all;
-  if (caps.length === 1) return caps[0];
+  if (caps.length === 1) return capsLabels(caps).join(' · ');
   return fmt(tb.caps.many, { n: caps.length });
 }

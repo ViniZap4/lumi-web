@@ -23,9 +23,6 @@ export default {
     close: 'Close panel',
     flip: 'Switch side',
     openFull: 'Open as a note (Enter)',
-    open: 'Open in panel',
-    gone: 'The panel\'s issue was removed',
-    hint: 'Tab switches focus · Esc closes · Enter opens the note',
   },
   window: {
     new: 'New tab',

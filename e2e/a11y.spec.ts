@@ -26,7 +26,7 @@ function known(screen: string, rule: string, theme: string): string | undefined 
   return undefined;
 }
 
-type Screen = 'login' | 'explorer' | 'reader' | 'editor' | 'board' | 'canvas';
+type Screen = 'login' | 'explorer' | 'reader' | 'editor' | 'board' | 'canvas' | 'settings' | 'book-settings';
 
 async function audit(page: Page, screen: Screen, theme: string): Promise<string[]> {
   await settle(page);
@@ -67,6 +67,16 @@ async function tour(page: Page, theme: string): Promise<string[]> {
   await openNote(page, 'small');
   await page.locator('[data-testid=canvas-view]').first().waitFor();
   out.push(...(await audit(page, 'canvas', theme)));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press(',');
+  await page.locator('[data-testid=settings-view] [data-section=appearance]').click();
+  out.push(...(await audit(page, 'settings', theme)));
+  await page.locator('[data-testid=settings-view] nav [data-entry^="book:"]').first().click();
+  for (const tab of ['people', 'roles', 'federation', 'ai', 'calendar']) {
+    await page.locator(`#vs-tab-${tab}`).click();
+    await page.locator(`#vs-panel-${tab}`).waitFor();
+    out.push(...(await audit(page, 'book-settings', theme)));
+  }
   return out;
 }
 

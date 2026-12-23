@@ -33,7 +33,6 @@ export const messages = {
   ways: {
     aria: 'Caminhos',
     explorer: 'explorador',
-    books: 'livros',
     commands: 'comandos',
     search: 'buscar',
     keys: 'atalhos',

@@ -163,7 +163,7 @@ export default {
         ["h", "back to the list"],
         ["[  ]", "in a book: previous / next tab"],
         ["1 … 9", "in a book: go to that tab"],
-        ["Tab", "in a book: next field"],
+        ["Tab", "next field"],
         ["/  n N", "search, next / previous"],
         ["u  ⌃r  R", "undo, redo, back to the default"],
         ["f", "hints"],

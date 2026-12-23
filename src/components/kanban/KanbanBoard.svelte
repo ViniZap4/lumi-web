@@ -34,12 +34,15 @@
   import { ensureStatusStyles, iconSVG } from '../../lib/task-status-icons.ts';
   import { renderMarkdown } from '../../lib/markdown.ts';
   import { motionAllowed, motionLevel, refuseShake, SPRING, springEase } from '../../lib/motion.ts';
-  import { pickSlot, pickLane, pickLaneSlot, edgeVelocity, tiltFor, flowDrop, flowVerdict, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP, type DropAsk, type FlowVerdict } from '../../lib/kanban/drag.ts';
+  import { pickSlot, pickLane, pickStacked, pickLaneSlot, edgeVelocity, tiltFor, flowDrop, flowVerdict, DRAG_THRESHOLD, LONG_PRESS_MS, LONG_PRESS_SLOP, type DropAsk, type FlowVerdict } from '../../lib/kanban/drag.ts';
   import { modeKey, type StructuredMode } from '../../lib/structured-mode.svelte.ts';
   import { withIssueTokens, issueKey, nonIssueCards } from '../../lib/projects/board-issues.ts';
   import type { Issue } from '../../lib/projects/api.ts';
   import type { ProjectBoardModel } from '../../lib/projects/board-project.svelte.ts';
   import type * as FlowView from '../../lib/kanban/flow-view.ts';
+  import type { BoardLive } from '../../lib/kanban/board-live.svelte.ts';
+  import { followCard, mergeText } from '../../lib/kanban/follow.ts';
+  import tpr from '../../lib/i18n/catalog/presence.ts';
 
   interface Props {
     doc: LiveText;
@@ -84,8 +87,10 @@
     boardPath?: string;
     bookNotes?: readonly import('../../lib/types.ts').NoteSummary[] | null;
     linkFor?: (id: string) => string | null;
+    /** Who is in this note, for the others' cards and drags (lib/live-presence.ts). */
+    provider?: import('../../lib/live-presence.ts').LiveProvider | null;
   }
-  let { flow = null, doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject, vaultID = null, boardPath = '', bookNotes = null, linkFor }: Props = $props();
+  let { provider = null, flow = null, doc, title = '', onsource, onlink, status = null, autofocus = true, mode = 'edit', onmode, paneControls, wip = {}, onwip, onpromote, today = todayISO(), project = null, onissue, onproject, vaultID = null, boardPath = '', bookNotes = null, linkFor }: Props = $props();
 
   // ---- the book's task statuses ---------------------------------------------
   /** The registry of the board's book (undefined: the open book's, read
@@ -166,8 +171,29 @@
   // pass's map, so a board edit or a filter keystroke renders only the
   // cards whose text changed, and the memo never outgrows the board.
   let cardHTML = new Map<string, string>();
+  /** The card in the hand or being typed in: it keeps its key while somebody
+   *  else changes its text, so the drag or the field is not torn down. */
+  let held: { key: string; at: () => number | null; renamed: boolean } | null = null;
+  let rekey = $state(0);
+  function release(): void {
+    const h = held;
+    held = null;
+    if (h?.renamed) rekey++;
+  }
+  function holdKey(b: KanbanBoard, keys: string[][]): void {
+    const at = held?.at();
+    if (!held || at == null) return;
+    for (const l of b.lanes)
+      for (const c of l.cards)
+        if (c.start === at && keys[l.index][c.index] !== held.key && !keys.some((ks) => ks.includes(held!.key))) {
+          keys[l.index][c.index] = held.key;
+          held.renamed = true;
+        }
+  }
   const lanesVM = $derived.by((): LaneVM[] => {
+    void rekey;
     const keys = keysOf(board);
+    holdKey(board, keys.cards);
     // A registry change re-renders every card (the memo is per registry).
     const sk = statusList === undefined ? '' : JSON.stringify(statusList);
     const prev = cardHTML;
@@ -270,6 +296,7 @@
   let docSteps = 0;
   let moves: Array<{ cs: string; at: number }> = [];
   function undo(): void {
+    live?.forget();
     const top = moves[moves.length - 1];
     if (top && top.at >= docSteps && project) {
       moves = moves.slice(0, -1);
@@ -291,6 +318,10 @@
       if (ci >= 0) return b.lanes[li].cards[ci];
     }
     return null;
+  }
+  /** The card itself while its text lives, else (it was moved) by its key. */
+  function findCard(b: KanbanBoard, at: number | null, key: string): KanbanCard | null {
+    return (at == null ? null : b.lanes.flatMap((l) => l.cards).find((c) => c.start === at)) ?? findByKey(b, key);
   }
   function keyAt(lane: number, index: number): string | null {
     const b = parse(doc.read());
@@ -323,8 +354,44 @@
       const c = findByKey(b, key);
       return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane, toIndex } : null;
     }, true);
+    noteMove(key);
     focusKey = key;
     cursor = { lane: toLane, card: toIndex };
+  }
+
+  function noteMove(key: string): void {
+    const b = parse(doc.read());
+    const c = live && findByKey(b, key);
+    if (c) live?.moved(b, c);
+  }
+
+  // ---- the others on this board (lib/kanban/board-live.svelte.ts, lazy) --------
+  let live = $state.raw<BoardLive | null>(null);
+  $effect(() => {
+    const pv = provider;
+    const el = root;
+    if (!pv || !el) return;
+    let mine: BoardLive | null = null;
+    let gone = false;
+    void import('../../lib/kanban/board-live.svelte.ts').then(
+      (m) => {
+        if (gone) return;
+        live = mine = new m.BoardLive(pv, { root: () => el, board: () => board, lanes: () => lanesVM, on: onCard, drag: () => (drag?.kind === 'card' ? { key: drag.key, ...dropAt } : null), say: flash });
+      },
+      () => {}, // an old tab: the board works without it
+    );
+    return () => {
+      gone = true;
+      live = null;
+      mine?.destroy();
+    };
+  });
+  function onCard(): { key: string; edit: boolean } | null {
+    if (editing?.kind === 'card') return { key: editing.key, edit: true };
+    if (issueDetail) return { key: issueDetail.key, edit: true };
+    const d = detailCard?.card;
+    const key = d ? lanesVM[d.lane]?.cards.find((c) => c.card.start === d.start)?.key : lanesVM[cur.lane]?.cards[cur.card]?.key;
+    return key ? { key, edit: !!d } : null;
   }
 
   // ---- project boards: issue.move / issue.create through the executor ----------
@@ -534,7 +601,7 @@
         return;
       }
     }
-    detail = { anchor: doc.anchor(vm.card.start), key: vm.key, focus, seq: ++detailSeq };
+    detail = { anchor: followCard(doc, vm.card.start), key: vm.key, focus, seq: ++detailSeq };
     if (!Detail) void import('./KanbanCardDetail.svelte').then((m) => (Detail = m.default as Component<any>));
   }
   // Prefetch the panel in Edit, so Enter on a card opens it at once.
@@ -566,7 +633,7 @@
   function cardOp(anchor: () => number | null, key: string, build: (c: KanbanCard) => KanbanOp, gesture = false): void {
     const at = anchor();
     exec((b) => {
-      const c = b.lanes.flatMap((l) => l.cards).find((x) => x.start === at) ?? findByKey(b, key);
+      const c = findCard(b, at, key);
       return c ? build(c) : null;
     }, gesture);
   }
@@ -605,7 +672,7 @@
   function panelCardItem(vm: CardVM | undefined | null): PanelItem | null {
     if (!vm || vm.issue) return null;
     const key = vm.key;
-    const anchor = doc.anchor(vm.card.start);
+    const anchor = followCard(doc, vm.card.start);
     // The panel is its own editing surface (like the issue panel): its
     // explicit edits are gestures, allowed while the board reads.
     const op: CardOp = (build) => cardOp(anchor, key, build, true);
@@ -701,7 +768,7 @@
 
   // ---- inline editing ---------------------------------------------------------
   type Editing =
-    | { kind: 'card'; key: string; anchor: () => number | null; draft: string }
+    | { kind: 'card'; key: string; anchor: () => number | null; base: string; lane: number; draft: string }
     | { kind: 'new'; lane: number; laneAnchor: () => number | null; index: number; draft: string }
     | { kind: 'lane'; lane: number; laneAnchor: () => number | null; draft: string }
     | { kind: 'newLane'; draft: string };
@@ -715,7 +782,9 @@
 
   function startEdit(vm: CardVM): void {
     if (!editable) return flash(lockedMsg);
-    editing = { kind: 'card', key: vm.key, anchor: doc.anchor(vm.card.start), draft: vm.card.text };
+    const anchor = followCard(doc, vm.card.start);
+    held = { key: vm.key, at: anchor, renamed: false };
+    editing = { kind: 'card', key: vm.key, anchor, base: vm.card.text, lane: vm.card.lane, draft: vm.card.text };
     focusKey = vm.key;
   }
   function startNew(lane: number, index: number): void {
@@ -745,18 +814,28 @@
     if (!e) return;
     const draft = e.draft;
     if (e.kind === 'card') {
+      release();
       if (!draft.trim()) return;
       const at = e.anchor();
+      let over = false;
       let lane = -1;
       let index = -1;
       exec((b) => {
-        const c = b.lanes.flatMap((l) => l.cards).find((x) => x.start === at) ?? findByKey(b, e.key);
+        const c = findCard(b, at, e.key);
         if (!c) return null;
         lane = c.lane;
         index = c.index;
-        return { type: 'editCard', lane: c.lane, card: c.index, text: draft };
+        const text = mergeText(e.base, draft, c.text);
+        over = text === null;
+        return { type: 'editCard', lane: c.lane, card: c.index, text: text ?? draft };
       });
       if (lane >= 0) focusAfter(lane, index);
+      if (over) flash(tpr.edited.over);
+      if (lane < 0 && draft !== e.base && editable) {
+        // The card is gone; what was typed is not.
+        exec((b) => (b.lanes.length ? { type: 'addCard', lane: Math.min(e.lane, b.lanes.length - 1), index: 0, text: draft } : null));
+        flash(tpr.edited.gone);
+      }
     } else if (e.kind === 'new' && project) {
       // A project board: the card IS a new issue note (issue.create puts
       // the card exactly where it was typed).
@@ -827,7 +906,15 @@
     }
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
+  // The card went away under the field: what was typed is kept, now.
+  $effect(() => {
+    const b = board;
+    untrack(() => {
+      if (editing?.kind === 'card' && !findCard(b, editing.anchor(), editing.key)) commitEdit(false);
+    });
+  });
   function cancelEdit(): void {
+    release();
     editing = null;
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
@@ -1332,6 +1419,7 @@
     gox = p.x0 - left;
     goy = p.y0 - top;
     makeGhost(p.el, p.kind, w, h);
+    if (p.vm) held = { key: p.key, at: followCard(doc, p.vm.card.start), renamed: false };
     drag = { kind: p.kind, key: p.key, w, h };
     dropAt = { lane: p.lane, index: p.index };
     geo = null;
@@ -1447,6 +1535,8 @@
     lane: number;
     left: number;
     right: number;
+    top: number;
+    bottom: number;
     /** Siblings' resting midpoints (viewport y). */
     mids: number[];
     /** The list's box when it scrolls on its own (edge auto-scroll). */
@@ -1482,9 +1572,11 @@
       }
       return g;
     }
+    const rowTop = lanesEl ? lanesEl.getBoundingClientRect().top + lanesEl.clientTop : 0;
     for (const el of lanes) {
       const r = el.getBoundingClientRect();
-      const lane: GeoLane = { lane: Number(el.dataset.laneIndex), left: r.left, right: r.right, mids: [], list: null };
+      const y = rowTop + el.offsetTop;
+      const lane: GeoLane = { lane: Number(el.dataset.laneIndex), left: r.left, right: r.right, top: y, bottom: y + el.offsetHeight, mids: [], list: null };
       g.lanes.push(lane);
       const list = el.querySelector<HTMLElement>('.kb-cards');
       if (!list) continue;
@@ -1508,7 +1600,7 @@
     return g;
   }
 
-  /** The drop slot for a pointer at (x, y): the lane under x, then the
+  /** The drop slot for a pointer at (x, y): the lane under it, then the
    *  slot by the ghost's centre against the siblings' midpoints, with
    *  hysteresis (lib/kanban/drag.ts). */
   function dropTarget(x: number, y: number, d: Drag): { lane: number; index: number } {
@@ -1518,7 +1610,7 @@
       return { lane: index, index };
     }
     const curEl = g.lanes.findIndex((l) => l.lane === dropAt.lane);
-    const li = pickLane(g.lanes, x, curEl >= 0 ? curEl : null);
+    const li = pickStacked(g.lanes, pickLane(g.lanes, x, curEl >= 0 ? curEl : null), y);
     if (li < 0) return dropAt;
     const l = g.lanes[li];
     return { lane: l.lane, index: pickSlot(l.mids, y - goy + d.h / 2, l.lane === dropAt.lane ? dropAt.index : null) };
@@ -1618,9 +1710,18 @@
       }
     }
     if (!p || !d) return removeGhost();
-    let home = d.kind === 'card' ? { lane: p.lane, index: p.index } : { lane: p.lane, index: p.lane };
+    const cardAt = held?.at() ?? null;
     const dvm = d.kind === 'card' ? lanesVM.flatMap((l) => l.cards).find((c) => c.key === d.key) : null;
-    if (drop && d.kind === 'card' && project && dvm?.issue && at.lane !== p.lane) {
+    // Where the card is by now: somebody else may have moved it, or what is above it.
+    let home = d.kind === 'card' ? { lane: dvm?.card.lane ?? p.lane, index: dvm?.card.index ?? p.index } : { lane: p.lane, index: p.lane };
+    const elsewhere = home.lane !== p.lane ? (board.lanes[home.lane]?.title ?? '') : null;
+    const slot = drop && dvm ? (live?.slot({ key: d.key, ...at }) ?? null) : null;
+    release();
+    if (d.kind === 'card' && !dvm) {
+      flash(tpr.moved.gone);
+      return removeGhost();
+    }
+    if (drop && d.kind === 'card' && project && dvm?.issue && at.lane !== home.lane) {
       // A project issue changes lanes: issue.move (card + status, one
       // changeset). The ghost waits over the slot, then lands on the card
       // when the move arrives through the CRDT.
@@ -1629,7 +1730,9 @@
       if (awaitLand) clearTimeout(awaitLand.t);
       const wait = { key: d.key, t: setTimeout(() => { if (awaitLand === wait) { awaitLand = null; removeGhost(); } }, 2500) };
       awaitLand = wait;
+      live?.dropped(slot);
       void projectMove(dvm, at.lane, at.index).then((ok) => {
+        if (!ok) live?.dropped(null);
         if (!ok && awaitLand === wait) {
           clearTimeout(wait.t);
           awaitLand = null;
@@ -1639,9 +1742,9 @@
       });
       return;
     }
-    if (drop && d.kind === 'card' && at.lane !== p.lane && flowOn && fv && flowState && 'place' in flowState) {
+    if (drop && d.kind === 'card' && at.lane !== home.lane && flowOn && fv && flowState && 'place' in flowState) {
       // A flow board (SPEC-QUADRO-VIVO §4.1): a drag obeys the keys' policy.
-      const from = board.lanes[p.lane]?.title ?? '';
+      const from = board.lanes[home.lane]?.title ?? '';
       const to = board.lanes[at.lane]?.title ?? '';
       const r = flowDrop(fv.flowOutcome(flowState, from, to), dropAsk, d.key, at.lane, Date.now());
       dropAsk = r.ask;
@@ -1652,14 +1755,21 @@
       } else if (r.offFlow) flash(fv.dropNotice('off', from, to));
     }
     if (drop && d.kind === 'card') {
-      if (!(at.lane === p.lane && at.index === p.index)) {
+      let key = d.key;
+      if (!(at.lane === home.lane && at.index === home.index)) {
         const moved = exec((b) => {
-          const c = findByKey(b, d.key);
+          const c = findCard(b, cardAt, d.key);
+          if (c) key = keysOf(b).cards[c.lane][c.index];
           return c ? { type: 'moveCard', lane: c.lane, card: c.index, toLane: at.lane, toIndex: at.index } : null;
         }, true);
-        if (moved) home = at;
+        if (moved) {
+          home = at;
+          live?.dropped(slot);
+          noteMove(key);
+          if (elsewhere !== null) flash(fmt(tpr.moved.before, { key: dvm!.view.title, to: elsewhere }));
+        }
       }
-      focusKey = d.key;
+      focusKey = key;
       cursor = { lane: home.lane, card: home.index };
     } else if (drop) {
       if (at.index !== p.lane && exec(() => ({ type: 'moveLane', lane: p.lane, toIndex: at.index }))) home = at;
@@ -1753,7 +1863,9 @@
     board.lanes.forEach((l, i) => i !== home && m.set(i, flowVerdict(fv!.flowOutcome(flowState as FlowView.FlowLayout, from, l.title))));
     return m;
   });
-  const flowPlace = (title: string): string | undefined => (flowState && 'place' in flowState && !drag ? flowState.place.get(title) : undefined);
+  /** Only a dragged column needs them in one row: a card is dropped on the
+   *  columns where they stand. */
+  const flowPlace = (title: string): string | undefined => (flowState && 'place' in flowState && drag?.kind !== 'lane' ? flowState.place.get(title) : undefined);
   const flowColor = (title: string): string => (fv && flowState && 'place' in flowState ? fv.laneColor(flowState, title, !!board.lanes.find((l) => l.title === title)?.complete) : 'var(--ink-3)');
   let lanesEl = $state<HTMLElement | null>(null);
   /** H / L on a flow board follow the transitions (§4.1); the policy warns,
@@ -1850,7 +1962,7 @@
     <div class="kb-lead">
       {#if title}<span class="kb-title">{title}</span>{/if}
       <span class="kb-meta">{plural(tk.board.lanes, board.lanes.length)} · {plural(tk.board.done, doneCards, { done: doneCards, n: totalCards })}</span>
-      {#if status}<span class="kb-status" data-testid="kanban-status">{status}</span>{/if}
+      {#if status}<span class="kb-live-status" data-testid="kanban-status">{status}</span>{/if}
       {#if pending}<span class="kb-pending" aria-live="polite">{pending}</span>{/if}
       {#if notice}<span class="kb-notice" role="status">{notice}</span>{/if}
       {#if fv && flowState && 'warn' in flowState}<span class="kb-flow-warn" title={flowState.warn} data-testid="kanban-flow-invalid">{fv.invalidLabel()}</span>{/if}
@@ -1902,6 +2014,7 @@
           <button type="button" aria-pressed="false" onclick={() => onsource?.()} title={tk.board.sourceTitle}>{tk.board.source}</button>
         </div>
       {/if}
+      {#if live}<live.Discs people={live.people} />{/if}
       {#if paneControls}<span class="pane-controls">{@render paneControls()}</span>{/if}
     </div>
   </header>
@@ -2184,8 +2297,8 @@
   }
   .kb-lead { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
   .kb-title { font-weight: 600; font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kb-meta, .kb-status { color: var(--ink-3); font-size: var(--text-xs); }
-  .kb-status { padding: 1px 6px; border-radius: 999px; background: var(--tint-hover); }
+  .kb-meta, .kb-live-status { color: var(--ink-3); font-size: var(--text-xs); }
+  .kb-live-status { padding: 1px 6px; border-radius: 999px; background: var(--tint-hover); }
   .kb-pending { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-primary); }
   .kb-notice { font-size: var(--text-xs); color: var(--color-warning); }
   /* Pane controls (zoom, close, badges) when this bar is a split pane's header. */

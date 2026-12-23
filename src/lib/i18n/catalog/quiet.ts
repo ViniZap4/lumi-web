@@ -21,10 +21,10 @@ export const messages = {
   },
   conv: {
     open: { one: '{n} conversa', other: '{n} conversas' },
-    resolved: { one: '{n} resolvida', other: '{n} resolvidas' },
+    resolved: { one: '{n} conversa resolvida', other: '{n} conversas resolvidas' },
     pending: { one: '{n} pendente', other: '{n} pendentes' },
     refused: { one: '{n} não enviado', other: '{n} não enviados' },
-    draft: 'rascunho',
+    draft: 'rascunho não enviado',
     last: '@{author} {when}',
     lastAgent: '@{author} (agente) {when}',
     unread: 'novidade desde a última visita',

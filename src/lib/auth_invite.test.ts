@@ -129,7 +129,10 @@ describe('probeServer', () => {
     routes[`GET ${S}/api/info`] = () => { throw new TypeError('Failed to fetch'); };
     const r = await auth.probeServer(S);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain('LUMI_ALLOWED_ORIGINS');
+    // The person reads what to check; the setting is for whoever runs the server.
+    if (r.ok) return;
+    expect(r.error).not.toContain('LUMI_ALLOWED_ORIGINS');
+    expect(r.admin).toContain('LUMI_ALLOWED_ORIGINS');
   });
 
   it('refuses public http servers', async () => {

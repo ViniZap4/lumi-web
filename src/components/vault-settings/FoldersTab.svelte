@@ -198,7 +198,7 @@
         <button class="ui-btn sm" type="button" onclick={examples} data-testid="folders-examples">{tb.folders.examples}</button>
       {/if}
     </fieldset>
-    {#if tplError}<p class="hint warn">{tplError}</p>{/if}
+    {#if tplError}<p class="hint warn" title={tplError} data-testid="templates-failed">{tb.folders.listError} <button type="button" class="ui-link" onclick={() => void loadTemplates()}>{tb.modal.retry}</button></p>{/if}
     {#if local?.rule === -1 || errorRule === -1}<p class="error" role="alert">{local?.rule === -1 ? local.message : error}</p>{/if}
 
     <h3>{tb.folders.rules}</h3>

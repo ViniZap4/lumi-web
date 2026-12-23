@@ -395,6 +395,26 @@ describe('offline data follows the account (LGPD wipes)', () => {
     noteAccess.forget();
   });
 
+  it('TestSync_RulesDoNotWaitForStorage: vault.updated{folders} reads the rules while the storage is still busy', async () => {
+    const fr = await import('./folder-rules.ts');
+    sync.stop();
+    const off = { onFoldersChanged: vi.fn(() => new Promise<void>(() => {})), wipeVault: vi.fn(async () => []), wipeAccount: vi.fn(async () => []), allowAccount: vi.fn(), pendingNotes: () => [] };
+    sync = new SyncCoordinator({
+      accounts, books, headless: true, offline: off as any,
+      notes: { vaultID: 'va', list: [note('n1')], async refresh() {}, applyChanges: () => true },
+      feedFactory: (o) => new FeedConnection({ ...o, fetch: router as typeof fetch, timers, random: () => 0.5 }),
+    });
+    sync.start();
+    await vi.waitFor(() => expect(sa.last?.closed).toBe(false));
+    sa.last.send('hello', HELLO_A);
+    await vi.waitFor(() => expect(sync.catchUp[bookOf('va').id]).toMatchObject({ state: 'idle' }));
+    const heard = vi.fn();
+    const stop = fr.onFolderRules(heard);
+    sa.last.send('vault.updated', { vault_id: 'va', fields: ['folders'] });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('va'));
+    stop();
+  });
+
   it('vault.updated{folders}: a live note the list pages skipped never reads "sem acesso"', async () => {
     await import('./folder-rules.ts'); // the resync's lazy chunk: its load is not what is timed
     sync.stop();

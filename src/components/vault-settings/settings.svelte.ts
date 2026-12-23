@@ -130,13 +130,13 @@ export class VaultSettingsController {
   install(): void {
     // What a reload would lose: a changed form, or something shown once.
     $effect(() => holdUnsaved(() => !!this.held() || this.roleEditorOpen));
-    // The forms start on the first role, and leave one that is not this
-    // book's (or no longer is).
+    // No form starts on a role: the person chooses what to give. One that is
+    // not this book's (or no longer is) goes back to none, never to another.
     $effect(() => {
       const roles = this.ready ? vaultMembers.roles : [];
       const has = (id: string) => roles.some((r) => r.id === id);
-      if (!has(this.inviteRoleID)) this.inviteRoleID = roles[0]?.id ?? '';
-      if (!has(this.fedMemberRoleID)) this.fedMemberRoleID = roles[0]?.id ?? '';
+      if (!has(this.inviteRoleID)) this.inviteRoleID = '';
+      if (!has(this.fedMemberRoleID)) this.fedMemberRoleID = '';
     });
   }
 
@@ -167,7 +167,7 @@ export class VaultSettingsController {
     if (this.pendingRemoveFedMember) return void (this.pendingRemoveFedMember = null), true;
     if (this.resumingFederation) return this.closeResume(null), true;
     if (this.roleEditorOpen) return this.closeRoleEditor(), true;
-    if (this.createOpen) return void (this.createOpen = false), true;
+    if (this.createOpen) return this.closeCreateForm(), true;
     if (this.fedInviteOpen) return void (this.fedInviteOpen = false), true;
     return false;
   }
@@ -258,6 +258,7 @@ export class VaultSettingsController {
   closeCreateForm = (): void => {
     this.createOpen = false;
     this.inviteError = null;
+    this.inviteRoleID = '';
     this.inviteEmailHint = '';
     this.inviteMaxUses = 1;
     this.inviteExpiresAt = defaultExpiresAtInputValue();
@@ -419,8 +420,8 @@ export class VaultSettingsController {
 
   submitFedMember = async (e: Event): Promise<void> => {
     e.preventDefault();
-    if (this.fedMemberSubmitting || !this.fedMemberRoleID) return;
     const key = this.fedMemberKey.trim();
+    if (this.fedMemberSubmitting || !this.fedMemberRoleID || !key) return;
     // Client-side pre-check so a malformed key doesn't need a
     // round-trip; the server revalidates (400 validation) anyway.
     const problem = validateMemberKey(key);
@@ -433,6 +434,7 @@ export class VaultSettingsController {
     try {
       await federation.addMember(key, this.fedMemberRoleID);
       this.fedMemberKey = '';
+      this.fedMemberRoleID = '';
     } catch (e) {
       this.fedMemberError = fedErrorText(e);
     } finally {

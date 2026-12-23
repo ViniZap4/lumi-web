@@ -33,3 +33,15 @@ export function publicName(user: { username: string; display_name?: string }): s
   const name = user.display_name?.trim();
   return name && name !== user.username ? name : user.username.split('@')[0]!;
 }
+
+const PALETTE = [
+  '#7aa2f7', '#bb9af7', '#7dcfff', '#9ece6a', '#e0af68',
+  '#f7768e', '#f5c2e7', '#a9b1d6', '#f9e2af', '#cba6f7',
+];
+
+/** The colour of an account, the same in every client. */
+export function pickColor(username: string): string {
+  let h = 0;
+  for (let i = 0; i < username.length; i++) h = (h * 31 + username.charCodeAt(i)) | 0;
+  return PALETTE[Math.abs(h) % PALETTE.length];
+}

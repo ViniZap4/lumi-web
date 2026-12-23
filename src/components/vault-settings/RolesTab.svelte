@@ -1,12 +1,13 @@
 <script lang="ts">
   // Roles: built-in and custom roles, and the role editor.
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
-  import { capsSummary } from './format.ts';
+  import { capsLabels, capsSummary } from './format.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
   const { s }: { s: VaultSettingsController } = $props();
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import { takeFocus } from './focus.ts';
 </script>
 
 <div class="body" role="tabpanel" id="vs-panel-roles" aria-labelledby="vs-tab-roles">
@@ -20,13 +21,12 @@
     <form class="create-form" onsubmit={s.submitRoleEditor}>
       <label>
         {tb.roles.name}
-        <!-- svelte-ignore a11y_autofocus -->
         <input
           class="input"
           type="text"
           bind:value={s.roleEditorName}
           disabled={s.roleEditorSubmitting}
-          autofocus
+          use:takeFocus
           required
         />
       </label>
@@ -81,7 +81,11 @@
               {r.name}
               {#if r.is_seed}<span class="badge">{tb.roles.builtIn}</span>{/if}
             </div>
-            <div class="meta">{capsSummary(r.capabilities)}</div>
+            {#if capsLabels(r.capabilities).length > 1}
+              <details class="meta caps-of"><summary>{capsSummary(r.capabilities)}</summary>{capsLabels(r.capabilities).join(' · ')}</details>
+            {:else}
+              <div class="meta">{capsSummary(r.capabilities)}</div>
+            {/if}
           </div>
           <div class="row-actions">
             {#if s.canManageRoles && !r.is_seed}

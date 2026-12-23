@@ -41,10 +41,13 @@
     onpickstage: (stage: string) => void;
     onopen: (r: Row) => void;
     ondropcard: (path: string, stage: string, before?: Row) => void;
+    /** A card of this board is over a stage, in front of `before` (else at the
+     *  end); null: let go with no drop. */
+    ondrag?: (d: { path: string; col: string | null; before?: string } | null) => void;
     /** The card's note as a lumi link drag (dropped on a pane: opens it). */
     linkOf?: (r: Row) => LinkDrag | null;
   }
-  const { steps, arrows, reg, cur, curStage, selected, fresh, ringHidden = false, inset = 0, insetSide = 'right', stats, dragCheck, label, onpick, onpickstage, onopen, ondropcard, linkOf }: Props = $props();
+  const { steps, arrows, reg, cur, curStage, selected, fresh, ringHidden = false, inset = 0, insetSide = 'right', stats, dragCheck, label, onpick, onpickstage, onopen, ondropcard, ondrag, linkOf }: Props = $props();
 
   const LIMIT = 60;
   let wrap = $state<HTMLElement | null>(null);
@@ -272,6 +275,7 @@
     };
     board?.addEventListener('scroll', onScroll, true);
     return () => {
+      if (dragging) ondrag?.(null); // no dragend comes from a card that is gone
       cancelAnimationFrame(raf);
       board?.removeEventListener('scroll', onScroll, true);
       mq?.removeEventListener?.('change', upd);
@@ -287,17 +291,36 @@
     const p = e.dataTransfer?.getData('text/x-lumi-issue') || dragging?.path;
     // A refused stage (policy `block`) shakes once; the view says why.
     if (p && dropState(stage) === 'block') refuseShake(board?.querySelector(`[data-stage="${CSS.escape(stage)}"]`));
+    const own = !!dragging;
     dragging = null;
     if (p && p !== beforeRow?.path) ondropcard(p, stage, beforeRow);
+    else if (own) ondrag?.(null);
   }
   function startDrag(e: DragEvent, r: Row, from: string): void {
     dragging = { path: r.path, from };
+    ondrag?.({ path: r.path, col: null });
     const dt = e.dataTransfer;
     if (!dt) return;
     dt.setData('text/x-lumi-issue', r.path);
     const l = linkOf?.(r);
     if (l) writeLinkDrag(dt, l, (board?.closest('[data-leaf]') as HTMLElement | null)?.dataset.leaf ?? null);
     dt.effectAllowed = l ? 'all' : 'move';
+  }
+  function dragOver(e: DragEvent, g: FlowStageView): void {
+    e.preventDefault();
+    over = g.id;
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    if (!dragging || !ondrag) return;
+    let i = g.rows.findIndex((r) => r.path === (e.target as Element | null)?.closest<HTMLElement>('[data-card]')?.dataset.card);
+    if (i >= 0 && g.rows[i]!.path === dragging.path) i++;
+    ondrag({ path: dragging.path, col: g.other ? null : g.id, before: i < 0 ? undefined : g.rows[i]?.path });
+  }
+  function dragEnd(): void {
+    // After a drop there is nothing left to let go.
+    if (dragging) ondrag?.(null);
+    dragging = null;
+    over = null;
+    endLinkDrag();
   }
   const dropState = (stage: string): 'in' | 'off' | 'block' | null => (dragging && dragging.from !== stage ? dragCheck(dragging.from, stage) : null);
 </script>
@@ -321,7 +344,7 @@
             style="--tone: {g.color}"
             data-stage={g.id}
             aria-label={fmt(tq.board.stage, { name: g.name, n: g.rows.length })}
-            ondragover={(e) => { e.preventDefault(); over = g.id; if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; }}
+            ondragover={(e) => dragOver(e, g)}
             ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) over = over === g.id ? null : over; }}
             ondrop={(e) => dropOn(e, g.id)}
           >
@@ -351,7 +374,7 @@
                     onpick={(e) => onpick(r, e)}
                     onopen={() => onopen(r)}
                     ondragstart={(e) => startDrag(e, r, g.id)}
-                    ondragend={() => { dragging = null; over = null; endLinkDrag(); }}
+                    ondragend={dragEnd}
                     ondrop={(e) => dropOn(e, g.id, r)}
                   />
                 </div>

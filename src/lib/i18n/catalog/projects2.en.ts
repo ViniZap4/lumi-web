@@ -255,13 +255,11 @@ export default {
     note: 'Note',
     editMarkdown: "Edit the issue's markdown",
     none: '—',
-    subissues: 'Subissues',
     openProject: 'Open the project',
     updated: '{field} updated.',
     fieldsKey: 'fields',
     edit: 'edit',
     markdown: 'markdown',
-    needsServer: 'This server does not have projects v2 yet.',
     progress: '{done} of {leaves}',
   },
 } satisfies Catalog<typeof messages>;

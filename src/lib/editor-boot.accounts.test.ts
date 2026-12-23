@@ -25,6 +25,7 @@ import { books } from './books.svelte.ts';
 import type { Book } from './books-model.ts';
 import { acquireEditorSession, bindingOf, editHeadless, editorPool, flushPending, planSession, sessionOver } from './editor-boot.ts';
 import { draftOf, markSeen, saveDraft } from './conv-local.ts';
+import { foreignNotes } from './foreign-notes.svelte.ts';
 import { notes } from './notes.svelte.ts';
 import { offline } from './offline.svelte.ts';
 import { ApiError } from './types.ts';
@@ -189,6 +190,65 @@ async function storedEdit(vault: string, note: string, text: string): Promise<vo
   down = false;
 }
 const stored = () => offline.store.loadReplica({ origin: A, userID: 'u-ana', vaultID: 'v-casa', noteID: 'n1' }, false);
+
+describe('H1: the id has another note, and this device has text of the first one', () => {
+  let epoch: string;
+  /** Every answer names the history, and the list has the row of `epoch`. */
+  const named = () => {
+    const c = accounts.client(ANA);
+    const clock = () => b64(Y.encodeStateVector(fakeServer.doc('n1/sync')));
+    const up = () => { if (down) throw new ApiError(0, { error: 'network_error' }); };
+    vi.spyOn(c, 'createNoteWsTicket').mockImplementation(async () => (up(), tickets.push(ANA), { ticket: 't', expires_at: '', crdt_epoch: epoch }) as never);
+    vi.spyOn(c, 'getNoteStateVector').mockImplementation(async () => (up(), { state_vector: clock(), crdt_epoch: epoch }) as never);
+    vi.spyOn(c, 'getNoteSnapshot').mockImplementation(async () => (up(), { vector_clock: clock(), text: fakeServer.text('n1/sync'), crdt_epoch: epoch }) as never);
+    vi.spyOn(c, 'getNote').mockImplementation(async () => (up(), { id: 'n1', created_at: 'c', crdt_epoch: epoch }) as never);
+    vi.spyOn(foreignNotes, 'list').mockImplementation(() => [{ id: 'n1', title: 'n1', created_at: 'c', crdt_epoch: epoch }] as never);
+  };
+  /** Typed offline in the first note; then the list shows the second. */
+  const reused = async () => {
+    epoch = 'e1';
+    named();
+    await storedEdit('v-casa', 'n1', ' typed');
+    expect((await stored())!.lineage.epoch).toBe('e1');
+    fakeServer.docs.delete('n1/sync');
+    fakeServer.seed('n1/sync', 'another note');
+    epoch = 'e2';
+  };
+
+  it('opened: the stored text keeps its own stamp and is never merged into the new note', async () => {
+    await reused();
+    const s = await acquireEditorSession('v-casa', 'n1');
+    if (typeof s === 'string') throw new Error(s);
+    await soon(() => expect(s.stopped).toBe(true));
+    expect(fakeServer.text('n1/sync')).toBe('another note');
+    editorPool.release(s);
+  });
+
+  it('sent in the background: the same', async () => {
+    await reused();
+    await flushPending('v-casa');
+    await wait(100);
+    expect(fakeServer.text('n1/sync')).toBe('another note');
+  });
+
+  it.each([['offline', 0, 'network_error'], ['a 503', 503, 'unavailable']] as const)('%s: the plan does not take the epoch of the list', async (_n, status, error) => {
+    await reused();
+    const c = accounts.client(ANA);
+    for (const m of ['createNoteWsTicket', 'getNoteSnapshot', 'getNoteStateVector', 'getNote'] as const) vi.spyOn(c, m).mockRejectedValue(new ApiError(status, { error }));
+    const s = await acquireEditorSession('v-casa', 'n1');
+    if (typeof s !== 'string') {
+      await wait(50);
+      expect(s.persistence!.lineage.epoch).toBe('e1');
+      await s.persistence!.flush();
+      editorPool.release(s);
+    }
+    expect((await stored())?.lineage.epoch).toBe('e1');
+    named(); // the server answers again
+    await flushPending('v-casa');
+    await wait(100);
+    expect(fakeServer.text('n1/sync')).toBe('another note');
+  });
+});
 
 describe('N1: a refusal that is not lumi refusing the read keeps the stored text', () => {
   for (const [name, status, body] of [

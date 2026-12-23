@@ -16,6 +16,10 @@
   import { vaults } from '../lib/vaults.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { books } from '../lib/books.svelte.ts';
+  import { sync } from '../lib/sync.svelte.ts';
+  import { offline } from '../lib/offline.svelte.ts';
+  import { page, reloadsClean } from '../lib/editor-boot.ts';
+  import { accounts } from '../lib/accounts.svelte.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { SERVER_LOCKED } from '../lib/fixed-server.ts';
@@ -27,6 +31,7 @@
   import { provideWorkspace } from './vault/context.ts';
   import { setTranscludeHost } from '../lib/transclusion/host.svelte.ts';
   import { lazyComponent, whenIdle } from './vault/lazy.svelte.ts';
+  import { holdForDialog } from '../lib/dialog-focus.svelte.ts';
   import { adoptHost } from '../lib/projects2/adopt-host.svelte.ts';
   import { loadHoverCard, preloadBookChunks, ShellMenu, ShellPalette } from './vault/chunks.ts';
   import TopBar from './vault/TopBar.svelte';
@@ -103,6 +108,15 @@
   onDestroy(() => remindersMod?.reminders.attach(null));
   const { cmd, explorer: ex, hover: hv, panes: pn, edit: ed } = ws;
 
+  holdForDialog(() => ex.fx, FloatingExplorer, () => ex.close());
+  holdForDialog(() => ws.links.dialog, LinksDialog, ws.links.close);
+  holdForDialog(() => ws.templates.dialog, TemplateDialog, ws.templates.close);
+  holdForDialog(() => vaults.selectedID && ws.creating, ProjectCreateHost, () => { ws.creating = null; ws.focusReader(); });
+  holdForDialog(() => ws.projectPick, ProjectPicker, () => { ws.projectPick = null; ws.focusReader(); });
+  holdForDialog(() => adoptHost.req, AdoptDialog, () => (adoptHost.req = null));
+  holdForDialog(() => uiState.helpOpen, HelpOverlay, () => (uiState.helpOpen = false));
+  holdForDialog(() => uiState.createBookOpen, VaultCreateModal, () => (uiState.createBookOpen = false));
+
   // The books overview asked for a settings tab ("Pessoas e acesso").
   $effect(() => {
     const tab = books.pendingSettingsTab;
@@ -150,6 +164,75 @@
     };
   });
 
+  /** Where the text that did not go out is, for the expired session. "On this
+   *  device" only when it is: a tab without storage holds it alone. */
+  const unsent = $derived.by(() => {
+    const b = books.active;
+    const a = b ? accounts.get(books.accountKeyOf(b)) : null;
+    // An ended session keeps nothing here, so there is nothing to point at.
+    if (!b || !a?.user_id || books.isGone(b.vault_id)) return null;
+    const scope = offline.scopeOfAccount(a);
+    if (offline.held.includes(scope) || offline.open.some((s) => s.scope === scope && s.pending && !s.canStore)) return t.vault.unsentTabOnly;
+    return sync.pendingCount(b) ? t.vault.unsentHere : null;
+  });
+
+  /** Signed in again (A-102): the page starts over, so nothing of who read
+   *  here before stays in memory. Once per sign-in, and never over text that
+   *  is only here. Where a reload would lose the sign-in, it only loads anew. */
+  let out: string | null = null;
+  $effect(() => {
+    const key = books.active && books.accountKeyOf(books.active);
+    const status = key && accounts.get(key)?.status;
+    if (status === 'needs_login') out = key;
+    else if (!key || status !== 'ok' || out !== key) out = null;
+    else if (accounts.stored[key] !== undefined && !uiState.accountModal && !uiState.settings) {
+      out = null;
+      untrack(() => (!accounts.stored[key] || reloadsClean()) && startOver());
+    }
+  });
+  function startOver(): void {
+    const b = books.active;
+    if (b && accounts.stored[books.accountKeyOf(b)]) return page.reload();
+    void notes.refresh().then(() => {
+      const id = notes.selectedID;
+      if (id && !notes.content) {
+        void notes.select(null);
+        void notes.select(id);
+      }
+      ws.focusReader();
+    });
+  }
+
+  /** LGPD: what floats over the page shows the book's text and titles too. It
+   *  closes with the page, and what a key or a late load opens after it. */
+  $effect(() => {
+    if (!ws.locked) return;
+    void [ex.fx, hv.current, ws.links.dialog, panel.open, ws.templates.dialog, ws.projectPick, ws.creating, adoptHost.req, cmd.menu];
+    untrack(() => {
+      ex.fx = null;
+      hv.drop();
+      ws.links.close();
+      panel.close();
+      if (ws.templates.dialog) ws.templates.close();
+      ws.projectPick = null;
+      ws.creating = null;
+      adoptHost.req = null;
+      cmd.menu = null;
+      // The keyboard goes to the one thing to do here, unless it is on a
+      // control that stays (the bar, the palette, the sign-in).
+      void tick().then(() => {
+        const a = document.activeElement;
+        if (!a || a === document.body || a.closest('[data-testid="stage"]')) ws.focusLocked();
+      });
+    });
+  });
+
+  // Another book's note over a book that is still signed in: only that goes.
+  $effect(() => {
+    if (hv.current && ws.lockedIn(hv.current.vault)) untrack(() => hv.drop());
+    if (panel.item && ws.lockedIn(panel.item.vault)) untrack(() => panel.close());
+  });
+
   onDestroy(() => ws.destroy());
 </script>
 
@@ -160,20 +243,33 @@
   <BookBanners />
 
   {#if ws.activeRevoked && books.active}
-    <div class="placeholder" data-testid="book-revoked">
+    <div class="placeholder" data-locked data-testid="book-revoked">
       <p>{t.vault.revoked}</p>
       <button class="ui-btn sm" type="button" onclick={() => books.active && books.removeFromList(books.active.id)}>{t.vault.removeFromList}</button>
     </div>
   {:else if ws.activeStatus?.state === 'needs_login' && books.active}
-    <div class="placeholder" data-testid="book-needs-login">
-      <p>{fmt(t.vault.signInTo, { server: SERVER_LOCKED ? '@' + books.active.account : serverLabel(books.active.server_url) })}</p>
-      <button class="ui-btn sm primary" type="button" onclick={() => books.active && uiState.openSignIn(books.active.server_url, books.active.account)}>{t.vault.signIn}</button>
+    <div class="placeholder" role="status" data-locked data-testid="book-needs-login">
+      <p title={SERVER_LOCKED ? '@' + books.active.account : `@${books.active.account} · ${serverLabel(books.active.server_url)}`}>{t.vault.sessionExpired}{#if unsent}{' '}{unsent}{/if}</p>
+      <button class="ui-btn sm primary" type="button" onclick={() => books.active && uiState.openSignIn(books.active.server_url, books.active.account)}>{t.vault.signInAgain}</button>
     </div>
   {:else if notes.listErrorStatus === 403}
     <!-- The vault IS in our list (we routed here from it) but its
          notes 403 — on a federated replica this usually means the
          home server hasn't granted this account access yet. -->
     <div class="placeholder">{t.vault.noAccess}</div>
+  {:else if notes.listErrorStatus === 401}
+    <!-- The answer to the sign-in that ended; there is a new one. -->
+    <div class="placeholder" role="status" data-testid="signed-in-again">
+      <!-- "Don't close this tab" takes the keyboard, not the button that would. -->
+      <!-- svelte-ignore a11y_autofocus -->
+      {#if unsent === t.vault.unsentTabOnly}
+        <p tabindex="-1" autofocus>{unsent}</p>
+        <button class="ui-btn sm" type="button" onclick={startOver}>{t.toast.reloadAnyway}</button>
+      {:else}
+        {#if unsent}<p>{unsent}</p>{/if}
+        <button class="ui-btn sm primary" type="button" autofocus onclick={startOver}>{t.toast.reload}</button>
+      {/if}
+    </div>
   {:else if notes.listError}
     <div class="error">{notes.listError}</div>
   {:else if ws.pane === 'home'}
@@ -191,11 +287,11 @@
     <ShellPalette.current />
   {/if}
 
-  {#if cmd.menu && ShellMenu.current}
+  {#if cmd.menu && !ws.locked && ShellMenu.current}
     <ShellMenu.current menu={cmd.menu} />
   {/if}
 
-  {#if ex.fx && vaults.selectedID && FloatingExplorer.current}
+  {#if ex.fx && !ws.locked && vaults.selectedID && FloatingExplorer.current}
     {#key ex.fx.key}
       <FloatingExplorer.current
         vaultID={vaults.selectedID}
@@ -214,7 +310,7 @@
     {/key}
   {/if}
 
-  {#if hv.current && vaults.selectedID && HoverCard.current}
+  {#if hv.current && !ws.lockedIn(hv.current.vault) && vaults.selectedID && HoverCard.current}
     <!-- Keyed by book: a card of a cross-book pane's link resolves its
          transclusions and statuses in that book (SPEC-PARTE2 §3.1). -->
     {#key hv.current.vault ?? ''}
@@ -235,11 +331,11 @@
     {/key}
   {/if}
 
-  {#if ws.links.dialog && LinksDialog.current}
+  {#if ws.links.dialog && !ws.locked && LinksDialog.current}
     <LinksDialog.current dialog={ws.links.dialog} onclose={ws.links.close} />
   {/if}
 
-  {#if ws.templates.dialog && TemplateDialog.current}
+  {#if ws.templates.dialog && !ws.locked && TemplateDialog.current}
     {#key ws.templates.dialog}
       <TemplateDialog.current state={ws.templates.dialog} onpick={ws.templates.pick} onclose={ws.templates.close} />
     {/key}
@@ -267,7 +363,7 @@
     {#key adoptHost.req}<AdoptDialog.current req={adoptHost.req} />{/key}
   {/if}
 
-  {#if ws.projectPick && ProjectPicker.current}
+  {#if ws.projectPick && !ws.locked && ProjectPicker.current}
     <ProjectPicker.current
       projects={ws.projectPick.projects}
       onpick={(path) => { const then = ws.projectPick?.then; ws.projectPick = null; then?.(path); }}
@@ -279,7 +375,7 @@
     <ReadingPill.current />
   {/if}
 
-  {#if panel.open && SidePanel.current}
+  {#if panel.open && !ws.lockedIn(panel.item?.vault) && SidePanel.current}
     <SidePanel.current />
   {/if}
 
@@ -315,6 +411,9 @@
 
   .placeholder,
   .error {
+    /* The status line stays at the bottom of the window. */
+    flex: 1;
+    justify-content: center;
     padding: var(--sp-6) var(--sp-4);
     color: var(--ink-3);
     text-align: center;

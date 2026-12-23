@@ -13,6 +13,7 @@ export const messages = {
     session_expired: 'Sua sessão expirou. Entre novamente.',
     invite_expired: 'Este convite expirou. Peça um novo.',
     invite_revoked: 'Este convite foi revogado.',
+    invite_gone: 'Este convite não existe mais. Peça um novo a quem convidou você.',
     invite_exhausted: 'Este convite já foi usado.',
     invite_invalid: 'Este link de convite é inválido.',
     network_error: 'Não foi possível falar com o servidor.',
@@ -38,6 +39,8 @@ export const messages = {
   locked: 'Conta bloqueada — tente de novo em {min} min',
   lockedLater: 'Conta bloqueada — tente de novo mais tarde.',
   unknown: 'Erro desconhecido.',
+  /** `code`: the server's word, for whoever helps. */
+  unmapped: 'Algo deu errado. Tente de novo. ({code})',
 };
 
 export default namespace('errors', messages);

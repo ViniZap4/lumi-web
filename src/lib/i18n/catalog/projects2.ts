@@ -255,13 +255,11 @@ export const messages = {
     note: 'Nota',
     editMarkdown: 'Editar o markdown da issue',
     none: '—',
-    subissues: 'Subissues',
     openProject: 'Abrir o projeto',
     updated: '{field} atualizado.',
     fieldsKey: 'campos',
     edit: 'editar',
     markdown: 'markdown',
-    needsServer: 'Este servidor ainda não tem projetos v2.',
     progress: '{done} de {leaves}',
   },
 };

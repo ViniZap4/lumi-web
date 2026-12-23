@@ -3,7 +3,8 @@
   // role change (select), inline remove confirm, invite links, owner transfer.
   import { auth } from '../../lib/auth.svelte.ts';
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
-  import { fmtDate } from './format.ts';
+  import { fmtDate, fmtMoment } from './format.ts';
+  import { takeFocus } from './focus.ts';
   import InvitesTab from './InvitesTab.svelte';
   import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
   // SPEC-ENTERPRISE §6.1: lazy, off the settings chunk.
@@ -23,14 +24,14 @@
   {:else}
     <ul class="rows">
       {#each vaultMembers.members as m (m.user_id)}
-        <li tabindex="-1" class="row" data-testid="person-row" class:self={m.user_id === auth.user?.id}>
+        <li tabindex="-1" class="row" data-testid="person-row" class:asking={s.pendingRemove?.user_id === m.user_id} class:self={m.user_id === auth.user?.id}>
           <div class="row-main">
             <div class="name">
               {m.display_name || m.username}
               {#if m.user_id === s.ownerID}<span class="badge owner">{tb.members.owner}</span>{/if}
               {#if m.user_id === auth.user?.id}<span class="badge">{tb.members.you}</span>{/if}
             </div>
-            <div class="meta">{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })}</div>
+            <div class="meta" title={fmt(tb.members.joined, { user: m.username, date: fmtMoment(m.joined_at) })}>{fmt(tb.members.joined, { user: m.username, date: fmtDate(m.joined_at) })}</div>
           </div>
           <div class="row-actions">
             {#if m.user_id === s.ownerID}
@@ -41,7 +42,10 @@
                 title={tb.members.ownerTitle}
               >{fmt(tb.members.protected, { role: m.role_name })}</span>
             {:else}
-              {#if s.canManageMembers && vaultMembers.roles.length > 0}
+              {@const leaving = s.pendingRemove?.user_id === m.user_id}
+              {#if leaving}
+                <!-- The question takes the place of the controls: the whole name fits. -->
+              {:else if s.canManageMembers && vaultMembers.roles.length > 0}
                 <select
                   class="select"
                   value={m.role_id}
@@ -56,15 +60,15 @@
                 <span class="role-readonly" data-testid="role-chip">{m.role_name}</span>
               {/if}
               {#if s.canManageMembers && m.user_id !== auth.user?.id}
-                {#if s.pendingRemove?.user_id === m.user_id}
-                  <span class="meta" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
+                {#if leaving}
+                  <span class="ask" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
                   <button
                     type="button"
                     class="link danger"
                     data-testid="remove-yes"
                     onclick={s.confirmRemove}
                   >{tb.members.removeYes}</button>
-                  <button type="button" class="link" onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
+                  <button type="button" class="link" use:takeFocus onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
                 {:else}
                   <button
                     type="button"

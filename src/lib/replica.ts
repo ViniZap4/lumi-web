@@ -159,7 +159,9 @@ export class ReplicaPersistence {
   constructor(o: ReplicaPersistenceOptions) {
     this.o = o;
     this.key = o.key;
-    this.lineage = { ...(o.initial?.lineage ?? {}), ...stripEmpty(o.lineage) };
+    // Stored text keeps its own stamp, also an empty one: the list may already
+    // show another note that got the id, and the check would let them merge.
+    this.lineage = stripEmpty(o.initial ? o.initial.lineage ?? {} : o.lineage);
     if (o.initial) {
       for (const c of o.initial.localClients) this.localClients.add(c);
       this.ackSV = { ...o.initial.ackSV };

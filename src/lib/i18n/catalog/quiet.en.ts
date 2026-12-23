@@ -19,10 +19,10 @@ export default {
   },
   conv: {
     open: { one: '{n} conversation', other: '{n} conversations' },
-    resolved: { one: '{n} resolved', other: '{n} resolved' },
+    resolved: { one: '{n} resolved conversation', other: '{n} resolved conversations' },
     pending: { one: '{n} pending', other: '{n} pending' },
     refused: { one: '{n} not sent', other: '{n} not sent' },
-    draft: 'draft',
+    draft: 'unsent draft',
     last: '@{author} {when}',
     lastAgent: '@{author} (agent) {when}',
     unread: 'new since your last visit',

@@ -1,7 +1,7 @@
 // Server error codes → localized copy (i18n, 2026-12-04). The codes
 // stay untranslated on the wire and in logs; only what the user reads
 // goes through the catalog. A code without a mapping falls back to the
-// server's own detail (or the code itself).
+// server's own detail, or to a plain sentence with the code after it.
 
 import { ApiError } from './types.ts';
 import { fmt } from './i18n/core.svelte.ts';
@@ -66,7 +66,7 @@ export function codeMessage(err: ApiError): string | null {
 
 /** Any thrown value → one line for the user. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return codeMessage(err) ?? err.detail ?? err.code;
+  if (err instanceof ApiError) return codeMessage(err) ?? err.detail ?? fmt(te.unmapped, { code: err.code });
   if (err instanceof Error) return err.message;
   return te.unknown;
 }

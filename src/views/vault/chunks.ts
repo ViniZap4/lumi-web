@@ -16,7 +16,10 @@ export const loadNotePane = () => import('../../components/NotePane.svelte');
 export const loadHoverCard = () => import('../../components/HoverCard.svelte');
 export const loadFxNotePreview = () => import('../../components/explorer/FxNotePreview.svelte');
 
+/** The outline beside the reader: only there on wide screens, only with a note open. */
+export const TocRail = lazyComponent(() => import('../../components/TocRail.svelte'));
+
 export function preloadBookChunks(): void {
   // Offline or a deploy in between: they load on first use.
-  for (const p of [ShellPalette.preload(), ShellMenu.preload(), loadPrimaryNote(), loadFxNotePreview(), loadHoverCard()]) p.catch(() => {});
+  for (const p of [ShellPalette.preload(), ShellMenu.preload(), loadPrimaryNote(), TocRail.preload(), loadFxNotePreview(), loadHoverCard()]) p.catch(() => {});
 }

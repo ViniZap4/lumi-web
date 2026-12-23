@@ -8,6 +8,7 @@
   // Keyboard: Esc closes; Enter submits the form natively.
 
   import { onMount, onDestroy } from 'svelte';
+  import { focusFirst } from '../lib/dialog-focus.svelte.ts';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import { federation } from '../lib/federation.svelte.ts';
   import { ApiError } from '../lib/types.ts';
@@ -103,7 +104,6 @@
     <form class="form" onsubmit={submit}>
       <h2 id="fed-join-title">{t.join.title}</h2>
       <p class="hint">{t.join.hint}</p>
-      <!-- svelte-ignore a11y_autofocus -->
       <input
         class="input"
         type="url"
@@ -111,7 +111,7 @@
         aria-label={t.join.homeUrl}
         bind:value={homeURL}
         disabled={submitting}
-        autofocus
+        use:focusFirst
         required
       />
       <input

@@ -75,6 +75,11 @@ describe('a request that waits for an administrator', () => {
     await expect.poll(() => { flushSync(); return one('[data-testid="sso-waiting"]')?.textContent; }).toContain(pt.waiting.title);
     expect(one('[data-testid="sso-waiting"]')!.getAttribute('role')).toBe('status');
     expect(one('[role="alert"]')).toBeNull();
+    for (const id of ['#lumi-username', '#lumi-password']) {
+      const el = one(id) as HTMLInputElement;
+      el.value = 'x';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     one('#lumi-username')!.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     flushSync();
     expect(one('[data-testid="sso-waiting"]')).toBeNull();

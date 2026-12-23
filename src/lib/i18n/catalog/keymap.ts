@@ -166,7 +166,7 @@ export const messages = {
         ["h", "voltar à lista"],
         ["[  ]", "no livro: aba anterior / próxima"],
         ["1 … 9", "no livro: ir para a aba"],
-        ["Tab", "no livro: próximo campo"],
+        ["Tab", "próximo campo"],
         ["/  n N", "buscar, próximo / anterior"],
         ["u  ⌃r  R", "desfazer, refazer, voltar ao padrão"],
         ["f", "dicas"],

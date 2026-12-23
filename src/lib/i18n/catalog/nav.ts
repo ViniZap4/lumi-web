@@ -24,9 +24,6 @@ export const messages = {
     close: 'Fechar painel',
     flip: 'Trocar de lado',
     openFull: 'Abrir como nota (Enter)',
-    open: 'Abrir no painel',
-    gone: 'A issue do painel foi removida',
-    hint: 'Tab alterna o foco · Esc fecha · Enter abre a nota',
   },
   window: {
     new: 'Nova aba',

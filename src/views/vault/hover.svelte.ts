@@ -156,6 +156,12 @@ export class HoverController {
     this.intent.showNow({ href: l.href, fromPath, leaf, el, wiki: l.wiki, rect }, `${leaf}|${fromPath}|${l.href}`);
   };
 
+  /** Off the screen now, whatever the timers think. */
+  drop(): void {
+    this.intent.close();
+    if (this.current) this.hidden();
+  }
+
   close = (): void => {
     this.intent.close();
   };

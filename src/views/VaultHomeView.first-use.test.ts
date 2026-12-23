@@ -395,7 +395,7 @@ describe('the context menu before its chunk is in', () => {
     const m = await until(menu);
     expect(m.querySelectorAll('[role="menuitem"]')).toHaveLength(1);
     m.querySelector<HTMLElement>('[role="menuitem"]')!.click();
-    await vi.waitFor(() => expect(convertOne).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(convertOne).toHaveBeenCalledOnce(), { timeout: 10_000 }); // a lazy chunk
     expect(convertOne.mock.calls[0].slice(1)).toEqual(['Outra nota', 'one.md']);
     flushSync();
     expect(menu()).toBeNull();

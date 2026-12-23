@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { PreviewKeymap, PREVIEW_CHORD_MS, headingTarget, findOffsets, findRanges, nextMatchIndex } from './preview-keys.ts';
+import { PreviewKeymap, PREVIEW_CHORD_MS } from './preview-keymap.ts';
+import { headingTarget, findOffsets, findRanges, nextMatchIndex } from './preview-keys.ts';
 
 const k = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra });
 

@@ -141,7 +141,7 @@
   .pdt-wd { text-align: center; font-size: 10.5px; color: var(--ink-3); padding: 2px 0 4px; }
   .pdt-d { all: unset; cursor: pointer; text-align: center; height: 30px; line-height: 30px; border-radius: 7px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink-1, var(--color-text)); }
   .pdt-d:hover { background: var(--surface-2); }
-  .pdt-d.out { color: var(--ink-3); opacity: 0.6; }
+  .pdt-d.out { color: var(--ink-3); }
   .pdt-d.today { color: var(--accent-ink, var(--accent)); font-weight: 600; }
   .pdt-d.set { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent); }
   .pdt-d.cur { background: var(--accent-wash); }

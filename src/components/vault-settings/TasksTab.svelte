@@ -164,6 +164,16 @@
   .hint { color: var(--ink-3); font-size: var(--text-sm); margin: 0 0 var(--sp-2); line-height: 1.45; }
   .table { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--sp-2); overflow-x: auto; }
   .tr { display: grid; grid-template-columns: 4.5rem 3.5rem minmax(8rem, 1.2fr) minmax(8.75rem, 1fr) minmax(11rem, 1.2fr) minmax(8.5rem, 1fr) minmax(8.5rem, 1fr) 6rem; gap: 6px; align-items: center; min-width: 61.5rem; }
+  /* Narrower: the columns give way first. */
+  @media (max-width: 1360px) {
+    .tr { grid-template-columns: 3.75rem 2.75rem minmax(6.5rem, 1.2fr) minmax(8rem, 1fr) minmax(7.5rem, 1.1fr) minmax(6.5rem, 1fr) minmax(6.5rem, 1fr) 6rem; min-width: 50.5rem; }
+  }
+  /* Too narrow for them all: it scrolls inside its own box, and the edge
+     fades to say so. The padding keeps the last column clear of the fade. */
+  @media (max-width: 1000px) {
+    .table { mask-image: linear-gradient(to right, #000 calc(100% - var(--sp-5)), transparent); }
+    .tr { min-width: calc(50.5rem + var(--sp-5)); padding-right: var(--sp-5); }
+  }
   .th { font-size: var(--text-xs); color: var(--ink-3); padding: 0 0 2px; }
   .th span { white-space: nowrap; }
   .tr .ui-input { width: 100%; min-width: 0; padding: 3px 6px; font-size: var(--text-sm); }

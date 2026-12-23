@@ -243,6 +243,17 @@
     outline: none;
     text-align: left;
   }
+  @media (max-width: 640px) {
+    /* A phone: under the whole bar, inside the screen (the bar is the
+       container here, see SyncStatusPopover), with its own scroll. */
+    .panel {
+      left: var(--sp-3);
+      right: var(--sp-3);
+      width: auto;
+      max-height: calc(100dvh - 2 * var(--topbar-h) - 64px);
+      overflow-y: auto;
+    }
+  }
   dl {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -254,7 +265,8 @@
   }
   dd {
     margin: 0;
-    word-break: break-word;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .section {
     margin-top: 0.7rem;
@@ -271,6 +283,7 @@
   }
   .errors li {
     color: var(--color-error);
+    overflow-wrap: anywhere;
   }
   .rename-row {
     display: flex;

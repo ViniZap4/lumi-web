@@ -15,7 +15,7 @@ import { parseCaptureLabels, type IssueRegistry } from '../ops/projects2-parse.t
 import { foldStatus } from '@lumi/lfm/status';
 import t from '../i18n/catalog/projects2.ts';
 import { loadBookModel, type BookModel } from './p2book.ts';
-import { P2Error, readProjects, readRoadmap, UNANSWERED, write } from './p2api.ts';
+import { P2Error, readProjects, readRoadmap, write } from './p2api.ts';
 import { cachedRows, syncIssueIndex } from './issue-index.ts';
 import { kinds } from '../kind-index.svelte.ts';
 import { currentCycles, type MatchCtx } from './filter.ts';
@@ -26,6 +26,7 @@ import { accounts } from '../accounts.svelte.ts';
 import { books } from '../books.svelte.ts';
 import { offline } from '../offline.svelte.ts';
 import { placeRank, sortRows } from './rows.ts';
+import type { Others } from './others.ts';
 import type { Journal, Press, UndoLog, UndoSteps } from './undo-steps.ts';
 import type { CycleNote, ProjectNote, ReleaseNote, Row } from './types.ts';
 
@@ -95,6 +96,12 @@ export class ProjectsStore2 {
   private flushing: Promise<void> | null = null;
   private closed = false;
   private gen = 0;
+  /** A card is in the hand, or a write is on its way: what comes in from the
+   *  others waits, so it neither takes the card away nor paints over the write. */
+  private held = false;
+  private late: Row[] | null = null;
+  /** Tells of moves that meet (others.ts). */
+  others: Others | null = null;
 
   constructor(
     readonly vaultID: string,
@@ -183,10 +190,10 @@ export class ProjectsStore2 {
       // Issue kinds for the explorer, tabs and links (SPEC-CORES-TIPOS §3.1).
       kinds.learnIssues(this.vaultID, all);
       if (ctl.signal.aborted || gen !== this.gen) return;
-      this.rows = sortRows(this.scoped(all));
       this.offline = false;
       this.error = null;
-      this.rev++;
+      if (this.held || this.log.writing.size) this.late = all;
+      else this.arrive(all);
       void this.lists(ctl.signal);
     } catch (e) {
       if (ctl.signal.aborted) return;
@@ -196,6 +203,21 @@ export class ProjectsStore2 {
         this.error = null;
       } else this.error = err.message ?? t.err.failed;
     }
+  }
+
+  private arrive(all: readonly Row[]): void {
+    this.late = null;
+    this.setRows(sortRows(this.scoped(all)));
+    this.others?.arrived();
+  }
+
+  /** A card is lifted: the rows stay as they are until `letGo`. */
+  hold(): void {
+    this.held = true;
+  }
+  letGo(): void {
+    this.held = false;
+    if (this.late && !this.log.writing.size) this.arrive(this.late);
   }
 
   /** Cycles and releases (`roadmap.read`): optional, never blocks the view. */
@@ -263,12 +285,15 @@ export class ProjectsStore2 {
   /** One request, one changeset: optimistic paint first, the old rows back on failure. */
   async mutate(o: MutateOpts): Promise<boolean> {
     this.log.begun++;
+    this.others?.wrote(null);
     const p = this.writeOne(o);
     this.log.writing.add(p);
     try {
       return await p;
     } finally {
       this.log.writing.delete(p);
+      // Read while this was on its way: it may not have this write yet.
+      if (this.late && !this.held && !this.log.writing.size) void this.reload();
     }
   }
 
@@ -292,13 +317,15 @@ export class ProjectsStore2 {
         this.log.redone = [];
         this.offer(j, o.label);
       } else toasts.push(o.label);
+      this.late = null; // read before this write was in
       void this.reload();
       return true;
     } catch (e) {
       this.setRows(before);
       // It may be over a lost redo now.
       this.log.redone = this.log.redone.filter((x) => !x.sent);
-      if ((e as P2Error).code === UNANSWERED) void this.reload();
+      // The old rows are only as new as this write: the others went on.
+      void this.reload();
       toasts.push((e as Error).message || t.err.failed, 'warn');
       return false;
     }
@@ -311,6 +338,7 @@ export class ProjectsStore2 {
 
   /** What was going on at the press is noted now, before the chunk loads. */
   private press(what: Press['what']): Promise<void> {
+    this.others?.wrote(null);
     const { writing, begun } = this.log;
     const p: Press = { what, at: Date.now(), scope: this.scope, writing: [...writing], begun };
     this.steps ??= import('./undo-steps.ts').then((m) => new m.UndoSteps(this.log));
@@ -379,22 +407,24 @@ export class ProjectsStore2 {
   }
 
   /** `issue.set` on one or many issues, as one request. */
-  setMany(rows: readonly Row[], field: string, value: unknown, label: string): Promise<boolean> {
+  async setMany(rows: readonly Row[], field: string, value: unknown, label: string): Promise<boolean> {
     const paths = new Set(rows.map((r) => r.path));
-    return this.mutate({
+    const ok = await this.mutate({
       calls: rows.map((r) => ({ op: 'issue.set', args: { issue: r.key || r.path, field, value } })),
       label,
       optimistic: (all) => all.map((r) => (paths.has(r.path) ? this.patch(r, field, value) : r)),
     });
+    if (ok && field === 'status' && rows.length === 1) this.others?.wrote(rows[0]!.path, String(value));
+    return ok;
   }
 
   /** `issue.move`: a status and / or a place (before / after an issue). */
-  move(row: Row, o: { status?: string; before?: Row; after?: Row }, label: string): Promise<boolean> {
+  async move(row: Row, o: { status?: string; before?: Row; after?: Row }, label: string): Promise<boolean> {
     const args: Record<string, unknown> = { issue: row.key || row.path };
     if (o.status) args.status = o.status;
     if (o.before) args.before = o.before.key || o.before.path;
     if (o.after) args.after = o.after.key || o.after.path;
-    return this.mutate({
+    const ok = await this.mutate({
       calls: [{ op: 'issue.move', args }],
       label,
       optimistic: (all) => {
@@ -411,6 +441,8 @@ export class ProjectsStore2 {
         return rk ? all.map((r) => (r.path === row.path ? { ...r, rank: rk } : r)) : all;
       },
     });
+    if (ok && o.status) this.others?.wrote(row.path, o.status);
+    return ok;
   }
 
   // ---- quick capture ----------------------------------------------------------

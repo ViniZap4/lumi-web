@@ -72,7 +72,7 @@
       <ReadOnlySeal vaultID={vaults.selectedID} />
     </button>
     <AccountChip.current />
-    {#if ws.pane === 'note' && notes.selected}
+    {#if ws.pane === 'note' && notes.selected && !ws.locked}
       <NavButtons.current />
       <nav class="breadcrumb" aria-label={t.topbar.noteLocation} data-testid="breadcrumb">
         {#each ws.noteCrumbs as c, i (i)}

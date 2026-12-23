@@ -156,8 +156,10 @@ export const messages = {
   vault: {
     revoked: "Você não tem mais acesso a este livro.",
     removeFromList: "Remover da lista",
-    signInTo: SERVER_LOCKED ? "Entre como {server} para sincronizar." : "Entre em {server} para sincronizar.",
-    signIn: "Entrar",
+    sessionExpired: "Sua sessão expirou.",
+    signInAgain: "Entrar de novo",
+    unsentHere: "O que você escreveu está guardado neste aparelho.",
+    unsentTabOnly: "O que ainda não foi enviado está só nesta aba. Não a feche.",
     noAccess: "Você ainda não tem acesso às notas deste livro. Se ele é uma réplica federada, talvez o servidor de origem ainda não tenha liberado o acesso — fale com quem o administra e atualize.",
     created: "Criado: {label}",
   },

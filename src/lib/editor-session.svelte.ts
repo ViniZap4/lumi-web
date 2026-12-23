@@ -53,10 +53,10 @@ import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type
 import { ApiError } from './types.ts';
 import { moveReplica, type LossVerdict, type ReadAccess } from './note-loss.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord, type RescuedText } from './offline-store.ts';
-import { MAX_NAMES, peerName, publicName, safeColor } from './presence-user.ts';
+import { MAX_NAMES, peerName, pickColor, publicName, safeColor } from './presence-user.ts';
 import { presenceSelf } from './presence-self.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
-import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
+import { ReplicaPersistence, decodeSVBase64, hasUnsent, svToRecord } from './replica.ts';
 import te from './i18n/catalog/editor.ts';
 
 function probeSV(p: ServerProbe): StateVector | null {
@@ -112,6 +112,38 @@ export const tooManyNotice = (): string => te.session.tooMany;
 export function tooManyBackoffMs(attempt: number, rand: () => number = Math.random): number {
   return (attempt <= 0 ? 30_000 : 60_000) + Math.floor(rand() * 5_000);
 }
+/** The server answers, keeps the socket open, and does not get further with our
+ *  edits for this long: it dropped one, and holds back all that came after. */
+export const STALL_MS = 3000;
+/** A new handshake sends what is missing. The wait before the next one doubles
+ *  up to the max; it starts over after a minute in which none was due.
+ *
+ *  Not seen from here: a deletion that was dropped. Deleting does not move the
+ *  state vector, so the edit counts as delivered; the next handshake, whatever
+ *  causes it, sends it again. A server that closes the socket when it could not
+ *  take an update covers it (`refused`, below). */
+const REJOIN_MS = 10_000;
+const REJOIN_MAX_MS = 300_000;
+const REJOIN_CALM_MS = 60_000;
+/** ±20 %, so the open notes of everybody don't come back together. */
+export function rejoinBackoffMs(attempt: number, rand: () => number = Math.random): number {
+  return Math.round(Math.min(REJOIN_MS * 2 ** attempt, REJOIN_MAX_MS) * (0.8 + 0.4 * rand()));
+}
+/** The longest wait between two confirmations while edits are unsent, also
+ *  while somebody types without a pause. */
+const CONFIRM_MAX_MS = 10_000;
+/** Closes that say nothing about what we sent: the network, a page that goes, a
+ *  server that restarts. y-websocket comes back from those by itself. */
+const PLAIN_CLOSE_CODES: ReadonlySet<number> = new Set([1000, 1001, 1005, 1006, 1012]);
+/** Any other close of an open socket is the server's no to something, and the
+ *  handshake may bring the same thing again. y-websocket starts its wait over
+ *  whenever a socket opens, so it would dial ten times a second. The first
+ *  time is left to it; then 1 s, doubling up to a minute, until a socket lives
+ *  a minute. */
+const REFUSED_CALM_MS = 60_000;
+export function refusedBackoffMs(attempt: number, rand: () => number = Math.random): number {
+  return Math.round(Math.min(1000 * 2 ** attempt, 60_000) * (0.8 + 0.4 * rand()));
+}
 /** Client-side close code raised by the lineage gate. */
 export const LINEAGE_CLOSE_CODE = 4409;
 const NOTE_GONE_CLOSE_CODE = 4404;
@@ -132,6 +164,9 @@ export interface ProviderLike {
   disconnect(): void;
   /** Reopen after `disconnect()` (y-websocket's `connect`). */
   connect?(): void;
+  /** The history (`crdt_epoch`) the doc is of: only tabs with the same one
+   *  share text directly, and none while it is not known. */
+  shareAs?(epoch: string | null | undefined): void;
   destroy(): void;
 }
 
@@ -146,6 +181,8 @@ export interface ProviderFactoryOpts {
   /** `origin|user`: tabs share a note's text directly (BroadcastChannel)
    *  only inside one account. */
   scope?: string | null;
+  /** See `ProviderLike.shareAs`. */
+  epoch?: string | null;
 }
 
 export type ProviderFactory = (
@@ -259,25 +296,26 @@ export const defaultProviderFactory: ProviderFactory = (serverUrl, room, doc, op
     ...({ resolveParams: opts.resolveParams } as object),
   });
   // Two accounts on one note never hand each other text: it would go out
-  // as the wrong one, and one of them may not be allowed to read it.
-  if (opts.scope) p.bcChannel += '#' + opts.scope;
+  // as the wrong one, and one of them may not be allowed to read it. Nor do
+  // two histories of one id: a tab left in the background may hold the old one.
+  const channel = `${p.bcChannel}#${opts.scope ?? ''}#`;
+  const like = p as unknown as ProviderLike;
+  like.shareAs = (epoch) => {
+    if (p.bcconnected) {
+      if (p.bcChannel === channel + epoch) return;
+      p.disconnectBc();
+    }
+    p.disableBc = !epoch;
+    p.bcChannel = channel + epoch;
+    if (epoch && p.shouldConnect) p.connectBc();
+  };
+  like.shareAs(opts.epoch);
   p.connect?.();
-  return p as unknown as ProviderLike;
+  return like;
 };
 
 async function defaultProbeAuth(): Promise<AuthProbeResult> {
   return 'unknown';
-}
-
-const PALETTE = [
-  '#7aa2f7', '#bb9af7', '#7dcfff', '#9ece6a', '#e0af68',
-  '#f7768e', '#f5c2e7', '#a9b1d6', '#f9e2af', '#cba6f7',
-];
-
-function pickColor(username: string): string {
-  let h = 0;
-  for (let i = 0; i < username.length; i++) h = (h * 31 + username.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length];
 }
 
 export class EditorSession {
@@ -457,6 +495,14 @@ export class EditorSession {
   private confirmTimer: ReturnType<typeof setTimeout> | null = null;
   private confirmFailures = 0;
   private confirmStuck = false;
+  /** What the server had of our edits when it last got further, and since when. */
+  private stall: { had: string; since: number; times: number } | null = null;
+  private rejoins = 0;
+  private rejoinAt = 0;
+  /** The next confirmation is not put off beyond this. */
+  private confirmBy = 0;
+  private openedAt = 0;
+  private refused = 0;
   /** Ticket resolver (null = legacy token-only session). */
   private readonly wsAuth: WsTicketAuth | null;
   /** The one-shot "4401 → fetch a new ticket" retry was used and no
@@ -477,18 +523,42 @@ export class EditorSession {
     if (this.destroyed || this.stopped) return;
     if (ev.status === 'connected') {
       this.openedThisAttempt = true;
+      this.openedAt = Date.now();
+      this.stall = null; // of this socket
       this.failedAttempts = 0;
       this.lastError = null;
       this.status = 'connected';
+      this.askWhoIsHere();
     } else if (ev.status === 'connecting') {
       this.status = 'connecting';
       this.liveSynced = false;
     } else {
       this.status = 'disconnected';
       this.liveSynced = false;
+      this.presenceAfterClose();
     }
     this.updatePending();
   };
+
+  /** The server tells the others that we left with a clock one above our last
+   *  one, and they only take us back for a newer state: twice up. The others
+   *  were taken off here, but their clocks were kept, so the state they still
+   *  have would be ignored until they move: forgotten too. */
+  private presenceAfterClose(): void {
+    const a = this.provider.awareness;
+    for (const id of [...a.meta.keys()]) if (id !== a.clientID && !a.states.has(id)) a.meta.delete(id);
+    const me = a.getLocalState();
+    if (!me) return;
+    a.setLocalState(me);
+    a.setLocalState(me);
+  }
+
+  /** QueryAwareness: the server answers with those in the note now; without
+   *  it they show up one by one, as they move. */
+  private askWhoIsHere(): void {
+    const ws = (this.provider as { ws?: { send?(data: Uint8Array): void } | null }).ws;
+    try { ws?.send?.(new Uint8Array([3])); } catch {}
+  }
 
   private readonly onSync = (isSynced: boolean) => {
     if (this.destroyed) return;
@@ -553,6 +623,14 @@ export class EditorSession {
     if (code === TOO_MANY_CLOSE_CODE) {
       this.backOffTooMany();
       return;
+    }
+    if (code != null && this.openedThisAttempt && !(code in FATAL_CLOSE_CODES) && !PLAIN_CLOSE_CODES.has(code)) {
+      if (Date.now() - this.openedAt >= REFUSED_CALM_MS) this.refused = 0;
+      if (this.refused++ > 0) {
+        this.dialLater(refusedBackoffMs(this.refused - 2));
+        this.openedThisAttempt = false;
+        return;
+      }
     }
     if (code === NOTE_GONE_CLOSE_CODE) void this.handleNoteGone();
     if (code != null && code in FATAL_CLOSE_CODES) {
@@ -674,7 +752,7 @@ export class EditorSession {
     // before every dial → per-attempt resolver.
     this.getToken = getToken;
     this.provider = this.opts.providerFactory(serverUrl, room, this.ydoc, this.wsAuth || this.offline
-      ? { params: {}, resolveParams: () => this.resolveParams(), WebSocketImpl: options.WebSocketImpl, scope: this.scope }
+      ? { params: {}, resolveParams: () => this.resolveParams(), WebSocketImpl: options.WebSocketImpl, scope: this.scope, epoch: this.restored ? this.persistence?.lineage.epoch : null }
       : { params: { token }, WebSocketImpl: options.WebSocketImpl, scope: this.scope });
 
     if (this.readOnly) {
@@ -794,6 +872,7 @@ export class EditorSession {
         }
         this.persistence.updateLineage({ epoch });
       }
+      this.provider.shareAs?.(epoch);
       return params;
     } catch (e) {
       if (!this.destroyed && e instanceof WsAuthError && e.closeCode === NOTE_GONE_CLOSE_CODE) {
@@ -986,11 +1065,13 @@ export class EditorSession {
   /** Confirm that the server's state vector covers our local edits. */
   private scheduleConfirm(delay?: number): void {
     if (!this.offline || this.destroyed) return;
+    const now = Date.now();
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
+    else this.confirmBy = now + CONFIRM_MAX_MS;
     this.confirmTimer = setTimeout(() => {
       this.confirmTimer = null;
       void this.confirmNow();
-    }, delay ?? this.offline.confirmDelayMs ?? 1500);
+    }, Math.max(0, Math.min(delay ?? this.offline.confirmDelayMs ?? 1500, this.confirmBy - now)));
   }
 
   /** Visible for tests. */
@@ -999,26 +1080,77 @@ export class EditorSession {
     const p = this.persistence;
     if (!off || !p || this.destroyed || !p.unsent) return true;
     if (!(this.status === 'connected' && this.liveSynced)) return false;
+    // Only what was typed before the question can be missing from the answer.
+    const asked = Y.decodeStateVector(Y.encodeStateVector(this.ydoc));
+    let sv: StateVector | null = null;
     try {
-      const probe = await off.probe(false);
-      if (this.destroyed) return false;
-      const sv = probeSV(probe);
-      if (sv) p.acknowledge(sv);
+      sv = probeSV(await off.probe(false));
     } catch {
       // network blip: retry below
     }
+    if (this.destroyed) return false;
+    if (sv) p.acknowledge(sv);
     if (!p.unsent) {
+      this.updatePending(); // forgets the failures
+      return true;
+    }
+    if (sv && !hasUnsent(asked, p.localClients, p.ackSV)) {
+      // It has all we asked about; the rest was typed since.
       this.confirmFailures = 0;
       this.confirmStuck = false;
+      this.stall = null;
       this.updatePending();
-      return true;
+      this.scheduleConfirm();
+      return false;
     }
     // The server may not have applied our Step2/updates yet.
     this.confirmFailures++;
     if (this.confirmFailures >= 3) this.confirmStuck = true;
     this.updatePending();
-    if (this.confirmFailures < 6) this.scheduleConfirm(1000 * this.confirmFailures);
+    if (!(this.status === 'connected' && this.liveSynced)) return false; // the next handshake asks again
+    if (sv && this.stalled(sv) && this.canRejoin && Date.now() >= this.rejoinAt) this.rejoinSocket();
+    else this.scheduleConfirm(1000 * this.confirmFailures);
     return false;
+  }
+
+  /** The server has been answering without what it was sent. A probe that
+   *  fails says nothing about that, nor does a long text still on its way. */
+  private stalled(sv: StateVector): boolean {
+    const p = this.persistence!;
+    const now = Date.now();
+    const has = svToRecord(sv);
+    const had = [...p.localClients].map((c) => has[String(c)] ?? 0).join();
+    const sending = (this.provider as { ws?: { bufferedAmount?: number } | null }).ws?.bufferedAmount ?? 0;
+    if (sending > 0) this.stall = null;
+    else if (this.stall?.had !== had) this.stall = { had, since: now, times: 1 };
+    else this.stall.times++;
+    return !!this.stall && this.stall.times >= 3 && now - this.stall.since >= STALL_MS;
+  }
+
+  /** Not without a `crdt_epoch`: the gate before the dial then goes by the
+   *  state vectors, and a dropped edit that came here from another tab looks
+   *  like another history. It would end in a conflict copy (lib/lineage.ts). */
+  private get canRejoin(): boolean {
+    return !!this.persistence?.lineage.epoch && !!this.provider.connect;
+  }
+
+  /** Closes the socket and joins again with the same doc: Step1/Step2 carry
+   *  whatever the server lacks (CRDT protocol §5). Still `pending` until the
+   *  server has it. */
+  private rejoinSocket(): void {
+    const { provider } = this;
+    const now = Date.now();
+    if (now > this.rejoinAt + REJOIN_CALM_MS) this.rejoins = 0;
+    this.rejoinAt = now + rejoinBackoffMs(this.rejoins++);
+    this.stall = null;
+    this.confirmFailures = 0;
+    this.confirmStuck = true;
+    try {
+      provider.disconnect();
+      provider.connect?.();
+    } catch (e) {
+      console.warn('live sync: could not join again', e);
+    }
   }
 
   private updatePending(): void {
@@ -1028,17 +1160,22 @@ export class EditorSession {
     if (!this.unsent) {
       this.confirmFailures = 0;
       this.confirmStuck = false;
+      this.stall = null;
     }
   }
 
   /** 1008: stop y-websocket's short backoff, wait 30–60 s, retry. */
   private backOffTooMany(): void {
     this.lastError = tooManyNotice();
-    this.status = 'disconnected';
     this.openedThisAttempt = false;
+    this.dialLater(tooManyBackoffMs(this.tooManyAttempts++));
+  }
+
+  /** Takes the next dial out of y-websocket's hands. */
+  private dialLater(delay: number): void {
+    this.status = 'disconnected';
     try { this.provider.disconnect(); } catch {}
     if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
-    const delay = tooManyBackoffMs(this.tooManyAttempts++);
     this.tooManyTimer = setTimeout(() => {
       this.tooManyTimer = null;
       if (this.destroyed || this.stopped) return;

@@ -12,7 +12,7 @@
 
 /** The element of a structured view that owns the keyboard inside `root`. */
 export const STRUCTURED_FOCUS_SELECTOR =
-  '[data-testid="canvas-view"], [data-testid="kanban-board"], [data-testid="project-view"], [data-testid="issue-view"], [data-testid="calendar-view"], [data-testid="agenda-view"]';
+  '[data-testid="canvas-view"], [data-testid="kanban-board"], [data-testid="project-view"], [data-testid="issue-view"], [data-testid="project2-view"], [data-testid="issue2-view"], [data-testid="calendar-view"], [data-testid="agenda-view"]';
 
 /** Where keyboard focus should go inside a pane root. */
 export function paneFocusTarget(root: HTMLElement | null): HTMLElement | null {

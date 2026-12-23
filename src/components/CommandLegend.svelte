@@ -83,7 +83,7 @@
   {#if mode}<span class="mode" data-mode={mode.toLowerCase()}>{mode}</span>{/if}
   {#if pending}<span class="typed" aria-live="polite">{pending}<span class="caret">…</span></span>{/if}
   <span class="items" bind:this={wrap}>
-    {#each shown as it (it.keys + it.label)}
+    {#each shown as it, i (i + it.keys + it.label)}
       {#if it.do && onaction}
         <button type="button" class="item act" tabindex="-1" title={tipOf(it)} onclick={() => onaction(it)}
           ><span class="keys">{keyLabel(it.keys)}</span><span class="label">{it.label}</span></button>
@@ -97,7 +97,7 @@
   </span>
   <!-- Off-screen twin used only to measure item widths. -->
   <span class="measure" aria-hidden="true" bind:this={measure}>
-    {#each items as it (it.keys + it.label)}
+    {#each items as it, i (i + it.keys + it.label)}
       <span class="item"><span class="keys">{keyLabel(it.keys)}</span><span class="label">{it.label}</span></span>
     {/each}
   </span>

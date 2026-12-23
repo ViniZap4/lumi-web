@@ -4,6 +4,7 @@ import { SERVER_LOCKED } from '../../fixed-server.ts';
 import { namespace } from '../core.svelte.ts';
 
 export const messages = {
+  linkUnknownBook: 'Este link é de um livro que não está neste aparelho.',
   login: {
     subtitle: 'Notas em markdown, local-first, sincronizadas com o seu próprio servidor.',
     signInTitle: 'Entrar',
@@ -26,8 +27,12 @@ export const messages = {
     optional: 'opcional',
     displayNamePlaceholder: 'Nome de exibição (opcional)',
     password: 'Senha',
-    showConsent: 'Mostrar opções de consentimento',
-    hideConsent: 'Ocultar opções de consentimento',
+    showPassword: 'Mostrar senha',
+    hidePassword: 'Ocultar senha',
+    needUsername: 'Preencha o usuário.',
+    needPassword: 'Preencha a senha.',
+    signingIn: 'Entrando…',
+    creatingAccount: 'Criando conta…',
     tosPlaceholder: 'Versão dos Termos de Uso (do operador)',
     tosLabel: 'Versão dos Termos de Uso',
     privacyPlaceholder: 'Versão da Política de Privacidade (do operador)',
@@ -45,14 +50,16 @@ export const messages = {
     mixedContent: 'Esta página é HTTPS e o navegador bloqueia acesso a servidores http:// (conteúdo misto). Use https:// no servidor.',
     duplicate: 'Este é o mesmo servidor já cadastrado como {url}; vamos usar essa URL.',
     thisPage: 'esta página',
-    unreachable: 'Não foi possível falar com o servidor. Se ele estiver no ar, ele não aceita acesso a partir de {origin}: peça ao administrador para incluir {origin} em LUMI_ALLOWED_ORIGINS.',
+    unreachable: 'Não encontramos um servidor neste endereço. Confira o endereço e a sua internet.',
+    forAdmin: 'Para quem administra',
+    unreachableAdmin: 'Se o servidor estiver no ar, ele não aceita acesso a partir de {origin}: inclua {origin} em LUMI_ALLOWED_ORIGINS.',
   },
   url: {
-    empty: 'Informe a URL do servidor.',
-    invalid: 'URL inválida.',
+    empty: 'Informe o endereço do servidor.',
+    invalid: 'Este endereço não parece válido. Exemplo: notas.exemplo.com',
     scheme: 'Use uma URL http(s).',
     credentials: 'A URL não pode conter usuário ou senha.',
-    noHost: 'URL sem host.',
+    noHost: 'Este endereço não parece válido. Exemplo: notas.exemplo.com',
     insecureHttp: 'http:// só é aceito para localhost, IPs privados e *.local. Use https://.',
   },
   reason: {

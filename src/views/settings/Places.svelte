@@ -51,7 +51,7 @@
     now: string | null;
     here: string | null;
     parts: (text: string) => [string, string, string];
-    /** A click: the cursor goes to that result before it opens. */
+    /** A click or the focus: the cursor goes to that result. */
     onpoint: (i: number) => void;
     ongo: (h: Place) => void;
   }
@@ -90,7 +90,7 @@
       {#each g.rows as { h, i, d } (h.entry + '/' + (h.tab ?? ''))}
         {#if d}
           {@const [pre, hit, post] = parts(d.label)}
-          <button type="button" class="srow place" class:cursor={i === cursor} data-place={h.entry + (h.tab ? '/' + h.tab : '')} onclick={() => { onpoint(i); ongo(h); }}>
+          <button type="button" class="srow place" class:cursor={i === cursor} data-place={h.entry + (h.tab ? '/' + h.tab : '')} onfocus={() => onpoint(i)} onclick={() => { onpoint(i); ongo(h); }}>
             <span class="row-text">
               <span class="name">{pre}{#if hit}<mark>{hit}</mark>{/if}{post}</span>
               <span class="row-desc">{d.sub}</span>

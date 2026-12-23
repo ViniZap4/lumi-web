@@ -24,6 +24,7 @@
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
+  import { holdForDialog } from '../lib/dialog-focus.svelte.ts';
   import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
   import { coverView } from '../lib/settings/frame.ts';
   import { openCmdline, openLeader } from '../lib/cmdline.ts';
@@ -35,8 +36,9 @@
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { effectiveSettings } from '../lib/vim-config.ts';
   import { equalValues } from '../lib/settings/core.ts';
+  import { findBuiltin, textOf } from '../lib/themes/catalogue.ts';
+  import { ownThemes } from '../lib/themes/own.svelte.ts';
   import { writeValue } from '../lib/settings/live.svelte.ts';
-  import { SETTINGS_REGISTRY } from '../lib/settings/registry.gen.ts';
   import { SettingsKeymap, pressesWithSpace, type SettingsAction } from '../lib/settings/settings-keymap.ts';
   import { BOOK_TAB, DETAIL_OF, REG, WEB_ROWS, bridgeOf, cycle, kindOf, matchRange, rowsOf, runAction, stepInfo, stepValue, valueLabel, type RowKind } from '../lib/settings/screen-model.ts';
   import { SECTION_LABELS, fold, resolveLink, search, type Lang, type Link, type UIRow } from '../lib/settings/ui.ts';
@@ -56,6 +58,11 @@
   // What `/` finds beyond the registry, with its copy: loads with the first search.
   const Places = lazyComponent(() => import('./settings/Places.svelte').then((m) => ({ default: m })));
   const BookPage = lazyComponent(() => import('../components/vault-settings/BookSettingsPage.svelte'));
+
+  const Help = lazyComponent(() => import('../components/HelpOverlay.svelte'));
+  let helping = $state(false);
+  // Its chunk may be late or not come at all: the keyboard comes back.
+  holdForDialog(() => helping, Help, () => (helping = false));
 
   const lang = $derived<Lang>(locale() === 'en' ? 'en' : 'pt-BR');
   const sectionLabel = (id: string): string => SECTION_LABELS[id]?.[lang] ?? id;
@@ -209,6 +216,25 @@
     void ver;
     return bridgeOf(r)?.get();
   }
+  /** What a row that opens an editor is set to now, for its button. */
+  function pointed(r: UIRow): string {
+    const s = editorSettings.value;
+    switch (r.id) {
+      case 'appearance.theme-dark':
+      case 'appearance.theme-light': {
+        const id = theme.settings[r.id.endsWith('dark') ? 'darkName' : 'lightName'];
+        const x = ownThemes.choices.find((o) => o.id === id) ?? findBuiltin(id);
+        return x ? textOf(x.name) : id;
+      }
+      case 'editor.escape-sequences':
+        return s.escapeSequences.slice(0, 3).join(', ') + (s.escapeSequences.length > 3 ? '…' : '');
+      case 'editor.mappings':
+        return s.mappings.length ? plural(sc.mappings, s.mappings.length) : '';
+    }
+    return '';
+  }
+  /** The verb on the button of an action. */
+  const verb = (r: UIRow): string => (sc.verbs as Record<string, string>)[r.id] ?? sc.openEditor;
   function isNonDefault(r: UIRow): boolean {
     const b = bridgeOf(r);
     if (!b) return false;
@@ -433,19 +459,23 @@
     void import('../lib/account-switch.ts').then((m) => m.goToAccount(key));
   }
 
-  function gotoDetail(key: string): void {
+  /** `at`: the control in it that takes the focus, else its first. */
+  function gotoDetail(key: string, at?: string): void {
     const d = DETAILS.find((x) => x.key === key);
     if (matchIds && d?.asks) {
-      if (stops(() => gotoDetail(key))) return;
+      if (stops(() => gotoDetail(key, at))) return;
       pick(d.section);
     }
     void tick().then(() => {
       const el = listEl?.querySelector<HTMLElement>(`[data-detail="${key}"]`);
       if (!el) return;
       el.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
-      el.querySelector<HTMLElement>('button, input, textarea, [contenteditable="true"], .cm-content')?.focus();
+      (el.querySelector<HTMLElement>(at || ':not(*)') ?? el.querySelector<HTMLElement>('button, input, textarea, [contenteditable="true"], .cm-content'))?.focus();
     });
   }
+
+  /** "Tema escuro" goes to the theme in use, not to the top of the list. */
+  const THEME_AT: Record<string, string> = { 'appearance.theme-dark': '[data-slot="dark"] .swatch[tabindex="0"]', 'appearance.theme-light': '[data-slot="light"] .swatch[tabindex="0"]' };
 
   function change(r: UIRow | null): void {
     if (!r) return;
@@ -458,7 +488,7 @@
     else if (BOOK_TAB[r.id]) openBookSettings(BOOK_TAB[r.id]!);
     else if (DETAIL_OF[r.id]) {
       focus = 'options';
-      gotoDetail(DETAIL_OF[r.id]!);
+      gotoDetail(DETAIL_OF[r.id]!, THEME_AT[r.id]);
     }
   }
   function openBookSettings(tab: string): void {
@@ -497,13 +527,21 @@
     if (inEntry()) return entryPage?.move(n);
     cursor = Math.max(0, Math.min(last, cursor + n));
     stepper = false;
+    offControl();
+  }
+  /** The cursor left the control that had the focus: Enter is the cursor's again. */
+  function offControl(): void {
+    if (document.activeElement !== listEl && listEl?.contains(document.activeElement)) listEl.focus({ preventScroll: true });
   }
   function jump(end: 'top' | 'bottom'): void {
     if (focus === 'sections') {
       if (!matchIds) show(end === 'top' ? entries[0]! : entries.at(-1)!);
     } else if (inBook()) return bookPage?.move(end === 'top' ? -Infinity : Infinity);
     else if (inEntry()) return entryPage?.move(end === 'top' ? -Infinity : Infinity);
-    else cursor = end === 'top' ? 0 : last;
+    else {
+      cursor = end === 'top' ? 0 : last;
+      offControl();
+    }
     stepper = false;
   }
 
@@ -601,10 +639,10 @@
         if (focus === 'sections') {
           const rows = rowsOf(section).filter(isNonDefault);
           if (!rows.length) return say(sc.nothingToReset);
-          confirm = { kind: 'section', section };
+          askReset({ kind: 'section', section });
         } else if (cur && bridgeOf(cur)) {
           if (!isNonDefault(cur)) return say(sc.nothingToReset);
-          confirm = { kind: 'row', id: cur.id };
+          askReset({ kind: 'row', id: cur.id });
         }
         return;
       case 'scope':
@@ -612,7 +650,7 @@
         return;
       case 'back':
         if (stepper) stepper = false;
-        else if (confirm) confirm = null;
+        else if (confirm) dropConfirm();
         else if (inBook() && bookPage?.dismiss()) return;
         else if (query) clearSearch();
         else close();
@@ -628,9 +666,8 @@
         void tick().then(() => openCmdline());
         return;
       case 'help':
-        if (stops(() => run(a))) return;
-        close();
-        uiState.helpOpen = true;
+        helping = true; // over the screen: what is half filled stays
+        void Help.preload().catch(() => (helping = false));
         return;
     }
   }
@@ -649,9 +686,21 @@
     focusHere();
   }
 
+  /** What had the focus when the reset question came: Enter there is "yes". */
+  let askedAt: Element | null = null;
+  function askReset(c: NonNullable<typeof confirm>): void {
+    askedAt = document.activeElement;
+    confirm = c;
+  }
+  /** The question goes away; its focused button does not take the focus along. */
+  function dropConfirm(): void {
+    const inside = !!document.activeElement?.closest('.confirm');
+    confirm = null;
+    if (inside) focusHere();
+  }
   function doConfirm(): void {
     const c = confirm;
-    confirm = null;
+    dropConfirm();
     if (!c || c.kind === 'drop') return;
     if (c.kind === 'row') {
       const r = ROW.get(c.id);
@@ -679,8 +728,14 @@
   const themeChord = newChord();
 
   function onKey(e: KeyboardEvent, offered = false): void {
-    // A dialog or the hints over the screen have the keyboard.
-    if (uiState.accountModal || uiState.accountSwitcher || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
+    // A dialog, the help or the hints over the screen have the keyboard.
+    if (helping && !Help.current && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      helping = false;
+      return;
+    }
+    if (helping || uiState.accountModal || uiState.accountSwitcher || uiState.themePickerOpen || document.querySelector('[data-testid="hint-overlay"]')) return;
     const tgt = e.target as HTMLElement | null;
     if (e.key === 'Escape' && tgt?.closest?.('.vimrc-host')) return; // Esc belongs to vim there
     if (tgt === searchEl) {
@@ -757,11 +812,18 @@
       return;
     }
     if (confirm) {
+      if ((e.key === 'Enter' || e.key === ' ') && tgt?.closest?.('.confirm')) return;
+      if (e.key === 'Tab') return void trapTab(e, listEl?.querySelector<HTMLElement>('.confirm') ?? null);
       e.preventDefault();
-      if (e.key === 'y' || e.key === 'Enter') doConfirm();
-      else if (e.key === 'n' || e.key === 'Escape') confirm = null;
+      // Enter on some other control is not an answer to this question.
+      if (e.key === 'y' || (e.key === 'Enter' && (tgt === askedAt || tgt === document.body))) doConfirm();
+      else if (e.key === 'n' || e.key === 'Escape') dropConfirm();
       return;
     }
+    // This device is the only scope there is: Tab moves the focus, as anywhere.
+    if (e.key === 'Tab') return km.clear();
+    // A control reached with Tab is pressed by Enter and Space, not the cursor's row.
+    if ((e.key === 'Enter' || e.key === ' ') && !stepper && !km.pending && tgt?.matches?.('button:not(.sec.active):not([role="tab"]), a[href], summary, input')) return;
     const a = km.feed(e, { stepper, book: inPage });
     if (a === null) {
       // Unbound keys never fall through to the book under the screen.
@@ -807,7 +869,18 @@
     return m ? [text.slice(0, m[0]), text.slice(m[0], m[1]), text.slice(m[1])] : [text, '', ''];
   }
   const confirmCount = (s: string): number => rowsOf(s).filter(isNonDefault).length;
-  const aboutVersion = SETTINGS_REGISTRY;
+  // Sobre: the version the active account's server says it is.
+  let about = $state.raw({ at: '', version: '' });
+  $effect(() => {
+    const a = accounts.list.find((x) => x.key === nowKey);
+    if (section !== 'about' || !a) return;
+    const at = SERVER_LOCKED ? '' : serverLabel(a.server_url);
+    about = { at, version: '' };
+    accounts.anonymous(a.server_url).info().then(
+      (i) => { if (about.at === at) about = { at, version: i?.version ?? '' }; },
+      () => {},
+    );
+  });
 </script>
 
 {#snippet sectionEntry(sec: string)}
@@ -894,7 +967,7 @@
     {/if}
     {#if section || matchIds}
     <div class="body chrome">
-    <div class="inner" bind:this={listEl} tabindex="-1" data-testid="settings-list">
+    <div class="inner" bind:this={listEl} tabindex="-1" role="group" aria-label={section ? sectionLabel(section) : t.view.title} aria-activedescendant={cur && (focus === 'options' || matchIds) ? `set-${cur.id}` : undefined} data-testid="settings-list">
       {#if matchIds && flat.length === 0 && !places.length && visibleDetails.length === 0}
         <p class="empty">{fmt(t.view.noResults, { query })}</p>
       {/if}
@@ -910,16 +983,16 @@
                 <span>{plural(sc.confirmSection, confirmCount(g.section), { section: sectionLabel(g.section) })}</span>
                 <span class="row-ctl">
                   <button class="ui-btn sm" type="button" onclick={doConfirm}>{sc.yes}</button>
-                  <button class="ui-btn ghost sm" type="button" onclick={() => (confirm = null)}>{sc.no}</button>
+                  <button class="ui-btn ghost sm" type="button" onclick={dropConfirm}>{sc.no}</button>
                   <kbd>{sc.confirmKeys}</kbd>
                 </span>
               </div>
             {/if}
-            {#if g.section === 'privacy'}<p class="row-desc note">{sc.privacy.note}</p>{/if}
+            {#if g.section === 'privacy'}<p class="row-desc note">{sc.privacy.note}</p><p class="row-desc note">{sc.privacy.voices}</p>{/if}
             {#if g.section === 'about'}
               <div class="row">
-                <div class="row-text"><span class="row-title">{sc.about.version}</span><span class="row-desc">{sc.about.noTelemetry}</span></div>
-                <span class="value">{fmt(sc.about.versionValue, { registry: aboutVersion.registry, version: aboutVersion.version })}</span>
+                <div class="row-text"><span class="row-title">{sc.about.server}</span>{#if about.at}<span class="row-desc">{about.at}</span>{/if}</div>
+                <span class="value" data-testid="about-server">{about.version || sc.about.unknown}</span>
               </div>
               <div class="row">
                 <div class="row-text"><span class="row-title">{sc.about.themes}</span><span class="row-desc">{sc.about.themesDesc}</span></div>
@@ -942,6 +1015,8 @@
                 data-kind={kind}
                 role="group"
                 aria-label={r.label[lang]}
+                id={`set-${r.id}`}
+                onfocusin={() => { if (cursor !== flat.indexOf(r)) stepper = false; cursor = flat.indexOf(r); focus = 'options'; }}
                 onclick={(e) => { cursor = flat.indexOf(r); focus = 'options'; if (!(e.target as HTMLElement).closest('button, input')) change(r); }}
               >
                 <span class="dot" class:on={nd} role={nd ? 'img' : undefined} aria-label={nd ? sc.nonDefault : undefined} title={nd ? sc.nonDefault : undefined}></span>
@@ -958,7 +1033,7 @@
                     <span class="confirm inline" role="alert" data-testid="settings-confirm">
                       <span>{fmt(sc.confirmRow, { label: r.label[lang] })}</span>
                       <button class="ui-btn sm" type="button" onclick={doConfirm}>{sc.yes}</button>
-                      <button class="ui-btn ghost sm" type="button" onclick={() => (confirm = null)}>{sc.no}</button>
+                      <button class="ui-btn ghost sm" type="button" onclick={dropConfirm}>{sc.no}</button>
                     </span>
                   {/if}
                 </div>
@@ -979,12 +1054,13 @@
                       <button type="button" class="ui-btn ghost sm" aria-label="+" onclick={() => { stepBy(r, 1); pointerDone(); }} disabled={typeof val === 'number' && val >= info.max}>+</button>
                     </span>
                   {:else if kind === 'action'}
-                    <button type="button" class="ui-btn sm" onclick={() => change(r)}>{sc.run}</button>
+                    <button type="button" class="ui-btn sm" aria-label={`${r.label[lang]}: ${verb(r)}`} onclick={() => change(r)}>{verb(r)}</button>
                   {:else}
-                    <button type="button" class="ui-btn sm" onclick={() => change(r)}>{BOOK_TAB[r.id] ? sc.bookRow : DETAIL_OF[r.id] ? sc.goto : sc.edit}</button>
+                    {@const now = pointed(r) || (BOOK_TAB[r.id] ? sc.bookRow : sc.openEditor)}
+                    <button type="button" class="ui-btn sm go" aria-label={`${r.label[lang]}: ${now}`} onclick={() => change(r)}><span>{now}</span> <span aria-hidden="true">›</span></button>
                   {/if}
                   {#if nd}
-                    <button type="button" class="ui-btn ghost sm reset" aria-label={sc.resetRow} title={sc.resetRow} onclick={() => { cursor = flat.indexOf(r); confirm = { kind: 'row', id: r.id }; pointerDone(); }}>↺</button>
+                    <button type="button" class="ui-btn ghost sm reset" aria-label={sc.resetRow} title={sc.resetRow} onclick={() => { cursor = flat.indexOf(r); confirm = { kind: 'row', id: r.id }; askedAt = listEl; pointerDone(); }}>↺</button>
                   {/if}
                 </div>
               </div>
@@ -1025,6 +1101,7 @@
     <span class="legend" data-testid="settings-legend">{legend}</span>
     <span class="msg" aria-live="polite" data-testid="settings-notice">{notice}</span>
   </footer>
+  {#if helping && Help.current}<Help.current leader={effectiveSettings(editorSettings.value).leader} first="settings" onclose={() => (helping = false)} />{/if}
 </div>
 
 <style>
@@ -1112,7 +1189,6 @@
       font-size: var(--text-sm);
       color: var(--color-text);
     }
-    .search-input::-webkit-search-cancel-button { display: none; }
     .sections { display: flex; flex-direction: column; gap: 1px; }
     .sec {
       display: flex;
@@ -1186,8 +1262,8 @@
       font-weight: 500;
       padding: 1px 5px;
       border-radius: 4px;
-      color: var(--color-secondary);
-      background: color-mix(in srgb, var(--color-secondary) 14%, transparent);
+      color: var(--ink-2);
+      background: var(--tint-hover);
     }
     .range { display: inline-flex; align-items: center; gap: var(--sp-3); flex: none; }
     .range input { width: 160px; accent-color: var(--color-primary); }
@@ -1249,7 +1325,7 @@
     .maps li .ui-btn { margin-left: auto; }
     .map-form { display: grid; grid-template-columns: 110px 1fr 1fr auto auto; gap: var(--sp-2); align-items: center; }
     .map-form .ui-input { height: 30px; font-size: var(--text-sm); }
-    .inline { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-xs); color: var(--color-text-dim); }
+    .inline { display: inline-flex; min-height: 24px; gap: 6px; align-items: center; font-size: var(--text-xs); color: var(--color-text-dim); }
 
     .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--sp-2); }
     .swatch {
@@ -1334,6 +1410,8 @@
     .stepper { display: inline-flex; align-items: center; gap: var(--sp-2); }
     .stepper.open { outline: 1px solid var(--color-primary); border-radius: var(--radius-sm); padding: 0 var(--sp-1); }
     .reset { padding: 0 6px; }
+    .go { max-width: 280px; }
+    .go span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .confirm {
       display: flex;
       align-items: center;
@@ -1357,6 +1435,25 @@
       .row { gap: var(--sp-3); }
       .map-form { grid-template-columns: 1fr 1fr; }
       .range input { width: 110px; }
+    }
+    /* No room for both side by side: the control goes under the text. A
+       switch or a number is small enough to stay beside it. */
+    @media (max-width: 640px) {
+      .srow:not([data-kind='bool'], [data-kind='number']) { flex-wrap: wrap; row-gap: var(--sp-2); }
+      .srow:not([data-kind='bool'], [data-kind='number']) .row-text { flex-basis: calc(100% - 6px - var(--sp-4)); }
+      .srow:not([data-kind='bool'], [data-kind='number']) .row-ctl { flex: 1 1 100%; padding-left: calc(4px + var(--sp-4)); }
+      .srow .ui-seg { flex: 1; min-width: 0; overflow-x: auto; }
+      .srow .ui-seg button { flex: 1 0 auto; padding-inline: var(--sp-2); }
+      .go { flex: 1; max-width: none; justify-content: space-between; }
+      .row:not(.stack) { flex-wrap: wrap; }
+      .row > .value { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    }
+    @media (pointer: coarse) {
+      .ui-btn, .chip, .value a { position: relative; }
+      /* The finger's area, not the drawing. */
+      .ui-btn::after, .chip::after, .value a::after { content: ''; position: absolute; inset: -8px 0; }
+      .ui-seg button { min-height: 40px; }
+      .ui-input { min-height: 40px; }
     }
   }
 </style>

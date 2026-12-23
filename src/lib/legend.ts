@@ -462,7 +462,9 @@ export function legendFor(ctx: LegendContext, pending: string | null = null, x: 
         .filter((m) => !TABLE_RHS.test(m.rhs))
         .map((m) => ({ keys: leader + m.keys, label: describeRhs(m.rhs), do: rhsAction(m.rhs) }));
       if (all.some((m) => TABLE_RHS.test(m.rhs))) maps.push(li(`${leader}|`, 'tableMenu'));
-      return maps.length ? maps : [li(`${leader}l`, 'insertLink')];
+      // The same map can be there for two modes: one key is said once.
+      const once = maps.filter((m, i) => maps.findIndex((o) => o.keys === m.keys && o.label === m.label) === i);
+      return once.length ? once : [li(`${leader}l`, 'insertLink')];
     }
     if (pend === `${leader}|`) {
       return (x.leaderMaps ?? [])

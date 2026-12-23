@@ -42,7 +42,7 @@
 {#if !hit}
   <CommandPalette
     {commands}
-    notes={notes.list}
+    notes={ws.locked ? [] : notes.list}
     commandMode={cmd.paletteMode === 'command'}
     onex={cmd.runExLine}
     initialQuery={query}

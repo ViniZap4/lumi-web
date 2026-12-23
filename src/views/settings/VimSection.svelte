@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Vim: the switch, escape sequences, timeout, the .vimrc
+  // Settings → Vim: escape sequences, the .vimrc
   // (a draft until Apply or ⌘S, with inline diagnostics) and mappings.
   import { onDestroy, untrack } from 'svelte';
   import { editorSettings } from '../../lib/editor-settings.svelte.ts';
@@ -7,8 +7,6 @@
   import {
     validateEscapeSequence,
     validateMapping,
-    ESCAPE_TIMEOUT_MIN,
-    ESCAPE_TIMEOUT_MAX,
     MAX_ESCAPE_SEQUENCES,
     MAX_MAPPINGS,
     type MapMode,
@@ -16,7 +14,7 @@
   import { parseVimrc, errorCount, displayLhs, MAX_VIMRC_BYTES, VIMRC_EXAMPLE } from '../../lib/vimrc.ts';
   import { keyLabel } from '../../lib/platform.ts';
   import type { VimrcEditorHandle } from '../../lib/vimrc-editor.ts';
-  import { num, checked, type ShowRow } from './form.ts';
+  import type { ShowRow } from './form.ts';
   import t from '../../lib/i18n/catalog/settings.ts';
   import { fmt, plural } from '../../lib/i18n/core.svelte.ts';
 
@@ -138,12 +136,6 @@
 
 <section class="group" aria-labelledby="sec-vim">
   <h2 id="sec-vim">{t.vim.title}</h2>
-  {#if show('vimOn')}
-    <label class="row">
-      <div class="row-text"><span class="row-title">{t.vim.on.title}</span><span class="row-desc">{t.vim.on.desc}</span></div>
-      <input type="checkbox" class="ui-switch" checked={s.vim} onchange={(e) => editorSettings.update({ vim: checked(e) })} />
-    </label>
-  {/if}
   {#if show('escape')}
     <div class="row stack">
       <div class="row-text">
@@ -165,16 +157,6 @@
         </form>
       </div>
       {#if seqError}<p class="err">{seqError}</p>{/if}
-    </div>
-  {/if}
-  {#if show('timeout')}
-    <div class="row">
-      <div class="row-text"><span class="row-title">{t.vim.timeout.title}</span><span class="row-desc">{t.vim.timeout.desc}</span></div>
-      <div class="range">
-        <input type="range" min={ESCAPE_TIMEOUT_MIN} max={ESCAPE_TIMEOUT_MAX} step="50" value={s.escapeTimeout}
-          aria-label={t.vim.timeout.label} oninput={(e) => editorSettings.update({ escapeTimeout: num(e) })} />
-        <span class="value">{s.escapeTimeout}ms</span>
-      </div>
     </div>
   {/if}
   {#if show('vimrc')}
@@ -249,8 +231,8 @@
           <option value="insert">insert</option>
           <option value="visual">visual</option>
         </select>
-        <input class="ui-input mono" placeholder="lhs" bind:value={mapLhs} aria-label={t.vim.quick.keys} />
-        <input class="ui-input mono" placeholder="rhs" bind:value={mapRhs} aria-label={t.vim.quick.mapsTo} />
+        <input class="ui-input mono" placeholder={t.vim.quick.keys} bind:value={mapLhs} aria-label={t.vim.quick.keys} />
+        <input class="ui-input mono" placeholder={t.vim.quick.mapsTo} bind:value={mapRhs} aria-label={t.vim.quick.mapsTo} />
         <label class="inline"><input type="checkbox" bind:checked={mapNoremap} /> noremap</label>
         <button class="ui-btn sm" type="submit">{t.vim.quick.add}</button>
       </form>

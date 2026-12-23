@@ -15,7 +15,7 @@ import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
 import { isEditableTarget } from '../../lib/shortcuts.ts';
 import { ShellKeymap, CHORD_TIMEOUT_MS, type ShellAction } from '../../lib/shell-keymap.ts';
 import { PaneKeys, fallsThroughWithoutTarget, PANE_CHORD_MS } from '../../lib/pane-nav.ts';
-import { PreviewKeymap, type PreviewAction } from '../../lib/preview-keys.ts';
+import type { PreviewAction } from '../../lib/preview-keys.ts';
 import { legendFor, contextForVimMode, type LegendContext, type LegendItem } from '../../lib/legend.ts';
 import { effectiveSettings, appliedMappings, LEADER_TOKEN } from '../../lib/vim-config.ts';
 import type { MenuContext, MenuItem } from '../../lib/context-actions.ts';
@@ -62,7 +62,6 @@ export function noteEntryFor(n: NoteSummary | null | undefined): NoteEntry | nul
 export class CommandController {
   readonly keymap = new ShellKeymap();
   readonly paneKeys = new PaneKeys();
-  readonly previewKeys = new PreviewKeymap();
   shellPending = $state<string | null>(null);
   panePending = $state(false);
   previewPending = $state<string | null>(null);
@@ -260,7 +259,7 @@ export class CommandController {
   };
 
   resetPreviewKeys(): void {
-    this.previewKeys.reset();
+    this.ws.edit.editorRef?.previewKeys.reset();
     this.previewPending = null;
   }
 
@@ -404,8 +403,11 @@ export class CommandController {
     const t = e.target as HTMLElement | null;
     // Tab / Enter on a focused link or button keep their native meaning.
     if (e.key === 'Tab') return;
-    const a = this.previewKeys.feed(e);
-    this.previewPending = this.previewKeys.pending;
+    // They come with the editor the preview is beside.
+    const keys = ws.edit.editorRef?.previewKeys;
+    if (!keys) return;
+    const a = keys.feed(e);
+    this.previewPending = keys.pending;
     if (!a) return;
     if (a.kind === 'open' && !(t && t.matches('a[href], button, input[data-task]'))) return;
     e.preventDefault();

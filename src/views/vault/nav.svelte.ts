@@ -169,16 +169,26 @@ export class NavController {
     // The browser's own Back / Forward (and trackpad swipes) become
     // pane navigation: two guard entries around the current one.
     let guarded = false;
+    // On the way back to the middle entry after a move of ours.
+    let returning = false;
     const onPop = (e: PopStateEvent) => {
       const g = (e.state as { lumiNav?: number } | null)?.lumiNav;
-      if (g === 1 || !guarded) return;
-      navGuard.until = performance.now() + 400;
+      if (!guarded) return;
+      if (g === 1 && returning) {
+        // The shell wrote the new address on the guard entry just left.
+        returning = false;
+        navGuard.until = performance.now() + 400;
+        if (!uiState.settings) ws.writeAddress();
+      }
+      // Any other entry is a link typed or pasted: App.svelte follows it.
       if (g !== 0 && g !== 2) return;
       const dir = g === 0 ? -1 : 1;
       // Under the settings no pane moves: the app history does, and it asks
       // first about edits not saved.
       if (uiState.settings) appNav().move(dir);
       else this.move(dir);
+      returning = true;
+      navGuard.until = performance.now() + 400; // after the move, which may be slow
       history.go(g === 0 ? 1 : -1);
     };
     try {

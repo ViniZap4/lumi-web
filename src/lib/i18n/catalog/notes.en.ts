@@ -2,6 +2,7 @@ import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './notes.ts';
 
 export default {
+  taskToast: { done: 'Task done.', reopened: 'Task reopened.', set: 'Task: {status}.' },
   pane: {
     label: 'Pane: {title}',
     noAccess: 'no access',

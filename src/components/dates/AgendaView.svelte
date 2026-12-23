@@ -19,6 +19,7 @@
   import { inlineTitle } from '../../lib/dates/inline.ts';
   import DateIcon from '../DateIcon.svelte';
   import t from '../../lib/i18n/catalog/dates.ts';
+  import tc from '../../lib/i18n/catalog/common.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { motionAllowed } from '../../lib/motion.ts';
   import DatePicker from './DatePicker.svelte';
@@ -268,7 +269,7 @@
   </div>
 
   {#if store.error}
-    <div class="ag-empty warn" role="alert">{store.error}</div>
+    <div class="ag-empty warn" role="alert">{store.error} <button type="button" class="ui-btn sm" onclick={() => void store.load()} data-testid="agenda-retry">{tc.action.retry}</button></div>
   {:else if !store.items.length && store.loading}
     <div class="ag-empty">{t.agenda.loading}</div>
   {:else if !visible.length}
@@ -386,7 +387,7 @@
     transition: background var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
   }
   .ag-item:hover { background: var(--tint-hover); }
-  .ag-item[aria-current='true'] { background: var(--tint-active); box-shadow: inset 2px 0 0 var(--accent); }
+  .ag-item[aria-current='true'] { background: var(--tint-hover); box-shadow: inset 2px 0 0 var(--accent); }
   .ag-item.dragging { opacity: 0.45; }
   .ag-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .ag-item.done .ag-title { color: var(--ink-3); text-decoration: line-through; }
@@ -416,7 +417,7 @@
   button.ag-chip:hover { background: var(--tint-active); color: var(--color-text); }
   .ag-chip.ag-linked { color: var(--accent-ink); background: var(--accent-wash); }
   .ag-chip.ghost { background: transparent; border: 1px dashed var(--hairline-strong); }
-  .ag-chip.overdue { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); font-weight: 600; }
+  .ag-chip.overdue { color: color-mix(in oklch, var(--color-error) 60%, var(--ink-1)); background: color-mix(in srgb, var(--color-error) 8%, transparent); font-weight: 600; }
   .ag-chip.tag { color: var(--md-tag, var(--color-primary)); background: color-mix(in srgb, var(--md-tag, var(--color-primary)) 12%, transparent); }
   .ag-chip.prio { background: transparent; font-weight: 700; }
   .ag-chip.prio-p1 { color: var(--color-error); }

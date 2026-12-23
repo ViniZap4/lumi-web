@@ -300,3 +300,49 @@ describe('a tab that slept through a sign-out elsewhere', () => {
     expect(await here.gone()).toEqual([A]);
   });
 });
+
+describe('stored: does this sign-in survive a reload (def-2e)', () => {
+  const key = 'https://a.example#ana';
+  const disk = () => new IndexedDBStore(new IDBFactory());
+  it.each([true, false])('sealed and written: yes (remember %s)', async (remember) => {
+    const reg = mk({ durable: disk() });
+    const p = reg.add(meta('https://a.example', 'ana', remember), 'tok');
+    expect(reg.stored[key]).toBeUndefined(); // "ok" already, but not on the device yet
+    await p;
+    expect(reg.stored[key]).toBe(true);
+    reg.markNeedsLogin(key);
+    expect(reg.stored[key]).toBeUndefined();
+  });
+  it('plain http (no WebCrypto): no', async () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const remember of [true, false]) {
+        const reg = mk({ durable: disk() });
+        await reg.add(meta('https://a.example', 'ana', remember), 'tok');
+        expect(reg.list[0].status).toBe('ok');
+        expect(reg.stored[key]).toBe(false);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
+  });
+  it('storage that refuses, a full tab, no tab storage, or a store in memory: no', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const refuses = disk();
+    const put = refuses.put.bind(refuses);
+    refuses.put = (s, k, v) => (s === 'accounts' ? Promise.reject(new Error('quota')) : put(s, k, v));
+    const full = new MemStorage();
+    full.setItem = () => {
+      throw new Error('quota');
+    };
+    for (const [deps, remember] of [[{ durable: refuses }, true], [{ durable: disk(), tab: full }, false], [{ durable: disk(), tab: null }, false], [{ durable: new MemoryStore() }, true], [{ durable: new MemoryStore() }, false]] as const) {
+      const reg = mk(deps);
+      await reg.add(meta('https://a.example', 'ana', remember), 'tok');
+      expect(reg.stored[key]).toBe(false);
+    }
+    warn.mockRestore();
+  });
+});

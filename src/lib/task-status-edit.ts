@@ -5,6 +5,8 @@
 // The planners (`task.setStatus`, lib/ops) add the ✅/❌ stamps and
 // recurrence; this never does.
 
+import { fmt } from './i18n/core.svelte.ts';
+import tn from './i18n/catalog/notes.ts';
 import { isModifier, type StatusSet } from '@lumi/lfm/status';
 import { drawnTasks, renderTaskStatuses, taskAtPlace, type TaskMarker, type TaskPlace } from './markdown.ts';
 
@@ -62,10 +64,11 @@ export function followTask(drawn: string, now: string, at: TaskPlace): TaskPlace
   return here.length === 1 && was && same(drawn).length === 1 ? here[0] : null;
 }
 
-/** The pt-BR toast after a change (reader "Desfazer"). */
+/** The toast after a change (reader "Desfazer"). A status keeps the book's
+ *  own name. */
 export function statusToast(after: string, set: StatusSet = renderTaskStatuses()): string {
   const st = set.of(after);
-  if (st.type === 'DONE') return 'Tarefa concluída.';
-  if (st.type === 'TODO' && after === ' ') return 'Tarefa reaberta.';
-  return `Tarefa: ${st.name}.`;
+  if (st.type === 'DONE') return tn.taskToast.done;
+  if (st.type === 'TODO' && after === ' ') return tn.taskToast.reopened;
+  return fmt(tn.taskToast.set, { status: st.name });
 }

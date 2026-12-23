@@ -30,9 +30,9 @@ describe('server error codes', () => {
     expect(lockedMessage(600)).toBe('Account locked — try again in 10 min');
     expect(errorMessage(new ApiError(403, { error: 'capability_missing', capability: 'vault.manage' }))).toBe('Missing permission: vault.manage');
     expect(errorMessage(new ApiError(0, { error: 'network_error', detail: 'TypeError: fetch failed' }))).toBe('Could not reach the server.');
-    // Unknown codes fall back to the server's detail, then the code.
-    expect(errorMessage(new ApiError(500, { error: 'weird_thing' }))).toBe('weird_thing');
-    expect(() => normalizeServerUrl('')).toThrow('Enter the server URL.');
+    // Unknown codes fall back to the server's detail, then to a sentence with the code.
+    expect(errorMessage(new ApiError(500, { error: 'weird_thing' }))).toBe('Something went wrong. Try again. (weird_thing)');
+    expect(() => normalizeServerUrl('')).toThrow('Enter the server address.');
     expect(validateMemberKey('alice')).toBe('Member key must look like username@https://server.');
   });
 });

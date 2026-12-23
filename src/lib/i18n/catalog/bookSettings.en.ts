@@ -5,6 +5,8 @@ import type { messages } from './bookSettings.ts';
 export default {
   modal: {
     fallbackTitle: 'Book',
+    loadFailed: 'Couldn’t load the people of this book.',
+    retry: 'Try again',
     tabsLabel: 'Book settings sections',
     loading: 'Loading…',
     tabs: {
@@ -23,6 +25,7 @@ export default {
   page: {
     as: SERVER_LOCKED ? 'You are {role} as @{user}.' : 'You are {role} as @{user} on {server}.',
     asNoRole: SERVER_LOCKED ? 'As @{user}.' : 'As @{user} on {server}.',
+    manages: SERVER_LOCKED ? 'You manage this book ({role}) as @{user}.' : 'You manage this book ({role}) as @{user} on {server}.',
     seesOnly: 'The people who manage the book change these settings; here you can only see them.',
   },
   common: {
@@ -32,6 +35,8 @@ export default {
     remove: 'Remove',
     revoke: 'Revoke',
     role: 'Role',
+    pickRole: 'Choose a role…',
+    roleFirst: 'Choose a role to continue.',
     loading: 'Loading…',
     save: 'Save',
     saving: 'Saving…',
@@ -71,6 +76,7 @@ export default {
     noInherit: 'no sub-groups',
     add: 'Give access',
     pick: 'Group',
+    pickFirst: 'Choose who gets access to continue.',
     removeAsk: 'Remove access for {name}?',
     error: 'Could not change the group’s access.',
   },
@@ -95,6 +101,9 @@ export default {
     },
   },
   invites: {
+    made: "Invite created. Copy it now: the link won't be shown again.",
+    copyLink: 'Copy link',
+    link: 'Invite link',
     noPermission: 'You don’t have permission to manage invites for this book.',
     new: '+ New invite',
     maxUses: 'Max uses',
@@ -139,6 +148,7 @@ export default {
     warning: 'Inviting another server federates this book: the other operator’s server will store all of this book’s content <strong>in plaintext on their infrastructure</strong> and keeps its copy even if you later revoke the link. Only federate with operators you trust.',
     newInvite: '+ New federation invite',
     tokenOnce: 'This token is shown only once — hand it to the other operator out-of-band. Anyone who redeems it gets a full plaintext replica of this book.',
+    token: 'Federation invite token',
     followerURL: 'Follower server URL (optional — pins the invite to one server)',
     mode: 'Link type',
     replica: 'Replica (both servers edit)',
@@ -160,6 +170,7 @@ export default {
     members: 'Federated members',
     membersHint: 'Users from federated servers with a role in this book. Membership is authored here — on the book’s home server.',
     memberKey: 'Member key',
+    keyFirst: 'Enter the member key to continue.',
     addMember: 'Add federated member',
     noneMembers: 'No federated members.',
     joined: 'joined {date}',

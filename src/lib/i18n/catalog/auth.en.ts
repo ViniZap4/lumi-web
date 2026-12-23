@@ -3,6 +3,7 @@ import type { Catalog } from '../core.svelte.ts';
 import type { messages } from './auth.ts';
 
 export default {
+  linkUnknownBook: 'This link is for a book that is not on this device.',
   login: {
     subtitle: 'Markdown notes, local-first, synced to your own server.',
     signInTitle: 'Sign in',
@@ -25,8 +26,12 @@ export default {
     optional: 'optional',
     displayNamePlaceholder: 'Display name (optional)',
     password: 'Password',
-    showConsent: 'Show consent options',
-    hideConsent: 'Hide consent options',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    needUsername: 'Enter your username.',
+    needPassword: 'Enter your password.',
+    signingIn: 'Signing in…',
+    creatingAccount: 'Creating account…',
     tosPlaceholder: 'Terms of Use version (from the operator)',
     tosLabel: 'Terms of Use version',
     privacyPlaceholder: 'Privacy Policy version (from the operator)',
@@ -44,14 +49,16 @@ export default {
     mixedContent: 'This page is HTTPS and the browser blocks http:// servers (mixed content). Use https:// on the server.',
     duplicate: 'This is the same server already added as {url}; we’ll use that URL.',
     thisPage: 'this page',
-    unreachable: 'Could not reach the server. If it is up, it does not accept requests from {origin}: ask the administrator to add {origin} to LUMI_ALLOWED_ORIGINS.',
+    unreachable: 'We couldn’t find a server at this address. Check the address and your internet.',
+    forAdmin: 'For administrators',
+    unreachableAdmin: 'If the server is up, it does not accept requests from {origin}: add {origin} to LUMI_ALLOWED_ORIGINS.',
   },
   url: {
-    empty: 'Enter the server URL.',
-    invalid: 'Invalid URL.',
+    empty: 'Enter the server address.',
+    invalid: 'That address doesn’t look right. Example: notes.example.com',
     scheme: 'Use an http(s) URL.',
     credentials: 'The URL cannot contain a username or password.',
-    noHost: 'URL without a host.',
+    noHost: 'That address doesn’t look right. Example: notes.example.com',
     insecureHttp: 'http:// is only accepted for localhost, private IPs and *.local. Use https://.',
   },
   reason: {

@@ -11,6 +11,7 @@
   import NoteViewHost from '../../components/NoteViewHost.svelte';
   import EditorFrame from './EditorFrame.svelte';
   import NoteReader from './NoteReader.svelte';
+  import NoteLoadError from '../../components/NoteLoadError.svelte';
   import { exportConflict, copyConflict } from './conflicts.ts';
   import { useWorkspace } from './context.ts';
   import { lazyComponent } from './lazy.svelte.ts';
@@ -21,6 +22,14 @@
 
   const ws = useWorkspace();
   const { panes: pn, edit: ed } = ws;
+
+  /** Load the note again; the button goes, the page takes the focus. */
+  function retryNote(): void {
+    const id = notes.selectedID;
+    void notes.select(null);
+    void notes.select(id);
+    ws.focusReader();
+  }
 
   function openSource(o: { line?: number } | undefined): void {
     ed.sourceLine = o?.line ?? null;
@@ -48,7 +57,9 @@
     </div>
   </article>
 {:else if notes.contentError}
-  <div class="error">{notes.contentError}</div>
+  <!-- Not in the list (hidden from this account): no copy, no second try. -->
+  {@const listed = notes.list.some((n) => n.id === notes.selectedID)}
+  <NoteLoadError detail={notes.contentError} plain={!listed || notes.contentError === t.note.offlineNoCopy} retry={listed ? retryNote : undefined} />
 {:else if notes.content}
   {#each ws.noteConflicts as c (c.id)}
     <div class="banner conflict" role="status" data-testid="conflict-copy">
@@ -119,8 +130,7 @@
   .view-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .view-frame > :global(:last-child) { flex: 1; min-height: 0; }
 
-  .placeholder,
-  .error {
+  .placeholder {
     padding: var(--sp-6) var(--sp-4);
     color: var(--ink-3);
     text-align: center;
@@ -130,7 +140,6 @@
     align-items: center;
     gap: var(--sp-3);
   }
-  .error { color: var(--color-error); }
   .banner {
     display: flex;
     justify-content: space-between;

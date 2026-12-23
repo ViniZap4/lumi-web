@@ -25,6 +25,7 @@
   import { transcludeIn } from '../../lib/transclusion/action.ts';
   import { fragment } from '@lumi/lfm/fragment';
   import { tick, type Snippet } from 'svelte';
+  import type { LiveProvider } from '../../lib/live-presence.ts';
   import type { LiveText } from '../../lib/live-text.ts';
   import {
     parseCanvas, patchNodes, patchEdge, addNode, addEdge, removeItems, newCanvasId, canvasColor, seqOps,
@@ -35,6 +36,8 @@
     hitNode, readingOrder, arrowHead, contains, snap, type Viewport, type Point,
   } from '../../lib/canvas/canvas-view.ts';
   import { CanvasKeys } from '../../lib/canvas/canvas-keys.ts';
+  import { datedNodes, movesOf, takeBack } from '../../lib/canvas/arrange.ts';
+  import { toasts, UNDO_TOAST_MS } from '../../lib/toasts.svelte.ts';
   import { planCanvasCommit } from '../../lib/canvas/canvas-commit.ts';
   import { DEFAULT_DAILY, dailyDate, nodeDates, primaryDate } from '../../lib/ops/dates.ts';
   import { dueLabel } from '../../lib/kanban/card-view.ts';
@@ -75,8 +78,10 @@
     /** A link to the note `id` written in this canvas, in the "Formato
      *  dos links" (a note dropped into a text node being edited). */
     linkFor?: (noteID: string) => string | null;
+    /** Who else is here (a live canvas); null: nobody can be. */
+    provider?: LiveProvider | null;
   }
-  let { doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls, canEdit = true, linkFor }: Props = $props();
+  let { provider = null, doc, title = '', onsource, memoKey, onopenfile, onopenlink, onlink, notes = [], loadNote, status = null, autofocus = true, mode = 'edit', onmode, paneControls, canEdit = true, linkFor }: Props = $props();
 
   // ---- text → canvas ------------------------------------------------------------
   let text = $state('');
@@ -230,14 +235,34 @@
     return { x0: cols[0].x, x1, y: y - 34, cols };
   });
 
-  /** "Linha do tempo" (SPEC-DATES §3.5): canvas.layout timeline over the
-   *  selection (2+ nodes) or every node; one multi-hunk commit. */
-  function layoutTimeline(): void {
-    const ids = selected.length > 1 ? [...selected] : [];
-    const op = Object.assign((d: never) => d, { calls: () => [{ op: 'canvas.layout', args: { algo: 'timeline', ...(ids.length ? { ids } : {}) } }] });
-    if (commit(op as unknown as CanvasOp)) flash(ids.length ? tv.flash.timelineSelection : tv.flash.timelineAll);
-    else flash(tv.flash.nothingToMove);
+  /** "Organizar por data" (SPEC-DATES §3.5): canvas.layout timeline over
+   *  the blocks with a date (of the selection, with 2+ selected), outside
+   *  groups. The others stay. One commit, one undo step, and a toast that
+   *  takes back these moves only. */
+  let arrangeToast: number | null = null;
+  function arrangeByDate(): void {
+    if (!editable) return flash(lockedMsg);
+    const { ids, held } = datedNodes(baseNodes, selected.length > 1 ? selected : []);
+    if (ids.length < 2) {
+      toasts.push(held ? tv.flash.datedInGroups : ids.length ? tv.flash.oneDated : tv.flash.noneDated);
+      return;
+    }
+    const before = baseNodes;
+    const op = Object.assign((d: never) => d, { calls: () => [{ op: 'canvas.layout', args: { algo: 'timeline', ids } }] });
+    commit(op as unknown as CanvasOp);
+    const moves = movesOf(before, baseNodes);
+    if (!moves.length) return flash(tv.flash.nothingToMove);
+    arrangeToast = toasts.push(plural(tv.flash.arranged, ids.length), 'info', UNDO_TOAST_MS, { label: tv.flash.undo, run: () => {
+      const { patch, kept } = takeBack(moves, baseNodes);
+      if (Object.keys(patch).length && !commit(patchNodes(patch))) return;
+      if (kept) toasts.push(plural(tv.flash.arrangeKept, kept));
+    } });
+    fitAll();
   }
+  // Its button acts on this canvas: it goes with it.
+  $effect(() => () => {
+    if (arrangeToast !== null) toasts.dismiss(arrangeToast);
+  });
 
   const MAX_BYTES = 4 * 1024 * 1024;
   /** Plans `op` with the lumi-ops/1 planners against the CURRENT text
@@ -807,7 +832,11 @@
     }
     if (nodeEl) {
       const id = nodeEl.dataset.nodeId!;
-      if (t.closest('a[href]')) return; // links inside text nodes
+      if (t.closest('a[href]')) {
+        // Links inside text nodes: captured, the click would go to the canvas.
+        root.releasePointerCapture?.(e.pointerId);
+        return;
+      }
       if (e.shiftKey) select(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
       else if (!selected.includes(id)) select([id]);
       if (!editable) return;
@@ -960,7 +989,10 @@
   }
 
   function ondblclick(e: MouseEvent): void {
-    const t = e.target as HTMLElement;
+    // The press captured the pointer, so the event names the canvas itself:
+    // what is under the pointer is asked, or a block would get a new one on top.
+    const under = e.target === root ? document.elementFromPoint?.(e.clientX, e.clientY) : null;
+    const t = (under && root?.contains(under) ? under : e.target) as HTMLElement;
     if (isTyping(t) || t.closest('.cv-ui')) return;
     const nodeEl = t.closest<HTMLElement>('[data-node-id]');
     const edgeEl = t.closest<HTMLElement>('[data-edge-id]');
@@ -1020,6 +1052,13 @@
 
   function onkeydown(e: KeyboardEvent): void {
     if (e.target !== root || editing || picker) return;
+    // Esc takes a drag back: nothing was written, and the others see it end.
+    if (e.key === 'Escape' && gesture && gesture.kind !== 'pan' && gesture.kind !== 'pinch') {
+      gesture = null;
+      draft = {};
+      e.preventDefault();
+      return;
+    }
     if (e.key === ' ') {
       // Held Space pans (with a drag); the key itself still reaches the
       // shell as the leader (Space g h, Space Space …), like every pane.
@@ -1108,6 +1147,13 @@
   function onkeyup(e: KeyboardEvent): void {
     if (e.key === ' ') spaceDown = false;
   }
+
+  // ---- the other people here ----------------------------------------------------------------------
+  let presence = $state.raw<typeof import('./canvas-presence.ts') | null>(null);
+  let people = $state.raw<{ id: number; name: string; color: string; own: boolean }[]>([]);
+  $effect(() => {
+    if (provider && !presence) import('./canvas-presence.ts').then((m) => (presence = m), () => {});
+  });
 
   // ---- edges ------------------------------------------------------------------------------------
   interface EdgeVM {
@@ -1252,6 +1298,7 @@
       <div
         class="cv-node cv-{n.type}"
         class:sel
+        class:lifted={!!draft[n.id]}
         class:colored={!!c}
         data-node-id={n.id}
         style="left: {n.x}px; top: {n.y}px; width: {n.width}px; height: {n.height}px; {c ? `--c: ${c};` : ''} {opening ? `--i: ${Math.min(ni, 14)}` : ''}"
@@ -1312,6 +1359,9 @@
       {@const r = marqueeRect(gesture)}
       <div class="cv-marquee" style="left: {r.x}px; top: {r.y}px; width: {r.width}px; height: {r.height}px" aria-hidden="true"></div>
     {/if}
+    {#if presence && provider && root}
+      <presence.Peers {provider} {root} {view} size={{ w, h, top: BAR_H }} nodes={byId} base={baseNodes} {selected} {gesture} {draft} edit={editing && editing.kind !== 'edge' ? editing.id : null} onpeople={(p) => (people = p)} />
+    {/if}
   </div>
 
   {#if miniBar}
@@ -1340,6 +1390,7 @@
       {#if notice}<span class="cv-notice" role="status">{notice}</span>{/if}
     </div>
     <div class="cv-actions">
+      {#if presence}<presence.Discs {people} />{/if}
       {#if onmode}
         <div class="ui-seg" role="group" aria-label={tv.view.mode} data-testid="canvas-mode">
           <button type="button" class:active={reading} aria-pressed={reading} onclick={() => onmode?.('read')} title={tv.view.readingTitle}>{tv.view.reading}</button>
@@ -1398,13 +1449,16 @@
       <button class="ui-btn ghost sm" type="button" onclick={() => { picker = null; linkPrompt = { url: '', at: centerWorld() }; }} disabled={!editable} title={tv.view.linkTitle}>{tv.view.link}</button>
       <button class="ui-btn ghost sm" type="button" onclick={() => addGroupAt(centerWorld())} disabled={!editable} title={tv.view.groupTitle}>{tv.view.group}</button>
       <button class="ui-btn ghost sm" type="button" onclick={() => openPicker(centerWorld(), true)} disabled={!editable} title={tv.view.imageTitle}>{tv.view.image}</button>
-      <button class="ui-btn ghost sm" type="button" onclick={layoutTimeline} disabled={!editable} title={tv.view.timelineTitle} data-testid="canvas-timeline">{tv.view.timeline}</button>
     {/if}
     <span class="cv-sep" aria-hidden="true"></span>
     <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1 / 1.2), true)} aria-label={tv.view.zoomOut} title={tv.view.zoomOutTitle}>−</button>
     <span class="cv-zoom" aria-live="polite">{zoomPct}%</span>
     <button class="ui-btn ghost sm icon" type="button" onclick={() => setView(zoomAt(view, w / 2, h / 2, 1.2), true)} aria-label={tv.view.zoomIn} title={tv.view.zoomInTitle}>+</button>
     <button class="ui-btn ghost sm" type="button" onclick={() => fitAll()} title={tv.view.fitTitle}>{tv.view.fit}</button>
+    {#if !reading}
+      <span class="cv-sep" aria-hidden="true"></span>
+      <button class="ui-btn ghost sm" type="button" onclick={arrangeByDate} disabled={!editable} title={tv.view.arrangeTitle} data-testid="canvas-arrange">{tv.view.arrange}</button>
+    {/if}
   </div>
 
   {#if linkPrompt}
@@ -1466,6 +1520,8 @@
     will-change: transform;
   }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  /* Being moved or resized: over the others, here only (the order in the file stays). */
+  .cv-node.lifted { z-index: 2; }
   .cv-world.ease { transition: transform var(--spring-gentle-ms) var(--spring-gentle); }
 
   .cv-node {

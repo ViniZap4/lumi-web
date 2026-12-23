@@ -69,6 +69,7 @@
   import tb from '../lib/i18n/catalog/books.ts';
   import ta from '../lib/i18n/catalog/accountSwitch.ts';
   import { lazyComponent } from './vault/lazy.svelte.ts';
+  import { holdForDialog } from '../lib/dialog-focus.svelte.ts';
   import t from '../lib/i18n/catalog/home.ts';
   import { conversations, type Conversation } from '../lib/home/conversations.svelte.ts';
   import { getNote } from '../lib/api.ts';
@@ -513,6 +514,8 @@
   // ---- keys ------------------------------------------------------------------------
   const keymap = new HomeKeymap();
   let pending = $state<string | null>(null);
+  holdForDialog(() => uiState.createBookOpen, VaultCreateModal, () => (uiState.createBookOpen = false));
+  holdForDialog(() => uiState.helpOpen, HelpOverlay, () => (uiState.helpOpen = false));
   function overlayOpen(): boolean {
     return !!(paletteMode || uiState.helpOpen || uiState.accountModal || uiState.accountSwitcher || uiState.createBookOpen || uiState.settings || uiState.themePickerOpen);
   }
@@ -589,7 +592,7 @@
     // may sit on a hint-clicked link or nowhere).
     const before = cursor;
     run(a);
-    if (cursor === before && focusLost()) void tick().then(focusCursor);
+    if (cursor === before && focusLost() && !overlayOpen()) void tick().then(focusCursor);
   }
 
   onMount(() => {

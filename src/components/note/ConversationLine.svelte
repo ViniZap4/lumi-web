@@ -272,12 +272,14 @@
   .qc.sticky { position: sticky; bottom: calc(-1 * var(--pad-bottom, 0px)); margin-block: auto calc(-1 * var(--pad-bottom, 0px)); }
   .qc::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--hairline); opacity: 0; transition: opacity var(--dur-fade, 140ms) var(--ease, ease-out); }
   .qc.under::before { opacity: 1; }
-  .qc.hint { min-height: 32px; background: none; }
+  /* No height at rest: it shows over the gap that ends the page. */
+  .qc.hint { height: 0; background: none; }
   .qc.hint::before { display: none; }
   .qc-line { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; width: 100%; height: 28px; padding: 0 var(--qc-pad, 16px); font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; border-radius: 6px; font-variant-numeric: tabular-nums; transition: color var(--dur-tap, 90ms) var(--ease, ease-out); }
   .qc-line:hover, .qc-line:focus-visible, .qc-line:global(.pd-cur) { color: var(--ink-2); }
-  .qc.hint .qc-line { opacity: 0; transition: opacity var(--dur-fade, 140ms) var(--ease, ease-out); }
+  .qc.hint .qc-line { position: absolute; left: 0; right: 0; bottom: 0; background: var(--qc-bg, var(--color-background)); opacity: 0; transition: opacity var(--dur-fade, 140ms) var(--ease, ease-out); }
   .qc.hint:hover .qc-line, .qc.hint .qc-line:focus-visible, .qc.hint .qc-line:global(.pd-cur) { opacity: 1; }
+  @media (pointer: coarse) { .qc.hint .qc-line { opacity: 1; } }
   .sep { margin: 0 6px; color: color-mix(in oklch, var(--ink-3) 55%, transparent); }
   .new { flex: none; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--accent); }
   .refused { color: var(--color-warning); }

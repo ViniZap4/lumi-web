@@ -70,6 +70,7 @@ export class ExplorerController {
    *  prompt) once open. */
   open = (o: FxOpen = {}): void => {
     const ws = this.ws;
+    if (ws.locked) return ws.focusLocked();
     ws.hover.intent.hide();
     this.leaf = ws.panes.activeLeafId;
     const st = ws.panes.state;
@@ -96,6 +97,7 @@ export class ExplorerController {
     void tick().then(() => {
       const a = document.activeElement;
       if (a && a !== document.body && this.ws.rootEl?.contains(a)) return;
+      if (this.ws.locked) return this.ws.focusLocked();
       if (this.ws.pane === 'note') this.ws.panes.focusLeaf(this.ws.panes.activeLeafId);
       else this.ws.homeEl?.focus({ preventScroll: true });
     });

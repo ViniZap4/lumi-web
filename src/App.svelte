@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import { auth } from './lib/auth.svelte.ts';
   import { books } from './lib/books.svelte.ts';
   import { uiState } from './lib/uistate.svelte.ts';
@@ -12,6 +12,7 @@
 
   import VaultHomeView from './views/VaultHomeView.svelte';
   import { lazyComponent } from './views/vault/lazy.svelte.ts';
+  import { holdForDialog } from './lib/dialog-focus.svelte.ts';
   // Only the book shell is in the boot chunk: sign-in, the books list,
   // settings and the theme picker load when first shown.
   const LoginView = lazyComponent(() => import('./views/LoginView.svelte'));
@@ -41,7 +42,8 @@
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
   import { installReloadOffer } from './lib/reload-offer.ts';
-  import { orgLinkCode, parseDeepLink, resolveBook } from './lib/deeplink.ts';
+  import { orgLinkCode, parseDeepLink, resolveBook, type DeepLink } from './lib/deeplink.ts';
+  import type { Book } from './lib/books-model.ts';
   import { FIXED_SERVER, otherServerLink, SERVER_LOCKED } from './lib/fixed-server.ts';
   import { DEFAULT_SERVER_URL } from './lib/api.ts';
   import tFixed from './lib/i18n/catalog/fixedServer.ts';
@@ -135,11 +137,18 @@
     }
     const refused = refuseOtherServer();
     const orgLink = takeOrgLink();
-    const launchLink = parseDeepLink(window.location.hash);
+    // Read once: the book shell writes its own address before boot() returns.
+    const launchHash = window.location.hash;
+    const launchLink = parseDeepLink(launchHash);
+    launching = launchLink;
     initWindowRole();
     // A new window (tab) opened on #/home?window=new starts at Início.
     if (launchesHome(editorSettings.value.onLaunch, window.location.hash) || (!launchLink && windowParam(window.location.hash))) books.homeOpen = true;
-    await boot();
+    try {
+      await boot();
+    } finally {
+      launching = null; // also when it fails: a link waits only for the launch
+    }
     if (refused) sayOtherServer();
     if (orgLink) offerOrgLink();
     if (ssoHash) void import('./lib/sso-return.ts').then((m) => m.handleSsoReturn(ssoHash));
@@ -147,24 +156,37 @@
     // last note, scroll), whatever "Ao abrir um livro" says.
     if (!books.homeOpen && !launchLink && books.active) uiState.launchRestore = true;
     aiShell.boot(accounts.list.filter((a) => a.status === 'ok').map((a) => a.key));
-    followDeepLink();
-    window.addEventListener('hashchange', followDeepLink);
+    followDeepLink(launchHash);
+    window.addEventListener('hashchange', onHashChange);
   });
 
   onDestroy(() => {
     offAmbient?.();
-    window.removeEventListener('hashchange', followDeepLink);
+    window.removeEventListener('hashchange', onHashChange);
   });
 
   // Deep links (SPEC-PARTE2 §8): #/b/<vault>[/n/<note-id> | /p/<path>].
   // Only books already on this device open; nothing is ever added.
-  let lastHash = '';
-  function followDeepLink(): void {
+  const bookOf = (link: DeepLink): Book | null => resolveBook(link, books.list, (b) => vaults.list.find((v) => v.id === b.vault_id)?.slug);
+  /** The note link the app was opened with, until boot() returns: its note
+   *  waits before the book shell can mount, so the shell opens that note and
+   *  leaves the address alone. */
+  let launching = $state.raw<DeepLink | null>(null);
+  $effect.pre(() => {
+    const link = launching;
+    const book = link && auth.authenticated ? bookOf(link) : null;
+    if (link && book) untrack(() => waitForNote(link, book.vault_id));
+  });
+  function waitForNote(link: DeepLink, vault: string): void {
+    if (link.note || link.path) uiState.pendingNote = { vault, note: link.note, path: link.path, view: link.view };
+  }
+
+  const onHashChange = (): void => {
+    if (!navGuarded()) followDeepLink(window.location.hash);
+  };
+  function followDeepLink(hash: string): void {
     if (refuseOtherServer()) return sayOtherServer();
     if (takeOrgLink()) return offerOrgLink();
-    const hash = window.location.hash;
-    if (hash === lastHash || navGuarded()) return;
-    lastHash = hash;
     // SPEC-SETTINGS §7.8: #/settings[/<section | id>] opens the settings screen
     // (the screen resolves the link; an invalid one opens nothing).
     if (/^#\/settings(\/|$)/.test(hash)) {
@@ -173,13 +195,13 @@
     }
     const link = parseDeepLink(hash);
     if (!link || !auth.authenticated) return;
-    const book = resolveBook(link, books.list, (b) => vaults.list.find((v) => v.id === b.vault_id)?.slug);
+    const book = bookOf(link);
     if (!book) {
-      uiState.notice = 'That link points to a book that is not on this device.';
+      uiState.notice = tAuth.linkUnknownBook;
       setTimeout(() => (uiState.notice = null), 6000);
       return;
     }
-    if (link.note || link.path) uiState.pendingNote = { vault: book.vault_id, note: link.note, path: link.path, view: link.view };
+    waitForNote(link, book.vault_id);
     books.setActive(book.id);
   }
 
@@ -203,13 +225,20 @@
     const left = signedIn && !auth.authenticated;
     signedIn = auth.authenticated;
     if (!left && (route !== 'home' || !books.homeOpen)) return;
-    lastHash = '';
     try {
       if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     } catch {
       /* sandboxed */
     }
   });
+
+  // What a dialog or the settings are asked for with owns the keyboard, also
+  // while their chunk loads.
+  const over = (v: unknown): unknown => route !== 'login' && v;
+  holdForDialog(() => over(uiState.accountModal), LoginView, () => uiState.closeAccountModal());
+  holdForDialog(() => over(uiState.accountSwitcher), AccountSwitcher, () => (uiState.accountSwitcher = false));
+  holdForDialog(() => over(uiState.settings), SettingsView, () => uiState.closeSettings());
+  holdForDialog(() => uiState.themePickerOpen, ThemePickerModal, () => uiState.closeThemePicker());
 
   function onAccountModalKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') uiState.closeAccountModal();

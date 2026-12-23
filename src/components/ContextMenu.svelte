@@ -154,10 +154,8 @@
     padding: 4px;
     border: 1px solid var(--hairline);
     border-radius: var(--radius);
-    background: var(--glass-bg-strong);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    box-shadow: var(--elev-3), var(--edge-light);
+    background: var(--surface-1);
+    box-shadow: var(--elev-2);
     outline: none;
     animation: ctx-in var(--spring-bouncy-ms, 160ms) var(--spring-bouncy, var(--ease)) both;
     transform-origin: top left;

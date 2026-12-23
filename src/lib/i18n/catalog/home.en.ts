@@ -33,7 +33,6 @@ export default {
   ways: {
     aria: 'Ways out',
     explorer: 'explorer',
-    books: 'books',
     commands: 'commands',
     search: 'search',
     keys: 'shortcuts',

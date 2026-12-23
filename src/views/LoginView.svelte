@@ -17,6 +17,7 @@
   import tf from '../lib/i18n/catalog/fixedServer.ts';
   import { uiState } from '../lib/uistate.svelte.ts';
   import { isInsecure, normalizeServerUrl, sameServer, serverLabel } from '../lib/serverurl.ts';
+  import PasswordField from './login/PasswordField.svelte';
   import t from '../lib/i18n/catalog/auth.ts';
 
   interface Props {
@@ -64,12 +65,25 @@
   let submitting = $state(false);
   let httpWarningHidden = $state(false);
 
-  // Tunable: the consent fields show only when the user types a value
-  // OR the server told us they're required.
+  // The consent fields show once the server says it requires them
+  // (400 consent_required); an account made with an invite always needs them.
   let showConsent = $state(false);
+  /** Another server, other terms: an acceptance is never carried over. */
+  function dropConsent(): void {
+    tosVersion = privacyVersion = '';
+    consentAccepted = showConsent = false;
+  }
+
+  // Our own words for an empty field, not the browser's bubble.
+  type Field = 'server' | 'username' | 'password';
+  let missing = $state<Field[]>([]);
+  const filled = (f: Field): void => {
+    if (missing.includes(f)) missing = missing.filter((x) => x !== f);
+  };
 
   // Invite acceptance: read ?invite=<token> off the URL on mount.
   let inviteToken = $state<string | null>(null);
+  const consentShown = $derived(mode === 'signup' && (showConsent || !!inviteToken));
 
   // Signup policy (GET /api/info `registration`) of the server that
   // answered at `url`. It only counts while the field still names that
@@ -113,6 +127,15 @@
     (els.find((el) => !el!.value) ?? els.at(-1))?.focus();
   }
 
+  /** Sending disabled the fields, so the focus is gone: back to what needs
+   *  correcting, its text selected, so typing replaces it. */
+  async function focusFault(id: string): Promise<void> {
+    await tick();
+    const el = [id, 'lumi-password'].map((i) => document.getElementById(i) as HTMLInputElement | null).find((x) => x && !x.disabled);
+    el?.focus();
+    el?.select();
+  }
+
   // Learn the policy of the server the view opens with, quietly: no note,
   // no error, no layout change unless it turns out to be closed. Another
   // one is asked when the field is left (`runProbe`).
@@ -152,6 +175,12 @@
       // ignore
     }
   }
+
+  const serverWrong = $derived(!probing && (missing.includes('server') || (!!probe && !probe.ok)));
+  // "Algo deu errado… (not_found)": the code is for whoever helps, in small.
+  const saidParts = $derived(/^(.*) \(([a-z0-9_]+)\)$/s.exec(auth.lastError ?? ''));
+  const said = $derived(saidParts?.[1] ?? auth.lastError);
+  const saidCode = $derived(saidParts?.[2] ?? '');
 
   const HTTP_WARN_KEY = (u: string) => `lumi.httpWarningHidden.${u}`;
 
@@ -263,6 +292,13 @@
   async function onSubmit(e: Event): Promise<void> {
     e.preventDefault();
     if (submitting) return;
+    const empty: [Field, boolean][] = [['server', !SERVER_LOCKED && !serverInput.trim()], ['username', !username.trim()], ['password', !password]];
+    missing = empty.filter(([, no]) => no).map(([f]) => f);
+    if (missing.length) {
+      const first = missing[0]!;
+      document.getElementById(first === 'server' ? 'lumi-server-url' : `lumi-${first}`)?.focus();
+      return;
+    }
     submitting = true;
     auth.lastError = null;
     // What the person asked for: a policy answer may switch `mode` below.
@@ -276,10 +312,13 @@
         ? { tos_version: tosVersion, privacy_version: privacyVersion, accepted_at: new Date().toISOString() }
         : undefined;
     let refused = false;
+    /** The field to correct after a failure. */
+    let fault = '';
     let second: { serverUrl: string; publicKey: string | null } | null = null;
     try {
       // An account is created on what the server says now.
       const p = await runProbe(asked === 'signup' && !invite);
+      if (!p.ok) fault = 'lumi-server-url';
       if (!p.ok || !alive) return;
       if (asked === 'signup' && !invite && closedIn(p)) {
         refused = true;
@@ -323,9 +362,16 @@
       ondone?.(key);
     } catch (e) {
       // auth.lastError is already populated; a second factor shows its step.
+      const code = e instanceof ApiError ? e.code : '';
+      fault = code === 'username_taken' ? 'lumi-username' : code === 'network_error' ? 'lumi-server-url' : 'lumi-password';
+      if (code === 'consent_required') {
+        showConsent = true;
+        fault = 'lumi-tos';
+      }
       if (e instanceof Error && (e as { code?: string }).code === 'mfa_required' && second) {
         mfa = (await import('../lib/auth-second.ts')).mfaChallenge(e, { ...second, remember: keep });
         password = '';
+        fault = '';
       }
       if (asked === 'signup' && !invite && e instanceof ApiError && e.code === 'registration_closed') {
         refused = true;
@@ -333,13 +379,14 @@
       }
     } finally {
       submitting = false;
-      // The fields were disabled while sending, so the focus is gone.
       if (refused) void tick().then(focusField);
+      else if (fault && alive) void focusFault(fault);
     }
   }
 
   function setMode(m: Mode): void {
     mode = m;
+    missing = [];
     auth.lastError = null;
   }
 </script>
@@ -398,7 +445,7 @@
     </div>
     {/if}
 
-    <form class="login-form" onsubmit={onSubmit}>
+    <form class="login-form" onsubmit={onSubmit} novalidate>
       {#if SERVER_LOCKED}
         {#if probe && !probe.ok}
           <div class="login-error" role="alert" data-testid="server-unreachable">
@@ -410,21 +457,30 @@
         <label class="ui-label" for="lumi-server-url">{t.login.server}</label>
         <input
           id="lumi-server-url"
-          type="url"
+          type="text"
           class="ui-input mono"
+          autocapitalize="off"
+          spellcheck="false"
           placeholder={t.login.serverPlaceholder}
           autocomplete="url"
           inputmode="url"
           bind:value={serverInput}
           onblur={onServerBlur}
-          oninput={() => { probe = null; probedFor = null; probing = false; }}
+          oninput={() => { probe = null; probedFor = null; probing = false; dropConsent(); filled('server'); }}
+          aria-invalid={serverWrong ? 'true' : undefined}
+          aria-describedby={serverWrong ? 'lumi-server-err' : undefined}
           disabled={submitting || !!presetServer}
           required
         />
         {#if probing}
           <div class="server-note"><span class="dot pulse"></span>{t.login.probing}</div>
+        {:else if missing.includes('server')}
+          <div class="field-error" id="lumi-server-err" role="alert">{t.url.empty}</div>
         {:else if probe && !probe.ok}
-          <div class="login-error" role="alert">{probe.error}</div>
+          <div class="field-error" id="lumi-server-err" role="alert">{probe.error}</div>
+          {#if probe.admin}
+            <details class="for-admin"><summary>{t.probe.forAdmin}</summary>{probe.admin}</details>
+          {/if}
         {:else if probe && probe.ok}
           <div class="server-note ok" data-testid="server-info">
             <span class="dot"></span>
@@ -451,10 +507,16 @@
           class="ui-input"
           placeholder={t.login.username}
           autocomplete="username"
+          autocapitalize="off"
+          spellcheck="false"
           bind:value={username}
+          oninput={() => filled('username')}
           disabled={submitting}
+          aria-invalid={missing.includes('username') ? 'true' : undefined}
+          aria-describedby={missing.includes('username') ? 'lumi-username-err' : undefined}
           required
         />
+        {#if missing.includes('username')}<div class="field-error" id="lumi-username-err" role="alert">{t.login.needUsername}</div>{/if}
       </div>
       {#if mode === 'signup'}
         <div class="field">
@@ -472,29 +534,20 @@
       {/if}
       <div class="field">
         <label class="ui-label" for="lumi-password">{t.login.password}</label>
-        <input
+        <PasswordField
           id="lumi-password"
-          type="password"
-          class="ui-input"
-          placeholder={t.login.password}
           autocomplete={mode === 'signin' ? 'current-password' : 'new-password'}
           bind:value={password}
+          oninput={() => filled('password')}
           disabled={submitting}
-          required
+          describedby={missing.includes('password') ? 'lumi-password-err' : undefined}
         />
+        {#if missing.includes('password')}<div class="field-error" id="lumi-password-err" role="alert">{t.login.needPassword}</div>{/if}
       </div>
 
-      {#if mode === 'signup'}
-        <button
-          type="button"
-          class="ui-link consent-toggle"
-          aria-expanded={showConsent}
-          onclick={() => (showConsent = !showConsent)}
-        >
-          {showConsent ? t.login.hideConsent : t.login.showConsent}
-        </button>
-        {#if showConsent}
+      {#if consentShown}
           <input
+            id="lumi-tos"
             type="text"
             class="ui-input"
             placeholder={t.login.tosPlaceholder}
@@ -514,7 +567,6 @@
             <input type="checkbox" bind:checked={consentAccepted} disabled={submitting} />
             {t.login.consent}
           </label>
-        {/if}
       {/if}
 
       <label class="remember">
@@ -528,12 +580,12 @@
       </label>
 
       {#if auth.lastError}
-        <div class="login-error" role="alert">{auth.lastError}</div>
+        <div class="login-error" role="alert">{said}{#if saidCode}<small class="err-code">{saidCode}</small>{/if}</div>
       {/if}
 
       <button class="ui-btn primary submit" type="submit" disabled={submitting}>
         {#if submitting}
-          …
+          {mode === 'signin' ? t.login.signingIn : t.login.creatingAccount}
         {:else if inviteToken && mode === 'signup'}
           {t.login.createAndJoin}
         {:else if inviteToken && mode === 'signin'}
@@ -662,7 +714,6 @@
     color: var(--color-text-dim);
     font-size: var(--text-xs);
   }
-  .consent-toggle { align-self: flex-start; font-size: var(--text-xs); }
   .consent {
     display: flex;
     gap: var(--sp-2);
@@ -671,11 +722,18 @@
     font-size: var(--text-sm);
   }
   .submit { height: 36px; margin-top: var(--sp-1); font-size: var(--text-md); }
+  @media (hover: none) and (pointer: coarse) {
+    .submit { height: 44px; }
+  }
   .cancel { align-self: center; }
   .login-error {
     color: var(--color-error);
     font-size: var(--text-sm);
   }
+  .err-code { margin-left: var(--sp-2); color: var(--ink-3); font-size: var(--text-2xs); }
+  .field-error { color: var(--color-error); font-size: var(--text-xs); }
+  .for-admin { color: var(--ink-3); font-size: var(--text-xs); }
+  .for-admin summary { cursor: pointer; }
   .invite-banner {
     padding: var(--sp-3);
     background: var(--tint-primary);

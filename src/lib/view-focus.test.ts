@@ -24,6 +24,18 @@ describe('focusPane', () => {
     expect(document.activeElement).toBe(cv);
   });
 
+  // Opened by its address, with motion on: the first `j` did nothing.
+  it.each(['project2-view', 'issue2-view'])('keeps and gives focus to the v2 project views (%s)', (id) => {
+    const root = stage(`<div data-testid="${id}" tabindex="0"></div>`);
+    const view = root.querySelector<HTMLElement>(`[data-testid=${id}]`)!;
+    view.focus();
+    focusPane(root);
+    expect(document.activeElement).toBe(view);
+    document.getElementById('outside')!.focus();
+    focusPane(root);
+    expect(document.activeElement).toBe(view);
+  });
+
   it('moves focus into the canvas when it is elsewhere (pane switch, explorer closed)', () => {
     const root = stage('<div data-testid="canvas-view" tabindex="0"></div>');
     document.getElementById('outside')!.focus();

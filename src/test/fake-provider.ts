@@ -16,6 +16,9 @@ type Handler = (...args: any[]) => void;
 export class FakeServer {
   docs = new Map<string, Y.Doc>();
   providers: FakeProvider[] = [];
+  /** The next client messages (updates, handshake answers) the server fails
+   *  to apply, without closing the socket: what follows is parked. */
+  swallow = 0;
   /** When false, providers connect but never complete the handshake. */
   autoSync = true;
 
@@ -43,6 +46,14 @@ export class FakeServer {
     this.providers = [];
     this.docs.clear();
     this.autoSync = true;
+    this.swallow = 0;
+  }
+
+  /** One message fails? */
+  drops(): boolean {
+    if (this.swallow <= 0) return false;
+    this.swallow--;
+    return true;
   }
 }
 
@@ -69,7 +80,7 @@ export class FakeProvider {
   private server: FakeServer;
 
   private readonly onClientUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === this || !this.connected) return;
+    if (origin === this || !this.connected || this.server.drops()) return;
     Y.applyUpdate(this.server.doc(this.room), update, this);
   };
 
@@ -161,7 +172,7 @@ export class FakeProvider {
     // Client answers server step1 with its missing updates.
     const toServer = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(sdoc));
     const before = Y.encodeStateVector(sdoc);
-    Y.applyUpdate(sdoc, toServer, this);
+    if (!this.server.drops()) Y.applyUpdate(sdoc, toServer, this);
     if (!equalBytes(before, Y.encodeStateVector(sdoc))) this.offeredToServer += toServer.length;
     // Server answers client step1 → synced.
     const toClient = Y.encodeStateAsUpdate(sdoc, Y.encodeStateVector(this.doc));
@@ -188,7 +199,13 @@ export class FakeProvider {
   disconnect(): void {
     this.disconnectCalls++;
     this.shouldConnect = false;
+    if (!this.connected) return;
+    // As y-websocket does: the socket is forgotten at once.
     this.connected = false;
+    this.synced = false;
+    this.emit('connection-close', [null, this]);
+    this.emit('sync', [false]);
+    this.emit('status', [{ status: 'disconnected' }]);
   }
 
   /** y-websocket's `connect()` after `disconnect()`. */

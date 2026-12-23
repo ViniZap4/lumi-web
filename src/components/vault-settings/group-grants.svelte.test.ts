@@ -33,6 +33,12 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
+function choose(sel: HTMLSelectElement, value: string): void {
+  sel.value = value;
+  sel.dispatchEvent(new Event('change'));
+  flushSync();
+}
+
 async function render(canManage: boolean) {
   cmp = mount(GroupGrants, { target, props: { vaultID: 'v1', canManage, roles } });
   await settle();
@@ -74,10 +80,12 @@ describe('GroupGrants', () => {
     cmp = mount(GroupGrants, { target, props });
     await settle();
     const sel = () => target.querySelectorAll('select')[1]!;
+    expect(sel().value).toBe('');
+    choose(sel(), 'r-ed');
     expect(sel().value).toBe('r-ed');
     props.roles = [{ id: 'b-vw', name: 'Viewer' }, { id: 'b-ed', name: 'Editor' }] as any;
     await settle();
-    expect(sel().value).toBe('b-ed');
+    expect(sel().value).toBe(''); // none, not the book's own Editor
   });
 
   it('adds a group grant; a 428 asks the password and retries', async () => {
@@ -86,10 +94,9 @@ describe('GroupGrants', () => {
     api.putGrant.mockRejectedValueOnce(new ApiError(428, { error: 'step_up_required' })).mockResolvedValueOnce({});
     api.stepUp.mockResolvedValue({ expires_at: '' });
     await render(true);
-    const [groupSel] = target.querySelectorAll('select');
-    groupSel.value = 'grp-ops';
-    groupSel.dispatchEvent(new Event('change'));
-    flushSync();
+    const [groupSel, roleSel] = target.querySelectorAll('select');
+    choose(groupSel!, 'grp-ops');
+    choose(roleSel!, 'r-ed');
     (target.querySelector('.add button') as HTMLButtonElement).click();
     await settle();
     const form = target.querySelector('[data-testid="step-up"]') as HTMLFormElement;

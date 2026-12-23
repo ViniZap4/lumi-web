@@ -239,6 +239,7 @@
           </div>
           {#if link}<a class="link" href={link} data-testid="mfa-otpauth">{tm.openLink}</a>{/if}
           <div class="actions">
+            <label class="code-field"><span>{tm.code}</span>
             <input
               bind:this={codeEl}
               class="ui-input code"
@@ -246,11 +247,10 @@
               inputmode="numeric"
               autocomplete="one-time-code"
               maxlength="7"
-              aria-label={tm.code}
-              placeholder={tm.code}
               bind:value={code}
               disabled={busy}
             />
+            </label>
             <button class="ui-btn sm" type="submit" disabled={busy || cleanCode(code).length !== 6}>{tm.confirm}</button>
             <button class="ui-btn ghost sm" type="button" onclick={cancelEnrol}>{tm.cancel}</button>
           </div>
@@ -281,8 +281,8 @@
 <style>
   .mfa h3 { font-size: var(--text-md); font-weight: 600; margin: var(--sp-4) 0 var(--sp-2); }
   .state { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0; font-size: var(--text-sm); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
-  .dot.on { background: var(--color-success); }
+  .dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-3); }
+  .dot.on { border-color: var(--color-success); background: var(--color-success); }
   .req { color: var(--color-warning); }
   .banner { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); font-size: var(--text-sm); }
   .banner.warn { background: color-mix(in oklch, var(--color-warning) 14%, transparent); border: 1px solid color-mix(in oklch, var(--color-warning) 40%, var(--hairline)); }
@@ -296,7 +296,9 @@
   .secret code { font-family: var(--font-mono); letter-spacing: 0.05em; user-select: all; overflow-wrap: anywhere; padding: 4px 6px; }
   .link { font-size: var(--text-sm); color: var(--color-primary); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
-  .code { font-family: var(--font-mono); letter-spacing: 0.1em; max-width: 10rem; height: 30px; }
+  .code-field { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--ink-2); }
+  .code-field + .ui-btn, .code-field ~ .ui-btn { align-self: end; }
+  .code { font-family: var(--font-mono); letter-spacing: 0.1em; width: 160px; height: 30px; }
   .err { color: var(--color-error); font-size: var(--text-sm); }
   [data-testid='mfa-notice']:empty { display: none; }
 </style>

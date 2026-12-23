@@ -7,9 +7,6 @@ export const messages = {
     title: 'Tags',
     suggest: 'Sugestões de tags',
     none: 'Sem tags',
-    edit: 'Tags (#sync #spec)',
-    updated: 'Tags atualizadas.',
-    count: '{n} tags',
   },
   adopt: {
     title: 'Transformar em issue',
@@ -48,8 +45,6 @@ export const messages = {
   },
   rules: {
     title: 'Regras do projeto',
-    button: 'Regras',
-    buttonTitle: 'Como as issues deste projeto nascem (pasta, modelo, valores padrão)',
     folder: 'Pasta',
     folderPh: 'Issues/{{project}}/YYYY/MM',
     folderHelp: 'Padrão da pasta; {{project}} é o nome do arquivo do projeto, YYYY e MM a data da criação.',
@@ -70,14 +65,11 @@ export const messages = {
     cleared: 'Regras do projeto removidas.',
     failed: 'Não foi possível salvar as regras.',
     badFolder: 'A pasta é um caminho do livro, sem “..” nem segmentos ocultos.',
-    badPriority: 'A prioridade é p0, p1, p2 ou p3.',
     warnings: 'Avisos das regras',
     warnTitle: 'Último aviso das regras: {text}',
     none: 'Sem regras: as issues usam os padrões do livro.',
-    readOnly: 'Este livro é somente leitura.',
   },
   folders: {
-    hidden: 'Issues, Ciclos e Releases ficam ocultas aqui (Configurações → Livros).',
   },
 };
 

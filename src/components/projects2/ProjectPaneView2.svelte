@@ -8,6 +8,8 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { NoteViewProps } from '../../lib/note-views.ts';
   import { usePaneNotes } from '../../lib/pane-notes.ts';
+  import { paced } from '../../lib/pace.ts';
+  import type { ProjectLive } from '../../lib/projects2/live.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { toasts } from '../../lib/toasts.svelte.ts';
   import { legendWhileFocused } from '../../lib/view-legend.svelte.ts';
@@ -21,6 +23,7 @@
   import { parseCaptureLabels, categoryClosed } from '../../lib/ops/projects2-parse.ts';
   import { stuck } from '../../lib/send-waiting.ts';
   import { ProjectsStore2 } from '../../lib/projects2/store.svelte.ts';
+  import { Others } from '../../lib/projects2/others.ts';
   import { Projects2Keymap, VIEW_COMMANDS, type P2Command } from '../../lib/projects2/keys.ts';
   import { filterRows } from '../../lib/projects2/filter.ts';
   import { boardColumns, columnOpen, groupRows, hopColumn, treeLines, type Column } from '../../lib/projects2/rows.ts';
@@ -80,6 +83,7 @@
 
   const me = untrack(() => books.usernameFor(p.vaultID));
   const store = new ProjectsStore2(untrack(() => p.vaultID), untrack(() => p.notePath), me);
+  const others = new Others(store);
   const km = new Projects2Keymap();
 
   let root = $state<HTMLElement | null>(null);
@@ -197,8 +201,8 @@
     return () => clearInterval(id);
   });
 
-  // Feed changes (any note of the book): re-read the rows, debounced.
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  // Feed changes (any note of the book): re-read the rows, soon and not too often.
+  const reread = paced(() => void store.reload());
   let seen = false;
   $effect(() => {
     void paneNotes().map((n) => n.updated_at).join('|');
@@ -206,11 +210,10 @@
       seen = true;
       return;
     }
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void store.reload(), 500);
+    reread.ask();
   });
   onDestroy(() => {
-    if (timer) clearTimeout(timer);
+    reread.stop();
     store.destroy();
   });
 
@@ -280,7 +283,55 @@
   });
   const flowArrowList = $derived(view === 'board' ? flowArrows(flowList) : []);
   const flowMemory = new Map<string, Slot>();
-  const noteIdOf = (path: string): string | undefined => paneNotes().find((n) => n.path === path)?.id;
+  const idByPath = $derived(new Map(paneNotes().map((n) => [n.path, n.id])));
+  const noteIdOf = (path: string): string | undefined => idByPath.get(path);
+  // ---- the others on this project (lib/projects2/live.svelte.ts, lazy) -------
+  let live = $state.raw<ProjectLive | null>(null);
+  const stageRows = $derived(new Map(flowSteps.flatMap((s) => s.stages.filter((g) => !g.other).map((g) => [g.id, g.rows.map((r) => r.path)] as const))));
+  $effect(() => {
+    const el = root;
+    if (!el) return;
+    let mine: ProjectLive | null = null;
+    let gone = false;
+    void import('../../lib/projects2/live.svelte.ts').then(
+      (m) => {
+        if (gone) return;
+        live = mine = new m.ProjectLive({
+          vaultID: untrack(() => p.vaultID),
+          get noteID() { return p.noteID; },
+          get notePath() { return p.notePath; },
+          root: () => el,
+          view: () => view,
+          issue: () => (cap?.mode === 'edit' && cap.row ? { path: cap.row.path, edit: true } : curRow ? { path: curRow.path, edit: panel.focused && panel.source === panelSource } : null),
+          rows: () => store.rows,
+          noteIdOf,
+          columns: () => stageRows,
+        });
+      },
+      () => {}, // an old tab: the project works without it
+    );
+    return () => {
+      gone = true;
+      live = null;
+      mine?.destroy();
+    };
+  });
+  /** The browser gives a dragged card the focus, and the card is drawn anew in
+   *  its column: the keys stay with the view, unless the drop opened
+   *  something or another pane has them now. */
+  function keepKeys(): void {
+    void tick().then(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body || (root?.contains(a) && a.closest('[data-card]'))) root?.focus({ preventScroll: true });
+    });
+  }
+  /** A card of the board is in the hand (null: let go without a drop). */
+  function onFlowDrag(d: { path: string; col: string | null; before?: string } | null): void {
+    if (!others.hand(!!d, readOnly)) return;
+    live?.dragging(d?.col ? { path: d.path, col: d.col, before: d.before } : null);
+    if (!d) keepKeys();
+  }
+
   /** The board's cards read their progress, comments and trail lazily. */
   $effect(() => {
     if (view !== 'board' && view !== 'list') return;
@@ -725,14 +776,14 @@
       case 'pick':
         return openFlowPicker(o.targets ?? [], key === 'L' ? tq.move.forwardTitle : tq.move.backTitle);
       default:
-        return applyOutcome(r, o, o.to ? place(o.to) : undefined);
+        applyOutcome(r, o, o.to ? place(o.to) : undefined);
     }
   }
 
   const nameOfStatus = (id: string): string => reg?.status(id)?.name ?? id;
 
   /** The policy of an outcome: move (with its toast), ask inline, or refuse. */
-  function applyOutcome(r: Row, o: FlowOutcome, place?: { before?: Row; after?: Row }): void {
+  function applyOutcome(r: Row, o: FlowOutcome, place?: { before?: Row; after?: Row }): Promise<boolean> | undefined {
     if (!o.to || !reg) return;
     const from = reg.status(r.status)?.id ?? r.status;
     if (o.action === 'refuse') return void toasts.push(fmt(tq.move.blocked, { from: nameOfStatus(from), to: nameOfStatus(o.to) }), 'warn');
@@ -740,10 +791,10 @@
       flowAsk = { row: r, to: o.to, o, place };
       return;
     }
-    doMove(r, o.to, o, place);
+    return doMove(r, o.to, o, place);
   }
 
-  function doMove(r: Row, to: string, o: FlowOutcome, place?: { before?: Row; after?: Row }): void {
+  function doMove(r: Row, to: string, o: FlowOutcome, place?: { before?: Row; after?: Row }): Promise<boolean> | undefined {
     if (!reg) return;
     const from = reg.status(r.status)?.id ?? r.status;
     const nid = noteIdOf(r.path);
@@ -759,9 +810,10 @@
       if (tr) issueStats.put(nid, { ...st, trail: tr, returns: trailReturns(tr) });
     }
     setCur(r.path, false);
-    void store.move(r, { status: to, ...(place ?? {}) }, label);
+    const moved = store.move(r, { status: to, ...(place ?? {}) }, label);
     if (o.return && o.in_flow !== false) void tick().then(() => boardRef?.pulse(from, to));
     void tick().then(() => boardRef?.reveal(r.path));
+    return moved;
   }
 
   /** Drag: the same checks as the keys (§4.1). */
@@ -777,17 +829,23 @@
   }
 
   function onFlowDrop(path: string, stage: string, before?: Row): void {
-    if (readOnly) return void toasts.push(t.pane.readOnly, 'warn');
-    const r = store.rows.find((x) => x.path === path);
+    live?.dropped({ path, col: stage, before: before?.path }, flowDrop(path, stage, before));
+    keepKeys();
+  }
+  function flowDrop(path: string, stage: string, before?: Row): Promise<boolean> | undefined {
+    if (readOnly) {
+      others.hand(false, readOnly);
+      return void toasts.push(t.pane.readOnly, 'warn');
+    }
+    const r = others.drop(path, stage);
     if (!r || !reg || stage === '~other') return;
     const from = reg.status(r.status)?.id ?? r.status;
     const rowsTo = flowSteps.flatMap((x) => x.stages).find((g) => g.id === stage)?.rows.filter((x) => x.path !== path) ?? [];
     const place = before ? { before } : rowsTo.length ? { after: rowsTo[rowsTo.length - 1] } : undefined;
     if (from === stage) {
-      if (place) void store.move(r, place, `${r.key} · ${t.pane.moved}`);
-      return;
+      return place && store.move(r, place, `${r.key} · ${t.pane.moved}`);
     }
-    applyOutcome(r, flowCheck(flowList, policy, from, stage), place);
+    return applyOutcome(r, flowCheck(flowList, policy, from, stage), place);
   }
 
   /** `m`: the flow-aware picker; with `ids`, only those (H / L with several targets). */
@@ -1807,6 +1865,7 @@
     <span class="p2-sp"></span>
     {#if store.ruleWarnings.length}<button type="button" tabindex="-1" class="ui-btn ghost sm p2-warn" onclick={() => (rulesOpen = true)} title={fmt(tp21.rules.warnTitle, { text: store.ruleWarnings[0] })} data-testid="p2-rule-warn">⚠ {tp21.rules.warnings}</button>{/if}
     {#if !readOnly}<button type="button" tabindex="-1" class="ui-btn ghost sm" onclick={() => openCapture('add')} title={t.cap.open} data-testid="p2-add">+ {t.cap.add}</button>{/if}
+    {#if live}<live.Discs people={live.people} />{/if}
     {#if p.paneControls}{@render p.paneControls()}{/if}
   </header>
 
@@ -1947,6 +2006,7 @@
           onpickstage={(id) => { curStage = id; cur = null; root?.focus({ preventScroll: true }); }}
           onopen={(r) => openRow(r)}
           ondropcard={onFlowDrop}
+          ondrag={onFlowDrag}
           linkOf={linkOfRow}
         />
       {/if}

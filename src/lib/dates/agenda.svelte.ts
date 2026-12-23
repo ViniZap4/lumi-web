@@ -12,7 +12,7 @@ import { books } from '../books.svelte.ts';
 import { offerUndo, undoChangeset } from '../headless-undo.ts';
 import type { UndoFn } from '../verb-history.ts';
 import type { AgendaItem, AgendaResult } from '../ops/dates-ops.ts';
-import { addDays, todayLocal } from './when.ts';
+import { addDays, shortDate, todayLocal } from './when.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import t from '../i18n/catalog/dates.ts';
 import { serverText } from './server-text.ts';
@@ -259,7 +259,7 @@ export async function quickAdd(vaultID: string, date: string, title: string, tim
     const r = await opsCall(vaultID, [{ op: 'task.add', note: d.id, args: { text: quickTaskText(title, date, time) } }]);
     const res = r.results[0];
     if (!res?.ok) return { ok: false, error: serverText(res?.error?.message_pt, t.err.createTask) };
-    offerUndo(vaultID, r.changeset_id, t.done.taskCreated, onUndone);
+    offerUndo(vaultID, r.changeset_id, fmt(t.done.taskCreated, { date: shortDate(date) }), onUndone);
     const cs = r.changeset_id;
     return { ok: true, undo: cs ? () => undoChangeset(vaultID, cs, onUndone) : undefined };
   } catch (e) {

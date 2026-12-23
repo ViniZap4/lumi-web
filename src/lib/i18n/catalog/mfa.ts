@@ -8,7 +8,7 @@ export const messages = {
   lead: 'Um código do app autenticador, além da senha, para entrar e para ações sensíveis.',
   loading: 'Carregando…',
   on: 'Ativado: app autenticador cadastrado.',
-  off: 'Desativado: nenhum fator cadastrado.',
+  off: 'Desligado: nenhum fator cadastrado.',
   required: 'Este servidor exige um segundo fator.',
   restricted: 'Esta sessão só serve para configurar o segundo fator. Cadastre o app autenticador para usar o lumi.',
   unlocked: 'Segundo fator ativado. A sessão está liberada.',

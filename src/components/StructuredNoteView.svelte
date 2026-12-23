@@ -21,6 +21,7 @@
   import { getNoteContent, ops as runOps } from '../lib/api.ts';
   import { ApiError } from '../lib/types.ts';
   import { normalizePath } from '../lib/notetree.ts';
+  import { paced } from '../lib/pace.ts';
   import type { CanvasNoteRef } from '../lib/canvas/canvas.ts';
   import { editorSettings } from '../lib/editor-settings.svelte.ts';
   import { noteLink } from '../lib/link-format.ts';
@@ -87,13 +88,11 @@
     };
   });
   // Any note of the book changed (an issue's frontmatter, a collaborator): re-read.
-  let projTimer: ReturnType<typeof setTimeout> | null = null;
+  const reread = paced(() => void project?.load());
+  $effect(() => reread.stop);
   $effect(() => {
     void bookList.map((n) => n.updated_at).join('|');
-    const pm = untrack(() => project);
-    if (!pm) return;
-    if (projTimer) clearTimeout(projTimer);
-    projTimer = setTimeout(() => void pm.load(), 500);
+    if (untrack(() => project)) reread.ask();
   });
   function openIssue(path: string, split: boolean, from?: HTMLElement | null): void {
     const id = bookList.find((x) => x.path === path)?.id;
@@ -224,6 +223,8 @@
 
   const editableLive = $derived(!!session && (session.editable || session.frozen) && !(session.emptyAtSync && body !== ''));
   const doc = $derived(live && editableLive ? live : preview);
+  // Who is here, for the view's presence (lib/live-presence.ts).
+  const provider = $derived(live ? (session?.provider ?? null) : null);
   const status = $derived.by(() => {
     const st = tn.structured.status;
     if (readonly) return st.readOnly;
@@ -342,9 +343,9 @@
   {#if View}
     {#if kind === 'kanban'}
       {#if project && Bar}<Bar {project} boardName={title || boardPath.split('/').pop()?.replace(/\.md$/, '')} onopen={openProject} />{/if}
-      <View {vaultID} {project} flow={kind === "kanban" ? frontmatter?.["lumi-flow"] ?? null : null} onissue={openIssue} onproject={openProject} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} {boardPath} bookNotes={bookList} {linkFor} />
+      <View {provider} {vaultID} {project} flow={kind === "kanban" ? frontmatter?.["lumi-flow"] ?? null : null} onissue={openIssue} onproject={openProject} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} {wip} onwip={readonly ? undefined : setWip} onpromote={readonly || !live ? undefined : promoteCard} {boardPath} bookNotes={bookList} {linkFor} />
     {:else}
-      <View {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
+      <View {provider} {doc} {title} {onsource} {onlink} {status} {mode} onmode={setMode} {paneControls} canEdit={!readonly} memoKey={`${vaultID}/${noteID}`} notes={noteRefs} {loadNote} onopenfile={openFile} {linkFor} />
     {/if}
   {:else}
     <div class="placeholder"><span class="spinner" aria-hidden="true"></span>{tn.pane.loading}</div>

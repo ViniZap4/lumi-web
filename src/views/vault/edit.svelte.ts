@@ -15,6 +15,7 @@ import tn from '../../lib/i18n/catalog/notes.ts';
 import te from '../../lib/i18n/catalog/editorShell.ts';
 import type { EditorStats } from '../../lib/textstats.ts';
 import type { PreviewAction } from '../../lib/preview-keys.ts';
+import type { PreviewKeymap } from '../../lib/preview-keymap.ts';
 import type { EditorSession } from '../../lib/editor-session.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
@@ -23,6 +24,7 @@ export type NoteEditorComp = typeof import('../../components/NoteEditor.svelte')
 /** What the shell calls on the mounted NoteEditor. */
 export type NoteEditorHandle = {
   editorView(): import('@codemirror/view').EditorView | null;
+  readonly previewKeys: PreviewKeymap;
   run(a: string): boolean;
   gotoLine(n: number): void;
   focus(): void;

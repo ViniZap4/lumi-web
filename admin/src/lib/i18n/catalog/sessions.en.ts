@@ -18,7 +18,7 @@ export default {
 		expires: 'Expires',
 		actions: 'Actions'
 	},
-	clients: { web: 'web', tui: 'terminal', apple: 'Apple app', cli: 'command line' },
+	clients: { web: 'web', tui: 'terminal', apple: 'Apple app', cli: 'command line', exchange: 'integrated system', unknown: 'other' },
 	end: 'End',
 	pagerLabel: 'Session pages',
 	dialog: {

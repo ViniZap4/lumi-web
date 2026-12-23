@@ -4,6 +4,7 @@
   // otpauth link; no QR generator in the deps), recovery codes shown once
   // (copy / .txt download, never stored), regenerate and remove behind
   // the shared 428 step-up form. Hidden when the server answers 404.
+  import { takeFocus } from '../../../components/vault-settings/focus.ts';
   import { onMount, tick } from 'svelte';
   import { ApiError } from '../../../lib/types.ts';
   import { describe } from '../../../lib/auth-second.ts';
@@ -198,7 +199,7 @@
               <span class="confirm" role="alert" data-testid="mfa-remove-confirm" onkeydown={(e) => onEsc(e, () => (confirmRemove = null))}>
                 <span>{tm.removeConfirm}</span>
                 <button class="ui-btn sm danger" type="button" disabled={busy} onclick={() => remove(f.id)}>{tm.yes}</button>
-                <button class="ui-btn ghost sm" type="button" onclick={() => (confirmRemove = null)}>{tm.no}</button>
+                <button class="ui-btn ghost sm" type="button" use:takeFocus onclick={() => (confirmRemove = null)}>{tm.no}</button>
               </span>
             {:else}
               <button class="ui-btn ghost sm" type="button" disabled={busy} onclick={() => (confirmRemove = f.id)}>{tm.remove}</button>

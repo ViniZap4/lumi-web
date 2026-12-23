@@ -24,6 +24,9 @@ export interface PaneClickOptions {
 
 const LEAF = '[data-leaf]';
 
+/** The dialog that has the keyboard, if one does. */
+const dialogNow = (): Element | null => document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') ?? null;
+
 /** The element that should keep focus after a click inside `leafEl`:
  *  true when focus is already somewhere meaningful in that pane. */
 export function focusLanded(leafEl: Element, active: Element | null): boolean {
@@ -36,7 +39,7 @@ export function focusLanded(leafEl: Element, active: Element | null): boolean {
 
 export function installPaneClickFocus(root: HTMLElement, o: PaneClickOptions): () => void {
   const defer = o.defer ?? ((fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn)));
-  let armed: { leaf: string; el: Element } | null = null;
+  let armed: { leaf: string; el: Element; dialog: Element | null } | null = null;
 
   const down = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -46,7 +49,7 @@ export function installPaneClickFocus(root: HTMLElement, o: PaneClickOptions): (
       armed = null;
       return;
     }
-    armed = { leaf, el };
+    armed = { leaf, el, dialog: dialogNow() };
     o.activate(leaf);
   };
   const settle = () => {
@@ -61,6 +64,10 @@ export function installPaneClickFocus(root: HTMLElement, o: PaneClickOptions): (
       const sel = typeof getSelection === 'function' ? getSelection() : null;
       if (sel && !sel.isCollapsed && el.contains(sel.anchorNode)) return;
       if (focusLanded(el, document.activeElement)) return;
+      // The click opened a dialog, and that has the keyboard now. One that
+      // had it before the press (whose default a canvas or board cancels) hasn't.
+      const dialog = dialogNow();
+      if (dialog && dialog !== a.dialog) return;
       o.focus(a.leaf);
     });
   };

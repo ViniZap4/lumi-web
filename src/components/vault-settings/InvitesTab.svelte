@@ -3,6 +3,7 @@
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { fmtDate, fmtMoment, isInviteActive, inviteStateLabel, inviteStateText } from './format.ts';
   import { takeFocus } from './focus.ts';
+  import RowQuestion from './RowQuestion.svelte';
   import RoleSelect from './RoleSelect.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -93,7 +94,8 @@
     {:else}
       <ul class="rows">
         {#each vaultMembers.invites as inv (inv.token)}
-          <li tabindex="-1" class="row" class:inactive={!isInviteActive(inv)}>
+          {@const asking = s.pendingRevokeInvite?.token === inv.token && isInviteActive(inv)}
+          <li tabindex="-1" class="row" class:asking class:inactive={!isInviteActive(inv)} data-testid="invite-row">
             <div class="row-main">
               <div class="name">
                 <span class="badge state-{inviteStateLabel(inv)}">{inviteStateText(inviteStateLabel(inv))}</span>
@@ -104,8 +106,10 @@
               </div>
             </div>
             <div class="row-actions">
-              {#if isInviteActive(inv)}
-                <button class="link danger" type="button" onclick={() => s.onRevoke(inv)}>{tb.common.revoke}</button>
+              {#if asking}
+                <RowQuestion text={tb.invites.revokeAsk} yes={tb.common.revokeYes} busy={s.sending} onyes={() => void s.confirmRevokeInvite()} onno={() => (s.pendingRevokeInvite = null)} />
+              {:else if isInviteActive(inv)}
+                <button class="link danger" type="button" onclick={() => { if (!s.sending) s.pendingRevokeInvite = inv; }}>{tb.common.revoke}</button>
               {/if}
             </div>
           </li>

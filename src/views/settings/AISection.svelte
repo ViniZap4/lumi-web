@@ -12,6 +12,7 @@
   import { AISettings, EXPIRY_CHOICES, MAX_NAME, MCP_ADD_CMD, MCP_TOKEN_CMD } from '../../lib/ai/settings.svelte.ts';
   import { CONSENT_LABEL, SCOPE_LABEL, levelOf, providerLabel, runtimeLabel, type AIScope } from '../../lib/ai/api.ts';
   import type { AIInbox } from '../../lib/ai/inbox.svelte.ts';
+  import { takeFocus } from '../../components/vault-settings/focus.ts';
   import type { ShowRow } from './form.ts';
   import ta from '../../lib/i18n/catalog/ai.ts';
   import { fmt, formatDate } from '../../lib/i18n/core.svelte.ts';
@@ -81,7 +82,7 @@
           <p class="row-desc">{@html ta.settings.copyNow}</p>
           <div class="secret">
             <code data-testid="ai-minted-token">{ai.minted.token}</code>
-            <button class="ui-btn sm" type="button" onclick={() => void ai.copyToken()}>{ai.copied ? ta.settings.copied : ta.settings.copy}</button>
+            {#key ai.minted}<button class="ui-btn sm" type="button" use:takeFocus onclick={() => void ai.copyToken()}>{ai.copied ? ta.settings.copied : ta.settings.copy}</button>{/key}
           </div>
           <p class="row-desc">{ta.settings.terminal}</p>
           <pre><code>{MCP_ADD_CMD}
@@ -119,11 +120,11 @@
               {#if t.active}
                 {#if ai.confirmRevoke === t.id}
                   <span class="row-ctl">
-                    <button class="ui-btn sm danger" type="button" onclick={() => void ai.revoke(t.id)}>{ta.settings.revokeNow}</button>
-                    <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmRevoke = null)}>{ta.settings.cancel}</button>
+                    <button class="ui-btn sm danger" type="button" aria-disabled={ai.sending} onclick={() => void ai.revoke(t.id)}>{ta.settings.revokeNow}</button>
+                    <button class="ui-btn sm ghost" type="button" use:takeFocus aria-disabled={ai.sending} onclick={() => { if (!ai.sending) ai.confirmRevoke = null; }}>{ta.settings.cancel}</button>
                   </span>
                 {:else}
-                  <button class="ui-btn sm" type="button" onclick={() => (ai.confirmRevoke = t.id)}>{ta.settings.revoke}</button>
+                  <button class="ui-btn sm" type="button" onclick={() => { if (!ai.sending) ai.confirmRevoke = t.id; }}>{ta.settings.revoke}</button>
                 {/if}
               {/if}
             </li>
@@ -183,7 +184,7 @@
                 <span class="row-title">{providerLabel(c.provider)} · {bookName(c.vault_id)}</span>
                 <span class="row-desc">{CONSENT_LABEL[c.scope] ?? c.scope}{#if c.expires_at} · {fmt(ta.settings.until, { date: fmtDay(c.expires_at) })}{/if}</span>
               </span>
-              <button class="ui-btn sm" type="button" onclick={() => void ai.revokeConsent(c.id)}>{ta.settings.revoke}</button>
+              <button class="ui-btn sm" type="button" aria-disabled={ai.sending} onclick={() => void ai.revokeConsent(c.id)}>{ta.settings.revoke}</button>
             </li>
           {/each}
         </ul>
@@ -191,10 +192,10 @@
       <div class="actions">
         <button class="ui-btn sm" type="button" onclick={() => void ai.exportAll()}>{ta.settings.export}</button>
         {#if ai.confirmErase}
-          <button class="ui-btn sm danger" type="button" onclick={() => void ai.eraseAll()}>{ta.settings.eraseAll}</button>
-          <button class="ui-btn sm ghost" type="button" onclick={() => (ai.confirmErase = false)}>{ta.settings.cancel}</button>
+          <button class="ui-btn sm danger" type="button" aria-disabled={ai.sending} onclick={() => void ai.eraseAll()}>{ta.settings.eraseAll}</button>
+          <button class="ui-btn sm ghost" type="button" use:takeFocus aria-disabled={ai.sending} onclick={() => { if (!ai.sending) ai.confirmErase = false; }}>{ta.settings.cancel}</button>
         {:else}
-          <button class="ui-btn sm" type="button" disabled={ai.consents.length === 0} onclick={() => (ai.confirmErase = true)}>{ta.settings.eraseAllShort}</button>
+          <button class="ui-btn sm" type="button" disabled={ai.consents.length === 0} onclick={() => { if (!ai.sending) ai.confirmErase = true; }}>{ta.settings.eraseAllShort}</button>
         {/if}
       </div>
     {/if}

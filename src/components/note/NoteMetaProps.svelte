@@ -293,7 +293,7 @@
 
 {#if editing && Editor && edDesc}
   {@const E = Editor}
-  {#key editing.id}
+  {#key editing}
     <E desc={edDesc} label={editing.adding ? tpr.addKey : (edField?.label ?? editing.id)} value={editing.adding ? null : edValue} {today} anchor={editing.anchor} items={edItems} allowNew={edAllowNew} validate={editing.adding ? validateKey : undefined} placeholder={editing.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
   {/key}
 {/if}

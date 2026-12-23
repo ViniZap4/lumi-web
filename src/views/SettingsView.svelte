@@ -24,6 +24,8 @@
   import { bookVisit } from '../lib/settings/visit.svelte.ts';
   import { notes } from '../lib/notes.svelte.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
+  import { isHeld } from '../lib/held-key.ts';
+  import { keepFocus } from '../components/vault-settings/focus.ts';
   import { holdForDialog } from '../lib/dialog-focus.svelte.ts';
   import { captureFocus, newChord, rovingKey, trapTab } from '../lib/list-keys.ts';
   import { coverView } from '../lib/settings/frame.ts';
@@ -728,6 +730,12 @@
   const themeChord = newChord();
 
   function onKey(e: KeyboardEvent, offered = false): void {
+    // Held down, Enter and Space do what the first press did, once.
+    if (isHeld(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // A dialog, the help or the hints over the screen have the keyboard.
     if (helping && !Help.current && e.key === 'Escape') {
       e.preventDefault();
@@ -840,9 +848,11 @@
     bookShell.asks = stops;
     const keys = (e: KeyboardEvent) => onKey(e);
     window.addEventListener('keydown', keys, true);
+    const letGo = rootEl ? keepFocus(rootEl, '.detail') : () => {};
     focusHere();
     return () => {
       window.removeEventListener('keydown', keys, true);
+      letGo();
       bookShell.asks = null;
       uncover();
       restoreFocus();

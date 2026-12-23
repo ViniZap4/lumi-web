@@ -63,6 +63,40 @@ describe('pane click-to-focus (first click focuses AND acts)', () => {
     expect(calls).toEqual(['activate:b']);
   });
 
+  const dialog = (role: string) => {
+    const d = document.createElement('div');
+    d.innerHTML = `<div role="${role}"><input></div>`;
+    document.body.append(d);
+    d.querySelector('input')!.focus();
+    return d.firstElementChild!;
+  };
+  it.each(['dialog', 'alertdialog'])('leaves the keyboard to the %s that the click opened', (role) => {
+    const { root, calls } = setup();
+    const el = root.querySelector('[data-leaf="b"] .title')!;
+    el.addEventListener('pointerdown', () => dialog(role));
+    click(el);
+    expect(calls).toEqual(['activate:b']);
+    expect(document.activeElement?.closest(`[role="${role}"]`)).toBeTruthy();
+  });
+
+  it.each(['dialog', 'alertdialog'])('takes the keyboard from the %s that had it before the click (a canvas cancels the press)', (role) => {
+    const { root, calls } = setup();
+    dialog(role);
+    click(root.querySelector('[data-leaf="b"] .title')!);
+    expect(calls).toEqual(['activate:b', 'focus:b']);
+  });
+
+  it('from one dialog to the next that the click opened: the next one has it', () => {
+    const { root, calls } = setup();
+    dialog('dialog');
+    const el = root.querySelector('[data-leaf="b"] .title')!;
+    let next: Element | null = null;
+    el.addEventListener('pointerdown', () => (next = dialog('dialog')));
+    click(el);
+    expect(calls).toEqual(['activate:b']);
+    expect(next!.contains(document.activeElement)).toBe(true);
+  });
+
   it('focus left on the pane wrapper (editing pane) is handed to the pane', () => {
     const { root, calls } = setup();
     const wrap = root.querySelector('[data-leaf="a"]') as HTMLElement;

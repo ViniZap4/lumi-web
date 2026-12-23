@@ -41,6 +41,7 @@
   import { setLanguage } from './lib/i18n/core.svelte.ts';
   import tAuth from './lib/i18n/catalog/auth.ts';
   import { installAmbient } from './lib/ambient.ts';
+  import { installHeldKey } from './lib/held-key.ts';
   import { installReloadOffer } from './lib/reload-offer.ts';
   import { orgLinkCode, parseDeepLink, resolveBook, type DeepLink } from './lib/deeplink.ts';
   import type { Book } from './lib/books-model.ts';
@@ -118,6 +119,7 @@
   }
 
   onMount(() => installReloadOffer());
+  onMount(() => installHeldKey());
 
   let offAmbient: (() => void) | null = null;
   onMount(async () => {

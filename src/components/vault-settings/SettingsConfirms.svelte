@@ -11,7 +11,7 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={(e) => { if (e.target === e.currentTarget) s.pendingDeleteRole = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget && !s.sending) s.pendingDeleteRole = null; }}
 >
   <div
     class="panel small"
@@ -22,8 +22,8 @@
     <h2>{fmt(tb.confirms.deleteRole, { name: s.pendingDeleteRole.name })}</h2>
     <p class="hint">{tb.confirms.deleteRoleHint}</p>
     <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmDeleteRole}>{tb.confirms.delete}</button>
-      <button class="link" type="button" onclick={() => (s.pendingDeleteRole = null)}>{tb.common.cancel}</button>
+      <button class="primary danger" type="button" aria-disabled={s.sending} onclick={s.confirmDeleteRole}>{tb.confirms.delete}</button>
+      <button class="link" type="button" aria-disabled={s.sending} onclick={() => { if (!s.sending) s.pendingDeleteRole = null; }}>{tb.common.cancel}</button>
     </div>
   </div>
 </div>
@@ -33,7 +33,7 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={(e) => { if (e.target === e.currentTarget) s.pendingTransfer = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget && !s.transferSubmitting) s.pendingTransfer = null; }}
 >
   <div
     class="panel small"
@@ -65,7 +65,7 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={(e) => { if (e.target === e.currentTarget) s.pendingRevokeFederation = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget && !s.fedRevokeSubmitting) s.pendingRevokeFederation = null; }}
 >
   <div
     class="panel small"
@@ -97,7 +97,7 @@
 <div
   class="overlay nested"
   role="presentation"
-  onclick={(e) => { if (e.target === e.currentTarget) s.pendingRemoveFedMember = null; }}
+  onclick={(e) => { if (e.target === e.currentTarget && !s.sending) s.pendingRemoveFedMember = null; }}
 >
   <div
     class="panel small"
@@ -108,8 +108,8 @@
     <h2>{fmt(tb.confirms.removeTitle, { name: s.pendingRemoveFedMember.member_key })}</h2>
     <p class="hint">{tb.confirms.removeFedHint}</p>
     <div class="form-actions">
-      <button class="primary danger" type="button" onclick={s.confirmRemoveFedMember}>{tb.common.remove}</button>
-      <button class="link" type="button" onclick={() => (s.pendingRemoveFedMember = null)}>{tb.common.cancel}</button>
+      <button class="primary danger" type="button" aria-disabled={s.sending} onclick={s.confirmRemoveFedMember}>{tb.common.remove}</button>
+      <button class="link" type="button" aria-disabled={s.sending} onclick={() => { if (!s.sending) s.pendingRemoveFedMember = null; }}>{tb.common.cancel}</button>
     </div>
   </div>
 </div>

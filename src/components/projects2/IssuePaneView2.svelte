@@ -1091,7 +1091,7 @@
 {/if}
 
 {#if editing && Editor && edDesc}
-  {#key editing?.id}
+  {#key editing}
     <Editor desc={edDesc ?? FALLBACK_DESC} label={editing?.adding ? tpr.addKey : (edField?.label ?? editing?.id ?? '')} value={editing?.adding ? null : edValue} today={hdrToday} anchor={editing?.anchor ?? null} items={edItems} allowNew={edAllowNew} validate={editing?.adding ? validateKey : undefined} placeholder={editing?.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
   {/key}
 {/if}

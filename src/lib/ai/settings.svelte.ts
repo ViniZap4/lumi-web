@@ -85,8 +85,12 @@ export class AISettings {
   // ---- confirms
   confirmRevoke = $state<string | null>(null);
   confirmErase = $state(false);
+  /** An answer is on its way: a second press sends nothing. */
+  sending = $state(false);
 
   private deps: AISettingsDeps;
+  /** Goes up with every account opened: an answer for the one before is not for this one. */
+  private asked = 0;
 
   constructor(deps: Partial<AISettingsDeps> = {}) {
     this.deps = { ...defaultDeps(), ...deps };
@@ -112,6 +116,10 @@ export class AISettings {
     this.accountKey = accountKey;
     this.minted = null;
     this.consentAsk = null;
+    // A question belongs to the account it was asked for.
+    this.confirmRevoke = null;
+    this.confirmErase = false;
+    this.asked++;
     // What was chosen for one account is not carried to another.
     this.allBooks = false;
     this.selectedBooks = [];
@@ -215,38 +223,57 @@ export class AISettings {
 
   async revoke(id: string): Promise<void> {
     const c = this.client;
-    this.confirmRevoke = null;
-    if (!c) return;
+    if (!c || this.sending) return;
+    this.sending = true;
+    this.error = null;
+    const { asked, accountKey } = this;
+    const here = (): boolean => asked === this.asked;
     try {
       await revokeToken(c, id);
-      await this.load();
+      if (!here()) return;
+      this.tokens = this.tokens.map((t) => (t.id === id ? { ...t, active: false, revoked_at: t.revoked_at ?? new Date().toISOString() } : t));
+      if (accountKey) setAIHint(accountKey, this.activeTokens.length > 0);
+      // Read again in place: the list, and the focus in it, stay.
+      const tokens = await listTokens(c).catch(() => null);
+      if (tokens && here()) this.tokens = tokens;
     } catch (e) {
-      this.error = describe(e);
+      if (here()) this.error = describe(e);
+    } finally {
+      this.sending = false;
+      if (here()) this.confirmRevoke = null;
     }
   }
 
   async revokeConsent(id: string): Promise<void> {
     const c = this.client;
-    if (!c) return;
+    if (!c || this.sending) return;
+    this.sending = true;
+    const asked = this.asked;
     try {
       await deleteConsent(c, id);
-      this.consents = this.consents.filter((x) => x.id !== id);
+      if (asked === this.asked) this.consents = this.consents.filter((x) => x.id !== id);
     } catch (e) {
-      this.error = describe(e);
+      if (asked === this.asked) this.error = describe(e);
+    } finally {
+      this.sending = false;
     }
   }
 
   async eraseAll(): Promise<number> {
     const c = this.client;
-    this.confirmErase = false;
-    if (!c) return 0;
+    if (!c || this.sending) return 0;
+    this.sending = true;
+    const asked = this.asked;
     try {
       const n = await eraseConsents(c);
-      this.consents = [];
+      if (asked === this.asked) this.consents = [];
       return n;
     } catch (e) {
-      this.error = describe(e);
+      if (asked === this.asked) this.error = describe(e);
       return 0;
+    } finally {
+      this.sending = false;
+      if (asked === this.asked) this.confirmErase = false;
     }
   }
 

@@ -51,6 +51,21 @@ export class VaultSettingsController {
   // ---- per-row error feedback ----
   rowError = $state<string | null>(null);
   pendingRemove = $state<RemoteMember | null>(null);
+  /** The active invite whose row asks before it is revoked. */
+  pendingRevokeInvite = $state<Invite | null>(null);
+  /** An answer is on its way: a second press sends nothing. */
+  sending = $state(false);
+  private once = async (send: () => Promise<void>, fail: (e: unknown) => void): Promise<void> => {
+    if (this.sending) return;
+    this.sending = true;
+    try {
+      await send();
+    } catch (e) {
+      fail(e);
+    } finally {
+      this.sending = false;
+    }
+  };
   pendingDeleteRole = $state<RemoteRole | null>(null);
 
   // ---- transfer-ownership state ----
@@ -90,6 +105,7 @@ export class VaultSettingsController {
   /** The link (id) whose "Retomar" question is open, under its row. */
   resumingFederation = $state<string | null>(null);
   pendingRemoveFedMember = $state<FederatedMember | null>(null);
+  pendingRevokeFedInvite = $state<FederationInvite | null>(null);
 
   // Federation-invite create form. Both fields optional: hint pins the
   // invite to one server URL, blank expiry defers to the server.
@@ -161,8 +177,12 @@ export class VaultSettingsController {
   /** Esc: close the topmost layer (a confirm, then an inline form).
    *  false when nothing was open (the modal itself closes). */
   dismiss(): boolean {
+    // On its way already: closing the question would look like a cancel.
+    if (this.sending || this.transferSubmitting || this.fedRevokeSubmitting) return true;
     if (this.heldRole && !this.roleSending) return void (this.heldRole = null), true;
     if (this.pendingRemove) return void (this.pendingRemove = null), true;
+    if (this.pendingRevokeInvite) return void (this.pendingRevokeInvite = null), true;
+    if (this.pendingRevokeFedInvite) return void (this.pendingRevokeFedInvite = null), true;
     if (this.pendingTransfer) return void (this.pendingTransfer = null), true;
     if (this.pendingDeleteRole) return void (this.pendingDeleteRole = null), true;
     if (this.pendingRevokeFederation) return void (this.pendingRevokeFederation = null), true;
@@ -215,14 +235,13 @@ export class VaultSettingsController {
   };
 
   confirmRemove = async (): Promise<void> => {
-    if (!this.pendingRemove) return;
+    const m = this.pendingRemove;
+    if (!m || this.sending) return;
     this.rowError = null;
-    try {
-      await vaultMembers.removeMember(this.pendingRemove.user_id);
+    await this.once(async () => {
+      await vaultMembers.removeMember(m.user_id);
       this.pendingRemove = null;
-    } catch (e) {
-      this.rowError = memberErrorText(e);
-    }
+    }, (e) => (this.rowError = memberErrorText(e)));
   };
 
   openTransferConfirm = (): void => {
@@ -333,14 +352,15 @@ export class VaultSettingsController {
     }
   };
 
-  onRevoke = async (invite: Invite): Promise<void> => {
+  confirmRevokeInvite = async (): Promise<void> => {
+    const invite = this.pendingRevokeInvite;
+    if (!invite || this.sending) return;
     this.rowError = null;
-    try {
+    await this.once(async () => {
       await vaultMembers.revokeInvite(invite.token);
       if (this.lastCreatedURL?.includes(invite.token)) this.lastCreatedURL = null;
-    } catch (e) {
-      this.rowError = errorMessage(e);
-    }
+    }, (e) => (this.rowError = errorMessage(e)));
+    this.pendingRevokeInvite = null;
   };
 
   openFedInviteForm = (): void => {
@@ -414,13 +434,12 @@ export class VaultSettingsController {
     }
   };
 
-  onRevokeFedInvite = async (inv: FederationInvite): Promise<void> => {
+  confirmRevokeFedInvite = async (): Promise<void> => {
+    const inv = this.pendingRevokeFedInvite;
+    if (!inv || this.sending) return;
     this.fedRowError = null;
-    try {
-      await federation.revokeInvite(inv.token);
-    } catch (e) {
-      this.fedRowError = fedErrorText(e);
-    }
+    await this.once(() => federation.revokeInvite(inv.token), (e) => (this.fedRowError = fedErrorText(e)));
+    this.pendingRevokeFedInvite = null;
   };
 
   /** The focus goes back to the row: its button may be gone. */
@@ -476,14 +495,13 @@ export class VaultSettingsController {
   };
 
   confirmRemoveFedMember = async (): Promise<void> => {
-    if (!this.pendingRemoveFedMember) return;
+    const m = this.pendingRemoveFedMember;
+    if (!m || this.sending) return;
     this.fedRowError = null;
-    try {
-      await federation.removeMember(this.pendingRemoveFedMember.member_key);
+    await this.once(async () => {
+      await federation.removeMember(m.member_key);
       this.pendingRemoveFedMember = null;
-    } catch (e) {
-      this.fedRowError = fedErrorText(e);
-    }
+    }, (e) => (this.fedRowError = fedErrorText(e)));
   };
 
   openCreateRole = (): void => {
@@ -548,13 +566,12 @@ export class VaultSettingsController {
   };
 
   confirmDeleteRole = async (): Promise<void> => {
-    if (!this.pendingDeleteRole) return;
+    const r = this.pendingDeleteRole;
+    if (!r || this.sending) return;
     this.rowError = null;
-    try {
-      await vaultMembers.deleteRole(this.pendingDeleteRole.id);
+    await this.once(async () => {
+      await vaultMembers.deleteRole(r.id);
       this.pendingDeleteRole = null;
-    } catch (e) {
-      this.rowError = errorMessage(e);
-    }
+    }, (e) => (this.rowError = errorMessage(e)));
   };
 }

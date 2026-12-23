@@ -56,8 +56,8 @@
                   <div class="question">
                     <span class="ask" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
                     <span class="answers">
-                      <button type="button" class="ui-btn ghost sm" use:takeFocus onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
-                      <button type="button" class="ui-btn danger sm" data-testid="remove-yes" onclick={s.confirmRemove}>{tb.members.removeYes}</button>
+                      <button type="button" class="ui-btn ghost sm" use:takeFocus aria-disabled={s.sending} onclick={() => { if (!s.sending) s.pendingRemove = null; }}>{tb.common.cancel}</button>
+                      <button type="button" class="ui-btn danger sm" data-testid="remove-yes" aria-disabled={s.sending} onclick={s.confirmRemove}>{tb.members.removeYes}</button>
                     </span>
                   </div>
                 {:else}

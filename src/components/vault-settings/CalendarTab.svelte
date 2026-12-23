@@ -22,6 +22,7 @@
   } from '../../lib/dates/settings-api.ts';
   import { todayLocal } from '../../lib/dates/when.ts';
   import { fmtDate } from './format.ts';
+  import RowQuestion from './RowQuestion.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt, locale } from '../../lib/i18n/core.svelte.ts';
   import type { VaultSettingsController } from './settings.svelte.ts';
@@ -102,9 +103,11 @@
     }
   }
 
+  let creating = $state(false);
   async function create(): Promise<void> {
-    if (!client || !tokBooks.size) return;
+    if (!client || !tokBooks.size || creating) return;
     tokError = null;
+    creating = true;
     try {
       const r = await createCalendar(client, tokName.trim() || (vaults.selected?.name ?? 'lumi'), [...tokBooks]);
       taken = false;
@@ -113,16 +116,26 @@
       tokName = '';
     } catch (e) {
       tokError = msg(e, tb.calendar.createError);
+    } finally {
+      creating = false;
     }
   }
 
+  /** The address whose row asks before it is revoked. */
+  let asked = $state<string | null>(null);
+  let revoking = $state(false);
   async function revoke(t: CalendarToken): Promise<void> {
-    if (!client) return;
+    if (!client || revoking) return;
+    revoking = true;
+    tokError = null;
     try {
       await revokeCalendar(client, t.id);
       tokens = tokens.filter((x) => x.id !== t.id);
     } catch (e) {
       tokError = msg(e, tb.calendar.revokeError);
+    } finally {
+      revoking = false;
+      asked = null;
     }
   }
 
@@ -195,15 +208,22 @@
         <label class="chk"><input type="checkbox" checked={tokBooks.has(v.id)} onchange={() => toggleBook(v.id)} /> {v.name}</label>
       {/each}
     </div>
-    <button class="ui-btn sm" type="button" onclick={create} disabled={!tokBooks.size} data-testid="calendar-create">{tb.calendar.create}</button>
+    <button class="ui-btn sm" type="button" onclick={create} disabled={!tokBooks.size} aria-disabled={creating} data-testid="calendar-create">{tb.calendar.create}</button>
   </div>
   {#if tokens.length}
     <ul class="tokens">
       {#each tokens as t (t.id)}
-        <li class="row">
+        <li tabindex="-1" class="row" class:asking={asked === t.id} data-testid="calendar-row">
           <span class="name">{t.name || tb.calendar.fallbackName} <code>{t.prefix}…</code></span>
           <span class="meta">{fmt(tb.calendar.meta, { books: t.books.map(bookName).join(', '), created: fmtDate(t.created_at) })}{#if t.last_used_at}{fmt(tb.calendar.used, { date: fmtDate(t.last_used_at) })}{/if}</span>
-          <button class="ui-btn danger sm" type="button" onclick={() => revoke(t)}>{tb.common.revoke}</button>
+          {#if asked === t.id}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="asks" onkeydown={(e) => { if (e.key === 'Escape' && !revoking) { e.preventDefault(); e.stopPropagation(); asked = null; } }}>
+              <RowQuestion text={tb.calendar.revokeAsk} yes={tb.common.revokeYes} busy={revoking} onyes={() => void revoke(t)} onno={() => (asked = null)} />
+            </div>
+          {:else}
+            <button class="ui-btn danger sm revoke" type="button" onclick={() => { if (!revoking) asked = t.id; }}>{tb.common.revoke}</button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -234,7 +254,8 @@
   .tokens .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; border-radius: var(--radius-sm); }
   .tokens .row:hover { background: var(--tint-hover); }
   .tokens .meta { grid-column: 1; font-size: var(--text-xs); color: var(--ink-3); }
-  .tokens .ui-btn { grid-column: 2; grid-row: 1 / span 2; }
+  .tokens .asks { grid-column: 1 / -1; }
+  .tokens .revoke { grid-column: 2; grid-row: 1 / span 2; }
   /* :global: copy rendered with {@html} holds <code> too. */
   .body :global(code) { font-family: var(--font-mono); font-size: 0.9em; }
 </style>

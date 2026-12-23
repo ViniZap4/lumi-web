@@ -39,6 +39,7 @@ export const messages = {
     copied: 'Copiado!',
     remove: 'Remover',
     revoke: 'Revogar',
+    revokeYes: 'Sim, revogar',
     role: 'Papel',
     pickRole: 'Escolha o papel…',
     roleFirst: 'Escolha um papel para continuar.',
@@ -108,6 +109,7 @@ export const messages = {
     },
   },
   invites: {
+    revokeAsk: 'Revogar este convite? Quem o recebeu não consegue mais usá-lo.',
     made: 'Convite criado. Copie agora: o link não aparece de novo.',
     copyLink: 'Copiar link',
     link: 'Link do convite',
@@ -201,6 +203,7 @@ export const messages = {
     removeFedHint: 'A revogação é definida aqui e propagada aos servidores seguidores; eles perdem o acesso quando o servidor deles aplicá-la.',
   },
   calendar: {
+    revokeAsk: 'Revogar este endereço? Os calendários que o assinam param de atualizar.',
     daily: 'Nota do dia',
     /** html */
     dailyHint: 'Onde <kbd>Space d h</kbd> (Hoje) e o calendário criam a nota de cada dia. Vale para todos os membros deste livro.',

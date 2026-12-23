@@ -37,6 +37,7 @@ export default {
     copied: 'Copied!',
     remove: 'Remove',
     revoke: 'Revoke',
+    revokeYes: 'Yes, revoke',
     role: 'Role',
     pickRole: 'Choose a role…',
     roleFirst: 'Choose a role to continue.',
@@ -106,6 +107,7 @@ export default {
     },
   },
   invites: {
+    revokeAsk: 'Revoke this invite? Whoever has it can no longer use it.',
     made: "Invite created. Copy it now: the link won't be shown again.",
     copyLink: 'Copy link',
     link: 'Invite link',
@@ -195,6 +197,7 @@ export default {
     removeFedHint: 'The revocation is authored here and propagated to follower servers; they lose access once their server applies it.',
   },
   calendar: {
+    revokeAsk: 'Revoke this address? The calendars that subscribe to it stop updating.',
     daily: 'Daily note',
     dailyHint: 'Where <kbd>Space d h</kbd> (Today) and the calendar create each day’s note. Applies to every member of this book.',
     noServer: 'This server has no calendars yet (lumi-ops 1.2).',

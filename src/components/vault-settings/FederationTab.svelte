@@ -6,6 +6,7 @@
   import { fmtDate, isFedInviteActive, fedInviteStateLabel, inviteStateText } from './format.ts';
   import { takeFocus } from './focus.ts';
   import MemberRole from './MemberRole.svelte';
+  import RowQuestion from './RowQuestion.svelte';
   import RoleSelect from './RoleSelect.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -159,7 +160,8 @@
       {:else}
         <ul class="rows">
           {#each federation.invites as inv (inv.token)}
-            <li tabindex="-1" class="row" class:inactive={!isFedInviteActive(inv)}>
+            {@const asking = s.pendingRevokeFedInvite?.token === inv.token && isFedInviteActive(inv)}
+            <li tabindex="-1" class="row" class:asking class:inactive={!isFedInviteActive(inv)} data-testid="fed-invite-row">
               <div class="row-main">
                 <div class="name">
                   <span class="badge state-{fedInviteStateLabel(inv)}">{inviteStateText(fedInviteStateLabel(inv))}</span>
@@ -170,8 +172,10 @@
                 </div>
               </div>
               <div class="row-actions">
-                {#if isFedInviteActive(inv)}
-                  <button class="link danger" type="button" onclick={() => s.onRevokeFedInvite(inv)}>{tb.common.revoke}</button>
+                {#if asking}
+                  <RowQuestion text={tb.invites.revokeAsk} yes={tb.common.revokeYes} busy={s.sending} onyes={() => void s.confirmRevokeFedInvite()} onno={() => (s.pendingRevokeFedInvite = null)} />
+                {:else if isFedInviteActive(inv)}
+                  <button class="link danger" type="button" onclick={() => { if (!s.sending) s.pendingRevokeFedInvite = inv; }}>{tb.common.revoke}</button>
                 {/if}
               </div>
             </li>

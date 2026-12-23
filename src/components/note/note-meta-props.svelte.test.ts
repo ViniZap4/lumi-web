@@ -123,4 +123,26 @@ describe('a plain note with frontmatter', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(sent).toEqual([]);
   });
+
+  it('a second click on the same value opens its editor afresh, with the keyboard', async () => {
+    leaf = document.createElement('div');
+    leaf.dataset.leaf = 'l1';
+    leaf.className = 'active';
+    document.body.appendChild(leaf);
+    cmp = mount(NoteMetaProps, { target: leaf, props: { vaultID: 'v1', noteID: 'n1', frontmatter: { id: 'n1', title: 'X', fonte: 'livro' }, readOnly: false, onchanged: () => {} } });
+    flushSync();
+    propsCommand();
+    flushSync();
+    await tick();
+    const value = leaf.querySelector<HTMLElement>('[data-prow-id="fonte"] .pv')!;
+    const editors = () => document.querySelectorAll('[data-testid=prop-editor]');
+    value.click();
+    await vi.waitFor(() => expect(editors()).toHaveLength(1));
+    const first = editors()[0];
+    value.focus(); // the browser, on the press
+    value.click();
+    await vi.waitFor(() => expect(editors()[0]).not.toBe(first));
+    await vi.waitFor(() => expect(editors()[0]!.contains(document.activeElement)).toBe(true));
+    expect(editors()).toHaveLength(1);
+  });
 });

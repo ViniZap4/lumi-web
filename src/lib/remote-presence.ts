@@ -9,16 +9,21 @@
 //    vim) the thin line (lib/presence-shape.ts, shared vectors).
 //  - The caret DOM is reused across moves (`updateDOM`): no re-created
 //    widget per awareness tick, so the glide measures a stable element.
-//  - The name tag is driven by a timer, not a CSS animation: it shows
-//    while the peer moves or types and hides after LABEL_HOLD_MS — also
-//    under Reduce Motion, where CSS animations are off (it used to stay
-//    up forever there). It flips below the caret at the top of the
-//    viewport and hides while anything outside the editor (hover card,
-//    palette, explorer) covers the caret or the tag.
+//  - The name tag (lib/peer-tags.ts) is not part of the text: inside it,
+//    it was cut at the pane's edge, made the pane scroll sideways, and a
+//    browser could leave a piece of it behind when the caret moved on.
+//    A timer drives it, not a CSS animation: it shows while the peer moves
+//    or types and hides after LABEL_HOLD_MS, also under Reduce Motion.
+//  - The person's own other window (same `self`, lib/presence-self.ts: a hint that
+//    chooses this label and nothing else) has a calmer caret and
+//    says who it is only when pointed at.
 
 import * as Y from 'yjs';
 import { Annotation, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { PeerTags, type PeerTag } from './peer-tags.ts';
+import t from './i18n/catalog/editor.ts';
+import { MAX_CARETS, MAX_NAMES, peerName, safeColor } from './presence-user.ts';
 import { caretCell, charLength, peerMode, type CaretShape, type PeerMode } from './presence-shape.ts';
 
 /** The name tag holds this long after the peer's last move. */
@@ -44,12 +49,12 @@ export interface PresenceAwareness {
 const presenceTick = Annotation.define<boolean>();
 
 interface CaretSpec {
+  peer: number;
   color: string;
-  name: string;
   shape: CaretShape;
   /** Character a block / underline covers (a space at line end). */
   cell: string | null;
-  label: boolean;
+  own: boolean;
   idle: boolean;
 }
 
@@ -61,7 +66,7 @@ class PeerCaretWidget extends WidgetType {
   eq(o: PeerCaretWidget): boolean {
     const a = this.spec;
     const b = o.spec;
-    return a.color === b.color && a.name === b.name && a.shape === b.shape && a.cell === b.cell && a.label === b.label && a.idle === b.idle;
+    return a.peer === b.peer && a.color === b.color && a.shape === b.shape && a.cell === b.cell && a.own === b.own && a.idle === b.idle;
   }
 
   toDOM(): HTMLElement {
@@ -70,9 +75,7 @@ class PeerCaretWidget extends WidgetType {
     el.setAttribute('aria-hidden', 'true');
     const dot = document.createElement('div');
     dot.className = 'cm-ySelectionCaretDot';
-    const info = document.createElement('div');
-    info.className = 'cm-ySelectionInfo';
-    el.append('⁠', dot, '⁠', info, '⁠');
+    el.append('⁠', dot, '⁠');
     this.apply(el);
     return el;
   }
@@ -85,16 +88,15 @@ class PeerCaretWidget extends WidgetType {
 
   private apply(el: HTMLElement): void {
     const s = this.spec;
+    el.dataset.peer = String(s.peer);
     el.style.backgroundColor = s.color;
     el.style.borderColor = s.color;
     el.style.setProperty('--peer', s.color);
     el.classList.toggle('cm-peer-bar', s.shape === 'bar');
     el.classList.toggle('cm-peer-block', s.shape === 'block');
     el.classList.toggle('cm-peer-underline', s.shape === 'underline');
-    el.classList.toggle('cm-peer-label-on', s.label);
+    el.classList.toggle('cm-peer-own', s.own);
     el.classList.toggle('cm-peer-idle', s.idle);
-    const info = el.querySelector<HTMLElement>('.cm-ySelectionInfo');
-    if (info && info.textContent !== s.name) info.textContent = s.name;
     let cell = el.querySelector<HTMLElement>('.cm-peer-cell');
     if (s.cell == null) {
       cell?.remove();
@@ -102,7 +104,7 @@ class PeerCaretWidget extends WidgetType {
       if (!cell) {
         cell = document.createElement('span');
         cell.className = 'cm-peer-cell';
-        el.insertBefore(cell, info);
+        el.append(cell);
       }
       if (cell.textContent !== s.cell) cell.textContent = s.cell;
     }
@@ -135,10 +137,18 @@ class PresencePlugin {
   private seen = new Map<number, Seen>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private timerAt = Infinity;
-  private anyLabel = false;
+  private readonly tags: PeerTags;
+  private mine: unknown;
+  /** The peer whose caret the pointer is on. */
+  private hover: number | null = null;
   private readonly onChange: (ch: ChangeEv) => void;
-  private readonly onScroll = () => {
-    if (this.anyLabel) this.measureLabels();
+  private readonly onScroll = () => this.tags.place();
+  private readonly onPointer = (e: PointerEvent) => {
+    const at = e.type === 'pointerover' && e.target instanceof Element ? e.target.closest<HTMLElement>('.cm-ySelectionCaret')?.dataset.peer : null;
+    const id = at == null ? null : Number(at);
+    if (id === this.hover) return;
+    this.hover = id;
+    this.tick();
   };
 
   constructor(
@@ -148,11 +158,20 @@ class PresencePlugin {
   ) {
     this.onChange = ({ added, updated, removed }) => {
       const me = this.awareness.doc.clientID;
-      if ([...added, ...updated, ...removed].some((id) => id !== me)) this.tick();
+      if (this.self() !== this.mine || [...added, ...updated, ...removed].some((id) => id !== me)) this.tick();
     };
+    this.tags = new PeerTags(view);
     awareness.on('change', this.onChange);
+    view.contentDOM.addEventListener('pointerover', this.onPointer);
+    view.contentDOM.addEventListener('pointerout', this.onPointer);
     view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true });
     this.decorations = this.build();
+    this.tags.place();
+  }
+
+  /** What this account's windows know each other by. */
+  private self(): unknown {
+    return (this.awareness.getLocalState()?.user as { self?: unknown } | undefined)?.self;
   }
 
   private tick(): void {
@@ -162,8 +181,7 @@ class PresencePlugin {
   update(u: ViewUpdate): void {
     this.publishLocal(u);
     this.decorations = this.build();
-    const presence = u.transactions.some((t) => t.annotation(presenceTick));
-    if (this.anyLabel && (presence || u.viewportChanged || u.geometryChanged)) this.measureLabels();
+    this.tags.place();
   }
 
   /** y-codemirror's rule: the focused editor publishes its selection as
@@ -198,9 +216,10 @@ class PresencePlugin {
     const decos: Range<Decoration>[] = [];
     const live = new Set<number>();
     let next = Infinity;
-    let anyLabel = false;
+    const tags = new Map<number, PeerTag>();
+    const mine = (this.mine = this.self());
     this.awareness.getStates().forEach((state, id) => {
-      if (id === me) return;
+      if (id === me || live.size >= MAX_CARETS) return;
       const cursor = state.cursor as { anchor?: unknown; head?: unknown } | null | undefined;
       if (cursor?.anchor == null || cursor.head == null) return;
       let a: Y.AbsolutePosition | null = null;
@@ -214,10 +233,10 @@ class PresencePlugin {
       if (!a || !h || a.type !== this.ytext || h.type !== this.ytext) return;
       const anchor = Math.min(a.index, doc.length);
       const head = Math.min(h.index, doc.length);
-      const user = (state.user ?? {}) as { color?: unknown; name?: unknown; colorLight?: unknown };
-      const color = typeof user.color === 'string' ? user.color : '#30bced';
-      const name = typeof user.name === 'string' ? user.name : 'Anonymous';
-      const colorLight = typeof user.colorLight === 'string' ? user.colorLight : color + '33';
+      const user = (state.user ?? {}) as { self?: unknown; color?: unknown; name?: unknown; colorLight?: unknown };
+      const color = safeColor(user.color, '#30bced');
+      const name = peerName(user.name, 'Anonymous');
+      const colorLight = safeColor(user.colorLight, color.slice(0, 7) + '33');
       const mode: PeerMode = peerMode(state.mode);
 
       live.add(id);
@@ -227,9 +246,10 @@ class PresencePlugin {
         s = { key, moved: now };
         this.seen.set(id, s);
       }
-      const t = peerTiming(s.moved, now);
-      next = Math.min(next, t.next);
-      anyLabel ||= t.label;
+      const time = peerTiming(s.moved, now);
+      next = Math.min(next, time.next);
+      const own = typeof mine === 'string' && user.self === mine;
+      if (this.hover === id || (time.label && !own && tags.size < MAX_NAMES)) tags.set(id, { name: own ? t.peer.you : name, color });
 
       pushSelection(decos, doc, anchor, head, colorLight);
       const c = caretCell(mode, anchor, head, text);
@@ -240,12 +260,13 @@ class PresencePlugin {
           // never lands inside it); a block / underline sits right
           // before the character it covers.
           side: c.shape === 'bar' ? (head - anchor > 0 ? -1 : 1) : 1,
-          widget: new PeerCaretWidget({ color, name, shape: c.shape, cell, label: t.label, idle: t.idle }),
+          widget: new PeerCaretWidget({ peer: id, color, shape: c.shape, cell, own, idle: time.idle }),
         }).range(c.at),
       );
     });
     for (const id of [...this.seen.keys()]) if (!live.has(id)) this.seen.delete(id);
-    this.anyLabel = anyLabel;
+    if (this.hover != null && !live.has(this.hover)) this.hover = null;
+    this.tags.set(tags, live, this.hover);
     this.armTimer(next, now);
     return Decoration.set(decos, true);
   }
@@ -263,47 +284,12 @@ class PresencePlugin {
     }, Math.max(0, at - now) + 5);
   }
 
-  /** Flip the tag below the caret near the viewport top; hide it while
-   *  something outside the editor covers the caret or the tag. */
-  private measureLabels(): void {
-    const view = this.view;
-    view.requestMeasure<{ el: HTMLElement; below: boolean; covered: boolean }[]>({
-      key: this,
-      read: () => {
-        const els = view.contentDOM.querySelectorAll<HTMLElement>('.cm-peer-label-on');
-        if (!els.length) return [];
-        const sc = view.scrollDOM.getBoundingClientRect();
-        const root = view.root as Document | ShadowRoot;
-        const inside = (x: number, y: number): boolean => {
-          const hit = root.elementFromPoint?.(x, y);
-          return !!hit && view.dom.contains(hit);
-        };
-        const out: { el: HTMLElement; below: boolean; covered: boolean }[] = [];
-        for (const el of els) {
-          const r = el.getBoundingClientRect();
-          const info = el.querySelector<HTMLElement>('.cm-ySelectionInfo');
-          const lh = info?.offsetHeight || 18;
-          const below = r.top - lh - 2 < sc.top;
-          const ly = below ? r.bottom + lh / 2 : r.top - lh / 2;
-          const x = Math.min(r.left + 4, sc.right - 2);
-          const offscreen = r.bottom <= sc.top || r.top >= sc.bottom;
-          const covered = offscreen || !inside(r.left + 1, r.top + r.height / 2) || !inside(x, ly);
-          out.push({ el, below, covered });
-        }
-        return out;
-      },
-      write: (rows) => {
-        for (const { el, below, covered } of rows) {
-          el.classList.toggle('cm-peer-label-below', below);
-          el.classList.toggle('cm-peer-covered', covered);
-        }
-      },
-    });
-  }
-
   destroy(): void {
     this.awareness.off('change', this.onChange);
     this.view.scrollDOM.removeEventListener('scroll', this.onScroll);
+    this.view.contentDOM.removeEventListener('pointerover', this.onPointer);
+    this.view.contentDOM.removeEventListener('pointerout', this.onPointer);
+    this.tags.destroy();
     if (this.timer) clearTimeout(this.timer);
   }
 }
@@ -356,19 +342,10 @@ const presenceBaseTheme = EditorView.baseTheme({
     backgroundColor: 'inherit',
     boxSizing: 'border-box',
   },
-  '.cm-ySelectionInfo': {
-    position: 'absolute',
-    top: '-1.05em',
-    left: '-1px',
-    whiteSpace: 'nowrap',
-    userSelect: 'none',
-    pointerEvents: 'none',
-    backgroundColor: 'inherit',
-    zIndex: '1',
-    opacity: '0',
-  },
-  '.cm-peer-label-on > .cm-ySelectionInfo, .cm-ySelectionCaret:hover > .cm-ySelectionInfo': { opacity: '1' },
-  '.cm-peer-covered > .cm-ySelectionInfo': { visibility: 'hidden' },
+  // The name tags' layer (lib/peer-tags.ts). It has no size, so it never makes
+  // the pane scroll; each tag is composited, so it moves without a repaint.
+  '.cm-peer-tags': { position: 'absolute', left: '0', top: '0', width: '0', height: '0', zIndex: '3', pointerEvents: 'none' },
+  '.cm-peer-tag': { position: 'absolute', left: '0', top: '0', width: 'max-content', maxWidth: '240px', willChange: 'transform' },
   // Block / underline: the caret is a zero-width anchor; the cell is
   // the covered character re-drawn in the peer's colour on top of it.
   '.cm-peer-block, .cm-peer-underline': { borderLeftWidth: '0', marginLeft: '0', marginRight: '0', width: '0' },

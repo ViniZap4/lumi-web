@@ -14,6 +14,7 @@ export const messages = {
     findPlaceholder: 'buscar na prévia',
   },
   ariaLabel: 'Editor da nota',
+  peer: { you: 'Você, em outro lugar' },
   fold: 'Recolher (za)',
   unfold: 'Expandir (za)',
   session: {

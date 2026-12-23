@@ -242,7 +242,7 @@ All ambient effects are cheap, pause while the window is hidden (`:root[data-hid
 ### 6.6 Presence
 
 - **Avatars.** A 22 px disc in the collaborator's colour, with a lit highlight and a 2 px ring in their colour. A live dot breathes beside it. Avatars pop in on bouncy and lift on hover.
-- **Remote cursors.** A 2 px caret in the collaborator's colour with a head dot. A name tag pops in (bouncy) on every move, holds about 2.2 s, then fades. A caret that stays idle dims to 45 % over 12 s. Hovering a caret shows the name again.
+- **Remote cursors.** A 2 px caret in the collaborator's colour with a head dot. A name tag pops in on every move, holds 1.5 s, then fades. It floats over the text in its own layer (`lib/peer-tags.ts`): above the caret, or below it on the first visible line and when it would cover the line being typed on; always whole inside the pane, with an ellipsis past 240 px. A caret that stays idle dims to 45 % after 12 s. Hovering a caret shows the name again. The person's own other window has a quieter caret, with no name until it is hovered.
 - **Remote edits.** The changed range flashes the accent once (700 ms) and the sync dot pings.
 
 ### 6.7 Mode changes (vim)

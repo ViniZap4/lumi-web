@@ -85,10 +85,9 @@ export const EDITOR_THEME = {
   // Collaborators (lib/remote-presence.ts): the caret keeps the peer's
   // editing mode — a block over the character in vim NORMAL / VISUAL,
   // an underline in REPLACE, a 2px line in INSERT or without vim — in
-  // their colour. The name tag pops while they move or type and hides
-  // LABEL_HOLD_MS (1.5 s) after (a class toggled by a timer, so it also
-  // hides under Reduce Motion); hovering the caret shows it again. A
-  // caret still for 12 s dims.
+  // their colour. A caret still for 12 s dims. The name tag
+  // (lib/peer-tags.ts) pops while they move or type, or when the caret is
+  // pointed at. The person's own other window is quieter.
   '.cm-ySelection': { borderRadius: '2px', mixBlendMode: 'normal' },
   '.cm-ySelectionCaret': {
     // The arrival grow only: the DOM is reused across moves, which
@@ -96,6 +95,7 @@ export const EDITOR_THEME = {
     animation: 'peer-caret-in var(--spring-glide-ms) var(--spring-glide) both',
     transition: 'opacity 2.4s linear',
   },
+  '.cm-ySelectionCaret.cm-peer-own': { opacity: '0.7' },
   '.cm-ySelectionCaret.cm-peer-idle': { opacity: '0.45' },
   '.cm-ySelectionCaret.cm-ySelectionCaret-glide': { animation: 'none' },
   '.cm-ySelectionCaretDot': {
@@ -107,7 +107,13 @@ export const EDITOR_THEME = {
   },
   '.cm-peer-cell': { borderRadius: '1px' },
   '.cm-peer-block > .cm-peer-cell': { backgroundColor: 'color-mix(in srgb, var(--peer) 82%, transparent)' },
-  '.cm-ySelectionInfo': {
+  '.cm-peer-tag > span': {
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    userSelect: 'none',
+    opacity: '0',
     fontFamily: 'var(--font-sans)',
     fontSize: '10.5px',
     fontWeight: '650',
@@ -116,19 +122,18 @@ export const EDITOR_THEME = {
     lineHeight: '1.5',
     padding: '1px 6px',
     borderRadius: '5px 5px 5px 1px',
-    top: '-1.55em',
-    left: '-2px',
     // Dark ink on the collaborator's (always mid/light) colour: legible
     // in light and dark themes alike.
     color: 'rgb(14 16 26)',
     boxShadow: '0 2px 8px -2px rgb(0 0 0 / 0.35)',
     transformOrigin: 'bottom left',
-    transform: 'translateY(3px) scale(0.6)',
+    transform: 'scale(0.6)',
     transition: 'opacity 160ms var(--ease), transform var(--spring-bouncy-ms) var(--spring-bouncy)',
   },
-  '.cm-peer-label-on > .cm-ySelectionInfo, .cm-ySelectionCaret:hover > .cm-ySelectionInfo': { transform: 'none' },
-  // First visible line: the tag hangs below the caret instead.
-  '.cm-peer-label-below > .cm-ySelectionInfo': { top: 'calc(100% + 3px)', borderRadius: '1px 5px 5px 5px', transformOrigin: 'top left' },
+  '.cm-peer-tag.on > span': { opacity: '1', transform: 'none' },
+  '.cm-peer-tag.below > span': { borderRadius: '1px 5px 5px 5px', transformOrigin: 'top left' },
+  // Pushed in from the pane's edge: no corner points at the caret.
+  '.cm-peer-tag.aside > span': { borderRadius: '5px' },
   '.cm-panels': {
     background: 'color-mix(in srgb, var(--color-overlay-bg) 70%, var(--color-background))',
     color: 'var(--color-text)',

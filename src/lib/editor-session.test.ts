@@ -240,6 +240,57 @@ describe('single-note lifecycle', () => {
   });
 });
 
+describe('what the others in the note are told (LUMI-406)', () => {
+  const told = (s: EditorSession) => s.provider.awareness.getLocalState();
+  const WHO = { id: 'id-1', username: 'ana@example.com', display_name: 'Ana' };
+
+  it('neither the username nor the account id; a value the own windows share', async () => {
+    const mk = (note = 'n1') => new EditorSession('v1', note, 'tk', WHO, { serverUrl: SERVER, providerFactory: fakeProviderFactory(), probeAuth: async () => 'ok' });
+    const [a, b, c] = [mk(), mk(), mk('n2')];
+    const self = (s: EditorSession) => (told(s)!.user as { self?: string }).self;
+    await vi.waitFor(() => expect([a, b, c].every(self)).toBe(true));
+    expect(self(a)).toMatch(/^[0-9a-f]{16}$/);
+    expect([self(b) === self(a), self(c) === self(a)]).toEqual([true, false]);
+    expect(Object.keys(told(a)!.user as object).sort()).toEqual(['color', 'colorLight', 'name', 'self']);
+    expect(JSON.stringify(told(a))).not.toMatch(/ana@example\.com|id-1/);
+    for (const s of [a, b, c]) s.destroy();
+  });
+
+  it('without a display name, only what comes before the "@"', () => {
+    const s = new EditorSession('v1', 'n1', 'tk', { ...WHO, display_name: '' }, { serverUrl: SERVER, providerFactory: fakeProviderFactory(), probeAuth: async () => 'ok' });
+    expect((told(s)!.user as { name: string }).name).toBe('ana');
+    s.destroy();
+  });
+
+  it('what a peer says is made safe before it is listed, and a crowd is cut', () => {
+    const s = newSession();
+    const a = s.provider.awareness;
+    const say = (id: number, user: unknown) => a.states.set(id, { user });
+    say(11, { name: 5, color: '#9ece6a; position: fixed' });
+    say(12, { name: {}, color: {} });
+    say(13, { name: 'n'.repeat(1 << 20), color: '#9ece6a' });
+    say(14, 7);
+    a.emit('change', [{ added: [11, 12, 13, 14], updated: [], removed: [] }, 'remote']);
+    expect(s.peers).toEqual([
+      { clientID: 11, name: 'guest', color: '#888888' },
+      { clientID: 12, name: 'guest', color: '#888888' },
+      { clientID: 13, name: 'n'.repeat(80), color: '#9ece6a' },
+      { clientID: 14, name: 'guest', color: '#888888' },
+    ]);
+    for (let i = 100; i < 400; i++) say(i, { name: 'P' });
+    a.emit('change', [{ added: [100], updated: [], removed: [] }, 'remote']);
+    expect(s.peers.length).toBe(20);
+    s.destroy();
+  });
+
+  it('a session that shows nobody stays so', async () => {
+    const s = newSession({ headless: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(told(s)).toBeNull();
+    s.destroy();
+  });
+});
+
 describe('account binding + sync-state inputs (SPEC-LIVROS)', () => {
   it("connects to the book's account server, not a global one", async () => {
     const s = new EditorSession('v9', 'n1', 'tk-b', USER, {

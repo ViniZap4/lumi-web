@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // Peer presence over two real Yjs docs + y-protocols awareness, the
 // way two clients see each other through the server's relay.
+import { codeFolding, foldEffect, unfoldEffect } from '@codemirror/language';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { EditorView } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { EditorState, StateEffect } from '@codemirror/state';
 import { remotePresence, publishPresenceMode, peerTiming, LABEL_HOLD_MS, IDLE_MS, MODE_THROTTLE_MS, type PresenceAwareness } from './remote-presence.ts';
 
 const views: EditorView[] = [];
@@ -38,6 +39,7 @@ function pair(text: string) {
   return { view, local, peer, peerDoc, publish, rel };
 }
 
+const tag = (v: EditorView) => v.scrollDOM.querySelector<HTMLElement>('.cm-peer-tag')?.textContent ?? null;
 const caret = (v: EditorView) => v.contentDOM.querySelector<HTMLElement>('.cm-ySelectionCaret');
 
 describe('remotePresence', () => {
@@ -52,7 +54,8 @@ describe('remotePresence', () => {
     expect(c).toBeTruthy();
     expect(c.classList.contains('cm-peer-block')).toBe(true);
     expect(c.querySelector('.cm-peer-cell')!.textContent).toBe('w');
-    expect(c.querySelector('.cm-ySelectionInfo')!.textContent).toBe('Vini');
+    expect(tag(view)).toBe('Vini');
+    expect(view.contentDOM.textContent).not.toContain('Vini'); // LUMI-406: no part of the text
     expect(c.style.getPropertyValue('--peer')).toBe('#bb9af7');
   });
 
@@ -113,14 +116,14 @@ describe('remotePresence', () => {
     vi.useFakeTimers();
     const { view, publish, rel } = pair('hello');
     publish({ user: { name: 'A', color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) }, mode: 'normal' });
-    expect(caret(view)!.classList.contains('cm-peer-label-on')).toBe(true);
-    vi.advanceTimersByTime(LABEL_HOLD_MS + 20);
-    expect(caret(view)!.classList.contains('cm-peer-label-on')).toBe(false);
+    expect(tag(view)).toBe('A');
+    vi.advanceTimersByTime(LABEL_HOLD_MS + 300);
+    expect(tag(view)).toBeNull();
     publish({ user: { name: 'A', color: '#9ece6a' }, cursor: { anchor: rel(2), head: rel(2) }, mode: 'normal' });
-    expect(caret(view)!.classList.contains('cm-peer-label-on')).toBe(true);
+    expect(tag(view)).toBe('A');
     vi.advanceTimersByTime(IDLE_MS + 20);
     expect(caret(view)!.classList.contains('cm-peer-idle')).toBe(true);
-    expect(caret(view)!.classList.contains('cm-peer-label-on')).toBe(false);
+    expect(tag(view)).toBeNull();
   });
 
   it('a departed peer disappears', () => {
@@ -128,7 +131,85 @@ describe('remotePresence', () => {
     publish({ user: { name: 'A', color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) } });
     expect(caret(view)).toBeTruthy();
     publish(null);
-    expect(caret(view)).toBeNull();
+    expect([caret(view), tag(view)]).toEqual([null, null]);
+  });
+
+  describe('LUMI-406', () => {
+    const point = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true }));
+
+    it('pointing at a caret brings its name back, and takes it away again', () => {
+      vi.useFakeTimers();
+      const { view, publish, rel } = pair('hello');
+      publish({ user: { name: 'A', color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) } });
+      vi.advanceTimersByTime(LABEL_HOLD_MS + 300);
+      expect(tag(view)).toBeNull();
+      point(caret(view)!, 'pointerover');
+      vi.advanceTimersByTime(LABEL_HOLD_MS * 2);
+      expect(tag(view)).toBe('A');
+      point(caret(view)!, 'pointerout');
+      vi.advanceTimersByTime(300);
+      expect(tag(view)).toBeNull();
+    });
+
+    it('a caret inside folded text draws neither itself nor a name, until it is opened', () => {
+      const { view, publish, rel } = pair('# Apps\ninside\n');
+      view.dispatch({ effects: StateEffect.appendConfig.of(codeFolding()) });
+      view.dispatch({ effects: foldEffect.of({ from: 6, to: 13 }) });
+      publish({ user: { name: 'A', color: '#9ece6a' }, cursor: { anchor: rel(9), head: rel(9) } });
+      const shown = () => {
+        (view as unknown as { measure(): void }).measure();
+        return [!!caret(view), !!view.scrollDOM.querySelector('.cm-peer-tag.on')];
+      };
+      expect(shown()).toEqual([false, false]);
+      view.dispatch({ effects: unfoldEffect.of({ from: 6, to: 13 }) });
+      expect(shown()[0]).toBe(true);
+    });
+
+    it("the person's own other window: a quiet caret that names itself only when pointed at", () => {
+      const { view, local, publish, rel } = pair('hello');
+      local.setLocalStateField('user', { name: 'Ana', self: 'a1', color: '#9ece6a' });
+      publish({ user: { name: 'Ana', self: 'a1', color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) } });
+      expect([caret(view)!.classList.contains('cm-peer-own'), tag(view)]).toEqual([true, null]);
+      point(caret(view)!, 'pointerover');
+      expect(tag(view)).toBe('Você, em outro lugar');
+    });
+
+    it('a colour that carries CSS, or a name that is no text, is not drawn', () => {
+      const { view, publish, rel } = pair('hello\nworld');
+      publish({ user: { name: { a: 1 }, color: 'red; position: fixed', colorLight: '#9ece6a33; position: fixed; inset: 0' }, cursor: { anchor: rel(0), head: rel(8) } });
+      expect(view.dom.innerHTML).not.toMatch(/position: ?fixed|inset/);
+      expect(tag(view)).toBe('Anonymous');
+      expect(caret(view)!.style.getPropertyValue('--peer')).toBe('#30bced');
+    });
+
+    it('a crowd: at most 50 carets and 20 names', () => {
+      const { view, local, publish, rel } = pair('hello');
+      publish(null);
+      const cursor = { anchor: rel(1), head: rel(1) };
+      const ids = Array.from({ length: 300 }, (_, i) => 1_000 + i);
+      for (const id of ids) local.states.set(id, { user: { name: `P${id}` }, cursor });
+      local.emit('change', [{ added: ids, updated: [], removed: [] }, 'remote']);
+      expect(view.contentDOM.querySelectorAll('.cm-ySelectionCaret').length).toBe(50);
+      expect(view.scrollDOM.querySelectorAll('.cm-peer-tag').length).toBe(20);
+    });
+
+    it('learns that it is the own window when its own value comes later', () => {
+      const { view, local, publish, rel } = pair('hello');
+      local.setLocalStateField('user', { name: 'Ana', color: '#9ece6a' });
+      publish({ user: { name: 'Ana', self: 'a1', color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) } });
+      expect(caret(view)!.classList.contains('cm-peer-own')).toBe(false);
+      local.setLocalStateField('user', { name: 'Ana', self: 'a1', color: '#9ece6a' });
+      expect(caret(view)!.classList.contains('cm-peer-own')).toBe(true);
+    });
+
+    it('somebody else with the same name, or a client that does not say who it is, is not taken for it', () => {
+      const { view, local, publish, rel } = pair('hello');
+      local.setLocalStateField('user', { name: 'Ana', self: 'a1', color: '#9ece6a' });
+      for (const self of ['b2', undefined]) {
+        publish({ user: { name: 'Ana', self, color: '#9ece6a' }, cursor: { anchor: rel(1), head: rel(1) } });
+        expect([caret(view)!.classList.contains('cm-peer-own'), tag(view)]).toEqual([false, 'Ana']);
+      }
+    });
   });
 });
 

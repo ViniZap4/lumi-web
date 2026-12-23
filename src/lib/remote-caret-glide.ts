@@ -5,8 +5,8 @@
 // move. After the redraw we measure each caret (CodeMirror's measure
 // phase: reads, then writes), and a caret whose peer moved is pushed
 // back to where it was drawn before and springs home on the `glide`
-// spring (lib/motion.ts). The name tag is a child of the caret, so it
-// travels with it.
+// spring (lib/motion.ts). The peer's name tag (lib/peer-tags.ts) is given
+// the same offset, so it travels with it.
 //
 // Where a caret "was" is its LAST LAYOUT position (where the previous
 // glide landed, not where it started) plus whatever offset is still in
@@ -29,6 +29,7 @@
 
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 import type { ChangeDesc, Extension } from '@codemirror/state';
+import { carryTag } from './peer-tags.ts';
 import { engine, motionAllowed, springTo, stopSpring, valueOf, velocityOf } from './motion.ts';
 
 /** Max glide time; the spring's tail past it snaps (it is < 1 px). */
@@ -57,7 +58,7 @@ export interface CaretGlide {
 /**
  * Which carets glide, and from where. `prev` holds the last VISUAL
  * position per peer key (layout + any in-flight offset). Ambiguous keys
- * (two carets with the same name and colour) never glide.
+ * (two carets of one client) never glide.
  */
 export function planGlides(
   prev: ReadonlyMap<string, { x: number; y: number; vx?: number; vy?: number }>,
@@ -100,11 +101,8 @@ function inFlight(el: HTMLElement): { x: number; y: number; vx: number; vy: numb
   return { x: valueOf(el, 'x'), y: valueOf(el, 'y'), vx: velocityOf(el, 'x'), vy: velocityOf(el, 'y') };
 }
 
-/** Peer identity of a caret widget: name + colour. */
-function caretKey(el: HTMLElement): string {
-  const name = el.querySelector('.cm-ySelectionInfo')?.textContent ?? '';
-  return `${name}\u0000${el.style.borderColor || el.style.backgroundColor}`;
-}
+/** Whose caret a widget is (one person may be here twice). */
+const caretKey = (el: HTMLElement): string => el.dataset.peer ?? '';
 
 interface AwarenessLike {
   doc: { clientID: number };
@@ -171,6 +169,7 @@ class CaretGlidePlugin {
       this.base.clear();
       this.edits = [];
       this.flight.clear();
+      this.rest();
       return;
     }
     this.view.requestMeasure<Measured>({
@@ -235,6 +234,7 @@ class CaretGlidePlugin {
       for (const b of this.base.values()) if (!live.has(b.el)) stopSpring(b.el);
       for (const g of glides) this.glide(g);
     }
+    this.rest();
     const next = new Map<string, Baseline>();
     for (const c of m.carets) {
       if (c.pos < 0 || !c.at) continue;
@@ -243,6 +243,16 @@ class CaretGlidePlugin {
     this.base = next;
     this.edits = [];
     this.flight.clear();
+  }
+
+  /** The peer's name tag keeps the caret's offset. */
+  private carry(el: HTMLElement, x: number, y: number): void {
+    carryTag(this.view, caretKey(el), x, y);
+  }
+
+  /** A caret that doesn't glide leaves its tag no offset of an older one. */
+  private rest(): void {
+    for (const el of this.view.contentDOM.querySelectorAll<HTMLElement>('.cm-ySelectionCaret')) if (!engine.tracks.has(el)) this.carry(el, 0, 0);
   }
 
   private glide(g: CaretGlide): void {
@@ -266,6 +276,7 @@ class CaretGlidePlugin {
         }
         if (done) node.style.removeProperty('transform');
         else node.style.transform = `translate3d(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px, 0)`;
+        this.carry(node, done ? 0 : v.x, done ? 0 : v.y);
       },
     });
   }

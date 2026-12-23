@@ -89,7 +89,7 @@
       {#if session.peers.length > 0}
         <span class="peers">
           {#each session.peers as p (p.clientID)}
-            <span class="peer-chip" style="--peer-color: {p.color}" title={fmt(t.editor.peerHere, { name: p.name })} data-testid="peer-chip">{p.name.slice(0, 1).toUpperCase()}<span class="peer-live" aria-hidden="true"></span></span>
+            <span class="peer-chip" style="--peer-color: {p.color}" title={fmt(t.editor.peerHere, { name: p.name })} data-testid="peer-chip">{[...p.name][0]?.toUpperCase()}<span class="peer-live" aria-hidden="true"></span></span>
           {/each}
         </span>
       {/if}

@@ -53,6 +53,8 @@ import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type
 import { ApiError } from './types.ts';
 import { moveReplica, type LossVerdict, type ReadAccess } from './note-loss.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord, type RescuedText } from './offline-store.ts';
+import { MAX_NAMES, peerName, publicName, safeColor } from './presence-user.ts';
+import { presenceSelf } from './presence-self.ts';
 import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64 } from './replica.ts';
 import te from './i18n/catalog/editor.ts';
@@ -705,8 +707,17 @@ export class EditorSession {
   appear(): void {
     const a = this.provider.awareness;
     if (this.readOnly || this.destroyed || a.getLocalState()?.user) return;
-    const { username, display_name } = this.user;
-    a.setLocalState({ ...a.getLocalState(), user: { name: display_name || username, color: pickColor(username), colorLight: pickColor(username) + '33' } });
+    const color = pickColor(this.user.username);
+    a.setLocalState({ ...a.getLocalState(), user: { name: publicName(this.user), color, colorLight: color + '33' } });
+    void this.nameSelf();
+  }
+
+  /** Never the username, nor the account's id: the others would read them. */
+  private async nameSelf(): Promise<void> {
+    const self = await presenceSelf(this.user.id, this.vaultID, this.noteID);
+    const a = this.provider.awareness;
+    const user = a.getLocalState()?.user;
+    if (self && user && !this.destroyed) a.setLocalStateField('user', { ...user, self });
   }
 
   /** Resolves after the initial sync (immediately if already synced).
@@ -1093,10 +1104,10 @@ function collectPeers(awareness: Awareness): Peer[] {
   const out: Peer[] = [];
   const localID = awareness.clientID;
   awareness.getStates().forEach((state, clientID) => {
-    if (clientID === localID) return;
-    const user = (state as any).user;
+    if (clientID === localID || out.length >= MAX_NAMES) return;
+    const user = (state as { user?: { name?: unknown; color?: unknown } }).user;
     if (!user) return;
-    out.push({ clientID, name: user.name ?? 'guest', color: user.color ?? '#888' });
+    out.push({ clientID, name: peerName(user.name, 'guest'), color: safeColor(user.color, '#888888') });
   });
   return out;
 }

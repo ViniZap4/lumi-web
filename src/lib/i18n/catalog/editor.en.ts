@@ -14,6 +14,7 @@ export default {
     findPlaceholder: 'find in preview',
   },
   ariaLabel: 'Note editor',
+  peer: { you: 'You, somewhere else' },
   fold: 'Fold (za)',
   unfold: 'Unfold (za)',
   session: {

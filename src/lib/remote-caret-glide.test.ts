@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { rideTag } from './peer-tags.ts';
 import { describe, it, expect, afterEach, afterAll } from 'vitest';
 import { EditorView, ViewPlugin, Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import { ChangeSet, EditorState, StateEffect } from '@codemirror/state';
@@ -53,10 +54,7 @@ class Caret extends WidgetType {
     s.className = 'cm-ySelectionCaret';
     s.style.borderColor = 'rgb(255, 0, 0)';
     s.dataset.pos = String(this.pos);
-    const info = document.createElement('div');
-    info.className = 'cm-ySelectionInfo';
-    info.textContent = 'Maya';
-    s.appendChild(info);
+    s.dataset.peer = '2';
     return s;
   }
 }
@@ -129,6 +127,10 @@ describe('remoteCaretGlide', () => {
 
   it('an awareness move glides the redrawn caret from where it was (and skips the re-grow)', () => {
     ctx = setup();
+    const tag = document.createElement('div');
+    tag.className = 'cm-peer-tag';
+    tag.dataset.peer = '2';
+    ctx.view.scrollDOM.append(tag);
     ctx.move(2); // baseline (positions start stale)
     expect(ctx.caret().style.transform).toBe('');
     ctx.move(8);
@@ -136,6 +138,26 @@ describe('remoteCaretGlide', () => {
     expect(c.classList.contains('cm-ySelectionCaret-glide')).toBe(true);
     // Pushed back to x = 20 from its new x = 80, springing home.
     expect(c.style.transform).toMatch(/^translate3d\(-60(\.00)?px, 0(\.00)?px, 0\)/);
+    expect(tag.style.translate).toBe(''); // no room known yet: the tag stays in the pane
+  });
+
+  it('the name tag goes with it; a caret that no longer glides leaves it no offset (LUMI-406)', () => {
+    ctx = setup();
+    const tag = document.createElement('div');
+    tag.className = 'cm-peer-tag';
+    tag.dataset.peer = '2';
+    ctx.view.scrollDOM.append(tag);
+    ctx.move(2);
+    rideTag(tag, { min: -40, max: 40 });
+    ctx.move(8);
+    expect(tag.style.translate).toBe('-40.00px 0.00px'); // the caret is at -60: stopped at the pane's edge
+    engine.tracks.clear(); // the glide was dropped halfway
+    ctx.move(8);
+    expect(tag.style.translate).toBe('');
+    rideTag(tag, { x: 12 });
+    setMotionLevel('reduced', null);
+    ctx.move(4);
+    expect(tag.style.translate).toBe('');
   });
 
   const tx = () => {

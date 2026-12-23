@@ -27,6 +27,7 @@
   import RolesTab from './RolesTab.svelte';
   import SharingTab from './SharingTab.svelte';
   import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
+  import { onlyReloadHelps, reloadSafely } from '../../lib/reload-offer.ts';
   // Federação loads when opened: the largest tab, and few books have it.
   const FederationTab = lazyComponent(() => import('./FederationTab.svelte'));
   // The IA tab loads when opened (SPEC-AI §11).
@@ -42,6 +43,10 @@
   // Integrações: webhooks and the event log (SPEC-EVENTS §11), lazy;
   // shown only to holders of webhook.manage.
   const IntegrationsTab = lazyComponent(() => import('./IntegrationsTab.svelte'));
+  /** The tabs that are a chunk of their own. */
+  const LAZY: Partial<Record<Tab, { readonly ready: boolean; preload(): Promise<unknown> }>> = {
+    federation: FederationTab, ai: AITab, calendar: CalendarTab, folders: FoldersTab, tasks: TasksTab, projects: ProjectsTab, integrations: IntegrationsTab,
+  };
   import { nearestTo } from './focus.ts';
   import SettingsConfirms from './SettingsConfirms.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
@@ -119,6 +124,7 @@
     // would leave the keyboard nowhere: it goes to what is beside it, else
     // back to the tab, and the page never scrolls for it.
     const gone = new MutationObserver(() => {
+      enterNow();
       if (hadFocus && document.activeElement === document.body) ((opener?.isConnected ? opener : null) ?? nearestTo(near, nearRow, panel()) ?? tabEl())?.focus({ preventScroll: true });
     });
     if (root) gone.observe(root, { childList: true, subtree: true });
@@ -175,9 +181,42 @@
   }
   function select(t: Tab): void {
     if (t !== tab && onleavetab?.(() => select(t))) return;
+    enterWhenReady = false;
     tab = t;
     void tick().then(focusTab);
   }
+  // ---- a tab that is still on its way ---------------------------------------
+  /** The tab whose chunk did not come. */
+  let missing = $state<Tab | null>(null);
+  let failures = 0;
+  let reloadOnly = $state(false);
+  /** `l` was pressed before the tab, or what it loads, was there. */
+  let enterWhenReady = false;
+  function enterNow(): void {
+    const p = panel();
+    if (!enterWhenReady || !p || p.dataset.loading != null) return;
+    // Only if the keyboard is still where the key was pressed.
+    if (active() !== tabEl()) enterWhenReady = false;
+    else if (rows().length || focusables(p).length) {
+      enterWhenReady = false;
+      enter();
+    }
+  }
+  function fetchTab(t: Tab): void {
+    missing = null;
+    LAZY[t]?.preload().then(
+      () => (failures = 0),
+      () => {
+        if (t !== tab) return; // left meanwhile
+        reloadOnly = onlyReloadHelps(++failures);
+        missing = t;
+      },
+    );
+  }
+  $effect(() => {
+    const t = tab;
+    if (LAZY[t] && !LAZY[t].ready) untrack(() => fetchTab(t));
+  });
   // Narrow, the strip scrolls sideways: the open tab is always in it.
   $effect(() => {
     root?.querySelector<HTMLElement>(`#vs-tab-${tab}`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -198,6 +237,7 @@
     if (!el || !p) return;
     if (el.matches('li.row')) focusables(el)[0]?.focus();
     else if (p.contains(el)) el.click();
+    else if (p.dataset.loading != null) enterWhenReady = true;
     else (rows()[0] ?? focusables(p)[0])?.focus();
   }
   /** Esc in a field: out of it, onto its row or the tab. */
@@ -300,6 +340,16 @@
       <ProjectsTab.current {s} />
     {:else if tab === 'integrations' && IntegrationsTab.current}
       <IntegrationsTab.current {s} bind:this={integrations} />
+    {:else}
+      <div class="body waiting" role="tabpanel" id="vs-panel-{tab}" aria-labelledby="vs-tab-{tab}" data-loading={missing === tab ? undefined : ''}>
+        {#if missing === tab}
+          <div class="failed" role="alert" data-testid="tab-failed">
+            <span>{reloadOnly ? tb.modal.tabReload : tb.modal.tabFailed}</span>
+            {#if reloadOnly}<button type="button" class="ui-btn sm" onclick={reloadSafely}>{tb.modal.reload}</button>
+            {:else}<button type="button" class="ui-btn sm" onclick={() => { focusTab(); fetchTab(tab); }}>{tb.modal.retry}</button>{/if}
+          </div>
+        {:else}<p class="placeholder" role="status">{tb.modal.loading}</p>{/if}
+      </div>
     {/if}
 
     <SettingsConfirms {s} />
@@ -340,6 +390,7 @@
       mask-image: linear-gradient(to right, #000 calc(100% - var(--sp-6)), transparent);
     }
   }
+  .waiting { min-height: 160px; }
   .failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-4) 0; color: var(--ink-2); font-size: var(--text-sm); }
 
   /* The tab components and their confirm dialogs. */
@@ -471,9 +522,12 @@
     .select:focus, .input:focus { border-color: var(--color-secondary); }
     .select:focus-visible, .input:focus-visible { box-shadow: var(--focus-ring); }
 
-    /* A question in the row: under the name when both don't fit. */
+    /* A question in the row: a line of its own, its answers under it. */
     .row.asking { flex-wrap: wrap; }
-    .row.asking .row-actions { flex-wrap: wrap; margin-left: auto; }
+    .row.asking .row-actions { display: contents; }
+    .question { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
+    .question .ask { text-align: right; overflow-wrap: anywhere; }
+    .answers { display: inline-flex; gap: var(--sp-2); }
     .ask { color: var(--ink-1); font-size: var(--text-sm); }
     .made:empty { display: none; }
 
@@ -666,12 +720,17 @@
     }
     .fed-mode, .fed-publish { border: 1px solid var(--hairline); border-radius: var(--radius); padding: 8px 12px; display: grid; gap: 6px; margin: 0; }
     .fed-mode legend, .fed-publish legend { font-size: var(--text-xs); color: var(--color-text-dim); padding: 0 4px; }
-    label.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    /* The words wrap beside their mark, never under it. */
+    label.inline { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; }
+    label.inline .input { grid-column: 2; }
     .consent-text { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--color-warning) 12%, transparent); font-size: var(--text-xs); line-height: 1.5; }
     /* No room beside the name: under it, and the name in full. */
     @media (max-width: 640px) {
       .row { flex-wrap: wrap; }
       .row-main { flex-basis: 100%; }
+      .question { align-items: stretch; }
+      .question .ask { text-align: left; }
+      .answers { align-self: flex-end; }
       .row-actions { max-width: 100%; flex-shrink: 1; }
       .row .name, .row .meta { white-space: normal; overflow-wrap: anywhere; }
       .link { min-height: 36px; }

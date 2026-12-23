@@ -417,7 +417,7 @@
   button.ag-chip:hover { background: var(--tint-active); color: var(--color-text); }
   .ag-chip.ag-linked { color: var(--accent-ink); background: var(--accent-wash); }
   .ag-chip.ghost { background: transparent; border: 1px dashed var(--hairline-strong); }
-  .ag-chip.overdue { color: color-mix(in oklch, var(--color-error) 60%, var(--ink-1)); background: color-mix(in srgb, var(--color-error) 8%, transparent); font-weight: 600; }
+  .ag-chip.overdue { color: color-mix(in srgb, var(--color-error) 72%, var(--ink-1)); background: color-mix(in srgb, var(--color-error) 8%, transparent); font-weight: 600; }
   .ag-chip.tag { color: var(--md-tag, var(--color-primary)); background: color-mix(in srgb, var(--md-tag, var(--color-primary)) 12%, transparent); }
   .ag-chip.prio { background: transparent; font-weight: 700; }
   .ag-chip.prio-p1 { color: var(--color-error); }

@@ -123,6 +123,33 @@ describe('SourceSplit', () => {
     expect(pane().querySelector('h2')?.textContent).toContain('Second');
   });
 
+  it('the find field keeps its caret: the match is selected when Enter closes it, not while typing', async () => {
+    make(true);
+    await settle();
+    const run = (cmp as unknown as { run: (a: { kind: 'find' } | { kind: 'findNext'; dir: 1 }) => boolean }).run;
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    run({ kind: 'find' });
+    await settle();
+    const field = target.querySelector<HTMLInputElement>('.find-input')!;
+    for (const q of ['w', 'wo', 'wor']) {
+      field.value = q;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+      expect(sel.toString()).toBe('');
+      expect(document.activeElement).toBe(field);
+    }
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    expect(sel.toString()).toBe('wor');
+    sel.removeAllRanges();
+    run({ kind: 'find' });
+    await settle();
+    target.querySelector('.find-input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(sel.toString()).toBe('');
+  });
+
   it('a task clicked before the preview catches up comes with the text the preview shows', async () => {
     const calls: unknown[][] = [];
     const { ytext } = make(true, { ontoggletask: (...a: unknown[]) => calls.push(a) });

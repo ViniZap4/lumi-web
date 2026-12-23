@@ -36,6 +36,15 @@ async function newBuild(): Promise<boolean> {
   }
 }
 
+let current: (() => Promise<void>) | null = null;
+/** The reload somebody asked for: writes on their way go first, and text that
+ *  is only here is asked about ("Recarregar mesmo assim"). */
+export const reloadSafely = (): void => void (current ? current() : location.reload());
+/** Asking again is no use. Chromium remembers a failed import until the page
+ *  reloads; elsewhere a second failure in a row says as much. Without a
+ *  network a reload helps nothing either. */
+export const onlyReloadHelps = (failures: number): boolean => navigator.onLine !== false && (failures > 1 || 'userAgentData' in navigator);
+
 /** Listens to Vite's report of a chunk that did not load; the second time,
  *  the toast with "Recarregar". */
 export function installReloadOffer(reload: () => void = () => location.reload()): () => void {
@@ -70,6 +79,7 @@ export function installReloadOffer(reload: () => void = () => location.reload())
     else if (end === 'failed' || unsaved()) ask(tS.toast.reloadLoses);
     else reload();
   };
+  current = press;
   const failed = async (): Promise<void> => {
     // Without a network a reload helps nothing, and may lose the page.
     if (navigator.onLine === false) return;
@@ -85,6 +95,7 @@ export function installReloadOffer(reload: () => void = () => location.reload())
   window.addEventListener('vite:preloadError', failed);
   window.addEventListener('input', oninput, true);
   return () => {
+    if (current === press) current = null;
     window.removeEventListener('vite:preloadError', failed);
     window.removeEventListener('input', oninput, true);
   };

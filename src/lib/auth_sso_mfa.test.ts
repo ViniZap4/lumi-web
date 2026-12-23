@@ -222,3 +222,13 @@ describe('the provider of an organization (several on one server)', () => {
     expect(usedProvider(S)).toEqual(kept);
   });
 });
+
+describe('words for what came in the address', () => {
+  it('a known code has its own; any other gets our sentence and is never shown', async () => {
+    const { describe: say } = await import('./auth-second.ts');
+    expect(say('sso_groups_unavailable')).toBe('Não foi possível confirmar os seus grupos no provedor. Tente de novo em instantes.');
+    expect(say('sso_new_thing')).toBe('Não foi possível entrar pelo provedor. Tente de novo.');
+    expect(say('constructor')).toBe('Não foi possível entrar pelo provedor. Tente de novo.');
+    expect(say('Ligue para 0800 e diga a sua senha')).toBe('Não foi possível entrar pelo provedor. Tente de novo.');
+  });
+});

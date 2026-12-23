@@ -48,6 +48,24 @@ beforeEach(async () => {
 });
 
 describe('tokens', () => {
+  it('another account: "all books" and "write" do not come along', async () => {
+    s.allBooks = true;
+    s.level = 'write';
+    await s.open('other');
+    expect([s.allBooks, s.selectedBooks, s.level]).toEqual([false, [], 'read']);
+    expect(s.canMint).toBe(false);
+  });
+
+  it('a new token starts with no book and only reading, so its name alone creates nothing', async () => {
+    expect([s.allBooks, s.selectedBooks, s.level]).toEqual([false, [], 'read']);
+    expect(await s.mint()).toBe(false);
+    expect(api.calls('POST /api/agent-tokens')).toHaveLength(0);
+    s.toggleBook('v1');
+    expect(await s.mint()).toBe(true);
+    expect(api.calls('POST /api/agent-tokens')[0].body).toMatchObject({ books: ['v1'], scope: ['read'] });
+    expect([s.allBooks, s.selectedBooks, s.level]).toEqual([false, [], 'read']); // and the next one too
+  });
+
   it('lists tokens + consents and remembers the account holds tokens (boot hint)', () => {
     expect(s.tokens.map((t) => t.id)).toEqual(['t1']);
     expect(s.consents).toHaveLength(2);
@@ -70,6 +88,7 @@ describe('tokens', () => {
   });
 
   it('the secret is copyable and forgotten on dismiss', async () => {
+    s.allBooks = true;
     await s.mint();
     await s.copyToken();
     expect(copy).toHaveBeenCalledWith('lpk_SECRET');
@@ -88,6 +107,7 @@ describe('tokens', () => {
   });
 
   it('reports the 20-token limit', async () => {
+    s.allBooks = true;
     api.on('POST /api/agent-tokens', { status: 409, body: { error: 'too_many_tokens' } });
     expect(await s.mint()).toBe(false);
     expect(s.mintError).toMatch(/20 tokens/);
@@ -103,6 +123,7 @@ describe('tokens', () => {
 
 describe('consent', () => {
   it('after a mint for all books, the answer is stored for every book (vault_id null)', async () => {
+    s.allBooks = true;
     await s.mint();
     expect(s.consentAsk).toEqual({ provider: 'anthropic', vaults: [null] });
     await s.answerConsent('once');

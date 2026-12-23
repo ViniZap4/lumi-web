@@ -44,9 +44,11 @@ const ALIAS: Record<string, keyof typeof ts.code> = {
 /** One line for the user: SSO/MFA codes first, then the shared table. */
 export function describe(e: unknown): string {
   const code = e instanceof ApiError ? e.code : typeof e === 'string' ? e : '';
-  const k = (ALIAS[code] ?? code) as keyof typeof ts.code;
-  if (k && k in ts.code) return ts.code[k];
-  return typeof e === 'string' ? e : errorMessage(e);
+  const k = (Object.hasOwn(ALIAS, code) ? ALIAS[code] : code) as keyof typeof ts.code;
+  if (Object.hasOwn(ts.code, k)) return ts.code[k];
+  if (typeof e !== 'string') return errorMessage(e);
+  // From the address (`#sso_error=…`), which anybody can write: our sentence only.
+  return ts.sso.failed;
 }
 
 function post(serverUrl: string, path: string, body: unknown): Promise<SessionResponse> {

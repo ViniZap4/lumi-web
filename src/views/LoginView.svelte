@@ -105,7 +105,8 @@
   }
 
   onMount(() => {
-    auth.lastError = null;
+    // What is said already stays: the answer of a provider (lib/sso-return.ts)
+    // may be there before this form. It goes on send, on a switch, on leaving.
     try {
       const params = new URLSearchParams(window.location.search);
       const t = params.get('invite');
@@ -274,6 +275,7 @@
   });
   let alive = true;
   onDestroy(() => {
+    auth.lastError = null;
     alive = false;
     uiState.orgCode = null;
     uiState.otherServer = false;
@@ -379,6 +381,8 @@
       }
     } finally {
       submitting = false;
+      // Left while waiting: its failure is not said under another account.
+      if (!alive) auth.lastError = null;
       if (refused) void tick().then(focusField);
       else if (fault && alive) void focusFault(fault);
     }
@@ -414,7 +418,7 @@
 
     {#if mfa || auth.ssoPending}
       {#if SecondStep.current}
-        <SecondStep.current challenge={mfa} ondone={(k: string) => { mfa = null; password = ''; ondone?.(k); }} oncancel={cancelSecondStep} />
+        <SecondStep.current challenge={mfa} ondone={(k: string) => { mfa = null; password = ''; ondone?.(k); }} oncancel={cancelSecondStep} left={() => !alive} />
       {/if}
     {:else}
     {#if closed}
@@ -580,7 +584,7 @@
       </label>
 
       {#if auth.lastError}
-        <div class="login-error" role="alert">{said}{#if saidCode}<small class="err-code">{saidCode}</small>{/if}</div>
+        <div class="login-error" role="alert">{said}{#if saidCode}{' '}<small class="err-code">{saidCode}</small>{/if}</div>
       {/if}
 
       <button class="ui-btn primary submit" type="submit" disabled={submitting}>
@@ -639,6 +643,7 @@
     gap: var(--sp-4);
   }
   .head {
+    order: -2;
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
@@ -723,6 +728,10 @@
   }
   .submit { height: 36px; margin-top: var(--sp-1); font-size: var(--text-md); }
   @media (hover: none) and (pointer: coarse) {
+    /* 16 px: a smaller field makes the phone zoom in. */
+    .card :global(.ui-input) { height: 40px; font-size: var(--text-lg); }
+    .mode-tabs button { min-height: 40px; }
+    .closed-note { min-height: 46px; }
     .submit { height: 44px; }
   }
   .cancel { align-self: center; }

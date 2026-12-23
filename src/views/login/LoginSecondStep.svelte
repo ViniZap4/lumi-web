@@ -13,18 +13,22 @@
   import PasswordField from './PasswordField.svelte';
   import t from '../../lib/i18n/catalog/auth.ts';
   import ts from '../../lib/i18n/catalog/sso.ts';
+  import { fmt } from '../../lib/i18n/core.svelte.ts';
 
   interface Props {
     /** A password login's factor step; null = the pending SSO step. */
     challenge: MfaChallenge | null;
     ondone: (accountKey: string) => void;
     oncancel: () => void;
+    /** The whole form is gone (this step alone also goes when it ends itself). */
+    left?: () => boolean;
   }
-  const { challenge, ondone, oncancel }: Props = $props();
+  const { challenge, ondone, oncancel, left = () => false }: Props = $props();
   const kind = $derived<'mfa' | 'sso-link' | 'sso-mfa'>(challenge ? 'mfa' : auth.ssoPending?.need === 'mfa' ? 'sso-mfa' : 'sso-link');
   const methods = $derived(challenge ? challenge.methods : auth.ssoPending?.methods ?? ['totp', 'recovery']);
   const error = $derived(auth.lastError);
   let busy = $state(false);
+  let cancelled = false;
 
   async function onsubmit(v: { username?: string; password?: string; method: 'totp' | 'recovery'; code?: string }): Promise<void> {
     busy = true;
@@ -40,6 +44,9 @@
       again = kind === 'sso-link' && !(e instanceof ApiError && e.code.startsWith('mfa_')) ? 'lumi-2-password' : 'lumi-2-code';
     } finally {
       busy = false;
+      // Left while waiting: its failure is not said in the next form. A step
+      // that ended itself keeps its message.
+      if (left() || cancelled) auth.lastError = null;
       if (again) void tick().then(() => document.getElementById(again)?.focus());
     }
   }
@@ -73,7 +80,7 @@
 
 <form class="second" onsubmit={submit} data-testid="login-second-step">
   <p class="lead">
-    {kind === 'mfa' || kind === 'sso-mfa' ? ts.second.mfaLead : ts.second.linkLead}
+    {kind === 'mfa' || kind === 'sso-mfa' ? ts.second.mfaLead : auth.ssoPending?.provider ? fmt(ts.second.linkLeadNamed, { name: auth.ssoPending.provider }) : ts.second.linkLead}
   </p>
   {#if kind === 'sso-link'}
     <div class="field">
@@ -89,7 +96,7 @@
     <p class="hint" role="alert">{ts.second.noMethod}</p>
   {:else}
     <div class="field">
-      <label class="ui-label" for="lumi-2-code">{method === 'recovery' ? ts.second.recovery : ts.second.code}{#if kind === 'sso-link'} <span class="opt">{t.login.optional}</span>{/if}</label>
+      <label class="ui-label" for="lumi-2-code">{method === 'recovery' ? ts.second.recovery : ts.second.code}{#if kind === 'sso-link'}{' '}<span class="opt">{t.login.optional}</span>{/if}</label>
       <input
         id="lumi-2-code"
         class="ui-input code"
@@ -113,7 +120,7 @@
   {/if}
   {#if error}<div class="login-error" role="alert">{error}</div>{/if}
   <button class="ui-btn primary submit" type="submit" disabled={busy || noCodeMethod}>{busy ? t.login.signingIn : ts.second.confirm}</button>
-  <button class="ui-btn ghost" type="button" onclick={oncancel}>{t.login.cancel}</button>
+  <button class="ui-btn ghost" type="button" onclick={() => { cancelled = true; oncancel(); }}>{t.login.cancel}</button>
 </form>
 
 <style>

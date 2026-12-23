@@ -69,9 +69,10 @@ export class AISettings {
 
   // ---- mint form
   name = $state('Claude Code');
-  allBooks = $state(true);
+  // An agent starts with nothing: no book, and only reading.
+  allBooks = $state(false);
   selectedBooks = $state<string[]>([]);
-  level = $state<AIScope>('write');
+  level = $state<AIScope>('read');
   days = $state<number>(90);
   minting = $state(false);
   mintError = $state<string | null>(null);
@@ -99,16 +100,22 @@ export class AISettings {
     return this.tokens.filter((t) => t.active);
   }
 
+  get needsBooks(): boolean {
+    return !this.allBooks && this.selectedBooks.length === 0;
+  }
   get canMint(): boolean {
     const n = this.name.trim();
-    return !this.minting && n.length > 0 && n.length <= MAX_NAME && (this.allBooks || this.selectedBooks.length > 0);
+    return !this.minting && n.length > 0 && n.length <= MAX_NAME && !this.needsBooks;
   }
 
   async open(accountKey: string | null): Promise<void> {
     this.accountKey = accountKey;
     this.minted = null;
     this.consentAsk = null;
+    // What was chosen for one account is not carried to another.
+    this.allBooks = false;
     this.selectedBooks = [];
+    this.level = 'read';
     await this.load();
   }
 
@@ -157,6 +164,10 @@ export class AISettings {
       this.copied = false;
       this.tokens = [r.agent_token, ...this.tokens.filter((t) => t.id !== r.agent_token.id)];
       if (this.accountKey) setAIHint(this.accountKey, true);
+      // The next token is chosen again.
+      this.allBooks = false;
+      this.selectedBooks = [];
+      this.level = 'read';
       this.consentAsk = { provider: r.agent_token.provider || 'anthropic', vaults: books === '*' ? [null] : books };
       return true;
     } catch (e) {

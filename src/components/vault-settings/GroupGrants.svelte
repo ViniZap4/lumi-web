@@ -11,6 +11,7 @@
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import { codeMessage } from '../../lib/error-message.ts';
   import { MASKED_GROUP } from './format.ts';
+  import { takeFocus } from './focus.ts';
   import RoleSelect from './RoleSelect.svelte';
   import StepUpForm from '../security/StepUpForm.svelte';
 
@@ -117,7 +118,7 @@
     {#if grants.length}
       <ul class="rows">
         {#each grants as g (g.id)}
-          <li tabindex="-1" class="row" data-testid="grant-row">
+          <li tabindex="-1" class="row" class:asking={pendingRemove?.id === g.id} data-testid="grant-row">
             <div class="row-main">
               <div class="name">{nameOf(g)}</div>
               <div class="meta">
@@ -127,9 +128,13 @@
             {#if canManage}
               <div class="row-actions">
                 {#if pendingRemove?.id === g.id}
-                  <span class="meta" role="alert">{fmt(tb.groups.removeAsk, { name: nameOf(g) })}</span>
-                  <button type="button" class="link danger" disabled={busy} onclick={() => remove(g)}>{tb.members.removeYes}</button>
-                  <button type="button" class="link" onclick={() => (pendingRemove = null)}>{tb.common.cancel}</button>
+                  <div class="question">
+                    <span class="ask" role="alert">{fmt(tb.groups.removeAsk, { name: nameOf(g) })}</span>
+                    <span class="answers">
+                      <button type="button" class="ui-btn ghost sm" use:takeFocus onclick={() => (pendingRemove = null)}>{tb.common.cancel}</button>
+                      <button type="button" class="ui-btn danger sm" disabled={busy} onclick={() => remove(g)}>{tb.members.removeYes}</button>
+                    </span>
+                  </div>
                 {:else}
                   <button type="button" class="link danger" onclick={() => (pendingRemove = g)}>{tb.common.remove}</button>
                 {/if}

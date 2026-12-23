@@ -61,7 +61,7 @@
               <span class="sw-family" aria-hidden="true">{f.label}</span>
               {#each f.themes as x (x.id)}
                 {@const c = unpack(x.id, x.colors)}
-                <button type="button" class="swatch" class:on={chosen === x.id} aria-pressed={chosen === x.id} tabindex={stop === x.id ? 0 : -1} title={x.description && textOf(x.description)} onclick={() => onpick(slot, x)}
+                <button type="button" class="swatch" class:on={chosen === x.id} aria-pressed={chosen === x.id} tabindex={stop === x.id ? 0 : -1} title={x.description && textOf(x.description)} onclick={() => chosen !== x.id && onpick(slot, x)}
                   style:--sw-bg={c.background} style:--sw-fg={c.text} style:--sw-line={c.border}>
                   <span class="sw-preview"><span class="sw-bar"></span><span class="sw-bar short"></span><span class="sw-dots">{#each swatchOf(x).slice(0, 3) as color, i (i)}<i style:background={color}></i>{/each}</span></span>
                   <span class="sw-name">{textOf(x.name)}</span>

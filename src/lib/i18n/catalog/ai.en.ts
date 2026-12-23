@@ -94,6 +94,7 @@ export default {
     allBooksFuture: 'All books (including future ones)',
     onlyThese: 'Only these:',
     noBooks: 'No book of this account on this device.',
+    booksFirst: 'Choose the books to continue.',
     scope: 'Scope',
     levelDesc: {
       read: 'Read, search and summarise notes.',

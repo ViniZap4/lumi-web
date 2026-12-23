@@ -15,7 +15,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 let target: HTMLElement;
 let cmp: Record<string, any> | null = null;
-let routes: Record<string, () => Response>;
+let routes: Record<string, () => Response | Promise<Response>>;
 let sent: string[];
 
 const el = <T extends HTMLElement = HTMLInputElement>(sel: string) => target.querySelector<T>(sel)!;
@@ -99,6 +99,47 @@ describe('the focus after a failure', () => {
     fill('lumi-2-code', '000000');
     await submit();
     await expect.poll(focused).toBe('lumi-2-code');
+  });
+});
+
+describe('the second step, left or ended while it waits', () => {
+  const said = () => el('.login-error')?.textContent?.trim() ?? '';
+
+  it('the form is closed: its failure is not said in the next form', async () => {
+    let answer = () => {};
+    routes[`POST ${S}/api/auth/login`] = () => json(401, { error: 'mfa_required', mfa_token: 'lmf_1', methods: ['totp'] });
+    routes[`POST ${S}/api/auth/mfa/verify`] = async () => {
+      await new Promise<void>((r) => (answer = r));
+      return json(401, { error: 'mfa_invalid_code' });
+    };
+    await open();
+    fill('lumi-username', 'ana');
+    fill('lumi-password', 'pw');
+    await submit();
+    await expect.poll(() => { flushSync(); return !!el('#lumi-2-code'); }).toBe(true);
+    fill('lumi-2-code', '000000');
+    await submit();
+    unmount(cmp!);
+    cmp = null;
+    answer();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(auth.lastError).toBeNull();
+    await open();
+    expect(said()).toBe('');
+  });
+
+  it("a provider's step that ends itself: the message stays in the form", async () => {
+    const { startSso } = await import('../lib/sso.ts');
+    const { handleSsoReturn } = await import('../lib/sso-return.ts');
+    routes[`POST ${S}/api/auth/sso/mfa`] = () => json(401, { error: 'invalid_mfa_token' });
+    await startSso({ serverUrl: S, provider: 'p-1', remember: false, publicKey: null }, { navigate: () => {} });
+    await open();
+    await handleSsoReturn('#sso_mfa=lmf_tok&sso_methods=totp');
+    await expect.poll(() => { flushSync(); return !!el('#lumi-2-code'); }).toBe(true);
+    fill('lumi-2-code', '123456');
+    await submit();
+    await expect.poll(() => { flushSync(); return said(); }).toBe('A confirmação expirou. Entre de novo.');
+    expect(el('#lumi-2-code')).toBeNull();
   });
 });
 

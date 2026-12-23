@@ -95,6 +95,7 @@ export const messages = {
     allBooksFuture: 'Todos os livros (inclusive os futuros)',
     onlyThese: 'Só estes:',
     noBooks: 'Nenhum livro desta conta neste aparelho.',
+    booksFirst: 'Escolha os livros para continuar.',
     scope: 'Escopo',
     levelDesc: {
       read: 'Ler, buscar e resumir notas.',

@@ -175,6 +175,7 @@ export default {
     addsKey: 'adds one.',
     itemsOf: 'Items on {date}',
     allDay: 'all day',
+    allDayLess: 'Show less',
     repeats: 'repeats',
     reminder: 'reminder',
     hasNote: 'has a note',

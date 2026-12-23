@@ -53,6 +53,11 @@ describe('AISection', () => {
   });
 
   it('mints, shows the secret once with the MCP hint, then forgets it', async () => {
+    // Nothing is chosen at first: the button is off and says why.
+    expect((btn('Criar token') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById('ai-mint-why')!.textContent).toBe('Escolha os livros para continuar.');
+    ai.allBooks = true;
+    await settle();
     btn('Criar token').click();
     await settle();
     expect(q('ai-minted-token')!.textContent).toBe('lpk_ONCE');

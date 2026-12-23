@@ -8,6 +8,9 @@ export const messages = {
   modal: {
     fallbackTitle: 'Livro',
     loadFailed: 'Não deu para carregar as pessoas deste livro.',
+    tabFailed: 'Não foi possível carregar esta aba.',
+    tabReload: 'Esta aba não carregou. Recarregue a página para abri-la.',
+    reload: 'Recarregar',
     retry: 'Tentar de novo',
     tabsLabel: 'Seções das configurações do livro',
     loading: 'Carregando…',
@@ -86,6 +89,8 @@ export const messages = {
     none: 'Nenhum membro ainda.',
     removeAsk: 'Remover {name} do livro?',
     removeYes: 'Sim, remover',
+    roleAsk: 'Mudar {name} de {from} para {to}?',
+    roleYes: 'Mudar papel',
     noManage: 'Você só vê quem tem acesso: mudar papéis ou remover pessoas exige a permissão de gerenciar membros. O acesso é por livro.',
     inviteTitle: 'Convites por link',
     owner: 'dono',
@@ -157,6 +162,7 @@ export const messages = {
     mode: 'Tipo de vínculo',
     replica: 'Réplica (os dois servidores editam)',
     mirror: 'Espelho somente leitura (só esta origem envia)',
+    modeFirst: 'Escolha o tipo de vínculo para continuar.',
     publishing: 'Publicação',
     /** html */
     publishNeedsManage: 'Publicar exige também a permissão <code>vault.manage</code>.',

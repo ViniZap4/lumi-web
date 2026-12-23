@@ -5,6 +5,7 @@
   import { federationRowView, waitsForResume } from '../../lib/federation-view.ts';
   import { fmtDate, isFedInviteActive, fedInviteStateLabel, inviteStateText } from './format.ts';
   import { takeFocus } from './focus.ts';
+  import MemberRole from './MemberRole.svelte';
   import RoleSelect from './RoleSelect.svelte';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
@@ -136,13 +137,20 @@
           </label>
           {#if s.fedInviteError}<div class="error">{s.fedInviteError}</div>{/if}
           <div class="form-actions">
-            <button class="primary" type="submit" disabled={s.fedInviteSubmitting}>
+            <button
+              class="primary"
+              type="submit"
+              disabled={s.fedInviteSubmitting}
+              aria-disabled={!s.fedInviteMode}
+              aria-describedby={s.fedInviteMode ? undefined : 'vs-fedinvite-why'}
+            >
               {s.fedInviteSubmitting ? '…' : tb.federation.create}
             </button>
             <button class="link" type="button" onclick={s.closeFedInviteForm} disabled={s.fedInviteSubmitting}>
               {tb.common.cancel}
             </button>
           </div>
+          {#if !s.fedInviteMode}<p class="why" id="vs-fedinvite-why">{tb.federation.modeFirst}</p>{/if}
         </form>
       {/if}
 
@@ -210,28 +218,21 @@
     {:else}
       <ul class="rows">
         {#each federation.members as m (m.member_key)}
-          <li tabindex="-1" class="row">
+          <li tabindex="-1" class="row" class:asking={s.heldRole?.key === m.member_key}>
             <div class="row-main">
               <div class="name">{m.member_key}</div>
               <div class="meta">{fmt(tb.federation.joined, { date: fmtDate(m.joined_at) })}</div>
             </div>
             <div class="row-actions">
               {#if s.canManageMembers && vaultMembers.roles.length > 0}
-                <select
-                  class="select"
-                  value={m.role_id}
-                  onchange={(e) => s.onChangeFedMemberRole(m, e)}
-                  aria-label={tb.common.role}
-                >
-                  {#each vaultMembers.roles as r (r.id)}
-                    <option value={r.id}>{r.name}</option>
-                  {/each}
-                </select>
+                <MemberRole {s} id={m.member_key} name={m.member_key} role={m.role_id} roleName={m.role_name} onconfirm={() => s.confirmFedMemberRole(m)} />
+                {#if s.heldRole?.key !== m.member_key}
                 <button
                   class="link danger"
                   type="button"
                   onclick={() => (s.pendingRemoveFedMember = m)}
                 >{tb.common.remove}</button>
+                {/if}
               {:else}
                 <span class="role-readonly">{m.role_name}</span>
               {/if}

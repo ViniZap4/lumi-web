@@ -178,6 +178,7 @@ export const messages = {
     addsKey: 'adiciona.',
     itemsOf: 'Itens de {date}',
     allDay: 'dia todo',
+    allDayLess: 'Mostrar menos',
     repeats: 'repete',
     reminder: 'lembrete',
     hasNote: 'tem nota',

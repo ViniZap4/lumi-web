@@ -1,7 +1,9 @@
 // The settings screen is a pane view below the top bar (SPEC-SETTINGS
 // §2.1), laid over the shell without unmounting it: the note underneath
 // keeps its scroll, mode and session. While it is up, what it covers is
-// inert (Tab and screen readers skip it) and the top bar stays usable.
+// inert (Tab and screen readers skip it) and the top bar stays usable. So do
+// the toasts, which lie over the screen: one may ask something ("Recarregar
+// mesmo assim").
 
 const VIEWS = '.vault-home, .home-view, .vaults-view';
 
@@ -25,7 +27,7 @@ export function coverView(node: HTMLElement, onleave: () => boolean): () => void
     for (const v of views()) {
       const bar = barOf(v);
       for (const el of Array.from(v.children) as HTMLElement[]) {
-        if (el === bar || el.inert) continue;
+        if (el === bar || el.inert || el.matches('.toast-stack')) continue;
         el.inert = true;
         covered.add(el);
       }

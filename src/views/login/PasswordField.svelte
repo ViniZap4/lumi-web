@@ -47,4 +47,5 @@
   .pw { position: relative; display: flex; align-items: center; }
   .pw .ui-input { padding-right: 40px; }
   .eye { position: absolute; right: 4px; }
+  @media (hover: none) and (pointer: coarse) { .pw .eye { right: 0; width: 40px; height: 40px; } .pw .ui-input { padding-right: 44px; } }
 </style>

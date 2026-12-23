@@ -119,6 +119,30 @@ describe('settings without vim keys', () => {
     expect(editorSettings.value.legend).toBe(true);
   });
 
+  it('j takes the focus back from a control outside the list too', async () => {
+    q('[data-testid="settings-to-list"]')!.focus();
+    await key('k');
+    expect(document.activeElement).toBe(q('[data-testid="settings-list"]'));
+  });
+
+  it('an open stepper closes when another row takes the focus, and holds no Enter outside its row', async () => {
+    q('[data-section="editor"]')!.click();
+    await settle();
+    const number = q<HTMLElement>('.srow[data-kind="number"]')!;
+    const open = async () => {
+      number.querySelector<HTMLElement>('button:not(:disabled)')!.focus();
+      q('[data-testid="settings-list"]')!.focus();
+      await key('Enter');
+      expect(number.querySelector('.stepper.open')).not.toBeNull();
+    };
+    await open();
+    q('[data-testid="settings-back"]')!.focus();
+    expect((await key('Enter')).defaultPrevented).toBe(false);
+    [...document.querySelectorAll<HTMLElement>('.srow')].find((r) => r !== number && r.querySelector('button, input'))!.querySelector<HTMLElement>('button, input')!.focus();
+    await settle();
+    expect(q('.stepper.open')).toBeNull();
+  });
+
   it('a result that is a place takes the cursor with the focus, and answers Enter itself', async () => {
     const box = q<HTMLInputElement>('.search input')!;
     box.focus();

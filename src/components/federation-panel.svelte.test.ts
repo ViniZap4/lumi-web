@@ -60,6 +60,8 @@ beforeEach(async () => {
   cmp = mount(BookSettingsPage, { target });
   await settle();
   btn('Federação').click();
+  // The tab is a chunk of its own: wait for it, not for a number of ticks.
+  await vi.waitFor(() => { if (!target.querySelector('#vs-panel-federation h3')) throw new Error('the tab is not there yet'); }, { timeout: 8000 });
   await settle();
 });
 afterEach(async () => {
@@ -78,6 +80,20 @@ describe('federations panel', () => {
     expect(row.textContent).toContain('Atraso do espelho: 5 alterações (confirmou 95 de 100)');
     expect(row.textContent).toContain('Exclusões pendentes: 1');
     expect(q<HTMLElement>('erasure-lagging').textContent).toMatch(/LGPD/);
+  });
+
+  it('a federation invite starts with no link type and sends nothing until one is chosen', async () => {
+    btn('+ Novo convite de federação').click();
+    flushSync();
+    const form = target.querySelector<HTMLFormElement>('form.create-form')!;
+    expect([...form.querySelectorAll<HTMLInputElement>('input[name="fed-mode"]')].some((r) => r.checked)).toBe(false);
+    form.requestSubmit();
+    await settle();
+    expect(api.createFederationInvite).not.toHaveBeenCalled();
+    check(form.querySelector<HTMLInputElement>('input[value="replica"]')!);
+    form.requestSubmit();
+    await settle();
+    expect(vi.mocked(api.createFederationInvite).mock.calls.at(-1)![1]).not.toHaveProperty('mode');
   });
 
   it('mirror invite with publish: consent required, index off by default, payload', async () => {

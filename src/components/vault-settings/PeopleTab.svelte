@@ -5,6 +5,7 @@
   import { vaultMembers } from '../../lib/vaultmembers.svelte.ts';
   import { fmtDate, fmtMoment } from './format.ts';
   import { takeFocus } from './focus.ts';
+  import MemberRole from './MemberRole.svelte';
   import InvitesTab from './InvitesTab.svelte';
   import { lazyComponent } from '../../views/vault/lazy.svelte.ts';
   // SPEC-ENTERPRISE §6.1: lazy, off the settings chunk.
@@ -24,7 +25,7 @@
   {:else}
     <ul class="rows">
       {#each vaultMembers.members as m (m.user_id)}
-        <li tabindex="-1" class="row" data-testid="person-row" class:asking={s.pendingRemove?.user_id === m.user_id} class:self={m.user_id === auth.user?.id}>
+        <li tabindex="-1" class="row" data-testid="person-row" class:asking={s.pendingRemove?.user_id === m.user_id || s.heldRole?.key === m.user_id} class:self={m.user_id === auth.user?.id}>
           <div class="row-main">
             <div class="name">
               {m.display_name || m.username}
@@ -46,29 +47,19 @@
               {#if leaving}
                 <!-- The question takes the place of the controls: the whole name fits. -->
               {:else if s.canManageMembers && vaultMembers.roles.length > 0}
-                <select
-                  class="select"
-                  value={m.role_id}
-                  onchange={(e) => s.onChangeRole(m, e)}
-                  aria-label={tb.common.role}
-                >
-                  {#each vaultMembers.roles as r (r.id)}
-                    <option value={r.id}>{r.name}</option>
-                  {/each}
-                </select>
+                <MemberRole {s} id={m.user_id} name={m.display_name || m.username} role={m.role_id} roleName={m.role_name} onconfirm={() => s.confirmMemberRole(m)} />
               {:else}
                 <span class="role-readonly" data-testid="role-chip">{m.role_name}</span>
               {/if}
-              {#if s.canManageMembers && m.user_id !== auth.user?.id}
+              {#if s.canManageMembers && m.user_id !== auth.user?.id && s.heldRole?.key !== m.user_id}
                 {#if leaving}
-                  <span class="ask" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
-                  <button
-                    type="button"
-                    class="link danger"
-                    data-testid="remove-yes"
-                    onclick={s.confirmRemove}
-                  >{tb.members.removeYes}</button>
-                  <button type="button" class="link" use:takeFocus onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
+                  <div class="question">
+                    <span class="ask" role="alert">{fmt(tb.members.removeAsk, { name: m.display_name || m.username })}</span>
+                    <span class="answers">
+                      <button type="button" class="ui-btn ghost sm" use:takeFocus onclick={() => (s.pendingRemove = null)}>{tb.common.cancel}</button>
+                      <button type="button" class="ui-btn danger sm" data-testid="remove-yes" onclick={s.confirmRemove}>{tb.members.removeYes}</button>
+                    </span>
+                  </div>
                 {:else}
                   <button
                     type="button"

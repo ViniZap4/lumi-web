@@ -531,7 +531,7 @@
   }
   /** The cursor left the control that had the focus: Enter is the cursor's again. */
   function offControl(): void {
-    if (document.activeElement !== listEl && listEl?.contains(document.activeElement)) listEl.focus({ preventScroll: true });
+    if (document.activeElement !== listEl) listEl?.focus({ preventScroll: true });
   }
   function jump(end: 'top' | 'bottom'): void {
     if (focus === 'sections') {
@@ -823,7 +823,7 @@
     // This device is the only scope there is: Tab moves the focus, as anywhere.
     if (e.key === 'Tab') return km.clear();
     // A control reached with Tab is pressed by Enter and Space, not the cursor's row.
-    if ((e.key === 'Enter' || e.key === ' ') && !stepper && !km.pending && tgt?.matches?.('button:not(.sec.active):not([role="tab"]), a[href], summary, input')) return;
+    if ((e.key === 'Enter' || e.key === ' ') && !(stepper && tgt?.closest?.('.srow.cursor')) && !km.pending && tgt?.matches?.('button:not(.sec.active):not([role="tab"]), a[href], summary, input')) return;
     const a = km.feed(e, { stepper, book: inPage });
     if (a === null) {
       // Unbound keys never fall through to the book under the screen.
@@ -1017,7 +1017,7 @@
                 aria-label={r.label[lang]}
                 id={`set-${r.id}`}
                 onfocusin={() => { if (cursor !== flat.indexOf(r)) stepper = false; cursor = flat.indexOf(r); focus = 'options'; }}
-                onclick={(e) => { cursor = flat.indexOf(r); focus = 'options'; if (!(e.target as HTMLElement).closest('button, input')) change(r); }}
+                onclick={(e) => { cursor = flat.indexOf(r); focus = 'options'; if (!(e.target as HTMLElement).closest('button, input, label')) change(r); }}
               >
                 <span class="dot" class:on={nd} role={nd ? 'img' : undefined} aria-label={nd ? sc.nonDefault : undefined} title={nd ? sc.nonDefault : undefined}></span>
                 <div class="row-text">
@@ -1039,7 +1039,7 @@
                 </div>
                 <div class="row-ctl">
                   {#if kind === 'bool'}
-                    <input type="checkbox" class="ui-switch" checked={val === true} aria-label={r.label[lang]} onchange={(e) => { write(r, (e.currentTarget as HTMLInputElement).checked); pointerDone(); }} />
+                    <label class="sw"><input type="checkbox" class="ui-switch" checked={val === true} aria-label={r.label[lang]} onchange={(e) => { write(r, (e.currentTarget as HTMLInputElement).checked); pointerDone(); }} /></label>
                   {:else if kind === 'enum'}
                     <div class="ui-seg">
                       {#each (r.row.values as unknown[]) as v (v)}
@@ -1070,7 +1070,7 @@
       {/each}
 
       {#if places.length && Places.current}
-        <Places.current.default hits={places} more={found.length - places.length} cursor={place ? places.indexOf(place) : -1} now={nowKey} here={here?.id ?? null} {parts} onpoint={(i) => { cursor = flat.length + i; focus = 'options'; }} ongo={goPlace} />
+        <Places.current.default hits={places} more={found.length - places.length} cursor={place ? places.indexOf(place) : -1} now={nowKey} here={here?.id ?? null} {parts} onpoint={(i) => { cursor = flat.length + i; focus = 'options'; stepper = false; }} ongo={goPlace} />
       {/if}
 
       <!-- Rich editors that are not a single value (themes, vim, keys, offline, accounts, AI). -->
@@ -1407,6 +1407,8 @@
     .row-title mark { background: color-mix(in srgb, var(--color-primary) 28%, transparent); color: inherit; border-radius: 2px; }
     .sec-count { font-family: var(--font-mono); font-size: var(--text-2xs); padding: 0 5px; border-radius: 999px; background: var(--tint-primary); color: var(--color-primary); }
     .sec.focus { outline: 1px solid var(--color-primary); outline-offset: -1px; }
+    /* A finger's height around the switch; the row stays as high as it was. */
+    .sw { display: inline-flex; align-items: center; min-height: 40px; margin: -10px -8px -10px 0; padding: 0 8px; cursor: pointer; }
     .stepper { display: inline-flex; align-items: center; gap: var(--sp-2); }
     .stepper.open { outline: 1px solid var(--color-primary); border-radius: var(--radius-sm); padding: 0 var(--sp-1); }
     .reset { padding: 0 6px; }

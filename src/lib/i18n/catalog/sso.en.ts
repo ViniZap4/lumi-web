@@ -5,6 +5,7 @@ export default {
   second: {
     mfaLead: 'Enter the code from your authenticator app.',
     linkLead: 'This sign-in is not linked to an account yet. Sign in with your account on this server to link it.',
+    linkLeadNamed: 'Your {name} sign-in is not linked to an account yet. Sign in with your account on this server to link it.',
     code: 'Code',
     recovery: 'Recovery code',
     useRecovery: 'Use a recovery code',
@@ -13,6 +14,7 @@ export default {
     noMethod: 'This account only has a passkey. Sign in from the web app once passkeys are available here.',
   },
   sso: {
+    failed: "Couldn't sign in with the provider. Try again.",
     or: 'or',
     with: 'Sign in with {name}',
   },
@@ -47,6 +49,7 @@ export default {
     cancel: 'Cancel',
   },
   code: {
+    sso_groups_unavailable: "Couldn't confirm your groups with the provider. Try again in a moment.",
     sso_cancelled: 'Sign-in with the provider was cancelled.',
     mfa_invalid_code: 'Invalid code. Check your authenticator app and try again.',
     mfa_token_invalid: 'The confirmation expired. Sign in again.',

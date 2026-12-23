@@ -343,7 +343,14 @@
     const top = rect.top - sc.getBoundingClientRect().top + sc.scrollTop;
     leader.claim('preview');
     sc.scrollTop = Math.max(0, top - sc.clientHeight / 3);
-    // The current match is the selection too, so `y` copies it.
+    select(r);
+  }
+
+  /** The current match is the selection too, so `y` copies it. Not while the
+   *  find field has the keyboard: a selection outside takes its caret away,
+   *  and all letters after the first (A-103). */
+  function select(r: Range | undefined): void {
+    if (!r || findOpen) return;
     try {
       const sel = window.getSelection();
       sel?.removeAllRanges();
@@ -378,6 +385,7 @@
       e.preventDefault();
       findOpen = false;
       scroller?.focus({ preventScroll: true });
+      select(ranges[matchIdx]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       findOpen = false;

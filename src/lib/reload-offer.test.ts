@@ -3,7 +3,7 @@
 // A tab older than the deploy: the second chunk that does not load offers the
 // reload, when the server has another build; nothing reloads by itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installReloadOffer } from './reload-offer.ts';
+import { installReloadOffer, reloadSafely } from './reload-offer.ts';
 import { holdUnsaved, saving } from './unsaved.ts';
 import { toasts } from './toasts.svelte.ts';
 
@@ -212,4 +212,18 @@ describe('a field that saves when it is left', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(toasts.list.at(-1)!.text).toContain('não foi salvo');
   });
+});
+
+it('a reload asked for elsewhere protects unsent text the same way', async () => {
+  const drop = holdUnsaved(() => true);
+  reloadSafely();
+  await settle();
+  expect(reload).not.toHaveBeenCalled();
+  press('Recarregar mesmo assim');
+  expect(reload).toHaveBeenCalledOnce();
+  drop();
+  reload.mockReset();
+  reloadSafely();
+  await settle();
+  expect(reload).toHaveBeenCalledOnce();
 });

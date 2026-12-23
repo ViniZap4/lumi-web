@@ -13,7 +13,9 @@
 </div>
 
 <style>
+  /* On top of the card (its head is -2): the news comes before the form. */
   .waiting {
+    order: -1;
     display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: 1px solid var(--hairline);
     border-radius: var(--radius); background: var(--tint-primary); color: var(--ink-1); font-size: var(--text-sm); line-height: 1.5;
   }

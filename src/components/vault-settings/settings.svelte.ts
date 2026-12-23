@@ -99,7 +99,8 @@ export class VaultSettingsController {
   fedInviteSubmitting = $state(false);
   fedInviteError = $state<string | null>(null);
   // M2/M3: a one-way mirror, optionally allowed to publish publicly.
-  fedInviteMode = $state<'replica' | 'mirror'>('replica');
+  // Not chosen at first: a replica lets the other server write here.
+  fedInviteMode = $state<'replica' | 'mirror' | null>(null);
   fedPublish = $state(false);
   fedPublishScope = $state<'flagged' | 'all' | 'folder'>('flagged');
   fedPublishFolder = $state('');
@@ -160,6 +161,7 @@ export class VaultSettingsController {
   /** Esc: close the topmost layer (a confirm, then an inline form).
    *  false when nothing was open (the modal itself closes). */
   dismiss(): boolean {
+    if (this.heldRole && !this.roleSending) return void (this.heldRole = null), true;
     if (this.pendingRemove) return void (this.pendingRemove = null), true;
     if (this.pendingTransfer) return void (this.pendingTransfer = null), true;
     if (this.pendingDeleteRole) return void (this.pendingDeleteRole = null), true;
@@ -172,18 +174,44 @@ export class VaultSettingsController {
     return false;
   }
 
-  onChangeRole = async (m: RemoteMember, e: Event): Promise<void> => {
-    const select = e.target as HTMLSelectElement;
-    const newRoleID = select.value;
-    if (newRoleID === m.role_id) return;
-    this.rowError = null;
-    try {
-      await vaultMembers.changeRole(m.user_id, newRoleID);
-    } catch (e) {
-      // Reset the <select> so it matches the rolled-back model.
-      select.value = m.role_id;
-      this.rowError = memberErrorText(e);
+  // ---- the role of someone who already has one
+  // Arrow keys change a focused <select> at once, so what it says is only
+  // held: the row asks, and nothing is sent before "Mudar papel".
+  heldRole = $state<{ key: string; name: string; from: string; to: RemoteRole } | null>(null);
+  roleSending = $state(false);
+
+  /** What the row's select shows. */
+  roleShown = (key: string, now: string): string => (this.heldRole?.key === key ? this.heldRole.to.id : now);
+
+  holdRole = (key: string, name: string, now: string, from: string, e: Event): void => {
+    const select = e.currentTarget as HTMLSelectElement;
+    const to = vaultMembers.roles.find((r) => r.id === select.value);
+    if (this.roleSending || !to) {
+      select.value = this.roleShown(key, now);
+      return;
     }
+    this.pendingRemove = null;
+    this.heldRole = to.id === now ? null : { key, name, from, to };
+  };
+
+  confirmRole = async (send: (role: RemoteRole) => Promise<void>, fail: (e: unknown) => void): Promise<void> => {
+    const held = this.heldRole;
+    // A role deleted while the row asked is not sent.
+    if (!held || this.roleSending || !vaultMembers.roles.some((r) => r.id === held.to.id)) return void (this.heldRole = null);
+    this.roleSending = true;
+    try {
+      await send(held.to);
+    } catch (e) {
+      fail(e);
+    } finally {
+      this.roleSending = false;
+      this.heldRole = null;
+    }
+  };
+
+  confirmMemberRole = (m: RemoteMember): Promise<void> => {
+    this.rowError = null;
+    return this.confirmRole((r) => vaultMembers.changeRole(m.user_id, r.id), (e) => (this.rowError = memberErrorText(e)));
   };
 
   confirmRemove = async (): Promise<void> => {
@@ -326,7 +354,7 @@ export class VaultSettingsController {
     this.fedInviteError = null;
     this.fedInviteServerHint = '';
     this.fedInviteExpiresAt = '';
-    this.fedInviteMode = 'replica';
+    this.fedInviteMode = null;
     this.fedPublish = false;
     this.fedPublishScope = 'flagged';
     this.fedPublishFolder = '';
@@ -338,7 +366,7 @@ export class VaultSettingsController {
 
   submitFedInvite = async (e: Event): Promise<void> => {
     e.preventDefault();
-    if (this.fedInviteSubmitting) return;
+    if (this.fedInviteSubmitting || !this.fedInviteMode) return;
     let expIso: string | undefined;
     if (this.fedInviteExpiresAt) {
       const t = new Date(this.fedInviteExpiresAt).getTime();
@@ -442,18 +470,9 @@ export class VaultSettingsController {
     }
   };
 
-  onChangeFedMemberRole = async (m: FederatedMember, e: Event): Promise<void> => {
-    const select = e.target as HTMLSelectElement;
-    const newRoleID = select.value;
-    if (newRoleID === m.role_id) return;
+  confirmFedMemberRole = (m: FederatedMember): Promise<void> => {
     this.fedRowError = null;
-    const newRole = vaultMembers.roles.find((r) => r.id === newRoleID);
-    try {
-      await federation.changeMemberRole(m.member_key, newRoleID, newRole?.name);
-    } catch (e) {
-      select.value = m.role_id; // match the rolled-back model
-      this.fedRowError = fedErrorText(e);
-    }
+    return this.confirmRole((r) => federation.changeMemberRole(m.member_key, r.id, r.name), (e) => (this.fedRowError = fedErrorText(e)));
   };
 
   confirmRemoveFedMember = async (): Promise<void> => {

@@ -7,6 +7,7 @@ export const messages = {
   second: {
     mfaLead: 'Digite o código do seu app autenticador.',
     linkLead: 'Este login ainda não está ligado a uma conta. Entre com a sua conta deste servidor para ligá-lo.',
+    linkLeadNamed: 'O seu login do provedor {name} ainda não está ligado a uma conta. Entre com a sua conta deste servidor para ligá-lo.',
     code: 'Código',
     recovery: 'Código de recuperação',
     useRecovery: 'Usar um código de recuperação',
@@ -15,6 +16,7 @@ export const messages = {
     noMethod: 'Esta conta só tem chave de acesso (passkey). Entre pelo app da web quando ela estiver disponível aqui.',
   },
   sso: {
+    failed: 'Não foi possível entrar pelo provedor. Tente de novo.',
     or: 'ou',
     with: 'Entrar com {name}',
   },
@@ -49,6 +51,7 @@ export const messages = {
     cancel: 'Cancelar',
   },
   code: {
+    sso_groups_unavailable: 'Não foi possível confirmar os seus grupos no provedor. Tente de novo em instantes.',
     sso_cancelled: 'O login pelo provedor foi cancelado.',
     mfa_invalid_code: 'Código inválido. Confira o app autenticador e tente de novo.',
     mfa_token_invalid: 'A confirmação expirou. Entre de novo.',

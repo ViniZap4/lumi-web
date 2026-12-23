@@ -59,7 +59,7 @@ export async function handleSsoReturn(hash: string, deps: { storage?: Storage } 
         fail('sso_handoff_lost');
         return true;
       }
-      auth.ssoPending = { code: f.code, need: f.need, serverUrl: p.serverUrl };
+      auth.ssoPending = { code: f.code, need: f.need, serverUrl: p.serverUrl, ...(p.name ? { provider: p.name } : {}) };
       if (accounts.list.length > 0) uiState.openAddServer();
       return true;
     }

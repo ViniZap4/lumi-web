@@ -199,10 +199,20 @@
     return true;
   }
 
+  /** The button pressed goes away with the press: the keys stay with the calendar. */
+  function foldAllDay(open: boolean): void {
+    allDayOpen = open;
+    root?.focus({ preventScroll: true });
+  }
   function onkey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select')) return;
+    // "+n" and "−" are pressed, not the item under the cursor opened.
+    if ((e.key === 'Enter' || e.key === ' ') && t.closest('.more, .less')) {
+      count = '';
+      return;
+    }
     if (/^[0-9]$/.test(e.key) && (count || e.key !== '0')) {
       count += e.key;
       e.preventDefault();
@@ -419,10 +429,26 @@
   });
 
   const spansOf = (week: readonly string[]) => weekSpans(visible, week);
-  const ROW_H = 20;
+  /** A row is a target: 24 px. */
+  const ROW_H = 24;
+  /** Rows of the "dia todo" strip before "+n". */
+  const ALLDAY_ROWS = 5;
+  let allDayOpen = $state(false);
+  /** Bars over day `ci` that the closed strip has no row for. */
+  const hiddenBars = (bars: readonly { from: number; to: number; row: number }[], rows: number, ci: number): number => bars.filter((b) => b.row >= rows && b.from <= ci && b.to >= ci).length;
+  // Tab reached an item the closed strip doesn't show: open it.
+  $effect(() => {
+    if (!sel || mode === 'month') return;
+    const key = sel;
+    void tick().then(() => {
+      if (!root || root.querySelector(`[data-key="${CSS.escape(key)}"]`)) return;
+      allDayOpen = true;
+      void tick().then(() => root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView?.({ block: 'nearest' }));
+    });
+  });
   /** One-line rows a month cell fits (measured; ≥ 3). */
   let gridH = $state(0);
-  const monthLines = $derived(Math.max(3, Math.floor(((gridH || 640) / Math.max(1, weeks.length) - 34) / 20)));
+  const monthLines = $derived(Math.max(3, Math.floor(((gridH || 640) / Math.max(1, weeks.length) - 34) / ROW_H)));
   function ctx(e: MouseEvent, it: AgendaItem): void {
     if (!onmenu) return;
     e.preventDefault();
@@ -469,9 +495,9 @@
   </button>
 {/snippet}
 
-{#snippet spanBars(week: readonly string[], top: number)}
+{#snippet spanBars(week: readonly string[], top: number, max = Infinity)}
   {@const sp = spansOf(week)}
-  {#each sp.bars as b, i (itemKey(b.item))}
+  {#each sp.bars.filter((b) => b.row < max) as b, i (itemKey(b.item))}
     <button
       type="button"
       class="bar kind-{b.item.kind}"
@@ -509,15 +535,26 @@
       {@const sp = spansOf(cols)}
       {@const lanes = cols.map((d) => dayItems(visible, d).filter((it) => !isTimed(it)))}
       {@const allRows = sp.rows + Math.max(0, ...lanes.map((l) => l.length))}
-      <div class="hg-allday" style="min-height: {Math.max(1, allRows) * ROW_H + 8}px">
-        <span class="hg-gutter lbl">{t.calendar.allDay}</span>
+      <!-- At most ALLDAY_ROWS until asked for: the hours are what this view is for. -->
+      {@const cut = !allDayOpen && allRows > ALLDAY_ROWS}
+      {@const barRows = cut ? Math.min(sp.rows, ALLDAY_ROWS - 1) : sp.rows}
+      {@const room = cut ? ALLDAY_ROWS - barRows : Infinity}
+      <div class="hg-allday" class:open={allDayOpen && allRows > ALLDAY_ROWS} style="min-height: {cut ? ALLDAY_ROWS * ROW_H + 8 : Math.min(ALLDAY_ROWS, Math.max(1, allRows)) * ROW_H + 8}px">
+        <span class="hg-gutter lbl">{t.calendar.allDay}
+          {#if allDayOpen && allRows > ALLDAY_ROWS}<button type="button" class="less" onclick={() => foldAllDay(false)} aria-label={t.calendar.allDayLess} title={t.calendar.allDayLess}>−</button>{/if}
+        </span>
         <div class="hg-allday-cols">
           {#each cols as d, ci (d)}
-            <div class="hg-allday-cell" class:over={over === 'ad' + d} class:today={d === today} ondragover={(e) => dragOver(e, 'ad' + d)} ondrop={(e) => drop(e, d)} role="list" data-day={d} style="padding-top: {sp.rows * ROW_H + 4}px">
-              {#each lanes[ci] as it, i (itemKey(it))}{@render row(it, i, true)}{/each}
+            {@const hid = hiddenBars(sp.bars, barRows, ci)}
+            {@const total = hid + lanes[ci].length}
+            <!-- A hidden bar has no row of its own to come back to: it needs the "+n". -->
+            {@const fit = hid || total > room ? room - 1 : room}
+            <div class="hg-allday-cell" class:over={over === 'ad' + d} class:today={d === today} ondragover={(e) => dragOver(e, 'ad' + d)} ondrop={(e) => drop(e, d)} role="list" data-day={d} style="padding-top: {barRows * ROW_H + 4}px">
+              {#each lanes[ci].slice(0, fit) as it, i (itemKey(it))}{@render row(it, i, true)}{/each}
+              {#if total > fit}<button type="button" class="more" onclick={() => foldAllDay(true)} aria-expanded="false" data-testid="calendar-allday-more">+{total - fit}</button>{/if}
             </div>
           {/each}
-          {@render spanBars(cols, 4)}
+          {@render spanBars(cols, 4, barRows)}
         </div>
       </div>
     {/if}
@@ -554,7 +591,7 @@
                 class:lifted={drag === b.item}
                 class:flash={flashing.has(itemKey(b.item))}
                 class:resizing={resizing?.key === itemKey(b.item)}
-                style="--tint: {tint(b.item)}; top: {yOf(b.start)}px; height: {Math.max(20, (((resizing?.key === itemKey(b.item) ? resizing.end : b.end) - b.start) / 60) * PX_H - 2)}px; left: calc({b.col} / {b.cols} * 100% + 2px); width: calc(100% / {b.cols} - 4px); --d: {stagger(i)}ms"
+                style="--tint: {tint(b.item)}; top: {yOf(b.start)}px; height: {Math.max(24, (((resizing?.key === itemKey(b.item) ? resizing.end : b.end) - b.start) / 60) * PX_H - 2)}px; left: calc({b.col} / {b.cols} * 100% + 2px); width: calc(100% / {b.cols} - 4px); --d: {stagger(i)}ms"
                 data-key={itemKey(b.item)}
                 draggable={!readOnly && !!onmove}
                 ondragstart={(e) => dragStart(e, b.item)}
@@ -767,27 +804,27 @@
   .md.cur { box-shadow: inset 0 0 0 1.5px var(--accent-line); z-index: 1; }
   .md.over { background: var(--accent-wash); }
   .md-head { display: flex; align-items: center; gap: 4px; height: 22px; padding-left: 2px; }
-  .md-items { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .md-items { display: flex; flex-direction: column; gap: 0; min-width: 0; }
   .dn { all: unset; box-sizing: border-box; cursor: pointer; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 24px; height: 24px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 999px; transition: background var(--dur-1) var(--ease); }
   button.dn:hover { background: var(--tint-hover); color: var(--color-text); }
   button.dn:focus-visible { box-shadow: var(--focus-ring); }
   .today .dn { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-ink, var(--accent)); font-weight: 700; }
   .today.cur .dn, .md.today .dn { background: var(--accent); color: var(--surface-0); box-shadow: none; }
   .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: 0.7; }
-  .more { all: unset; cursor: pointer; font-size: 11px; color: var(--ink-3); padding: 1px 6px; border-radius: 5px; align-self: flex-start; font-variant-numeric: tabular-nums; }
+  .more { all: unset; cursor: pointer; font-size: 11px; color: var(--ink-3); min-width: 24px; box-sizing: border-box; padding: 0 6px; line-height: 24px; border-radius: 5px; align-self: flex-start; font-variant-numeric: tabular-nums; }
   .more:hover { background: var(--tint-hover); color: var(--color-text); }
 
   /* one-line rows: time · icon · title, a 3 px tint bar */
   .ev {
-    all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-width: 0; height: 19px;
+    all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-width: 0; height: 24px;
     display: flex; align-items: center; gap: 5px;
-    font-size: 12px; line-height: 19px; padding: 0 5px 0 7px; border-radius: 5px;
+    font-size: 12px; line-height: 24px; padding: 0 5px 0 7px; border-radius: 5px;
     color: var(--color-text);
     position: relative;
     transition: background var(--dur-1) var(--ease), transform var(--dur-tap) var(--ease), opacity var(--dur-1) var(--ease);
     animation: ev-in var(--spring-gentle-ms, 260ms) var(--spring-gentle, ease-out) var(--d, 0ms) both;
   }
-  .ev::before { content: ''; position: absolute; left: 1px; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--tint); }
+  .ev::before { content: ''; position: absolute; left: 1px; top: 5px; bottom: 5px; width: 3px; border-radius: 2px; background: var(--tint); }
   .ev:hover { background: color-mix(in oklch, var(--tint) 12%, transparent); }
   .ev:focus-visible, .ev.sel { background: color-mix(in oklch, var(--tint) 16%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--tint) 70%, transparent); }
   .ev.done, .bar.done, .blk.done { color: var(--ink-3); }
@@ -804,11 +841,11 @@
 
   /* multi-day bars: continuous, rounded ends, square where clipped */
   .bar {
-    all: unset; box-sizing: border-box; position: absolute; height: 18px; cursor: pointer;
+    all: unset; box-sizing: border-box; position: absolute; height: 22px; cursor: pointer;
     display: flex; align-items: center; gap: 5px; padding: 0 8px; min-width: 0;
-    font-size: 11.5px; line-height: 18px; font-weight: 550;
+    font-size: 11.5px; line-height: 20px; font-weight: 550;
     color: var(--ink-1);
-    background: color-mix(in oklch, var(--tint) 14%, var(--surface-0));
+    background: color-mix(in srgb, var(--tint) 14%, var(--surface-0));
     border: 1px solid color-mix(in oklch, var(--tint) 38%, transparent);
     border-radius: 9px;
     z-index: 2;
@@ -831,9 +868,13 @@
   .hg-col-head.today .dn { background: var(--accent); color: var(--surface-0); font-weight: 700; }
   .hg-gutter { font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .hg-gutter.lbl { padding: 6px 6px 0; text-align: right; text-transform: lowercase; }
-  .hg-allday { border-bottom: 1px solid var(--hairline-soft); }
+  .hg-allday { border-bottom: 1px solid var(--hairline-soft); flex: none; }
+  .hg-allday.open { max-height: 30%; overflow-y: auto; }
+  .less { all: unset; cursor: pointer; width: 24px; height: 24px; text-align: center; color: var(--ink-2); border-radius: var(--radius-xs); }
+  .less:hover { background: var(--tint-hover); }
+  .less:focus-visible, .more:focus-visible { box-shadow: var(--focus-ring); }
   .hg-allday-cols { position: relative; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
-  .hg-allday-cell { display: flex; flex-direction: column; gap: 1px; padding: 4px 3px; border-left: 1px solid var(--hairline-soft); min-width: 0; }
+  .hg-allday-cell { display: flex; flex-direction: column; gap: 0; padding: 4px 3px; border-left: 1px solid var(--hairline-soft); min-width: 0; }
   .hg-allday-cell.today { background: color-mix(in oklch, var(--accent) 4%, transparent); }
   .hg-allday-cell.over { background: var(--accent-wash); }
   .hg-scroll { overflow-y: auto; flex: 1; min-height: 220px; scrollbar-gutter: stable; }

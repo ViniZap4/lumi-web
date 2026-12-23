@@ -165,7 +165,8 @@
         </label>
         <p class="row-desc">{fmt(ta.settings.kind, { runtime: runtimeLabel('mcp') })}</p>
         {#if ai.mintError}<p class="err" role="alert">{ai.mintError}</p>{/if}
-        <div class="actions"><button class="ui-btn sm primary" type="submit" disabled={!ai.canMint}>{ai.minting ? ta.settings.creating : ta.settings.create}</button></div>
+        <div class="actions"><button class="ui-btn sm primary" type="submit" disabled={!ai.canMint} aria-describedby={ai.needsBooks ? 'ai-mint-why' : undefined}>{ai.minting ? ta.settings.creating : ta.settings.create}</button></div>
+        {#if ai.needsBooks}<p class="row-desc" id="ai-mint-why">{ta.settings.booksFirst}</p>{/if}
       </form>
     {/if}
 

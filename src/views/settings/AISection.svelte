@@ -55,7 +55,7 @@
     <div class="row">
       <div class="row-text"><span class="row-title">{ta.settings.account}</span></div>
       <span class="row-ctl">
-        <select class="ui-input" aria-label={ta.settings.account} value={ai.accountKey ?? ''} onchange={(e) => void ai.open(e.currentTarget.value || null)}>
+        <select class="ui-input" aria-label={ta.settings.account} disabled={ai.minting} value={ai.accountKey ?? ''} onchange={(e) => void ai.open(e.currentTarget.value || null)}>
           {#each usable as a (a.key)}
             <option value={a.key}>{accountAt(a.username, serverLabel(a.server_url))}</option>
           {/each}

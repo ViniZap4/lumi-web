@@ -51,9 +51,10 @@
     }
     if (!canManage) return;
     try {
-      groups = await listGroups(vaultID);
+      const now = await listGroups(vaultID);
+      if (at === asks) groups = now;
     } catch {
-      groups = [];
+      if (at === asks) groups = [];
     }
   }
   onMount(() => void load());

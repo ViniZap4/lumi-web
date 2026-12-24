@@ -106,9 +106,13 @@ export class Integrations {
     this.loading = false;
   }
 
+  /** Goes up with every action: a list asked for before it is out of date. */
+  private asks = 0;
+
   /** Runs an action; a 428 parks it for the step-up form. */
   private async run(action: () => Promise<void>): Promise<boolean> {
     if (!this.client) return false;
+    this.asks++;
     this.error = null;
     this.notice = null;
     this.busy = true;
@@ -121,7 +125,10 @@ export class Integrations {
       } else {
         this.error = actionMessage(e);
         // It may be done: the list tells, and stays when it can't be read.
-        if (isNoAnswer(e)) void api.listWebhooks(this.client, this.vaultID).then((l) => (this.items = l), () => {});
+        if (isNoAnswer(e)) {
+          const at = this.asks;
+          void api.listWebhooks(this.client, this.vaultID).then((l) => { if (at === this.asks) this.items = l; }, () => {});
+        }
       }
       return false;
     } finally {

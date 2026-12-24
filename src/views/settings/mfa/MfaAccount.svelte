@@ -7,6 +7,8 @@
   import { takeFocus } from '../../../components/vault-settings/focus.ts';
   import { onMount, tick } from 'svelte';
   import { ApiError } from '../../../lib/types.ts';
+  import { isNoAnswer } from '../../../lib/api.ts';
+  import { errorMessage } from '../../../lib/error-message.ts';
   import { describe } from '../../../lib/auth-second.ts';
   import StepUpForm from '../../../components/security/StepUpForm.svelte';
   import {
@@ -62,6 +64,7 @@
   onMount(() => void load());
 
   function message(e: unknown): string {
+    if (isNoAnswer(e)) return errorMessage(e);
     const c = e instanceof ApiError ? e.code : '';
     return c in tm.err ? tm.err[c as keyof typeof tm.err] : describe(e);
   }
@@ -118,7 +121,16 @@
 
   const remove = (id: string) =>
     run(async () => {
-      await removeFactor(client, id);
+      try {
+        await removeFactor(client, id);
+      } catch (e) {
+        if (isNoAnswer(e)) {
+          // It may be done: the list says, and stays when it can't be read.
+          confirmRemove = null;
+          void mfaStatus(client).then((s) => { if (s) status = s; }, () => {});
+        }
+        throw e;
+      }
       confirmRemove = null;
       notice = tm.removed;
       await load();

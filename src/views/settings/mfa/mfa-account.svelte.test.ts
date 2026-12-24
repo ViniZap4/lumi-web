@@ -4,12 +4,13 @@
 // enrolment with the grouped seed and the 6-digit confirm, recovery codes
 // shown once, the 428 step-up retry, and remove with an inline confirm.
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import MfaAccount from './MfaAccount.svelte';
 import { ApiError } from '../../../lib/types.ts';
 import type { MfaClient } from '../../../lib/mfa/api.ts';
 import { groupSecret, safeOtpauth, cleanCode } from '../../../lib/mfa/api.ts';
+import { ANSWER_MS } from '../../../lib/api.ts';
 
 type Handler = (body: any) => { status: number; body?: any };
 class FakeMfa implements MfaClient {
@@ -160,6 +161,28 @@ describe('MfaAccount', () => {
     expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/auth/mfa/factors/f1')).toBe(true);
     expect(q('mfa-status')!.textContent).toContain('Desligado');
     expect(q('mfa-notice')!.textContent).toBe('Fator removido.');
+  });
+
+  it('a removal without an answer closes the question after the limit, says so and reads the list again', async () => {
+    const api = new FakeMfa().on('GET /api/auth/mfa', { status: 200, body: ONE });
+    await start(api);
+    const real = api.request.bind(api);
+    api.request = ((path: string, o: { method?: string; signal?: AbortSignal } = {}) =>
+      o.method === 'DELETE' ? new Promise((_, no) => o.signal!.addEventListener('abort', () => no(new Error('aborted')))) : real(path, o)) as never;
+    btn('Remover').click();
+    await settle();
+    const reads = api.calls.length;
+    vi.useFakeTimers();
+    try {
+      q('mfa-remove-confirm')!.querySelector<HTMLButtonElement>('button.danger')!.click();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(q('mfa-remove-confirm')).toBeNull();
+    expect(q('mfa-error')!.textContent).toContain('Sem resposta do servidor. Confira a lista antes de repetir.');
+    expect(api.calls.slice(reads).map((c) => c.method)).toEqual(['GET']);
   });
 
   it('refuses removing the last factor under a requiring policy', async () => {

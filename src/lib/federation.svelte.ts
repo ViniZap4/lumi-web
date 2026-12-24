@@ -184,7 +184,7 @@ class FederationStore {
       if (here()) await this.reloadInvites();
       return created;
     } catch (e) {
-      if (here()) this.lastError = describeError(e);
+      if (here()) this.failed(e);
       throw e;
     }
   }

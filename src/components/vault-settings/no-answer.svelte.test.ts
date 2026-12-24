@@ -180,3 +180,19 @@ it('a group: the question stays while it is sent, "Cancelar" does nothing then, 
   expect(sent.filter((x) => x.endsWith('/grants'))).toHaveLength(reads + 1);
   expect(target.querySelectorAll('[data-testid="grant-row"]')).toHaveLength(1);
 });
+
+it.each([
+  ['invite', () => vaultMembers.createInvite({ role_id: 'r' } as never), 'GET /api/vaults/v1/invites'],
+  ['role', () => vaultMembers.createRole({ name: 'x', capabilities: [] }), 'GET /api/vaults/v1/roles'],
+  ['change of a role', () => vaultMembers.updateRole('r', { name: 'x' }), 'GET /api/vaults/v1/roles'],
+  ['federation invite', () => federation.createInvite({}), 'GET /api/vaults/v1/federation-invites'],
+] as [string, () => Promise<unknown>, string][])('%s, never answered: given up after the limit, and the list read again', async (_n, send, list) => {
+  quiet = true;
+  const p = send().then(() => null, (e: { code?: string }) => e.code);
+  await wait(ANSWER_MS);
+  expect(await p).toBe('no_answer');
+  await wait(0);
+  expect(sent).toContain(list);
+  expect(vaultMembers.roles[0]!.name).toBe('Revisão');
+  expect([vaultMembers.lastError, federation.lastError]).toEqual([null, null]);
+});

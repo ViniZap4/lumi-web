@@ -3,10 +3,11 @@
 // Settings → IA e agentes: the token list, the mint form, the secret
 // shown ONCE with the `claude mcp add` hint, and the consent ledger.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import AISection from './AISection.svelte';
 import { AISettings, MCP_ADD_CMD, MCP_TOKEN_CMD } from '../../lib/ai/settings.svelte.ts';
+import { accounts } from '../../lib/accounts.svelte.ts';
 import { FakeAIApi } from '../../test/fake-ai-api.ts';
 
 let target: HTMLElement;
@@ -46,6 +47,24 @@ afterEach(() => {
 });
 
 describe('AISection', () => {
+  it('the account stays put while a token is being created: its secret is shown only once', async () => {
+    vi.spyOn(accounts, 'list', 'get').mockReturnValue(['acct', 'other'].map((key) => ({ key, server_url: 'https://lumi.example', username: key, status: 'ok' })) as never);
+    unmount(cmp!);
+    cmp = mount(AISection, { target, props: { show: () => true, settings: ai } });
+    await settle();
+    const pick = target.querySelector<HTMLSelectElement>('select')!;
+    expect(pick.options).toHaveLength(2);
+    expect(pick.disabled).toBe(false);
+    ai.allBooks = true;
+    const answer = ai.mint();
+    flushSync();
+    expect(pick.disabled).toBe(true);
+    await answer;
+    flushSync();
+    expect(pick.disabled).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it('lists consents with Revogar, Exportar and Apagar tudo', () => {
     expect(q('ai-consents')!.textContent).toContain('Todos os meus livros');
     expect(btn('Exportar')).toBeTruthy();

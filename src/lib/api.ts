@@ -439,13 +439,13 @@ export class ApiClient {
     return out?.roles ?? [];
   }
 
-  createRole(vaultID: string, input: CreateRoleInput): Promise<RemoteRole> {
-    return this.request<RemoteRole>(`/api/vaults/${vaultID}/roles`, { method: 'POST', body: input });
+  createRole(vaultID: string, input: CreateRoleInput, signal?: AbortSignal): Promise<RemoteRole> {
+    return this.request<RemoteRole>(`/api/vaults/${vaultID}/roles`, { method: 'POST', signal, body: input });
   }
 
-  updateRole(vaultID: string, roleID: string, input: UpdateRoleInput): Promise<RemoteRole> {
+  updateRole(vaultID: string, roleID: string, input: UpdateRoleInput, signal?: AbortSignal): Promise<RemoteRole> {
     return this.request<RemoteRole>(`/api/vaults/${vaultID}/roles/${enc(roleID)}`, {
-      method: 'PATCH',
+      method: 'PATCH', signal,
       body: input,
     });
   }
@@ -478,8 +478,8 @@ export class ApiClient {
     return out?.invites ?? [];
   }
 
-  createInvite(vaultID: string, input: CreateInviteInput): Promise<InviteCreated> {
-    return this.request<InviteCreated>(`/api/vaults/${vaultID}/invites`, { method: 'POST', body: input });
+  createInvite(vaultID: string, input: CreateInviteInput, signal?: AbortSignal): Promise<InviteCreated> {
+    return this.request<InviteCreated>(`/api/vaults/${vaultID}/invites`, { method: 'POST', signal, body: input });
   }
 
   async revokeInvite(vaultID: string, token: string, signal?: AbortSignal): Promise<void> {
@@ -488,9 +488,9 @@ export class ApiClient {
 
   // ---- federation ----------------------------------------------------------
 
-  createFederationInvite(vaultID: string, input: CreateFederationInviteInput): Promise<FederationInvite> {
+  createFederationInvite(vaultID: string, input: CreateFederationInviteInput, signal?: AbortSignal): Promise<FederationInvite> {
     return this.request<FederationInvite>(`/api/vaults/${vaultID}/federation-invites`, {
-      method: 'POST',
+      method: 'POST', signal,
       body: input,
     });
   }
@@ -804,16 +804,16 @@ export async function renameVault(id: string, name: string) { return vc(id).rena
 export async function transferOwnership(v: string, u: string) { return answered((signal) => vc(v).transferOwnership(v, u, signal)); }
 export async function copyVault(v: string, r: string) { return vc(v).copyVault(v, r); }
 export async function listVaultRoles(v: string) { return vc(v).listVaultRoles(v); }
-export async function createRole(v: string, i: CreateRoleInput) { return vc(v).createRole(v, i); }
-export async function updateRole(v: string, r: string, i: UpdateRoleInput) { return vc(v).updateRole(v, r, i); }
+export async function createRole(v: string, i: CreateRoleInput) { return answered((signal) => vc(v).createRole(v, i, signal)); }
+export async function updateRole(v: string, r: string, i: UpdateRoleInput) { return answered((signal) => vc(v).updateRole(v, r, i, signal)); }
 export async function deleteRole(v: string, r: string) { return answered((signal) => vc(v).deleteRole(v, r, signal)); }
 export async function listVaultMembers(v: string) { return vc(v).listVaultMembers(v); }
 export async function updateMemberRole(v: string, u: string, r: string) { return answered((signal) => vc(v).updateMemberRole(v, u, r, signal)); }
 export async function removeMember(v: string, u: string) { return answered((signal) => vc(v).removeMember(v, u, signal)); }
 export async function listVaultInvites(v: string) { return vc(v).listVaultInvites(v); }
-export async function createInvite(v: string, i: CreateInviteInput) { return vc(v).createInvite(v, i); }
+export async function createInvite(v: string, i: CreateInviteInput) { return answered((signal) => vc(v).createInvite(v, i, signal)); }
 export async function revokeInvite(v: string, t: string) { return answered((signal) => vc(v).revokeInvite(v, t, signal)); }
-export async function createFederationInvite(v: string, i: CreateFederationInviteInput) { return vc(v).createFederationInvite(v, i); }
+export async function createFederationInvite(v: string, i: CreateFederationInviteInput) { return answered((signal) => vc(v).createFederationInvite(v, i, signal)); }
 export async function listFederationInvites(v: string) { return vc(v).listFederationInvites(v); }
 export async function revokeFederationInvite(v: string, t: string) { return answered((signal) => vc(v).revokeFederationInvite(v, t, signal)); }
 export async function listFederations(v: string) { return vc(v).listFederations(v); }

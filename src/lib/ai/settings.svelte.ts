@@ -83,6 +83,8 @@ export class AISettings {
   copied = $state(false);
   /** After a mint: ask for consent (minting is not consent, §5). */
   consentAsk = $state<{ provider: string; vaults: Array<string | null> } | null>(null);
+  /** The account that minted: the answer to `consentAsk` is recorded there. */
+  private askClient: ApiClient | null = null;
 
   // ---- confirms
   confirmRevoke = $state<string | null>(null);
@@ -117,7 +119,11 @@ export class AISettings {
   async open(accountKey: string | null): Promise<void> {
     this.accountKey = accountKey;
     this.minted = null;
+    this.copied = false;
     this.consentAsk = null;
+    this.askClient = null;
+    this.mintError = null;
+    this.error = null;
     // A question belongs to the account it was asked for.
     this.confirmRevoke = null;
     this.confirmErase = false;
@@ -134,19 +140,23 @@ export class AISettings {
     this.tokens = [];
     this.consents = [];
     this.unavailable = false;
+    this.loading = !!c;
     if (!c) return;
-    this.loading = true;
+    const { asked, accountKey } = this;
+    const here = (): boolean => asked === this.asked;
     this.error = null;
     try {
       const [tokens, consents] = await Promise.all([listTokens(c), listConsents(c)]);
+      if (!here()) return;
       this.tokens = tokens;
       this.consents = consents;
-      if (this.accountKey) setAIHint(this.accountKey, tokens.some((t) => t.active));
+      if (accountKey) setAIHint(accountKey, tokens.some((t) => t.active));
     } catch (e) {
+      if (!here()) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 405)) this.unavailable = true;
       else this.error = describe(e);
     } finally {
-      this.loading = false;
+      if (here()) this.loading = false;
     }
   }
 
@@ -162,6 +172,7 @@ export class AISettings {
     this.minting = true;
     this.changes++;
     this.mintError = null;
+    const { asked, accountKey } = this;
     try {
       const books = this.allBooks ? ('*' as const) : [...this.selectedBooks];
       const r = await mintToken(c, {
@@ -171,20 +182,26 @@ export class AISettings {
         scope: scopeFor(this.level),
         expires_in_days: this.days,
       });
+      if (accountKey) setAIHint(accountKey, true);
+      // Another account is open: this secret isn't its own.
+      if (asked !== this.asked) return false;
+      this.changes++;
       this.minted = r;
       this.copied = false;
       this.tokens = [r.agent_token, ...this.tokens.filter((t) => t.id !== r.agent_token.id)];
-      if (this.accountKey) setAIHint(this.accountKey, true);
       // The next token is chosen again.
       this.allBooks = false;
       this.selectedBooks = [];
       this.level = 'read';
+      this.askClient = c;
       this.consentAsk = { provider: r.agent_token.provider || 'anthropic', vaults: books === '*' ? [null] : books };
       return true;
     } catch (e) {
+      if (asked !== this.asked) return false;
       this.mintError = e instanceof ApiError && e.code === 'too_many_tokens'
         ? ta.errors.tokenLimit
         : describe(e);
+      if (isNoAnswer(e)) void this.reread();
       return false;
     } finally {
       this.minting = false;
@@ -192,13 +209,10 @@ export class AISettings {
   }
 
   async copyToken(): Promise<void> {
-    if (!this.minted) return;
-    try {
-      await this.deps.copy(this.minted.token);
-      this.copied = true;
-    } catch {
-      this.copied = false;
-    }
+    const m = this.minted;
+    if (!m) return;
+    const ok = await this.deps.copy(m.token).then(() => true, () => false);
+    if (this.minted === m) this.copied = ok;
   }
 
   /** Forget the secret: it is never shown again. */
@@ -208,21 +222,24 @@ export class AISettings {
   }
 
   async answerConsent(scope: ConsentScope): Promise<void> {
-    const c = this.client;
+    const c = this.askClient;
     const ask = this.consentAsk;
-    this.consentAsk = null;
+    this.skipConsent();
     if (!c || !ask) return;
     this.changes++;
+    const asked = this.asked;
     try {
       for (const v of ask.vaults) await setConsent(c, ask.provider, v, scope);
-      this.consents = await listConsents(c);
+      const consents = await listConsents(c);
+      if (asked === this.asked) this.consents = consents;
     } catch (e) {
-      this.error = describe(e);
+      if (asked === this.asked) this.failed(e);
     }
   }
 
   skipConsent(): void {
     this.consentAsk = null;
+    this.askClient = null;
   }
 
   /** Goes up with every change: a list asked for before it is out of date. */
@@ -308,10 +325,11 @@ export class AISettings {
   async exportAll(): Promise<void> {
     const c = this.client;
     if (!c) return;
+    const asked = this.asked;
     try {
       this.deps.download(await exportConsents(c));
     } catch (e) {
-      this.error = describe(e);
+      if (asked === this.asked) this.error = describe(e);
     }
   }
 }

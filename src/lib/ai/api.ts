@@ -91,7 +91,7 @@ export async function listTokens(c: ApiClient): Promise<AgentToken[]> {
 }
 
 export function mintToken(c: ApiClient, input: MintInput): Promise<MintResult> {
-  return c.request<MintResult>('/api/agent-tokens', { method: 'POST', body: input });
+  return answered((signal) => c.request<MintResult>('/api/agent-tokens', { method: 'POST', body: input, signal }));
 }
 
 export function revokeToken(c: ApiClient, id: string): Promise<void> {
@@ -113,7 +113,7 @@ export async function listConsents(c: ApiClient): Promise<AIConsent[]> {
 }
 
 export function setConsent(c: ApiClient, provider: string, vaultID: string | null, scope: ConsentScope): Promise<AIConsent> {
-  return c.request<AIConsent>('/api/ai/consents', { method: 'PUT', body: { provider, vault_id: vaultID, scope } });
+  return answered((signal) => c.request<AIConsent>('/api/ai/consents', { method: 'PUT', body: { provider, vault_id: vaultID, scope }, signal }));
 }
 
 export function deleteConsent(c: ApiClient, id: string): Promise<void> {

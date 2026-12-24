@@ -212,7 +212,7 @@ class VaultMembersStore {
       if (here()) await this.reloadInvites();
       return created;
     } catch (e) {
-      if (here()) this.lastError = describeError(e);
+      if (here()) this.failed(e);
       throw e;
     }
   }
@@ -260,7 +260,7 @@ class VaultMembersStore {
       if (here()) this.roles = [...this.roles, role];
       return role;
     } catch (e) {
-      if (here()) this.lastError = describeError(e);
+      if (here()) this.failed(e);
       throw e;
     }
   }

@@ -2,13 +2,14 @@
 // Lazy: only Settings → Conta → Segundo fator imports it. Secrets, codes
 // and recovery codes pass through memory only: never logged or stored.
 
+import { answered } from '../api.ts';
 import { ApiError } from '../types.ts';
 import { uiState } from '../uistate.svelte.ts';
 import { accounts } from '../accounts.svelte.ts';
 
 /** The slice of ApiClient these routes need (a fake in tests). */
 export interface MfaClient {
-  request<T>(path: string, opts?: { method?: string; body?: unknown }): Promise<T>;
+  request<T>(path: string, opts?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T>;
 }
 
 export interface MfaFactor {
@@ -77,7 +78,7 @@ export async function confirmTotp(c: MfaClient, id: string, code: string): Promi
 
 /** DELETE /api/auth/mfa/factors/:id (step-up). */
 export function removeFactor(c: MfaClient, id: string): Promise<void> {
-  return c.request<void>(`/api/auth/mfa/factors/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return answered((signal) => c.request<void>(`/api/auth/mfa/factors/${encodeURIComponent(id)}`, { method: 'DELETE', signal }));
 }
 
 /** POST /api/auth/mfa/recovery-codes (step-up): voids the old set. */

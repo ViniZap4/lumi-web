@@ -85,6 +85,7 @@ export default {
     firstBar: 'first bar',
     lastBar: 'last bar',
     noIssue: 'no issue here',
+    left: 'that issue left this list; pick another with j or k',
   },
   cmd: {
     rules: 'Project rules',

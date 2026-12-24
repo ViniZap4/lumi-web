@@ -1069,10 +1069,12 @@
   const keys = new KanbanKeys();
   let pending = $state<string | null>(null);
   let filterInput = $state<HTMLInputElement | null>(null);
+  const WRITES = new Set(['moveCard', 'toggle', 'advance', 'cancel', 'delete', 'moveLane', 'undo', 'redo']);
 
   function onkeydown(e: KeyboardEvent): void {
     if (e.target !== root || editing) return;
     if (confirmKey) {
+      if (e.repeat) return e.preventDefault(); // held from before: no answer
       e.preventDefault();
       if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') remove(confirmKey);
       confirmKey = null;
@@ -1136,6 +1138,7 @@
       const x = fv.crossStack(flowState, board.lanes, cur, e, (i) => lanesVM[i]?.cards.length ?? 0);
       if (x && (!x.move || (cur.card >= 0 && movable))) {
         e.preventDefault();
+        if (x.move && e.repeat) return;
         if (x.move) moveCurrent(x.lane, x.index);
         else setCursor({ lane: x.lane, card: x.index });
         return;
@@ -1162,6 +1165,8 @@
     // E17: K moves the focused card up when it can, else it is the hover card.
     if (reading && e.key === 'K' && (cur.card < 0 || !movable)) return;
     if (reading && !['cursor', 'filter', 'escape', 'moveCard', 'toggle', 'advance', 'cancel', 'pick', 'undo', 'redo'].includes(a.kind)) return;
+    // Held, a key moves the cursor on; it writes once per press.
+    if (e.repeat && WRITES.has(a.kind)) return e.preventDefault();
     const vm = lanesVM[cur.lane]?.cards[cur.card];
     switch (a.kind) {
       case 'cursor':

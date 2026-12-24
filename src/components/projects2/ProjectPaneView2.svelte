@@ -29,6 +29,7 @@
   import { boardColumns, columnOpen, groupRows, hopColumn, treeLines, type Column } from '../../lib/projects2/rows.ts';
   import { GROUPS, LENS_QUERY, VIEW_IDS, type GroupBy, type Lens, type Row, type ViewId } from '../../lib/projects2/types.ts';
   import { cursorIn, defaultView, digitOf, fromTab, parseView, stepView } from '../../lib/projects2/nav/views.ts';
+  import { WRITES, pickRange, takesPlace } from '../../lib/projects2/nav/pick.ts';
   import { projectPane, reporter } from '../../lib/projects2/nav/pane-state.ts';
   import { projectCommands } from '../../lib/projects2/nav/commands.ts';
   import ViewPicker from './ViewPicker.svelte';
@@ -124,7 +125,14 @@
   let flowAsk = $state<{ row: Row; to: string; o: FlowOutcome; place?: { before?: Row; after?: Row } } | null>(null);
   /** Board viewport inset while the floating panel is open (LUMI-250). */
   let inset = $state(0);
+  /** `V`: where the selection began, and the issues it holds. Only the
+   *  person's movements change what is in it (`grow`). */
   let anchor = $state<string | null>(null);
+  let chosen = $state.raw<ReadonlySet<string>>(new Set());
+  /** The cursor's issue left this view and the cursor stands on a neighbour
+   *  nobody chose (the row after it, or before): keys write to none until the
+   *  person moves or clicks. */
+  let adrift = $state<'next' | 'prev' | null>(null);
   let folded = $state<ReadonlySet<string>>(new Set());
   let expanded = $state<ReadonlySet<string>>(new Set());
   let help = $state(false);
@@ -370,13 +378,6 @@
     return nav.map((r) => r.path);
   });
   const curRow = $derived(cur ? (store.rows.find((r) => r.path === cur) ?? null) : null);
-  const selection = $derived.by((): ReadonlySet<string> => {
-    if (!anchor || !cur) return new Set();
-    const a = nav.findIndex((r) => r.path === anchor);
-    const b = nav.findIndex((r) => r.path === cur);
-    if (a < 0 || b < 0) return new Set();
-    return new Set(nav.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.path));
-  });
   const counts = $derived.by(() => {
     let open = 0;
     for (const r of store.rows) if (r.category !== 'done' && r.category !== 'canceled') open++;
@@ -388,23 +389,86 @@
 
   // Keep the cursor on a visible row: the shared issue when the view shows
   // it, else the view's fallback (`cursorIn`); the shared issue stays.
+  // `shownLast`: what this view showed last, to tell a row that left by itself
+  // from one the person put away (another view, a filter, a fold).
+  let shownLast: { by: unknown[]; ids: readonly string[] } = { by: [], ids: [] };
+  /** Ciclo: where the cursor's issue was when it went to the other column. */
+  let back: { col: 0 | 1; path: string } | null = null;
+  /** The issue the cursor was on when it went adrift. */
+  let gone: string | null = null;
   $effect(() => {
-    const ns = nav;
     const ids = stops;
+    const by = [view, filterText, group, cyclePath, cycCol, listFold, folded, expanded];
     untrack(() => {
+      const was = shownLast;
+      shownLast = { by, ids };
+      const same = shownLast.by.every((x, i) => x === was.by[i]);
+      if (same) drop(was.ids, ids);
+      if (adrift && gone && ids.includes(gone)) {
+        // It came back (`u`, a refused write): so does the cursor.
+        cur = gone;
+        adrift = null;
+      }
       if (cur && ids.includes(cur)) {
         if (view === 'board') curStage = stageOfPath(flowSteps, cur);
         return;
       }
+      // It left, or a write put the cursor on an issue the filter hides.
+      if (same && cur) {
+        const to = takesPlace(was.ids, cur, ids);
+        // Ciclo shows the other column too: the cursor goes with its issue.
+        if (view === 'cycle' && cols && !anchor && (cycCol === 0 ? [...cols.cycle, ...cols.carried] : cols.backlog).some((r) => r.path === cur)) {
+          back = to && { col: cycCol, path: to.id };
+          cycCol = cycCol === 0 ? 1 : 0;
+          adrift = null;
+          return reveal(cur);
+        }
+        if (view !== 'list' || !foldedHead(cur)) {
+          if (!adrift || !gone) gone = cur;
+          cur = to?.id ?? null;
+          adrift = to?.from ?? 'next';
+          if (view === 'board') curStage = cur ? stageOfPath(flowSteps, cur) : (firstSlot(flowSteps)?.stage ?? null);
+          return;
+        }
+      }
       if (view === 'board' && !cur && curStage && flowSteps.some((s) => s.stages.some((g) => g.id === curStage))) return;
       // Lista: a row hidden by a fold leaves the cursor on its group header.
-      const head = view === 'list' && cur && !cur.startsWith('h:') ? listItems.find((i) => i.kind === 'head' && i.folded && listFold.has(i.id.slice(2)) && groupHas(i.id.slice(2), cur!)) : undefined;
+      const head = view === 'list' ? foldedHead(cur) : undefined;
+      // Nobody chose in an emptied list either: what arrives is not in hand.
+      if (!same) adrift = null;
       if (head) cur = head.id;
       else cur = cursorIn(view, shared ?? '', ids.filter((x) => !x.startsWith('h:')), view === 'roadmap' && shared ? ancestorsOf(shared, store.rows) : []) || ids[0] || null;
       if (view === 'board') curStage = cur ? stageOfPath(flowSteps, cur) : (firstSlot(flowSteps)?.stage ?? null);
-      if (anchor && !ns.some((r) => r.path === anchor)) anchor = null;
     });
   });
+
+  /** Lista: the folded group that hides `path`. */
+  function foldedHead(path: string | null): ListItem | undefined {
+    if (!path || path.startsWith('h:')) return undefined;
+    return listItems.find((i) => i.kind === 'head' && i.folded && listFold.has(i.id.slice(2)) && groupHas(i.id.slice(2), path));
+  }
+
+  /** Picked issues that left the view are not chosen any more. */
+  function drop(was: readonly string[], ids: readonly string[]): void {
+    const left = was.filter((x) => chosen.has(x) && !ids.includes(x));
+    if (!left.length) return;
+    chosen = new Set([...chosen].filter((x) => !left.includes(x)));
+    if (ids.some((x) => chosen.has(x))) return;
+    clearSel();
+    gone = null;
+    adrift = 'next';
+  }
+
+  function clearSel(): void {
+    anchor = null;
+    chosen = new Set();
+  }
+
+  /** The person moved while selecting: the range is taken again. */
+  function grow(): void {
+    const r = anchor && cur ? pickRange(stops, anchor, cur, chosen) : null;
+    if (r) ({ anchor, picked: chosen } = r);
+  }
 
   /** Lista: is `path` a row of group `gid` (folded rows are not drawn)? */
   function groupHas(gid: string, path: string): boolean {
@@ -414,23 +478,49 @@
 
   // ---- cursor ----------------------------------------------------------------------
 
-  function setCur(path: string | null, reveal = true): void {
+  /** The person puts the cursor there; `by: 'write'` when a write does. */
+  function setCur(path: string | null, show = true, by: 'person' | 'write' = 'person'): void {
     cur = path;
+    adrift = null;
+    gone = null;
     // A Lista group header is a stop, not an issue: the shared cursor stays.
     if (path && !path.startsWith('h:')) shared = path;
     if (view === 'board' && path) curStage = stageOfPath(flowSteps, path) ?? curStage;
-    if (path && reveal) {
-      void tick().then(() => {
-        listRef?.reveal(path);
-        treeRef?.reveal(path);
-        boardRef?.reveal(path);
-        roadRef?.reveal(path);
-        cycleRef?.reveal(path);
-      });
-    }
+    if (by === 'person') grow();
+    if (path && show) reveal(path);
+  }
+
+  function reveal(path: string): void {
+    void tick().then(() => {
+      listRef?.reveal(path);
+      treeRef?.reveal(path);
+      boardRef?.reveal(path);
+      roadRef?.reveal(path);
+      cycleRef?.reveal(path);
+    });
+  }
+
+  /** A click on a row; with Shift it takes the rows in between. */
+  function pickRow(r: Row, e: MouseEvent): void {
+    if (e.shiftKey) anchor ??= r.path;
+    else clearSel();
+    setCur(r.path, false);
+    root?.focus({ preventScroll: true });
+  }
+
+  /** A click on a row's status: for the selection it belongs to, else for it alone. */
+  function statusOf(r: Row): void {
+    if (!chosen.has(r.path)) clearSel();
+    setCur(r.path, false, 'write');
+    openPicker('status');
   }
 
   function moveCur(d: number): void {
+    // The cursor stands beside the gap its issue left: the first step takes this row.
+    if (adrift && cur && (adrift === 'next' ? d > 0 : d < 0)) {
+      d += adrift === 'next' ? -1 : 1;
+      if (!d) return setCur(cur);
+    }
     if (view === 'board') return nav.length ? moveCard(d) : undefined;
     const ids = stops;
     if (!ids.length) return;
@@ -458,7 +548,8 @@
     if (s.path) setCur(s.path);
     else {
       cur = null;
-      anchor = null;
+      adrift = null;
+      clearSel();
     }
   }
 
@@ -477,15 +568,15 @@
 
   /** A key that cannot act here: one damped shake of the body and a margin
    *  notice (§3.1; Reduce Motion: the notice only). */
-  function refuse(text: string): void {
+  function refuse(text: string, ms?: number): void {
     refuseShake(root?.querySelector('.p2-body'));
-    say(text);
+    say(text, ms);
   }
 
-  function say(text: string): void {
+  function say(text: string, ms = 1200): void {
     notice = text;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 1200);
+    noticeTimer = setTimeout(() => (notice = ''), ms);
   }
 
   function pageBy(n: number): void {
@@ -542,7 +633,7 @@
   function lens(l: Lens): void {
     filterText = LENS_QUERY[l];
     filterTouched = true;
-    anchor = null;
+    clearSel();
   }
 
   /** `s g`: the grouping picker (§7); it applies to Lista only. */
@@ -606,7 +697,8 @@
   $effect(() => {
     const it = view === 'roadmap' ? panelAt(cur) : panelItem(curRow);
     untrack(() => {
-      if (panel.item?.vault === p.vaultID) panel.follow(it);
+      // It stays on the issue in hand, never goes to one nobody chose.
+      if (panel.item?.vault === p.vaultID && !adrift) panel.follow(it);
     });
   });
   onMount(() => {
@@ -643,10 +735,19 @@
 
   // ---- hands ---------------------------------------------------------------------------
 
-  /** The rows a hand acts on: the visual selection, else the cursor row. */
+  /** The rows a hand acts on: the selected ones this view shows, else the
+   *  cursor row. A selection with none left never falls back to the cursor. */
   function targets(): Row[] {
-    if (selection.size) return nav.filter((r) => selection.has(r.path));
+    if (anchor && view !== 'roadmap') return nav.filter((r) => chosen.has(r.path));
     return curRow ? [curRow] : [];
+  }
+
+  /** The cursor's issue left and the person chose no other yet. `cursor`: for
+   *  the hands that take the cursor's issue also while others are selected. */
+  function none(cursor = false): boolean {
+    if (!adrift || (!cursor && anchor && targets().length)) return false;
+    refuse(t.edge.left, 2400);
+    return true;
   }
 
   function guard(): Row[] | null {
@@ -654,11 +755,14 @@
       toasts.push(t.pane.readOnly, 'warn');
       return null;
     }
+    if (none()) return null;
     const ts = targets();
     if (!ts.length) {
       toasts.push(t.pane.noItem, 'warn');
       return null;
     }
+    // The issue in hand is the shared one, also where the view chose it (§2).
+    if (!anchor && ts[0]) shared = ts[0].path;
     return ts;
   }
 
@@ -671,14 +775,13 @@
   }
 
   /** Done toggle: closes with the first `done` status, reopens with the first `todo`. */
-  function toggleDone(): void {
-    const rows = guard();
+  function toggleDone(rows = guard()): void {
     if (!rows || !reg) return;
     const closing = !categoryClosed(rows[0].category);
     const s = closing ? reg.firstOf('done') : reg.firstOf('todo');
     if (!s) return;
     void store.setMany(rows, 'status', s.id, sfx(rows, s.name));
-    anchor = null;
+    clearSel();
   }
 
   function askCancel(): void {
@@ -690,7 +793,7 @@
     const s = reg?.firstOf('canceled');
     if (!s) return void toasts.push(t.pane.noCanceled, 'warn');
     void store.setMany(rows, 'status', s.id, sfx(rows, s.name));
-    anchor = null;
+    clearSel();
   }
 
   function yank(): void {
@@ -725,6 +828,7 @@
     const to = order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + (dir === 'right' ? 1 : -1)))];
     if (!to || to.id === reg.status(r.status)?.id) return;
     void store.setMany(rows, 'status', to.id, sfx(rows, to.name));
+    if (cur) reveal(cur);
   }
 
   function onDropCard(path: string, col: Column, before?: Row): void {
@@ -739,7 +843,7 @@
     if (before) o.before = before;
     else if (last) o.after = last;
     if (!o.status && !o.before && !o.after) return;
-    setCur(path, false);
+    setCur(path, false, 'write');
     void store.move(r, o, `${r.key} · ${col.label}`);
   }
 
@@ -810,10 +914,10 @@
       const tr = trailRecord(flowList, st.trail, from, to, new Date());
       if (tr) issueStats.put(nid, { ...st, trail: tr, returns: trailReturns(tr) });
     }
-    setCur(r.path, false);
+    setCur(r.path, false, 'write');
     const moved = store.move(r, { status: to, ...(place ?? {}) }, label);
     if (o.return && o.in_flow !== false) void tick().then(() => boardRef?.pulse(from, to));
-    void tick().then(() => boardRef?.reveal(r.path));
+    reveal(r.path);
     return moved;
   }
 
@@ -929,10 +1033,10 @@
   async function advanceTask(): Promise<void> {
     const rows = guard();
     if (!rows) return;
-    if (rows.length > 1) return toggleDone();
+    if (rows.length > 1) return toggleDone(rows);
     const r = rows[0];
     const st = await statsFor(r);
-    if (!st || st.tasks.total + st.tasks.canceled === 0) return toggleDone();
+    if (!st || st.tasks.total + st.tasks.canceled === 0) return toggleDone(rows);
     if (!st.next) return void toasts.push(tq.tasks.allDone, 'info');
     const text = st.body.split('\n')[st.next.line - 1]?.replace(/^\s*[-*+]\s+\[.\]\s*/, '').slice(0, 48) ?? '';
     await taskWrite(r, st, st.next.line, { cycle: true }, fmt(tq.tasks.advanced, { key: r.key || stem(r.path), task: text }));
@@ -991,6 +1095,7 @@
 
   /** `C`: the panel, focused in its composer. */
   function newComment(): void {
+    if (none(true)) return;
     const it = panelItem(curRow);
     if (!it) return void toasts.push(tq.move.noCard, 'warn');
     panel.show(it, true);
@@ -1125,6 +1230,7 @@
 
   function openCapture(mode: 'add' | 'child' | 'edit'): void {
     if (readOnly) return void toasts.push(t.pane.readOnly, 'warn');
+    if (mode !== 'add' && none(true)) return;
     if (mode !== 'add' && !curRow) return void toasts.push(t.pane.noItem, 'warn');
     cap = { mode, row: mode === 'add' ? undefined : (curRow ?? undefined), text: mode === 'edit' ? (curRow?.title ?? '') : '' };
     void tick().then(() => capEl?.focus());
@@ -1156,7 +1262,7 @@
         cap.text = '';
         cap.error = undefined;
       }
-      if (r.path) setCur(r.path);
+      if (r.path) setCur(r.path, true, 'write');
     } finally {
       busy = false;
     }
@@ -1294,8 +1400,7 @@
       case 'project.chart.table':
         return void reportsRef?.table();
       case 'mode.escape':
-        anchor = null;
-        return;
+        return clearSel();
       case 'panel.close':
         panel.close();
         return void tick().then(() => root?.focus({ preventScroll: true }));
@@ -1343,8 +1448,10 @@
       case 'issue.release':
         return openPicker('release');
       case 'project.select':
-        anchor = anchor ? null : cur;
-        return;
+        if (anchor || !cur) return clearSel();
+        anchor = cur;
+        adrift = null;
+        return grow();
       case 'project.item.delete':
         return askCancel();
       case 'project.item.yank':
@@ -1415,6 +1522,8 @@
     if (!c || c.path === viewedCycle?.path) return;
     const at = view === 'cycle' && cycCol === 1 ? nav.findIndex((r) => r.path === cur) : -1;
     cyclePath = c.path;
+    back = null;
+    clearSel();
     if (view !== 'cycle' && view !== 'reports') return setView('cycle');
     if (at >= 0)
       void tick().then(() => {
@@ -1470,17 +1579,17 @@
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
 
-  /** `h` / `l`: Backlog │ the cycle; the cursor keeps its row index, clamped. */
+  /** `h` / `l`: Backlog │ the cycle; the cursor keeps its row index, clamped.
+   *  After `L` / `H` took it along, it goes on where its issue was. */
   function cycleColumn(to: 0 | 1): void {
-    const target = cols ? (to === 0 ? cols.backlog.length : cols.cycle.length + cols.carried.length) : 0;
-    if (to === cycCol || !target) return refuse(to === 0 ? t.edge.firstColumn : t.edge.lastColumn);
+    const target = !cols ? [] : to === 0 ? cols.backlog : [...cols.cycle, ...cols.carried];
+    if (to === cycCol || !target.length) return refuse(to === 0 ? t.edge.firstColumn : t.edge.lastColumn);
     const from = nav.findIndex((r) => r.path === cur);
+    const at = back?.col === to ? target.findIndex((r) => r.path === back!.path) : -1;
+    back = null;
+    clearSel();
     cycCol = to;
-    anchor = null;
-    void tick().then(() => {
-      const r = nav[Math.max(0, Math.min(nav.length - 1, from < 0 ? 0 : from))];
-      setCur(r?.path ?? null);
-    });
+    setCur(target[at >= 0 ? at : Math.min(target.length - 1, Math.max(0, from))].path);
   }
 
   function chartStep(d: number): void {
@@ -1501,7 +1610,7 @@
     const send = planTargets(rows, c.path, dir);
     const paths = new Set(send.map((r) => r.path));
     const label = dir === 'in' ? plural(tc.act.planned, send.length, { name: nameOf(c) }) : plural(tc.act.returned, send.length);
-    anchor = null;
+    clearSel();
     void store.mutate({
       calls: [{ op: 'cycle.plan', args: { cycle: c.path, issues: send.map((r) => r.key || r.path), mode: dir === 'in' ? 'add' : 'remove' } }],
       label,
@@ -1622,6 +1731,7 @@
   function shiftDates(edge: 'both' | 'end', n: number): void {
     if (view !== 'roadmap') return;
     if (readOnly) return void toasts.push(t.roadmap.readOnly, 'warn');
+    if (none()) return;
     const bar = road?.bars.find((b) => b.id === cur);
     if (!bar) return void toasts.push(t.pane.noItem, 'warn');
     const ch = shiftChange(bar, edge, n * (zoom === 'weeks' ? 7 : 1));
@@ -1643,6 +1753,8 @@
   function onkey(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.altKey || !e.isTrusted && !e.key) return;
     if ((e.target as HTMLElement).closest('input, select, textarea, [contenteditable="true"], [role="dialog"]')) return;
+    // A key still held from before answers no question.
+    if (e.repeat && (confirm || flowAsk)) return e.preventDefault();
     if (confirm) {
       e.preventDefault();
       const rows = confirm;
@@ -1683,6 +1795,8 @@
       return;
     }
     e.preventDefault();
+    // Held, a key moves the cursor on; it writes once per press.
+    if (e.repeat && WRITES.has(res.command)) return;
     run(res);
   }
 
@@ -1842,6 +1956,7 @@
 <section
   class="p2"
   class:p2-calm={!motionAllowed()}
+  class:p2-adrift={!!adrift}
   data-space-leader
   bind:this={root}
   bind:clientWidth={paneW}
@@ -1960,15 +2075,15 @@
             projects={projectMap}
             here={store.project}
             {cur}
-            selected={selection}
+            selected={chosen}
             fresh={store.fresh}
             {scrubbing}
             onpickcycle={(i) => { scrubbing = false; viewCycle(i); root?.focus({ preventScroll: true }); }}
             onscrub={(i) => { scrubbing = true; viewCycle(i); }}
             onall={() => (cyclePick = { query: '' })}
-            onpick={(r, col, e) => { cycCol = col; setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }}
+            onpick={(r, col, e) => { cycCol = col; pickRow(r, e); }}
             onopen={(r) => openRow(r)}
-            onstatus={(r) => { setCur(r.path, false); openPicker('status'); }}
+            onstatus={statusOf}
           />
         {/await}
       {/if}
@@ -1989,9 +2104,9 @@
       <p class="p2-empty">{emptyText}</p>
     {:else if reg}
       {#if view === 'list'}
-        <IssueListView bind:this={listRef} items={listItems} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.list} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onhead={(id) => { setCur(id, false); foldGroup('toggle', id); root?.focus({ preventScroll: true }); }} />
+        <IssueListView bind:this={listRef} items={listItems} {reg} projects={projectMap} here={store.project} {cur} selected={chosen} fresh={store.fresh} label={t.views.list} onpick={(r, e) => { pickRow(r, e); }} onopen={(r) => openRow(r)} onstatus={statusOf} onhead={(id) => { setCur(id, false); foldGroup('toggle', id); root?.focus({ preventScroll: true }); }} />
       {:else if view === 'tree'}
-        <IssueTreeView bind:this={treeRef} {lines} {reg} projects={projectMap} here={store.project} {cur} selected={selection} fresh={store.fresh} label={t.views.tree} onpick={(r, e) => { setCur(r.path, false); if (e.shiftKey) anchor = anchor ?? cur; else anchor = null; root?.focus({ preventScroll: true }); }} onopen={(r) => openRow(r)} onstatus={(r) => { setCur(r.path, false); openPicker('status'); }} onfold={(r) => fold('toggle', r.path)} />
+        <IssueTreeView bind:this={treeRef} {lines} {reg} projects={projectMap} here={store.project} {cur} selected={chosen} fresh={store.fresh} label={t.views.tree} onpick={(r, e) => { pickRow(r, e); }} onopen={(r) => openRow(r)} onstatus={statusOf} onfold={(r) => fold('toggle', r.path)} />
       {:else}
         <FlowBoard
           bind:this={boardRef}
@@ -2000,7 +2115,7 @@
           {reg}
           {cur}
           {curStage}
-          selected={selection}
+          selected={chosen}
           fresh={store.fresh}
           ringHidden={panel.focused}
           {inset}
@@ -2008,8 +2123,8 @@
           stats={statsOfRow}
           {dragCheck}
           label={t.views.board}
-          onpick={(r) => { setCur(r.path, false); anchor = null; root?.focus({ preventScroll: true }); }}
-          onpickstage={(id) => { curStage = id; cur = null; root?.focus({ preventScroll: true }); }}
+          onpick={(r) => { clearSel(); setCur(r.path, false); root?.focus({ preventScroll: true }); }}
+          onpickstage={(id) => { curStage = id; cur = null; adrift = null; clearSel(); root?.focus({ preventScroll: true }); }}
           onopen={(r) => openRow(r)}
           ondropcard={onFlowDrop}
           ondrag={onFlowDrag}
@@ -2145,6 +2260,9 @@
   .p2-menu { all: unset; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 6px; cursor: pointer; font-size: var(--text-sm); color: var(--ink-1); background: var(--accent-wash); white-space: nowrap; }
   .p2-menu:hover { background: var(--surface-2); }
   .p2-soon { margin: auto; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }
+  /* The cursor on a row nobody chose yet. */
+  .p2-adrift :global(.fb-ring) { border: 1px dashed var(--accent); box-shadow: none; }
+  .p2-adrift :global(:is(.ir, .rm-row).cur) { background: transparent; box-shadow: none; outline: 1px dashed var(--accent); outline-offset: -1px; }
   .p2-notice { position: absolute; left: var(--sp-4); bottom: var(--sp-3); z-index: 6; margin: 0; font-size: var(--text-xs); color: var(--ink-3); pointer-events: none; }
   .p2-sp { flex: 1; }
   .p2 :global(.ui-btn.on) { background: var(--accent-wash); }

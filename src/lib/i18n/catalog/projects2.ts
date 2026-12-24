@@ -85,6 +85,7 @@ export const messages = {
     firstBar: 'primeira barra',
     lastBar: 'última barra',
     noIssue: 'sem issue aqui',
+    left: 'a issue saiu desta lista; escolha outra com j ou k',
   },
   cmd: {
     rules: 'Regras do projeto',

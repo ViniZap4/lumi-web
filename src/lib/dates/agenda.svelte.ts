@@ -11,6 +11,7 @@ import { ApiError } from '../types.ts';
 import { books } from '../books.svelte.ts';
 import { offerUndo, undoChangeset } from '../headless-undo.ts';
 import type { UndoFn } from '../verb-history.ts';
+import type { EditorSession } from '../editor-session.svelte.ts';
 import type { AgendaItem, AgendaResult } from '../ops/dates-ops.ts';
 import { addDays, shortDate, todayLocal } from './when.ts';
 import { fmt } from '../i18n/core.svelte.ts';
@@ -109,16 +110,19 @@ export type WriteResult = { ok: true; undo?: UndoFn } | { ok: false; error: stri
 
 /** Undo of a write applied to a live session: only while it is still the
  *  session's newest undo step (else the user has edited since). */
-function liveUndo(s: { undoManager: { undoStack: unknown[]; undo(): unknown }; isDestroyed: boolean }): UndoFn {
+function liveUndo(s: Pick<EditorSession, 'undoManager' | 'ytext' | 'isDestroyed'>, canvas: boolean): UndoFn {
   const item = s.undoManager.undoStack[s.undoManager.undoStack.length - 1];
   return async () => {
+    const { undoStep } = await import('../live-text-y.ts');
+    // A canvas stays valid JSON: an undo that would break it is not taken.
+    const { parseCanvas } = canvas ? await import('../canvas/canvas.ts') : { parseCanvas: null };
     const st = s.undoManager.undoStack;
-    if (s.isDestroyed || !item || st[st.length - 1] !== item) {
+    const ok = parseCanvas ? (text: string): boolean => parseCanvas(text).ok : undefined;
+    if (s.isDestroyed || !item || st[st.length - 1] !== item || !undoStep(s.undoManager, s.ytext, 'undo', ok)) {
       const { toasts } = await import('../toasts.svelte.ts');
       toasts.push(t.err.noteChanged, 'warn');
       return false;
     }
-    s.undoManager.undo();
     return true;
   };
 }
@@ -142,10 +146,13 @@ async function viaLive(vaultID: string, it: AgendaItem, op: string, args: Record
   const live = boot.editorPool.peek(vaultID, it.note_id);
   if (!live || !live.editable || live.isDestroyed) return null;
   const { runOp } = await import('../ops/run.ts');
-  const r = runOp(op, live.ytext.toString(), args, { kind: kindOf(it), today: todayLocal() });
+  const plan = (text: string): ReturnType<typeof runOp> => runOp(op, text, args, { kind: kindOf(it), today: todayLocal() });
+  const r = it.kind === 'canvas'
+    ? (await import('../canvas/keep-layout.ts')).planKeepingLayout(live.ytext.toString(), plan)
+    : plan(live.ytext.toString());
   if (!r.ok) return { ok: false, error: serverText(r.error.message_pt, t.err.opFailed) };
   boot.applyAsOp(live, r.out.edits);
-  return { ok: true, undo: liveUndo(live) };
+  return { ok: true, undo: liveUndo(live, it.kind === 'canvas') };
 }
 
 /** Runs one op on an agenda item's note (live session or executor). */

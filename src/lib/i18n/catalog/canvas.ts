@@ -84,6 +84,7 @@ export const messages = {
     arranged: { one: '{n} nó organizado por data', other: '{n} nós organizados por data' },
     arrangeKept: { one: '{n} nó ficou onde está: mudou depois.', other: '{n} nós ficaram onde estão: mudaram depois.' },
     undo: 'Desfazer',
+    undoBreaks: 'Nada mudou: o arquivo foi editado depois, e este passo o deixaria inválido.',
     nothingToMove: 'Nada a mover',
     tooLarge: 'Canvas grande demais (limite de 4 MiB)',
     httpOnly: 'Só links http(s)',

@@ -16,6 +16,20 @@ import { ORIGIN_OP } from './ops/origin.ts';
 
 export { ORIGIN_OP };
 
+type Undoer = { undo(): unknown; redo(): unknown; undoStack: unknown[]; redoStack: unknown[] };
+
+/** One undo or redo. What it leaves is only known once it is taken (others
+ *  may have written in between), so with `ok`, one that breaks the text is
+ *  taken back at once and forgotten: false. */
+export function undoStep(um: Undoer, text: { toString(): string }, way: 'undo' | 'redo', ok?: (text: string) => boolean): boolean {
+  const was = ok ? text.toString() : '';
+  um[way]();
+  if (!ok || ok(text.toString()) || !ok(was)) return true;
+  um[way === 'undo' ? 'redo' : 'undo']();
+  um[way === 'undo' ? 'undoStack' : 'redoStack'].pop();
+  return false;
+}
+
 export function yLiveText(
   ytext: Y.Text,
   opts: { origin?: unknown; undoManager?: Y.UndoManager | null; editable?: () => boolean } = {},
@@ -57,7 +71,7 @@ export function yLiveText(
       const rel = Y.createRelativePositionFromTypeIndex(ytext, index);
       return () => Y.createAbsolutePositionFromRelativePosition(rel, doc)?.index ?? null;
     },
-    undo: um ? () => void um.undo() : undefined,
-    redo: um ? () => void um.redo() : undefined,
+    undo: um ? (ok) => undoStep(um, ytext, 'undo', ok) : undefined,
+    redo: um ? (ok) => undoStep(um, ytext, 'redo', ok) : undefined,
   };
 }

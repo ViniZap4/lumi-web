@@ -83,6 +83,7 @@ export default {
     arranged: { one: '{n} node arranged by date', other: '{n} nodes arranged by date' },
     arrangeKept: { one: '{n} node stayed where it is: it changed since.', other: '{n} nodes stayed where they are: they changed since.' },
     undo: 'Undo',
+    undoBreaks: 'Nothing changed: the file was edited since, and this step would leave it invalid.',
     nothingToMove: 'Nothing to move',
     tooLarge: 'Canvas too large (4 MiB limit)',
     httpOnly: 'Only http(s) links',

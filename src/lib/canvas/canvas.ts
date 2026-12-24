@@ -184,7 +184,11 @@ function topWith(data: CanvasData): Json {
 }
 
 export function serializeCanvas(data: CanvasData, style: CanvasStyle = DEFAULT_STYLE): string {
-  const top = topWith(data);
+  return layoutCanvas(topWith(data), style);
+}
+
+/** A top-level object as it is, in `style`. */
+export function layoutCanvas(top: Record<string, unknown>, style: CanvasStyle): string {
   const body = style.layout === 'pretty' ? JSON.stringify(top, null, style.indent) : compactJSON(top, style);
   return body + (style.trailingNewline ? '\n' : '');
 }

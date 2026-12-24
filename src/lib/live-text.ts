@@ -26,8 +26,10 @@ export interface LiveText {
   subscribe(fn: (remote: boolean) => void): () => void;
   readonly editable: boolean;
   anchor(index: number): () => number | null;
-  undo?(): void;
-  redo?(): void;
+  /** With `ok`: a step that would turn a text that is ok into one that is
+   *  not is not taken (false), and is forgotten. */
+  undo?(ok?: (text: string) => boolean): boolean | void;
+  redo?(ok?: (text: string) => boolean): boolean | void;
 }
 
 /** In-memory LiveText (tests, read-only previews, the screenshot harness). */

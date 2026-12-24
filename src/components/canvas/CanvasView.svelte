@@ -108,6 +108,9 @@
     }
   });
   const invalid = $derived(parsed.ok ? null : parsed.error);
+  const stillValid = (t: string): boolean => parseCanvas(t).ok;
+  /** The text a repair left: `u` right after it goes back, as it says. */
+  let repaired: string | null = null;
   const invalidAt = $derived(parsed.ok ? null : (parsed.at ?? null));
   /** Two whole documents back to back (concurrent first writes). */
   const twoDocs = $derived(invalid ? splitJsonDocuments(text) : null);
@@ -124,6 +127,7 @@
     }
     const e = diffRange(doc.read(), next);
     if (e) doc.apply([e]);
+    repaired = doc.read();
     return !!e;
   }
   function restoreLastValid(): void {
@@ -1132,10 +1136,10 @@
         setColor(a.color);
         break;
       case 'undo':
-        if (editable) doc.undo?.();
+        if (editable && doc.undo?.(doc.read() === repaired ? undefined : stillValid) === false) flash(tv.flash.undoBreaks);
         break;
       case 'redo':
-        if (editable) doc.redo?.();
+        if (editable && doc.redo?.(stillValid) === false) flash(tv.flash.undoBreaks);
         break;
       case 'escape':
         if (hasSelection) select([]);

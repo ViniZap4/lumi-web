@@ -132,6 +132,8 @@ export interface ReplicaWrite {
    *  synchronously inside the IndexedDB transaction. */
   merge: (stored: ReplicaRecord | null, localClients: number[], ackSV: Record<string, number>) => MergeResult;
   localClients: number[];
+  /** Names the writer's one copy beside the row of another history. */
+  session?: string;
   ackSV?: Record<string, number>;
   lineage?: LineageStamp;
 }
@@ -156,6 +158,9 @@ export function scopeKey(origin: string, userID: string): string {
 export function replicaID(k: ReplicaKey): string {
   return `${scopeKey(k.origin, k.userID)}|${encodeURIComponent(k.vaultID)}|${encodeURIComponent(k.noteID)}`;
 }
+
+/** The one copy of a session. The last two parts are free in every copy's id. */
+const copyOf = (k: ReplicaKey, session = Math.random().toString(36).slice(2)): string => `${replicaID(k)}|0|${session}`;
 
 export function cacheID(scope: string, name: string): string {
   return `${scope}|${name}`;
@@ -252,6 +257,17 @@ export class OfflineStore {
    *  debounced save must not resurrect a wiped replica). Cleared when
    *  the account signs in again (`allowScope`). */
   private wiped = new Set<string>();
+  /** How often text was erased here, by account and by book. */
+  private readonly wipeCount = new Map<string, number>();
+
+  /** Another number than before: what was read before is not written again, not
+   *  even after the account signed in anew. A session that ended hears of no wipe. */
+  wipes(scope: string, vaultID: string): number {
+    return (this.wipeCount.get(scope) ?? 0) + (this.wipeCount.get(`${scope}|${vaultID}`) ?? 0);
+  }
+  private countWipe(k: string): void {
+    this.wipeCount.set(k, (this.wipeCount.get(k) ?? 0) + 1);
+  }
   private listeners = new Set<(scope: string, vaultID: string | null) => void>();
 
   constructor(private factory: IDBFactory | null, opts: OfflineStoreOptions = {}, private name = OFFLINE_DB) {
@@ -355,7 +371,7 @@ export class OfflineStore {
     get.onsuccess = () => {
       const row = (get.result as ReplicaRecord | undefined) ?? null;
       // Another note has the id now: two histories are never one text.
-      const other = !!row?.lineage?.epoch && !!w.lineage?.epoch && row.lineage.epoch !== w.lineage.epoch;
+      const other = otherEpoch(row?.lineage, w.lineage);
       const stored = other ? null : row;
       const localClients = Array.from(new Set([...(stored?.localClients ?? []), ...w.localClients]));
       const ackSV = maxSV(stored?.ackSV ?? {}, w.ackSV ?? {});
@@ -380,7 +396,7 @@ export class OfflineStore {
       if (!other) return void os.put(written);
       // The row stays. What is unsent here is kept as this session's one copy,
       // until the server has it.
-      const copy: ConflictCopy = { id: `${id}|${w.lineage!.epoch}|${w.localClients.at(-1)}`, scope, vaultID: k.vaultID, noteID: k.noteID, text: m.text, reason: 'lineage', at: t };
+      const copy: ConflictCopy = { id: copyOf(k, w.session), scope, vaultID: k.vaultID, noteID: k.noteID, text: m.text, reason: 'lineage', at: t };
       if (written.dirty && m.text) tx.objectStore('conflicts').put(copy);
       else tx.objectStore('conflicts').delete(copy.id);
     };
@@ -389,11 +405,16 @@ export class OfflineStore {
     return written;
   }
 
-  async deleteReplica(k: ReplicaKey): Promise<void> {
+  /** `of`: not when the row is of another history by now. */
+  async deleteReplica(k: ReplicaKey, of?: LineageStamp): Promise<void> {
     const db = await this.db();
     if (!db) return;
     const tx = db.transaction('replicas', 'readwrite');
-    tx.objectStore('replicas').delete(replicaID(k));
+    const os = tx.objectStore('replicas');
+    const get = os.get(replicaID(k));
+    get.onsuccess = () => {
+      if (!otherEpoch((get.result as ReplicaRecord | undefined)?.lineage, of)) os.delete(replicaID(k));
+    };
     await done(tx);
     this.emit(scopeKey(k.origin, k.userID), k.vaultID);
   }
@@ -623,11 +644,13 @@ export class OfflineStore {
    */
   async wipeScope(scope: string, w: Wipe = {}): Promise<RescuedText[]> {
     this.wiped.add(scope);
+    this.countWipe(scope);
     return this.wipe(scope, undefined, w);
   }
 
   /** Remove one book of one account (vault.revoked). */
   async wipeVault(scope: string, vaultID: string, w: Wipe = {}): Promise<RescuedText[]> {
+    this.countWipe(`${scope}|${vaultID}`);
     return this.wipe(scope, vaultID, w);
   }
 
@@ -713,17 +736,18 @@ export class OfflineStore {
 
   // ---- conflicts ------------------------------------------------------------------------
 
-  async addConflict(c: Omit<ConflictCopy, 'id' | 'at'> & { at?: number }): Promise<ConflictCopy | null> {
+  /** null: no storage, or the account's data was erased here (`wipeScope`),
+   *  also while the database opened. `session`: in the place of the copy that this writer has already
+   *  (`saveReplica`), if any. */
+  async addConflict({ session, ...c }: Omit<ConflictCopy, 'id' | 'at'> & { at?: number; session?: string }): Promise<ConflictCopy | null> {
+    if (this.wiped.has(c.scope)) return null;
     const db = await this.db();
-    if (!db) return null;
-    // Kept already by a write that met the other history (`saveReplica`).
-    const same = (await this.listConflicts(c.scope, c.vaultID, c.noteID)).find((x) => x.text === c.text && x.reason === c.reason);
-    if (same) return same;
+    if (!db || this.wiped.has(c.scope)) return null;
     const at = c.at ?? this.now();
     const row: ConflictCopy = {
       ...c,
       at,
-      id: `${c.scope}|${encodeURIComponent(c.vaultID)}|${encodeURIComponent(c.noteID)}|${at}|${Math.random().toString(36).slice(2, 8)}`,
+      id: `${c.scope}|${encodeURIComponent(c.vaultID)}|${encodeURIComponent(c.noteID)}|${session ? `0|${session}` : `${at}|${Math.random().toString(36).slice(2, 8)}`}`,
     };
     const tx = db.transaction('conflicts', 'readwrite');
     tx.objectStore('conflicts').put(row);
@@ -747,6 +771,11 @@ export class OfflineStore {
     tx.objectStore('conflicts').delete(id);
     await done(tx);
   }
+}
+
+/** Both known, and not the same. */
+function otherEpoch(a: LineageStamp | undefined, b: LineageStamp | undefined): boolean {
+  return !!a?.epoch && !!b?.epoch && a.epoch !== b.epoch;
 }
 
 function stripNull(s: LineageStamp): LineageStamp {

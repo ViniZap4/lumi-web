@@ -50,7 +50,7 @@
         {s.pending
           ? accounts.list.length > 1 ? fmt(tb.account.unsentAs, { account: '@' + s.username }) : t.status.pendingSync
           : s.liveSynced
-            ? t.status.savedLive
+            ? s.unsent ? t.status.savingLive : t.status.savedLive
             : s.canStore
               ? t.status.offlineDevice
               : t.status.offlineTab}

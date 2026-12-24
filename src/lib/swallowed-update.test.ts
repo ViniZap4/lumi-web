@@ -11,11 +11,13 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwareness
 import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { EditorSession, refusedBackoffMs, rejoinBackoffMs, STALL_MS, type EditorSessionOptions, type ServerProbe } from './editor-session.svelte.ts';
+import { EditorSession, backoffMs, STALL_MS, type EditorSessionOptions, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, type ReplicaKey } from './offline-store.ts';
 import { SessionPool } from './session-pool.ts';
 import { fakeProviderFactory, fakeServer, type FakeProvider } from '../test/fake-provider.ts';
 import { ApiError } from './types.ts';
+import { ApiClient } from './api.ts';
+import { makeServerProbe } from './lineage.ts';
 
 const ANA = { id: 'u1', username: 'ana', display_name: 'Ana' };
 const SERVER = 'https://notes.example.org';
@@ -250,15 +252,15 @@ describe('never a flood', () => {
   });
 
   it('the wait doubles from 10 s to 5 min, ±20 %', () => {
-    expect([0, 1, 2, 5, 40].map((n) => rejoinBackoffMs(n, () => 0.5))).toEqual([10_000, 20_000, 40_000, 300_000, 300_000]);
-    expect([rejoinBackoffMs(0, () => 0), rejoinBackoffMs(0, () => 1)]).toEqual([8000, 12_000]);
+    expect([0, 1, 2, 5, 40].map((n) => backoffMs(10_000, n, 300_000, () => 0.5))).toEqual([10_000, 20_000, 40_000, 300_000, 300_000]);
+    expect([backoffMs(10_000, 0, 300_000, () => 0), backoffMs(10_000, 0, 300_000, () => 1)]).toEqual([8000, 12_000]);
   });
 });
 
 describe('the server closes the socket over an update it could not take', () => {
   const refuse = (code: number) => (fakeServer.providers[0] as FakeProvider).serverClose(code);
 
-  it('the wait doubles from 1 s to a minute, and a socket that lives starts it over', async () => {
+  it('the wait doubles from 1 s to 15 s, and a socket that lives starts it over', async () => {
     const s = await live();
     // What y-websocket does by itself: 100 ms after every close.
     const p = fakeServer.providers[0] as FakeProvider;
@@ -274,26 +276,230 @@ describe('the server closes the socket over an update it could not take', () => 
       gaps.push(Date.now() - t);
       await pass(20);
     }
-    expect(gaps).toEqual([100, 1000, 2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000]);
+    expect(gaps).toEqual([100, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000, 15_000]);
     await pass(61_000);
     expect([s.liveSynced, s.unsent]).toEqual([true, false]);
     const n = dials();
     refuse(1011);
     await pass(150);
     expect(dials()).toBe(n + 1);
-    expect([0, 3, 30].map((k) => refusedBackoffMs(k, () => 0.5))).toEqual([1000, 8000, 60_000]);
+    expect([0, 3, 30].map((k) => backoffMs(1000, k, 60_000, () => 0.5))).toEqual([1000, 8000, 60_000]);
+    expect([0, 1].map((x) => backoffMs(1000, 0, 60_000, () => x))).toEqual([800, 1200]);
+  });
+});
+
+describe('sockets that open and drop without a word (1006)', () => {
+  const provider = () => fakeServer.providers[0] as FakeProvider;
+  /** What y-websocket does by itself: 100 ms after every close. */
+  const redials = () => provider().on('status', (e: { status: string }) => e.status === 'disconnected' && setTimeout(() => provider().shouldConnect && provider().open(), 100));
+  /** Closes the socket; how long until the next dial. */
+  const gap = async (code = 1006) => {
+    const n = dials();
+    const t = Date.now();
+    provider().serverClose(code);
+    while (dials() === n) await pass(100);
+    await pass(20);
+    return Date.now() - t - 20;
+  };
+
+  it('the first one is dialled at once, then 1 s doubling to 30 s', async () => {
+    const s = await live();
+    redials();
+    const gaps: number[] = [];
+    for (let i = 0; i < 8; i++) gaps.push(await gap());
+    expect(gaps).toEqual([100, 1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]);
+    expect(s.stopped).toBe(false);
   });
 
-  it('a network that comes and goes is not that: y-websocket keeps its own short wait', async () => {
+  it('single drops, each after a while in sync, never wait', async () => {
+    await live();
+    redials();
+    for (let i = 0; i < 6; i++) {
+      await pass(10_000);
+      expect(await gap()).toBe(100);
+    }
+  });
+
+  it('a socket that stays open without getting in sync does not start the wait over', async () => {
+    await live();
+    redials();
+    fakeServer.autoSync = false;
+    await gap();
+    await pass(25_000);
+    expect(await gap()).toBe(1000);
+    await pass(25_000);
+    expect(await gap()).toBe(2000);
+  });
+
+  it('back online: dials at once, once, and the wait starts over', async () => {
+    const s = await live();
+    redials();
+    for (let i = 0; i < 6; i++) await gap();
+    const n = dials();
+    provider().serverClose(1006);
+    await pass(1000);
+    expect(dials()).toBe(n);
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    await pass(20);
+    expect([dials(), s.liveSynced]).toEqual([n + 1, true]);
+    await pass(60_000);
+    expect(dials()).toBe(n + 1);
+  });
+
+  it.each([1011, 1008])('back online does not hurry a server that said no (%i)', async (code) => {
+    await live();
+    redials();
+    if (code === 1011) await gap(code);
+    const n = dials();
+    provider().serverClose(code);
+    window.dispatchEvent(new Event('online'));
+    await pass(500);
+    expect(dials()).toBe(n);
+  });
+
+  it('back online after the server said no in this series: the wait stays; after a calm time it does not', async () => {
+    await live();
+    redials();
+    await gap(1011);
+    await gap(1006); // 1 s
+    let n = dials();
+    provider().serverClose(1006); // 2 s
+    window.dispatchEvent(new Event('online'));
+    await pass(1500);
+    expect(dials()).toBe(n);
+    await pass(1000 + 10_000);
+    for (let i = 0; i < 4; i++) await gap(1006);
+    n = dials();
+    provider().serverClose(1006);
+    window.dispatchEvent(new Event('online'));
+    await pass(20);
+    expect(dials()).toBe(n + 1);
+  });
+
+  it('a socket that opened by other means ends the wait: nothing is dialled over it', async () => {
+    const s = await live();
+    redials();
+    for (let i = 0; i < 4; i++) await gap();
+    provider().serverClose(1006);
+    provider().reconnect();
+    await pass(20);
+    const n = dials();
+    for (let t = 0; t < 40_000; t += 500) {
+      await pass(500);
+      expect(s.status).toBe('connected');
+    }
+    window.dispatchEvent(new Event('online'));
+    await pass(1000);
+    expect(dials()).toBe(n);
+  });
+
+  it('wiped while it waits: neither the wait nor the network brings it back', async () => {
+    const s = await live();
+    redials();
+    for (let i = 0; i < 4; i++) await gap();
+    const n = dials();
+    provider().serverClose(1006);
+    (s as unknown as { onWiped(): void }).onWiped();
+    window.dispatchEvent(new Event('online'));
+    await pass(120_000);
+    expect([dials(), s.status, s.rejoin]).toEqual([n, 'closed', true]);
+  });
+
+  it('a session that is closed while it waits does not dial again', async () => {
+    const s = await live();
+    redials();
+    for (let i = 0; i < 4; i++) await gap();
+    const n = dials();
+    provider().serverClose(1006);
+    s.destroy();
+    window.dispatchEvent(new Event('online'));
+    await pass(120_000);
+    expect(dials()).toBe(n);
+  });
+});
+
+describe('"saved" is only said once the server has the edits', () => {
+  it('a new socket is no proof: pending until the server says it has them', async () => {
     const s = await live();
     const p = fakeServer.providers[0] as FakeProvider;
-    for (let i = 0; i < 5; i++) {
-      refuse(1006);
-      expect(p.shouldConnect).toBe(true);
-      p.reconnect();
-      await pass(20);
+    p.serverClose(1006);
+    s.ytext.insert(4, ' offline');
+    expect(s.pending).toBe(true);
+    fakeServer.swallow = 1; // the handshake's answer is late or lost
+    p.reconnect();
+    expect([s.unsent, s.pending]).toEqual([true, true]);
+    await pass(20);
+    expect([s.liveSynced, s.unsent, s.pending]).toEqual([true, true, true]);
+    for (let i = 0; i < 300 && s.unsent; i++) {
+      expect(s.pending).toBe(true);
+      await pass(100);
     }
-    expect([dials(), s.liveSynced]).toEqual([6, true]);
+    expect([s.unsent, s.pending, fakeServer.text(ROOM)]).toEqual([false, false, 'base offline']);
+  });
+
+  it('an ordinary reconnect says "saved" as soon as the server answers', async () => {
+    const s = await live();
+    const p = fakeServer.providers[0] as FakeProvider;
+    p.serverClose(1006);
+    s.ytext.insert(4, ' offline');
+    p.reconnect();
+    await pass(20);
+    expect([s.liveSynced, s.unsent, s.pending]).toEqual([true, false, false]);
+  });
+
+  it('no answer (a network that went silent): pending 4 s after the question, also while typing', async () => {
+    for (const typing of [false, true]) {
+      let silent = false;
+      const s = await live(undefined, {}, () => (silent ? new Promise<never>(() => {}) : probe()));
+      silent = true;
+      const t = Date.now();
+      s.ytext.insert(4, 'x');
+      while (!s.pending && Date.now() - t < 60_000) {
+        await pass(500);
+        if (typing) s.ytext.insert(4, 'x');
+      }
+      expect(Date.now() - t).toBe(typing ? 14_000 : 5500);
+      expect(s.status).toBe('connected');
+      s.destroy();
+    }
+  });
+
+  it('the server cannot store it (503): pending from the first question on, saved once it can', async () => {
+    let down = true;
+    const s = await live(undefined, {}, async () => {
+      if (down) throw new ApiError(503, { error: 'not_stored' });
+      return probe();
+    });
+    s.ytext.insert(4, 'x');
+    await pass(1400);
+    expect(s.pending).toBe(false);
+    await pass(200);
+    expect(s.pending).toBe(true);
+    down = false;
+    await pass(5000);
+    expect([s.pending, s.unsent, dials()]).toEqual([false, false, 1]);
+  });
+
+  it('a slow answer: pending until it comes; one within 4 s changes nothing', async () => {
+    for (const [ms, shown] of [[3500, false], [9000, true]] as const) {
+      const s = await live(undefined, {}, async () => {
+        const a = await probe();
+        await new Promise((r) => setTimeout(r, ms));
+        return a;
+      });
+      await pass(10_000);
+      s.ytext.insert(s.ytext.length, 'x');
+      let seen = false;
+      for (let t = 0; t < 12_000; t += 100) {
+        await pass(100);
+        seen ||= s.pending;
+      }
+      expect([seen, s.pending, s.unsent, dials()]).toEqual([shown, false, false, 1]);
+      s.destroy();
+      fakeServer.reset();
+      fakeServer.seed(ROOM, 'base');
+    }
   });
 });
 
@@ -378,7 +584,7 @@ describe('closing with a swallowed update', () => {
 describe('with the real y-websocket provider', () => {
   /** `closes`: the server ends the socket over an update instead of dropping it. */
   const world = (closes = false) => {
-    const w = { swallow: 0, asked: 0 };
+    const w = { swallow: 0, asked: 0, code: 4500, lag: 1, drop: false };
     const server = new Y.Doc();
     server.getText('content').insert(0, 'base');
     const sockets: { readyState: number }[] = [];
@@ -401,6 +607,7 @@ describe('with the real y-websocket provider', () => {
           encoding.writeVarUint(e, 0);
           syncProtocol.writeSyncStep1(e, server);
           this.push(e);
+          if (w.drop) setTimeout(() => { this.readyState = 3; this.onclose?.({ code: 1006 }); }, 20);
         }, 1);
       }
       private push(e: encoding.Encoder): void {
@@ -414,7 +621,7 @@ describe('with the real y-websocket provider', () => {
         if (type !== 0) return;
         if (decoding.peekVarUint(d) !== 0 && w.swallow > 0) {
           w.swallow--;
-          if (closes) this.readyState = 3, setTimeout(() => this.onclose?.({ code: 4500 }), 1);
+          if (closes) this.readyState = 3, setTimeout(() => this.onclose?.({ code: w.code }), w.lag);
           return;
         }
         const e = encoding.createEncoder();
@@ -427,7 +634,7 @@ describe('with the real y-websocket provider', () => {
         setTimeout(() => this.onclose?.({ code: 1005 }), 1);
       }
     }
-    return { w, server, sockets, open: () => live(undefined, { providerFactory: undefined, WebSocketImpl: Socket as unknown as typeof WebSocket }, async () => answer(server)) };
+    return { w, server, sockets, open: (o: Partial<EditorSessionOptions> = {}, ask = async () => answer(server)) => live(undefined, { providerFactory: undefined, WebSocketImpl: Socket as unknown as typeof WebSocket, ...o }, ask) };
   };
 
   it('drops the old socket, dials once more and resends what is missing', async () => {
@@ -456,10 +663,87 @@ describe('with the real y-websocket provider', () => {
     expect(sockets.length).toBeLessThanOrEqual(8);
     expect([s.stopped, s.pending]).toEqual([false, true]);
     await pass(3_540_000);
-    expect(sockets.length).toBeLessThanOrEqual(85);
+    expect(sockets.length).toBeLessThanOrEqual(310); // one in 12 to 18 s
     w.swallow = 0;
     await pass(75_000);
     expect(server.getText('content').toString()).toBe('base lost');
     expect([s.liveSynced, s.pending]).toEqual([true, false]);
+  });
+
+  it('closed over every update (1011): "pending" all the time, no "saved" in between', async () => {
+    const { w, server, open: join } = world(true);
+    const s = await join();
+    w.code = 1011;
+    w.lag = 200; // the socket looks healthy that long
+    w.swallow = 6;
+    s.ytext.insert(4, ' lost');
+    await pass(210); // the first close
+    for (let i = 0; i < 20_000 && s.unsent; i++) {
+      expect(s.pending).toBe(true);
+      await pass(5);
+    }
+    expect([s.pending, server.getText('content').toString()]).toEqual([false, 'base lost']);
+  });
+
+  it('opened and dropped every time: a handful of sockets in 45 s, and back when it stops', async () => {
+    const { w, sockets, open: join } = world();
+    const s = await join();
+    w.drop = true;
+    (sockets[0] as unknown as { onclose(e: { code: number }): void }).onclose({ code: 1006 });
+    await pass(45_000);
+    expect(sockets.length).toBeLessThanOrEqual(8);
+    expect(sockets.length).toBeGreaterThan(4);
+    w.drop = false;
+    await pass(37_000);
+    expect(s.liveSynced).toBe(true);
+  });
+
+  /** The app's own REST client, over a connection that can go dead: what was
+   *  asked meanwhile is never answered, also once the network is back. */
+  const rest = (server: Y.Doc) => {
+    const r = { dead: null as RegExp | null, asked: 0 };
+    const fetch = (u: unknown, init?: RequestInit) => {
+      if (r.dead?.test(String(u))) {
+        r.asked++;
+        return new Promise<Response>((_, no) => init?.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))));
+      }
+      const sv = btoa(String.fromCharCode(...Y.encodeStateVector(server)));
+      const body = { id: 'n1', crdt_epoch: 'e1', ticket: 't', state_vector: sv, vector_clock: sv, text: server.getText('content').toString() };
+      return Promise.resolve(new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
+    };
+    const c = new ApiClient({ serverUrl: SERVER, getToken: () => 'tk', fetch: fetch as typeof globalThis.fetch });
+    const ask = makeServerProbe({ snapshot: () => c.getNoteSnapshot('v1', 'n1'), stateVector: () => c.getNoteStateVector('v1', 'n1'), note: () => c.getNote('v1', 'n1') });
+    return { r, ask, fetchTicket: () => c.createNoteWsTicket('v1', 'n1') };
+  };
+
+  it.each([['the check before the dial', /snapshot/], ['the note itself', /notes\/n1$/], ['the ticket', /ws-ticket/]])('%s is never answered: given up after 15 s and dialled again, never taken for an answer', async (_n, dead) => {
+    const { server, sockets, open: join } = world();
+    const { r, ask, fetchTicket } = rest(server);
+    const s = await join({ fetchTicket }, ask as never);
+    r.dead = dead;
+    (sockets[0] as unknown as { onclose(e: { code: number }): void }).onclose({ code: 1006 });
+    s.ytext.insert(4, ' offline');
+    await pass(1000);
+    r.dead = null;
+    await pass(13_000);
+    expect([r.asked, sockets.length, s.liveSynced]).toEqual([1, 1, false]);
+    await pass(3000);
+    expect([sockets.length, s.liveSynced, s.unsent, s.pending]).toEqual([2, true, false, false]);
+    expect([s.stopped, s.lineageConflict, s.persistence!.lineage.epoch]).toEqual([false, null, 'e1']);
+    expect(server.getText('content').toString()).toBe('base offline');
+  });
+
+  it('a confirmation that is never answered while live: asked again after 15 s, on the same socket', async () => {
+    const { server, sockets, open: join } = world();
+    const { r, ask, fetchTicket } = rest(server);
+    const s = await join({ fetchTicket }, ask as never);
+    r.dead = /state-vector/;
+    s.ytext.insert(4, ' text');
+    await pass(2000);
+    r.dead = null;
+    await pass(14_000);
+    expect([r.asked, s.pending]).toEqual([1, true]);
+    await pass(3000);
+    expect([s.pending, s.unsent, sockets.length]).toEqual([false, false, 1]);
   });
 });

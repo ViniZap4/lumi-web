@@ -44,6 +44,7 @@ export function codeMessage(err: ApiError): string | null {
     case 'org_mismatch':
     case 'trust_required':
     case 'id_retired':
+    case 'update_refused':
       return c[err.code];
     case 'validation_failed':
     case 'validation':

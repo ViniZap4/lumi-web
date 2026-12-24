@@ -228,6 +228,11 @@ export class ApiClient {
     return (opts.method ?? 'GET') === 'GET' ? p : saving(p);
   }
 
+  /** `request`, given up after SESSION_MS of silence: no answer, ever. */
+  private ask<T>(path: string, opts: RequestOpts = {}): Promise<T> {
+    return whileItArrives((signal, onBytes) => this.request<T>(path, { ...opts, signal, onBytes }), Infinity, opts.signal, SESSION_MS);
+  }
+
   private async send<T>(path: string, opts: RequestOpts): Promise<T> {
     const url = this.url(path);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -380,7 +385,7 @@ export class ApiClient {
   }
 
   me(signal?: AbortSignal): Promise<SessionUser> {
-    return this.request<SessionUser>('/api/users/me', { signal });
+    return this.ask<SessionUser>('/api/users/me', { signal });
   }
 
   // ---- vaults ------------------------------------------------------------
@@ -568,7 +573,7 @@ export class ApiClient {
     const end = Date.now() + PAGE_MS;
     for (let tries = 1; ; tries++) {
       try {
-        return await listInTime((signal, onBytes) => this.request<Page>(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal, onBytes }), end, opts.signal);
+        return await whileItArrives((signal, onBytes) => this.request<Page>(`/api/vaults/${vaultID}/notes${q ? '?' + q : ''}`, { signal, onBytes }), end, opts.signal);
       } catch (e) {
         if (!opts.offset || tries >= PAGE_TRIES || !isNetworkError(e) || Date.now() >= end || opts.signal?.aborted) throw e;
       }
@@ -578,7 +583,7 @@ export class ApiClient {
   }
 
   getNote(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteSummary> {
-    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}`, { signal });
+    return this.ask(`/api/vaults/${vaultID}/notes/${enc(noteID)}`, { signal });
   }
 
   getNoteContent(vaultID: string, noteID: string, signal?: AbortSignal): Promise<NoteContent> {
@@ -602,11 +607,11 @@ export class ApiClient {
   /** `mode: 'read'` mints a read-only ticket (needs note.read only):
    *  the socket receives updates and must never send any. */
   createNoteWsTicket(vaultID: string, noteID: string, mode?: 'read'): Promise<WsTicket> {
-    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}/ws-ticket`, mode ? { method: 'POST', body: { mode } } : { method: 'POST' });
+    return this.ask(`/api/vaults/${vaultID}/notes/${enc(noteID)}/ws-ticket`, mode ? { method: 'POST', body: { mode } } : { method: 'POST' });
   }
 
   getNoteSnapshot(vaultID: string, noteID: string): Promise<NoteSnapshot> {
-    return this.request(`/api/vaults/${vaultID}/notes/${enc(noteID)}/snapshot`);
+    return this.ask(`/api/vaults/${vaultID}/notes/${enc(noteID)}/snapshot`);
   }
 
   /** Whether this server has GET …/state-vector (null = not probed). */
@@ -623,7 +628,7 @@ export class ApiClient {
   async getNoteStateVector(vaultID: string, noteID: string): Promise<NoteStateVector> {
     if (this.stateVectorSupported !== false) {
       try {
-        const r = await this.request<NoteStateVector>(`/api/vaults/${vaultID}/notes/${enc(noteID)}/state-vector`);
+        const r = await this.ask<NoteStateVector>(`/api/vaults/${vaultID}/notes/${enc(noteID)}/state-vector`);
         this.stateVectorSupported = true;
         return r;
       } catch (e) {
@@ -890,10 +895,14 @@ async function readText(body: ReadableStream<Uint8Array>, onBytes: () => void): 
   }
 }
 
-/** A list page is a network error once ANSWER_MS pass without a byte of it
+/** What a live note asks for before it dials and while it is open. A connection
+ *  that died in a sleep or a change of Wi-Fi would hold it for minutes. */
+const SESSION_MS = 15_000;
+
+/** A request is a network error once `quiet` ms pass without a byte of it
  *  (a slow one that still arrives is not), or at `end` whatever arrives: a
  *  caller's own abort (`outer`) stays an abort. */
-async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => Promise<T>, end: number, outer?: AbortSignal): Promise<T> {
+async function whileItArrives<T>(run: (signal: AbortSignal, onBytes: () => void) => Promise<T>, end: number, outer?: AbortSignal, quiet = ANSWER_MS): Promise<T> {
   const stop = new AbortController();
   const cut = () => stop.abort();
   if (outer?.aborted) cut();
@@ -902,7 +911,7 @@ async function listInTime<T>(run: (signal: AbortSignal, onBytes: () => void) => 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => ((late = true), cut()), Math.min(ANSWER_MS, end - Date.now()));
+    timer = setTimeout(() => ((late = true), cut()), Math.min(quiet, end - Date.now()));
   };
   wait();
   try {

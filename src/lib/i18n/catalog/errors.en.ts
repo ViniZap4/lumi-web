@@ -34,6 +34,7 @@ export default {
     org_mismatch: 'This book has people, groups or folder rules of another organization: remove them before going on.',
     trust_required: 'That server has no active trust of the level needed.',
     id_retired: 'This file is an old copy of a note of the book: it was not imported.',
+    update_refused: 'The server did not accept this edit.',
     stale_address: 'The note changed since then: nothing was undone.',
   },
   locked: 'Account locked — try again in {min} min',

@@ -5,13 +5,13 @@
 // two docs and through the session/provider), lineage mismatch →
 // conflict copy, pending confirmation through the server state vector.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
-import { EditorSession, type ServerProbe } from './editor-session.svelte.ts';
+import { EditorSession, parts, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, type ReplicaKey } from './offline-store.ts';
 import { ReplicaPersistence } from './replica.ts';
 import { fakeServer, fakeProviderFactory, flushMicrotasks } from '../test/fake-provider.ts';
@@ -55,6 +55,8 @@ async function settle(): Promise<void> {
   }
 }
 
+// Loaded once here: `settle` is a fixed wait, too short for a file on a busy machine.
+beforeAll(async () => void (await parts.loss()));
 beforeEach(() => {
   fakeServer.reset();
   store = new OfflineStore(new IDBFactory());
@@ -237,9 +239,9 @@ describe('lineage safety', () => {
   });
 
   describe('M2: a tab with the old note and a tab with the new one, one stored row', () => {
-    const tab = (epoch: string) => {
+    const tab = (epoch: string, initial: Awaited<ReturnType<typeof store.loadReplica>> = null) => {
       const doc = new Y.Doc();
-      const p = new ReplicaPersistence({ store, key: KEY, doc, initial: null, lineage: { epoch }, isRemote: () => false, win: null });
+      const p = new ReplicaPersistence({ store, key: KEY, doc, initial, lineage: { epoch }, isRemote: () => false, win: null });
       p.activate();
       return { p, doc, type: async (text: string) => (doc.getText('content').insert(doc.getText('content').length, text), await p.flush()) };
     };
@@ -256,7 +258,7 @@ describe('lineage safety', () => {
       await old.p.close();
       expect([await row(), await copies()]).toEqual([['new', 'e2'], ['old and more']]);
       // The session meets the other history itself: no second copy.
-      await store.addConflict({ scope: 'https%3A%2F%2Flumi.work.com|u1', vaultID: 'v1', noteID: 'n1', text: 'old and more', reason: 'lineage' });
+      await store.addConflict({ scope: 'https%3A%2F%2Flumi.work.com|u1', vaultID: 'v1', noteID: 'n1', text: 'old and more', session: old.p.session, reason: 'lineage' });
       expect(await copies()).toEqual(['old and more']);
       await now.p.close();
     });
@@ -272,6 +274,68 @@ describe('lineage safety', () => {
       expect([await row(), await copies()]).toEqual([['old', 'e1'], []]);
       await old.p.close();
       await now.p.close();
+    });
+
+    it('M1: a late tab of the old note does not delete the row of the new one', async () => {
+      const old = tab('e1');
+      await old.type('old');
+      await old.p.discardStored(); // another tab met the new history first
+      const late = tab('e1');
+      await late.p.flush();
+      const now = tab('e2');
+      await store.deleteReplica(KEY);
+      await now.type('new, unsent');
+      await now.p.close();
+      await late.p.discardStored();
+      expect(await row()).toEqual(['new, unsent', 'e2']);
+      // Its own row, and one nobody knows the history of, still go.
+      const again = tab('e2', await store.loadReplica(KEY));
+      await again.p.discardStored();
+      expect(await row()).toEqual([undefined, undefined]);
+    });
+
+    it('L1: two old tabs from one row: the clean one does not take the copy of the other', async () => {
+      const first = tab('e1');
+      await first.type('base');
+      const stored = await store.loadReplica(KEY);
+      await first.p.close();
+      const [a, b] = [tab('e1', stored), tab('e1', stored)];
+      await store.deleteReplica(KEY);
+      const now = tab('e2');
+      await now.type('new');
+      await a.type(' and more');
+      b.p.acknowledge(Y.decodeStateVector(Y.encodeStateVector(b.doc)));
+      await b.p.flush();
+      expect([await row(), await copies()]).toEqual([['new', 'e2'], ['base and more']]);
+      for (const x of [a, b, now]) await x.p.close();
+    });
+
+    it('L2: the same words of somebody else’s copy are a copy of their own', async () => {
+      const c = { scope: 'https%3A%2F%2Flumi.work.com|u1', vaultID: 'v1', noteID: 'n1', text: 'same', reason: 'lineage' as const };
+      await store.addConflict({ ...c, title: 'before' });
+      await store.addConflict({ ...c, session: 's1' });
+      await store.addConflict({ ...c, text: 'same, longer', session: 's1' });
+      expect((await copies()).sort()).toEqual(['same', 'same, longer']);
+      expect((await store.listConflicts(c.scope)).some((x) => 'session' in x)).toBe(false);
+    });
+
+    it('an old row, the new note typed and closed unsent, opened again: both are copies, the server’s text is untouched', async () => {
+      fakeServer.seed(ROOM, 'theirs');
+      const old = tab('e1');
+      await old.type('old');
+      await old.p.close();
+      const now = tab('e2');
+      await now.type('new');
+      await now.p.close();
+      const s = new EditorSession('v1', 'n1', 'tk', USER, {
+        serverUrl: SERVER,
+        providerFactory: fakeProviderFactory(),
+        probeAuth: async () => 'ok',
+        offline: { store, key: KEY, initial: await store.loadReplica(KEY), lineage: { epoch: 'e2' }, probe: async () => ({ ...(await probe()), lineage: { epoch: 'e2' } }), win: null, confirmDelayMs: 1 },
+      });
+      await vi.waitFor(() => expect(s.stopped).toBe(true), { timeout: 5000 }); // editor-loss.ts loads first
+      expect([s.stopped, (await copies()).sort(), fakeServer.text(ROOM), await row()]).toEqual([true, ['new', 'old'], 'theirs', [undefined, undefined]]);
+      s.destroy();
     });
   });
 

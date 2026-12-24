@@ -107,6 +107,8 @@ export const messages = {
     liveTitleOffline: 'As edições sincronizam ao vivo; offline elas ficam neste navegador e são enviadas quando a conexão voltar.',
     liveTitle: 'As edições sincronizam ao vivo; o arquivo no disco acompanha em ~500 ms.',
     pendingSync: 'Sincronização pendente…',
+    /** Connected; the server has not confirmed the last edits yet. */
+    savingLive: 'Ao vivo, salvando…',
     savedLive: 'Salvo ao vivo',
     offlineDevice: 'Offline — guardado neste aparelho',
     offlineTab: 'Offline — guardado nesta aba',

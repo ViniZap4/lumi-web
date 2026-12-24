@@ -36,6 +36,7 @@ export const messages = {
     org_mismatch: 'Este livro tem pessoas, grupos ou regras de pasta de outra organização: tire-os antes de continuar.',
     trust_required: 'Esse servidor não tem uma confiança ativa do nível necessário.',
     id_retired: 'Este arquivo é uma cópia antiga de uma nota do livro: ele não foi importado.',
+    update_refused: 'O servidor não aceitou esta edição.',
   },
   locked: 'Conta bloqueada — tente de novo em {min} min',
   lockedLater: 'Conta bloqueada — tente de novo mais tarde.',

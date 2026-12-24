@@ -5,9 +5,9 @@
 // reads /changes and only `reason: "deleted"` (or no reason, older
 // servers) yields one; `hidden` drops, `rekeyed` moves to `new_id`.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { EditorSession, FATAL_CLOSE_CODES, type ServerProbe } from './editor-session.svelte.ts';
+import { EditorSession, parts, FATAL_CLOSE_CODES, type ServerProbe } from './editor-session.svelte.ts';
 import { OfflineStore, scopeKey, type ReplicaKey } from './offline-store.ts';
 import { OfflineCoordinator } from './offline.svelte.ts';
 import { findTombstones, verdictOf, readAccess, type ReadAccess, type ChangesFetcher, type LossVerdict, type Tombstone } from './note-loss.ts';
@@ -80,6 +80,8 @@ async function replicaWithUnsentEdit(): Promise<void> {
   expect((await store.loadReplica(KEY, false))?.dirty).toBe(true);
 }
 
+// Loaded once here: `settle` is a fixed wait, too short for a file on a busy machine.
+beforeAll(async () => void (await parts.loss()));
 beforeEach(() => {
   fakeServer.reset();
   store = new OfflineStore(new IDBFactory());

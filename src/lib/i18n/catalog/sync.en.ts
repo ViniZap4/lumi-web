@@ -105,6 +105,7 @@ export default {
     liveTitleOffline: 'Edits sync live; offline they are kept in this browser and sent when the connection returns.',
     liveTitle: 'Edits sync live; the file on disk follows within ~500 ms.',
     pendingSync: 'Pending sync…',
+    savingLive: 'Live, saving…',
     savedLive: 'Saved live',
     offlineDevice: 'Offline — kept on this device',
     offlineTab: 'Offline — kept in this tab',

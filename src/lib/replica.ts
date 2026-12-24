@@ -124,6 +124,8 @@ export class ReplicaPersistence {
   active = false;
   unsent = false;
   lineage: LineageStamp;
+  /** Not the client id: a second tab restores that from the same row. */
+  readonly session = Math.random().toString(36).slice(2);
   readonly localClients = new Set<number>();
   ackSV: Record<string, number> = {};
 
@@ -268,6 +270,7 @@ export class ReplicaPersistence {
       .then(() =>
         store.saveReplica(key, {
           localClients,
+          session: this.session,
           ackSV,
           lineage,
           merge: (stored, lc, ack) => mergeReplica(ours, stored, lc, ack),
@@ -293,7 +296,7 @@ export class ReplicaPersistence {
   async discardStored(): Promise<void> {
     this.kill();
     await this.writing;
-    await this.o.store.deleteReplica(this.key);
+    await this.o.store.deleteReplica(this.key, this.lineage);
   }
 
   /** Stop persisting for good (scope wiped / session destroyed). Returns

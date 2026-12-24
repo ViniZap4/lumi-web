@@ -51,13 +51,23 @@ import { serverAllowed } from './fixed-server.ts';
 import type { EditorState } from './bookstatus.ts';
 import { WsTicketAuth, WsAuthError, createTicketSocketClass, type WsTicket, type WsAuthMode } from './ws-ticket.ts';
 import { ApiError } from './types.ts';
-import { moveReplica, type LossVerdict, type ReadAccess } from './note-loss.ts';
+import type { LossVerdict, ReadAccess } from './note-loss.ts';
 import { scopeKey, type ConflictCopy, type LineageStamp, type OfflineStore, type ReplicaKey, type ReplicaRecord, type RescuedText } from './offline-store.ts';
 import { MAX_NAMES, peerName, pickColor, publicName, safeColor } from './presence-user.ts';
 import { presenceSelf } from './presence-self.ts';
-import { checkLineage, LINEAGE_REASON, type StateVector } from './lineage.ts';
+import { checkLineage, type LINEAGE_REASON, type StateVector } from './lineage.ts';
 import { ReplicaPersistence, decodeSVBase64, hasUnsent, svToRecord } from './replica.ts';
 import te from './i18n/catalog/editor.ts';
+
+/** Another history, or a note that is gone: rare, so not in this chunk. */
+export const parts = { loss: () => import('./editor-loss.ts') };
+/** It is precached: one that takes longer than this counts as not there. */
+const PART_MS = 8000;
+async function lossPart(): ReturnType<typeof parts.loss> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('part: too slow')), PART_MS)));
+  return Promise.race([parts.loss(), late]).finally(() => clearTimeout(timer));
+}
 
 function probeSV(p: ServerProbe): StateVector | null {
   if (p.sv) return p.sv;
@@ -121,29 +131,32 @@ export const STALL_MS = 3000;
  *  Not seen from here: a deletion that was dropped. Deleting does not move the
  *  state vector, so the edit counts as delivered; the next handshake, whatever
  *  causes it, sends it again. A server that closes the socket when it could not
- *  take an update covers it (`refused`, below). */
+ *  take an update covers it (`redials`, below). */
 const REJOIN_MS = 10_000;
 const REJOIN_MAX_MS = 300_000;
 const REJOIN_CALM_MS = 60_000;
-/** ±20 %, so the open notes of everybody don't come back together. */
-export function rejoinBackoffMs(attempt: number, rand: () => number = Math.random): number {
-  return Math.round(Math.min(REJOIN_MS * 2 ** attempt, REJOIN_MAX_MS) * (0.8 + 0.4 * rand()));
+/** Doubles up to the max, ±20 % so the open notes of everybody don't come back
+ *  together. */
+export function backoffMs(first: number, attempt: number, max: number, rand: () => number = Math.random): number {
+  return Math.round(Math.min(first * 2 ** attempt, max) * (0.8 + 0.4 * rand()));
 }
 /** The longest wait between two confirmations while edits are unsent, also
  *  while somebody types without a pause. */
 const CONFIRM_MAX_MS = 10_000;
+/** The server has not said for this long whether it has our edits. */
+export const ANSWER_MS = 4000;
 /** Closes that say nothing about what we sent: the network, a page that goes, a
- *  server that restarts. y-websocket comes back from those by itself. */
+ *  server that restarts. */
 const PLAIN_CLOSE_CODES: ReadonlySet<number> = new Set([1000, 1001, 1005, 1006, 1012]);
-/** Any other close of an open socket is the server's no to something, and the
- *  handshake may bring the same thing again. y-websocket starts its wait over
- *  whenever a socket opens, so it would dial ten times a second. The first
- *  time is left to it; then 1 s, doubling up to a minute, until a socket lives
- *  a minute. */
+/** y-websocket starts its wait over whenever a socket opens, so one that is
+ *  opened and closed again would be dialled ten times a second. The first close
+ *  is left to it; then 1 s, doubling up to the max, until a socket has been in
+ *  sync for the calm time. Any code that is not plain is the server's no to
+ *  something, and the handshake may bring the same thing again. */
+const REFUSED_MAX_MS = 15_000; // others wait that long to see the edits
 const REFUSED_CALM_MS = 60_000;
-export function refusedBackoffMs(attempt: number, rand: () => number = Math.random): number {
-  return Math.round(Math.min(1000 * 2 ** attempt, 60_000) * (0.8 + 0.4 * rand()));
-}
+const DROPPED_MAX_MS = 30_000;
+const DROPPED_CALM_MS = 10_000;
 /** Client-side close code raised by the lineage gate. */
 export const LINEAGE_CLOSE_CODE = 4409;
 const NOTE_GONE_CLOSE_CODE = 4404;
@@ -241,6 +254,8 @@ export interface OfflineOptions {
   /** The server refuses the note and nothing says why: the stored text
    *  stays, out of reach. `unsure`: why could not be asked. */
   onWithheld?: (unsure?: { behind?: boolean; asked?: boolean }) => Promise<void> | void;
+  /** Close 4403 `update_refused`: the server will never take what is unsent. */
+  onUpdateRefused?: () => void;
   title?: () => string | null;
   /** pagehide/visibilitychange target (tests pass null). */
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
@@ -366,13 +381,18 @@ export class EditorSession {
   /** The account's data was wiped from this device under the session: it
    *  never sends or resumes again, and the view builds a new one (`rejoin`). */
   private wiped = false;
+  private readonly wipesAtOpen: number;
+  private partFailures = 0;
   /** The note is gone, and nobody could say how: asked again by `settle`. */
-  private goneUnknown = false;
+  /** Not private, like the others without it: editor-loss.ts. */
+  goneUnknown = false;
+  /** `settle` is asking again why the note is gone. */
+  private asking = false;
   private readAt = 0;
   private readCheck = false;
   private readWait = 0;
   private readNext = 0;
-  private goneHandled = false;
+  goneHandled = false;
   /** Stopped because the sign-in ended: resumes when the SAME account signs
    *  in again (its token changes). */
   private authTimer: ReturnType<typeof setInterval> | null = null;
@@ -399,7 +419,7 @@ export class EditorSession {
   }
 
   /** Nothing may be typed any more; the final text. */
-  private freeze(): string {
+  freeze(): string {
     this.ended = true;
     if (!this.destroyed) this.undoManager.clear(); // undo writes past the view
     return this.ytext.toString();
@@ -411,8 +431,9 @@ export class EditorSession {
    *  that is any `pending` edit; with it, one the store has not taken
    *  (no IndexedDB, a write that failed or has not run yet). */
   get atRisk(): boolean {
-    // Withheld (`goneUnknown`): off the screen, and still only here.
-    if (this.destroyed || this.readOnly || (this.accessLost && !this.goneUnknown)) return false;
+    // Withheld (`goneUnknown`, or asked again now): off the screen, and still
+    // only here.
+    if (this.destroyed || this.readOnly || (this.accessLost && !this.goneUnknown && !this.asking)) return false;
     const p = this.persistence;
     return p ? !p.isKilled && p.unsent && !p.stored : this.pending;
   }
@@ -432,7 +453,12 @@ export class EditorSession {
     if (this.goneUnknown) {
       this.goneUnknown = false;
       this.goneHandled = false;
-      await this.handleNoteGone();
+      this.asking = true;
+      try {
+        await this.handleNoteGone();
+      } finally {
+        this.asking = false;
+      }
       return;
     }
     await this.persistence?.flush();
@@ -470,7 +496,7 @@ export class EditorSession {
     else if (r === 'gone' && !this.destroyed) await this.handleNoteGone();
   }
 
-  private handOver(): void {
+  handOver(): void {
     const r = this.persistence?.unsentText();
     if (r?.text) this.offline?.onRescue?.(r);
   }
@@ -487,10 +513,10 @@ export class EditorSession {
   private openedThisAttempt = false;
   private failedAttempts = 0;
   private tooManyAttempts = 0;
-  private tooManyTimer: ReturnType<typeof setTimeout> | null = null;
+  private redialTimer: ReturnType<typeof setTimeout> | undefined;
   private probing = false;
   private syncWaiters: Array<() => void> = [];
-  private readonly offline: OfflineOptions | null;
+  readonly offline: OfflineOptions | null;
   readonly persistence: ReplicaPersistence | null;
   private confirmTimer: ReturnType<typeof setTimeout> | null = null;
   private confirmFailures = 0;
@@ -501,8 +527,13 @@ export class EditorSession {
   private rejoinAt = 0;
   /** The next confirmation is not put off beyond this. */
   private confirmBy = 0;
-  private openedAt = 0;
-  private refused = 0;
+  /** When this socket got in sync (0: not yet). */
+  private syncedAt = 0;
+  private redials = 0;
+  /** In this series of short-lived sockets the server closed one with a no. */
+  private refused = false;
+  /** Until a socket opens: we wait only because sockets kept dropping. */
+  private waitsOnDrop = false;
   /** Ticket resolver (null = legacy token-only session). */
   private readonly wsAuth: WsTicketAuth | null;
   /** The one-shot "4401 → fetch a new ticket" retry was used and no
@@ -523,7 +554,8 @@ export class EditorSession {
     if (this.destroyed || this.stopped) return;
     if (ev.status === 'connected') {
       this.openedThisAttempt = true;
-      this.openedAt = Date.now();
+      this.clearRedial();
+      this.syncedAt = 0;
       this.stall = null; // of this socket
       this.failedAttempts = 0;
       this.lastError = null;
@@ -567,6 +599,7 @@ export class EditorSession {
       return;
     }
     this.liveSynced = true;
+    this.syncedAt = Date.now();
     // A full handshake proves the credentials work: re-arm the one-shot
     // 4401 ticket retry.
     this.authRetryUsed = false;
@@ -624,13 +657,29 @@ export class EditorSession {
       this.backOffTooMany();
       return;
     }
-    if (code != null && this.openedThisAttempt && !(code in FATAL_CLOSE_CODES) && !PLAIN_CLOSE_CODES.has(code)) {
-      if (Date.now() - this.openedAt >= REFUSED_CALM_MS) this.refused = 0;
-      if (this.refused++ > 0) {
-        this.dialLater(refusedBackoffMs(this.refused - 2));
-        this.openedThisAttempt = false;
+    if (code != null && this.openedThisAttempt && !(code in FATAL_CLOSE_CODES)) {
+      const plain = PLAIN_CLOSE_CODES.has(code);
+      if (this.syncedAt && Date.now() - this.syncedAt >= (plain ? DROPPED_CALM_MS : REFUSED_CALM_MS)) {
+        this.redials = 0;
+        this.refused = false;
+      }
+      if (!plain) this.refused = true;
+      if (this.redials++) {
+        this.dialLater(backoffMs(1000, this.redials - 2, plain ? DROPPED_MAX_MS : REFUSED_MAX_MS), !this.refused);
         return;
       }
+    }
+    if (code === 4403 && ev?.reason === 'update_refused') {
+      // The person may edit, but not send this: every dial would send it again.
+      // Nor what would be typed after it: read-only, and it can be copied.
+      this.freeze();
+      const p = this.persistence;
+      this.stop(this.canStore ? te.session.updateRefused : te.session.updateRefusedHere);
+      void p?.flush().then(() => {
+        if (!p.stored && !this.isWiped) this.lastError = te.session.updateRefusedHere;
+      });
+      this.offline?.onUpdateRefused?.();
+      return;
     }
     if (code === NOTE_GONE_CLOSE_CODE) void this.handleNoteGone();
     if (code != null && code in FATAL_CLOSE_CODES) {
@@ -717,6 +766,7 @@ export class EditorSession {
     this.readOnly = options.readOnly === true;
     // A read-only view keeps no offline replica (nothing to send later).
     this.offline = this.readOnly ? null : (options.offline ?? null);
+    this.wipesAtOpen = this.wipesNow();
     this.persistence = this.offline
       ? new ReplicaPersistence({
           store: this.offline.store,
@@ -769,6 +819,7 @@ export class EditorSession {
     this.provider.on('status', this.onStatus);
     this.provider.on('sync', this.onSync);
     this.provider.on('connection-close', this.onClose);
+    globalThis.addEventListener?.('online', this.onOnline);
     this.provider.awareness.on('change', this.onAwareness);
     this.ydoc.on('update', this.onDocUpdate);
     // The provider may already be synced if the factory completed the
@@ -823,8 +874,8 @@ export class EditorSession {
     this.clearAuthTimer();
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
     this.confirmTimer = null;
-    if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
-    this.tooManyTimer = null;
+    this.clearRedial();
+    globalThis.removeEventListener?.('online', this.onOnline);
     // Encodes the state synchronously, so it is safe before the doc
     // is destroyed below.
     void this.persistence?.close();
@@ -839,6 +890,17 @@ export class EditorSession {
     this.syncWaiters = [];
     this.peers = [];
     this.status = 'closed';
+  }
+
+  /** Its account's or its book's text was erased from this device since it
+   *  opened: nothing of it is stored or offered. Not `isKilled`: a session that
+   *  just closed still makes its copy. */
+  get isWiped(): boolean {
+    return this.wiped || this.wipesNow() !== this.wipesAtOpen;
+  }
+  private wipesNow(): number {
+    const { offline: o } = this;
+    return o ? o.store.wipes(scopeOf(o.key), o.key.vaultID) : 0;
   }
 
   get isDestroyed(): boolean {
@@ -926,31 +988,16 @@ export class EditorSession {
     if (sv) p.acknowledge(sv);
   }
 
-  /** Keep the local text as a conflict copy (unless it is identical to
-   *  what the server has now — then nothing would be lost), drop the
-   *  replica, stop. Never merges. */
-  private async handleLineageMismatch(reason: 'epoch' | 'history' | 'recreated', serverText: string | null): Promise<void> {
-    const off = this.offline;
-    const p = this.persistence;
-    if (!off || !p || this.lineageConflict) return;
-    const text = this.freeze();
-    let copy: ConflictCopy | null = null;
-    if (text !== '' && text !== serverText) {
-      copy = await off.store.addConflict({
-        scope: scopeOf(off.key),
-        vaultID: off.key.vaultID,
-        noteID: off.key.noteID,
-        title: off.title?.() ?? null,
-        text,
-        reason: 'lineage',
-      }).catch(() => null);
-      if (!copy) this.handOver();
-    }
-    await p.discardStored();
-    this.unsent = false;
-    this.lineageConflict = { reason: LINEAGE_REASON[reason], copy };
-    if (copy) off.onConflict?.(copy);
-    this.stop(FATAL_CLOSE_CODES[LINEAGE_CLOSE_CODE]);
+  /** Another history has the note id (editor-loss.ts). Never merges. */
+  private async handleLineageMismatch(reason: keyof typeof LINEAGE_REASON, serverText: string | null): Promise<void> {
+    const part = await lossPart().catch(() => {
+      // Not there: this attempt fails like one without a network, and the next
+      // one, which asks the server first, is not soon.
+      if (!this.destroyed && !this.stopped) this.dialLater(backoffMs(REJOIN_MS, this.partFailures++, REJOIN_MAX_MS), true);
+      throw new WsAuthError(1006, 'lineage: not loaded');
+    });
+    this.partFailures = 0;
+    await part.otherHistory(this, reason, serverText);
   }
 
   /** The same as a 4404 close, which may never come. */
@@ -964,86 +1011,37 @@ export class EditorSession {
   }
 
   /** The view shows the notice instead of the text. */
-  private hide(notice = FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE]): void {
+  hide(notice = FATAL_CLOSE_CODES[ACCESS_LOST_CLOSE_CODE]): void {
     this.accessLost = true;
     this.lastError = notice;
   }
 
-  /** The note is gone on the server (4404 / probe 404 / tombstone).
-   *  Unsent text becomes a conflict copy only when the server says the
-   *  note was deleted (SPEC-ENTERPRISE §8.8): a hidden note's replica is
-   *  dropped without a copy, a re-keyed one moves to its new id, and one
-   *  nobody explains stays stored, off the screen, for a later decision. */
+  /** The note is gone on the server (4404 / probe 404 / tombstone): what
+   *  becomes of the text is editor-loss.ts's to find out. */
   private async handleNoteGone(): Promise<void> {
-    const off = this.offline;
     const p = this.persistence;
-    if (!off || !p || p.isKilled || this.goneHandled) return;
+    if (!this.offline || !p || p.isKilled || this.goneHandled) return;
     this.goneHandled = true;
-    const unsent = p.unsent;
-    let verdict: LossVerdict = { kind: 'copy' };
-    if (off.goneVerdict) {
-      try {
-        verdict = await off.goneVerdict();
-      } catch {
-        // The server refused the note already: off the screen, asked again.
-        verdict = { kind: 'withhold', unsure: {} };
-      }
+    const { unsent } = p;
+    const part = await lossPart().catch(() => null);
+    if (part) return part.noteGone(this, unsent);
+    // The server refused the note already: off the screen, asked again.
+    if (unsent || p.unsent) await p.flush();
+    if (this.isWiped) return;
+    globalThis.dispatchEvent?.(new Event('part-missing')); // reload-offer.ts
+    await this.withhold({});
+  }
+
+  /** Maybe hidden from this account: not offered, not dropped. What is typed
+   *  from here on is still stored (or held, asked again by `settle`). */
+  async withhold(unsure?: { behind?: boolean; asked?: boolean }): Promise<void> {
+    this.goneUnknown = true;
+    this.hide(te.session.withheld);
+    try {
+      await this.offline?.onWithheld?.(unsure);
+    } catch (e) {
+      console.warn('editor: withheld note not marked', e);
     }
-    const stays = verdict.kind === 'keep' || verdict.kind === 'withhold';
-    if (unsent && (stays || verdict.kind === 'move')) {
-      await p.flush();
-      if (!p.stored && verdict.kind === 'move') this.handOver();
-    }
-    if (stays) {
-      // Maybe hidden from this account: not offered, not dropped. What is
-      // typed from here on is still stored (or held, asked again by `settle`).
-      this.goneUnknown = true;
-      if (verdict.kind === 'withhold') {
-        this.hide(te.session.withheld);
-        try {
-          await off.onWithheld?.(verdict.unsure);
-        } catch (e) {
-          console.warn('editor: withheld note not marked', e);
-        }
-      }
-      return;
-    }
-    if (verdict.kind === 'move') {
-      this.freeze();
-      await p.close();
-      await moveReplica(off.store, off.key, verdict.newID);
-      this.unsent = false;
-      this.updatePending();
-      return;
-    }
-    // What was typed while we asked is in it.
-    let text = this.freeze();
-    if (this.destroyed) {
-      // The session ended meanwhile: its last write holds the newest text.
-      await p.close();
-      text = (await off.store.loadReplica(off.key, false).catch(() => null))?.text ?? text;
-    }
-    if (verdict.kind === 'drop') {
-      this.hide();
-      await p.discardStored();
-      await off.onAccessLost?.();
-    } else if (unsent && text !== '') {
-      const copy = await off.store.addConflict({
-        scope: scopeOf(off.key),
-        vaultID: off.key.vaultID,
-        noteID: off.key.noteID,
-        title: off.title?.() ?? null,
-        text,
-        reason: 'deleted',
-      }).catch(() => null);
-      if (copy) off.onConflict?.(copy);
-      else off.onRescue?.({ vaultID: off.key.vaultID, noteID: off.key.noteID, title: off.title?.() ?? null, text });
-    }
-    // After the copy: a tab that closes in between loses nothing. Also when
-    // the session ended while we asked: its last write is what is stored.
-    await p.discardStored();
-    this.unsent = false;
-    this.updatePending();
   }
 
   /** Close 4410: drop the replica (and the in-memory text), no copy. */
@@ -1083,10 +1081,18 @@ export class EditorSession {
     // Only what was typed before the question can be missing from the answer.
     const asked = Y.decodeStateVector(Y.encodeStateVector(this.ydoc));
     let sv: StateVector | null = null;
+    const late = setTimeout(() => {
+      this.confirmStuck = true;
+      this.updatePending();
+    }, ANSWER_MS);
     try {
       sv = probeSV(await off.probe(false));
-    } catch {
-      // network blip: retry below
+    } catch (e) {
+      // Retried below. An error of the server itself is an answer: it can't
+      // say that it has the edits (it does so while they are not stored).
+      if (e instanceof ApiError && e.status >= 500) this.confirmStuck = true;
+    } finally {
+      clearTimeout(late);
     }
     if (this.destroyed) return false;
     if (sv) p.acknowledge(sv);
@@ -1141,22 +1147,19 @@ export class EditorSession {
     const { provider } = this;
     const now = Date.now();
     if (now > this.rejoinAt + REJOIN_CALM_MS) this.rejoins = 0;
-    this.rejoinAt = now + rejoinBackoffMs(this.rejoins++);
+    this.rejoinAt = now + backoffMs(REJOIN_MS, this.rejoins++, REJOIN_MAX_MS);
     this.stall = null;
     this.confirmFailures = 0;
-    this.confirmStuck = true;
-    try {
-      provider.disconnect();
-      provider.connect?.();
-    } catch (e) {
-      console.warn('live sync: could not join again', e);
-    }
+    try { provider.disconnect(); } catch {}
+    try { provider.connect?.(); } catch {}
   }
 
-  private updatePending(): void {
+  updatePending(): void {
     if (!this.offline || this.destroyed) return;
     const live = this.status === 'connected' && this.liveSynced;
-    this.pending = this.unsent && (!live || this.confirmStuck);
+    // A new socket is no proof: `pending` until the server says it has them.
+    if (!live) this.confirmStuck = true;
+    this.pending = this.unsent && this.confirmStuck;
     if (!this.unsent) {
       this.confirmFailures = 0;
       this.confirmStuck = false;
@@ -1167,27 +1170,40 @@ export class EditorSession {
   /** 1008: stop y-websocket's short backoff, wait 30–60 s, retry. */
   private backOffTooMany(): void {
     this.lastError = tooManyNotice();
-    this.openedThisAttempt = false;
     this.dialLater(tooManyBackoffMs(this.tooManyAttempts++));
   }
 
+  /** The network is back: that was why the sockets dropped. */
+  private readonly onOnline = () => {
+    if (!this.waitsOnDrop) return;
+    this.redials = 0;
+    this.dialLater(0);
+  };
+
   /** Takes the next dial out of y-websocket's hands. */
-  private dialLater(delay: number): void {
+  private dialLater(delay: number, onDrop = false): void {
     this.status = 'disconnected';
     try { this.provider.disconnect(); } catch {}
-    if (this.tooManyTimer) clearTimeout(this.tooManyTimer);
-    this.tooManyTimer = setTimeout(() => {
-      this.tooManyTimer = null;
-      if (this.destroyed || this.stopped) return;
+    this.openedThisAttempt = false;
+    this.clearRedial();
+    this.waitsOnDrop = onDrop;
+    this.redialTimer = setTimeout(() => {
       this.status = 'connecting';
       try { this.provider.connect?.(); } catch {}
     }, delay);
   }
 
-  private stop(reason: string): void {
+  private clearRedial(): void {
+    clearTimeout(this.redialTimer);
+    this.waitsOnDrop = false;
+  }
+
+  stop(reason: string): void {
     this.stopped = true;
+    this.clearRedial();
     this.lastError = reason;
     this.status = 'closed';
+    this.updatePending(); // what is unsent will not be confirmed here
     // disconnect() flips shouldConnect=false, so y-websocket's pending
     // backoff timer will not open a new socket.
     try { this.provider.disconnect(); } catch {}

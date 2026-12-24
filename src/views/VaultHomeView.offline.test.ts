@@ -22,6 +22,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
     listNotes: vi.fn(),
     getNoteContent: vi.fn(),
     getNoteSnapshot: vi.fn(),
+    getNoteStateVector: vi.fn(),
     getNote: vi.fn(),
     createNoteWsTicket: vi.fn(),
   };
@@ -89,6 +90,8 @@ const findButton = (text: string) =>
   Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
 
 function online(): void {
+  // Nothing is proven, unless a test says so.
+  vi.mocked(api.getNoteStateVector).mockRejectedValue(net());
   vi.mocked(api.listNotes).mockResolvedValue({ notes: [NOTE], limit: 200, offset: 0 } as any);
   vi.mocked(api.getNoteContent).mockResolvedValue({ id: 'n1', vault_id: 'v1', path: 'n1.md', frontmatter: {}, body: BODY });
   vi.mocked(api.getNote).mockResolvedValue(NOTE as any);
@@ -193,6 +196,33 @@ describe('offline editing in the view', () => {
     expect(target.querySelector('[data-testid="editor-sync-state"]')!.textContent!.trim()).toBe('Sincronização pendente…');
     expect(sync.statusOf(books.active!).pending).toBe(true);
     expect(fakeServer.text('n1/sync')).toBe(BODY); // nothing sent while offline
+  });
+
+  it('says "saved" only once the server is known to have the edits, not because the connection is up', async () => {
+    cmp = mount(VaultHomeView, { target });
+    await waitFor(() => notes.list.length > 0 && !notes.loadingList, 'notes');
+    await notes.select('n1');
+    await settle();
+    (await waitFor(() => findButton('Editar'), 'Edit')).click();
+    await waitFor(() => target.querySelector('.cm-content'), 'editor online');
+    const says = () => target.querySelector('[data-testid="editor-sync-state"]')?.textContent?.trim();
+    await waitFor(() => says() === 'Salvo ao vivo', 'nothing typed yet');
+    // The server has them, and its answer is held back.
+    let answer = (): void => {};
+    const held = new Promise<void>((r) => (answer = r));
+    vi.mocked(api.getNoteStateVector).mockImplementation(async () => {
+      await held;
+      return { id: 'n1', crdt_epoch: null, state_vector: btoa(String.fromCharCode(...Y.encodeStateVector(fakeServer.doc('n1/sync')))) };
+    });
+    const s = sync.editor!.session;
+    s.ytext.insert(BODY.length, '!');
+    await settle();
+    expect([s.liveSynced, s.pending, s.unsent, says()]).toEqual([true, false, true, 'Ao vivo, salvando…']);
+    expect(fakeServer.text('n1/sync')).toBe(BODY + '!');
+    answer();
+    await waitFor(() => !s.unsent, 'the proof');
+    await settle();
+    expect(says()).toBe('Salvo ao vivo');
   });
 
   const expire = () => accounts.markNeedsLogin(accounts.list[0].key);

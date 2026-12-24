@@ -110,3 +110,49 @@ describe('listNotes', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('what a live note asks for', () => {
+  const calls: [string, (c: ApiClient) => Promise<unknown>][] = [
+    ['snapshot', (c) => c.getNoteSnapshot('v1', 'n1')],
+    ['state-vector', (c) => c.getNoteStateVector('v1', 'n1')],
+    ['ws-ticket', (c) => c.createNoteWsTicket('v1', 'n1')],
+    ['the note', (c) => c.getNote('v1', 'n1')],
+    ['me', (c) => c.me()],
+  ];
+
+  it.each(calls)('%s: a network error after 15 s without an answer', async (_n, call) => {
+    vi.useFakeTimers();
+    let e: unknown;
+    void call(client()).catch((x: unknown) => (e = x));
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(e).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(isNetworkError(e)).toBe(true);
+  });
+
+  it('a "not found" whose text never arrives is not an answer', async () => {
+    vi.useFakeTimers();
+    const f = async (_u: unknown, init?: RequestInit) =>
+      new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError'))) }), { status: 404, headers: { 'content-type': 'application/json' } });
+    const p = new ApiClient({ serverUrl: 'https://lumi.test', getToken: () => 'tk', fetch: f as typeof fetch }).createNoteWsTicket('v1', 'n1').catch((x: unknown) => x);
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(isNetworkError(await p)).toBe(true);
+  });
+
+  it('a long note over a slow line is not cut while it arrives', async () => {
+    vi.useFakeTimers();
+    const bytes = new TextEncoder().encode(JSON.stringify({ text: 'x'.repeat(100) }));
+    const f = async () => new Response(new ReadableStream({
+      async start(c) {
+        for (const b of bytes) {
+          await new Promise((r) => setTimeout(r, 1000));
+          c.enqueue(new Uint8Array([b]));
+        }
+        c.close();
+      },
+    }), { headers: { 'content-type': 'application/json' } });
+    const p = new ApiClient({ serverUrl: 'https://lumi.test', getToken: () => 'tk', fetch: f as typeof fetch }).getNoteSnapshot('v1', 'n1');
+    await vi.advanceTimersByTimeAsync(bytes.length * 1000 + 100);
+    expect((await p).text).toHaveLength(100);
+  });
+});

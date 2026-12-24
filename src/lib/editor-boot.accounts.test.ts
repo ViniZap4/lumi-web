@@ -28,6 +28,7 @@ import { draftOf, markSeen, saveDraft } from './conv-local.ts';
 import { foreignNotes } from './foreign-notes.svelte.ts';
 import { notes } from './notes.svelte.ts';
 import { offline } from './offline.svelte.ts';
+import { joinRoom } from './presence-join.ts';
 import { ApiError } from './types.ts';
 import { fakeServer, type FakeProvider } from '../test/fake-provider.ts';
 // Loaded when a book goes: here before the test ends.
@@ -355,6 +356,98 @@ describe('N3: "Trocar servidor" with working storage', () => {
     expect(await stored()).toMatchObject({ text: 'base ana', dirty: true });
     await accounts.add(meta(A, 'ana'), 'tok-ana-2');
     expect(offline.strays()).toEqual([{ account: ANA, vaultID: 'v-casa' }]);
+  });
+});
+
+it('update_refused: the background sends that text once, and opening the note asks once more', async () => {
+  await storedEdit('v-casa', 'n1', ' refused');
+  const before = fakeServer.providers.length;
+  fakeServer.swallow = 99;
+  const first = flushPending('v-casa');
+  await soon(() => expect(fakeServer.providers.length).toBe(before + 1));
+  last().serverClose(4403, true, 'update_refused');
+  await first;
+  await flushPending('v-casa');
+  await flushPending('v-casa');
+  expect(fakeServer.providers.length).toBe(before + 1);
+  expect(await stored()).toMatchObject({ text: 'base refused', dirty: true });
+  const s = await openNote('v-casa', 'n1');
+  expect([fakeServer.providers.length, s.ytext.toString()]).toEqual([before + 2, 'base refused']);
+  // Taken this time: what is typed offline later goes out by itself again.
+  fakeServer.swallow = 0;
+  last().disconnect();
+  last().reconnect();
+  await soon(() => expect(fakeServer.text('n1/sync')).toBe('base refused'));
+  cut(last());
+  s.ytext.insert(4, ' again');
+  editorPool.release(s);
+  await soon(() => expect(s.isDestroyed).toBe(true));
+  await offline.refreshAllDirty();
+  down = false;
+  await flushPending('v-casa');
+  expect(fakeServer.text('n1/sync')).toBe('base again refused');
+});
+
+describe('a board in the room of a note that a pane edits (presence-join.ts)', () => {
+  /** Sockets of a room without text. */
+  const rooms: Array<{ sent: number[]; close(): void }> = [];
+  class RoomSocket {
+    static readonly OPEN = 1;
+    readyState = 0;
+    binaryType = '';
+    sent: number[] = [];
+    onopen: (() => void) | null = null;
+    onclose: ((e: { code: number }) => void) | null = null;
+    onmessage = null;
+    onerror = null;
+    constructor() {
+      rooms.push(this);
+      setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 1);
+    }
+    send(b: Uint8Array): void { this.sent.push(b[0]); }
+    close(): void { this.readyState = 3; }
+  }
+  beforeEach(() => { rooms.length = 0; vi.stubGlobal('WebSocket', RoomSocket); });
+
+  it('stays in it over a drop, on the one socket, and is announced anew', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    const s = await openNote('v-casa', 'n1');
+    const j = (await joinRoom('v-casa', 'n1'))!;
+    const a = s.provider.awareness;
+    expect(j.awareness).toBe(a);
+    a.setLocalStateField('at', { card: 'c1' });
+    const clock = a.meta.get(a.clientID)!.clock;
+    for (let i = 0; i < 2; i++) {
+      last().disconnect();
+      last().serverClose(1011);
+      await soon(() => expect(s.liveSynced).toBe(false));
+      last().reconnect();
+      await soon(() => expect(s.liveSynced).toBe(true));
+    }
+    expect([j.over(), a.getLocalState()?.at, rooms.length]).toEqual([false, { card: 'c1' }, 0]);
+    expect(a.meta.get(a.clientID)!.clock).toBeGreaterThan(clock + 1);
+    j.leave();
+    expect(s.isDestroyed).toBe(false); // the pane still has it
+    editorPool.release(s);
+  });
+
+  it('update_refused ends the session, not the board: it joins alone, and that socket never carries text', async () => {
+    fakeServer.seed('n1/sync', 'base');
+    const s = await openNote('v-casa', 'n1');
+    const j = (await joinRoom('v-casa', 'n1'))!;
+    fakeServer.swallow = 99;
+    s.ytext.insert(4, ' refused');
+    last().serverClose(4403, true, 'update_refused');
+    expect(j.over()).toBe(true);
+    const dials = fakeServer.providers.length;
+    j.leave();
+    const own = (await joinRoom('v-casa', 'n1'))!;
+    await soon(() => expect(rooms[0]?.sent.length).toBeGreaterThan(0));
+    expect([own.awareness === s.provider.awareness, fakeServer.providers.length]).toEqual([false, dials]);
+    expect(rooms[0].sent.filter((t) => t !== 1 && t !== 3)).toEqual([]);
+    expect(s.ytext.toString()).toBe('base refused');
+    own.leave();
+    editorPool.release(s);
   });
 });
 

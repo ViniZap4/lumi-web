@@ -22,6 +22,8 @@ export default {
     forbidden: 'You no longer have permission to edit this note.',
     accessLost: 'You no longer have access to this note.',
     withheld: 'The server no longer shows this note. What is stored on this device stays, unopened, until it shows it again.',
+    updateRefused: 'The server did not accept the last edit to this note. The text stays on this device: you can copy it, but not edit it here.',
+    updateRefusedHere: 'The server did not accept the last edit to this note. The text is only in this tab: copy it before you close it.',
     gone: 'This note no longer exists.',
     lineage: 'This local copy belongs to another version of the note; it was saved as an offline conflict copy.',
     tooMany: 'Too many connections open on this server; trying again shortly.',

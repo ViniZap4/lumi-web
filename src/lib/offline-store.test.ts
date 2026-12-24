@@ -87,6 +87,18 @@ describe('eviction', () => {
 });
 
 describe('wipes (LGPD)', () => {
+  it('no conflict copy is written for an account that was erased, also when it was asked for before', async () => {
+    const c = { scope: scopeKey(A, 'ua'), vaultID: 'v1', noteID: 'n1', text: 'late', reason: 'deleted' as const };
+    const early = store.addConflict(c); // the database still opens
+    const wipe = store.wipeScope(c.scope);
+    expect([await early, await store.addConflict(c)]).toEqual([null, null]);
+    await wipe;
+    expect(await store.listConflicts(c.scope)).toEqual([]);
+    expect(await store.addConflict({ ...c, scope: scopeKey(A, 'ub') })).not.toBeNull();
+    store.allowScope(c.scope);
+    expect(await store.addConflict(c)).not.toBeNull();
+  });
+
   it('wipeScope removes replicas, caches and conflicts of ONE account and returns unsent text', async () => {
     await put(key('n1'), { dirty: true, text: 'unsent text' });
     await put(key('n2'), { dirty: false });

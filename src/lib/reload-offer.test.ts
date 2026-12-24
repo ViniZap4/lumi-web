@@ -63,6 +63,17 @@ it('offers after a second failure, stays, and reloads only when pressed', async 
   expect(reload).toHaveBeenCalledOnce();
 });
 
+it('offers at the first failure of a part that nothing asks for again soon, and once', async () => {
+  await fail(); // Vite's report of the same failure
+  window.dispatchEvent(new Event('part-missing'));
+  await settle();
+  window.dispatchEvent(new Event('part-missing'));
+  await settle();
+  expect(labels()).toEqual(['Recarregar']);
+  expect(server).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it('offers nothing when the server has this build, does not answer, or answers something else', async () => {
   const answers: Array<() => Promise<Response>> = [
     async () => new Response(page('/assets/index-old.js')),

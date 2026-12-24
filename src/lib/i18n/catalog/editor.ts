@@ -22,6 +22,8 @@ export const messages = {
     forbidden: 'Você não tem mais permissão para editar esta nota.',
     accessLost: 'Você não tem mais acesso a esta nota.',
     withheld: 'O servidor não mostra mais esta nota. O que está guardado neste aparelho fica, sem abrir, até ele mostrar de novo.',
+    updateRefused: 'O servidor não aceitou a última edição desta nota. O texto continua neste aparelho: dá para copiar, mas não editar aqui.',
+    updateRefusedHere: 'O servidor não aceitou a última edição desta nota. O texto está só nesta aba: copie-o antes de fechar.',
     gone: 'Esta nota não existe mais.',
     lineage: 'Esta cópia local pertence a outra versão da nota; ela foi guardada como cópia em conflito.',
     tooMany: 'Muitas conexões abertas neste servidor; tentando de novo em instantes.',

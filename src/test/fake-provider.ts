@@ -184,15 +184,15 @@ export class FakeProvider {
   }
 
   /** Simulate the socket closing with `code` (1006 = abnormal). */
-  serverClose(code = 1006, opened = true): void {
+  serverClose(code = 1006, opened = true, reason = ''): void {
     if (opened) {
       this.connected = false;
       this.synced = false;
-      this.emit('connection-close', [{ code } as CloseEvent, this]);
+      this.emit('connection-close', [{ code, reason } as CloseEvent, this]);
       this.emit('status', [{ status: 'disconnected' }]);
       this.emit('sync', [false]);
     } else {
-      this.emit('connection-close', [{ code } as CloseEvent, this]);
+      this.emit('connection-close', [{ code, reason } as CloseEvent, this]);
     }
   }
 

@@ -10,6 +10,7 @@ import tS from './i18n/catalog/shell.ts';
 const SAME_MS = 1000;
 /** A failure older than this says nothing about the next one. */
 const FORGET_MS = 10 * 60_000;
+const MISSING = 'part-missing';
 const ANSWER_MS = 8000;
 /** How long a reload waits for the writes on their way. */
 const SAVE_MS = 5000;
@@ -46,7 +47,8 @@ export const reloadSafely = (): void => void (current ? current() : location.rel
 export const onlyReloadHelps = (failures: number): boolean => navigator.onLine !== false && (failures > 1 || 'userAgentData' in navigator);
 
 /** Listens to Vite's report of a chunk that did not load; the second time,
- *  the toast with "Recarregar". */
+ *  the toast with "Recarregar". The first time already for one that nothing
+ *  asks for again soon (`part-missing`, the editor's session). */
 export function installReloadOffer(reload: () => void = () => location.reload()): () => void {
   let first = -Infinity;
   let offer = 0;
@@ -80,12 +82,13 @@ export function installReloadOffer(reload: () => void = () => location.reload())
     else reload();
   };
   current = press;
-  const failed = async (): Promise<void> => {
+  const failed = async (e: Event): Promise<void> => {
+    const now = e.type === MISSING;
     // Without a network a reload helps nothing, and may lose the page.
     if (navigator.onLine === false) return;
     const since = Date.now() - first;
     if (since > FORGET_MS) first = Date.now();
-    if (since > FORGET_MS || since < SAME_MS || asking || toasts.list.some((t) => t.id === offer)) return;
+    if ((!now && (since > FORGET_MS || since < SAME_MS)) || asking || toasts.list.some((t) => t.id === offer)) return;
     asking = true;
     const yes = await newBuild();
     asking = false;
@@ -93,10 +96,12 @@ export function installReloadOffer(reload: () => void = () => location.reload())
     if (yes) offer = toasts.push(tS.toast.outdated, 'warn', 0, [{ label: tS.toast.reload, run: () => void press() }]);
   };
   window.addEventListener('vite:preloadError', failed);
+  window.addEventListener(MISSING, failed);
   window.addEventListener('input', oninput, true);
   return () => {
     if (current === press) current = null;
     window.removeEventListener('vite:preloadError', failed);
+    window.removeEventListener(MISSING, failed);
     window.removeEventListener('input', oninput, true);
   };
 }

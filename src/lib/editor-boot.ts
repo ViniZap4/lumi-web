@@ -93,6 +93,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
 
   const rkey = readOnly || o.bare ? null : { origin: acct.server_url, userID: acct.user_id, vaultID, noteID };
   const canRead = async () => (await import('./note-loss.ts')).readAccess(() => own(() => client.getNote(vaultID, noteID)));
+  if (rkey) refused.delete(`${scope}|${vaultID}|${noteID}`); // this session says it again, if so
   let initial: ReplicaRecord | null = null;
   if (rkey && offline.store.available) {
     const usable = await offline.usable(rkey, canRead).catch(() => null);
@@ -168,6 +169,7 @@ export async function planSession(vaultID: string, noteID: string, o: PlanOpts =
           canRead,
           replaced: () => (accounts.get(key)?.user_id ?? acct.user_id) !== acct.user_id,
           title,
+          onUpdateRefused: () => refused.add(`${scope}|${vaultID}|${noteID}`),
           // SPEC-ENTERPRISE §8.8: a 404 is a copy only for reason "deleted".
           goneVerdict: () => offline.goneVerdict(vaultID, noteID, { scope, canRead, changes: (v, after) => own(() => client.getChanges(v, after)) }),
           onAccessLost: () => offline.onAccessLost(vaultID, noteID, rkey),
@@ -195,6 +197,9 @@ const FLUSH_TIMEOUT_MS = 20_000;
 /** Flushes that wait for their turn, one per book. */
 const waiting = new Map<string, Promise<void>>();
 let lastFlush: Promise<void> = Promise.resolve();
+/** Notes whose unsent text the server refused for good: not sent again in the
+ *  background, until the note is opened (or edited) again: that asks once more. */
+const refused = new Set<string>();
 
 /**
  * Push persisted replicas of `vaultID` that still hold unsent edits,
@@ -220,6 +225,7 @@ export function flushPending(vaultID: string, except: string | null = null, acco
         if (!offline.browserOnline) return;
         // A session of the note is alive (open or held): it sends its own.
         if (!a && editorPool.peek(vaultID, noteID)) continue;
+        if (refused.has(`${a ? offline.scopeOfAccount(a) : offline.scopeForVault(vaultID)}|${vaultID}|${noteID}`)) continue;
         const plan = await planSession(vaultID, noteID, { headless: true, account });
         if (typeof plan === 'string' || !plan.initial) continue;
         if (a && offline.store.isAttached(plan.options.offline!.key)) continue;

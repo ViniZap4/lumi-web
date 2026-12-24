@@ -106,8 +106,32 @@ class VaultMembersStore {
     this.invites = [];
   }
 
+  /** Goes up with every change: a list asked for before it is out of date. */
+  private asks = 0;
+
+  /** The lists again, in place: nothing goes blank, and nobody waits. What
+   *  can't be read stays as it is. */
+  async reread(): Promise<void> {
+    const id = this.vaultID;
+    if (!id) return;
+    const here = this.here();
+    const { asks, seq } = this;
+    const [members, roles, invites] = await Promise.all([api.listVaultMembers(id).catch(() => null), api.listVaultRoles(id).catch(() => null), api.listVaultInvites(id).catch(() => null)]);
+    if (!here() || asks !== this.asks || seq !== this.seq) return;
+    if (members) this.members = members;
+    if (roles) this.roles = roles;
+    if (invites) this.invites = invites;
+  }
+
+  /** Without an answer it may have been done: the lists say. */
+  private failed(e: unknown): void {
+    if (api.isNoAnswer(e)) void this.reread();
+    else this.lastError = describeError(e);
+  }
+
   /** Whether the book open now is still the one open when this was asked. */
   private here(): () => boolean {
+    this.asks++;
     const at = this.stay;
     return () => at === this.stay;
   }
@@ -156,7 +180,7 @@ class VaultMembersStore {
     } catch (e) {
       if (here()) {
         this.members = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -172,7 +196,7 @@ class VaultMembersStore {
     } catch (e) {
       if (here()) {
         this.members = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -208,7 +232,7 @@ class VaultMembersStore {
     } catch (e) {
       if (here()) {
         this.invites = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -262,7 +286,7 @@ class VaultMembersStore {
     } catch (e) {
       if (here()) {
         this.roles = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -278,7 +302,7 @@ class VaultMembersStore {
     } catch (e) {
       if (here()) {
         this.roles = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }

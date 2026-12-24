@@ -165,6 +165,34 @@ describe('B-97: a selection holds the issues that were picked, never what lies b
     expect(wrote()).toEqual([['A', 'C']]);
   });
 
+  const shift = async (sel: string) => {
+    document.querySelector<HTMLElement>(sel)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await settle();
+  };
+
+  it('B-103: Shift+click takes the rows from the cursor to it, once and for all', async () => {
+    await open('list', mixed());
+    await keys('g', 'g', 'j');
+    await shift('[data-path="T/E.md"]');
+    expect(picked()).toEqual(['A', 'C', 'E']);
+    await others((r) => (r.key === 'B' ? { ...r, status: TODO, category: TODO } : r));
+    expect(picked()).toEqual(['A', 'C', 'E']);
+    await keys('L', 'L');
+    expect(wrote()).toEqual([['A', 'C', 'E'], ['A', 'C', 'E']]);
+    document.querySelector<HTMLElement>('[data-path="T/B.md"]')!.click();
+    await settle();
+    expect(picked()).toEqual([]);
+  });
+
+  it('B-103: on the Quadro too', async () => {
+    await open('board', mixed());
+    document.querySelector<HTMLElement>('[id="p2-r-T/A.md"]')!.click();
+    await settle();
+    await shift('[id="p2-r-T/C.md"]');
+    await keys('L', 'L');
+    expect(wrote()).toEqual([['A', 'C'], ['A', 'C']]);
+  });
+
   it('a click on the status of another issue is for that one alone', async () => {
     await open('list', mixed());
     await keys('g', 'g', 'j', 'V', 'j');

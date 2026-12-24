@@ -7,6 +7,8 @@
   import { vaults } from '../../lib/vaults.svelte.ts';
   import { books } from '../../lib/books.svelte.ts';
   import { ApiError } from '../../lib/types.ts';
+  import { isNoAnswer } from '../../lib/api.ts';
+  import { errorMessage } from '../../lib/error-message.ts';
   import { formatDaily, dailyPath } from '../../lib/ops/dates.ts';
   import {
     ZONES,
@@ -51,7 +53,7 @@
   let copied = $state<string | null>(null);
 
   const msg = (e: unknown, fallback: string) =>
-    e instanceof ApiError ? (e.status === 404 ? tb.calendar.noServer : ((locale() === 'pt-BR' ? e.body?.message_pt : undefined) ?? e.body?.message ?? e.message)) : fallback;
+    isNoAnswer(e) ? errorMessage(e) : e instanceof ApiError ? (e.status === 404 ? tb.calendar.noServer : ((locale() === 'pt-BR' ? e.body?.message_pt : undefined) ?? e.body?.message ?? e.message)) : fallback;
 
   async function load(): Promise<void> {
     if (!client || !vid) return;
@@ -104,10 +106,13 @@
   }
 
   let creating = $state(false);
+  /** Goes up with every change: a list asked for before it is out of date. */
+  let changes = 0;
   async function create(): Promise<void> {
     if (!client || !tokBooks.size || creating) return;
     tokError = null;
     creating = true;
+    changes++;
     try {
       const r = await createCalendar(client, tokName.trim() || (vaults.selected?.name ?? 'lumi'), [...tokBooks]);
       taken = false;
@@ -127,12 +132,14 @@
   async function revoke(t: CalendarToken): Promise<void> {
     if (!client || revoking) return;
     revoking = true;
+    const at = ++changes;
     tokError = null;
     try {
       await revokeCalendar(client, t.id);
       tokens = tokens.filter((x) => x.id !== t.id);
     } catch (e) {
       tokError = msg(e, tb.calendar.revokeError);
+      if (isNoAnswer(e)) void listCalendars(client).then((all) => { if (at === changes) tokens = all.filter((x) => !x.revoked_at); }, () => {});
     } finally {
       revoking = false;
       asked = null;

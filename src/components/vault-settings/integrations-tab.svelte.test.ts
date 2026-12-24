@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({ client: null as any }));
 vi.mock('../../lib/books.svelte.ts', () => ({ books: { clientForVault: () => h.client } }));
 
 import IntegrationsTab from './IntegrationsTab.svelte';
+import { ANSWER_MS } from '../../lib/api.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { FakeAIApi } from '../../test/fake-ai-api.ts';
 
@@ -260,10 +261,34 @@ describe('IntegrationsTab: row actions', () => {
     await click(btn('Excluir'));
     expect(api.calls(`DELETE ${L}/${ID}`)).toHaveLength(0);
     expect(q('[data-testid="webhook-row"] [role="alert"]')!.textContent).toContain('hooks.example.com');
-    await click(btn('Excluir', q('[data-testid="webhook-row"] [role="alert"]')!));
+    // The way out has the focus, and is the first button.
+    expect(document.activeElement?.textContent).toBe('Cancelar');
+    expect(q('[data-testid="webhook-row"] .row-actions button')).toBe(document.activeElement);
+    await click(q('[data-testid="row-yes"]')!);
     expect(api.calls(`DELETE ${L}/${ID}`)).toHaveLength(1);
     expect(q('[data-testid="webhook-row"]')).toBeNull();
     expect(document.activeElement?.getAttribute('data-testid')).toBe('webhook-add');
+  });
+
+  it('a deletion without an answer closes the question after the limit and reads the list again', async () => {
+    await render();
+    const real = h.client.request.bind(h.client);
+    h.client.request = (path: string, o?: { method?: string; signal?: AbortSignal }) =>
+      o?.method === 'DELETE' ? new Promise((_, no) => o.signal!.addEventListener('abort', () => no(new Error('aborted')))) : real(path, o);
+    await click(btn('Excluir'));
+    vi.useFakeTimers();
+    try {
+      q('[data-testid="row-yes"]')!.click();
+      await vi.advanceTimersByTimeAsync(ANSWER_MS - 1);
+      expect(q('[data-testid="row-question"]')).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(q('[data-testid="row-question"]')).toBeNull();
+    expect(target.textContent).toContain('Sem resposta do servidor. Confira a lista antes de repetir.');
+    expect(q('[data-testid="webhook-row"]')).not.toBeNull();
   });
 
   it('tests the receiver; a 429 is a calm line, not an error', async () => {

@@ -125,6 +125,8 @@ export function matchRange(text: string, q: string): [number, number] | null {
 export function runAction(id: string, close: () => boolean, goto: () => void): void {
   if (id === 'accounts.add') uiState.openAddServer();
   else if (id === 'accounts.sign-out') {
-    if (close()) books.openPicker();
+    if (!close()) return;
+    uiState.signOutHere = true;
+    books.openPicker();
   } else goto();
 }

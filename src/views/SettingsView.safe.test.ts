@@ -98,6 +98,16 @@ describe('C-97', () => {
     expect(deletes()).toEqual([]);
   });
 
+  it.each([['Apagar tudo', '[data-testid="ai-settings"] .actions'], ['Revogar', '[data-testid="ai-tokens"] li']])('C-100: in the question of "%s" the way out is the first button', async (label, within) => {
+    btn(label, within.includes('tokens') ? '[data-testid="ai-tokens"]' : undefined).click();
+    await settle();
+    const no = at();
+    expect(no.textContent!.trim()).toBe('Cancelar');
+    const all = [...no.closest('.actions, .row-ctl')!.querySelectorAll('button')].map((b) => b.textContent!.trim()).filter((t) => t !== 'Exportar' && !t.startsWith('Exportar'));
+    expect(all[0]).toBe('Cancelar');
+    expect(all).toHaveLength(2);
+  });
+
   it('a double click on the answer sends one DELETE; the focus stays in the row, where Enter does nothing', async () => {
     let go = () => {};
     hold = new Promise((r) => (go = r));

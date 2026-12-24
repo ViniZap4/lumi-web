@@ -155,7 +155,7 @@ describe('MfaAccount', () => {
 
     btn('Remover').click();
     flushSync();
-    q('mfa-remove-confirm')!.querySelector('button')!.click();
+    q('mfa-remove-confirm')!.querySelector<HTMLButtonElement>('button.danger')!.click();
     await settle();
     expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/auth/mfa/factors/f1')).toBe(true);
     expect(q('mfa-status')!.textContent).toContain('Desligado');
@@ -170,7 +170,7 @@ describe('MfaAccount', () => {
     expect(q('mfa-required')).toBeTruthy();
     btn('Remover').click();
     flushSync();
-    q('mfa-remove-confirm')!.querySelector('button')!.click();
+    q('mfa-remove-confirm')!.querySelector<HTMLButtonElement>('button.danger')!.click();
     await settle();
     expect(q('mfa-error')!.textContent).toContain('não dá para remover o último');
   });

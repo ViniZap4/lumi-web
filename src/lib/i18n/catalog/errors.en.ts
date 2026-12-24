@@ -15,6 +15,7 @@ export default {
     invite_gone: 'This invite no longer exists. Ask whoever invited you for a new one.',
     invite_exhausted: 'This invite was already used.',
     invite_invalid: 'This invite link is invalid.',
+    no_answer: 'No answer from the server. Check the list before you try again.',
     network_error: 'Could not reach the server.',
     invalid_json: 'Invalid JSON response.',
     no_account: 'No account on this device is linked to this book.',

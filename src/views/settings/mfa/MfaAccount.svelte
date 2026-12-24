@@ -198,8 +198,8 @@
               <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
               <span class="confirm" role="alert" data-testid="mfa-remove-confirm" onkeydown={(e) => onEsc(e, () => (confirmRemove = null))}>
                 <span>{tm.removeConfirm}</span>
-                <button class="ui-btn sm danger" type="button" disabled={busy} onclick={() => remove(f.id)}>{tm.yes}</button>
                 <button class="ui-btn ghost sm" type="button" use:takeFocus onclick={() => (confirmRemove = null)}>{tm.no}</button>
+                <button class="ui-btn sm danger" type="button" disabled={busy} onclick={() => remove(f.id)}>{tm.yes}</button>
               </span>
             {:else}
               <button class="ui-btn ghost sm" type="button" disabled={busy} onclick={() => (confirmRemove = f.id)}>{tm.remove}</button>
@@ -289,6 +289,9 @@
   .banner.warn { background: color-mix(in oklch, var(--color-warning) 14%, transparent); border: 1px solid color-mix(in oklch, var(--color-warning) 40%, var(--hairline)); }
   .factor { border-bottom: 1px solid var(--hairline); }
   .confirm { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); }
+  /* The way out is first, and lies where the button was: at the right edge. */
+  .confirm .danger { order: 1; }
+  .confirm .ghost { order: 2; }
   .box { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); margin: var(--sp-2) 0; border: 1px solid var(--hairline); border-radius: var(--radius); }
   .codes { border-color: color-mix(in oklch, var(--color-primary) 45%, var(--hairline)); }
   .codes:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

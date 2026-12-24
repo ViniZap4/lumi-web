@@ -232,6 +232,8 @@ export class AppNav {
     if (ctx === 'home' && !modified && !armed) return;
     if (ctx === 'home' && e.key === ' ') return;
     if (ctx === 'settings' && e.key === ' ' && !armed && pressesWithSpace(e.target)) return;
+    // The list of books: Space on a button presses it, as Enter does.
+    if (ctx === 'books.overview' && e.key === ' ' && !armed && (e.target as HTMLElement | null)?.closest?.('button, a[href], summary, [role="button"]')) return;
     const r = this.keys.feed(e, ctx);
     if (!r) return;
     if (r.command === 'pending') {

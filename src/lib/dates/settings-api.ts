@@ -3,6 +3,7 @@
 //   GET/POST  /api/calendars, DELETE /api/calendars/:id   (lpc_ tokens, sessions only)
 // The secret of a new token comes back once; it is never stored here.
 
+import { answered } from '../api.ts';
 import type { ApiClient } from '../api.ts';
 import type { TaskStatus } from '@lumi/lfm/status';
 import type { FolderStyleEntry } from '../kindstyle.ts';
@@ -73,7 +74,7 @@ export function createCalendar(c: ApiClient, name: string, books: string[]): Pro
 }
 
 export function revokeCalendar(c: ApiClient, id: string): Promise<unknown> {
-  return c.request(`/api/calendars/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return answered((signal) => c.request(`/api/calendars/${encodeURIComponent(id)}`, { method: 'DELETE', signal }));
 }
 
 /** The https feed URL and its webcal:// form (Apple / Outlook subscribe). */

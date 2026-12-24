@@ -5,6 +5,7 @@
 // so this file stays in the lazy AI chunk (the shell's ApiClient does
 // not grow).
 
+import { answered } from '../api.ts';
 import type { ApiClient } from '../api.ts';
 import type { AIPolicy, AIPolicyView } from '../ai-shell.svelte.ts';
 import ta from '../i18n/catalog/ai.ts';
@@ -94,7 +95,7 @@ export function mintToken(c: ApiClient, input: MintInput): Promise<MintResult> {
 }
 
 export function revokeToken(c: ApiClient, id: string): Promise<void> {
-  return c.request<void>(`/api/agent-tokens/${enc(id)}`, { method: 'DELETE' });
+  return answered((signal) => c.request<void>(`/api/agent-tokens/${enc(id)}`, { method: 'DELETE', signal }));
 }
 
 export function getPolicy(c: ApiClient, vaultID: string): Promise<AIPolicyView> {
@@ -116,11 +117,11 @@ export function setConsent(c: ApiClient, provider: string, vaultID: string | nul
 }
 
 export function deleteConsent(c: ApiClient, id: string): Promise<void> {
-  return c.request<void>(`/api/ai/consents/${enc(id)}`, { method: 'DELETE' });
+  return answered((signal) => c.request<void>(`/api/ai/consents/${enc(id)}`, { method: 'DELETE', signal }));
 }
 
 export async function eraseConsents(c: ApiClient): Promise<number> {
-  const r = await c.request<{ erased: number }>('/api/ai/consents', { method: 'DELETE' });
+  const r = await answered((signal) => c.request<{ erased: number }>('/api/ai/consents', { method: 'DELETE', signal }));
   return r?.erased ?? 0;
 }
 

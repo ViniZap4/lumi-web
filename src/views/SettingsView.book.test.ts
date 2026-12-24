@@ -1032,10 +1032,10 @@ describe('the keys of a tab', () => {
     await hooks();
     btn('Excluir').click();
     await settle();
-    expect(q('.confirm')).not.toBeNull();
-    btn('Cancelar').focus();
+    expect(q('[data-testid="row-question"]')).not.toBeNull();
+    expect(document.activeElement).toBe(btn('Cancelar'));
     await key('Escape');
-    expect(q('.confirm')).toBeNull();
+    expect(q('[data-testid="row-question"]')).toBeNull();
     expect(uiState.settings).not.toBeNull();
     btn('Rotacionar segredo')?.click();
     await settle();

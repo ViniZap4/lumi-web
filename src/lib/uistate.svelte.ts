@@ -74,6 +74,9 @@ class UIState {
   afterSignIn: string | null = null;
   /** The account switcher (`Space u`, the account chip). */
   accountSwitcher = $state(false);
+  /** "Sair…" in the settings: the books list opens with the focus on that
+   *  account's sign-out button. */
+  signOutHere = $state(false);
   createBookOpen = $state(false);
   /** A link named another server, in a fixed-server build (LUMI-365): the
    *  login says so. */

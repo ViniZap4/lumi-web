@@ -7,9 +7,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount, type Component } from 'svelte';
 import OfflineRescueBanner from '../components/OfflineRescueBanner.svelte';
+import VaultCreateModal from '../components/VaultCreateModal.svelte';
 import VaultsView from './VaultsView.svelte';
 import { accounts, type Account } from '../lib/accounts.svelte.ts';
 import { books } from '../lib/books.svelte.ts';
+import { uiState } from '../lib/uistate.svelte.ts';
+import { vaults } from '../lib/vaults.svelte.ts';
 import { setLocale } from '../lib/i18n/core.svelte.ts';
 import * as offlineModule from '../lib/offline.svelte.ts';
 import { offline } from '../lib/offline.svelte.ts';
@@ -100,6 +103,70 @@ describe('signing out in the books selector', () => {
     expect(out).not.toHaveBeenCalled();
     await press(buttons()[1]);
     expect(out).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the keyboard in the books selector', () => {
+  const book = (id: string) => ({ id, vault_id: id, name: 'Livro ' + id, server_url: S, account: 'ana' });
+  const press1 = async (el: HTMLElement, key: string) => {
+    // As a browser does: the key first, then the click when nobody took it.
+    if (el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) && el.matches('button')) el.click();
+    await settle();
+  };
+
+  it('C-101: Enter and Space on a button press it, and open no book', async () => {
+    books.list = [book('v1'), book('v2')] as never;
+    const open = vi.spyOn(books, 'setActive').mockImplementation(() => {});
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0));
+    await show(VaultsView);
+    const add = [...target.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === 'Adicionar servidor')!;
+    const people = target.querySelector<HTMLElement>('[data-testid="row-people"]')!;
+    for (const key of ['Enter', ' ']) {
+      uiState.accountModal = null;
+      await press1(add, key);
+      expect(uiState.accountModal, key).toBeTruthy();
+      uiState.accountModal = null;
+    }
+    expect(open).not.toHaveBeenCalled();
+    await press1(people, 'Enter');
+    expect(books.pendingSettingsTab).toBe('people');
+    expect(open.mock.calls).toEqual([['v1']]); // by "Pessoas", not by the row
+    open.mockClear();
+    await press1(target.querySelector<HTMLElement>('.vault-row[data-i="1"]')!, 'Enter');
+    expect(open.mock.calls.flat()).toContain('v2'); // the row itself still opens
+  });
+
+  it('C-102: "Sair…" in the settings lands on the account\'s button; it asks, with the focus on Cancelar', async () => {
+    vi.spyOn(offline, 'unsentOf').mockResolvedValue(found(0));
+    uiState.signOutHere = true;
+    await show(VaultsView);
+    expect(document.activeElement?.textContent).toContain('Sair de');
+    expect(uiState.signOutHere).toBe(false);
+    await press(document.activeElement as HTMLElement);
+    expect(panel()!.querySelector('h2')!.textContent).toMatch(/^Sair de .* neste navegador\?$/);
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancelar', 'Sair']);
+    expect(document.activeElement).toBe(buttons()[0]);
+    expect(out).not.toHaveBeenCalled();
+    await press(buttons()[0]);
+    expect([panel(), out.mock.calls]).toEqual([null, []]);
+    await ask();
+    await press(buttons()[1]);
+    expect(out).toHaveBeenCalledWith(ANA.key);
+  });
+
+  it('C-103: a book that could not be made leaves the focus on its name', async () => {
+    vi.spyOn(vaults, 'create').mockRejectedValue(new Error('500'));
+    await show(VaultCreateModal);
+    const name = target.querySelector<HTMLInputElement>('input')!;
+    name.value = 'Obras';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    target.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    (document.activeElement as HTMLElement).blur();
+    await settle();
+    expect(vaults.create).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(name);
+    expect(name.value).toBe('Obras');
   });
 });
 

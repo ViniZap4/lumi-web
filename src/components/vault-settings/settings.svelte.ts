@@ -9,6 +9,7 @@ import { auth } from '../../lib/auth.svelte.ts';
 import { vaults } from '../../lib/vaults.svelte.ts';
 import { vaultMembers, type CreateInviteInput, type CreateRoleInput, type UpdateRoleInput } from '../../lib/vaultmembers.svelte.ts';
 import { federation, validateMemberKey } from '../../lib/federation.svelte.ts';
+import { isNoAnswer } from '../../lib/api.ts';
 import { publishScope } from '../../lib/publish.ts';
 import { ApiError, type Federation, type FederationInvite, type FederatedMember, type Invite, type RemoteMember, type RemoteRole } from '../../lib/types.ts';
 import { CAPABILITY_CATALOGUE, hasCapability } from '../../lib/capabilities.ts';
@@ -61,6 +62,8 @@ export class VaultSettingsController {
     try {
       await send();
     } catch (e) {
+      // Without an answer the question would ask what may be done already.
+      if (isNoAnswer(e)) this.pendingRemove = this.pendingDeleteRole = this.pendingRemoveFedMember = null;
       fail(e);
     } finally {
       this.sending = false;
@@ -263,12 +266,17 @@ export class VaultSettingsController {
       await vaults.transferOwnership(id, this.pendingTransfer.user_id);
       // The new owner gains an untouchable Admin-equivalent grant, so
       // the member list's roles/caps may have changed server-side.
-      if (vaultMembers.vaultID === id) await vaultMembers.refresh();
+      // It is done: the question does not wait for the list.
+      if (vaultMembers.vaultID === id) void vaultMembers.reread();
       this.pendingTransfer = null;
       this.transferTargetID = '';
     } catch (e) {
       this.pendingTransfer = null;
       this.transferError = transferErrorText(e);
+      if (isNoAnswer(e)) {
+        void vaults.load();
+        void vaultMembers.reread();
+      }
     } finally {
       this.transferSubmitting = false;
     }

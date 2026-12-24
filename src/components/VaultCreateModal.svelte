@@ -8,7 +8,7 @@
   // the dialog; Enter submits the form natively; Tab cycles inside.
   // Focus returns to whatever opened the modal.
 
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { focusFirst } from '../lib/dialog-focus.svelte.ts';
   import { captureFocus, isTextTarget, trapTab } from '../lib/list-keys.ts';
   import { vaults } from '../lib/vaults.svelte.ts';
@@ -56,6 +56,10 @@
     } finally {
       submitting = false;
     }
+    // Off while it was sent, the fields lost the focus: back to the name.
+    if (!localError) return;
+    await tick();
+    panelEl?.querySelector<HTMLInputElement>('input')?.focus();
   }
 
   let panelEl = $state<HTMLElement | null>(null);

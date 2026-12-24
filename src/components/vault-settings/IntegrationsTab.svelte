@@ -18,6 +18,7 @@
   import StepUpForm from '../security/StepUpForm.svelte';
   import WebhookCreateForm from './integrations/WebhookCreateForm.svelte';
   import WebhookSecret from './integrations/WebhookSecret.svelte';
+  import RowQuestion from './RowQuestion.svelte';
   import WebhookDeliveries from './integrations/WebhookDeliveries.svelte';
   import type { VaultSettingsController } from './settings.svelte.ts';
 
@@ -68,8 +69,9 @@
 
   async function confirmDelete(h: Webhook): Promise<void> {
     const i = w.items.findIndex((x) => x.id === h.id);
+    const gone = await w.remove(h);
     pendingDelete = null;
-    if (await w.remove(h)) await focusRow(w.items[Math.min(i, w.items.length - 1)]?.id ?? null);
+    await focusRow(gone ? (w.items[Math.min(i, w.items.length - 1)]?.id ?? null) : h.id);
   }
 
   async function confirmRotate(h: Webhook): Promise<void> {
@@ -97,6 +99,7 @@
     if (e.key === 'Escape' && (pendingDelete || pendingRotate)) {
       e.preventDefault();
       e.stopPropagation();
+      if (pendingDelete && w.busy) return;
       const id = pendingDelete ?? pendingRotate;
       pendingDelete = pendingRotate = null;
       void focusRow(id);
@@ -161,13 +164,7 @@
                   {#if h.rotating} · {tw.row.rotating}{/if}
                 </div>
                 {#if w.tests[h.id]}<div class="meta" role="status" data-testid="webhook-test-result">{w.tests[h.id]}</div>{/if}
-                {#if pendingDelete === h.id}
-                  <div class="confirm" role="alert">
-                    <span>{fmt(tw.actions.deleteAsk, { host: h.host })}</span>
-                    <button type="button" class="link danger" disabled={w.busy} onclick={() => confirmDelete(h)}>{tw.actions.deleteYes}</button>
-                    <button type="button" class="link" onclick={() => { pendingDelete = null; void focusRow(h.id); }}>{tw.actions.cancel}</button>
-                  </div>
-                {:else if pendingRotate === h.id}
+                {#if pendingRotate === h.id}
                   <div class="confirm">
                     <span>{tw.rotate.ask}</span>
                     <select class="select" bind:value={rotateHours} aria-label={tw.rotate.ask}>
@@ -179,6 +176,9 @@
                 {/if}
               </div>
               <div class="row-actions">
+                {#if pendingDelete === h.id}
+                <RowQuestion text={fmt(tw.actions.deleteAsk, { host: h.host })} yes={tw.actions.deleteYes} busy={w.busy} onyes={() => void confirmDelete(h)} onno={() => { pendingDelete = null; void focusRow(h.id); }} />
+                {:else}
                 <button type="button" class="link" onclick={() => w.test(h)} disabled={h.status === 'disabled'}>{tw.actions.test}</button>
                 <button type="button" class="link" onclick={() => (w.openID === h.id ? closeDeliveries() : w.openDeliveries(h))}>{w.openID === h.id ? tw.actions.hideDeliveries : tw.actions.deliveries}</button>
                 <button type="button" class="link" onclick={() => { pendingDelete = null; pendingRotate = h.id; rotateHours = 24; }}>{tw.actions.rotate}</button>
@@ -188,6 +188,7 @@
                   <button type="button" class="link" disabled={w.busy} onclick={() => w.resume(h)}>{tw.actions.resume}</button>
                 {/if}
                 <button type="button" class="link danger" onclick={() => { pendingRotate = null; pendingDelete = h.id; }}>{tw.actions.delete}</button>
+                {/if}
               </div>
             </li>
           {/each}
@@ -228,6 +229,9 @@
   .url { font-family: var(--font-mono); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; }
   .row { align-items: flex-start; }
   .row-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 50%; }
+  /* Narrow, the row gets shorter and its last line comes under the pointer:
+     the way out lies where "Excluir" was. */
+  @media (max-width: 640px) { .row-actions :global(.answers) { flex-direction: row-reverse; } }
   .row-main .meta { white-space: normal; }
   .reason, .dead { color: var(--color-warning, var(--color-text)); }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: 0.8rem; margin-top: var(--sp-1); }

@@ -14,6 +14,8 @@
 //   personal_book), no LUMI_SECRET_KEY (409 secret_key_missing / 503).
 
 import type { ApiClient } from '../api.ts';
+import { isNoAnswer } from '../api.ts';
+import { errorMessage } from '../error-message.ts';
 import { ApiError } from '../types.ts';
 import { fmt } from '../i18n/core.svelte.ts';
 import tw from '../i18n/catalog/webhooks.ts';
@@ -37,6 +39,7 @@ export function blockedOf(e: unknown): Blocked {
  *  unless unmapped validation). */
 export function actionMessage(e: unknown): string {
   if (!(e instanceof ApiError)) return tw.errors.generic;
+  if (isNoAnswer(e)) return errorMessage(e);
   if (e.code === 'secret_key_missing' || e.status === 503) return tw.errors.secretKey;
   switch (e.code) {
     case 'webhook_limit': return tw.errors.limit;
@@ -117,6 +120,8 @@ export class Integrations {
         this.stepUp = { retry: async () => void (await this.run(action)) };
       } else {
         this.error = actionMessage(e);
+        // It may be done: the list tells, and stays when it can't be read.
+        if (isNoAnswer(e)) void api.listWebhooks(this.client, this.vaultID).then((l) => (this.items = l), () => {});
       }
       return false;
     } finally {

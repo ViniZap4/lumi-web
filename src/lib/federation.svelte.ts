@@ -133,8 +133,32 @@ class FederationStore {
     this.members = [];
   }
 
+  /** Goes up with every change: a list asked for before it is out of date. */
+  private asks = 0;
+
+  /** The lists again, in place: nothing goes blank, and nobody waits. What
+   *  can't be read stays as it is. */
+  async reread(): Promise<void> {
+    const id = this.vaultID;
+    if (!id) return;
+    const here = this.here();
+    const { asks, seq } = this;
+    const [federations, invites, members] = await Promise.all([api.listFederations(id).catch(() => null), api.listFederationInvites(id).catch(() => null), api.listFederatedMembers(id).catch(() => null)]);
+    if (!here() || asks !== this.asks || seq !== this.seq) return;
+    if (federations) this.federations = federations;
+    if (invites) this.invites = invites;
+    if (members) this.members = members;
+  }
+
+  /** Without an answer it may have been done: the lists say. */
+  private failed(e: unknown): void {
+    if (api.isNoAnswer(e)) void this.reread();
+    else this.lastError = describeError(e);
+  }
+
   /** Whether the book open now is still the one open when this was asked. */
   private here(): () => boolean {
+    this.asks++;
     const at = this.stay;
     return () => at === this.stay;
   }
@@ -176,7 +200,7 @@ class FederationStore {
     } catch (e) {
       if (here()) {
         this.invites = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -218,7 +242,7 @@ class FederationStore {
       }
       if (here()) {
         this.federations = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -288,7 +312,7 @@ class FederationStore {
     } catch (e) {
       if (here()) {
         this.members = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }
@@ -304,7 +328,7 @@ class FederationStore {
     } catch (e) {
       if (here()) {
         this.members = prev;
-        this.lastError = describeError(e);
+        this.failed(e);
       }
       throw e;
     }

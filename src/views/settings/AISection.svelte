@@ -119,9 +119,10 @@
               </span>
               {#if t.active}
                 {#if ai.confirmRevoke === t.id}
-                  <span class="row-ctl">
-                    <button class="ui-btn sm danger" type="button" aria-disabled={ai.sending} onclick={() => void ai.revoke(t.id)}>{ta.settings.revokeNow}</button>
+                  <!-- At the right edge: the way out is first, and lies where the button was. -->
+                  <span class="row-ctl turned">
                     <button class="ui-btn sm ghost" type="button" use:takeFocus aria-disabled={ai.sending} onclick={() => { if (!ai.sending) ai.confirmRevoke = null; }}>{ta.settings.cancel}</button>
+                    <button class="ui-btn sm danger" type="button" aria-disabled={ai.sending} onclick={() => void ai.revoke(t.id)}>{ta.settings.revokeNow}</button>
                   </span>
                 {:else}
                   <button class="ui-btn sm" type="button" onclick={() => { if (!ai.sending) ai.confirmRevoke = t.id; }}>{ta.settings.revoke}</button>
@@ -192,8 +193,10 @@
       <div class="actions">
         <button class="ui-btn sm" type="button" onclick={() => void ai.exportAll()}>{ta.settings.export}</button>
         {#if ai.confirmErase}
+          <!-- As wide as the button it takes the place of: a second click lands on it. -->
+          <span class="same"><span class="ui-btn sm" aria-hidden="true">{ta.settings.eraseAllShort}</span>
+            <button class="ui-btn sm ghost" type="button" use:takeFocus aria-disabled={ai.sending} onclick={() => { if (!ai.sending) ai.confirmErase = false; }}>{ta.settings.cancel}</button></span>
           <button class="ui-btn sm danger" type="button" aria-disabled={ai.sending} onclick={() => void ai.eraseAll()}>{ta.settings.eraseAll}</button>
-          <button class="ui-btn sm ghost" type="button" use:takeFocus aria-disabled={ai.sending} onclick={() => { if (!ai.sending) ai.confirmErase = false; }}>{ta.settings.cancel}</button>
         {:else}
           <button class="ui-btn sm" type="button" disabled={ai.consents.length === 0} onclick={() => { if (!ai.sending) ai.confirmErase = true; }}>{ta.settings.eraseAllShort}</button>
         {/if}
@@ -243,6 +246,10 @@
   .field { display: flex; flex-direction: column; gap: 4px; border: none; padding: 0; margin: 0; font-size: var(--text-sm); }
   .field legend, .field > span { font-weight: 500; margin-bottom: 2px; }
   .books { display: flex; flex-direction: column; gap: 2px; padding-left: var(--sp-4); }
+  .turned { flex-direction: row-reverse; }
+  .same { display: inline-grid; }
+  .same > * { grid-area: 1 / 1; justify-content: center; }
+  .same > [aria-hidden] { visibility: hidden; }
   .actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
   .ui-input { height: 30px; font-size: var(--text-sm); }
 </style>

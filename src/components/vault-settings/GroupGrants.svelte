@@ -9,6 +9,7 @@
   import { ApiError, type BookGrant, type OrgGroup, type RemoteRole } from '../../lib/types.ts';
   import tb from '../../lib/i18n/catalog/bookSettings.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
+  import { isNoAnswer } from '../../lib/api.ts';
   import { codeMessage } from '../../lib/error-message.ts';
   import { MASKED_GROUP } from './format.ts';
   import { takeFocus } from './focus.ts';
@@ -37,12 +38,16 @@
   const hasOrg = $derived(!!grants?.some((g) => g.subject_kind === 'org' && !g.other_org));
   const available = $derived(groups.filter((g) => !grants?.some((x) => x.subject_kind === 'group' && x.subject_id === g.id)));
 
+  /** Only the last list asked for counts. */
+  let asks = 0;
   async function load(): Promise<void> {
+    const at = ++asks;
     try {
-      grants = await listGrants(vaultID);
+      const now = await listGrants(vaultID);
+      if (at !== asks) return;
+      grants = now;
     } catch {
-      grants = null; // no organization (or no access): hide
-      return;
+      return; // no organization (or no access): hidden; a list already here stays
     }
     if (!canManage) return;
     try {
@@ -73,12 +78,15 @@
   }
 
   async function run(action: () => Promise<void>): Promise<void> {
+    if (busy) return;
     error = null;
     busy = true;
+    asks++;
     try {
       await action();
-      await load();
+      void load();
     } catch (e) {
+      if (isNoAnswer(e)) void load();
       if (e instanceof ApiError && e.status === 428) {
         stepUp = { retry: () => run(action) };
       } else {
@@ -86,6 +94,7 @@
       }
     } finally {
       busy = false;
+      pendingRemove = null;
     }
   }
 
@@ -105,8 +114,10 @@
   }
 
   function remove(g: BookGrant): void {
-    pendingRemove = null;
-    void run(() => deleteGrant(vaultID, g.id));
+    void run(async () => {
+      await deleteGrant(vaultID, g.id);
+      grants = grants?.filter((x) => x.id !== g.id) ?? null;
+    });
   }
 </script>
 
@@ -128,15 +139,16 @@
             {#if canManage}
               <div class="row-actions">
                 {#if pendingRemove?.id === g.id}
-                  <div class="question">
+                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+                  <div class="question" onkeydown={(e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); e.stopPropagation(); pendingRemove = null; } }}>
                     <span class="ask" role="alert">{fmt(tb.groups.removeAsk, { name: nameOf(g) })}</span>
                     <span class="answers">
-                      <button type="button" class="ui-btn ghost sm" use:takeFocus onclick={() => (pendingRemove = null)}>{tb.common.cancel}</button>
-                      <button type="button" class="ui-btn danger sm" disabled={busy} onclick={() => remove(g)}>{tb.members.removeYes}</button>
+                      <button type="button" class="ui-btn ghost sm" use:takeFocus aria-disabled={busy} onclick={() => { if (!busy) pendingRemove = null; }}>{tb.common.cancel}</button>
+                      <button type="button" class="ui-btn danger sm" aria-disabled={busy} onclick={() => remove(g)}>{tb.members.removeYes}</button>
                     </span>
                   </div>
                 {:else}
-                  <button type="button" class="link danger" onclick={() => (pendingRemove = g)}>{tb.common.remove}</button>
+                  <button type="button" class="link danger" onclick={() => { if (!busy) pendingRemove = g; }}>{tb.common.remove}</button>
                 {/if}
               </div>
             {/if}

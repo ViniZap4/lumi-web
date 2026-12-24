@@ -414,10 +414,11 @@ export class ApiClient {
     );
   }
 
-  transferOwnership(vaultID: string, userID: string): Promise<Vault> {
+  transferOwnership(vaultID: string, userID: string, signal?: AbortSignal): Promise<Vault> {
     return this.request<Vault>(`/api/vaults/${vaultID}/transfer-ownership`, {
       method: 'POST',
       body: { user_id: userID },
+      signal,
     });
   }
 
@@ -444,8 +445,8 @@ export class ApiClient {
     });
   }
 
-  async deleteRole(vaultID: string, roleID: string): Promise<void> {
-    await this.request<void>(`/api/vaults/${vaultID}/roles/${enc(roleID)}`, { method: 'DELETE' });
+  async deleteRole(vaultID: string, roleID: string, signal?: AbortSignal): Promise<void> {
+    await this.request<void>(`/api/vaults/${vaultID}/roles/${enc(roleID)}`, { method: 'DELETE', signal });
   }
 
   async listVaultMembers(vaultID: string): Promise<RemoteMember[]> {
@@ -453,15 +454,16 @@ export class ApiClient {
     return out?.members ?? [];
   }
 
-  async updateMemberRole(vaultID: string, userID: string, roleID: string): Promise<void> {
+  async updateMemberRole(vaultID: string, userID: string, roleID: string, signal?: AbortSignal): Promise<void> {
     await this.request<void>(`/api/vaults/${vaultID}/members/${userID}`, {
       method: 'PATCH',
       body: { role_id: roleID },
+      signal,
     });
   }
 
-  async removeMember(vaultID: string, userID: string): Promise<void> {
-    await this.request<void>(`/api/vaults/${vaultID}/members/${userID}`, { method: 'DELETE' });
+  async removeMember(vaultID: string, userID: string, signal?: AbortSignal): Promise<void> {
+    await this.request<void>(`/api/vaults/${vaultID}/members/${userID}`, { method: 'DELETE', signal });
   }
 
   // ---- invites (vault-scoped management) ----------------------------------
@@ -475,8 +477,8 @@ export class ApiClient {
     return this.request<InviteCreated>(`/api/vaults/${vaultID}/invites`, { method: 'POST', body: input });
   }
 
-  async revokeInvite(vaultID: string, token: string): Promise<void> {
-    await this.request<void>(`/api/vaults/${vaultID}/invites/${enc(token)}`, { method: 'DELETE' });
+  async revokeInvite(vaultID: string, token: string, signal?: AbortSignal): Promise<void> {
+    await this.request<void>(`/api/vaults/${vaultID}/invites/${enc(token)}`, { method: 'DELETE', signal });
   }
 
   // ---- federation ----------------------------------------------------------
@@ -495,9 +497,10 @@ export class ApiClient {
     return out?.invites ?? [];
   }
 
-  async revokeFederationInvite(vaultID: string, token: string): Promise<void> {
+  async revokeFederationInvite(vaultID: string, token: string, signal?: AbortSignal): Promise<void> {
     await this.request<void>(`/api/vaults/${vaultID}/federation-invites/${enc(token)}`, {
       method: 'DELETE',
+      signal,
     });
   }
 
@@ -508,9 +511,10 @@ export class ApiClient {
 
   // 409 {"error":"conflict"} when already revoked. The peer keeps its
   // copy of the data — the UI must say so.
-  async revokeFederation(vaultID: string, federationID: string): Promise<void> {
+  async revokeFederation(vaultID: string, federationID: string, signal?: AbortSignal): Promise<void> {
     await this.request<void>(`/api/vaults/${vaultID}/federations/${enc(federationID)}`, {
       method: 'DELETE',
+      signal,
     });
   }
 
@@ -532,17 +536,19 @@ export class ApiClient {
     });
   }
 
-  async updateFederatedMemberRole(vaultID: string, memberKey: string, roleID: string): Promise<void> {
+  async updateFederatedMemberRole(vaultID: string, memberKey: string, roleID: string, signal?: AbortSignal): Promise<void> {
     await this.request<void>(`/api/vaults/${vaultID}/federated-members`, {
       method: 'PATCH',
       body: { member_key: memberKey, role_id: roleID },
+      signal,
     });
   }
 
-  async removeFederatedMember(vaultID: string, memberKey: string): Promise<void> {
+  async removeFederatedMember(vaultID: string, memberKey: string, signal?: AbortSignal): Promise<void> {
     await this.request<void>(`/api/vaults/${vaultID}/federated-members`, {
       method: 'DELETE',
       body: { member_key: memberKey },
+      signal,
     });
   }
 
@@ -790,27 +796,27 @@ export async function joinFederation(input: JoinFederationInput, accountKey?: st
 
 export async function getVault(id: string) { return vc(id).getVault(id); }
 export async function renameVault(id: string, name: string) { return vc(id).renameVault(id, name); }
-export async function transferOwnership(v: string, u: string) { return vc(v).transferOwnership(v, u); }
+export async function transferOwnership(v: string, u: string) { return answered((signal) => vc(v).transferOwnership(v, u, signal)); }
 export async function copyVault(v: string, r: string) { return vc(v).copyVault(v, r); }
 export async function listVaultRoles(v: string) { return vc(v).listVaultRoles(v); }
 export async function createRole(v: string, i: CreateRoleInput) { return vc(v).createRole(v, i); }
 export async function updateRole(v: string, r: string, i: UpdateRoleInput) { return vc(v).updateRole(v, r, i); }
-export async function deleteRole(v: string, r: string) { return vc(v).deleteRole(v, r); }
+export async function deleteRole(v: string, r: string) { return answered((signal) => vc(v).deleteRole(v, r, signal)); }
 export async function listVaultMembers(v: string) { return vc(v).listVaultMembers(v); }
-export async function updateMemberRole(v: string, u: string, r: string) { return vc(v).updateMemberRole(v, u, r); }
-export async function removeMember(v: string, u: string) { return vc(v).removeMember(v, u); }
+export async function updateMemberRole(v: string, u: string, r: string) { return answered((signal) => vc(v).updateMemberRole(v, u, r, signal)); }
+export async function removeMember(v: string, u: string) { return answered((signal) => vc(v).removeMember(v, u, signal)); }
 export async function listVaultInvites(v: string) { return vc(v).listVaultInvites(v); }
 export async function createInvite(v: string, i: CreateInviteInput) { return vc(v).createInvite(v, i); }
-export async function revokeInvite(v: string, t: string) { return vc(v).revokeInvite(v, t); }
+export async function revokeInvite(v: string, t: string) { return answered((signal) => vc(v).revokeInvite(v, t, signal)); }
 export async function createFederationInvite(v: string, i: CreateFederationInviteInput) { return vc(v).createFederationInvite(v, i); }
 export async function listFederationInvites(v: string) { return vc(v).listFederationInvites(v); }
-export async function revokeFederationInvite(v: string, t: string) { return vc(v).revokeFederationInvite(v, t); }
+export async function revokeFederationInvite(v: string, t: string) { return answered((signal) => vc(v).revokeFederationInvite(v, t, signal)); }
 export async function listFederations(v: string) { return vc(v).listFederations(v); }
-export async function revokeFederation(v: string, f: string) { return vc(v).revokeFederation(v, f); }
+export async function revokeFederation(v: string, f: string) { return answered((signal) => vc(v).revokeFederation(v, f, signal)); }
 export async function listFederatedMembers(v: string) { return vc(v).listFederatedMembers(v); }
 export async function addFederatedMember(v: string, m: string, r: string) { return vc(v).addFederatedMember(v, m, r); }
-export async function updateFederatedMemberRole(v: string, m: string, r: string) { return vc(v).updateFederatedMemberRole(v, m, r); }
-export async function removeFederatedMember(v: string, m: string) { return vc(v).removeFederatedMember(v, m); }
+export async function updateFederatedMemberRole(v: string, m: string, r: string) { return answered((signal) => vc(v).updateFederatedMemberRole(v, m, r, signal)); }
+export async function removeFederatedMember(v: string, m: string) { return answered((signal) => vc(v).removeFederatedMember(v, m, signal)); }
 export async function listNotes(v: string, o: ListNotesOpts = {}) { return vc(v).listNotes(v, o); }
 export async function getChanges(v: string, after: number, limit?: number) { return vc(v).getChanges(v, after, limit); }
 export async function getNote(v: string, n: string, s?: AbortSignal) { return vc(v).getNote(v, n, s); }
@@ -850,6 +856,22 @@ export async function inTime<T>(run: (signal: AbortSignal) => Promise<T>): Promi
     clearTimeout(timer);
   }
 }
+
+/** `inTime` for a write a person waits for: without an answer nobody knows
+ *  whether it was done, and that is what is said (`no_answer`), never that it
+ *  was not. Who asks reads the list again. */
+export async function answered<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  let late = false;
+  try {
+    return await inTime((signal) => {
+      signal.addEventListener('abort', () => (late = true));
+      return run(signal);
+    });
+  } catch (e) {
+    throw late ? new ApiError(0, { error: 'no_answer' }) : e;
+  }
+}
+export const isNoAnswer = (e: unknown): boolean => e instanceof ApiError && e.code === 'no_answer';
 
 /** Times a list page after the first is asked for. */
 export const PAGE_TRIES = 3;

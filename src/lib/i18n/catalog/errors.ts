@@ -16,6 +16,7 @@ export const messages = {
     invite_gone: 'Este convite não existe mais. Peça um novo a quem convidou você.',
     invite_exhausted: 'Este convite já foi usado.',
     invite_invalid: 'Este link de convite é inválido.',
+    no_answer: 'Sem resposta do servidor. Confira a lista antes de repetir.',
     network_error: 'Não foi possível falar com o servidor.',
     invalid_json: 'Resposta JSON inválida.',
     no_account: 'Nenhuma conta deste aparelho está ligada a este livro.',

@@ -3,6 +3,8 @@
 // consent ledger (revoke one, erase all, export). Per account: the
 // section works on one account at a time.
 
+import { isNoAnswer } from '../api.ts';
+import { errorMessage } from '../error-message.ts';
 import type { ApiClient } from '../api.ts';
 import { ApiError } from '../types.ts';
 import ta from '../i18n/catalog/ai.ts';
@@ -158,6 +160,7 @@ export class AISettings {
     const c = this.client;
     if (!c || !this.canMint) return false;
     this.minting = true;
+    this.changes++;
     this.mintError = null;
     try {
       const books = this.allBooks ? ('*' as const) : [...this.selectedBooks];
@@ -209,6 +212,7 @@ export class AISettings {
     const ask = this.consentAsk;
     this.consentAsk = null;
     if (!c || !ask) return;
+    this.changes++;
     try {
       for (const v of ask.vaults) await setConsent(c, ask.provider, v, scope);
       this.consents = await listConsents(c);
@@ -221,10 +225,34 @@ export class AISettings {
     this.consentAsk = null;
   }
 
+  /** Goes up with every change: a list asked for before it is out of date. */
+  private changes = 0;
+
+  /** Both lists again, in place: they, and the focus in them, stay; nobody waits. */
+  private async reread(): Promise<void> {
+    const c = this.client;
+    if (!c) return;
+    const { asked, changes, accountKey } = this;
+    const [tokens, consents] = await Promise.all([listTokens(c).catch(() => null), listConsents(c).catch(() => null)]);
+    if (asked !== this.asked || changes !== this.changes) return;
+    if (tokens) {
+      this.tokens = tokens;
+      if (accountKey) setAIHint(accountKey, this.activeTokens.length > 0);
+    }
+    if (consents) this.consents = consents;
+  }
+
+  /** Without an answer it may have been done: the lists say. */
+  private failed(e: unknown): void {
+    this.error = describe(e);
+    if (isNoAnswer(e)) void this.reread();
+  }
+
   async revoke(id: string): Promise<void> {
     const c = this.client;
     if (!c || this.sending) return;
     this.sending = true;
+    this.changes++;
     this.error = null;
     const { asked, accountKey } = this;
     const here = (): boolean => asked === this.asked;
@@ -233,11 +261,9 @@ export class AISettings {
       if (!here()) return;
       this.tokens = this.tokens.map((t) => (t.id === id ? { ...t, active: false, revoked_at: t.revoked_at ?? new Date().toISOString() } : t));
       if (accountKey) setAIHint(accountKey, this.activeTokens.length > 0);
-      // Read again in place: the list, and the focus in it, stay.
-      const tokens = await listTokens(c).catch(() => null);
-      if (tokens && here()) this.tokens = tokens;
+      void this.reread();
     } catch (e) {
-      if (here()) this.error = describe(e);
+      if (here()) this.failed(e);
     } finally {
       this.sending = false;
       if (here()) this.confirmRevoke = null;
@@ -248,12 +274,13 @@ export class AISettings {
     const c = this.client;
     if (!c || this.sending) return;
     this.sending = true;
+    this.changes++;
     const asked = this.asked;
     try {
       await deleteConsent(c, id);
       if (asked === this.asked) this.consents = this.consents.filter((x) => x.id !== id);
     } catch (e) {
-      if (asked === this.asked) this.error = describe(e);
+      if (asked === this.asked) this.failed(e);
     } finally {
       this.sending = false;
     }
@@ -263,13 +290,14 @@ export class AISettings {
     const c = this.client;
     if (!c || this.sending) return 0;
     this.sending = true;
+    this.changes++;
     const asked = this.asked;
     try {
       const n = await eraseConsents(c);
       if (asked === this.asked) this.consents = [];
       return n;
     } catch (e) {
-      if (asked === this.asked) this.error = describe(e);
+      if (asked === this.asked) this.failed(e);
       return 0;
     } finally {
       this.sending = false;
@@ -290,6 +318,7 @@ export class AISettings {
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
+    if (isNoAnswer(e)) return errorMessage(e);
     if (e.status === 0) return ta.errors.offline;
     if (e.status === 403) return ta.errors.needsSession;
     return e.detail ?? e.code;

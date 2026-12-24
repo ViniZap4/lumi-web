@@ -2,6 +2,7 @@
 // §6.1, §13.4). Lazy: only Pessoas → Grupos imports it. Routes exist only
 // once the server has an organization; callers hide on any error.
 
+import { answered } from './api.ts';
 import type { ApiClient } from './api.ts';
 import { accounts } from './accounts.svelte.ts';
 import { books } from './books.svelte.ts';
@@ -20,11 +21,11 @@ export async function listGrants(vaultID: string): Promise<BookGrant[]> {
 }
 
 export function putGrant(vaultID: string, g: { subject_kind: 'group' | 'org'; subject_id?: string | null; role_id: string; no_inherit?: boolean }): Promise<BookGrant> {
-  return clientFor(vaultID).request<BookGrant>(`/api/vaults/${vaultID}/grants`, { method: 'PUT', body: g });
+  return answered((signal) => clientFor(vaultID).request<BookGrant>(`/api/vaults/${vaultID}/grants`, { method: 'PUT', body: g, signal }));
 }
 
 export function deleteGrant(vaultID: string, grantID: string): Promise<void> {
-  return clientFor(vaultID).request<void>(`/api/vaults/${vaultID}/grants/${encodeURIComponent(grantID)}`, { method: 'DELETE' });
+  return answered((signal) => clientFor(vaultID).request<void>(`/api/vaults/${vaultID}/grants/${encodeURIComponent(grantID)}`, { method: 'DELETE', signal }));
 }
 
 /** Groups the caller can see on the book's server. */

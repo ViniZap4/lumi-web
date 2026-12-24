@@ -35,15 +35,32 @@
   // export first; nothing leaves silently.
   let signOutAsk = $state<(Unsent & { account: Account }) | null>(null);
   let signingOut = $state(false);
+  let asking = false;
 
   async function requestSignOut(a: Account): Promise<void> {
-    const r = await unsentOf(a);
-    if (r.items.length === 0 && !r.unchecked && !r.withheld) {
-      await accounts.signOut(a.key);
-      return;
+    if (asking) return;
+    asking = true;
+    try {
+      signOutAsk = { account: a, ...(await unsentOf(a)) };
+    } finally {
+      asking = false;
     }
-    signOutAsk = { account: a, ...r };
   }
+  /** Nothing is lost by it: the plain question, as in the account switcher. */
+  const plainAsk = $derived(!!signOutAsk && !signOutAsk.items.length && !signOutAsk.unchecked && !signOutAsk.withheld);
+
+  // "Sair…" in the settings leads here: the keyboard lands on that button.
+  $effect(() => {
+    if (!uiState.signOutHere || !accounts.list.length) return;
+    uiState.signOutHere = false;
+    const key = books.activeAccountKey();
+    void tick().then(() => {
+      const all = [...(listRoot?.querySelectorAll<HTMLElement>('[data-signout]') ?? [])];
+      const b = all.find((x) => x.dataset.signout === key) ?? all[0];
+      b?.focus();
+      b?.scrollIntoView?.({ block: 'nearest' });
+    });
+  });
 
   async function confirmSignOut(download: boolean): Promise<void> {
     const ask = signOutAsk;
@@ -150,6 +167,8 @@
       else if (c.kind === 'top') cursor = 0;
       return;
     }
+    // A button or a link that has the focus takes Enter and Space itself.
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement | null)?.closest?.('button, a[href], input, select, textarea, summary, [role="button"]')) return;
     const n = order.length;
     if (e.key === 'j' || e.key === 'ArrowDown') {
       e.preventDefault();
@@ -274,7 +293,7 @@
               data-i={i}
               onclick={() => books.setActive(b.id)}
               onfocus={() => (cursor = i)}
-              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); books.setActive(b.id); } }}
+              onkeydown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); books.setActive(b.id); } }}
               onmouseenter={() => (cursor = i)}
             >
               <span class="glyph" aria-hidden="true">{b.name.slice(0, 1).toUpperCase()}</span>
@@ -311,7 +330,7 @@
               <span class="needs">{t.list.needsSignIn}</span>
               <button class="ui-btn sm" type="button" onclick={() => uiState.openSignIn(a.server_url, a.username)}>{t.list.signIn}</button>
             {/if}
-            <button class="ui-btn ghost sm" type="button" onclick={() => void requestSignOut(a)}>{fmt(t.list.signOut, { account: accountDisplay(accounts.list, a) })}</button>
+            <button class="ui-btn ghost sm" type="button" data-signout={a.key} onclick={() => void requestSignOut(a)}>{fmt(t.list.signOut, { account: accountDisplay(accounts.list, a) })}</button>
           </span>
         </li>
       {/each}
@@ -331,10 +350,15 @@
 
 {#if signOutAsk}
   <div class="modal-overlay" role="presentation" onclick={() => (signOutAsk = null)} onkeydown={(e) => { if (e.key === 'Escape') signOutAsk = null; }}>
-    <div class="modal-panel" role="dialog" aria-modal="true" tabindex="-1" aria-label={t.list.pendingLabel}
+    <div class="modal-panel" role="dialog" aria-modal="true" tabindex="-1" aria-label={plainAsk ? ta.signOut : t.list.pendingLabel}
       data-testid="signout-pending" bind:this={signOutPanel}
       onclick={(e) => e.stopPropagation()} onkeydown={onSignOutKey}>
+      {#if plainAsk}
+        <h2>{fmt(ta.askOut, { account: accountDisplay(accounts.list, signOutAsk.account) })}</h2>
+        <p class="modal-body">{ta.outWipes}{accounts.list.length > 1 ? ` ${ta.outOthers}` : ''}</p>
+      {:else}
       <h2>{t.list.pendingTitle}</h2>
+      {/if}
       {#if signOutAsk.items.length}
       <p class="modal-body">
         {plural(t.list.pendingBody, signOutAsk.items.length, { server: SERVER_LOCKED ? t.list.theServer : serverLabel(signOutAsk.account.server_url) })}
@@ -349,7 +373,7 @@
       </ul>
       <div class="modal-actions">
         <button class="ui-btn ghost" type="button" onclick={() => (signOutAsk = null)}>{t.list.cancel}</button>
-        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{fmt(t.list.signOutNoDownload, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
+        <button class="ui-btn danger" type="button" disabled={signingOut} onclick={() => void confirmSignOut(false)}>{plainAsk ? ta.out : fmt(t.list.signOutNoDownload, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>
         {#if signOutAsk.items.length}<button class="ui-btn primary" type="button" disabled={signingOut} onclick={() => void confirmSignOut(true)}>{fmt(t.list.downloadAndSignOut, { account: accountDisplay(accounts.list, signOutAsk.account) })}</button>{/if}
       </div>
     </div>

@@ -11,7 +11,7 @@
 //   agent_forbidden) and needs `webhook.manage`; creation, rotation,
 //   resume and widening need a fresh step-up (428 step_up_required).
 
-import type { ApiClient } from '../api.ts';
+import { answered, type ApiClient } from '../api.ts';
 
 export type WebhookStatus = 'active' | 'paused' | 'disabled';
 export type DisabledReason = 'failing' | 'owner_lost_access' | 'gone' | 'admin' | 'policy';
@@ -152,7 +152,7 @@ export function setWebhookStatus(c: ApiClient, vaultID: string, id: string, stat
 }
 
 export function deleteWebhook(c: ApiClient, vaultID: string, id: string): Promise<void> {
-  return c.request<void>(one(vaultID, id), { method: 'DELETE' });
+  return answered((signal) => c.request<void>(one(vaultID, id), { method: 'DELETE', signal }));
 }
 
 export function rotateWebhook(c: ApiClient, vaultID: string, id: string, overlapHours = 24): Promise<WebhookCreated> {

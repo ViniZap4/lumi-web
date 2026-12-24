@@ -29,6 +29,7 @@ export function codeMessage(err: ApiError): string | null {
     case 'invite_revoked':
     case 'invite_exhausted':
     case 'network_error':
+    case 'no_answer':
     case 'invalid_json':
     case 'no_account':
     case 'forbidden':

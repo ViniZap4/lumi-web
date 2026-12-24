@@ -502,9 +502,11 @@
 
   /** A click on a row; with Shift it takes the rows in between. */
   function pickRow(r: Row, e: MouseEvent): void {
-    if (e.shiftKey) anchor ??= r.path;
+    // From the issue in hand; a neighbour nobody chose is no beginning.
+    if (e.shiftKey) anchor ??= (adrift ? null : cur) ?? r.path;
     else clearSel();
     setCur(r.path, false);
+    if (e.shiftKey) getSelection()?.removeAllRanges(); // the browser marks the text in between
     root?.focus({ preventScroll: true });
   }
 
@@ -2144,7 +2146,7 @@
           stats={statsOfRow}
           {dragCheck}
           label={t.views.board}
-          onpick={(r) => { clearSel(); setCur(r.path, false); root?.focus({ preventScroll: true }); }}
+          onpick={pickRow}
           onpickstage={(id) => { curStage = id; cur = null; adrift = null; clearSel(); root?.focus({ preventScroll: true }); }}
           onopen={(r) => openRow(r)}
           ondropcard={onFlowDrop}
@@ -2284,7 +2286,7 @@
   /* The cursor on a row nobody chose yet. */
   .p2-adrift :global(.fb-ring) { border: 1px dashed var(--accent); box-shadow: none; }
   .p2-adrift :global(:is(.ir, .rm-row).cur) { background: transparent; box-shadow: none; outline: 1px dashed var(--accent); outline-offset: -1px; }
-  .p2-notice { position: absolute; left: var(--sp-4); bottom: var(--sp-3); z-index: 6; margin: 0; font-size: var(--text-xs); color: var(--ink-3); pointer-events: none; }
+  .p2-notice { position: absolute; left: var(--sp-4); bottom: var(--sp-3); z-index: 6; margin: 0; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface-2); font-size: var(--text-xs); color: var(--ink-1); pointer-events: none; }
   .p2-sp { flex: 1; }
   .p2 :global(.ui-btn.on) { background: var(--accent-wash); }
   .p2-filter { position: relative; display: flex; align-items: center; gap: var(--sp-2); padding: 2px var(--sp-3); min-height: 28px; box-sizing: border-box; border-bottom: 1px solid var(--hairline); }

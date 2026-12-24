@@ -166,18 +166,9 @@ export class FxController {
   private runInitial(): void {
     switch (this.p().initial) {
       case 'create': return this.run({ kind: 'create' });
-      case 'createCanvas':
-        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
-        void this.openPrompt({ kind: 'create', text: '.canvas' }, true);
-        return;
-      case 'createBoard':
-        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
-        void this.openPrompt({ kind: 'create', text: '', board: true });
-        return;
-      case 'newFolder':
-        if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
-        void this.openPrompt({ kind: 'create', text: '/' }, true);
-        return;
+      case 'createCanvas': return this.create('.canvas');
+      case 'createBoard': return this.create('', true);
+      case 'newFolder': return this.create('/');
       case 'rename': return this.run({ kind: 'rename' });
       case 'delete': return this.run({ kind: 'delete' });
       case 'filter': return void this.openFilter();
@@ -381,6 +372,12 @@ export class FxController {
     }
   };
 
+  /** The prompt for something new; the caret stands before a given ending. */
+  private create(text: string, board?: true): void {
+    if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
+    void this.openPrompt({ kind: 'create', text, board }, !!text);
+  }
+
   private async openPrompt(p: FxPrompt, caretAtStart = false): Promise<void> {
     this.prompt = p;
     await tick();
@@ -489,12 +486,8 @@ export class FxController {
       if (e?.kind === 'note') adoptHost.open({ vaultID: e.note.vault_id, notePath: e.note.path, noteID: e.note.id });
       return;
     }
-    if (it.action === 'newFolder' || it.action === 'newBoard') {
-      if (this.p().ops.offline()) return this.flash(t.flash.createNeedsServer);
-      if (it.action === 'newBoard') void this.openPrompt({ kind: 'create', text: '', board: true });
-      else void this.openPrompt({ kind: 'create', text: '/' }, true);
-      return;
-    }
+    if (it.action === 'newFolder') return this.create('/');
+    if (it.action === 'newBoard') return this.create('', true);
     this.run({ kind: it.action } as ShellAction);
   };
 

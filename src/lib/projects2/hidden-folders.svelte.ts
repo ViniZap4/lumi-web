@@ -66,14 +66,6 @@ class HiddenFolders {
       () => this.asked.delete(vaultID),
     );
   }
-
-  /** The book's model changed (settings edited): read it again. */
-  forget(vaultID: string): void {
-    this.asked.delete(vaultID);
-    const next = new Map(this.byVault);
-    next.delete(vaultID);
-    this.byVault = next;
-  }
 }
 
 export const hiddenFolders = new HiddenFolders();

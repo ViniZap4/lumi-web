@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabText } from './tab-text.ts';
 import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
-import { addPending, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, sweepConvLocal, wipeConv } from './conv-local.ts';
+import { addPending, convDrafts, draftOf, markSeen, pendingIn, pendingOf, saveDraft, seenOf, wipeConv } from './conv-local.ts';
+import { sweepConvLocal } from './conv-sweep.ts';
 import { claim } from './unowned.ts';
 
 const A = 'https%3A%2F%2Fa|u1';

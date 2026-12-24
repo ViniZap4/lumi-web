@@ -7,12 +7,11 @@
 // lib/offline.svelte.ts. A book whose account scope is unknown keeps them
 // in memory only (`scope` null): nothing lands under a shared key.
 
-import { captureItems, captureScopes, noteQueued, wipeCaptures } from './projects2/pending.ts';
+import { captureItems, wipeCaptures } from './projects2/pending.ts';
 import { tabText } from './tab-text.ts';
-import { ORPHAN_DIRTY_RETENTION_MS } from './offline-store.ts';
 import { listKeys, readList, writeList } from './pending-list.ts';
 import type { Mark, Waiting } from './send-waiting.ts';
-import { claim, setUnowned, unowned } from './unowned.ts';
+import { claim } from './unowned.ts';
 
 export interface Draft {
   text: string;
@@ -182,7 +181,7 @@ export function convDrafts(scope: string, vault?: string): ConvItem[] {
 
 /** [scope, vault] of a stored key: scope is `origin|user` (both
  *  URI-encoded), then the book and the note. */
-function whose(k: string, prefixes = PREFIXES): [string, string] | null {
+export function whose(k: string, prefixes = PREFIXES): [string, string] | null {
   const prefix = prefixes.find((p) => k.startsWith(p));
   if (!prefix) return null;
   const parts = k.slice(prefix.length).split('|');
@@ -191,7 +190,7 @@ function whose(k: string, prefixes = PREFIXES): [string, string] | null {
 
 /** Removes every draft, marker and Pendente comment whose scope (and
  *  book) match; the first-wave keys go with any account wipe. */
-function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES, stored = true): void {
+export function wipeWhere(match: (scope: string, vault: string) => boolean, legacy: boolean, prefixes = PREFIXES, stored = true): void {
   for (const k of [...listKeys('lumi.'), ...memory.keys()]) {
     const own = whose(k, prefixes);
     // An unknown account's (in memory) goes with any.
@@ -223,37 +222,3 @@ export function wipeConv(scope: string, vault?: string, stored = true): void {
 }
 /** Read markers and ids of gone books: they name notes and hold no text. */
 export const forgetSeen = (gone: (scope: string, vault: string) => boolean): void => wipeWhere(gone, false, [SEEN, IDS]);
-
-/** Boot: what accounts this tab does not know wrote. A sign-out took its
- *  own away already; these closed their tab or are signed in in another
- *  one, so the text waits as long as unsent notes do, counted from the
- *  first start that met it without them, and then goes. `also`: scopes with
- *  unsent notes, counted with the rest. Answers which scopes are over. */
-export function sweepConvLocal(known: ReadonlySet<string>, now = Date.now(), also: Iterable<string> = []): ReadonlySet<string> {
-  const met = unowned();
-  const next: Record<string, number> = {};
-  const gone = new Set<string>();
-  try {
-    const scopes = new Set([...captureScopes(), ...also]);
-    for (let i = 0; i < localStorage.length; i++) {
-      const own = whose(localStorage.key(i) ?? '');
-      if (own) scopes.add(own[0]);
-    }
-    for (const s of scopes) {
-      if (known.has(s)) continue;
-      // A clock set back starts the count again.
-      const at = met[s] <= now ? met[s] : now;
-      if (now - at >= ORPHAN_DIRTY_RETENTION_MS) gone.add(s);
-      else next[s] = at;
-    }
-    setUnowned(next);
-  } catch {
-    /* storage unavailable: nothing is counted, nothing goes */
-  }
-  if (gone.size) {
-    wipeWhere((s) => gone.has(s), false);
-    wipeCaptures((s) => gone.has(s));
-  }
-  noteQueued();
-  return gone;
-}

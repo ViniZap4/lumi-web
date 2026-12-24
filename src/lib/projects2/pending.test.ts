@@ -19,7 +19,7 @@ import { addPending, dropPending, markPending, loadPending, newPending, sweepUno
 import { ProjectsStore2 } from './store.svelte.ts';
 // Loaded when a book goes: here before the test ends.
 import '../forget-book.ts';
-import { sweepConvLocal } from '../conv-local.ts';
+import { sweepConvLocal } from '../conv-sweep.ts';
 
 const T = '2026-01-01T00:00:00Z';
 const A = scopeKey('https://a.example', 'u-ana');

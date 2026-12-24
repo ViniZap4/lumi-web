@@ -45,7 +45,7 @@ export async function unsentScopes(store: OfflineStore): Promise<Set<string>> {
  * Drops the rows of accounts no longer on this device. Clean replicas and
  * caches go at once; dirty replicas and conflict copies wait for the account
  * until its time is `over`: ORPHAN_DIRTY_RETENTION_MS from the first start
- * without it (conv-local.ts `sweepConvLocal`), never from the last edit,
+ * without it (conv-sweep.ts), never from the last edit,
  * which another tab may still be waiting to send.
  */
 export async function sweepOrphans(store: OfflineStore, knownScopes: ReadonlySet<string>, over: ReadonlySet<string> = new Set()): Promise<number> {
@@ -63,7 +63,7 @@ export async function sweepOrphans(store: OfflineStore, knownScopes: ReadonlySet
 export async function sweep(off: OfflineCoordinator, accounts: AccountRegistry): Promise<void> {
   await finishWipes(off, accounts);
   const known = new Set(accounts.known.filter((a) => a.user_id).map((a) => off.scopeOfAccount(a)));
-  const over = (await import('./conv-local.ts')).sweepConvLocal(known, undefined, await unsentScopes(off.store));
+  const over = (await import('./conv-sweep.ts')).sweepConvLocal(known, undefined, await unsentScopes(off.store));
   await sweepOrphans(off.store, known, over);
   await (await import('./reading/positions.ts')).positions.sweepOrphans(known);
   await (await import('./projects2/index-store.ts')).issueIndex.sweepOrphans(known);

@@ -15,7 +15,6 @@
 // ancestor.
 
 import { nextMatch } from './list-motion.ts';
-import { hiddenFolders } from './projects2/hidden-folders.svelte.ts';
 import type { NoteSummary } from './types.ts';
 import {
   buildTree,
@@ -30,6 +29,11 @@ import {
   type NoteEntry,
   type NoteTree,
 } from './notetree.ts';
+
+/** The project folders to leave out. It comes with this chunk's first load,
+ *  before the explorer opens; until it knows a book, nothing is hidden. */
+let hidden = $state.raw<typeof import('./projects2/hidden-folders.svelte.ts').hiddenFolders | null>(null);
+void import('./projects2/hidden-folders.svelte.ts').then((m) => (hidden = m.hiddenFolders), () => {});
 
 /** Same cap as the TUI (navHistoryCap). */
 export const HISTORY_CAP = 50;
@@ -229,21 +233,10 @@ export class MillerNav {
   }
 
   private visible(entries: readonly Entry[]): readonly Entry[] {
-    const hide = hiddenFolders.folders(this.source()[0]?.vault_id);
+    const hide = hidden?.folders(this.source()[0]?.vault_id) ?? [];
     const keep = (e: Entry): boolean => !(hide.length && e.kind === 'folder' && hide.includes(e.path));
     const shown = hide.length ? entries.filter(keep) : entries;
     return this.showHidden ? shown : shown.filter((e) => !isHidden(e));
-  }
-
-  /** Forget everything (book switch). */
-  reset(): void {
-    this.cwd = ROOT;
-    this.filter = '';
-    this.lastQuery = '';
-    this.extraDirs = new Set();
-    this.memory = new Map();
-    this.back = [];
-    this.fwd = [];
   }
 
   // ---- internals ---------------------------------------------------------------

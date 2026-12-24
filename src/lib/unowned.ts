@@ -1,6 +1,6 @@
 // `{ scope: ms }`: when a start of this app first met text of an account it
 // does not know. The account may be signed in in another tab only, so its
-// text is not anybody's yet: lib/conv-local.ts `sweepConvLocal`.
+// text is not anybody's yet: lib/conv-sweep.ts `sweepConvLocal`.
 
 const UNOWNED = 'lumi.conv.unowned';
 

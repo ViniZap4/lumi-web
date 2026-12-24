@@ -180,4 +180,20 @@ describe('the sheet and its host', () => {
     q('[data-testid="conv-send"]')!.dispatchEvent(md);
     expect(md.defaultPrevented).toBe(true);
   });
+
+  it('A-116: x held resolves once; j goes on', async () => {
+    const { q } = await open();
+    q('[data-testid="conv-line"]')!.click();
+    const sheet = await until('[data-testid="conv-sheet"]');
+    key(sheet, 'x');
+    for (let i = 0; i < 8; i++) {
+      key(sheet, 'x', { repeat: true });
+      await settle();
+    }
+    expect(calls.filter((c) => /resolve|reopen/.test(c.op))).toHaveLength(1);
+    const e = new KeyboardEvent('keydown', { key: 'C', repeat: true, bubbles: true, cancelable: true });
+    sheet.dispatchEvent(e);
+    await settle();
+    expect(q('[data-testid="conv-composer"]')).toBeNull();
+  });
 });

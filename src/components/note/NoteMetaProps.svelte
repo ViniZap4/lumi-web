@@ -23,6 +23,7 @@
   import tn from '../../lib/i18n/catalog/quiet.ts';
   import tpr from '../../lib/i18n/catalog/props.ts';
   import type { PropSuggestion } from '../props/PropEditor.svelte';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     vaultID: string;
@@ -230,7 +231,7 @@
   // ---- the grid's keys (SPEC-PROPRIEDADES §9) --------------------------------------
   let pendingD = false;
   function onkeydown(e: KeyboardEvent): void {
-    if (editing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (editing || e.metaKey || e.ctrlKey || e.altKey || heldOnce(e)) return;
     const k = e.key;
     let used = true;
     if (k === 'j' || k === 'ArrowDown') cur = Math.min(fields.length - 1, cur + 1);
@@ -294,7 +295,10 @@
 {#if editing && Editor && edDesc}
   {@const E = Editor}
   {#key editing}
-    <E desc={edDesc} label={editing.adding ? tpr.addKey : (edField?.label ?? editing.id)} value={editing.adding ? null : edValue} {today} anchor={editing.anchor} items={edItems} allowNew={edAllowNew} validate={editing.adding ? validateKey : undefined} placeholder={editing.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
+    <!-- Its kind can change meanwhile (one person becomes two): opened again. -->
+    {#key edDesc.type + (edDesc.multi ? '+' : '')}
+      <E desc={edDesc} label={editing.adding ? tpr.addKey : (edField?.label ?? editing.id)} value={editing.adding ? null : edValue} {today} anchor={editing.anchor} items={edItems} allowNew={edAllowNew} validate={editing.adding ? validateKey : undefined} placeholder={editing.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
+    {/key}
   {/key}
 {/if}
 

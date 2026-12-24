@@ -6,6 +6,7 @@
   import { quickDates } from '../../lib/dates/when.ts';
   import t from '../../lib/i18n/catalog/dates.ts';
   import tc from '../../lib/i18n/catalog/common.ts';
+  import { isHeld } from '../../lib/held-key.ts';
 
   interface Props {
     value: string | null;
@@ -52,7 +53,7 @@
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (draft) pick(draft);
+      if (draft && !isHeld(e)) pick(draft);
       return;
     }
     const t = e.target as HTMLElement;

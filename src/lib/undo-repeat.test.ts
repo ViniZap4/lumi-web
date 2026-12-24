@@ -167,6 +167,34 @@ describe('agenda writes hand back their undo', () => {
   });
 });
 
+describe('A-116: a key held in the calendar', () => {
+  it('x, > and . write once; l goes on', () => {
+    const today = '2026-12-03';
+    const target = document.body.appendChild(document.createElement('div'));
+    const [onmove, ontoggle, onundo, onanchor] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    const it1 = { kind: 'task', note: 'd.md', note_id: 'd', order: 0, title: 'A', date: today, time: '09:00', done: false, addr: { h: 'A', n: 0 } } as AgendaItem;
+    const cmp = mount(CalendarView, { target, props: { items: [it1], today, anchor: today, mode: 'day', onanchor, onmode: () => {}, onmove, ontoggle, onundo } });
+    flushSync();
+    const root = target.querySelector<HTMLElement>('[data-testid=calendar-view]')!;
+    const key = (k: string, repeat = false) => (root.dispatchEvent(new KeyboardEvent('keydown', { key: k, repeat, bubbles: true, cancelable: true })), flushSync());
+    const hold = (k: string) => (key(k), [1, 2, 3, 4].forEach(() => key(k, true)));
+    key('Tab');
+    hold('x');
+    expect(ontoggle).toHaveBeenCalledTimes(1);
+    hold('.');
+    expect(ontoggle).toHaveBeenCalledTimes(2);
+    hold('>');
+    expect(onmove).toHaveBeenCalledTimes(1);
+    hold('u');
+    expect(onundo).toHaveBeenCalledTimes(1);
+    onanchor.mockClear();
+    hold('l');
+    expect(onanchor).toHaveBeenCalledTimes(5);
+    void unmount(cmp);
+    target.remove();
+  });
+});
+
 describe('calendar `.` and `u` (CalendarView)', () => {
   const today = '2026-12-03';
   const item = (title: string, time: string, order: number): AgendaItem =>

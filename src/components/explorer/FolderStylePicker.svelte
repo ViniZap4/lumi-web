@@ -15,6 +15,7 @@
   import { canStyleFolders, loadMembers, ownEntry, saveFolderStyles, setFolderStyle } from '../../lib/folder-styles.ts';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/folderStyle.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     vaultID: string;
@@ -124,6 +125,7 @@
     const tgt = e.target as HTMLElement | null;
     if (tgt?.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (heldOnce(e)) return;
     e.preventDefault();
     switch (e.key) {
       case 'Escape':

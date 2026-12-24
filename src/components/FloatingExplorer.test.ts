@@ -265,6 +265,57 @@ describe('floating explorer', () => {
   });
 });
 
+describe('A-114, A-115: a key that is held writes once', () => {
+  const hold = async (k: string, n = 8): Promise<void> => {
+    await key(k);
+    for (let i = 0; i < n; i++) await key(k, { repeat: true });
+  };
+  it('p pastes one copy', async () => {
+    await open('w', { yanked: { kind: 'note', key: 'n:plan', name: 'Plan', path: 'trip/plan.md', note: notes.list[0] } });
+    await hold('p');
+    expect(ops.paste).toHaveBeenCalledTimes(1);
+  });
+  it('Enter confirms the delete once, and the repeats open nothing', async () => {
+    await open('sites');
+    await hold('d');
+    expect(ops.remove).not.toHaveBeenCalled();
+    await hold('Enter');
+    expect(ops.remove).toHaveBeenCalledTimes(1);
+    expect(onopen).not.toHaveBeenCalled();
+    expect(onclose).not.toHaveBeenCalled();
+  });
+  it('an Enter held since before never answers the question', async () => {
+    await open('sites');
+    await key('d');
+    await key('Enter', { repeat: true });
+    expect(ops.remove).not.toHaveBeenCalled();
+  });
+  it('h, -, Backspace and ← stop at the root of the book; a new press leaves it', async () => {
+    const onapp = vi.fn();
+    await open('sites', { onapp });
+    for (const k of ['h', '-', 'Backspace', 'ArrowLeft']) {
+      for (let i = 0; i < 5; i++) await key(k, { repeat: true });
+      expect(rows()).toEqual(['ref', 'trip', 'Welcome']);
+    }
+    expect(onapp).not.toHaveBeenCalled();
+    await key('h');
+    expect(onapp).toHaveBeenCalledWith({ kind: 'picker' });
+  });
+  it('j goes on, l goes into the folders and opens no note', async () => {
+    await open('w');
+    await key('g');
+    await key('g');
+    await hold('j', 1);
+    expect(cursor()).toBe('Welcome');
+    await key('k');
+    await hold('l', 4);
+    expect(rows()).toEqual(['Plan', 'Sites']);
+    expect(onopen).not.toHaveBeenCalled();
+    await key('l');
+    expect(onopen).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('floating explorer — no books level (the switcher lives under the book chip)', () => {
   it('h at the book root, gb and the Livros crumb hand over to the book switcher', async () => {
     const onapp = vi.fn();

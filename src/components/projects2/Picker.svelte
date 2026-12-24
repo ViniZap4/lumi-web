@@ -36,7 +36,8 @@
   const { title, items, multi = false, checked = [], current, empty, onpick, onconfirm, onclose }: Props = $props();
 
   let q = $state('');
-  let at = $state(0);
+  /** The row the keyboard or the pointer chose, by its id: rows come and go. */
+  let chosen = $state<string | null>(null);
   let on = $state(new Set<string>());
   let input = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLElement | null>(null);
@@ -48,7 +49,6 @@
 
   onMount(() => {
     on = new Set(checked);
-    at = home();
     input?.focus();
     void tick().then(show);
   });
@@ -57,11 +57,12 @@
     if (multi) return Math.max(0, items.findIndex((x) => checked.includes(x.id)));
     return current === undefined ? 0 : startAt(items, current);
   }
+  const at = $derived(chosen !== null ? shown.findIndex((x) => x.id === chosen) : q.trim() ? 0 : home());
   const show = (): void => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
 
   function move(d: number): void {
     if (!shown.length) return;
-    at = Math.max(0, Math.min(shown.length - 1, at + d));
+    chosen = shown[Math.max(0, Math.min(shown.length - 1, at + d))].id;
     void tick().then(show);
   }
 
@@ -107,10 +108,10 @@
     <span class="pk-t">{title}</span>
     <span class="pk-h">{multi ? t.picker.hintMulti : t.picker.hint}</span>
   </header>
-  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (at = q ? 0 : home())} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
+  <input data-no-draft bind:this={input} bind:value={q} oninput={() => (chosen = null)} type="text" placeholder={t.picker.filter} aria-label={t.picker.filter} autocomplete="off" spellcheck="false" />
   <div class="pk-list" bind:this={list} role="listbox" aria-multiselectable={multi}>
     {#each shown as it, i (it.id)}
-      <button type="button" role="option" class="pk-it" class:sel={i === at} class:off={it.disabled} aria-selected={i === at} onpointermove={(e) => moved(e) && (at = i)} onclick={() => choose(i)} tabindex="-1">
+      <button type="button" role="option" class="pk-it" class:sel={i === at} class:off={it.disabled} aria-selected={i === at} onpointermove={(e) => moved(e) && (chosen = it.id)} onclick={() => choose(i)} tabindex="-1">
         {#if multi}<span class="pk-box" class:on={on.has(it.id)} aria-hidden="true">{on.has(it.id) ? '✓' : ''}</span>{/if}
         {#if it.cat}<span class="pk-dot" data-cat={it.cat} aria-hidden="true"></span>{/if}
         <span class="pk-l">{it.label}</span>

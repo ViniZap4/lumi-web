@@ -8,6 +8,21 @@ const writes = (el: HTMLElement | null, key: string): boolean =>
 /** A held Enter or Space outside a text. */
 export const isHeld = (e: KeyboardEvent): boolean => e.repeat && (e.key === 'Enter' || e.key === ' ') && !writes(e.target as HTMLElement | null, e.key);
 
+/** Keys that go on while they are held: moving and scrolling, plus what the
+ *  caller moves with (`also`). Modifiers, ⌃w and the browser's zoom are none
+ *  of our actions. */
+const moves = (e: KeyboardEvent, also: string): boolean =>
+  /^(Arrow|Page)|^(Home|End|Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key) || (e.ctrlKey ? /^[hjkldufbneypw+=0-]$/.test(e.key) : /^[hjkl]$/.test(e.key) || (e.key.length === 1 && also.includes(e.key)));
+
+/** In a list or a page, outside its text fields: a held key that isn't for
+ *  moving counts once. Every other key, so that a new one is covered too. */
+export function heldOnce(e: KeyboardEvent, also = ''): boolean {
+  if (!e.repeat || e.metaKey || moves(e, also)) return false;
+  // Space presses a button or a checkbox when it is let go: the browser's.
+  if (e.key !== ' ' || !(e.target as HTMLElement | null)?.matches?.('button, input, summary')) e.preventDefault();
+  return true;
+}
+
 /** For the whole app: buttons, links, and the forms that Enter sends. Space
  *  needs nothing, it presses when it is let go. */
 export function installHeldKey(): () => void {

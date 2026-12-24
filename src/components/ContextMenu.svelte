@@ -6,6 +6,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { mnemonic, type MenuItem } from '../lib/context-actions.ts';
   import { listKey, newChord, captureFocus } from '../lib/list-keys.ts';
+  import { heldOnce } from '../lib/held-key.ts';
 
   interface Props {
     x: number;
@@ -75,6 +76,7 @@
 
   function onkeydown(e: KeyboardEvent): void {
     e.stopPropagation();
+    if (heldOnce(e)) return;
     if (e.key === 'Tab') {
       e.preventDefault();
       cursor = step(cursor, e.shiftKey ? -1 : 1);

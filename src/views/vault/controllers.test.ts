@@ -230,3 +230,28 @@ describe('workspace commands', () => {
     expect(ws.cmd.overlayOpen()).toBe(false);
   });
 });
+
+describe('a key that is held (A-116)', () => {
+  it('⌘E leaves the editor once and does not come back in; j goes on, a does not', () => {
+    const ws = new Workspace();
+    const exit = vi.spyOn(ws.edit, 'exit').mockImplementation(() => void (ws.edit.mode = false));
+    const enter = vi.spyOn(ws.edit, 'editNote').mockResolvedValue(undefined as never);
+    vi.spyOn(ws, 'noteUnderFocus').mockReturnValue('n1' as never);
+    const run = vi.spyOn(ws.cmd, 'runAction').mockImplementation(() => {});
+    const press = (key: string, o: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true, ...o });
+      ws.cmd.handleKey(e);
+      return e;
+    };
+    ws.edit.mode = true;
+    press('e', { metaKey: true });
+    for (let i = 0; i < 5; i++) expect(press('e', { metaKey: true, repeat: true }).defaultPrevented).toBe(true);
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(enter).not.toHaveBeenCalled();
+    for (const k of ['a', 'r', 'C', 'Enter']) press(k, { repeat: true });
+    expect(run).not.toHaveBeenCalled();
+    press('j');
+    for (let i = 0; i < 7; i++) press('j', { repeat: true });
+    expect(run).toHaveBeenCalledTimes(8);
+  });
+});

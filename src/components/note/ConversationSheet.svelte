@@ -29,6 +29,7 @@
   import { commandLabel } from '../../lib/i18n/catalog/commands.ts';
   import tn from '../../lib/i18n/catalog/quiet.ts';
   import tq from '../../lib/i18n/catalog/quadro.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     vaultID: string;
@@ -312,6 +313,7 @@
   const nk = new NavKeymap();
   function composerKey(e: KeyboardEvent): void {
     e.stopPropagation();
+    if (e.repeat && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.preventDefault();
     if (mention && options.length) {
       const n = options.length;
       const k = e.key;
@@ -344,6 +346,7 @@
   function onkeydown(e: KeyboardEvent): void {
     if ((e.target as HTMLElement).closest('textarea')) return;
     if (e.key !== 'Tab') e.stopPropagation();
+    if (heldOnce(e)) return;
     const r = nk.feed(e, 'comments', { composer: false });
     if (!r) return;
     e.preventDefault();

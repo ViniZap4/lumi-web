@@ -59,6 +59,7 @@
   import type { PanelRow as _PR } from '../panel/PanelDoc.svelte';
   import type { PropSuggestion } from '../props/PropEditor.svelte';
   import { pickId } from '../../lib/pick-current.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
   import IssueLinks, { type LinkBox } from './IssueLinks.svelte';
   import { IssueLinksMax, canonicalLinkURL, issueLinkRows, linkItemURL, linkTitleReason } from '../../lib/ops/issue-links.ts';
 
@@ -820,7 +821,7 @@
   function onkey(e: KeyboardEvent): void {
     if (e.defaultPrevented || editing) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest('input, select, textarea, a[href], .ip-body')) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea, a[href], .ip-body') || heldOnce(e)) return;
     if (propsChord(e)) return;
     const onLinks = gridOpen && fields[cur]?.id === 'links';
     if (onLinks && linkKeys(e, linkCur)) return;
@@ -1092,7 +1093,10 @@
 
 {#if editing && Editor && edDesc}
   {#key editing}
-    <Editor desc={edDesc ?? FALLBACK_DESC} label={editing?.adding ? tpr.addKey : (edField?.label ?? editing?.id ?? '')} value={editing?.adding ? null : edValue} today={hdrToday} anchor={editing?.anchor ?? null} items={edItems} allowNew={edAllowNew} validate={editing?.adding ? validateKey : undefined} placeholder={editing?.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
+    <!-- Its kind can change meanwhile (one person becomes two): opened again. -->
+    {#key edDesc.type + (edDesc.multi ? '+' : '')}
+      <Editor desc={edDesc ?? FALLBACK_DESC} label={editing?.adding ? tpr.addKey : (edField?.label ?? editing?.id ?? '')} value={editing?.adding ? null : edValue} today={hdrToday} anchor={editing?.anchor ?? null} items={edItems} allowNew={edAllowNew} validate={editing?.adding ? validateKey : undefined} placeholder={editing?.adding ? tpr.addHint : undefined} oncommit={onEditorCommit} oncancel={cancelEdit} />
+    {/key}
   {/key}
 {/if}
 

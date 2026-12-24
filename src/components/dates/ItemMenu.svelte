@@ -14,6 +14,7 @@
   // j/k or ↑/↓ move, Enter runs, Esc closes; the first item takes focus.
   import { onMount, onDestroy } from 'svelte';
   import { captureFocus } from '../../lib/list-keys.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     x: number;
@@ -44,6 +45,7 @@
   }
   function onkey(e: KeyboardEvent): void {
     e.stopPropagation();
+    if (heldOnce(e)) return;
     if (e.key === 'Escape' || e.key === 'q') {
       e.preventDefault();
       onclose();

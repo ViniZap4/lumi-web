@@ -151,6 +151,78 @@ describe('PropEditor', () => {
     expect(o.oncancel).toHaveBeenCalled();
   });
 
+  /** The editor over props that others change while it is open. */
+  async function live(desc: PropDesc, value: unknown, items: { id: string; label: string }[] = []) {
+    const oncommit = vi.fn();
+    const oncancel = vi.fn();
+    const props = $state({ desc, label: 'Campo', value, today: '2026-12-11', anchor: null, items, allowNew: true, oncommit, oncancel });
+    cmp = mount(PropEditor, { target: document.body, props });
+    await settle();
+    return { props, oncommit, oncancel, input: document.querySelector<HTMLInputElement>('[data-testid=prop-editor] input')! };
+  }
+
+  it('prop-3: a single choice over a list: Enter without a choice keeps the whole list', async () => {
+    const { input, oncommit, oncancel } = await open(type_, ['story', 'bug'], { items: TYPES });
+    expect(cursor()).toBe('story');
+    key(input, 'Enter');
+    expect(oncommit).not.toHaveBeenCalled();
+    expect(oncancel).toHaveBeenCalled();
+    key(input, 'ArrowUp');
+    key(input, 'Enter');
+    expect(oncommit).toHaveBeenCalledWith('epic');
+  });
+
+  it('prop-2: a space is no filter: it chooses no row', async () => {
+    const { input, oncommit } = await open(type_, null, { items: TYPES });
+    type(input, ' ');
+    expect(cursor()).toBe(null);
+    key(input, 'Enter');
+    expect(oncommit).not.toHaveBeenCalled();
+    unmount(cmp!);
+    const o = await open(type_, 'bug', { items: TYPES });
+    type(o.input, ' ');
+    expect(cursor()).toBe('bug');
+  });
+
+  it('prop-2: the chosen row stays the chosen one when others come above it', async () => {
+    const o = await live(type_, 'bug', TYPES);
+    key(o.input, 'ArrowUp');
+    expect(cursor()).toBe('story');
+    o.props.items = [{ id: 'new', label: 'new' }, ...TYPES];
+    await settle();
+    expect(cursor()).toBe('story');
+    o.props.items = TYPES.filter((x) => x.id !== 'story');
+    await settle();
+    expect(cursor()).toBe(null);
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+  });
+
+  it("prop-2: Enter without a change never writes the old list or text over somebody else's", async () => {
+    let o = await live({ type: 'tags', source: 'builtin' }, ['web'], TAGS);
+    o.props.value = ['web', 'mac'];
+    await settle();
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+    expect(o.oncancel).toHaveBeenCalled();
+    unmount(cmp!);
+    o = await live({ type: 'text', source: 'default' }, 'antes');
+    o.props.value = 'depois';
+    await settle();
+    key(o.input, 'Enter');
+    expect(o.oncommit).not.toHaveBeenCalled();
+  });
+
+  it("prop-2: a change of the list goes on top of somebody else's", async () => {
+    const o = await live({ type: 'tags', source: 'builtin' }, ['web', 'sync'], TAGS);
+    key(o.input, 'Backspace');
+    type(o.input, 'nova');
+    o.props.value = ['web', 'sync', 'mac'];
+    await settle();
+    key(o.input, 'Enter');
+    expect(o.oncommit).toHaveBeenCalledWith(['web', 'mac', 'nova']);
+  });
+
   it('keys never reach the panel behind the popover', async () => {
     const outer = vi.fn();
     document.addEventListener('keydown', outer);

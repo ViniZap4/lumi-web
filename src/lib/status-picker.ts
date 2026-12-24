@@ -12,6 +12,7 @@ import { statusName, modifierName } from './task-status-names.ts';
 import { TASK_MODIFIERS, type StatusSet } from '@lumi/lfm/status';
 import { ensureStatusStyles, iconSVG, iconToken, toneToken } from './task-status-icons.ts';
 import type { StatusChange } from './task-status-edit.ts';
+import { heldOnce } from './held-key.ts';
 
 export interface PickerOptions {
   /** Viewport point the popover opens at (it flips to stay on screen). */
@@ -118,7 +119,7 @@ export function openStatusPicker(o: PickerOptions): Promise<StatusChange | null>
 
   root.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || heldOnce(e)) return;
     const k = e.key;
     if (k === 'Escape' || k === 'q') {
       e.preventDefault();

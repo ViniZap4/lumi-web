@@ -271,4 +271,14 @@ describe('panel document: the panel as a window', () => {
     const { root } = await open();
     expect(ctrlW(root, 'h').defaultPrevented).toBe(false);
   });
+
+  it('A-116: x held on a task changes the card once', async () => {
+    const { root, edits } = await open();
+    const press = (key: string, repeat = false) => root.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 9 && !root.querySelector('li.pd-cur')?.textContent?.includes('Edição'); i++) press('j', i > 0), await settle();
+    press('x');
+    for (let i = 0; i < 6; i++) press('x', true);
+    await settle();
+    expect(edits).toHaveLength(1);
+  });
 });

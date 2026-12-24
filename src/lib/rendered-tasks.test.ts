@@ -304,3 +304,19 @@ describe('the text changed between drawing and the click', () => {
     expect(box('alvo').checked).toBe(false);
   });
 });
+
+it('A-116: Enter held on a task mark changes the task once; Space stays the browser\'s', async () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  const asked: TaskPlace[] = [];
+  open.push(mount(MarkdownView, { target: root, props: { blocks: renderBlocks('- [ ] Edição\n'), ontoggletask: (at: TaskPlace) => void asked.push(at) } }));
+  await vi.waitFor(() => expect(root.querySelector('[data-task]')).toBeTruthy());
+  const press = (key: string, repeat = false) => {
+    const e = new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
+    root.querySelector('[data-task]')!.dispatchEvent(e);
+    return e;
+  };
+  press('Enter');
+  for (let i = 0; i < 8; i++) press('Enter', true);
+  expect(asked).toHaveLength(1);
+  expect(press(' ', true).defaultPrevented).toBe(false);
+});

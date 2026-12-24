@@ -9,18 +9,20 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Row } from '../../lib/projects2/types.ts';
 
 type Call = { op: string; args: Record<string, unknown> };
-const h = vi.hoisted(() => ({ cat: (s: string) => ({ doing: 'active', review: 'active' })[s] ?? s, rows: [] as unknown[], sent: [] as unknown[][], fail: false, notes: () => [] as unknown[] }));
+const h = vi.hoisted(() => ({ cat: (s: string) => ({ doing: 'active', review: 'active' })[s] ?? s, rows: [] as unknown[], sent: [] as unknown[][], fail: false, policy: 'free', notes: () => [] as unknown[] }));
 
 vi.mock('../../lib/projects2/p2book.ts', async (orig) => {
   const m = await orig<typeof import('../../lib/projects2/p2book.ts')>();
-  return { ...m, loadBookModel: async () => m.modelOf({ projects: { model: 2 }, issues: {} } as never, 'v') };
+  // One stage at a time: A fazer → Fazendo → Feito.
+  const FLOW = [{ id: 'backlog', name: 'Backlog', category: 'backlog', default: true, step: 1, to: ['todo'] }, { id: 'todo', name: 'A fazer', category: 'todo', step: 2, to: ['doing'] }, { id: 'doing', name: 'Fazendo', category: 'active', step: 3, to: ['done'] }, { id: 'done', name: 'Feito', category: 'done', step: 4, to: [] }, { id: 'canceled', name: 'Cancelado', category: 'canceled' }];
+  return { ...m, loadBookModel: async () => m.modelOf({ projects: { model: 2 }, issues: { flow_policy: h.policy }, ...(h.policy === 'confirm' ? { issue_statuses: FLOW } : {}) } as never, 'v') };
 });
 vi.mock('../../lib/projects2/issue-index.ts', async (orig) => ({ ...(await orig<object>()), syncIssueIndex: vi.fn(async () => [...h.rows]), cachedRows: vi.fn(async () => null) }));
 vi.mock('../../lib/projects2/p2api.ts', async (orig) => {
   const cycle = { path: 'S1.md', title: 'S1', status: 'active', start: '2026-12-14', end: '2026-12-27', planned: 0, done: 0, issues: 0, done_issues: 0, carried_out: 0 };
   return {
     ...(await orig<object>()),
-    readProjects: async () => [{ path: 'P.md', title: 'Web', status: 'active' }],
+    readProjects: async () => [{ path: 'P.md', title: 'Web', status: 'active' }, { path: 'Q.md', title: 'Loja', status: 'active' }],
     readRoadmap: async () => ({ cycles: [], releases: [] }),
     readCycleSummary: async () => ({ project: 'P.md', cycles: [cycle], total: 1, max_points: 1, more: false }),
     readCycleReport: async () => { throw new Error('none'); },
@@ -102,6 +104,7 @@ beforeEach(() => {
   localStorage.clear();
   h.sent = [];
   h.fail = false;
+  h.policy = 'free';
   notes = [];
   h.notes = () => notes;
 });
@@ -335,5 +338,122 @@ describe('B-99: a held key writes once', () => {
     expect(h.sent.length).toBe(0);
     await key('y');
     expect(wrote()).toEqual([['A']]);
+  });
+});
+
+describe('prop-3: the list of values writes the issues it was opened for', () => {
+  const choose = async (label: string): Promise<void> => {
+    const input = await vi.waitFor(() => {
+      const el = document.activeElement as HTMLInputElement;
+      expect(el.tagName).toBe('INPUT');
+      return el;
+    });
+    input.value = label;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+  };
+  const three = () => [row('A', TODO), row('B', DOING), row('C', TODO), row('E', TODO)];
+
+  it('not one that somebody moved in between, nor one they took away', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'V', 'j', 'j', 't');
+    await others((r) => (r.key === 'B' ? { ...r, status: TODO, category: TODO } : r.key === 'C' ? { ...r, projects: ['Other.md'] } : r));
+    await choose('bug');
+    expect(wrote()).toEqual([['A', 'E']]);
+  });
+
+  it('nor one that somebody gave that value meanwhile', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'V', 'j', 'j', 't');
+    await others((r) => (r.key === 'C' ? { ...r, type: 'bug' } : r));
+    await choose('bug');
+    expect(wrote()).toEqual([['A', 'E']]);
+  });
+
+  it('all of them gone: nothing is written', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 't');
+    await others((r) => (r.key === 'A' ? { ...r, projects: [] } : r));
+    await choose('bug');
+    expect(h.sent).toEqual([]);
+  });
+
+  const away = (key: string) => (r: Row): Row => (r.key === key ? { ...r, projects: ['Other.md'] } : r);
+  const to = (key: string, status: string) => (r: Row): Row => (r.key === key ? { ...r, status, category: h.cat(status) } : r);
+  /** `m`, then the row of that name. */
+  const flow = async (name: string): Promise<void> => {
+    const opt = [...document.querySelectorAll<HTMLElement>('[data-testid="flow-picker"] [role=option]')].find((x) => x.textContent?.includes(name));
+    expect(opt).toBeTruthy();
+    opt!.click();
+    await settle();
+  };
+
+  it('m: the issue was moved meanwhile: the choice starts from where it is now', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'm');
+    await others(to('A', DONE));
+    await flow('Feito');
+    expect(h.sent).toEqual([]); // it is there already
+    await keys('g', 'g', 'j', 'm');
+    const stood = at();
+    await others(to(stood!, DONE));
+    await flow('Revisão');
+    expect(wrote()).toEqual([[stood]]);
+  });
+
+  it('m: the issue was taken away: nothing is written, and it says so', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'm');
+    await others(away('A'));
+    await flow('Feito');
+    expect(h.sent).toEqual([]);
+    expect(notice()).toContain('saiu desta lista');
+  });
+
+  it('d d, y: only those that are still here and not cancelled yet', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'V', 'j', 'j', 'd', 'd');
+    await others((r) => to('C', 'canceled')(r));
+    await key('y');
+    expect(wrote()).toEqual([['A', 'E']]);
+    h.sent = [];
+    await open('list', three());
+    await keys('g', 'g', 'j', 'd', 'd');
+    await others(away('A'));
+    await key('y');
+    expect(h.sent).toEqual([]);
+  });
+
+  it('the question of a move out of the flow: gone, nothing; moved meanwhile, asked again from there', async () => {
+    h.policy = 'confirm';
+    const ask = () => document.querySelector('[data-testid="flow-confirm"]')?.textContent ?? '';
+    await open('list', three());
+    await keys('g', 'g', 'j', 'm');
+    await flow('Feito');
+    expect(ask()).toContain('A fazer');
+    await others(away('A'));
+    await key('y');
+    expect(h.sent).toEqual([]);
+    await open('list', three());
+    await keys('g', 'g', 'j', 'm');
+    await flow('Feito');
+    await others(to('A', 'backlog'));
+    await key('y');
+    expect(h.sent).toEqual([]);
+    expect(ask()).toContain('Backlog');
+    await key('y');
+    expect(wrote()).toEqual([['A']]);
+  });
+
+  it('p: the projects go only to the issues that are still here', async () => {
+    await open('list', three());
+    await keys('g', 'g', 'j', 'V', 'j', 'j', 'p');
+    await others(away('C'));
+    const input = document.activeElement as HTMLInputElement;
+    for (const k of ['ArrowDown', ' ', 'Enter']) input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), flushSync();
+    await settle();
+    expect(wrote()).toEqual([['A', 'E']]);
   });
 });

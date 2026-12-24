@@ -78,6 +78,7 @@
   // The row menu (right click / `m`) loads on use.
   const ItemMenu = lazyComponent(() => import('../components/dates/ItemMenu.svelte'));
   import type { ItemAction } from '../components/dates/ItemMenu.svelte';
+  import { goesOn } from '../lib/shell-keymap.ts';
 
   const CommandPalette = lazyComponent(() => import('../components/CommandPalette.svelte'));
   const VaultCreateModal = lazyComponent(() => import('../components/VaultCreateModal.svelte'));
@@ -587,7 +588,7 @@
     pending = keymap.pending;
     if (!a) return;
     e.preventDefault();
-    if (a.kind === 'pending') return;
+    if (a.kind === 'pending' || (e.repeat && !goesOn(a))) return;
     // A key always brings the cursor row back into focus and view (focus
     // may sit on a hint-clicked link or nowhere).
     const before = cursor;

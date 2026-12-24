@@ -401,6 +401,8 @@
   let gAt = -Infinity;
   function onkeydown(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
+    // A task's keys count once; the reader's go on around it.
+    if (e.repeat && ['Enter', ' ', 'X', 'S'].includes(e.key) && t?.matches?.('[data-task], .md-remote-img')) return void (e.key === ' ' && t.matches('input') || e.preventDefault());
     if ((e.key === 'Enter' && t?.matches?.('input[data-task]')) || ((e.key === 'Enter' || e.key === ' ') && t?.matches?.('span.md-task[data-task]'))) {
       e.preventDefault();
       t!.click();

@@ -21,7 +21,7 @@
   // Lists, tags, persons, notes, selects, statuses: a combobox with chips.
   // Keys never leak to the panel; Esc cancels, nothing is written until
   // the commit. Lazy chunk (loaded on the first edit).
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { fmt } from '../../lib/i18n/core.svelte.ts';
   import t from '../../lib/i18n/catalog/props.ts';
   import { fuzzyScore } from '../../lib/links.ts';
@@ -62,18 +62,21 @@
   let input = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLElement | null>(null);
   let q = $state('');
-  let at = $state(0);
-  /** The keyboard, the pointer or a filter moved the cursor: it isn't put back. */
-  let steered = $state(false);
+  /** The row the keyboard or the pointer chose, by its id: rows come and go. */
+  let on = $state<string | null>(null);
   let chips = $state<string[]>([]);
   let error = $state('');
   let shake = $state(false);
   let pos = $state({ left: 0, top: 0, width: 300, up: false });
   const anim = motionAllowed();
 
+  /** The value as it was opened: nothing changed here, nothing to write. */
+  const opened = untrack(() => asList(value));
+  const was = untrack(() => (value == null ? '' : String(Array.isArray(value) ? value.join(', ') : value)));
+
   onMount(() => {
-    if (kind === 'text') q = value == null ? '' : String(Array.isArray(value) ? value.join(', ') : value);
-    if (kind === 'combo' && multi) chips = asList(value);
+    if (kind === 'text') q = was;
+    if (kind === 'combo' && multi) chips = opened;
     place();
     void tick().then(() => {
       place();
@@ -141,21 +144,20 @@
   // The cursor opens on the current value, on no row without one (the
   // suggestions may come later: members, notes).
   const now = $derived(String((Array.isArray(value) ? value[0] : value) ?? ''));
+  const keyOf = (r: { id: string; create?: boolean }): string => (r.create ? '\u0000' : '') + r.id;
+  const at = $derived(on !== null ? rows.findIndex((r) => keyOf(r) === on) : multi || q.trim() ? 0 : startAt(rows, now));
   $effect(() => {
-    if (kind !== 'combo' || multi || steered) return;
-    at = startAt(rows, now);
-    void tick().then(show);
+    if (kind === 'combo' && !multi && on === null && at >= 0) void tick().then(show);
   });
   const show = (): void => list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   function steer(i: number): void {
-    steered = true;
-    at = i;
+    const r = rows[i];
+    if (r) on = keyOf(r);
   }
 
   function move(d: number): void {
     if (!rows.length) return;
-    steered = true;
-    at = Math.max(0, Math.min(rows.length - 1, at + d));
+    steer(Math.max(0, Math.min(rows.length - 1, at + d)));
     void tick().then(show);
   }
 
@@ -175,13 +177,30 @@
     if (multi) {
       if (!chips.includes(r.id)) chips = [...chips, r.id];
       q = '';
-      at = 0;
+      on = null;
       return true;
     }
     // The value it has already: nothing to write.
     if (r.id === now && !(Array.isArray(value) && value.length > 1)) oncancel();
     else oncommit(r.id === '' ? null : r.id);
     return true;
+  }
+
+  /** What was added and taken out here, on the list as it is now: somebody
+   *  else may have changed it since it was opened. */
+  function commitList(): void {
+    if (chips.join('\n') === opened.join('\n')) return oncancel();
+    const live = asList(value);
+    if (live.join('\n') === opened.join('\n')) return oncommit(chips);
+    const kept = live.filter((x) => chips.includes(x) || !opened.includes(x));
+    oncommit([...kept, ...chips.filter((x) => !opened.includes(x) && !kept.includes(x))]);
+  }
+
+  /** Nothing chosen and nothing typed: what is there stays as it is (a list
+   *  under a single choice too). With no value the list stays open. */
+  function takeOne(): void {
+    if (on !== null || q.trim()) take(at);
+    else if (at >= 0) oncancel();
   }
 
   function comboKey(e: KeyboardEvent): void {
@@ -194,15 +213,15 @@
     }
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
-      if (q.trim() || !multi) take(at);
+      if (!multi) takeOne();
+      else if (q.trim()) take(at);
       return;
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!multi) return void take(at);
+      if (!multi) return takeOne();
       if (q.trim() && !take(at)) return;
-      if (chips.join('\n') === asList(value).join('\n')) oncancel();
-      else oncommit(chips);
+      commitList();
     }
   }
 
@@ -211,6 +230,7 @@
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const s = q.trim();
+    if (s === was.trim()) return oncancel();
     if (desc.type === 'number' && s !== '') {
       const n = Number(s.replace(',', '.'));
       if (!Number.isFinite(n)) return bad(t.badNumber);
@@ -272,7 +292,7 @@
           <button type="button" tabindex="-1" aria-label={t.clear} onclick={() => (chips = chips.filter((x) => x !== c))}>×</button>
         </span>
       {/each}
-      <input bind:this={input} bind:value={q} class="pe-in bare" type="text" role="combobox" aria-expanded="true" aria-controls="pe-list" aria-autocomplete="list" aria-label={label} placeholder={placeholder ?? t.filter} autocomplete="off" spellcheck="false" oninput={() => ((steered = q !== ''), (at = 0), (error = ''))} />
+      <input bind:this={input} bind:value={q} class="pe-in bare" type="text" role="combobox" aria-expanded="true" aria-controls="pe-list" aria-autocomplete="list" aria-label={label} placeholder={placeholder ?? t.filter} autocomplete="off" spellcheck="false" oninput={() => ((on = null), (error = ''))} />
     </div>
     <div class="pe-list" id="pe-list" bind:this={list} role="listbox" aria-multiselectable={multi}>
       {#each rows as r, i (r.create ? '\u0000' + r.id : r.id)}

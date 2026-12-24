@@ -30,6 +30,12 @@ export function commonPick(rs: readonly Row[], field: PickField, reg: Pick<Issue
   return ids.size === 1 ? [...ids][0]! : null;
 }
 
+/** The issues a list was opened for, as they are now: others may have changed
+ *  them, and one they took away is not written any more. Never others. */
+export function asNow(opened: readonly Row[], rows: readonly Row[]): Row[] {
+  return opened.flatMap((r) => rows.find((x) => x.path === r.path) ?? []);
+}
+
 /** The issues that choosing `id` changes. */
 export function changedBy(rs: readonly Row[], field: PickField, id: string, reg: Pick<IssueRegistry, 'status' | 'type'>, rows: readonly Row[]): Row[] {
   return rs.filter((r) => pickId(r, field, reg, rows) !== id);

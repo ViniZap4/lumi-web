@@ -33,6 +33,7 @@
   import { paneLetter, toBody } from '../../lib/panel-window.ts';
   import { maybeWorkspace } from '../../views/vault/context.ts';
   import { noteProps, railed } from '../../lib/props/placement.svelte.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     testid: string;
@@ -213,6 +214,7 @@
     if (e.defaultPrevented) return;
     const t = e.target as HTMLElement;
     if (t !== root && t.closest('input, select, textarea, [contenteditable="true"], [role="dialog"], [role="listbox"]') && !t.matches('input[data-task]')) return;
+    if (heldOnce(e, 'JK')) return;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const row = current();
     let cmd: string | null = null;

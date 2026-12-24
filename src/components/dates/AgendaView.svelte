@@ -24,6 +24,7 @@
   import { motionAllowed } from '../../lib/motion.ts';
   import DatePicker from './DatePicker.svelte';
   import ItemMenu, { type ItemAction } from './ItemMenu.svelte';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     vaultID: string;
@@ -178,7 +179,7 @@
   function onkey(e: KeyboardEvent): void {
     if (picker || menu || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
+    if (t.tagName === 'INPUT' || t.tagName === 'SELECT' || heldOnce(e)) return;
     const g = pendingG;
     pendingG = false;
     const k = e.key;

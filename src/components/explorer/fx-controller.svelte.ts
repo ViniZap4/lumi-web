@@ -7,7 +7,7 @@
 
 import { tick, untrack } from 'svelte';
 import { MillerNav } from '../../lib/miller.svelte.ts';
-import { ShellKeymap, type ShellAction } from '../../lib/shell-keymap.ts';
+import { goesOn, ShellKeymap, type ShellAction } from '../../lib/shell-keymap.ts';
 import { notes } from '../../lib/notes.svelte.ts';
 import { toasts } from '../../lib/toasts.svelte.ts';
 import { menuFor, type MenuItem } from '../../lib/context-actions.ts';
@@ -195,6 +195,7 @@ export class FxController {
     // Buttons inside keep Enter / Space (Tab to them, then activate).
     if (t && t.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
     e.stopPropagation();
+    if (e.repeat && (this.pendingDelete || e.key === 'Enter' || (e.ctrlKey && (e.key === 'v' || e.key === 's')))) return e.preventDefault();
     if (this.pendingDelete) {
       e.preventDefault();
       if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') void this.confirmDelete();
@@ -223,6 +224,9 @@ export class FxController {
     }
     e.preventDefault();
     if (a.kind === 'pending') return;
+    // Held: it moves, into folders too, and opens or changes nothing.
+    if (e.repeat && !goesOn(a) && !(a.kind === 'open' && this.nav.current?.kind === 'folder')) return;
+    if (e.repeat && a.kind === 'parent') return void this.nav.left(); // up to the book's root, not out of it
     this.run(a);
   };
 

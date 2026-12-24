@@ -13,7 +13,7 @@ import { uiState } from '../../lib/uistate.svelte.ts';
 import { editorSettings } from '../../lib/editor-settings.svelte.ts';
 import { structuredFocus } from '../../lib/structured-mode.svelte.ts';
 import { isEditableTarget } from '../../lib/shortcuts.ts';
-import { ShellKeymap, CHORD_TIMEOUT_MS, type ShellAction } from '../../lib/shell-keymap.ts';
+import { goesOn, ShellKeymap, CHORD_TIMEOUT_MS, type ShellAction } from '../../lib/shell-keymap.ts';
 import { PaneKeys, fallsThroughWithoutTarget, PANE_CHORD_MS } from '../../lib/pane-nav.ts';
 import type { PreviewAction } from '../../lib/preview-keys.ts';
 import { legendFor, contextForVimMode, type LegendContext, type LegendItem } from '../../lib/legend.ts';
@@ -362,6 +362,7 @@ export class CommandController {
     // Cmd/Ctrl+E toggles reading <-> editing (Obsidian). Inside the
     // editor CodeMirror handles it first; this covers focus elsewhere.
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'e' || e.key === 'E')) {
+      if (e.repeat) return e.preventDefault();
       if (e.shiftKey) {
         e.preventDefault();
         editorSettings.toggleEditMode();
@@ -394,7 +395,7 @@ export class CommandController {
     this.syncPending();
     if (!action) return;
     e.preventDefault();
-    if (action.kind === 'pending') return;
+    if (action.kind === 'pending' || (e.repeat && !goesOn(action))) return;
     this.runAction(action);
   };
 

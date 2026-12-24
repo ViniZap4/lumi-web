@@ -50,7 +50,7 @@
   import tq from '../../lib/i18n/catalog/quadro.ts';
   import IssueTreeView from './IssueTreeView.svelte';
   import Picker, { type PickItem } from './Picker.svelte';
-  import { changedBy, commonPick } from '../../lib/pick-current.ts';
+  import { asNow, changedBy, commonPick } from '../../lib/pick-current.ts';
   import LabelSuggest from './LabelSuggest.svelte';
   import { knownLabels } from '../../lib/projects2/labels.ts';
   import { adoptHost } from '../../lib/projects2/adopt-host.svelte.ts';
@@ -789,10 +789,11 @@
     if (rows) confirm = rows;
   }
 
-  function doCancel(rows: Row[]): void {
+  function doCancel(asked: Row[]): void {
     const s = reg?.firstOf('canceled');
-    if (!s) return void toasts.push(t.pane.noCanceled, 'warn');
-    void store.setMany(rows, 'status', s.id, sfx(rows, s.name));
+    if (!reg || !s) return void toasts.push(t.pane.noCanceled, 'warn');
+    const rows = changedBy(still(asked), 'status', s.id, reg, store.rows);
+    if (rows.length) void store.setMany(rows, 'status', s.id, sfx(rows, s.name));
     clearSel();
   }
 
@@ -899,6 +900,15 @@
     return doMove(r, o.to, o, place);
   }
 
+  /** Yes to "from X to Y": when it is not on X any more, the move is checked again. */
+  function askedMove(fa: NonNullable<typeof flowAsk>): void {
+    const [row] = still([fa.row]);
+    if (!row || !reg) return;
+    const from = reg.status(row.status)?.id ?? row.status;
+    if (from === (reg.status(fa.row.status)?.id ?? fa.row.status)) return void doMove(row, fa.to, fa.o, fa.place);
+    if (from !== fa.to) void applyOutcome(row, flowCheck(flowList, policy, from, fa.to), fa.place);
+  }
+
   function doMove(r: Row, to: string, o: FlowOutcome, place?: { before?: Row; after?: Row }): Promise<boolean> | undefined {
     if (!reg) return;
     const from = reg.status(r.status)?.id ?? r.status;
@@ -974,9 +984,11 @@
     flowPick = null;
     void tick().then(() => root?.focus({ preventScroll: true }));
     if (!fp || !reg) return;
-    const from = reg.status(fp.row.status)?.id ?? fp.row.status;
+    const [row] = still([fp.row]);
+    if (!row) return;
+    const from = reg.status(row.status)?.id ?? row.status;
     if (id === from) return;
-    applyOutcome(fp.row, flowCheck(flowList, policy, from, id));
+    applyOutcome(row, flowCheck(flowList, policy, from, id));
   }
 
   // ---- tasks on cards (§9.1, E16) ------------------------------------------------------------
@@ -1128,7 +1140,7 @@
     if (!picker || !reg) return null;
     const r0 = picker.rows[0];
     // Several issues with different values have no current one.
-    const current = picker.kind === 'projects' ? undefined : commonPick(picker.rows, picker.kind, reg, store.rows);
+    const current = picker.kind === 'projects' ? undefined : commonPick(asNow(picker.rows, store.rows), picker.kind, reg, store.rows);
     switch (picker.kind) {
       case 'status':
         return { title: t.picker.status, items: reg.statuses.map((s) => ({ id: s.id, label: s.name, cat: s.category })), current };
@@ -1185,13 +1197,21 @@
     void tick().then(() => root?.focus({ preventScroll: true }));
   }
 
+  /** The issues a list or a question was opened for, as they are now: one that
+   *  somebody took away is not written any more. */
+  function still(opened: readonly Row[]): Row[] {
+    const rows = asNow(opened, store.rows);
+    if (!rows.length && opened.length === 1) refuse(t.edge.left, 2400);
+    return rows;
+  }
+
   function picked(id: string): void {
     const pk = picker;
     if (!pk) return;
     closePicker();
     if (pk.kind === 'projects' || !reg) return;
     // The value they have already: nothing to write.
-    const rows = changedBy(pk.rows, pk.kind, id, reg, store.rows);
+    const rows = changedBy(still(pk.rows), pk.kind, id, reg, store.rows);
     if (!rows.length) return;
     const val = id === '' ? null : id;
     switch (pk.kind) {
@@ -1217,7 +1237,8 @@
     const add = ids.filter((x) => !had.has(x));
     const remove = [...had].filter((x) => !ids.includes(x));
     if (!add.length && !remove.length) return;
-    void store.setMany(pk.rows, 'projects', { add, remove }, sfx(pk.rows, t.fields.projects));
+    const rows = still(pk.rows);
+    if (rows.length) void store.setMany(rows, 'projects', { add, remove }, sfx(rows, t.fields.projects));
   }
 
   function clearParent(): void {
@@ -1766,7 +1787,7 @@
       e.preventDefault();
       const fa = flowAsk;
       flowAsk = null;
-      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') doMove(fa.row, fa.to, fa.o, fa.place);
+      if (e.key === 'y' || e.key === 'Y' || e.key === 'Enter') askedMove(fa);
       return;
     }
     // The Esc ladder (§3.3): the overlays first (help), then the keymap's.

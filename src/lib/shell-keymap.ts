@@ -64,6 +64,10 @@ export type ShellAction =
   /** First key of a chord (`g`, `z`) or a count digit: consumed. */
   | { kind: 'pending' };
 
+const GOES_ON = new Set(['move', 'halfPage', 'page', 'top', 'bottom', 'parent', 'nextMatch', 'prevMatch', 'pending']);
+/** What a held key may go on doing: moving. The rest waits for a new press. */
+export const goesOn = (a: { kind: string }): boolean => GOES_ON.has(a.kind);
+
 /** `list`: Início (and any plain list sharing the explorer's motions):
  *  the motion grammar plus `/` `n` `N` `q`; every other letter is left
  *  to the caller (`x`, `o`, `f`, `r`, `a`…). */

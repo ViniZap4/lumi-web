@@ -343,3 +343,18 @@ describe('Início (HOME3)', () => {
     expect(cursorText()).toContain('B');
   });
 });
+
+it('A-116: J held moves the book under the cursor once, j goes on', async () => {
+  const move = vi.spyOn(books, 'moveBook').mockReturnValue(true);
+  key('J');
+  for (let i = 0; i < 6; i++) key('J', { repeat: true });
+  expect(move).toHaveBeenCalledTimes(1);
+  key('K', { repeat: true });
+  key('Enter', { repeat: true });
+  expect(move).toHaveBeenCalledTimes(1);
+  const before = cursorText();
+  key('j', { repeat: true });
+  await settle();
+  expect(cursorText()).not.toBe(before);
+  move.mockRestore();
+});

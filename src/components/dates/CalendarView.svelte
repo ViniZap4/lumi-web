@@ -37,6 +37,7 @@
   import DateIcon from '../DateIcon.svelte';
   import { ChangeFlash } from '../../lib/change-flash.ts';
   import type { CalMode } from '../../lib/dates/calendar-layout.ts';
+  import { heldOnce } from '../../lib/held-key.ts';
 
   interface Props {
     items: AgendaItem[];
@@ -207,7 +208,7 @@
   function onkey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, select')) return;
+    if (t.closest('input, textarea, select') || heldOnce(e, 'HL[]')) return;
     // "+n" and "−" are pressed, not the item under the cursor opened.
     if ((e.key === 'Enter' || e.key === ' ') && t.closest('.more, .less')) {
       count = '';
